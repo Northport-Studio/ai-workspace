@@ -5,7 +5,7 @@
 import { ModManifest, ModSetupFile, ModStepsFile, oauthSecretName, type ModFileChange, type ModFiles, type ModManifest as Manifest, type ModProblem, type ModSetupStep, type ModStep } from "../contract/mod.ts";
 import { checkView, componentRefs, MODULE_PREFIX, moduleRefs, normalizeComponent, ViewError, type ComponentDef, type ViewDef, type ViewNode } from "../view/index.ts";
 
-import { hostAllowed, hostOf, networkHosts, parseNeeds, secretNeeds, needsAction } from "./needs.ts";
+import { agentNeeds, guardedNeeds, hostAllowed, hostOf, mayRead, networkHosts, parseNeeds, secretNeeds, setupNetworkNeeds, needsAction } from "./needs.ts";
 
 export * from "./diagnose.ts";
 export * from "./features.ts";
@@ -67,6 +67,12 @@ export interface CheckOptions {
 	 * `module` must be one. Left out, modules are not checked here (the page says "no such module" when it draws one).
 	 */
 	modules?: readonly string[];
+	/**
+	 * Whether the files ship with this Yard (its `mods/` folder), when the caller knows: only those are allowed what
+	 * they list without an org admin's consent. Left out, a manifest's `by: "yard"` says so (a checker with no source).
+	 * An imported copy is never shipped, whatever its manifest says.
+	 */
+	shipped?: boolean;
 }
 
 export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: string, options: CheckOptions = {}): CheckedMod {
@@ -107,13 +113,30 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 		if (def.clientSecret && !/\{\{\s*secrets\./.test(def.clientSecret)) problems.push({ path: `${where}.clientSecret`, message: "a client secret is a mod secret: {{ secrets.NAME }}, never written in the mod" });
 	}
 	for (const provider of providers) if (!manifest.oauth?.[provider]) problems.push({ path: "mod.json#needs", message: `oauth: ${provider} needs a provider under oauth.${provider} (authorize, token, scopes, clientId)` });
+	// Its agents: each asked for (`agent: <name>`), run from a file of its own, its key a secret it lists, its models a read action.
+	const asked = new Set(agentNeeds(manifest.needs));
+	for (const [name, agent] of Object.entries(manifest.agents)) {
+		const where = `mod.json#agents.${name}`;
+		if (!asked.has(name)) problems.push({ path: where, message: `list "agent: ${name}" under needs` });
+		if (!agent.command.some((arg) => files[arg] !== undefined)) problems.push({ path: `${where}.command`, message: "runs one of the mod's files: name it in the command (bun agent/main.ts)" });
+		if (agent.keyEnv && !secrets.has(agent.keyEnv)) problems.push({ path: `${where}.keyEnv`, message: `its key is the secret ${agent.keyEnv}: list "secret: ${agent.keyEnv}" under needs` });
+		if (agent.models) {
+			const action = manifest.actions[agent.models];
+			if (!action) problems.push({ path: `${where}.models`, message: `${agent.models} is not one of the mod's actions` });
+			else if (action.write) problems.push({ path: `${where}.models`, message: `${agent.models} lists models, so it reads (write: false)` });
+		}
+	}
+	for (const name of asked) if (!manifest.agents[name]) problems.push({ path: "mod.json#needs", message: `agent: ${name} needs an agent under agents.${name} (label, command)` });
 	for (const [name, system] of Object.entries(manifest.systems)) {
 		if (system.on.includes("webhook") && !system.webhook) system.webhook = { verify: "hmac-sha256" };
 		if (system.webhook && !system.on.includes("webhook")) problems.push({ path: `mod.json#systems.${name}.webhook`, message: "a system with a webhook needs `on: [webhook]`" });
 	}
 	manifest.nav.forEach((row, i) => {
-		// A row's count reads the mod's own data only.
-		if (row.badge && !manifest.entities[`${manifest.id}.${row.badge.kind}`]) problems.push({ path: `mod.json#nav.${i}.badge.kind`, message: `${manifest.id}.${row.badge.kind} is not one of the mod's kinds (entities)` });
+		// A row's count reads the mod's own data, or a kind it lists under `read:`.
+		if (row.badge?.kind && !manifest.entities[`${manifest.id}.${row.badge.kind}`]) problems.push({ path: `mod.json#nav.${i}.badge.kind`, message: `${manifest.id}.${row.badge.kind} is not one of the mod's kinds (entities)` });
+		const kind = row.badge?.query?.kind;
+		if (row.badge?.query && !kind) problems.push({ path: `mod.json#nav.${i}.badge.query`, message: "a badge's query names its kind" });
+		if (kind && !mayRead(manifest.id, manifest.needs, kind)) problems.push({ path: `mod.json#nav.${i}.badge.query.kind`, message: `the mod does not read ${kind}: list "read: ${kind}" under needs` });
 	});
 	for (const [name, path] of Object.entries(manifest.ui)) {
 		const raw = read(files, path, parse, problems);
@@ -151,6 +174,13 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 			knownModules(checked.view.body, path);
 		} else problems.push({ path: `${path}${checked.path ? `#${checked.path}` : ""}`, message: checked.message });
 	}
+	// A row's hover box is one of the mod's views, in the `nav.hover` slot.
+	manifest.nav.forEach((row, i) => {
+		if (!row.hover) return;
+		const view = out.views.find((v) => v.path === row.hover);
+		if (!view) problems.push({ path: `mod.json#nav.${i}.hover`, message: `${row.hover} is not one of the mod's views: list it under views` });
+		else if (!view.view.slots.includes("nav.hover")) problems.push({ path: row.hover, message: `a nav row's hover box goes in the nav.hover slot (slot: nav.hover)` });
+	});
 	// A mod's page (its `page` view in `pane.tab`) is what its addresses draw: an empty body would draw an empty page.
 	for (const { path, view } of out.views) {
 		if (view.id === "page" && view.slots.includes("pane.tab") && view.body.length === 0)
@@ -200,6 +230,26 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 					if ((step.type === "field" || step.type === "mapping") && result.data.steps.some((other, j) => j < i && (other.type === "field" || other.type === "mapping") && other.key === step.key)) problems.push({ path: where, message: `${step.key} is kept by an earlier step too` });
 				});
 			}
+		}
+	}
+
+	// Consent comes first when the mod asks for what an org admin allows (reading Yard's kinds, an agent, core actions).
+	// Yard's own mods ship with Yard and are allowed what they list; an imported copy of one asks like any other.
+	if (!(options.shipped ?? manifest.by === "yard") && guardedNeeds(manifest.needs).length && !out.setup.some((step) => step.type === "consent")) out.setup = [{ type: "consent" }, ...out.setup];
+	if (!guardedNeeds(manifest.needs).length && out.setup.some((step) => step.type === "consent")) problems.push({ path: manifest.setup ?? "setup", message: "has a consent step, but the mod asks for nothing that needs consent (read:, agent:, core.task.*, core.project.*)" });
+
+	// `network: setup server.url`: a field of the setup, with that box, holds the address.
+	for (const { key, input } of setupNetworkNeeds(manifest.needs)) {
+		const field = out.setup.find((step): step is Extract<ModSetupStep, { type: "field" }> => step.type === "field" && step.key === key);
+		if (!field || !field.inputs.some((i) => i.name === input)) problems.push({ path: "mod.json#needs", message: `network: setup ${key}.${input} names no setup field ${key} with a box ${input}` });
+	}
+
+	// A mod agent's `env`: each names a setup field's box.
+	for (const [name, def] of Object.entries(manifest.agents)) {
+		for (const [variable, ref] of Object.entries(def.env ?? {})) {
+			const [key, input] = ref.split(".");
+			const field = out.setup.find((step): step is Extract<ModSetupStep, { type: "field" }> => step.type === "field" && step.key === key);
+			if (!field || !field.inputs.some((i) => i.name === input)) problems.push({ path: `mod.json#agents.${name}.env.${variable}`, message: `${ref} names no setup field ${key} with a box ${input}` });
 		}
 	}
 

@@ -9,7 +9,7 @@ export interface AgentDefaults {
 	defaultEffort: string | null;
 }
 
-/** `GET /v1/agent/catalog`: the agents that exist, with their models and effort levels. */
-export async function loadAgentCatalog(): Promise<CatalogAgent[]> {
-	return (await unwrap(api.GET("/v1/agent/catalog"))).agents as CatalogAgent[];
+/** `GET /v1/agent/catalog`: the agents that exist, with their models and effort levels; in a workspace, also those its mods add. */
+export async function loadAgentCatalog(workspaceId?: string): Promise<CatalogAgent[]> {
+	return (await unwrap(api.GET("/v1/agent/catalog", { params: { query: workspaceId ? { workspace: workspaceId } : {} } }))).agents as CatalogAgent[];
 }

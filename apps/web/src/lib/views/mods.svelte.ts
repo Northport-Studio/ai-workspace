@@ -76,6 +76,7 @@ export class ModLoader {
 		for (const mod of mods) {
 			this.registry.unregister(mod.id);
 			this.registry.setNetwork(mod.id, networkHosts(mod.needs));
+			this.registry.setMod(mod.id, { frames: mod.frames ?? {}, needs: mod.needs });
 			for (const { name, component } of mod.ui ?? []) {
 				try {
 					this.registry.registerComponent(mod.id, name, component);

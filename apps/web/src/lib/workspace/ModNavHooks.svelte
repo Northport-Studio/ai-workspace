@@ -8,6 +8,7 @@
 	import type { ActiveMod } from "@yard/shared/contract";
 	import type { Component } from "svelte";
 	import { untrack } from "svelte";
+	import { whereParam } from "#lib/views/frame-api.ts";
 	import { NAV_HOOKS } from "#lib/mods/shipped.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { modulesUsed, navKey, type NavBadge, type NavHookProps } from "./mod-nav.ts";
@@ -24,8 +25,19 @@
 
 	const workspaceId = $derived(session.workspace?.id ?? null);
 
-	// The rows that count entities: `<mod>.<kind>` matching `where`, read again on every move between places.
-	const counted = $derived(mods.flatMap((mod) => mod.nav.filter((row) => row.badge).map((row) => ({ key: navKey(mod.id, row.id), kind: `${mod.id}.${row.badge!.kind}`, where: row.badge!.where }))));
+	// The rows that count entities: `<mod>.<kind>` matching `where`, or a query of a kind the mod reads (as the mod),
+	// read again on every move between places.
+	const counted = $derived(
+		mods.flatMap((mod) =>
+			mod.nav.flatMap((row) => {
+				const badge = row.badge;
+				if (!badge) return [];
+				const key = navKey(mod.id, row.id);
+				if (badge.query) return [{ key, kind: badge.query.kind ?? "", where: whereParam(badge.query.where), caller: mod.id, tone: badge.tone }];
+				return [{ key, kind: `${mod.id}.${badge.kind}`, where: badge.where, tone: badge.tone }];
+			}),
+		),
+	);
 	$effect(() => {
 		void place;
 		const ws = workspaceId;

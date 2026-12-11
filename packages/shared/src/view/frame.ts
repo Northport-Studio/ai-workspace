@@ -1,10 +1,11 @@
 /**
  * Frames: what a mod (or the AI in a chat) draws itself when the elements are not enough: a 3D viewer, a map, a page
- * of HTML. It runs in an iframe with `sandbox="allow-scripts"` and no `allow-same-origin`, so it has an opaque origin:
- * no cookies, no storage of Yard's, no access to the parent's DOM. Its document carries a CSP that allows only its
- * own inline code and the mod's files, and no network unless the mod lists hosts under `needs` (`network: host`).
- * It hears its data and answers with actions and its height through `postMessage`, and keeps values in its mod's
- * key–value cache (`yard.kv`) the same way: the renderer reads and writes them for it, as the person, under the mod.
+ * of HTML, a whole board. It runs in an iframe with `sandbox="allow-scripts"` and no `allow-same-origin`, so it has an
+ * opaque origin: no cookies, no storage of Yard's, no access to the parent's DOM. Its document carries a CSP that
+ * allows only its own inline code and the mod's files, and no network unless the mod lists hosts under `needs`
+ * (`network: host`). It hears its data and answers through `postMessage` (the frame SDK, `window.yard`): it calls
+ * actions and gets their result, queries and watches entities, opens pages, keeps values in its mod's key–value cache.
+ * The host checks every call against the mod's `needs`, and the API checks it again.
  */
 import { escapeHtml as escapeAttr } from "../html.ts";
 
@@ -18,6 +19,9 @@ export const FRAME_SHELL = "/view-frame.html";
 
 /** The sandbox of every frame. Never add `allow-same-origin`: with `allow-scripts` it undoes the sandbox. */
 export const FRAME_SANDBOX = "allow-scripts";
+
+/** The version of the frame SDK (`yard.version`). 2 added results, query, watch, open, me and theme. */
+export const FRAME_SDK_VERSION = 2;
 
 /** A host a frame may reach: `api.example.com` or `*.example.com`, https only. Anything else is dropped. */
 const HOST = /^(\*\.)?([a-z0-9-]+\.)+[a-z]{2,}$/i;
@@ -34,24 +38,141 @@ export function frameCsp(assetOrigin: string | null, network: readonly string[] 
 }
 
 /**
- * The bridge every frame gets: `yard.on("data", f)`, `yard.call(action, with)`, `yard.resize(height)`, and
- * `yard.kv.get(key, scope)` / `yard.kv.set(key, value, scope)`, which answer with a promise (scope `member` unless
- * named: `project`, `org`).
+ * The app's design tokens a frame gets as CSS variables (`var(--accent)`), so a mod's page looks like Yard and follows
+ * light and dark mode. The host reads their values where it draws (they change with the theme) and passes them in.
  */
-const BRIDGE = `<script>
-(function(){var l={},last=null,n=0,w={};var kv=function(op,k,v,s){return new Promise(function(ok,no){var id=++n;w[id]={ok:ok,no:no};parent.postMessage({yard:1,type:"kv",id:id,op:op,key:String(k),value:v===undefined?null:v,scope:s||"member"},"*")})};
-window.yard={on:function(t,f){(l[t]=l[t]||[]).push(f);if(t==="data"&&last!==null)try{f(last)}catch(x){console.error(x)}},call:function(a,w){parent.postMessage({yard:1,type:"call",action:String(a),with:w||{}},"*")},resize:function(h){parent.postMessage({yard:1,type:"resize",height:Number(h)||0},"*")},kv:{get:function(k,s){return kv("get",k,null,s)},set:function(k,v,s){return kv("set",k,v,s)}}};
-addEventListener("message",function(e){if(e.source!==parent||!e.data||e.data.yard!==1)return;if(e.data.type==="reply"){var p=w[e.data.id];if(p){delete w[e.data.id];e.data.ok?p.ok(e.data.value):p.no(new Error(String(e.data.error||"failed")))}return}if(e.data.type==="data")last=e.data.payload;(l[e.data.type]||[]).forEach(function(f){try{f(e.data.payload)}catch(x){console.error(x)}})});
-var fit=function(){parent.postMessage({yard:1,type:"resize",height:Math.ceil(document.documentElement.scrollHeight)},"*")};addEventListener("load",fit);if(window.ResizeObserver)new ResizeObserver(fit).observe(document.documentElement);parent.postMessage({yard:1,type:"ready"},"*");})();
-</script>`;
+export const FRAME_TOKENS = [
+	"bg", "bg-subtle", "canvas", "surface", "surface-hover", "surface-active", "line", "line-strong", "text", "text-muted", "scrim",
+	"accent", "accent-hover", "accent-pressed", "accent-contrast", "accent-text", "accent-subtle", "focus",
+	"ok", "ok-bg", "ok-text", "warn", "warn-bg", "warn-text", "danger", "danger-bg", "danger-text", "info", "info-bg", "info-text",
+	"avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-6", "avatar-fg", "overlay-shadow",
+	"radius-control", "radius-panel", "radius-full", "font-ui", "font-mono",
+] as const;
+
+/** A token's value as CSS may carry it inside a declaration: no braces, no semicolons, no tags, bounded. */
+const TOKEN_VALUE = /^[^{};<>\\]{1,300}$/;
+
+/** The `:root { --token: value }` rule of a frame's tokens; unknown names and unsafe values are dropped. */
+export function frameTokenCss(tokens: Readonly<Record<string, string>> | undefined): string {
+	if (!tokens) return "";
+	const known = new Set<string>(FRAME_TOKENS);
+	const decls = Object.entries(tokens)
+		.filter(([name, value]) => known.has(name) && TOKEN_VALUE.test(value.trim()))
+		.map(([name, value]) => `--${name}:${value.trim()}`);
+	return decls.length ? `:root{${decls.join(";")}}` : "";
+}
+
+/** Who looks at a frame (`yard.me`): enough to say "you", never a secret. */
+export type FrameMe = { id: string; name: string; handle?: string | null; admin?: boolean };
+
+/** JSON that may sit inside a `<script>`: `<` is escaped so no `</script>` closes it early. */
+const scriptJson = (value: unknown): string =>
+	JSON.stringify(value ?? null)
+		.replace(/</g, "\\u003c")
+		.replace(/\u2028/g, "\\u2028")
+		.replace(/\u2029/g, "\\u2029");
 
 /**
- * The document of a frame, written over the shell (`FRAME_SHELL`): the CSP, the bridge, and either the mod's script by URL or HTML written in the view. The
- * frame's code never shares a document with Yard; its height follows its content (it says so by message).
+ * The bridge every frame gets, first thing in its document:
+ * - `yard.on("data", f)` hears the data the view hands it;
+ * - `yard.call(action, with)` runs an action and resolves with its result (`{ needs_approval: true }` when a person
+ *   has to approve it first), or rejects with why it was refused;
+ * - `yard.query(kind, { where, sort, limit })` resolves with entities; `yard.watch(kind, f)` calls `f` on each change
+ *   and returns a function that stops it;
+ * - `yard.open(href)` opens a page of the app; `yard.me` is who looks, `yard.theme` is `light` or `dark`;
+ * - `yard.resize(height)`, and `yard.kv.get(key, scope)` / `yard.kv.set(key, value, scope)` (scope `member` unless
+ *   named: `project`, `org`).
  */
-export function frameDocument(input: { scriptUrl?: string; html?: string; assetOrigin: string | null; theme: "light" | "dark"; network?: readonly string[] }): string {
+function bridge(me: FrameMe | null, theme: "light" | "dark"): string {
+	return `<script>
+(function(){var l={},last=null,n=0,w={},ws={};var ask=function(type,body){return new Promise(function(ok,no){var id=++n;w[id]={ok:ok,no:no};var m={yard:1,type:type,id:id};for(var k in body)m[k]=body[k];parent.postMessage(m,"*")})};var kv=function(op,k,v,s){return ask("kv",{op:op,key:String(k),value:v===undefined?null:v,scope:s||"member"})};
+window.yard={version:${FRAME_SDK_VERSION},me:${scriptJson(me)},theme:${scriptJson(theme)},on:function(t,f){(l[t]=l[t]||[]).push(f);if(t==="data"&&last!==null)try{f(last)}catch(x){console.error(x)}},call:function(a,v){return ask("call",{action:String(a),with:v||{}})},query:function(k,o){return ask("query",{kind:String(k),opts:o||{}})},watch:function(k,f){var id=++n;ws[id]=f;parent.postMessage({yard:1,type:"watch",id:id,kind:String(k)},"*");return function(){delete ws[id];parent.postMessage({yard:1,type:"unwatch",id:id},"*")}},open:function(h){parent.postMessage({yard:1,type:"open",href:String(h)},"*")},resize:function(h){parent.postMessage({yard:1,type:"resize",height:Number(h)||0},"*")},kv:{get:function(k,s){return kv("get",k,null,s)},set:function(k,v,s){return kv("set",k,v,s)}}};
+addEventListener("message",function(e){if(e.source!==parent||!e.data||e.data.yard!==1)return;var d=e.data;if(d.type==="reply"){var p=w[d.id];if(p){delete w[d.id];d.ok?p.ok(d.value):p.no(new Error(String(d.error||"failed")))}return}if(d.type==="change"){var f=ws[d.id];if(f)try{f(d.payload)}catch(x){console.error(x)}return}if(d.type==="theme"){window.yard.theme=d.payload&&d.payload.theme||window.yard.theme;document.documentElement.setAttribute("data-theme",window.yard.theme);var st=document.getElementById("yard-tokens");if(st&&d.payload&&typeof d.payload.css==="string")st.textContent=d.payload.css}if(d.type==="data")last=d.payload;(l[d.type]||[]).forEach(function(f){try{f(d.payload)}catch(x){console.error(x)}})});
+var fit=function(){parent.postMessage({yard:1,type:"resize",height:Math.ceil(document.documentElement.scrollHeight)},"*")};addEventListener("load",fit);if(window.ResizeObserver)new ResizeObserver(fit).observe(document.documentElement);parent.postMessage({yard:1,type:"ready"},"*");})();
+</script>`;
+}
+
+/**
+ * The document of a frame, written over the shell (`FRAME_SHELL`): the CSP, the bridge, the app's tokens, and either
+ * the mod's script by URL or HTML (written in the view, or a mod file inlined by `inlineFrameFile`). The frame's code
+ * never shares a document with Yard; its height follows its content (it says so by message) unless the host fills it.
+ */
+export function frameDocument(input: { scriptUrl?: string; html?: string; assetOrigin: string | null; theme: "light" | "dark"; network?: readonly string[]; tokens?: Readonly<Record<string, string>>; me?: FrameMe | null }): string {
 	const body = input.scriptUrl !== undefined ? `<script src="${escapeAttr(input.scriptUrl)}"></script>` : (input.html ?? "");
-	return `<!doctype html><html data-theme="${input.theme}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeAttr(frameCsp(input.assetOrigin, input.network))}"><meta name="color-scheme" content="${input.theme}"><style>html,body{margin:0;font:13px system-ui,sans-serif;background:transparent;color:CanvasText}</style>${BRIDGE}</head><body>${body}</body></html>`;
+	const base = `html,body{margin:0;font:13px var(--font-ui,system-ui),sans-serif;background:transparent;color:var(--text,CanvasText)}`;
+	return `<!doctype html><html data-theme="${input.theme}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeAttr(frameCsp(input.assetOrigin, input.network))}"><meta name="color-scheme" content="${input.theme}">${bridge(input.me ?? null, input.theme)}<style id="yard-tokens">${frameTokenCss(input.tokens)}</style><style>${base}</style></head><body>${body}</body></html>`;
+}
+
+/** A path inside a mod, resolved from the folder of `from`: `./x.js`, `../shared/a.css`, `x.js`. Null when it leaves the mod. */
+function resolveModPath(from: string, ref: string): string | null {
+	if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(ref) || ref.startsWith("/")) return null;
+	const parts = from.split("/").slice(0, -1);
+	for (const part of ref.split(/[?#]/)[0]!.split("/")) {
+		if (part === "" || part === ".") continue;
+		if (part === "..") {
+			if (!parts.length) return null;
+			parts.pop();
+		} else parts.push(part);
+	}
+	return parts.join("/");
+}
+
+/** Text that goes inside `<script>` or `<style>` without closing it early. */
+const inlineSafe = (text: string, tag: "script" | "style"): string => text.replace(new RegExp(`</(${tag})`, "gi"), "<\\/$1");
+
+/**
+ * A mod's frame file (`frame: { src }`) as the HTML its frame shows, built from the mod's own files so it works the
+ * same for a mod of the repo and one imported at runtime (from GitHub, a draft, `mod_source`):
+ * - `.html`: its body, with `<script src>` and `<link rel="stylesheet" href>` that name the mod's files inlined, and
+ *   any other reference to a script or stylesheet dropped (the CSP would refuse it anyway);
+ * - `.js`: the script, run in an empty page.
+ * Null when the file is not in the mod.
+ */
+export function inlineFrameFile(files: Readonly<Record<string, string>>, src: string): string | null {
+	const path = resolveModPath("", src);
+	const text = path ? files[path] : undefined;
+	if (path == null || text == null) return null;
+	if (path.endsWith(".js") || path.endsWith(".mjs")) return `<script>${inlineSafe(text, "script")}</script>`;
+	if (!path.endsWith(".html") && !path.endsWith(".htm")) return null;
+	const linked = (ref: string): string | null => {
+		const target = resolveModPath(path, ref);
+		return target != null && files[target] != null ? files[target]! : null;
+	};
+	return text
+		.replace(/<!doctype[^>]*>/gi, "")
+		.replace(/<\/?(html|head|body)\b[^>]*>/gi, "")
+		.replace(/<meta\b[^>]*>/gi, "")
+		.replace(/<title>[\s\S]*?<\/title>/gi, "")
+		.replace(/<script\b([^>]*)\bsrc\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script>/gi, (_m, _a, ref: string) => {
+			const code = linked(ref);
+			return code == null ? "" : `<script>${inlineSafe(code, "script")}</script>`;
+		})
+		.replace(/<link\b[^>]*>/gi, (tag) => {
+			if (!/\brel\s*=\s*["']?stylesheet/i.test(tag)) return "";
+			const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+			const css = href ? linked(href) : null;
+			return css == null ? "" : `<style>${inlineSafe(css, "style")}</style>`;
+		})
+		.trim();
+}
+
+/** Every frame file the views of a mod name (`frame: { src }`), inlined: what a page loads to draw them. */
+export function modFrames(files: Readonly<Record<string, string>>, views: readonly { view: unknown }[]): Record<string, string> {
+	const out: Record<string, string> = {};
+	const visit = (node: unknown): void => {
+		if (!node || typeof node !== "object") return;
+		if (Array.isArray(node)) return node.forEach(visit);
+		// As written (`frame: { src }`) or as checked (`{ type: "frame", src }`).
+		const raw = node as { frame?: { src?: unknown }; type?: unknown; src?: unknown };
+		const frame = raw.type === "frame" ? raw : raw.frame;
+		if (frame && typeof frame === "object" && typeof frame.src === "string" && !(frame.src in out)) {
+			const html = inlineFrameFile(files, frame.src);
+			if (html != null) out[frame.src] = html;
+		}
+		for (const value of Object.values(node)) visit(value);
+	};
+	for (const { view } of views) visit(view);
+	return out;
 }
 
 /** What the renderer sends the shell once it says `shell`: the frame's whole document. */
@@ -59,10 +180,17 @@ export function frameShellMessage(doc: string): { yard: 1; type: "document"; htm
 	return { yard: 1, type: "document", html: doc };
 }
 
+/** How a frame asks for entities: filter by component fields, sort by one, and how many (at most 500). */
+export type FrameQuery = { where?: Record<string, unknown>; sort?: string; limit?: number };
+
 /** What a frame may say to the renderer. Anything else is ignored. */
 export type FrameMessage =
 	| { type: "shell" }
-	| { type: "call"; action: string; with: Record<string, unknown> }
+	| { type: "call"; id?: number; action: string; with: Record<string, unknown> }
+	| { type: "query"; id: number; kind: string; opts: FrameQuery }
+	| { type: "watch"; id: number; kind: string }
+	| { type: "unwatch"; id: number }
+	| { type: "open"; href: string }
 	| { type: "resize"; height: number }
 	| { type: "ready" }
 	| { type: "kv"; id: number; op: "get" | "set"; key: string; scope: FrameKvScope; value: unknown };
@@ -73,12 +201,44 @@ const KV_SCOPES: readonly FrameKvScope[] = ["member", "project", "org"];
 
 /** A frame keeps at most this much in one value (it goes as JSON). */
 export const FRAME_KV_MAX = 64_000;
+/** A frame sends at most this much with one call or query (as JSON). */
+export const FRAME_ARGS_MAX = 32_000;
+/** An entity kind a frame names: `task`, `project`, `notes.board`. */
+const KIND = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/;
+
+const isId = (id: unknown): id is number => typeof id === "number" && Number.isSafeInteger(id) && id > 0;
+const plainObject = (value: unknown): Record<string, unknown> | null => {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+	try {
+		const text = JSON.stringify(value);
+		return text.length > FRAME_ARGS_MAX ? null : (JSON.parse(text) as Record<string, unknown>);
+	} catch {
+		return null;
+	}
+};
 
 /** Reads a message from a frame: only from that frame's window, only the shapes it may send. */
 export function readFrameMessage(data: unknown): FrameMessage | null {
 	if (!data || typeof data !== "object" || (data as { yard?: unknown }).yard !== 1) return null;
-	const msg = data as { type?: unknown; action?: unknown; with?: unknown; height?: unknown };
-	if (msg.type === "call" && typeof msg.action === "string" && msg.action.length <= 200) return { type: "call", action: msg.action, with: msg.with && typeof msg.with === "object" && !Array.isArray(msg.with) ? (msg.with as Record<string, unknown>) : {} };
+	const msg = data as { type?: unknown; id?: unknown; action?: unknown; with?: unknown; height?: unknown; kind?: unknown; opts?: unknown; href?: unknown };
+	if (msg.type === "call" && typeof msg.action === "string" && msg.action.length <= 200) {
+		const given = msg.with && typeof msg.with === "object" && !Array.isArray(msg.with);
+		const args = given ? plainObject(msg.with) : {};
+		if (!args) return null;
+		return isId(msg.id) ? { type: "call", id: msg.id, action: msg.action, with: args } : { type: "call", action: msg.action, with: args };
+	}
+	if (msg.type === "query" && isId(msg.id) && typeof msg.kind === "string" && KIND.test(msg.kind) && msg.kind.length <= 100) {
+		const opts = msg.opts === undefined ? {} : plainObject(msg.opts);
+		if (!opts) return null;
+		const query: FrameQuery = {};
+		if (opts.where && typeof opts.where === "object" && !Array.isArray(opts.where)) query.where = opts.where as Record<string, unknown>;
+		if (typeof opts.sort === "string" && opts.sort.length <= 100) query.sort = opts.sort;
+		if (typeof opts.limit === "number" && Number.isFinite(opts.limit)) query.limit = Math.max(1, Math.min(500, Math.round(opts.limit)));
+		return { type: "query", id: msg.id, kind: msg.kind, opts: query };
+	}
+	if (msg.type === "watch" && isId(msg.id) && typeof msg.kind === "string" && KIND.test(msg.kind) && msg.kind.length <= 100) return { type: "watch", id: msg.id, kind: msg.kind };
+	if (msg.type === "unwatch" && isId(msg.id)) return { type: "unwatch", id: msg.id };
+	if (msg.type === "open" && typeof msg.href === "string" && msg.href.startsWith("/") && !msg.href.startsWith("//") && msg.href.length <= 500) return { type: "open", href: msg.href };
 	if (msg.type === "resize" && typeof msg.height === "number" && Number.isFinite(msg.height)) return { type: "resize", height: Math.max(40, Math.min(2000, Math.round(msg.height))) };
 	if (msg.type === "ready") return { type: "ready" };
 	if (msg.type === "kv") {
@@ -103,10 +263,20 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
 	return null;
 }
 
-/** The answer to a frame's `kv` message: the value (plain JSON), or what went wrong. */
+/** The answer to a frame's `call`, `query` or `kv` message: the value (plain JSON), or what went wrong. */
 export function frameReply(id: number, result: { ok: true; value: unknown } | { ok: false; error: string }): { yard: 1; type: "reply"; id: number; ok: boolean; value?: unknown; error?: string } {
 	if (!result.ok) return { yard: 1, type: "reply", id, ok: false, error: result.error.slice(0, 300) };
 	return { yard: 1, type: "reply", id, ok: true, value: frameData(result.value).payload };
+}
+
+/** A change a frame watches (`yard.watch`): sent to the watcher by its id. */
+export function frameChange(id: number, payload: unknown): { yard: 1; type: "change"; id: number; payload: unknown } {
+	return { yard: 1, type: "change", id, payload: frameData(payload).payload };
+}
+
+/** The theme changed: the new name and its tokens, which the bridge swaps in place. */
+export function frameTheme(theme: "light" | "dark", tokens: Readonly<Record<string, string>> | undefined): { yard: 1; type: "theme"; payload: { theme: "light" | "dark"; css: string } } {
+	return { yard: 1, type: "theme", payload: { theme, css: frameTokenCss(tokens) } };
 }
 
 /**

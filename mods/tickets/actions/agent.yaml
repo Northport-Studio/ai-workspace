@@ -1,0 +1,8 @@
+# The agent or rule a ticket is handed to, by id (agent:wag_…, wag_…, crw_…) or by its name.
+steps:
+  - type: query
+    id: agents
+    kind: agent
+    limit: 200
+  - type: return
+    value: "{{ default(first(where($agents, 'id', 'agent:' + $agent)), default(first(where($agents, 'id', $agent)), first(where($agents, 'Title.text', $agent)))) }}"

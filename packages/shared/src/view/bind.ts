@@ -134,10 +134,18 @@ export function actionOwner(action: string): { kind: "mod" | "open" | "agent"; o
 	return { kind: "mod", owner: dot > 0 ? action.slice(0, dot) : "core", name: dot > 0 ? action.slice(dot + 1) : action };
 }
 
+/**
+ * Yard's own actions that act on people's work (tasks and projects): a mod calls them only when it lists each one
+ * under `needs`, which an admin allowed. The entity store's (`core.entity.*`) stay open to every view.
+ */
+export const GUARDED_CORE = ["core.task.", "core.project."] as const;
+export const guardedCore = (action: string): boolean => GUARDED_CORE.some((prefix) => action.startsWith(prefix));
+
 /** Whether a view of `mod` may call `action`: its own, a core one, or one it lists under `needs`. */
 export function mayCall(mod: string, needs: readonly string[], action: string): boolean {
 	const { kind, owner } = actionOwner(action);
 	if (kind !== "mod") return true;
+	if (guardedCore(action)) return needs.includes(action);
 	return owner === mod || owner === "core" || needs.includes(action);
 }
 

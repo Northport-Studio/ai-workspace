@@ -69,6 +69,8 @@ Yard checks the files whenever they change. Anything wrong is listed as a proble
 | `oauth` | | Services a person signs in to. See [OAuth](#oauth). |
 | `writes` | | Up to 30 components of other kinds the mod may set. Its own kinds it always may. |
 | `feature` | | The Yard feature this mod is, such as `plan`. Any mod may say so, whatever its id; turning it off turns that feature off. See [Mods by Yard](by-yard.md). |
+| `nav` | | Its rows in the sidebar, ⌘K's **Go to** and the phone's tab bar, each with an optional count and hover. See [Sidebar rows](#nav). |
+| `agents` | | Agents it adds to the crew, each listed under `needs` as `agent: <name>`. See [Agents](#agents). |
 
 Any other field is a problem.
 
@@ -76,6 +78,59 @@ Names of kinds, actions and systems must start with the mod's id and a dot: `jir
 
 > **Note**
 > `components` and `settings` are accepted, and Yard checks that the files they name exist. Nothing reads them yet. A mod cannot add its own component types; its kinds use the components Yard has.
+
+## Sidebar rows {#nav}
+
+```json
+"nav": [
+  {
+    "id": "tickets",
+    "label": "Tickets",
+    "page": "/tickets",
+    "icon": "ticket",
+    "keywords": ["board", "review"],
+    "badge": { "query": { "kind": "project", "where": { "Review.state": ["plan", "work", "question"] } }, "tone": "warn" },
+    "hover": "views/hover.json"
+  }
+]
+```
+
+| Field | What it is |
+| --- | --- |
+| `id`, `label` | The row's name inside the mod, and what it says. |
+| `page` | The address it opens in the workspace. A mod's own page is `/<mod id>`, drawn from its view with id `page`. |
+| `icon`, `keywords` | Its icon, and other words ⌘K finds it by. |
+| `badge` | A count beside it. `query` counts what a view's query would find, of a kind the mod may read (its own, or one it lists as `read: <kind>`); a list in `where` matches any of its values. Or `kind` and `where` (`Status.state:new`) count entities of one of its own kinds. `tone: warn` marks a count that waits on the person. |
+| `hover` | A view file shown when the pointer rests on the row: its slot is `nav.hover`, and it is drawn like any view, with its own `data`. |
+
+A row's count and hover follow the mod's rights: a kind it may not read counts nothing.
+
+## Agents {#agents}
+
+```json
+"needs": ["agent: local", "network: setup server.url", "secret: OPENAI_COMPAT_KEY org"],
+"agents": {
+  "local": {
+    "label": "Local model",
+    "command": ["bun", "agent/openai-acp.ts"],
+    "models": "local-models.models",
+    "keyEnv": "OPENAI_COMPAT_KEY",
+    "env": { "OPENAI_COMPAT_URL": "server.url" }
+  }
+}
+```
+
+A mod can add an agent: a program in its folder that speaks the [Agent Client Protocol](https://agentclientprotocol.com) on its standard input and output. Yard runs it in the project's box through the same bridge as Claude Code, so it streams its text, reports its tools and works on tickets, projects and chats.
+
+| Field | Required | What it is |
+| --- | --- | --- |
+| `label` | yes | Its name in the pickers. |
+| `command` | yes | The command that starts it, run in the mod's folder in the box. |
+| `models` | | A read action of the mod answering `[{ id, label, tools }]`: the models it offers. |
+| `keyEnv` | | A `secret:` of the mod, given to the agent in the variable of the same name. |
+| `env` | | Variables it starts with, each the answer to a setup field's box (`server.url`). Names Yard or the box set themselves (`PATH`, `HOME`, `YARD_*`, `NODE_*`, `LD_*` and the like) are refused. |
+
+The agent is offered nowhere until an org admin allows `agent: <name>`. Then it is in the workspace's catalog as `mod:<mod id>.<name>`, can be added to the crew, and needs no account. Turning the mod off takes it away.
 
 ## Actions {#actions}
 
@@ -183,12 +238,12 @@ Strings with `{{ }}` are filled in when the step runs. A value that is just `$na
 
 | Step | Fields | What it does |
 | --- | --- | --- |
-| `query` | `kind`, `where`, `limit` (up to 200, default 50) | Lists things, as the person running it sees them. |
+| `query` | `kind`, `where`, `limit` (up to 200, default 50) | Lists things, as the person running it sees them: the mod's own kinds, and Yard's (`task`, `project`, `agent`…) that it lists as `read: <kind>`. A list in `where` matches any of its values. |
 | `create` | `kind`, `components`, `match`, `updated`, `each` | Makes a thing of one of the mod's kinds. `match: Link` updates the thing with the same `Link` service and `externalId` instead of making a second one. With `match`, `updated` is when the other service last changed it: the time is kept as `Link.syncedAt`, and an update that is not newer is skipped, so an old webhook or sync never overwrites a newer one. `each` is a list of up to 1000: it makes or updates one thing per item, read as `$item`, and its result is `{ made, set, skipped, ids }`. |
 | `set` | `entity`, `components` | Sets components of a thing. On other mods' kinds, only components listed under `writes`. |
 | `delete` | `entity` | Deletes a thing of one of the mod's kinds. |
 | `kv` | `op` (`get`, `set`, `delete`), `key`, `scope` (default `member`), `value`, `ttl` (seconds, up to a year) | Reads or changes a kept value. Changing a `project` or `org` value needs a write action. |
-| `call` | `action`, `with` | Runs another action: the mod's own, or one listed under `needs`. Its steps show in the run's log among the caller's. Only a write action may call a write action. Calls go at most 4 deep. |
+| `call` | `action`, `with`, `each`, `if` | Runs another action: the mod's own, or one listed under `needs`. Its steps show in the run's log among the caller's. Only a write action may call a write action. Calls go at most 4 deep. With `each` (a list, up to 200), it runs once per item, as `$item`, and answers `{ ran, results, failed }`: a call that fails or asks is kept in `failed` with its item and the rest go on. `if` skips an item (or, without `each`, the call) when it is false; `$done` is the items run so far. |
 | `ask` | `text` | Stops until a person approves, and shows them the text. The run starts again from the top with an approval ([Write actions](#write-actions)). |
 | `return` | `value` | Ends the run with this answer. A view or an agent gets it. |
 | `http` | `method`, `url`, `headers`, `body`, `auth`, `ok`, `timeout` | Calls another service. See below. |
@@ -293,6 +348,12 @@ The run log counts the tokens it used: **1,240 tokens (1,000 in, 240 out)**. A r
 | `core.<action>` | One of Yard's own actions it may call. |
 | `oauth: provider` | A service a person signs in to. The provider is described under `oauth`. See [OAuth](#oauth). |
 | `cli: name` | A command-line tool its scripts run, such as `stripe` or `gcloud`. Only listed tools are on a script's `PATH`. See [script](#script). |
+| `network: setup key.input` | The host in a setup field's answer (`server.url`): the mod may call only the address an org admin gave there. |
+| `read: kind` | Read one of Yard's kinds: `task`, `project`, `agent` and the others. Rules show as agents tagged `rule`. |
+| `agent: name` | An agent it adds. See [Agents](#agents). |
+| `core.task.*`, `core.project.*` | Yard's actions on tasks (`create`, `set`, `start`) and projects (`approve`, `reply`). Each runs as the person who uses the mod, with their rights, and one that writes asks them first. |
+
+`read:`, `agent:`, `core.task.*` and `core.project.*` ask an org admin's consent: the mod's setup page starts with what it asks for, and until an admin allows it, its views, frames and steps are refused. A mod imported from GitHub asks even when its `mod.json` says `"by": "yard"`; only the mods that ship in Yard's `mods/` folder are allowed what they list.
 
 Adding a key, a host, a sign-in or a CLI in a draft shows **Asks for new access**, and on a workspace mod an org admin approves it. See [Change a mod, approve or reject](drafts.md).
 

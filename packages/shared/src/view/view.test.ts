@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { actionReady, applyQuery, bindArgs, bindValue, chartData, checkView, FRAME_KV_MAX, FRAME_SANDBOX, FRAME_SHELL, fieldOf, formatValue, frameCsp, frameDocument, frameReply, frameShellMessage, interpolate, mayCall, normalizeView, queryParams, readFrameMessage, run } from "./index.ts";
+import { actionReady, FRAME_ARGS_MAX, frameChange, frameTheme, frameTokenCss, inlineFrameFile, modFrames, applyQuery, bindArgs, bindValue, chartData, checkView, FRAME_KV_MAX, FRAME_SANDBOX, FRAME_SHELL, fieldOf, formatValue, frameCsp, frameDocument, frameReply, frameShellMessage, interpolate, mayCall, normalizeView, queryParams, readFrameMessage, run } from "./index.ts";
 
 const issue = (id: string, title: string, state: string, due: string | null, level = "low") => ({ id: `jira.issue:${id}`, kind: "jira.issue", components: { Title: { data: { text: title } }, Status: { data: { state } }, ...(due ? { Due: { data: { on: due } } } : {}), "jira.Priority": { data: { level } } } });
 const issues = [issue("a", "Refunds fail", "todo", "2026-12-20", "high"), issue("b", "Slow export", "doing", "2026-12-10"), issue("c", "Old bug", "done", null)];
@@ -105,7 +105,8 @@ describe("bindings", () => {
 		expect(actionReady({ needs: "selection" }, { $selection: [] })).toBe(false);
 		expect(mayCall("feedback", ["plan.task.create"], "plan.task.create")).toBe(true);
 		expect(mayCall("feedback", [], "jira.issue.create")).toBe(false);
-		expect(mayCall("feedback", [], "core.task.create")).toBe(true);
+		expect(mayCall("feedback", [], "core.entity.create")).toBe(true);
+		expect(mayCall("feedback", [], "core.task.create")).toBe(false);
 		expect(mayCall("feedback", [], "open:$entity")).toBe(true);
 	});
 
@@ -204,5 +205,102 @@ describe("frame shell", () => {
 		sameOrigin.post(sameOrigin.parent, frameShellMessage("<script>steal()</script>"));
 		expect(sameOrigin.written).toEqual([]);
 		expect(runShell("null", false).parent.sent).toEqual([]);
+	});
+});
+
+describe("frames from mod files (SDK v2)", () => {
+	const files = {
+		"frames/board.html": `<!doctype html><html><head><title>Board</title><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="https://evil.example/x.css"></head><body><div id="b"></div><script src="./board.js"></script><script src="https://evil.example/x.js"></script></body></html>`,
+		"frames/board.js": `document.getElementById("b").textContent = "</script>";`,
+		"frames/board.css": `#b{color:var(--text)}`,
+		"lone.js": "yard.on('data', () => {})",
+	};
+
+	test("an html file is inlined with the mod's own script and stylesheet, nothing from outside", () => {
+		const html = inlineFrameFile(files, "frames/board.html")!;
+		expect(html).toContain("<style>#b{color:var(--text)}</style>");
+		expect(html).toContain('<script>document.getElementById("b").textContent = "<\\/script>";</script>');
+		expect(html).not.toContain("evil.example");
+		expect(html).not.toContain("<title>");
+		expect(html).not.toContain("<html");
+		expect(inlineFrameFile(files, "./lone.js")).toBe("<script>yard.on('data', () => {})</script>");
+		expect(inlineFrameFile(files, "../outside.html")).toBeNull();
+		expect(inlineFrameFile(files, "missing.html")).toBeNull();
+	});
+
+	test("modFrames collects every frame the views name", () => {
+		const views = [{ view: { root: { stack: [{ frame: { src: "frames/board.html", fill: true } }, { frame: { src: "nope.html" } }] } } }];
+		expect(Object.keys(modFrames(files, views))).toEqual(["frames/board.html"]);
+		// The checked shape too (what the API hands it): `{ type: "frame", src }`.
+		expect(Object.keys(modFrames(files, [{ view: normalizeView({ id: "page", title: "Board", slot: "pane.tab", body: [{ frame: { src: "frames/board.html" } }] }) }]))).toEqual(["frames/board.html"]);
+	});
+
+	test("theme tokens: only known names and plain values", () => {
+		const css = frameTokenCss({ text: "#111", accent: "oklch(0.6 0.1 200)", bogus: "red", surface: "red;}body{display:none" });
+		expect(css).toContain("--text:#111");
+		expect(css).toContain("--accent:oklch(0.6 0.1 200)");
+		expect(css).not.toContain("bogus");
+		expect(css).not.toContain("display:none");
+		const doc = frameDocument({ html: "<p>x</p>", assetOrigin: null, theme: "dark", tokens: { text: "#eee" }, me: { id: "usr_1", name: "Ada" } });
+		expect(doc.indexOf("<script>")).toBeLessThan(doc.indexOf('<style id="yard-tokens">'));
+		expect(doc).toContain("--text:#eee");
+		expect(frameTheme("light", { text: "#000" })).toEqual({ yard: 1, type: "theme", payload: { theme: "light", css: ":root{--text:#000}" } });
+	});
+
+	test("the v2 messages are checked", () => {
+		expect(readFrameMessage({ yard: 1, type: "call", id: 4, action: "core.task.create", with: { title: "x" } })).toEqual({ type: "call", id: 4, action: "core.task.create", with: { title: "x" } });
+		expect(readFrameMessage({ yard: 1, type: "call", id: 4, action: "a.b", with: { big: "x".repeat(FRAME_ARGS_MAX) } })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "query", id: 1, kind: "task", opts: { where: { "Review.state": "done" }, limit: 9999 } })).toMatchObject({ type: "query", id: 1, kind: "task", opts: { where: { "Review.state": "done" }, limit: 500 } });
+		expect(readFrameMessage({ yard: 1, type: "query", id: 1, kind: "Bad Kind!", opts: {} })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "watch", id: 2, kind: "project" })).toEqual({ type: "watch", id: 2, kind: "project" });
+		expect(readFrameMessage({ yard: 1, type: "unwatch", id: 2 })).toEqual({ type: "unwatch", id: 2 });
+		expect(readFrameMessage({ yard: 1, type: "open", href: "/w/x/tickets" })).toEqual({ type: "open", href: "/w/x/tickets" });
+		for (const href of ["//evil.example", "https://evil.example", "javascript:alert(1)"]) expect(readFrameMessage({ yard: 1, type: "open", href })).toBeNull();
+	});
+
+	test("the v2 bridge: call resolves with the result, query, watch and its changes, theme swaps tokens", async () => {
+		const doc = frameDocument({ html: "", assetOrigin: null, theme: "light", me: { id: "usr_1", name: "Ada" } });
+		const script = /<script>([\s\S]*?)<\/script>/.exec(doc)?.[1] ?? "";
+		const sent: Record<string, unknown>[] = [];
+		const listeners: ((e: { source: unknown; data: unknown }) => void)[] = [];
+		const parent = { postMessage: (m: Record<string, unknown>) => sent.push(m) };
+		const tokens = { textContent: "" };
+		const attrs: Record<string, string> = {};
+		type Yard = { version: number; me: { name: string }; theme: string; call: (a: string, w?: unknown) => Promise<unknown>; query: (k: string, o?: unknown) => Promise<unknown>; watch: (k: string, f: (c: unknown) => void) => () => void; open: (h: string) => void };
+		const win: { yard?: Yard } = {};
+		const document = { documentElement: { scrollHeight: 10, setAttribute: (k: string, v: string) => (attrs[k] = v) }, getElementById: () => tokens };
+		new Function("window", "parent", "addEventListener", "document", script)(win, parent, (t: string, f: (e: { source: unknown; data: unknown }) => void) => t === "message" && listeners.push(f), document);
+		const yard = win.yard!;
+		expect(yard.version).toBe(2);
+		expect(yard.me.name).toBe("Ada");
+		const deliver = (data: unknown) => listeners.forEach((f) => f({ source: parent, data }));
+
+		const calling = yard.call("tickets.add", { title: "x" });
+		const call = sent.find((m) => m.type === "call")!;
+		expect(call).toMatchObject({ yard: 1, type: "call", action: "tickets.add", with: { title: "x" } });
+		deliver(frameReply(call.id as number, { ok: true, value: { id: "task:t1" } }));
+		expect(await calling).toEqual({ id: "task:t1" });
+
+		const querying = yard.query("task", { where: { "Agent.whenFree": true } });
+		const query = sent.find((m) => m.type === "query")!;
+		deliver(frameReply(query.id as number, { ok: true, value: [{ id: "task:t1" }] }));
+		expect(await querying).toEqual([{ id: "task:t1" }]);
+
+		const seen: unknown[] = [];
+		const stop = yard.watch("project", (c) => seen.push(c));
+		const watch = sent.find((m) => m.type === "watch")!;
+		deliver(frameChange(watch.id as number, { kind: "project" }));
+		stop();
+		deliver(frameChange(watch.id as number, { kind: "project" }));
+		expect(seen).toEqual([{ kind: "project" }]);
+		expect(sent.at(-1)).toEqual({ yard: 1, type: "unwatch", id: watch.id });
+
+		yard.open("/w/x/tickets");
+		expect(sent.at(-1)).toEqual({ yard: 1, type: "open", href: "/w/x/tickets" });
+
+		deliver(frameTheme("dark", { text: "#eee" }));
+		expect(yard.theme).toBe("dark");
+		expect(attrs["data-theme"]).toBe("dark");
+		expect(tokens.textContent).toBe(":root{--text:#eee}");
 	});
 });

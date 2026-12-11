@@ -15,16 +15,24 @@ import { bindArgs, bindValue, type Scope } from "@yard/shared/view";
 import type { AppDeps } from "../../deps.ts";
 import { createEntity, deleteEntity, entityRow, getEntity, listStoreEntities, setComponent } from "../entities/store.ts";
 import { deliverOutbox } from "../entities/systems.ts";
+import { mayRead } from "@yard/shared/mod";
+import { listEntities } from "../entities/list.ts";
 import { activeMods, getKv, kvChanged, setKv, type ModEntry, type ModPlace } from "./catalog.ts";
 import { HttpStepError, runHttpStep } from "./outside.ts";
 import { AiStepError, runAiStep, runScriptStep } from "./steps.ts";
+import { checkCoreCaller, coreAction, isCoreAction, runCoreAction } from "./core-actions.ts";
 
 const MAX_DEPTH = 4;
 const MAX_STEPS = 50;
 /** Items one `create` with `each` makes or sets. */
 const MAX_EACH = 1000;
+/** Items one `call` with `each` runs for: each is a whole action. */
+const MAX_CALLS = 200;
+/** An `if` that binds to something true; an empty list is not. */
+const holds = (value: unknown): boolean => !!value && !(Array.isArray(value) && value.length === 0);
 
-export type RunDeps = Pick<AppDeps, "db" | "broker" | "links" | "sealed" | "secrets" | "vaults" | "agents" | "env">;
+/** Projects and chats are there where the API runs in full: core actions that start or answer projects need them. */
+export type RunDeps = Pick<AppDeps, "db" | "broker" | "links" | "sealed" | "secrets" | "vaults" | "agents" | "env"> & Partial<Pick<AppDeps, "containers" | "chats">>;
 
 /** Tokens the run's `ai` steps spent. */
 interface Spent {
@@ -47,6 +55,8 @@ export interface RunInput {
 	canWrite: boolean;
 	/** More values the steps can read: `$event` (a webhook's body), `$project`, `$from`. */
 	scope?: Record<string, unknown>;
+	/** The mod whose view or frame asked (`core` for Yard's own pages): a core action checks that mod's needs. */
+	caller?: string;
 }
 
 /** What runs: an action, or a system (which always may write: an admin turned the mod on). */
@@ -95,13 +105,19 @@ const systemUnit = (entry: ModEntry, system: string): Unit => {
 	return { name: system, steps: entry.checked.steps[def.steps] ?? [], write: true, params: {} };
 };
 
-function whereFilters(where: Record<string, unknown> | undefined, scope: Scope): { type: string; field: string; value: string }[] {
-	const out: { type: string; field: string; value: string }[] = [];
+function whereFilters(where: Record<string, unknown> | undefined, scope: Scope): { type: string; field: string; value: string; anyOf?: string[] }[] {
+	const out: { type: string; field: string; value: string; anyOf?: string[] }[] = [];
 	for (const [path, raw] of Object.entries(where ?? {})) {
 		const value = bindValue(raw, scope);
 		if (value === undefined || value === null || value === "") continue;
 		const match = path.match(/^((?:[a-z][a-z0-9-]*\.)?[A-Z][A-Za-z0-9]*)\.([A-Za-z0-9_.]+)$/);
 		if (!match) throw new StepFailure(`"${path}" is not Component.field`);
+		// A list matches any of its values (`Review.state: [plan, work]`), as a view's query does.
+		if (Array.isArray(value)) {
+			const anyOf = value.filter((v) => v !== undefined && v !== null && v !== "").map(String);
+			if (anyOf.length) out.push({ type: match[1]!, field: match[2]!, value: anyOf[0]!, anyOf });
+			continue;
+		}
 		out.push({ type: match[1]!, field: match[2]!, value: String(value) });
 	}
 	return out;
@@ -144,7 +160,10 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 			switch (step.type) {
 				case "query": {
 					const kind = step.kind ? String(bindValue(step.kind, scope)) : undefined;
-					out = await listStoreEntities(db, { workspaceId: place.workspaceId, kind, where: whereFilters(step.where, scope), limit: step.limit ?? 50 }, { userId: input.by });
+					// Its own kinds, and Yard's that it lists as `read: <kind>` and an org admin allowed (as its views read).
+					if (kind && !mayRead(entry.id, manifest.needs, kind)) throw new StepFailure(`${entry.id} does not list read: ${kind} under needs${entry.source !== "byyard" ? ", or an org admin has not allowed it" : ""}`);
+					const limit = step.limit ?? 50;
+					out = (await listEntities(db, { workspaceId: place.workspaceId, kind, where: whereFilters(step.where, scope), limit }, { userId: input.by })).slice(0, limit);
 					break;
 				}
 				case "create": {
@@ -250,14 +269,50 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 				case "call": {
 					if (depth >= MAX_DEPTH) throw new StepFailure("Actions call each other too deeply");
 					const target = step.action;
-					if (!target.startsWith(`${entry.id}.`) && !manifest.needs.includes(target)) throw new StepFailure(`${entry.id} does not list ${target} under needs`);
-					const owner = await actionOwner(deps, place, target);
-					const called = actionUnit(owner, target);
-					// A write action is approved where it starts: an action that reads cannot reach one, or an agent could change data with no person asked.
-					if (called.write && !unit.write) throw new StepFailure(`${unit.name} is not marked write, so it cannot call ${target}, which changes data`);
-					const inner = await runSteps(deps, input, owner, called, bindArgs(step.with, scope), depth + 1, log, touched, spent);
-					if (inner.status !== "done") return inner;
-					out = inner.result;
+					if (!target.startsWith(`${entry.id}.`) && !manifest.needs.includes(target)) throw new StepFailure(`${entry.id} does not list ${target} under needs${isCoreAction(target) && entry.source !== "byyard" ? ", or an org admin has not allowed it" : ""}`);
+					let callOne: (itemScope: Scope) => Promise<{ status: ModRunResult["status"]; result: unknown; ask: string | null }>;
+					if (isCoreAction(target)) {
+						const core = coreAction(target);
+						if (core.write && !unit.write) throw new StepFailure(`${unit.name} is not marked write, so it cannot call ${target}, which changes data`);
+						callOne = async (itemScope) => ({ status: "done", result: await runCoreAction({ deps, place, by: input.by }, target, bindArgs(step.with, itemScope)), ask: null });
+					} else {
+						const owner = await actionOwner(deps, place, target);
+						const called = actionUnit(owner, target);
+						// A write action is approved where it starts: an action that reads cannot reach one, or an agent could change data with no person asked.
+						if (called.write && !unit.write) throw new StepFailure(`${unit.name} is not marked write, so it cannot call ${target}, which changes data`);
+						callOne = (itemScope) => runSteps(deps, input, owner, called, bindArgs(step.with, itemScope), depth + 1, log, touched, spent);
+					}
+					if (step.each === undefined) {
+						if (step.if !== undefined && !holds(bindValue(step.if, scope))) {
+							out = null;
+							note = `${target}: skipped`;
+							break;
+						}
+						const inner = await callOne(scope);
+						if (inner.status !== "done") return inner;
+						out = inner.result;
+						break;
+					}
+					const items = bindValue(step.each, scope) ?? [];
+					if (!Array.isArray(items)) throw new StepFailure(`each: ${step.each} is not a list`);
+					if (items.length > MAX_CALLS) throw new StepFailure(`each: ${items.length} items, more than ${MAX_CALLS}`);
+					const ran: unknown[] = [];
+					const results: unknown[] = [];
+					const failed: { item: unknown; error: string }[] = [];
+					for (const item of items) {
+						const itemScope: Scope = { ...scope, item, $item: item, $done: ran };
+						if (step.if !== undefined && !holds(bindValue(step.if, itemScope))) continue;
+						ran.push(item);
+						try {
+							const inner = await callOne(itemScope);
+							if (inner.status === "done") results.push(inner.result);
+							else failed.push({ item, error: inner.status === "waiting" ? "waits for a person's yes" : "failed" });
+						} catch (err) {
+							failed.push({ item, error: err instanceof Error ? err.message : String(err) });
+						}
+					}
+					out = { ran: ran.length, results, failed };
+					note = `${target} × ${ran.length}${failed.length ? `: ${failed.length} failed` : ""}`;
 					break;
 				}
 				case "ask": {
@@ -359,6 +414,7 @@ async function runAndRecord(deps: RunDeps, input: RunInput, entry: ModEntry, uni
 
 /** Runs an action of a mod that is on at the place, and records the run. */
 export async function runModAction(deps: RunDeps, input: RunInput, trigger: string | null = null): Promise<ModRunResult> {
+	if (isCoreAction(input.action)) return runCore(deps, input);
 	const entry = await actionOwner(deps, input.place, input.action);
 	const def = entry.checked.manifest!.actions[input.action]!;
 	if (def.write && !input.canWrite) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
@@ -367,6 +423,20 @@ export async function runModAction(deps: RunDeps, input: RunInput, trigger: stri
 	if (unasked) input = { ...input, approved: true };
 	if (def.write && !input.approved) throw new RequestError(409, "needs_approval", `${def.label ?? input.action} changes data; a person confirms it first (an approval from POST …/mod-actions/${input.action}/approvals, sent as approval)`);
 	return runAndRecord(deps, input, entry, actionUnit(entry, input.action), trigger);
+}
+
+/**
+ * Yard's own action (`core-actions.ts`) run for a person: by a mod's view or frame (its `caller`, whose needs are
+ * checked), or Yard's own page. One that writes needs the person's approval, like a mod's.
+ */
+async function runCore(deps: RunDeps, input: RunInput): Promise<ModRunResult> {
+	const def = coreAction(input.action);
+	if (input.caller) await checkCoreCaller(deps, input.place, input.caller, input.action);
+	if (def.write && !input.canWrite) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
+	if (def.write && !input.approved) throw new RequestError(409, "needs_approval", `${def.label} changes data; a person confirms it first (an approval from POST …/mod-actions/${input.action}/approvals, sent as approval)`);
+	const started = Date.now();
+	const result = await runCoreAction({ deps, place: input.place, by: input.by }, input.action, input.args);
+	return { runId: "", status: "done", result: result ?? null, error: null, steps: [{ type: "call", id: null, ms: Date.now() - started, ok: true, note: input.action }], tokens: 0, ask: null };
 }
 
 /** Runs a system of a mod (a webhook's event, a schedule, Sync now) as `by`, and records the run. */

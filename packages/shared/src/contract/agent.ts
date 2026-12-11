@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
-import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
+import { AgentLimitWindow, AgentProvider, AgentTodo, BuiltinProvider, BackgroundProcess, isModProvider, SubagentFields, ToolKind } from "./agent-events.ts";
 import { TestRun } from "./test-runs.ts";
 import { AppName, AppSecretProposal, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
@@ -67,6 +67,7 @@ export const AGENT_CATALOG: { provider: AgentProvider; name: string; /** `none`:
 
 /** What a provider can do. Nothing for one the catalog does not know: a control with no capability is hidden. */
 export function capabilitiesOf(provider: string | null | undefined): AgentCapabilities {
+	if (provider && isModProvider(provider)) return { noAccount: true, effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false };
 	return AGENT_CATALOG.find((agent) => agent.provider === provider)?.capabilities ?? { effort: false, steering: false, subagents: false, terminal: false, contextUsage: false, subscriptionUsage: false, modelDiscovery: false };
 }
 
@@ -78,7 +79,7 @@ export function modelFor(provider: string | null | undefined, model: string | nu
 export const AgentAccount = z
 	.object({
 		id: z.string(),
-		provider: AgentProvider,
+		provider: BuiltinProvider,
 		label: z.string(),
 		status: z.enum(["pending", "active", "expired"]),
 		/** `login`: signed in through the CLI. `api_key`: a key from the provider's console; there is nothing to sign in. */
@@ -102,7 +103,8 @@ export const RenameAgentAccountBody = z.object({ label: z.string().trim().min(1)
 
 export const CreateAgentAccountBody = z
 	.object({
-		provider: AgentProvider,
+		/** Accounts are for Yard's own agents: a mod's agent takes its key from the mod's secrets. */
+		provider: BuiltinProvider,
 		label: z.string().trim().max(60).optional(),
 		/** An API key instead of a sign-in, from a client older than the vault. Never returned. */
 		apiKey: z.string().trim().min(16).max(400).regex(/^\S+$/, "A key has no spaces").optional(),
@@ -498,7 +500,7 @@ export type ChatTurnUsage = z.infer<typeof ChatTurnUsage>;
 
 /** The latest plan-limit windows an agent account reported, and when (they are only seen during turns). */
 export const AgentLimits = z
-	.object({ provider: AgentProvider, accountId: z.string().nullable(), windows: z.array(AgentLimitWindow), observedAt: z.string() })
+	.object({ provider: BuiltinProvider, accountId: z.string().nullable(), windows: z.array(AgentLimitWindow), observedAt: z.string() })
 	.meta({ id: "AgentLimits" });
 export type AgentLimits = z.infer<typeof AgentLimits>;
 

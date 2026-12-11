@@ -3,17 +3,17 @@
  * sees the tasks started from the project or linked to it; the workspace's box sees every task of the workspace.
  * Comments go in the task's one comment thread (an `entity` anchor), as the turn's agent, or the person in a terminal.
  */
-import { AGENT_CATALOG } from "@yard/shared/contract";
+import { AGENT_CATALOG, CreateTaskBody } from "@yard/shared/contract";
 import { canEditWorkspace, planHref, RequestError, type WorkspaceRole } from "@yard/shared";
 import { taskNumber, type BoxCliOp, type BoxTask, type BoxTaskList } from "@yard/shared/protocol";
 import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { resolveContext } from "@yard/shared/entity";
-import { commentThread, cycle, entityLink, org, repo, task, user, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { commentThread, crewRule, cycle, entityLink, org, repo, task, user, workspace, workspaceAgent, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { workspaceHost } from "./chat/context-host.ts";
 import { isAgentComment } from "./comments-box.ts";
 import { addComment, announceThread, threadDto, type CommentActor } from "./comments.ts";
-import { taskRef, taskWritten, type TaskRow } from "./plan.ts";
+import { createTask, taskRef, taskWritten, type TaskRow } from "./plan.ts";
 
 type TaskOp = Extract<BoxCliOp, { op: `task.${string}` }>;
 export const isTaskOp = (request: BoxCliOp): request is TaskOp => request.op.startsWith("task.");
@@ -143,6 +143,21 @@ export async function taskBoxOp(deps: AppDeps, caller: Caller, request: TaskOp):
 			write();
 			const row = await one(request.task);
 			await comment(row, request.text);
+			return show(row);
+		}
+		case "task.add": {
+			write();
+			if (request.agent && request.rule) throw new RequestError(400, "invalid_request", "An agent or a rule, not both.");
+			const byName = <T extends { id: string; name: string }>(rows: T[], name: string, what: string): T => {
+				const hit = rows.find((r) => r.id === name) ?? rows.find((r) => r.name.toLowerCase() === name.toLowerCase());
+				if (!hit) throw new RequestError(404, `${what}_not_found`, `There is no ${what} "${name}" in this workspace (${rows.map((r) => r.name).join(", ") || "none"}).`);
+				return hit;
+			};
+			const agentId = request.agent ? byName(await db.select({ id: workspaceAgent.id, name: workspaceAgent.name }).from(workspaceAgent).where(eq(workspaceAgent.workspaceId, caller.workspace.id)), request.agent, "agent").id : undefined;
+			const ruleId = request.rule ? byName(await db.select({ id: crewRule.id, name: crewRule.name }).from(crewRule).where(eq(crewRule.workspaceId, caller.workspace.id)), request.rule, "rule").id : undefined;
+			const handed = agentId || ruleId ? { ...(agentId ? { agentId } : {}), ...(ruleId ? { ruleId } : {}), ...(request.whenFree ? { whenFree: true } : {}) } : undefined;
+			const row = await createTask(db, caller.workspace.id, caller.userId, CreateTaskBody.parse({ title: request.title, body: request.body, agent: handed }));
+			deps.broker.publish(`ws:${row.workspaceId}`, "plan.changed", { cycleId: row.cycleId ?? undefined, taskId: row.id });
 			return show(row);
 		}
 	}

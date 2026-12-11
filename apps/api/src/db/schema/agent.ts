@@ -1,4 +1,4 @@
-import type { RemoteSessionCard } from "@yard/shared/contract";
+import type { AgentProvider, BuiltinProvider, RemoteSessionCard } from "@yard/shared/contract";
 import type { ChatStepRun, ChatAction, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SetupFailureDetail, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
@@ -15,7 +15,10 @@ import { runner } from "./runner.ts";
 /** `container.review`: the contract's `ProjectReview`, and the diffs it read (a hash) so an unchanged diff is not read twice. */
 export type ProjectReviewRow = import("@yard/shared/contract").ProjectReview & { fingerprint: string };
 
-const PROVIDERS = ["claude", "codex", "cursor", "grok", "fake"] as const;
+/** Who runs a turn (or holds an account): one of Yard's own agents, or a mod's agent (`mod:<mod>.<name>`). Text, so a mod's needs no migration. */
+const agentProvider = () => text("provider").$type<AgentProvider>();
+/** Accounts, and the limits they report, are of Yard's own agents only: a mod's agent has no account. */
+const accountProvider = () => text("provider").$type<BuiltinProvider>();
 
 /**
  * A person's sign-in to an agent CLI. The credential files themselves are a
@@ -29,7 +32,7 @@ export const agentAccount = pgTable(
 		userId: text("user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
-		provider: text("provider", { enum: PROVIDERS }).notNull(),
+		provider: accountProvider().notNull(),
 		label: text("label").notNull(),
 		status: text("status", { enum: ["pending", "active", "expired"] }).notNull().default("pending"),
 		/** How it authenticates: the CLI's own sign-in, or an API key the person pasted. */
@@ -66,7 +69,7 @@ export const agentAccountWorkspace = pgTable(
 		userId: text("user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
-		provider: text("provider", { enum: PROVIDERS }).notNull(),
+		provider: accountProvider().notNull(),
 		/** Tried in this order; the next one when usage runs out. */
 		position: integer("position").notNull().default(0),
 		/** Null: it serves every rule. Else the `crew_rule` ids this account may serve. */
@@ -84,7 +87,7 @@ export const workspaceAgent = pgTable(
 		workspaceId: text("workspace_id")
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
-		provider: text("provider", { enum: PROVIDERS }).notNull(),
+		provider: agentProvider().notNull(),
 		/** Shown in pickers and mentions. */
 		name: text("name").notNull(),
 		/** Null: the provider's default. */
@@ -207,7 +210,7 @@ export const container = pgTable(
 		chatLogBlockId: text("chat_log_block_id"),
 		/** The spec block this project was made from ("Write spec"), on the tab `sourceSheetId`; the block mirrors the project's spec and status. Null for one made any other way. */
 		specBlockId: text("spec_block_id"),
-		provider: text("provider", { enum: PROVIDERS }),
+		provider: agentProvider(),
 		model: text("model"),
 		effort: text("effort"),
 		additions: integer("additions").notNull().default(0),
@@ -658,7 +661,7 @@ export interface ChatMessageMeta {
 	turnUsage?: ChatTurnUsage;
 	/** Agent messages: the `agent_limit_snapshot` key of the account the turn ran with (never shown). */
 	limitsKey?: string;
-	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
+	agent?: { provider: AgentProvider; model: string | null };
 	/** What kind of turn produced or was asked for by this message. */
 	mode?: TurnMode;
 	/** Agent messages: the steps it proposes (`chat-steps`), as they stand; and what it found (`chat-findings`). */
@@ -765,7 +768,7 @@ export const chatQueue = pgTable(
 		/** The sheet the message was sent from (its context comes from there); null: the workspace canvas, or a project. */
 		sheetId: text("sheet_id"),
 		attachments: jsonb("attachments").$type<string[]>().notNull().default([]),
-		provider: text("provider", { enum: PROVIDERS }),
+		provider: agentProvider(),
 		model: text("model"),
 		effort: text("effort"),
 		/** Set on an item Yard queued itself to carry on a turn that was cut off: the turn it continues. */
@@ -821,7 +824,7 @@ export const agentUsageLimit = pgTable("agent_usage_limit", {
 	userId: text("user_id")
 		.notNull()
 		.references(() => user.id, { onDelete: "cascade" }),
-	provider: text("provider", { enum: PROVIDERS }).notNull(),
+	provider: agentProvider().notNull(),
 	/** When the provider said usage comes back; null: it did not say, so a person resumes it. */
 	resetsAt: ts("resets_at"),
 	createdAt: createdAt(),
@@ -836,7 +839,7 @@ export const agentLimitSnapshot = pgTable("agent_limit_snapshot", {
 	userId: text("user_id")
 		.notNull()
 		.references(() => user.id, { onDelete: "cascade" }),
-	provider: text("provider", { enum: PROVIDERS }).notNull(),
+	provider: accountProvider().notNull(),
 	windows: jsonb("windows").$type<AgentLimitWindow[]>().notNull().default([]),
 	observedAt: ts("observed_at").notNull(),
 });

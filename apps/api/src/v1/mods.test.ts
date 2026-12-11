@@ -235,6 +235,49 @@ describe("mods", () => {
 		expect((await json<StoredEntityList>(mia.get(`${base}/entities?kind=peeker.note`))).entities).toEqual([]);
 	});
 
+	test("a call with each runs once per item that passes if, keeps failures and runs on", async () => {
+		const files = {
+			"mod.json": JSON.stringify({
+				id: "looper",
+				name: "Looper",
+				version: "0.1.0",
+				entities: { "looper.note": ["Title"] },
+				actions: {
+					"looper.note": { params: { title: { type: "text", required: true } }, steps: "actions/note.yaml", write: true },
+					"looper.many": { params: { titles: { type: "text", required: true } }, steps: "actions/many.yaml", write: true },
+				},
+			}),
+			"actions/note.yaml": "steps:\n  - type: fail\n    if: \"{{ title == 'boom' }}\"\n    text: Not boom\n  - type: create\n    id: made\n    kind: looper.note\n    components:\n      Title: { text: \"{{ title }}\" }\n  - type: return\n    value: $title\n",
+			"actions/many.yaml": [
+				"steps:",
+				"  - type: call",
+				"    id: notes",
+				"    action: looper.note",
+				"    each: \"{{ split($titles) }}\"",
+				"    if: \"{{ $item != 'skip' && !includes($done, $item) }}\"",
+				"    with: { title: $item }",
+				"  - type: call",
+				"    id: never",
+				"    action: looper.note",
+				"    if: \"{{ split('') }}\"",
+				"    with: { title: never }",
+				"  - type: return",
+				"    value: { notes: $notes, never: $never }",
+			].join("\n"),
+		};
+		const draft = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "looper", name: "Looper", files, summary: "Calls in a loop" }));
+		await json(mia.post(`${base}/mods/looper/drafts/${draft.id}/decision`, { decision: "approve" }));
+		const out = await json<ModRunResult>(run(mia, "looper.many", { with: { titles: "a, b, skip, a, boom" }, approved: true }));
+		expect(out.status).toBe("done");
+		const result = out.result as { notes: { ran: number; results: unknown[]; failed: { item: unknown; error: string }[] }; never: unknown };
+		expect(result.notes.ran).toBe(3);
+		expect(result.notes.results).toEqual(["a", "b"]);
+		expect(result.notes.failed).toEqual([{ item: "boom", error: "Not boom" }]);
+		expect(result.never).toBeNull();
+		const notes = (await json<StoredEntityList>(mia.get(`${base}/entities?kind=looper.note`))).entities.map((e) => (e.components.Title?.data as { text: string }).text);
+		expect(notes.sort()).toEqual(["a", "b"]);
+	});
+
 	test("the member's key–value cache is theirs across visits; the mod page lists what a mod keeps and clears it, and its runs with who ran them", async () => {
 		const at = `${base}/mods/checklist/kv/ui.filters`;
 		await json(vic.put(at, { value: { show: ["todo"] } }));

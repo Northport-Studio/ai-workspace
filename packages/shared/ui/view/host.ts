@@ -1,5 +1,5 @@
 import type { Component } from "svelte";
-import type { ComponentDef, FrameKvScope, Scope, ViewAction } from "../../src/view/index.ts";
+import type { ComponentDef, FrameKvScope, FrameMe, FrameQuery, Scope, ViewAction } from "../../src/view/index.ts";
 
 /** One of Yard's own modules (`module: { src: "yard:plan" }`): how to load it, and what it is drawn with. */
 export interface ViewModuleRef {
@@ -12,6 +12,25 @@ export interface ViewModuleRef {
 export interface ViewKv {
 	get: (key: string, scope: FrameKvScope) => Promise<unknown>;
 	set: (key: string, value: unknown, scope: FrameKvScope) => Promise<void>;
+}
+
+/**
+ * The frame SDK as the host answers it (`window.yard` in a frame): every call is checked against the view's mod's
+ * `needs` by the host, and again by the API. A promise that rejects tells the frame why.
+ */
+export interface FrameApi {
+	/** Runs an action as the person and resolves with its result, or `{ needs_approval: true }` when it waits for a person. */
+	call: (action: string, args: Record<string, unknown>) => Promise<unknown>;
+	/** Entities of a kind: the mod's own, or one it lists as `read: <kind>`. */
+	query: (kind: string, opts: FrameQuery) => Promise<unknown[]>;
+	/** Changes to a kind as they happen; returns the function that stops listening. */
+	watch: (kind: string, onchange: (change: unknown) => void) => () => void;
+	/** Opens a page of the app (`/projects/x`). */
+	open: (href: string) => void;
+	/** Who looks at it. */
+	me: FrameMe | null;
+	/** The app's design tokens as they are now (`FRAME_TOKENS`), for the frame's CSS. */
+	tokens: () => Record<string, string>;
 }
 
 /**
@@ -32,6 +51,10 @@ export interface ViewHost {
 	markdown?: (text: string) => string;
 	/** The URL a custom element's script loads from (`frame`), or null when the mod has no such file. */
 	frameScript?: (src: string) => { url: string; origin: string | null } | null;
+	/** A mod frame file (`frame: { src }`) inlined into HTML from the mod's files (`inlineFrameFile`), or null. Wins over `frameScript`. */
+	frameHtml?: (src: string) => string | null;
+	/** The frame SDK: results, queries, watches, open, me and tokens. Without it a frame only sends actions. */
+	frameApi?: FrameApi;
 	/** The hosts a frame may reach: the `network:` needs of the view's mod. None: no network at all. */
 	frameNetwork?: readonly string[];
 	/** A view component by name (`name` the view's own mod's, `mod/name` another's), or null when there is none. */

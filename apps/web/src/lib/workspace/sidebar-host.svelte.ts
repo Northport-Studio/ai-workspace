@@ -162,6 +162,14 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	// Plan, Actions, Monitors, Apps…) in their group, Yard's own (Pinned, repositories, history), people, settings, and
 	// making a doc or a prototype.
 	let moreAnchor = $state<HTMLElement | null>(null);
+	// ── A mod's row's card (`hover` in `mod.json`): after a moment on the row, gone as soon as the pointer leaves ──
+	let navHover = $state<{ view: string; anchor: HTMLElement } | null>(null);
+	let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+	function hoverNav(view: string, anchor: HTMLElement | null): void {
+		clearTimeout(hoverTimer);
+		if (!anchor) navHover = null;
+		else if (!phone) hoverTimer = setTimeout(() => (navHover = { view, anchor }), 350);
+	}
 	type MoreRow = { id: string; label: string; icon: IconName; href?: string; run?: () => void; aside?: string; current?: boolean; order?: number };
 	/** A mod's rows of More's group `group`, among Yard's own there (each at its `order`). */
 	const grouped = (group: number, own: MoreRow[]): MoreRow[] =>
@@ -211,7 +219,17 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
 		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
-		...navRows.filter((row) => row.where === "top").map((row): NavPlace => ({ id: ["search", "home", "inbox", "accounts"].includes(row.id) ? row.key : row.id, label: row.label, icon: row.icon, href: row.href, count: row.badge?.count || undefined, current: row.current, data: { [`data-sidebar-${row.id}`]: "" } })),
+		...navRows.filter((row) => row.where === "top").map((row): NavPlace => ({
+			id: ["search", "home", "inbox", "accounts"].includes(row.id) ? row.key : row.id,
+			label: row.label,
+			icon: row.icon,
+			href: row.href,
+			count: row.badge?.count || undefined,
+			...(row.badge?.count && row.badge.tone && row.badge.tone !== "neutral" ? { dot: { tone: row.badge.tone, label: `${row.badge.count} in ${row.label}` } } : {}),
+			...(row.hover ? { onhover: (anchor: HTMLElement | null) => hoverNav(row.hover!, anchor) } : {}),
+			current: row.current,
+			data: { [`data-sidebar-${row.id}`]: "" },
+		})),
 		{ id: "accounts", label: "AI accounts", icon: "key", href: `${base}/accounts`, count: usageBadge.text(workspace?.id), current: place === "accounts", data: { "data-sidebar-accounts": "" } },
 	]);
 
@@ -272,6 +290,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get accountLinks() { return accountLinks; },
 		get accountOpen() { return accountOpen; },
 		set accountOpen(value) { accountOpen = value; },
+		get navHover() { return navHover; },
 		get moreAnchor() { return moreAnchor; },
 		set moreAnchor(value) { moreAnchor = value; },
 		get moreRows() { return moreRows; },

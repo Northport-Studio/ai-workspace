@@ -1,0 +1,6 @@
+{
+  "id": "page",
+  "title": "Tickets",
+  "slot": "pane.tab",
+  "body": [{ "frame": { "src": "frames/board.html", "fill": true, "title": "Tickets board" } }]
+}

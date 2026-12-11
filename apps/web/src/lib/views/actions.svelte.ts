@@ -82,6 +82,33 @@ export class ViewActions {
 		}
 	}
 
+	/**
+	 * A frame's `yard.call`: answers the action's result. A write runs without a dialog only when the person has just
+	 * clicked inside the frame; otherwise it is asked about, and a no answers `{ needs_approval: true }`.
+	 */
+	async frameCall(name: string, args: Record<string, unknown>, clicked: boolean): Promise<unknown> {
+		const { kind } = actionOwner(name);
+		if (kind === "open" || kind === "agent") return this.run({ action: name }, args);
+		if (!mayCall(this.host.mod, this.host.needs, name)) throw new Error(`This mod may not call ${name}: it does not list it under needs.`);
+		const handler = this.registry.action(name);
+		if (!handler) throw new Error(`${actionWords(name)} is not available: its mod is not on.`);
+		if (handler.writes && !clicked) {
+			const ok = await this.#ask({ title: handler.label, body: `${handler.label}${this.host.mod === actionOwner(name).owner ? "" : ` (from ${actionOwner(name).owner})`}?`, confirmLabel: handler.label });
+			if (!ok) return { needs_approval: true };
+		}
+		this.busy = new Set([...this.busy, name]);
+		try {
+			const confirm = (ask: string) => this.#ask({ title: handler.label, body: ask, confirmLabel: "Go ahead" });
+			const result = await handler.run(args, { workspaceId: this.host.workspaceId, caller: this.host.mod, entity: this.host.entity(), project: this.host.project(), approved: handler.writes, confirm });
+			this.last = { action: name, result, error: null };
+			return result;
+		} finally {
+			const next = new Set(this.busy);
+			next.delete(name);
+			this.busy = next;
+		}
+	}
+
 	/** A data source that is an action reads without asking (it may not write: `writes` handlers are refused). */
 	async read(name: string, args: Record<string, unknown>): Promise<unknown> {
 		if (!mayCall(this.host.mod, this.host.needs, name)) throw new Error(`This view may not call ${name}.`);

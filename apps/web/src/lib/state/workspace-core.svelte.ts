@@ -184,12 +184,13 @@ export abstract class WorkspaceSessionCore {
 	 * Counts the entities of each row's `<mod>.<kind>` matching `where`, and says the count beside the row. The returned
 	 * function drops counts that come back after it is called (the person moved on).
 	 */
-	countNavBadges(workspaceId: string, rows: readonly { key: string; kind: string; where?: string }[]): () => void {
+	countNavBadges(workspaceId: string, rows: readonly { key: string; kind: string; where?: string; caller?: string; tone?: NavBadge["tone"] }[]): () => void {
 		let stale = false;
 		for (const row of rows)
-			api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: workspaceId }, query: { kind: row.kind, ...(row.where ? { where: row.where } : {}), limit: 200 } } })
+			// `caller`: a row's query reads as the mod, so a kind it may not read (no `read:`, or not allowed yet) counts nothing.
+			api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: workspaceId }, query: { kind: row.kind, ...(row.where ? { where: row.where } : {}), ...(row.caller ? { caller: row.caller } : {}), limit: 200 } } })
 				.then((res) => {
-					if (!stale && res.data) this.setNavBadge(row.key, res.data.entities.length ? { count: res.data.entities.length } : null);
+					if (!stale && res.data) this.setNavBadge(row.key, res.data.entities.length ? { count: res.data.entities.length, ...(row.tone ? { tone: row.tone } : {}) } : null);
 				})
 				.catch(() => {});
 		return () => (stale = true);

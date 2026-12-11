@@ -1,4 +1,4 @@
-import { capabilitiesOf } from "@yard/shared/contract";
+import { capabilitiesOf, isModProvider } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { sealForMe } from "#lib/vault.ts";
@@ -6,6 +6,7 @@ import type { components } from "@yard/shared/client";
 import { auth } from "./auth.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { API_KEY_HINT } from "#lib/format/agent-accounts.ts";
+import { loadAgentCatalog } from "./agent-defaults.ts";
 ;
 
 export type AgentAccount = components["schemas"]["AgentAccount"];
@@ -14,10 +15,12 @@ export type AgentProvider = AgentAccount["provider"];
 
 /** One entry of `GET /v1/agent/catalog`. */
 export interface CatalogAgent {
-	provider: AgentProvider;
+	provider: AgentProvider | `mod:${string}.${string}`;
 	name: string;
-	/** `code`: open a URL, paste the code back. `device`: type a shown code on the provider's page. */
-	login: "code" | "device";
+	/** `code`: open a URL, paste the code back. `device`: type a shown code on the provider's page. `none`: no sign-in. */
+	login: "code" | "device" | "none";
+	/** The mod that adds it: it needs no account, its key is the mod's secret. */
+	mod?: string;
 	models: { id: string; name: string }[];
 	/** What a turn runs with when no model is picked. */
 	defaultModel: string;
@@ -58,6 +61,9 @@ const FINAL: AgentLoginState["phase"][] = ["authorized", "error", "expired"];
  * report success as a boolean and leave the reason in `error`.
  */
 export class AgentAccountsState {
+	/** In a workspace, the catalog also has the agents its mods add. */
+	constructor(private readonly workspaceId?: string) {}
+
 	catalog = $state<CatalogAgent[]>([]);
 	accounts = $state<AgentAccount[]>([]);
 	/** The sign-in in progress (its `accountId` says which account), or null. */
@@ -132,6 +138,11 @@ export class AgentAccountsState {
 		return (account && this.agentName(account.provider)) || "the agent";
 	}
 
+	/** The agents of the catalog one signs in to: Yard's own (a mod's agent has no account). */
+	get accountAgents(): (CatalogAgent & { provider: AgentProvider })[] {
+		return this.catalog.filter((agent): agent is CatalogAgent & { provider: AgentProvider } => !agent.mod && !isModProvider(agent.provider));
+	}
+
 	agentName(provider: string): string {
 		return this.catalog.find((a) => a.provider === provider)?.name ?? provider;
 	}
@@ -156,9 +167,9 @@ export class AgentAccountsState {
 		this.loading = true;
 		this.error = null;
 		try {
-			const [catalog, accounts] = await Promise.all([unwrap(api.GET("/v1/agent/catalog")), unwrap(api.GET("/v1/agent-accounts"))]);
+			const [catalog, accounts] = await Promise.all([loadAgentCatalog(this.workspaceId), unwrap(api.GET("/v1/agent-accounts"))]);
 			// The API types `provider` as a plain string here; the values are the same enum accounts use.
-			this.catalog = catalog.agents as CatalogAgent[];
+			this.catalog = catalog;
 			this.accounts = accounts.accounts;
 			return true;
 		} catch (err) {

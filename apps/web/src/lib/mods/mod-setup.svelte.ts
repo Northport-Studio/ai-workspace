@@ -102,7 +102,22 @@ export class ModSetupState {
 		if (step.type === "webhook") return this.hooks.some((h) => h.system === step.system);
 		if (step.type === "test") return this.tested[step.action]?.status === "done";
 		if (step.type === "field" || step.type === "mapping") return answered(step, this.setup!.answers?.[step.key]);
+		if (step.type === "consent") return this.consented;
 		return null;
+	}
+
+	// --- consent -------------------------------------------------------------------------------------------------------
+
+	/** An org admin allowed all the mod asks to reach in Yard; true for a mod that asks for none (or Yard's own). */
+	get consented(): boolean {
+		const consent = this.setup?.consent;
+		return !consent || consent.needs.every((need) => consent.allowed.includes(need));
+	}
+
+	/** Allow what the mod asks to reach in Yard, or take it back (org admins). */
+	async setConsent(allow: boolean): Promise<void> {
+		const next = await this.#act("consent", () => unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/consent", { params: { path: this.#path, query: this.#place }, body: { allow } })), allow ? "Allowed." : "Taken back.");
+		if (next) this.setup = next;
 	}
 
 	// --- field and mapping steps -----------------------------------------------------------------------------------

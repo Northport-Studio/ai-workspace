@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FEATURES } from "../mod/features.ts";
+import { ViewQuery } from "../view/schema.ts";
 import { SealedSecret } from "./vault.ts";
 
 /**
@@ -65,7 +66,19 @@ export const ModStep = z.discriminatedUnion("type", [
 	/** The mod's key–value cache. */
 	z.object({ type: z.literal("kv"), id: z.string().max(40).optional(), op: z.enum(["get", "set", "delete"]), key: z.string().max(200), scope: z.enum(KV_SCOPES).default("member"), value: z.unknown().optional(), ttl: z.number().int().min(1).max(31_536_000).optional() }),
 	/** Another action, its own mod's or one it needs. */
-	z.object({ type: z.literal("call"), id: z.string().max(40).optional(), action: z.string().max(200), with: z.record(z.string(), z.unknown()).optional() }),
+	z.object({
+		type: z.literal("call"),
+		id: z.string().max(40).optional(),
+		action: z.string().max(200),
+		with: z.record(z.string(), z.unknown()).optional(),
+		/**
+		 * A list (bound, up to 200 items): the call runs once per item, each read as `$item`, with `$done` the items it
+		 * already ran for. One that fails is kept with why, and the others still run.
+		 */
+		each: z.string().max(200).optional(),
+		/** The call runs only when this binds to something true; with `each`, it is asked of each item. */
+		if: z.string().max(500).optional(),
+	}),
 	/** Stops the run until a person approves (shown as a card; the person who started it answers in step 1). */
 	z.object({ type: z.literal("ask"), id: z.string().max(40).optional(), text: z.string().max(500) }),
 	/** The answer of the action: what a view or an agent gets back. */
@@ -185,6 +198,11 @@ export const ModSetupStep = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("secret"), name: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/), label: z.string().max(80).optional(), help: z.string().max(500).optional() }),
 	/** Runs one of the mod's actions that only reads and shows its answer. */
 	z.object({ type: z.literal("test"), action: z.string().max(200), label: z.string().max(80).optional() }),
+	/**
+	 * Consent: what the mod asks to reach in Yard (its guarded needs: reading tasks, projects and agents, adding an
+	 * agent, acting on tasks and projects), which an org admin allows here. Placed first when the setup does not place it.
+	 */
+	z.object({ type: z.literal("consent"), text: z.string().max(2000).optional() }),
 	/** The webhook address of a system, to copy into the service, with its signing secret. */
 	z.object({ type: z.literal("webhook"), system: z.string().max(120), label: z.string().max(80).optional(), help: z.string().max(500).optional() }),
 	/**
@@ -260,13 +278,53 @@ export const ModNavRow = z
 		keywords: z.array(z.string().max(40)).max(20).default([]),
 		/**
 		 * The count beside it: how many entities of one of the mod's own kinds (`showcase`, for `<mod>.showcase`) there
-		 * are, of those matching `where` (`Status.state:new`), as the entity list reads it. A mod with code of its own
-		 * (`lib/Nav.svelte`) may say more.
+		 * are, of those matching `where` (`Status.state:new`), as the entity list reads it; or how many a view `query`
+		 * finds (`{ kind: "project", where: { "Review.state": ["plan", "work"] } }`), of a kind the mod may read. `tone`
+		 * marks a count that waits on the person (`warn`). A mod with code of its own (`lib/Nav.svelte`) may say more.
 		 */
-		badge: z.object({ kind: z.string().regex(/^[a-z][a-z0-9-]*$/, "one of the mod's own kinds, without the mod: showcase"), where: z.string().max(200).optional() }).strict().optional(),
+		badge: z
+			.object({
+				kind: z.string().regex(/^[a-z][a-z0-9-]*$/, "one of the mod's own kinds, without the mod: showcase").optional(),
+				where: z.string().max(200).optional(),
+				query: ViewQuery.optional(),
+				tone: z.enum(["ok", "warn", "danger", "info", "neutral"]).optional(),
+			})
+			.strict()
+			.refine((b) => !!b.kind !== !!b.query, { message: "a kind of the mod's own, or a query: one of them" })
+			.refine((b) => !(b.query && b.where), { message: "where goes in the query" })
+			.optional(),
+		/** A view of the mod in the `nav.hover` slot, shown while the pointer rests on the row: quick counts, what is next. */
+		hover: z.string().regex(/^[\w\-./]+\.(json|ya?ml)$/, "a view file of the mod: views/hover.json").max(200).optional(),
 	})
 	.strict();
 export type ModNavRow = z.infer<typeof ModNavRow>;
+
+/**
+ * An agent a mod adds (`agents.<name>`): its provider id is `mod:<mod>.<name>`, and it stands beside Claude Code and
+ * Codex in pickers, rules and crews. `command` runs in the project's box from the mod's files and speaks ACP on its
+ * stdio (through `yard-acp`); `keyEnv` is the variable it reads its key from, the secret of that name under `needs`.
+ */
+export const ModAgentDef = z
+	.object({
+		label: z.string().min(1).max(60),
+		command: z.array(z.string().min(1).max(500)).min(1).max(20),
+		/** A read action of the mod answering `[{ id, label, tools }]`: the models the agent offers. */
+		models: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-.]*$/, "an action: <mod>.<name>").optional(),
+		keyEnv: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "an environment variable: A_KEY").optional(),
+		/** Environment variables the agent starts with, each the answer to a setup field's box: `{ "BASE_URL": "server.url" }`. */
+		env: z
+			.record(
+				z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "an environment variable: A_NAME"),
+				z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}\.[a-z][a-zA-Z0-9_]{0,39}$/, "a setup field's box: <key>.<input>"),
+			)
+			.refine((env) => !Object.keys(env).some((name) => reservedEnv(name)), "sets a variable Yard or the box sets itself (PATH, HOME, LD_*, NODE_*, BUN_*, YARD_* and the like)")
+			.optional(),
+	})
+	.strict();
+export type ModAgentDef = z.infer<typeof ModAgentDef>;
+
+/** Names a mod agent's `env` may not set: what the box, Bun or Yard itself depends on. */
+export const reservedEnv = (name: string) => ["PATH", "HOME", "USER", "SHELL", "TMPDIR", "PWD"].includes(name) || /^(LD_|DYLD_|NODE_|BUN_|YARD_)/.test(name);
 
 export const ModManifest = z
 	.object({
@@ -311,6 +369,8 @@ export const ModManifest = z
 			.max(10)
 			.default([])
 			.refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length, "each nav row has an id of its own"),
+		/** Agents it adds (`ModAgentDef`), each listed under `needs` as `agent: <name>`. */
+		agents: z.record(z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "an agent's name: lowercase letters, digits and dashes"), ModAgentDef).default({}),
 	})
 	.strict();
 export type ModManifest = z.infer<typeof ModManifest>;
@@ -444,10 +504,14 @@ export const ActiveMod = z
 		ui: z.array(z.object({ name: z.string(), component: z.unknown() })).default([]),
 		/** Custom element scripts by path, served from the mod's files. */
 		elements: z.array(z.string()),
+		/** The frame files its views name (`frame: { src }`), each inlined into one page of HTML (`inlineFrameFile`). */
+		frames: z.record(z.string(), z.string()).default({}),
 		/** Its icon (`mod.json`'s), for its nav rows that name none. */
 		icon: z.string().nullable().default(null),
 		/** Its rows in the sidebar, ⌘K and the phone's bar. */
 		nav: z.array(ModNavRow).default([]),
+		/** The agents it adds that it asked for (`agent: <name>`), as pickers show them. */
+		agents: z.array(z.object({ provider: z.string(), name: z.string(), label: z.string(), models: z.string().nullable() })).default([]),
 	})
 	.meta({ id: "ActiveMod" });
 export type ActiveMod = z.infer<typeof ActiveMod>;
@@ -495,9 +559,11 @@ export const RunModAction = z.object({
 	approval: z.string().max(64).optional(),
 	/** No longer trusted: `true` without `approval` is refused (409 `needs_approval`). */
 	approved: z.boolean().optional(),
+	/** The mod whose view or frame runs it: a core action (`core.task.start`) checks that mod lists it and was allowed it. */
+	caller: z.string().max(64).optional(),
 });
 /** Asks the API for an approval of one run: the same `with` and `project` the run will send. */
-export const RequestModApproval = z.object({ with: z.record(z.string(), z.unknown()).default({}), project: z.string().optional() });
+export const RequestModApproval = z.object({ with: z.record(z.string(), z.unknown()).default({}), project: z.string().optional(), caller: z.string().max(64).optional() });
 export const ModApproval = z
 	.object({
 		/** Send it as `approval` with the run. */
@@ -577,8 +643,15 @@ export const ModSetupDto = z
 		oauth: z.array(ModOAuthStatus).default([]),
 		/** What the field and mapping steps keep, by their `key` (absent when not answered yet). */
 		answers: z.record(z.string(), ModSetupAnswer).optional(),
+		/**
+		 * Its guarded needs (`isGuardedNeed`) and those an org admin allowed; null for Yard's own mods and mods that ask
+		 * for none. Until allowed, the mod runs as if it had not asked for them.
+		 */
+		consent: z.object({ needs: z.array(z.string()), allowed: z.array(z.string()) }).nullable().optional(),
 	})
 	.meta({ id: "ModSetup" });
+
+export const PutModConsent = z.object({ allow: z.boolean() }).meta({ id: "PutModConsent" });
 export type ModSetupDto = z.infer<typeof ModSetupDto>;
 
 export const PutModSecret = z.object({ scope: z.enum(["org", "person"]), sealed: SealedSecret.optional(), value: z.string().max(10_000).optional() });

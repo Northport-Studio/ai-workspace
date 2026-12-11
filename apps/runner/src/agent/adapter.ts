@@ -16,6 +16,8 @@ export interface TurnRequest {
 	tools?: boolean;
 	/** A project's `.yard/scratch/`, as seen inside the box: where a CLI with a temp-directory setting keeps its scratchpad. None outside a project. */
 	scratchDir?: string;
+	/** A mod's agent: where its files are, as seen inside the box (`mod-agent.ts`). */
+	modDir?: string;
 }
 
 /**

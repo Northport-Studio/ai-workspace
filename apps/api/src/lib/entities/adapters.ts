@@ -9,9 +9,10 @@
 import type { StoredComponent, StoredEntity } from "@yard/shared/contract";
 import { runnerOs } from "@yard/shared";
 import { entityKindOf } from "@yard/shared/entity";
-import { and, desc, eq, exists, ilike, inArray, isNull, lt, not, like, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ilike, inArray, isNull, lt, not, like, or, type SQL } from "drizzle-orm";
+import { shipState } from "@yard/shared/ui/app/container-status.ts";
 import type { Db } from "../../db/client.ts";
-import { container, conversation, conversationMember, cronMonitor, flow, runner, searchDocument, task, workspace, workspaceRunner } from "../../db/schema/index.ts";
+import { chat, chatMessage, container, containerRepo, conversation, conversationMember, crewRule, cronMonitor, flow, runner, searchDocument, task, workspace, workspaceAgent, workspaceRunner } from "../../db/schema/index.ts";
 import { conversationDtos } from "../conversations.ts";
 import { likeContains } from "../search.ts";
 import type { ListInput, Viewer } from "./store.ts";
@@ -54,7 +55,8 @@ function passes(entity: StoredEntity, input: ListInput): boolean {
 	if (input.has?.some((type) => !entity.components[type])) return false;
 	for (const filter of input.where ?? []) {
 		const value = (entity.components[filter.type]?.data as Record<string, unknown> | undefined)?.[filter.field];
-		if (Array.isArray(value) ? !value.includes(filter.value) : String(value ?? "") !== filter.value) return false;
+		const wanted = filter.anyOf?.length ? filter.anyOf : [filter.value];
+		if (!wanted.some((one) => (Array.isArray(value) ? value.includes(one) : String(value ?? "") === one))) return false;
 	}
 	if (input.q?.trim()) {
 		const title = (entity.components.Title?.data as { text?: string } | undefined)?.text ?? "";
@@ -67,7 +69,45 @@ function passes(entity: StoredEntity, input: ListInput): boolean {
 const qOf = (input: ListInput, column: Parameters<typeof ilike>[0]): SQL | undefined => (input.q?.trim() ? ilike(column, likeContains(input.q)) : undefined);
 
 type ContainerRow = typeof container.$inferSelect;
-function projectEntity(row: ContainerRow, workspaceId: string): StoredEntity {
+type RepoRow = typeof containerRepo.$inferSelect;
+
+/** The repositories of these projects, by project: their pull requests and what is left to push. */
+async function reposOf(db: Db, ids: string[]): Promise<Map<string, RepoRow[]>> {
+	const out = new Map<string, RepoRow[]>();
+	if (!ids.length) return out;
+	for (const r of await db.select().from(containerRepo).where(inArray(containerRepo.containerId, ids))) out.set(r.containerId, [...(out.get(r.containerId) ?? []), r]);
+	return out;
+}
+
+type ReviewState = "plan" | "working" | "question" | "work" | "done";
+/**
+ * Where a project stands for whoever reviews it. `plan`: a spec waits for Work. `working`: its agent runs (or it is
+ * being set up). `question`: the agent waits for an answer, stopped on an error, or stopped before it was done.
+ * `work`: done, with work to push, a pull request to open or to merge. `done`: closed, merged, or done with nothing left.
+ */
+export function reviewState(row: Pick<ContainerRow, "closedAt" | "status" | "agentState" | "unstarted">, repos: readonly Pick<RepoRow, "mode" | "directBranch" | "stats" | "prState" | "prMergeable">[]): ReviewState {
+	if (row.closedAt) return "done";
+	const ship = shipState(repos.map((r) => ({ mode: r.mode, directBranch: r.directBranch, commits: r.stats?.commits ?? 0, dirty: r.stats?.dirty ?? 0, unpushed: r.stats?.unpushed ?? 0, pushed: r.stats?.pushed ?? false, pr: r.prState ? { state: r.prState, mergeable: r.prMergeable ?? "unknown" } : null })));
+	if (row.status === "creating" || row.agentState === "running" || row.agentState === "background") return "working";
+	if (row.agentState === "awaiting_input" || row.agentState === "error") return "question";
+	if (row.status === "draft" || row.unstarted) return "plan";
+	if (row.status === "done") return ship && ship !== "merged" ? "work" : "done";
+	return "question";
+}
+
+function reviewOf(row: ContainerRow, repos: RepoRow[]): Record<string, unknown> {
+	const withPr = repos.find((r) => r.prNumber && r.prUrl);
+	const pr = withPr ? { number: withPr.prNumber!, url: withPr.prUrl!, state: withPr.prState ?? "open", additions: withPr.stats?.additions ?? 0, deletions: withPr.stats?.deletions ?? 0, checks: null } : null;
+	return {
+		state: reviewState(row, repos),
+		criteriaDone: row.criteriaDone,
+		criteriaTotal: row.criteriaTotal,
+		pr,
+		...(row.report ? { summary: String(row.report).slice(0, 2000) } : {}),
+	};
+}
+
+function projectEntity(row: ContainerRow, workspaceId: string, repos: RepoRow[] = []): StoredEntity {
 	const at = row.updatedAt ?? row.createdAt;
 	const state = row.closedAt ? "closed" : row.status === "ready" ? row.agentState : row.status;
 	return {
@@ -84,13 +124,14 @@ function projectEntity(row: ContainerRow, workspaceId: string): StoredEntity {
 			Status: derived({ state, tone: state === "error" ? "danger" : state === "awaiting_input" ? "warning" : state === "done" ? "success" : "neutral" }, null, at),
 			Context: contextOf("project", at),
 			Preview: derived({ href: `/projects/${row.slug}`, inPlace: "project" }, null, at),
+			Review: derived(reviewOf(row, repos), null, at),
 		},
 	};
 }
 
 registerEntityAdapter({
 	kind: "project",
-	provides: ["Title", "Text", "Status", "Context", "Preview"],
+	provides: ["Title", "Text", "Status", "Context", "Preview", "Review"],
 	async list(db, input) {
 		const conditions = [eq(container.workspaceId, input.workspaceId), isNull(container.deletedAt)];
 		if (input.before) conditions.push(lt(container.createdAt, input.before));
@@ -102,14 +143,18 @@ registerEntityAdapter({
 			.where(and(...conditions))
 			.orderBy(desc(container.createdAt))
 			.limit(input.limit);
-		return rows.map((row) => projectEntity(row, input.workspaceId)).filter((e) => passes(e, input));
+		const repos = await reposOf(
+			db,
+			rows.map((r) => r.id),
+		);
+		return rows.map((row) => projectEntity(row, input.workspaceId, repos.get(row.id))).filter((e) => passes(e, input));
 	},
 	async get(db, workspaceId, rawId) {
 		const [row] = await db
 			.select()
 			.from(container)
 			.where(and(eq(container.id, rawId), eq(container.workspaceId, workspaceId), isNull(container.deletedAt)));
-		return row ? projectEntity(row, workspaceId) : null;
+		return row ? projectEntity(row, workspaceId, (await reposOf(db, [row.id])).get(row.id)) : null;
 	},
 });
 
@@ -125,12 +170,14 @@ function taskEntity(row: TaskRow): StoredEntity {
 	if (row.body) components.Text = derived({ markdown: row.body }, row.createdBy, at);
 	if (row.assigneeId) components.Assignee = derived({ userIds: [row.assigneeId] }, null, at);
 	if (row.dueOn) components.Due = derived({ on: row.dueOn }, null, at);
+	if (row.containerId) components.Project = derived({ id: row.containerId }, null, at);
+	if (row.agent && (row.agent.agentId || row.agent.ruleId)) components.Agent = derived({ ...(row.agent.agentId ? { agentId: row.agent.agentId } : {}), ...(row.agent.ruleId ? { ruleId: row.agent.ruleId } : {}), whenFree: !!row.agent.whenFree }, null, at);
 	return { id: `task:${row.id}`, kind: "task", workspaceId: row.workspaceId, ownerMod: "core", source: "task", createdBy: row.createdBy, createdAt: row.createdAt.toISOString(), components };
 }
 
 registerEntityAdapter({
 	kind: "task",
-	provides: ["Title", "Text", "Status", "Context", "Preview", "Assignee", "Due"],
+	provides: ["Title", "Text", "Status", "Context", "Preview", "Assignee", "Due", "Project", "Agent"],
 	async list(db, input) {
 		const conditions = [eq(task.workspaceId, input.workspaceId)];
 		if (input.before) conditions.push(lt(task.createdAt, input.before));
@@ -150,6 +197,113 @@ registerEntityAdapter({
 			.from(task)
 			.where(and(eq(task.id, rawId), eq(task.workspaceId, workspaceId)));
 		return row ? taskEntity(row) : null;
+	},
+});
+
+type AgentRow = typeof workspaceAgent.$inferSelect;
+
+/**
+ * The workspace agents working now, with how many turns each runs: a running chat counts for the agent of its task
+ * (a project started from a task handed to one agent), else for the agent that wrote its latest message.
+ */
+export async function agentsWorking(db: Db, workspaceId: string): Promise<Map<string, number>> {
+	const running = await db
+		.select({ id: chat.id, containerId: chat.containerId })
+		.from(chat)
+		.where(and(eq(chat.workspaceId, workspaceId), inArray(chat.status, ["running", "background"])));
+	const out = new Map<string, number>();
+	if (!running.length) return out;
+	const containerIds = [...new Set(running.flatMap((r) => (r.containerId ? [r.containerId] : [])))];
+	const byTask = new Map<string, string>();
+	if (containerIds.length) for (const t of await db.select({ containerId: task.containerId, agent: task.agent }).from(task).where(inArray(task.containerId, containerIds))) if (t.containerId && t.agent?.agentId) byTask.set(t.containerId, t.agent.agentId);
+	const latest = await db
+		.selectDistinctOn([chatMessage.chatId], { chatId: chatMessage.chatId, agentId: chatMessage.workspaceAgentId })
+		.from(chatMessage)
+		.where(and(inArray(chatMessage.chatId, running.map((r) => r.id)), eq(chatMessage.role, "agent"), not(isNull(chatMessage.workspaceAgentId))))
+		.orderBy(chatMessage.chatId, desc(chatMessage.seq));
+	const lastAgent = new Map(latest.map((m) => [m.chatId, m.agentId]));
+	for (const r of running) {
+		const agentId = (r.containerId && byTask.get(r.containerId)) || lastAgent.get(r.id);
+		if (agentId) out.set(agentId, (out.get(agentId) ?? 0) + 1);
+	}
+	return out;
+}
+
+/**
+ * An agent of the workspace's crew: its name, provider and tags, and whether it is working now (`Status.state`
+ * `busy` with how many turns, or `free`). Disabled agents are `off`. The crew's rules are `Tags` of the agents they list.
+ */
+function agentEntity(row: AgentRow, working: number, rules: string[]): StoredEntity {
+	const at = new Date(0);
+	const state = !row.enabled ? "off" : working > 0 ? "busy" : "free";
+	return {
+		id: `agent:${row.id}`,
+		kind: "agent",
+		workspaceId: row.workspaceId,
+		ownerMod: "core",
+		source: "workspace_agent",
+		createdBy: null,
+		createdAt: at.toISOString(),
+		components: {
+			Title: derived({ text: row.name }, null, at),
+			Status: derived({ state, label: state === "busy" ? `Working on ${working}` : state === "free" ? "Free" : "Off", tone: state === "busy" ? "info" : state === "free" ? "success" : "neutral" }, null, at),
+			Tags: derived({ tags: [row.provider, ...(row.model ? [row.model] : []), ...row.tags, ...rules] }, null, at),
+			Context: contextOf("agent", at),
+		},
+	};
+}
+
+type RuleRow = Pick<typeof crewRule.$inferSelect, "id" | "workspaceId" | "name" | "agentIds" | "isDefault">;
+/**
+ * A rule of the crew, listed with the agents (a task is handed to either): `free` when one of its agents is, `busy`
+ * when all are working, `off` when none is on. `Tags` are `rule`, `default` for the workspace's default, and
+ * `agent:<id>` for each agent it lists.
+ */
+function ruleEntity(row: RuleRow, agents: readonly StoredEntity[]): StoredEntity {
+	const at = new Date(0);
+	const states = row.agentIds.map((id) => (agents.find((a) => a.id === `agent:${id}`)?.components.Status?.data as { state?: string } | undefined)?.state ?? "off");
+	const state = states.includes("free") ? "free" : states.includes("busy") ? "busy" : "off";
+	return {
+		id: `agent:${row.id}`,
+		kind: "agent",
+		workspaceId: row.workspaceId,
+		ownerMod: "core",
+		source: "crew_rule",
+		createdBy: null,
+		createdAt: at.toISOString(),
+		components: {
+			Title: derived({ text: row.name }, null, at),
+			Status: derived({ state, label: state === "busy" ? "All its agents are working" : state === "free" ? "Free" : "Off", tone: state === "busy" ? "info" : state === "free" ? "success" : "neutral" }, null, at),
+			Tags: derived({ tags: ["rule", ...(row.isDefault ? ["default"] : []), ...row.agentIds.map((id) => `agent:${id}`)] }, null, at),
+			Context: contextOf("agent", at),
+		},
+	};
+}
+
+async function agentEntities(db: Db, workspaceId: string, only?: string): Promise<StoredEntity[]> {
+	const rows = await db.select().from(workspaceAgent).where(eq(workspaceAgent.workspaceId, workspaceId)).orderBy(asc(workspaceAgent.position));
+	const rules = await db.select({ id: crewRule.id, workspaceId: crewRule.workspaceId, name: crewRule.name, agentIds: crewRule.agentIds, isDefault: crewRule.isDefault }).from(crewRule).where(eq(crewRule.workspaceId, workspaceId)).orderBy(asc(crewRule.position));
+	if (!rows.length && !rules.length) return [];
+	const working = await agentsWorking(db, workspaceId);
+	const agents = rows.map((row) =>
+		agentEntity(
+			row,
+			working.get(row.id) ?? 0,
+			rules.filter((r) => r.agentIds.includes(row.id)).map((r) => `rule:${r.id}`),
+		),
+	);
+	const all = [...agents, ...rules.map((r) => ruleEntity(r, agents))];
+	return only ? all.filter((e) => e.id === `agent:${only}`) : all;
+}
+
+registerEntityAdapter({
+	kind: "agent",
+	provides: ["Title", "Status", "Tags", "Context"],
+	async list(db, input) {
+		return (await agentEntities(db, input.workspaceId)).filter((e) => passes(e, input)).slice(0, input.limit);
+	},
+	async get(db, workspaceId, rawId) {
+		return (await agentEntities(db, workspaceId, rawId))[0] ?? null;
 	},
 });
 

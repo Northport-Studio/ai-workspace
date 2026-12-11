@@ -6,9 +6,12 @@ import { z as zod } from "zod";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
-import { adaptedId, entityAdapter, entityAdapters, type EntityAdapter } from "../lib/entities/adapters.ts";
-import { createEntity, deleteEntity, embedEntity, entityRow, getEntity, listStoreEntities, removeComponent, setComponent, type ListInput } from "../lib/entities/store.ts";
+import { adaptedId, entityAdapter } from "../lib/entities/adapters.ts";
+import { createEntity, deleteEntity, embedEntity, entityRow, getEntity, removeComponent, setComponent, type ListInput } from "../lib/entities/store.ts";
+import { listEntities } from "../lib/entities/list.ts";
 import { searchEntities } from "../lib/entities/search.ts";
+import { activeMods } from "../lib/mods/catalog.ts";
+import { mayRead } from "@yard/shared/mod";
 import { deliverOutbox, useRealtimeBroker } from "../lib/entities/systems.ts";
 import { registerSearchIndexers } from "../lib/search-index.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -23,8 +26,10 @@ const ListQuery = z.object({
 	kind: z.string().max(120).optional(),
 	/** Comma-separated component types the entity must have: `Title,Schedule`. */
 	has: z.string().max(1000).optional(),
-	/** Comma-separated `Type.field:value` filters on indexed fields: `Status.state:done,Tags.tags:urgent`. */
+	/** Comma-separated `Type.field:value` filters on indexed fields: `Status.state:done,Tags.tags:urgent`; `a|b` is either. */
 	where: z.string().max(2000).optional(),
+	/** The mod whose view or frame reads (`yard.query`): it may read its own kinds and those it lists as `read: <kind>`. */
+	caller: z.string().max(64).optional(),
 	q: z.string().max(200).optional(),
 	/** Only entities put into this place (`doc:…`, `conversation:…`), as their `UsedIn` lists it. */
 	place: z.string().min(3).max(300).optional(),
@@ -65,12 +70,25 @@ const removeOne = createRoute({ method: "delete", path: "/workspaces/{ws}/entiti
 const embed = createRoute({ method: "post", path: "/workspaces/{ws}/entities/{entity}/embed", tags, summary: "Put an entity into a place, live or as a dated snapshot; the entity's UsedIn lists the place", request: { params: EntityParam, body: jsonBody(EmbedStoredEntity) }, responses: { 200: jsonRes(EmbeddedEntity), ...errorResponses } });
 const types = createRoute({ method: "get", path: "/component-types", tags, summary: "The registered component types with their schemas", responses: { 200: jsonRes(ComponentTypeList), ...errorResponses } });
 
+/**
+ * A mod's view or frame reads only what its mod may: its own kinds, and the kinds it lists as `read: <kind>`, which an
+ * admin allowed when the mod was turned on. The web checks the same before it asks (`mayRead`).
+ */
+async function checkCallerReads(db: AppDeps["db"], scope: { org: { id: string }; workspace: { id: string }; auth: { user: { id: string } } }, caller: string, kind: string | undefined): Promise<void> {
+	if (!kind) throw new RequestError(400, "kind_required", "A mod reads one kind at a time: name it with kind");
+	const on = await activeMods(db, { orgId: scope.org.id, workspaceId: scope.workspace.id, userId: scope.auth.user.id });
+	const entry = on.find((m) => m.id === caller);
+	if (!entry) throw new RequestError(403, "mod_off", `${caller} is not on here`);
+	if (!mayRead(caller, entry.checked.manifest?.needs ?? [], kind)) throw new RequestError(403, "needs_missing", `${caller} does not list read: ${kind} under needs`);
+}
+
 function parseWhere(where: string | undefined): ListInput["where"] {
 	if (!where) return [];
 	return where.split(",").map((part) => {
 		const match = part.trim().match(/^((?:[a-z][a-z0-9-]*\.)?[A-Z][A-Za-z0-9]*)\.([A-Za-z0-9_.]+):(.*)$/);
 		if (!match) throw new RequestError(400, "invalid_filter", `"${part}" is not Type.field:value`);
-		return { type: match[1]!, field: match[2]!, value: match[3]! };
+		const anyOf = match[3]!.split("|");
+		return anyOf.length > 1 ? { type: match[1]!, field: match[2]!, value: anyOf[0]!, anyOf } : { type: match[1]!, field: match[2]!, value: match[3]! };
 	});
 }
 
@@ -95,14 +113,11 @@ export function registerEntityRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "view");
 		const q = c.req.valid("query");
+		if (q.caller && q.caller !== "core") await checkCallerReads(db, scope, q.caller, q.kind);
 		const input: ListInput = { workspaceId: scope.workspace.id, kind: q.kind, has: q.has?.split(",").map((s) => s.trim()).filter(Boolean), where: parseWhere(q.where), q: q.q, place: q.place, before: q.cursor ? new Date(q.cursor) : undefined, limit: q.limit + 1 };
 		if (input.before && Number.isNaN(input.before.getTime())) throw new RequestError(400, "invalid_cursor");
-		const viewer = { userId: scope.auth.user.id };
 		// A kind an adapter shows lists its table's rows, and any the store holds of that kind too (made before it had one).
-		const fits = (a: EntityAdapter) => (input.has ?? []).every((type) => a.provides.includes(type)) && (input.where ?? []).every((w) => a.provides.includes(w.type)) && (!input.place || a.provides.includes("UsedIn"));
-		const sources = q.kind ? [...(entityAdapter(q.kind) && fits(entityAdapter(q.kind)!) ? [entityAdapter(q.kind)] : []), undefined] : [undefined, ...entityAdapters().filter(fits)];
-		const pages = await Promise.all(sources.map((adapter) => (adapter ? adapter.list(db, input, viewer) : listStoreEntities(db, input, viewer))));
-		const merged = pages.flat().sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+		const merged = await listEntities(db, input, { userId: scope.auth.user.id });
 		const entities = merged.slice(0, q.limit);
 		return c.json({ entities, cursor: merged.length > q.limit ? (entities.at(-1)?.createdAt ?? null) : null }, 200);
 	});

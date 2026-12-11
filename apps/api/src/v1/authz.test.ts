@@ -777,6 +777,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/mod-reauth": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/agent-usage": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/mods/{mod}/setup": { policy: "ws.view" },
+	// The sample mod asks for nothing that needs consent (400 no_consent); mods-consent.test.ts allows one.
+	"PUT /v1/workspaces/{ws}/mods/{mod}/consent": { policy: "org.admin", body: { allow: true }, skipAllowed: true },
 	"PUT /v1/workspaces/{ws}/mods/{mod}/secrets/{name}": { policy: "ws.view", body: { scope: "person", value: "authz-secret-value" } },
 	"DELETE /v1/workspaces/{ws}/mods/{mod}/secrets/{name}": { policy: "ws.view", query: "scope=person" },
 	"POST /v1/workspaces/{ws}/mods/{mod}/oauth/{provider}/start": { policy: "ws.view", body: {} },

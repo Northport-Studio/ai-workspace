@@ -1,8 +1,9 @@
 import { fullSlug, RequestError } from "@yard/shared";
-import { AGENT_CATALOG, type AgentChoice, type AgentProvider, capabilitiesOf, type CrewOverview, type CrewRule as CrewRuleDto, type WorkspaceAgent as WorkspaceAgentDto } from "@yard/shared/contract";
+import { AGENT_CATALOG, type AgentChoice, type AgentProvider, capabilitiesOf, isModProvider, type CrewOverview, type CrewRule as CrewRuleDto, type WorkspaceAgent as WorkspaceAgentDto } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, agentUsageLimit, crewRule, crewRuleOverride, org, workspace, workspaceAgent } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { workspaceModAgents } from "./mods/agents.ts";
 
 type AccountRow = typeof agentAccount.$inferSelect;
 export type WorkspaceAgentRow = typeof workspaceAgent.$inferSelect;
@@ -186,7 +187,9 @@ export class Crew {
 		const limits = await db.select().from(agentUsageLimit).where(eq(agentUsageLimit.userId, userId));
 		const limited = (key: string) => limits.some((l) => l.key === key && (!l.resetsAt || l.resetsAt.getTime() > Date.now()));
 
-		const [ws] = workspaceId ? await db.select({ noOneLeft: workspace.crewNoOneLeft }).from(workspace).where(eq(workspace.id, workspaceId)) : [];
+		const [ws] = workspaceId ? await db.select({ noOneLeft: workspace.crewNoOneLeft, orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, workspaceId)) : [];
+		// The mods' agents here (their mod on, the agent allowed): they need no account, the mod holds their key.
+		const modAgentsHere = ws && workspaceId ? await workspaceModAgents(this.deps, { orgId: ws.orgId, workspaceId, userId }) : [];
 		const agents = workspaceId ? await this.agents(workspaceId) : [];
 		const rules = workspaceId ? await this.rules(workspaceId, fallback.containerId) : [];
 
@@ -250,7 +253,7 @@ export class Crew {
 		}
 
 		const skipped: Skip[] = [];
-		const nameOf = (c: Candidate) => c.agent?.name ?? AGENT_CATALOG.find((a) => a.provider === c.provider)?.name ?? c.provider;
+		const nameOf = (c: Candidate) => c.agent?.name ?? AGENT_CATALOG.find((a) => a.provider === c.provider)?.name ?? modAgentsHere.find((a) => a.provider === c.provider)?.label ?? c.provider;
 		const made = (c: Candidate, account: AccountRow | null, noOneLeft: CrewPick["noOneLeft"]): CrewPick => ({
 			provider: c.provider,
 			model: c.model ?? null,
@@ -266,6 +269,12 @@ export class Crew {
 		let signedOutBound: AccountRow | null = null;
 		for (const c of candidates) {
 			if (c.agent && !c.agent.enabled) {
+				skipped.push({ name: nameOf(c), why: "disabled" });
+				continue;
+			}
+			if (isModProvider(c.provider)) {
+				// A mod's agent: there while its mod is on and allowed to add it.
+				if (modAgentsHere.some((a) => a.provider === c.provider)) return made(c, null, null);
 				skipped.push({ name: nameOf(c), why: "disabled" });
 				continue;
 			}
@@ -295,6 +304,8 @@ export class Crew {
 		if (env.YARD_ENABLE_FAKE_AGENT && (!wanted || wanted === "fake") && (!choice.agentId || agents.find((a) => a.id === choice.agentId)?.provider === "fake") && !choice.accountId && !except.size) return made({ provider: "fake", agent: agents.find((a) => a.provider === "fake" && a.enabled) ?? null, model: null, effort: null }, null, null);
 		if (signedOutBound) throw new RequestError(412, "agent_not_connected", `The ${signedOutBound.label} account pinned to this workspace needs signing in again (Account → Agents).`);
 		if (except.size) throw new RequestError(412, "agent_not_connected", "That agent account needs signing in again (Account → Agents).");
+		const wantedMod = [wanted, choice.agentId ? agents.find((a) => a.id === choice.agentId)?.provider : undefined].find(isModProvider);
+		if (wantedMod) throw new RequestError(412, "agent_not_connected", `${wantedMod} is a mod's agent, and its mod is not on here (or its agent is not allowed): turn it on under Mods.`);
 		throw new RequestError(412, "agent_not_connected", wanted || choice.agentId ? "Sign in to that agent first (Account → Agents)." : "Connect an agent account first (Account → Agents).");
 	}
 }

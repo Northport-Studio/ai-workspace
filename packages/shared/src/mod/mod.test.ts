@@ -20,6 +20,52 @@ const minimal = (extra: Record<string, unknown> = {}): ModFiles => ({
 	"mod.json": JSON.stringify({ id: "demo", name: "Demo", version: "1.0.0", ...extra }),
 });
 
+describe("checkModFiles: a nav row's badge query and hover", () => {
+	const hover = (slot: string) => JSON.stringify({ id: "hover", title: "Hover", slot, body: [{ text: "Hi" }] });
+	const nav = (badge: unknown, extra: Record<string, unknown> = {}) => [{ id: "board", label: "Board", page: "/board", badge, ...extra }];
+	const messages = (files: ModFiles) => checkModFiles(files, parse).problems.map((p) => p.message).join("\n");
+
+	test("a query of a core kind the mod reads counts", () => {
+		expect(messages(minimal({ needs: ["read: project"], nav: nav({ query: { kind: "project", where: { "Review.state": ["plan", "work"] } }, tone: "warn" }) }))).toBe("");
+	});
+	test("a query of a kind the mod does not read is a problem", () => {
+		expect(messages(minimal({ nav: nav({ query: { kind: "project" } }) }))).toContain('list "read: project" under needs');
+	});
+	test("a hover is one of the mod's views, in the nav.hover slot", () => {
+		const badge = { query: { kind: "project" } };
+		expect(messages({ ...minimal({ needs: ["read: project"], views: ["views/hover.json"], nav: nav(badge, { hover: "views/hover.json" }) }), "views/hover.json": hover("nav.hover") })).toBe("");
+		expect(messages(minimal({ needs: ["read: project"], nav: nav(badge, { hover: "views/hover.json" }) }))).toContain("is not one of the mod's views");
+		expect(messages({ ...minimal({ needs: ["read: project"], views: ["views/hover.json"], nav: nav(badge, { hover: "views/hover.json" }) }), "views/hover.json": hover("pane.tab") })).toContain("nav.hover slot");
+	});
+});
+
+describe("checkModFiles: a mod's agents", () => {
+	const messages = (files: ModFiles) => checkModFiles(files, parse).problems.map((p) => p.message).join("\n");
+	const agent = (extra: Record<string, unknown> = {}) => ({ label: "Local", command: ["bun", "agent/acp.ts"], ...extra });
+	const withAgent = (manifest: Record<string, unknown>) => ({ ...minimal(manifest), "agent/acp.ts": "export {};\n" });
+
+	test("an agent listed under needs, whose command runs a file of the mod, checks clean", () => {
+		expect(messages(withAgent({ needs: ["agent: local"], agents: { local: agent() } }))).toBe("");
+	});
+	test("an agent not under needs, or a need with no agent, is a problem", () => {
+		expect(messages(withAgent({ agents: { local: agent() } }))).toContain("agent: local");
+		expect(messages(withAgent({ needs: ["agent: other"] }))).toContain("other");
+	});
+	test("its key is one of the mod's secrets and its models one of its read actions", () => {
+		expect(messages(withAgent({ needs: ["agent: local"], agents: { local: agent({ keyEnv: "LLM_KEY" }) } }))).toContain("LLM_KEY");
+		expect(messages(withAgent({ needs: ["agent: local"], agents: { local: agent({ models: "llm.models" }) } }))).toContain("llm.models");
+	});
+	test("its env names setup boxes, and never a variable the box needs", () => {
+		const env = (vars: Record<string, string>) => withAgent({ needs: ["agent: local"], agents: { local: agent({ env: vars }) } });
+		expect(messages(env({ LLM_URL: "server.url" }))).toContain("names no setup field server");
+		expect(messages(env({ PATH: "server.url" }))).toContain("Yard or the box sets itself");
+		expect(messages(env({ LLM_URL: "server" }))).toContain("<key>.<input>");
+	});
+	test("a command that runs no file of the mod is a problem", () => {
+		expect(messages(minimal({ needs: ["agent: local"], agents: { local: agent() } }))).toContain("runs one of the mod's files");
+	});
+});
+
 describe("checkModFiles", () => {
 	test("the By Yard mods in the repo check clean", () => {
 		const root = join(import.meta.dir, "../../../../mods");

@@ -1,0 +1,25 @@
+steps:
+  - type: consent
+    text: "Local models adds an agent to the crew that runs a model you serve yourself. It runs in the project's box like Claude Code, reading, writing and running commands in the project, and calls only the address below."
+  - type: field
+    key: server
+    label: Your model server
+    help: "Any server that speaks the OpenAI API. Ollama listens on http://localhost:11434, LM Studio on http://localhost:1234, llama.cpp's llama-server on http://localhost:8080. The address is as the workspace's computer sees it. An org admin sets this once for everyone."
+    inputs:
+      - name: url
+        label: Address
+        placeholder: http://localhost:11434
+        required: true
+      - name: kind
+        label: Server
+        placeholder: ollama, lmstudio, llamacpp, vllm or other
+        help: Ollama and LM Studio say which models take tool calls; for the others it is found out on the first turn.
+  - type: secret
+    name: OPENAI_COMPAT_KEY
+    label: API key (only if your server asks for one)
+    help: Sent to the server as a bearer token by the agent. Leave it empty for Ollama and LM Studio on your own computer.
+  - type: test
+    action: local-models.models
+    label: List the models
+  - type: text
+    text: "Then add **Local model** to the workspace's crew (Settings → Agents), pick it in a chat or on a task, and choose a model on the agent. Models that take tool calls work on the project; the others answer as a chat."

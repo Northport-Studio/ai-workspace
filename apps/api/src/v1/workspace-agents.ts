@@ -1,12 +1,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { BindAccountsBody, BoundAccountList, CreateWorkspaceAgentBody, Ok, OrderBody, UpdateWorkspaceAgentBody, WorkspaceAgent, WorkspaceAgentList } from "@yard/shared/contract";
+import { BindAccountsBody, BoundAccountList, CreateWorkspaceAgentBody, isModProvider, Ok, OrderBody, UpdateWorkspaceAgentBody, WorkspaceAgent, WorkspaceAgentList } from "@yard/shared/contract";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { positionsOf } from "../db/positions.ts";
 import { crewRule, workspace, workspaceAgent } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { agentDto } from "../lib/crew.ts";
+import { findModAgent } from "../lib/mods/agents.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
 
@@ -49,6 +50,9 @@ export function registerWorkspaceAgentRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(create, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
 		const body = c.req.valid("json");
+		// A mod's agent is added only where its mod is on and may add it.
+		if (isModProvider(body.provider) && !(await findModAgent(deps, { orgId: scope.org.id, workspaceId: scope.workspace.id, userId: scope.auth.user.id }, body.provider)))
+			throw new RequestError(412, "agent_not_connected", `${body.provider} is not on in this workspace: turn its mod on (and allow its agent) on the mod's page.`);
 		const [{ next } = { next: 0 }] = await db.select({ next: sql<number>`coalesce(max(${workspaceAgent.position}) + 1, 0)::int` }).from(workspaceAgent).where(eq(workspaceAgent.workspaceId, scope.workspace.id));
 		if (body.lead) await db.update(workspaceAgent).set({ lead: false }).where(and(eq(workspaceAgent.workspaceId, scope.workspace.id), eq(workspaceAgent.lead, true)));
 		const [row] = await db.insert(workspaceAgent).values({ ...body, workspaceId: scope.workspace.id, position: next }).returning();

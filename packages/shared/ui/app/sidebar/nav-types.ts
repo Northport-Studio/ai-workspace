@@ -159,6 +159,8 @@ export interface NavPlace {
 	current?: boolean;
 	/** Something in it waits: a dot before the count, named for a screen reader. */
 	dot?: { tone: StatusTone; label: string };
+	/** Has a card to show while it is hovered or focused: called with the row on the way in, null on the way out. */
+	onhover?: (anchor: HTMLElement | null) => void;
 	/** It opens a menu, open now or not. */
 	menu?: { open: boolean };
 	/** `data-*` attributes on its row, for tests and capture targets. */

@@ -1,0 +1,60 @@
+{
+  "id": "tickets",
+  "name": "Tickets",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "ticket",
+  "description": "A board of the workspace's tasks as tickets: hand one to an agent, a rule or a local model, start it now or when an agent is free, and review its plan, its work and its questions in one place.",
+  "needs": ["read: task", "read: project", "read: agent", "core.task.create", "core.task.set", "core.task.start", "core.project.approve", "core.project.reply"],
+  "views": ["views/page.json", "views/hover.json"],
+  "nav": [
+    {
+      "id": "tickets",
+      "label": "Tickets",
+      "page": "/tickets",
+      "icon": "ticket",
+      "where": "top",
+      "order": 35,
+      "keywords": ["board", "kanban", "issues", "review", "agents"],
+      "badge": { "query": { "kind": "project", "where": { "Review.state": ["plan", "work", "question"] } }, "tone": "warn" },
+      "hover": "views/hover.json"
+    }
+  ],
+  "systems": {
+    "tickets.dispatch": { "on": ["every 1 min"], "steps": "systems/dispatch.yaml" }
+  },
+  "actions": {
+    "tickets.add": {
+      "label": "Add a ticket",
+      "description": "Adds a ticket (a task of the workspace), handed to an agent or a rule when one is named. With whenFree, the board starts it by itself once that agent, or one of the rule's, is free.",
+      "params": {
+        "title": { "type": "text", "required": true, "description": "What to do, in a line" },
+        "body": { "type": "text", "description": "More about it: context, links, what done looks like" },
+        "agent": { "type": "text", "description": "An agent or a rule, by its name (Claude Code, Writing code) or id; left out, the ticket waits in the inbox" },
+        "whenFree": { "type": "bool", "description": "Start it by itself when the agent or rule has a free agent" },
+        "flow": { "type": "text", "description": "spec (a plan to approve first) or direct; the workspace's default when left out" }
+      },
+      "steps": "actions/add.yaml",
+      "write": true
+    },
+    "tickets.from-notes": {
+      "label": "Tickets from notes",
+      "description": "Reads meeting notes or a list and adds a ticket for each thing to do in them, handed to the agent or rule named.",
+      "params": {
+        "notes": { "type": "text", "required": true, "description": "The notes" },
+        "agent": { "type": "text", "description": "An agent or a rule, by its name or id, to hand each ticket to" },
+        "whenFree": { "type": "bool", "description": "Start each by itself when the agent or rule has a free agent" }
+      },
+      "steps": "actions/from-notes.yaml",
+      "write": true
+    },
+    "tickets.agent": {
+      "label": "Find an agent or rule",
+      "description": "The agent or rule of the workspace with this name or id, or nothing. Reads only.",
+      "params": { "agent": { "type": "text", "required": true, "description": "A name (Claude Code) or id (wag_…, crw_…, agent:…)" } },
+      "steps": "actions/agent.yaml",
+      "tool": false
+    }
+  },
+  "rules": "rules.md"
+}

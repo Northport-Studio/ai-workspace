@@ -1,5 +1,5 @@
 import { join, posix } from "node:path";
-import { AGENT_CATALOG, type AgentLoginEvent, type AgentModelInfo, type AgentProvider } from "@yard/shared/contract";
+import { AGENT_CATALOG, type AgentLoginEvent, type AgentModelInfo, type BuiltinProvider } from "@yard/shared/contract";
 import { runInBox, type BoxDriver, type BoxSpec } from "../../box/driver.ts";
 import { log } from "../../log.ts";
 import type { PtyRegistry } from "../../pty/session.ts";
@@ -100,7 +100,7 @@ export class LoginManager {
 	}
 
 	/** The models the CLI offers the account just signed in, asked in the sandbox with its credentials; none when it cannot say. */
-	private async modelsOf(provider: AgentProvider, spec: BoxSpec, credsBoxDir: string): Promise<AgentModelInfo[]> {
+	private async modelsOf(provider: BuiltinProvider, spec: BoxSpec, credsBoxDir: string): Promise<AgentModelInfo[]> {
 		const query = ADAPTERS[provider]?.models;
 		if (!query || provider !== "codex") return [];
 		try {
@@ -112,7 +112,7 @@ export class LoginManager {
 		}
 	}
 
-	async start(loginId: string, provider: AgentProvider, sink: LoginSink): Promise<void> {
+	async start(loginId: string, provider: BuiltinProvider, sink: LoginSink): Promise<void> {
 		if (provider === "fake" && !this.deps.enableFake) {
 			sink.emit({ type: "error", message: "The fake agent is not enabled on this computer." });
 			return sink.end();

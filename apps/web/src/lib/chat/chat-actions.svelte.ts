@@ -4,6 +4,7 @@
  * workspace setting that helps, or open "Create spec" filled in with what the agent proposed. Also the card a person without an agent account sees when
  * a message is refused, and the send it asks about once an agent is connected.
  */
+import { isModProvider } from "@yard/shared/contract";
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import type { AgentAccountsState, AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
@@ -87,8 +88,6 @@ export interface FeedbackDraft {
 }
 
 const SENT_KEY = "yard:feedback-sent";
-/** Agents in the order the connect card offers them; any other agent the catalog has comes after. */
-const AGENT_ORDER = ["claude", "codex", "cursor"];
 
 /** The key of one action of one message: `<message id>:<index>`. */
 export const actionKey = (messageId: string, index: number) => `${messageId}:${index}`;
@@ -215,10 +214,9 @@ export class ChatActionsState {
 		return this.host.accounts;
 	}
 
-	/** The agents the connect card offers: Claude Code, Codex, Cursor, then whatever else this instance has. */
+	/** The agents the connect card offers, in the catalog's order. A mod's agent has no account to connect: its mod's page sets it up. */
 	get agentChoices(): { provider: AgentProvider; name: string }[] {
-		const rank = (provider: string) => (AGENT_ORDER.includes(provider) ? AGENT_ORDER.indexOf(provider) : AGENT_ORDER.length);
-		return [...this.accounts.catalog].sort((a, b) => rank(a.provider) - rank(b.provider)).map((agent) => ({ provider: agent.provider, name: agent.name }));
+		return this.accounts.catalog.flatMap((agent) => (agent.mod || isModProvider(agent.provider) ? [] : [{ provider: agent.provider as AgentProvider, name: agent.name }]));
 	}
 
 	/** Some agent account of this person is signed in. */

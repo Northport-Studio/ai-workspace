@@ -8,11 +8,14 @@ import { compareVersions } from "../version.ts";
 
 export type ModNeed =
 	| { type: "secret"; name: string; scope: ModSecretScope; raw: string }
-	| { type: "network"; host: string; raw: string }
+	/** `setup`: the host is the one an admin typed in the mod's setup (`network: setup server.url`): `host` is then "". */
+	| { type: "network"; host: string; raw: string; setup?: { key: string; input: string } }
 	| { type: "oauth"; provider: string; raw: string }
 	| { type: "cli"; name: string; raw: string }
 	| { type: "mod"; id: string; range: string | null; raw: string }
 	| { type: "action"; action: string; raw: string }
+	| { type: "read"; kind: string; raw: string }
+	| { type: "agent"; name: string; raw: string }
 	| { type: "unknown"; raw: string; message: string };
 
 const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -20,6 +23,8 @@ const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 const HOST = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d{1,5})?$|^localhost(:\d{1,5})?$/;
 /** A command's name as it is on PATH: `stripe`, `gh`, `aws`, `gcloud`. No path, no flags. */
 const CLI_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+/** A setup field's key or one of its inputs' names. */
+const SETUP_NAME = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
 const RANGE = /^(\*|[~^]?\d+(\.\d+){0,2}|(>=|>|<=|<|=)\s*\d+(\.\d+){0,2})$/;
 
 export function parseNeed(raw: string): ModNeed {
@@ -37,6 +42,11 @@ export function parseNeed(raw: string): ModNeed {
 				return { type: "secret", name, scope: scope as ModSecretScope, raw };
 			}
 			case "network": {
+				if (words[0] === "setup") {
+					const [key, input, extra] = (words[1] ?? "").split(".");
+					if (words.length !== 2 || extra !== undefined || !key || !input || !SETUP_NAME.test(key) || !SETUP_NAME.test(input)) return { type: "unknown", raw, message: "the address a setup field holds: `network: setup server.url`" };
+					return { type: "network", host: "", setup: { key, input }, raw };
+				}
 				const host = words[0]!.toLowerCase();
 				if (words.length > 1 || !HOST.test(host)) return { type: "unknown", raw, message: "a host: `network: api.example.com` or `network: *.atlassian.net`" };
 				return { type: "network", host, raw };
@@ -47,6 +57,12 @@ export function parseNeed(raw: string): ModNeed {
 			case "cli":
 				if (words.length > 1 || !CLI_NAME.test(words[0]!) || /^\.+$/.test(words[0]!)) return { type: "unknown", raw, message: "a command's name: `cli: stripe`" };
 				return { type: "cli", name: words[0]!, raw };
+			case "read":
+				if (words.length > 1 || !/^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/.test(words[0]!)) return { type: "unknown", raw, message: "a kind: `read: task`, `read: project`, `read: agent`" };
+				return { type: "read", kind: words[0]!, raw };
+			case "agent":
+				if (words.length > 1 || !/^[a-z][a-z0-9-]{0,39}$/.test(words[0]!)) return { type: "unknown", raw, message: "an agent the mod adds: `agent: local`" };
+				return { type: "agent", name: words[0]!, raw };
 			case "mod": {
 				const [id, ...range] = words;
 				const r = range.join(" ") || null;
@@ -58,13 +74,50 @@ export function parseNeed(raw: string): ModNeed {
 		}
 	}
 	if (/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-.]*$/.test(text)) return { type: "action", action: text, raw };
-	return { type: "unknown", raw, message: "not a need: secret:, network:, oauth:, cli:, mod:, or an action" };
+	return { type: "unknown", raw, message: "not a need: secret:, network:, oauth:, cli:, mod:, read:, agent:, or an action" };
 }
+
+/** The kinds a mod may read besides its own (`read: task`). */
+export const readKinds = (needs: readonly string[]) => parseNeeds(needs).flatMap((n) => (n.type === "read" ? [n.kind] : []));
+/** The agents a mod adds that it asked for (`agent: local`): only these are offered. */
+export const agentNeeds = (needs: readonly string[]) => parseNeeds(needs).flatMap((n) => (n.type === "agent" ? [n.name] : []));
+
+/** Whether a mod may read entities of a kind: its own (`notes.board`), or one it lists as `read: <kind>`. */
+export function mayRead(mod: string, needs: readonly string[], kind: string): boolean {
+	return kind.startsWith(`${mod}.`) || readKinds(needs).includes(kind);
+}
+
+/** Yard's own actions on tasks and projects, in words, for setup and Asks for new access. */
+const CORE_ACTION_WORDS: Record<string, string> = {
+	"core.task.create": "Adds tasks",
+	"core.task.set": "Changes tasks: status, assignee, agent, title, text",
+	"core.task.start": "Starts projects from tasks",
+	"core.project.create": "Starts projects",
+	"core.project.approve": "Approves plans (presses Work)",
+	"core.project.reply": "Writes in projects' chats",
+};
+const KIND_WORDS: Record<string, string> = { task: "tasks", project: "projects and where they stand", agent: "the workspace's agents and rules" };
 
 export const parseNeeds = (needs: readonly string[]): ModNeed[] => needs.map(parseNeed);
 
 export const secretNeeds = (needs: readonly string[]) => parseNeeds(needs).filter((n): n is Extract<ModNeed, { type: "secret" }> => n.type === "secret");
-export const networkHosts = (needs: readonly string[]) => parseNeeds(needs).flatMap((n) => (n.type === "network" ? [n.host] : []));
+export const networkHosts = (needs: readonly string[]) => parseNeeds(needs).flatMap((n) => (n.type === "network" && !n.setup ? [n.host] : []));
+/** The setup fields whose address a mod may call (`network: setup server.url`): the API adds their hosts as they are set. */
+export const setupNetworkNeeds = (needs: readonly string[]) => parseNeeds(needs).flatMap((n) => (n.type === "network" && n.setup ? [n.setup] : []));
+
+/** The host (and port) of an address typed at setup, as `network:` lists hosts: `localhost:11434`. Null when it is no address. */
+export function setupHost(address: string): string | null {
+	const text = address.trim();
+	if (!text) return null;
+	try {
+		const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`);
+		if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+		const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+		return host ? (url.port ? `${host}:${url.port}` : host) : null;
+	} catch {
+		return null;
+	}
+}
 /** The command-line tools a mod's scripts may run (`cli: stripe`): only these are on a script's PATH. */
 export const cliNeeds = (needs: readonly string[]) => parseNeeds(needs).flatMap((n) => (n.type === "cli" ? [n.name] : []));
 
@@ -75,7 +128,7 @@ export function needLabel(raw: string): string {
 		case "secret":
 			return `Key ${need.name}${need.scope === "org" ? ", the org's" : need.scope === "person" ? ", each member's own" : ", each member's or the org's"}`;
 		case "network":
-			return `Calls ${need.host}`;
+			return need.setup ? `Calls the address set up in ${need.setup.key}` : `Calls ${need.host}`;
 		case "oauth":
 			return `Signs in to ${need.provider}`;
 		case "cli":
@@ -83,7 +136,11 @@ export function needLabel(raw: string): string {
 		case "mod":
 			return `Builds on ${need.id}${need.range ? ` ${need.range}` : ""}`;
 		case "action":
-			return `Uses ${need.action}`;
+			return CORE_ACTION_WORDS[need.action] ?? `Uses ${need.action}`;
+		case "read":
+			return `Reads ${KIND_WORDS[need.kind] ?? need.kind}`;
+		case "agent":
+			return `Adds the agent ${need.name}`;
 		default:
 			return raw;
 	}
@@ -221,3 +278,22 @@ export function maskSecrets(text: string, values: Readonly<Record<string, string
 	for (const value of Object.values(values)) if (value.length >= 4) out = out.split(value).join("••••");
 	return out;
 }
+
+/** Core actions a mod may call only when it lists them and an org admin allowed it: they act on tasks and projects. */
+export const GUARDED_CORE_ACTIONS = ["core.task.", "core.project."] as const;
+
+/**
+ * Needs an org admin allows before a mod that is not Yard's own gets them (consent): reading Yard's kinds, adding an
+ * agent, and the core actions on tasks and projects. Until then the mod runs as if it had not asked.
+ */
+export function isGuardedNeed(raw: string): boolean {
+	const need = parseNeed(raw);
+	if (need.type === "read" || need.type === "agent") return true;
+	return need.type === "action" && GUARDED_CORE_ACTIONS.some((prefix) => need.action.startsWith(prefix));
+}
+
+/** The guarded needs of a manifest's list. */
+export const guardedNeeds = (needs: readonly string[]): string[] => needs.filter(isGuardedNeed);
+
+/** A mod's needs as it gets them: every unguarded one, and the guarded ones in `allowed` (the org admin's grant). */
+export const grantedNeeds = (needs: readonly string[], allowed: readonly string[]): string[] => needs.filter((need) => !isGuardedNeed(need) || allowed.includes(need.trim()));

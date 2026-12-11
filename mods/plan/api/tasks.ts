@@ -1,14 +1,14 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
 import { CreateTaskBody, Ok, TaskDto, TaskList, TaskStatus, UpdateTaskBody } from "@yard/shared/contract";
-import { and, asc, eq, isNull, max, type SQL } from "drizzle-orm";
+import { and, asc, eq, isNull, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "@yard/api/app.ts";
-import { container, cycle, cycleGoal, task } from "@yard/api/db/schema/index.ts";
+import { task } from "@yard/api/db/schema/index.ts";
 import type { AppDeps } from "@yard/api/deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
-import { nextTaskNumber, taskDtos, taskRemoved, taskWritten, type TaskRow } from "@yard/api/lib/plan.ts";
-import { requireWorkspace, workspaceAccess, type WorkspaceScope } from "@yard/api/lib/workspace-scope.ts";
+import { createTask, taskDtos, taskRemoved, type TaskRow, updateTask } from "@yard/api/lib/plan.ts";
+import { requireWorkspace, type WorkspaceScope } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["plan"];
 const WsParam = z.object({ ws: z.string() });
@@ -28,7 +28,6 @@ const get = createRoute({ method: "get", path: "/tasks/{id}", tags, summary: "On
 const update = createRoute({ method: "patch", path: "/tasks/{id}", tags, summary: "Change a task: assign it, move it to a week, a status or a cycle, or link the project started from it", request: { params: IdParam, body: jsonBody(UpdateTaskBody) }, responses: { 200: jsonRes(TaskDto), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/tasks/{id}", tags, summary: "Delete a task", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
-type Fields = z.infer<typeof UpdateTaskBody>;
 
 export default function registerTaskRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
@@ -43,25 +42,6 @@ export default function registerTaskRoutes(v1: App, deps: AppDeps): void {
 		return { row, scope };
 	}
 	const dto = async (row: TaskRow) => (await taskDtos(db, [row]))[0]!;
-
-	/** Everything a task points at belongs to its workspace; the assignee can open it. */
-	async function check(workspaceId: string, body: Fields, current?: TaskRow): Promise<void> {
-		const bad = (message: string) => new RequestError(400, "invalid_request", message);
-		if (body.assigneeId && !(await workspaceAccess(db, body.assigneeId, workspaceId))) throw new RequestError(400, "not_a_member", "The assignee must be in the workspace.");
-		if (body.cycleId) {
-			const [row] = await db.select({ ws: cycle.workspaceId }).from(cycle).where(eq(cycle.id, body.cycleId));
-			if (row?.ws !== workspaceId) throw bad("No such cycle in this workspace.");
-		}
-		if (body.cycleGoalId) {
-			const cycleId = body.cycleId !== undefined ? body.cycleId : current?.cycleId;
-			const [row] = await db.select({ cycleId: cycleGoal.cycleId }).from(cycleGoal).where(eq(cycleGoal.id, body.cycleGoalId));
-			if (!row || row.cycleId !== cycleId) throw bad("The goal must be one of the task's cycle.");
-		}
-		if (body.containerId) {
-			const [row] = await db.select({ ws: container.workspaceId }).from(container).where(eq(container.id, body.containerId));
-			if (row?.ws !== workspaceId) throw bad("No such project in this workspace.");
-		}
-	}
 
 	const changed = (workspaceId: string, row: TaskRow) => deps.broker.publish(`ws:${workspaceId}`, "plan.changed", { cycleId: row.cycleId ?? undefined, taskId: row.id });
 
@@ -80,38 +60,7 @@ export default function registerTaskRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(create, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const body = c.req.valid("json");
-		await check(scope.workspace.id, body);
-		const [last] = await db.select({ n: max(task.position) }).from(task).where(eq(task.workspaceId, scope.workspace.id));
-		let row: TaskRow | undefined;
-		// Two tasks made at once can want the same number: the unique index refuses one, which tries the next.
-		for (let attempt = 0; !row; attempt++) {
-			try {
-				[row] = await db
-					.insert(task)
-					.values({
-						workspaceId: scope.workspace.id,
-						number: await nextTaskNumber(db, scope.workspace.id),
-						title: body.title,
-						body: body.body ?? null,
-						status: body.status ?? "todo",
-						assigneeId: body.assigneeId ?? null,
-						cycleId: body.cycleId ?? null,
-						cycleGoalId: body.cycleGoalId ?? null,
-						area: body.area ?? null,
-						plannedOn: body.plannedOn ?? null,
-						dueOn: body.dueOn ?? null,
-						effort: body.effort ?? null,
-						impact: body.impact ?? null,
-						position: (last?.n ?? -1) + 1,
-						createdBy: scope.auth.user.id,
-						doneAt: body.status === "done" ? new Date() : null,
-					})
-					.returning();
-			} catch (err) {
-				if (attempt >= 4 || !String(err).includes("task_ws_number_unique")) throw err;
-			}
-		}
-		await taskWritten(db, row, scope.auth.user.id);
+		const row = await createTask(db, scope.workspace.id, scope.auth.user.id, body);
 		changed(scope.workspace.id, row);
 		return c.json(await dto(row), 200);
 	});
@@ -132,19 +81,10 @@ export default function registerTaskRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(update, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		const body = c.req.valid("json");
-		await check(row.workspaceId, body, row);
-		// Leaving a cycle leaves its goal too.
-		const leavesGoal = body.cycleId !== undefined && body.cycleId !== row.cycleId && body.cycleGoalId === undefined;
-		const doneAt = body.status === undefined || body.status === row.status ? {} : { doneAt: body.status === "done" ? new Date() : null };
-		const [next] = await db
-			.update(task)
-			.set({ ...body, ...(leavesGoal ? { cycleGoalId: null } : {}), ...doneAt })
-			.where(eq(task.id, row.id))
-			.returning();
-		await taskWritten(db, next!, scope.auth.user.id);
-		changed(row.workspaceId, next!);
-		if (row.cycleId && row.cycleId !== next!.cycleId) changed(row.workspaceId, row);
-		return c.json(await dto(next!), 200);
+		const next = await updateTask(db, row, scope.auth.user.id, body);
+		changed(row.workspaceId, next);
+		if (row.cycleId && row.cycleId !== next.cycleId) changed(row.workspaceId, row);
+		return c.json(await dto(next), 200);
 	});
 
 	v1.openapi(remove, async (c) => {

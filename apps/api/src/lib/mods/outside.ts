@@ -6,7 +6,7 @@
  */
 import { RequestError } from "@yard/shared";
 import type { ModSecretStatus, ModStep } from "@yard/shared/contract";
-import { hostAllowed, hostOf, modSecrets, networkHosts, secretNeeds, secretToken, secretsIn, setupStepOf } from "@yard/shared/mod";
+import { hostAllowed, hostOf, modSecrets, networkHosts, secretNeeds, secretToken, secretsIn, setupHost, setupNetworkNeeds, setupStepOf } from "@yard/shared/mod";
 import { bindArgs, bindValue, type Scope } from "@yard/shared/view";
 import { eq } from "drizzle-orm";
 import { runner, workspace } from "../../db/schema/index.ts";
@@ -63,6 +63,22 @@ export async function deleteModSecret(deps: Pick<AppDeps, "sealed" | "secrets">,
 }
 
 /** The computer a workspace's mods call out from. */
+/**
+ * The hosts a mod may call: those it lists, and those of the addresses typed at its setup that it names
+ * (`network: setup server.url`, the org's answer to the field `server`, its box `url`).
+ */
+export async function modHosts(db: AppDeps["db"], place: Pick<ModPlace, "orgId" | "userId">, entry: ModEntry): Promise<string[]> {
+	const needs = entry.checked.manifest?.needs ?? [];
+	const hosts = networkHosts(needs);
+	for (const { key, input } of setupNetworkNeeds(needs)) {
+		const kept = await getKv(db, { orgId: place.orgId, modId: entry.id, scope: "org", userId: place.userId }, key);
+		const address = kept && typeof kept.value === "object" && kept.value ? (kept.value as Record<string, unknown>)[input] : undefined;
+		const host = typeof address === "string" ? setupHost(address) : null;
+		if (host && !hosts.includes(host)) hosts.push(host);
+	}
+	return hosts;
+}
+
 export async function modsRunner(deps: Pick<AppDeps, "db" | "links">, workspaceId: string): Promise<{ runnerId: string; allowPrivate: boolean }> {
 	const [row] = await deps.db
 		.select({ runnerId: workspace.runnerId, scope: runner.scope })
@@ -110,7 +126,7 @@ export async function runHttpStep(deps: GatherDeps, place: ModPlace, by: string,
 	const auth = step.auth ? ("bearer" in step.auth ? { bearer: String(bindValue(step.auth.bearer, withSecrets) ?? "") } : { basic: { user: String(bindValue(step.auth.basic.user, withSecrets) ?? ""), password: String(bindValue(step.auth.basic.password, withSecrets) ?? "") } }) : null;
 
 	const host = hostOf(url);
-	const hosts = networkHosts(manifest.needs);
+	const hosts = await modHosts(deps.db, place, entry);
 	if (!hostAllowed(url, hosts)) throw new HttpStepError(`Blocked: ${host} is not under needs (network: …)`, `Blocked: ${host} is not under needs (network: …)`);
 
 	const used = secretsIn(JSON.stringify({ url, headers, body, auth }));

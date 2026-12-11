@@ -3,6 +3,7 @@ import { createdAt, id, ts } from "./_columns.ts";
 import { container } from "./agent.ts";
 import { user } from "./auth.ts";
 import { workspace } from "./workspace.ts";
+import type { TaskAgent } from "@yard/shared/contract";
 
 /** A named key date of a cycle or event: COB, Onward, Code freeze, End, or any other. */
 export interface Milestone {
@@ -82,6 +83,8 @@ export const task = pgTable(
 		effort: smallint("effort"),
 		impact: smallint("impact"),
 		containerId: text("container_id").references(() => container.id, { onDelete: "set null" }),
+		/** Who works it: a workspace agent or a crew rule, and whether to start it once one is free. Null: nobody yet. */
+		agent: jsonb("agent").$type<TaskAgent>(),
 		position: integer("position").notNull(),
 		createdBy: text("created_by")
 			.notNull()

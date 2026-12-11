@@ -12,9 +12,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RequestError } from "@yard/shared";
-import type { ActiveMod, ModFiles, ModInstallDto, ModLink, ModSummary } from "@yard/shared/contract";
-import { checkModFiles, rebaseModFiles, FEATURES, featureOfMod, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
-import { MODULE_PREFIX } from "@yard/shared/view";
+import { type ActiveMod, type ModFiles, type ModInstallDto, type ModLink, type ModSummary, modProvider } from "@yard/shared/contract";
+import { agentNeeds, checkModFiles, rebaseModFiles, FEATURES, featureOfMod, grantedNeeds, guardedNeeds, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
+import { MODULE_PREFIX, modFrames } from "@yard/shared/view";
 import { and, eq, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modInstall, modKv, modSource } from "../../db/schema/index.ts";
@@ -90,7 +90,7 @@ function modFolders(): string[] {
 }
 
 /** A mod's folder checked as this Yard runs it, under the id it is kept as. */
-export const checkMod = (files: ModFiles, id?: string): CheckedMod => checkModFiles(files, parseModFile, id, { modules: shippedModules() });
+export const checkMod = (files: ModFiles, id?: string, shipped = false): CheckedMod => checkModFiles(files, parseModFile, id, { modules: shippedModules(), shipped });
 
 const MODS_DIR = process.env.YARD_MODS_DIR ?? join(import.meta.dir, "../../../../../mods");
 
@@ -117,7 +117,7 @@ export function byYardMods(): Map<string, ModEntry> {
 	for (const id of ids) {
 		// The folder's name is the mod's id: a copy of a folder under another name is a mod of its own.
 		const files = rebaseModFiles(readFolder(join(MODS_DIR, id)), id);
-		out.set(id, { id, source: "byyard", home: "byyard", homeId: null, origin: null, files, rev: 0, checked: checkMod(files, id), copiedFrom: null, baseFiles: null });
+		out.set(id, { id, source: "byyard", home: "byyard", homeId: null, origin: null, files, rev: 0, checked: checkMod(files, id, true), copiedFrom: null, baseFiles: null });
 	}
 	byYardCache = out;
 	for (const entry of out.values()) ensureKinds(entry);
@@ -283,7 +283,39 @@ export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], in
 /** The mods that are on at a place, as a page or an agent loads them. */
 export async function activeMods(db: Db, place: ModPlace): Promise<ModEntry[]> {
 	const [entries, installs] = await Promise.all([visibleMods(db, place), installsOf(db, place.orgId)]);
-	return entries.filter((entry) => isOn(entry, installs, place));
+	const on = entries.filter((entry) => isOn(entry, installs, place));
+	return Promise.all(on.map((entry) => withGrant(db, place.orgId, entry)));
+}
+
+/**
+ * Consent: the org's grants are kept in `mod_kv` under this id (scope org, one key per mod), where no mod can write
+ * (a mod's steps write under their own id only).
+ */
+export const GRANTS_MOD_ID = "_grants";
+const grantPlace = (orgId: string): KvPlace => ({ orgId, modId: GRANTS_MOD_ID, scope: "org", userId: "" });
+
+/** The guarded needs an org admin allowed a mod (`isGuardedNeed`); none until one did. */
+export async function allowedNeeds(db: Db, orgId: string, modId: string): Promise<string[]> {
+	const value = (await getKv(db, grantPlace(orgId), modId))?.value as { needs?: unknown } | undefined;
+	return Array.isArray(value?.needs) ? value.needs.filter((n): n is string => typeof n === "string") : [];
+}
+
+/** An org admin allows (or, with an empty list, takes back) a mod's guarded needs. */
+export async function setAllowedNeeds(db: Db, orgId: string, modId: string, needs: string[], by: string): Promise<void> {
+	await setKv(db, grantPlace(orgId), modId, needs.length ? { needs: [...new Set(needs)], by, at: new Date().toISOString() } : null);
+}
+
+/**
+ * A mod as it runs: Yard's own get all their needs; any other gets its guarded ones (reading Yard's kinds, adding an
+ * agent, core actions on tasks and projects) only once an org admin allowed them. What it asked for is unchanged on
+ * `findMod`/`visibleMods`, where setup shows it.
+ */
+export async function withGrant(db: Db, orgId: string, entry: ModEntry): Promise<ModEntry> {
+	const manifest = entry.checked.manifest;
+	if (entry.source === "byyard" || !manifest || !guardedNeeds(manifest.needs).length) return entry;
+	const needs = grantedNeeds(manifest.needs, await allowedNeeds(db, orgId, entry.id));
+	if (needs.length === manifest.needs.length) return entry;
+	return { ...entry, checked: { ...entry.checked, manifest: { ...manifest, needs } } };
 }
 
 /** The feature a mod is (its `feature` field), when it checks clean: a mod with problems is never on. */
@@ -324,9 +356,21 @@ export function activeDto(entry: ModEntry): ActiveMod {
 		views: entry.checked.views.map(({ path, view }) => ({ path, view })),
 		ui: entry.checked.ui.map(({ name, component }) => ({ name, component })),
 		elements: Object.keys(entry.files).filter((path) => path.startsWith("elements/") && path.endsWith(".js")),
+		frames: modFrames(entry.files, entry.checked.views),
 		icon: manifest.icon ?? null,
 		nav: manifest.nav,
+		agents: modAgents(entry).map(({ provider, name, def }) => ({ provider, name, label: def.label, models: def.models ?? null })),
 	};
+}
+
+/** The agents a mod adds that it may (`agent: <name>`, granted): `entry` as `withGrant` gives it. */
+export function modAgents(entry: ModEntry): { provider: `mod:${string}.${string}`; name: string; def: NonNullable<ModEntry["checked"]["manifest"]>["agents"][string] }[] {
+	const manifest = entry.checked.manifest;
+	if (!manifest) return [];
+	return agentNeeds(manifest.needs).flatMap((name) => {
+		const def = manifest.agents[name];
+		return def ? [{ provider: modProvider(entry.id, name), name, def }] : [];
+	});
 }
 
 const registeredKinds = new Map<string, string>();

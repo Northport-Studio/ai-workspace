@@ -88,6 +88,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard comments reply <cth_…> "<text>"           answer in a thread without resolving it (a question, or why not)
   yard task list [--all]                         the tasks this project works on (started from it or linked to it;
                                                  every task in the workspace's box): open ones, --all: done too
+  yard task add "<title>" [--body "<text>"] [--agent <name>|--rule <name>] [--when-free]
+                                                 a new task in the workspace, handed to an agent or a crew rule;
+                                                 --when-free: Tickets starts it once that agent is free
   yard task show <T-42>                          one task: its notes, cycle, week, due date, comments and what is attached
   yard task update <T-42> [--status todo|doing|review|done|dropped] [--note "<text>"]
                                                  move a task on; --note comments on it as you
@@ -349,7 +352,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer", "--rule", "--body"]);
 
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
@@ -1573,7 +1576,7 @@ if (group === "comments" || group === "comment") {
 }
 
 if (group === "task" || group === "tasks") {
-	const usage = 'usage: yard task list [--all] | show <T-42> | update <T-42> [--status todo|doing|review|done|dropped] [--note "<text>"] | comment <T-42> "<text>"';
+	const usage = 'usage: yard task list [--all] | add "<title>" [--body "<text>"] [--agent <name>|--rule <name>] [--when-free] | show <T-42> | update <T-42> [--status todo|doing|review|done|dropped] [--note "<text>"] | comment <T-42> "<text>"';
 	const line = (t: any) => [t.ref, t.status, t.assignee ?? "—", [t.cycle, t.plannedOn && `week of ${t.plannedOn}`, t.dueOn && `due ${t.dueOn}`].filter(Boolean).join(" · ") || "backlog", t.title];
 	const print = (t: any) => {
 		console.log(`${t.ref}  ${t.title}`);
@@ -1599,6 +1602,12 @@ if (group === "task" || group === "tasks") {
 		done(await ask({ op: "task.list", ...(own.includes("--all") ? { all: true } : {}) }), (d) => (d.tasks.length ? table([["TASK", "STATUS", "ASSIGNEE", "WHEN", "TITLE"], ...d.tasks.map(line)]) : console.log(`No ${own.includes("--all") ? "" : "open "}tasks for ${d.scope}.`)));
 	}
 	if (!target) fail(usage);
+	if (command === "add") {
+		const agent = flag("--agent");
+		const rule = flag("--rule");
+		if (!target.trim() || positional.length > 3 || (agent && rule)) fail(usage);
+		done(await ask({ op: "task.add", title: target, ...(flag("--body") ? { body: flag("--body") } : {}), ...(agent ? { agent } : {}), ...(rule ? { rule } : {}), ...(own.includes("--when-free") ? { whenFree: true } : {}) }), print);
+	}
 	if (command === "show") done(await ask({ op: "task.show", task: target }), print);
 	if (command === "update") {
 		const status = flag("--status");
