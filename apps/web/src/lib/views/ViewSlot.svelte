@@ -10,8 +10,10 @@
 	import { goto } from "$app/navigation";
 
 	import { frameApi } from "./frame-api.ts";
+	import { FrameComposer } from "./frame-compose.svelte.ts";
+	import FrameComposeSheet from "./FrameComposeSheet.svelte";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
-	import { moduleRef, type ModContext } from "#lib/mods/modules.ts";
+	import { inWorkspace, moduleRef, type ModContext } from "#lib/mods/modules.ts";
 	import { MODULES } from "#lib/mods/shipped.ts";
 	import { ViewActions } from "./actions.svelte.ts";
 	import { ViewData, type ViewContext } from "./data.svelte.ts";
@@ -52,6 +54,8 @@
 		mod: ModContext;
 		/** What its frames reach (`yard.query`, `yard.call`, …). */
 		frame: FrameApi;
+		/** The sidebar its frames write in (`yard.compose`). */
+		composer: FrameComposer;
 	}
 	const live = new Map<string, Live>();
 
@@ -93,6 +97,7 @@
 			},
 			run: (action, args = {}) => actions.run({ action }, args),
 		};
+		const composer = new FrameComposer(workspaceId);
 		const frame = frameApi({
 			workspaceId,
 			mod: entry.mod,
@@ -103,9 +108,14 @@
 				const me = context.me as ({ id: string; name: string; isAdmin?: boolean } | null | undefined);
 				return me ? { id: me.id, name: me.name, admin: me.isAdmin === true } : null;
 			},
-			open: (href) => void goto(href),
+			// A mod names addresses under the workspace (`/projects/x`); the app's routes are under `/<org>/w/<workspace>`.
+			open: (href) => {
+				const to = inWorkspace(href, page.url.pathname);
+				if (to) void goto(to);
+			},
+			compose: (spec, submit, signal) => composer.compose(spec, submit, signal),
 		});
-		found = { data, actions, mod, frame };
+		found = { data, actions, mod, frame, composer };
 		live.set(entry.key, found);
 		return found;
 	}
@@ -150,5 +160,8 @@
 	{#if it.actions.confirming}
 		{@const ask = it.actions.confirming}
 		<ConfirmDialog title={ask.title} body={ask.body} confirmLabel={ask.confirmLabel} tone="accent" onconfirm={() => it.actions.answer(true)} oncancel={() => it.actions.answer(false)} data-dialog="view-confirm" />
+	{/if}
+	{#if it.composer.current}
+		<FrameComposeSheet draft={it.composer.current} files={it.composer.files} references={it.composer.references} />
 	{/if}
 {/each}

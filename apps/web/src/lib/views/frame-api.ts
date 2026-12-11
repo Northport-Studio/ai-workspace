@@ -1,14 +1,19 @@
 /**
  * What a frame's `yard` object reaches, for one view: `call` an action the mod lists under needs (asked about first
  * unless the person just clicked inside the frame), `query` and `watch` entities of a kind it may read, `open` an
- * address in the app, who `me` is and the theme's `tokens`. The API checks the same needs again (`caller`).
+ * address in the app, read where a project stands and its pictures (`project`, `image`, with `read: project`), who
+ * `me` is and the theme's `tokens`. The API checks the same needs again (`caller`).
  */
 import type { FrameApi } from "@yard/shared/ui";
-import { FRAME_TOKENS, type FrameMe, type FrameQuery } from "@yard/shared/view";
+import { FRAME_IMAGE_MAX, FRAME_TOKENS, type FrameMe, type FrameQuery } from "@yard/shared/view";
 import { mayRead } from "@yard/shared/mod";
-import { api, unwrap } from "#lib/api.ts";
+import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import { projectScreenshots } from "#lib/container/project-screenshots.ts";
+import { previewKind } from "#lib/files/preview-kind.ts";
+import { workspaceFileHref } from "#lib/uploads.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import type { ViewActions } from "./actions.svelte.ts";
+import { frameProgress } from "./frame-progress.ts";
 
 export interface FrameRow {
 	id: string;
@@ -24,6 +29,8 @@ export interface FrameApiInput {
 	actions: ViewActions;
 	me: () => FrameMe | null;
 	open: (href: string) => void;
+	/** Opens the app's compose sidebar; without it, a frame's `yard.compose` is refused. */
+	compose?: NonNullable<FrameApi["compose"]>;
 }
 
 /** `{ "Review.state": ["plan", "work"] }` → `Review.state:plan|work` (the list route's `where`). */
@@ -72,6 +79,15 @@ export function themeTokens(): Record<string, string> {
 	return out;
 }
 
+
+const dataUrl = (blob: Blob): Promise<string> =>
+	new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(String(reader.result));
+		reader.onerror = () => reject(new Error("The picture could not be read."));
+		reader.readAsDataURL(blob);
+	});
+
 /** The person pressed something inside the frame just now (activation reaches the page from a click in the frame). */
 const clicked = (): boolean => typeof navigator !== "undefined" && !!(navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive;
 
@@ -98,6 +114,52 @@ export function frameApi(input: FrameApiInput): FrameApi {
 		},
 		open: (href) => {
 			if (href.startsWith("/") && !href.startsWith("//")) input.open(href);
+		},
+		compose: (spec, submit, signal) => {
+			if (!input.compose) return Promise.reject(new Error("This page cannot open a sidebar here."));
+			// Like a call that changes data unasked: only right after the person pressed something in the frame.
+			if (!clicked()) return Promise.reject(new Error("A sidebar opens only from a click in the frame."));
+			return input.compose(spec, submit, signal);
+		},
+		async project(id) {
+			may("project");
+			const project = await unwrap(api.GET("/v1/containers/{id}", { params: { path: { id } } }));
+			if (project.workspaceId !== input.workspaceId) throw new Error("That project is not in this workspace.");
+			const [report, files] = await Promise.all([
+				project.reportAt
+					? unwrap(api.GET("/v1/containers/{id}/report", { params: { path: { id } } })).catch((err: unknown) => {
+							if (err instanceof ApiRequestError && err.status === 404) return null;
+							throw err;
+						})
+					: null,
+				// The pictures live in the project's directory; while its computer is away there are none to list.
+				unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: input.workspaceId }, query: { scope: "container", container: project.slug } } })).catch(() => null),
+			]);
+			const state = project.closedAt ? "closed" : project.status === "ready" ? project.agentState : project.status;
+			return {
+				id: project.id,
+				slug: project.slug,
+				title: project.title,
+				state,
+				href: `/projects/${project.slug}`,
+				progress: frameProgress(project.progress),
+				criteria: { done: project.criteria.done, total: project.criteria.total },
+				report: report ? { markdown: report.text, updatedAt: report.updatedAt } : null,
+				attachments: project.attachments.map((a) => ({ name: a.name, size: a.size, path: a.path, attachedAt: a.attachedAt })),
+				screenshots: projectScreenshots(files?.files ?? []).slice(0, 40),
+			};
+		},
+		async image(id, path) {
+			may("project");
+			if (previewKind(path) !== "image") throw new Error("Only pictures can be shown.");
+			const project = await unwrap(api.GET("/v1/containers/{id}", { params: { path: { id } } }));
+			if (project.workspaceId !== input.workspaceId) throw new Error("That project is not in this workspace.");
+			const res = await fetch(workspaceFileHref(input.workspaceId, path, project.slug), { credentials: "include" });
+			if (!res.ok) throw new Error(res.status === 404 ? "That picture is not there anymore." : "The picture could not be loaded.");
+			const blob = await res.blob();
+			if (blob.size > FRAME_IMAGE_MAX) throw new Error("That picture is too big to show here.");
+			if (!blob.type.startsWith("image/") || blob.type === "image/svg+xml") throw new Error("Only pictures can be shown.");
+			return dataUrl(blob);
 		},
 		get me() {
 			return input.me();

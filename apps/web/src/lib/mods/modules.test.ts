@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { matchRoute, modulePart, modulesOf, moduleRoutes, workspacePath } from "./modules.ts";
+import { inWorkspace, matchRoute, modulePart, modulesOf, moduleRoutes, workspacePath } from "./modules.ts";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "../../../../../mods");
 
@@ -42,6 +42,17 @@ describe("modules from the mods' own folders", () => {
 		expect(workspacePath("/northport/w/shop")).toBe("/");
 		expect(workspacePath("/northport/settings")).toBeNull();
 		expect(workspacePath(null)).toBeNull();
+	});
+
+	test("an address a mod names opens under the workspace the page is in", () => {
+		const at = "/northport/w/shop/tickets";
+		expect(inWorkspace("/projects/fix-login", at)).toBe("/northport/w/shop/projects/fix-login");
+		expect(inWorkspace("/plan?task=tsk_1", at)).toBe("/northport/w/shop/plan?task=tsk_1");
+		expect(inWorkspace("/", at)).toBe("/northport/w/shop");
+		expect(inWorkspace("/northport/w/shop/inbox", at)).toBe("/northport/w/shop/inbox");
+		expect(inWorkspace("//evil.example/x", at)).toBeNull();
+		expect(inWorkspace("https://evil.example", at)).toBeNull();
+		expect(inWorkspace("/projects/x", "/northport/settings")).toBeNull();
 	});
 
 	test("a route matches its address and gives its params", () => {

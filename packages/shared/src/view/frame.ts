@@ -20,8 +20,12 @@ export const FRAME_SHELL = "/view-frame.html";
 /** The sandbox of every frame. Never add `allow-same-origin`: with `allow-scripts` it undoes the sandbox. */
 export const FRAME_SANDBOX = "allow-scripts";
 
-/** The version of the frame SDK (`yard.version`). 2 added results, query, watch, open, me and theme. */
-export const FRAME_SDK_VERSION = 2;
+/**
+ * The version of the frame SDK (`yard.version`). 2 added results, query, watch, open, me and theme; 3 added compose (a
+ * sidebar of the app's own to write in: a title, the Docs editor with files and references, and the frame's fields);
+ * 4 added project and image (where a project stands, its report, attachments and screenshots, and a picture of it).
+ */
+export const FRAME_SDK_VERSION = 4;
 
 /** A host a frame may reach: `api.example.com` or `*.example.com`, https only. Anything else is dropped. */
 const HOST = /^(\*\.)?([a-z0-9-]+\.)+[a-z]{2,}$/i;
@@ -80,14 +84,20 @@ const scriptJson = (value: unknown): string =>
  * - `yard.query(kind, { where, sort, limit })` resolves with entities; `yard.watch(kind, f)` calls `f` on each change
  *   and returns a function that stops it;
  * - `yard.open(href)` opens a page of the app; `yard.me` is who looks, `yard.theme` is `light` or `dark`;
+ * - `yard.compose(spec, onsubmit)` opens the app's sidebar to write in (`FrameCompose`; a frame has no forms). On
+ *   submit, `onsubmit(values)` runs (`FrameComposed`): it returns nothing to close the sidebar, or an error (a string,
+ *   or it throws) to show there. The promise resolves with the values once it closes, or null when it was cancelled;
+ *   without `onsubmit` it closes on submit. The person has to have just clicked in the frame;
+ * - `yard.project(id)` resolves with where a project stands (`FrameProject`), and `yard.image(project, path)` with one
+ *   of its pictures as a `data:` URL; both only for a mod that may read projects;
  * - `yard.resize(height)`, and `yard.kv.get(key, scope)` / `yard.kv.set(key, value, scope)` (scope `member` unless
  *   named: `project`, `org`).
  */
 function bridge(me: FrameMe | null, theme: "light" | "dark"): string {
 	return `<script>
-(function(){var l={},last=null,n=0,w={},ws={};var ask=function(type,body){return new Promise(function(ok,no){var id=++n;w[id]={ok:ok,no:no};var m={yard:1,type:type,id:id};for(var k in body)m[k]=body[k];parent.postMessage(m,"*")})};var kv=function(op,k,v,s){return ask("kv",{op:op,key:String(k),value:v===undefined?null:v,scope:s||"member"})};
-window.yard={version:${FRAME_SDK_VERSION},me:${scriptJson(me)},theme:${scriptJson(theme)},on:function(t,f){(l[t]=l[t]||[]).push(f);if(t==="data"&&last!==null)try{f(last)}catch(x){console.error(x)}},call:function(a,v){return ask("call",{action:String(a),with:v||{}})},query:function(k,o){return ask("query",{kind:String(k),opts:o||{}})},watch:function(k,f){var id=++n;ws[id]=f;parent.postMessage({yard:1,type:"watch",id:id,kind:String(k)},"*");return function(){delete ws[id];parent.postMessage({yard:1,type:"unwatch",id:id},"*")}},open:function(h){parent.postMessage({yard:1,type:"open",href:String(h)},"*")},resize:function(h){parent.postMessage({yard:1,type:"resize",height:Number(h)||0},"*")},kv:{get:function(k,s){return kv("get",k,null,s)},set:function(k,v,s){return kv("set",k,v,s)}}};
-addEventListener("message",function(e){if(e.source!==parent||!e.data||e.data.yard!==1)return;var d=e.data;if(d.type==="reply"){var p=w[d.id];if(p){delete w[d.id];d.ok?p.ok(d.value):p.no(new Error(String(d.error||"failed")))}return}if(d.type==="change"){var f=ws[d.id];if(f)try{f(d.payload)}catch(x){console.error(x)}return}if(d.type==="theme"){window.yard.theme=d.payload&&d.payload.theme||window.yard.theme;document.documentElement.setAttribute("data-theme",window.yard.theme);var st=document.getElementById("yard-tokens");if(st&&d.payload&&typeof d.payload.css==="string")st.textContent=d.payload.css}if(d.type==="data")last=d.payload;(l[d.type]||[]).forEach(function(f){try{f(d.payload)}catch(x){console.error(x)}})});
+(function(){var l={},last=null,n=0,w={},ws={},cs={};var ask=function(type,body){return new Promise(function(ok,no){var id=++n;w[id]={ok:ok,no:no};var m={yard:1,type:type,id:id};for(var k in body)m[k]=body[k];parent.postMessage(m,"*")})};var kv=function(op,k,v,s){return ask("kv",{op:op,key:String(k),value:v===undefined?null:v,scope:s||"member"})};
+window.yard={version:${FRAME_SDK_VERSION},me:${scriptJson(me)},theme:${scriptJson(theme)},on:function(t,f){(l[t]=l[t]||[]).push(f);if(t==="data"&&last!==null)try{f(last)}catch(x){console.error(x)}},call:function(a,v){return ask("call",{action:String(a),with:v||{}})},query:function(k,o){return ask("query",{kind:String(k),opts:o||{}})},watch:function(k,f){var id=++n;ws[id]=f;parent.postMessage({yard:1,type:"watch",id:id,kind:String(k)},"*");return function(){delete ws[id];parent.postMessage({yard:1,type:"unwatch",id:id},"*")}},open:function(h){parent.postMessage({yard:1,type:"open",href:String(h)},"*")},compose:function(s,f){return new Promise(function(ok,no){var id=++n;cs[id]=f;w[id]={ok:function(v){delete cs[id];ok(v)},no:function(x){delete cs[id];no(x)}};parent.postMessage({yard:1,type:"compose",id:id,spec:s||{}},"*")})},resize:function(h){parent.postMessage({yard:1,type:"resize",height:Number(h)||0},"*")},project:function(p){return ask("project",{project:String(p)})},image:function(p,f){return ask("image",{project:String(p),path:String(f)})},kv:{get:function(k,s){return kv("get",k,null,s)},set:function(k,v,s){return kv("set",k,v,s)}}};
+addEventListener("message",function(e){if(e.source!==parent||!e.data||e.data.yard!==1)return;var d=e.data;if(d.type==="reply"){var p=w[d.id];if(p){delete w[d.id];d.ok?p.ok(d.value):p.no(new Error(String(d.error||"failed")))}return}if(d.type==="change"){var f=ws[d.id];if(f)try{f(d.payload)}catch(x){console.error(x)}return}if(d.type==="submit"){var g=cs[d.id],id=d.id,done=function(x){parent.postMessage({yard:1,type:"submitted",id:id,error:x?String(x&&x.message||x):null},"*")};Promise.resolve().then(function(){return g?g(d.payload):null}).then(function(r){done(typeof r==="string"&&r?r:null)},done);return}if(d.type==="theme"){window.yard.theme=d.payload&&d.payload.theme||window.yard.theme;document.documentElement.setAttribute("data-theme",window.yard.theme);var st=document.getElementById("yard-tokens");if(st&&d.payload&&typeof d.payload.css==="string")st.textContent=d.payload.css}if(d.type==="data")last=d.payload;(l[d.type]||[]).forEach(function(f){try{f(d.payload)}catch(x){console.error(x)}})});
 var fit=function(){parent.postMessage({yard:1,type:"resize",height:Math.ceil(document.documentElement.scrollHeight)},"*")};addEventListener("load",fit);if(window.ResizeObserver)new ResizeObserver(fit).observe(document.documentElement);parent.postMessage({yard:1,type:"ready"},"*");})();
 </script>`;
 }
@@ -183,6 +193,112 @@ export function frameShellMessage(doc: string): { yard: 1; type: "document"; htm
 /** How a frame asks for entities: filter by component fields, sort by one, and how many (at most 500). */
 export type FrameQuery = { where?: Record<string, unknown>; sort?: string; limit?: number };
 
+/**
+ * Where a project stands, for a frame that may read projects (`yard.project(id)`): its progress file as steps, the
+ * agent's report, the files people attached and the pictures in `.yard/screenshots/` and `uploads/` (newest first).
+ * A picture's bytes come from `yard.image(project, path)`, since a frame cannot load the app's files itself.
+ */
+export type FrameProject = {
+	id: string;
+	slug: string;
+	title: string;
+	/** `working`, `awaiting_input`, `done`, `error`, `closed`… as the project's Status says. */
+	state: string;
+	href: string;
+	progress: { state: string | null; lastAction: string | null; updated: string | null; done: number; total: number; phases: { title: string | null; steps: { text: string; status: string }[] }[] } | null;
+	criteria: { done: number; total: number };
+	report: { markdown: string; updatedAt: string | null } | null;
+	attachments: { name: string; size: number; path: string; attachedAt: string }[];
+	screenshots: string[];
+};
+
+/** A picture a frame shows (`yard.image`) is at most this big; a bigger one is refused. */
+export const FRAME_IMAGE_MAX = 6 * 1024 * 1024;
+/** A project a frame names: its entity id (`project:<id>`) or its id. */
+const PROJECT_REF = /^(project:)?[A-Za-z0-9_-]{1,100}$/;
+
+/** One choice of a compose field: what it sends, what it says, the group it is listed under and a line under it. */
+export type FrameComposeOption = { value: string; label: string; group?: string; hint?: string };
+
+/**
+ * A field of the compose sidebar besides its title and text: a `select` (a list), a `choice` (a row of buttons) or a
+ * `toggle` (on or off). Its value comes back under its `name`.
+ */
+export type FrameComposeField =
+	| { name: string; label: string; type: "select" | "choice"; value: string; options: FrameComposeOption[]; hint?: string }
+	| { name: string; label: string; type: "toggle"; value: boolean; hint?: string };
+
+/** A text of the compose sidebar: what its label says, what it shows while empty, and what it starts with. */
+export type FrameComposeText = { label: string; placeholder: string; value: string };
+
+/**
+ * What a frame asks to write (`yard.compose(spec)`): the sidebar's heading and submit button, a one-line title, a
+ * markdown text written in the Docs editor (files, images and references go in as `[[kind:target]](label)`), and its
+ * own fields. A title or text left out is not shown.
+ */
+export type FrameCompose = { heading: string; submit: string; title: FrameComposeText | null; body: FrameComposeText | null; fields: FrameComposeField[] };
+
+/** What the sidebar sends back on submit: the title, the markdown and each field's value by name. */
+export type FrameComposed = { title: string; body: string; fields: Record<string, string | boolean> };
+
+/** The longest title and text a compose sidebar takes (a ticket's: 300 and 40,000). */
+export const FRAME_COMPOSE_TITLE_MAX = 300;
+export const FRAME_COMPOSE_BODY_MAX = 40_000;
+/** A compose spec is at most this much as JSON: its text may start as long as a ticket's. */
+const FRAME_COMPOSE_MAX = 64_000;
+const FIELD_NAME = /^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/;
+
+const clip = (value: unknown, max: number): string | undefined => (typeof value === "string" ? value.slice(0, max) : undefined);
+
+function composeText(raw: unknown, max: number, label: string): FrameComposeText | null {
+	if (raw === true) return { label, placeholder: "", value: "" };
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+	const t = raw as { label?: unknown; placeholder?: unknown; value?: unknown };
+	return { label: clip(t.label, 80) ?? label, placeholder: clip(t.placeholder, 200) ?? "", value: clip(t.value, max) ?? "" };
+}
+
+function composeField(raw: unknown): FrameComposeField | null {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+	const f = raw as { name?: unknown; label?: unknown; type?: unknown; value?: unknown; options?: unknown; hint?: unknown };
+	if (typeof f.name !== "string" || !FIELD_NAME.test(f.name)) return null;
+	const label = clip(f.label, 80) ?? f.name;
+	const hint = clip(f.hint, 200);
+	if (f.type === "toggle") return { name: f.name, label, type: "toggle", value: f.value === true, ...(hint ? { hint } : {}) };
+	if (f.type !== "select" && f.type !== "choice") return null;
+	const options: FrameComposeOption[] = (Array.isArray(f.options) ? f.options : []).slice(0, 200).flatMap((o: unknown) => {
+		if (!o || typeof o !== "object") return [];
+		const opt = o as { value?: unknown; label?: unknown; group?: unknown; hint?: unknown };
+		const value = typeof opt.value === "string" || typeof opt.value === "number" ? String(opt.value).slice(0, 200) : null;
+		if (value == null) return [];
+		const group = clip(opt.group, 80);
+		const line = clip(opt.hint, 200);
+		return [{ value, label: clip(opt.label, 120) ?? value, ...(group ? { group } : {}), ...(line ? { hint: line } : {}) }];
+	});
+	const given = typeof f.value === "string" || typeof f.value === "number" ? String(f.value) : "";
+	const value = options.some((o) => o.value === given) ? given : (options[0]?.value ?? "");
+	return { name: f.name, label, type: f.type, value, options, ...(hint ? { hint } : {}) };
+}
+
+/** A compose spec as the host draws it: only the shapes it knows, bounded; null when it is not an object. */
+export function readFrameCompose(raw: unknown): FrameCompose | null {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+	const s = raw as { heading?: unknown; submit?: unknown; title?: unknown; body?: unknown; fields?: unknown };
+	const seen = new Set<string>();
+	const fields = (Array.isArray(s.fields) ? s.fields : []).slice(0, 12).flatMap((f) => {
+		const field = composeField(f);
+		if (!field || seen.has(field.name)) return [];
+		seen.add(field.name);
+		return [field];
+	});
+	return {
+		heading: clip(s.heading, 120)?.trim() || "Write",
+		submit: clip(s.submit, 40)?.trim() || "Done",
+		title: composeText(s.title, FRAME_COMPOSE_TITLE_MAX, "Title"),
+		body: composeText(s.body, FRAME_COMPOSE_BODY_MAX, "Details"),
+		fields,
+	};
+}
+
 /** What a frame may say to the renderer. Anything else is ignored. */
 export type FrameMessage =
 	| { type: "shell" }
@@ -191,7 +307,11 @@ export type FrameMessage =
 	| { type: "watch"; id: number; kind: string }
 	| { type: "unwatch"; id: number }
 	| { type: "open"; href: string }
+	| { type: "compose"; id: number; spec: FrameCompose }
+	| { type: "submitted"; id: number; error: string | null }
 	| { type: "resize"; height: number }
+	| { type: "project"; id: number; project: string }
+	| { type: "image"; id: number; project: string; path: string }
 	| { type: "ready" }
 	| { type: "kv"; id: number; op: "get" | "set"; key: string; scope: FrameKvScope; value: unknown };
 
@@ -207,11 +327,11 @@ export const FRAME_ARGS_MAX = 32_000;
 const KIND = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/;
 
 const isId = (id: unknown): id is number => typeof id === "number" && Number.isSafeInteger(id) && id > 0;
-const plainObject = (value: unknown): Record<string, unknown> | null => {
+const plainObject = (value: unknown, max = FRAME_ARGS_MAX): Record<string, unknown> | null => {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
 	try {
-		const text = JSON.stringify(value);
-		return text.length > FRAME_ARGS_MAX ? null : (JSON.parse(text) as Record<string, unknown>);
+		const json = JSON.stringify(value);
+		return json.length > max ? null : (JSON.parse(json) as Record<string, unknown>);
 	} catch {
 		return null;
 	}
@@ -220,7 +340,12 @@ const plainObject = (value: unknown): Record<string, unknown> | null => {
 /** Reads a message from a frame: only from that frame's window, only the shapes it may send. */
 export function readFrameMessage(data: unknown): FrameMessage | null {
 	if (!data || typeof data !== "object" || (data as { yard?: unknown }).yard !== 1) return null;
-	const msg = data as { type?: unknown; id?: unknown; action?: unknown; with?: unknown; height?: unknown; kind?: unknown; opts?: unknown; href?: unknown };
+	const msg = data as { type?: unknown; id?: unknown; action?: unknown; with?: unknown; height?: unknown; kind?: unknown; opts?: unknown; href?: unknown; spec?: unknown; error?: unknown };
+	if (msg.type === "compose" && isId(msg.id)) {
+		const spec = readFrameCompose(plainObject(msg.spec ?? {}, FRAME_COMPOSE_MAX));
+		return spec ? { type: "compose", id: msg.id, spec } : null;
+	}
+	if (msg.type === "submitted" && isId(msg.id)) return { type: "submitted", id: msg.id, error: typeof msg.error === "string" && msg.error ? msg.error.slice(0, 300) : null };
 	if (msg.type === "call" && typeof msg.action === "string" && msg.action.length <= 200) {
 		const given = msg.with && typeof msg.with === "object" && !Array.isArray(msg.with);
 		const args = given ? plainObject(msg.with) : {};
@@ -241,6 +366,15 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
 	if (msg.type === "open" && typeof msg.href === "string" && msg.href.startsWith("/") && !msg.href.startsWith("//") && msg.href.length <= 500) return { type: "open", href: msg.href };
 	if (msg.type === "resize" && typeof msg.height === "number" && Number.isFinite(msg.height)) return { type: "resize", height: Math.max(40, Math.min(2000, Math.round(msg.height))) };
 	if (msg.type === "ready") return { type: "ready" };
+	if (msg.type === "project" || msg.type === "image") {
+		const ref = data as { id?: unknown; project?: unknown; path?: unknown };
+		if (!isId(ref.id) || typeof ref.project !== "string" || !PROJECT_REF.test(ref.project)) return null;
+		const project = ref.project.replace(/^project:/, "");
+		if (msg.type === "project") return { type: "project", id: ref.id, project };
+		const path = ref.path;
+		if (typeof path !== "string" || !path || path.length > 1000 || path.startsWith("/") || path.split("/").includes("..")) return null;
+		return { type: "image", id: ref.id, project, path };
+	}
 	if (msg.type === "kv") {
 		const kv = data as { id?: unknown; op?: unknown; key?: unknown; scope?: unknown; value?: unknown };
 		if (typeof kv.id !== "number" || !Number.isSafeInteger(kv.id) || (kv.op !== "get" && kv.op !== "set")) return null;
@@ -267,6 +401,11 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
 export function frameReply(id: number, result: { ok: true; value: unknown } | { ok: false; error: string }): { yard: 1; type: "reply"; id: number; ok: boolean; value?: unknown; error?: string } {
 	if (!result.ok) return { yard: 1, type: "reply", id, ok: false, error: result.error.slice(0, 300) };
 	return { yard: 1, type: "reply", id, ok: true, value: frameData(result.value).payload };
+}
+
+/** The person submitted a frame's compose sidebar: its values, for the frame's `onsubmit` (it answers `submitted`). */
+export function frameSubmit(id: number, values: FrameComposed): { yard: 1; type: "submit"; id: number; payload: FrameComposed } {
+	return { yard: 1, type: "submit", id, payload: frameData(values).payload as FrameComposed };
 }
 
 /** A change a frame watches (`yard.watch`): sent to the watcher by its id. */

@@ -11,7 +11,7 @@ import { dropIntoChat } from "#lib/chat/drop-context.ts";
 import { sendContext, type SendContext } from "#lib/chat/send-context.ts";
 import type { WorkRef } from "@yard/shared/ui";
 import { requestAgentTerminal } from "#lib/terminal/list.svelte.ts";
-import { API_URL } from "#lib/env.ts";
+import { workspaceFileHref } from "#lib/uploads.ts";
 import { WorkspaceFiles, type AddedFile, type AddToCanvasOptions, type FileRef } from "#lib/files/files.svelte.ts";
 import { viewport } from "./viewport.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -150,8 +150,7 @@ export class WorkspaceSession extends WorkspaceSessionCore {
 	}
 
 	fileUrl(path: string, container?: string | null): string {
-		const query = `path=${encodeURIComponent(path)}${container ? `&container=${encodeURIComponent(container)}` : ""}`;
-		return `${API_URL}/v1/workspaces/${this.workspace?.id ?? ""}/file?${query}`;
+		return workspaceFileHref(this.workspace?.id ?? "", path, container);
 	}
 
 	/** Changes settings (owners only). Throws with a readable message when the API refuses. */

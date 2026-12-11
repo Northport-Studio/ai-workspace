@@ -8,7 +8,7 @@
 	 * and `data-frame-ready` once its document is up.
 	 */
 	import { untrack } from "svelte";
-	import { FRAME_SANDBOX, FRAME_SHELL, frameChange, frameData, frameDocument, frameReply, frameShellMessage, frameTheme, readFrameMessage } from "../../src/view/index.ts";
+	import { FRAME_SANDBOX, FRAME_SHELL, frameChange, frameData, frameDocument, frameReply, frameShellMessage, frameSubmit, frameTheme, readFrameMessage } from "../../src/view/index.ts";
 	import type { FrameApi, ViewKv } from "./host.ts";
 
 	interface Props {
@@ -49,6 +49,20 @@
 		let written = false;
 		let ready = false;
 		const watches = new Map<number, () => void>();
+		// A compose sidebar waits for the frame's `onsubmit` (`submitted`, by id); it goes when the frame does.
+		const submits = new Map<number, (error: string | null) => void>();
+		const gone = new AbortController();
+		const submitTo = (id: number) => (values: Parameters<typeof frameSubmit>[1]) =>
+			new Promise<string | null>((resolve) => {
+				const timer = setTimeout(() => settle("The page did not answer. Try again."), 60_000);
+				const settle = (error: string | null) => {
+					clearTimeout(timer);
+					submits.delete(id);
+					resolve(error);
+				};
+				submits.set(id, settle);
+				post(frameSubmit(id, values));
+			});
 		const post = (msg: unknown) => el.contentWindow?.postMessage(msg, "*");
 		const send = () => {
 			if (ready) post(frameData(current));
@@ -93,6 +107,12 @@
 				watches.get(msg.id)?.();
 				watches.delete(msg.id);
 			} else if (msg.type === "open") api?.open(msg.href);
+			else if (msg.type === "compose") {
+				const compose = api?.compose;
+				answer(msg.id, compose ? compose(msg.spec, submitTo(msg.id), gone.signal) : Promise.reject(new Error("This page cannot open a sidebar here.")));
+			} else if (msg.type === "submitted") submits.get(msg.id)?.(msg.error);
+			else if (msg.type === "project") answer(msg.id, api?.project ? api.project(msg.project) : Promise.reject(new Error("This frame cannot read projects here.")));
+			else if (msg.type === "image") answer(msg.id, api?.image ? api.image(msg.project, msg.path) : Promise.reject(new Error("This frame cannot read projects here.")));
 			else if (msg.type === "kv") {
 				if (!kv) answer(msg.id, Promise.reject(new Error("This frame has no key–value cache here.")));
 				else answer(msg.id, msg.op === "get" ? kv.get(msg.key, msg.scope) : kv.set(msg.key, msg.value, msg.scope).then(() => msg.value));
@@ -109,6 +129,8 @@
 				removeEventListener("message", listen);
 				for (const stop of watches.values()) stop();
 				watches.clear();
+				for (const settle of submits.values()) settle("The page closed.");
+				gone.abort();
 			},
 		};
 	}

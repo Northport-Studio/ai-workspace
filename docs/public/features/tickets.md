@@ -1,18 +1,18 @@
 ---
 title: Tickets — hand work to agents and review it in one place
 slug: features/tickets
-description: A board of the workspace's tasks as tickets. Hand one to an agent, a rule or a local model, start it now or when an agent is free, and approve plans, review work and answer questions without leaving the board.
+description: A board of the workspace's tasks as tickets. Plan a ticket until it has what the agent needs, hand it to an agent, a rule or a local model, start it when you decide, follow its project's steps, screenshots, files and report, and approve plans, review work and answer questions without leaving the board.
 section: How-to
 group: Run a project
 order: 26
-updated: 2026-12-10
+updated: 2026-12-11
 covers:
   - mods/tickets/**
 ---
 
 # Tickets
 
-**Tickets** is a mod that shows the workspace's tasks as a board of tickets, sorted by where each one stands, and lets you hand them to agents and review what they did. It ships with Yard, but it is made only of files a mod may have: a manifest, a frame, views and steps. Imported from GitHub, it works the same.
+**Tickets** is a mod that shows the workspace's tasks as a board of tickets, sorted by where each one stands, and lets you plan them, hand them to agents and review what they did. A ticket is for planning first: adding one never starts work. You start it when its details say everything the agent needs, and from then on the ticket shows where its project stands. It ships with Yard, but it is made only of files a mod may have: a manifest, a frame, views and steps. Imported from GitHub, it works the same.
 
 Turn it on from **Mods**. It asks an org admin to allow what it needs (see [Setup](#setup)), then adds **Tickets** to the sidebar.
 
@@ -23,7 +23,7 @@ The board has five columns. A ticket moves between them on its own: you never dr
 | Column | What is in it |
 | --- | --- |
 | **Inbox** | Tickets that nobody has yet. |
-| **Ready** | Tickets handed to an agent or a rule, not started. **Starts when free** marks those that start once their agent is free. |
+| **Ready** | Tickets handed to an agent or a rule, waiting for you to start them. **Starts when free** marks those you queued to start once their agent is free. |
 | **Agents working** | Started tickets whose agent is on them. |
 | **Needs you** | A plan to review, finished work to review, or a question from the agent. A project started some other way (from a selection or a chat) that waits on you shows here too; click it to open the project. |
 | **Done** | Finished tickets, the 30 most recent. |
@@ -36,13 +36,11 @@ The board follows the app's light or dark theme and its colors.
 
 ## Add a ticket
 
-Click **New ticket**. Give it a title and, if you like, details. Under **Hand to**, pick an agent or a rule, or nobody (it goes to the Inbox). Then pick when it starts:
+Click **New ticket**. A sidebar opens on the right; on a phone it takes the whole screen. Give the ticket a title and, if you like, details. The details are written in the same editor as Docs: headings, lists, checklists and code, and **@** or **/** to add a doc, a project, a block or a repository. Drop or paste a file or an image to attach it. Under **Hand to**, pick an agent or a rule, or nobody (it goes to the Inbox). **Flow** picks how the agent works: plan first, then build (`spec`), or straight to the work (`direct`). Left empty, the workspace's default. Click **Add ticket**. If something is missing, the sidebar says what and stays open.
 
-- **Later**: it waits in Ready until you start it.
-- **When an agent is free**: it starts on its own once its agent is free (see [Start when free](#start-when-free)).
-- **Now**: it starts at once.
+Adding a ticket never starts it. It waits in the Inbox or in Ready while you add to its details, and starts only when you click **Start now** or **Start when free** in its drawer (see [Start a ticket](#start)).
 
-**Flow** picks how the agent works: plan first, then build (`spec`), or straight to the work (`direct`). Left empty, the workspace's default.
+When a ticket starts, what its details attach and reference goes to the project as context, as it does from the chat: the agent gets the files and images, and reads the docs, projects and blocks. A repository it references is checked out for the project. On the board, references and files in the details show as chips.
 
 Agents add tickets too. With Tickets on, an agent in a chat can call `tickets.add` (a title, details, who to hand it to and whether to start when free) or `tickets.from-notes`, which turns meeting notes or a list into several tickets. Either asks you to approve before it writes. From a terminal, `yard task add "Title" --agent <name>` does the same.
 
@@ -50,15 +48,25 @@ You can hand a ticket to a rule ("Writing code"), to one of the crew's agents (C
 
 ## Review in the drawer
 
-Click a card to open its drawer. It opens on the tab that needs you.
+Click a card to open its drawer. It opens on the tab that needs you: **Plan** or **Review** when the agent waits on you, **Project** while it works or once it is done, **Ticket** before it starts.
 
+- **Project**: where the ticket's project stands, so the ticket stays up to date with the work. Its state and how many of its steps are done, what the agent did last, the steps of the phase it is in, the criteria met and the pull request, its screenshots (click one to see it wide), the files attached to it and the agent's report. **Open the project** shows the rest. Before the ticket starts, the tab says so.
 - **Plan**: the plan the agent wrote. **Approve plan and start** lets the agent build it. To change it, write what to change and click **Send changes**: the agent writes the plan again.
 - **Review**: when the work is done, the criteria met, the pull request and its size, and the agent's summary. **Open the project** shows the diff and the checks; **Mark the ticket done** closes it. When the agent asks a question, it shows here: write your answer and click **Answer**.
-- **Ticket**: change the title, the details, who it is handed to and **Start when free**. **Start now** starts it; **Drop** takes it off the board.
+- **Ticket**: the details and who it is handed to (pick another and click **Save**). **Edit details** opens the same sidebar to change the title and the details. Until the ticket starts, **Start** holds **Start now** and **Start when free**; **Drop** takes it off the board.
 
-## Start when free
+## Start a ticket {#start}
 
-A ticket marked **Start when free** starts on its own once its agent is free. Tickets checks every minute. For each waiting ticket, oldest first, it starts the ticket if its agent (or one of its rule's agents) is free and has not just been given another ticket. A ticket handed to an agent that is off waits.
+A ticket starts only when you say so, from the **Start** part of its **Ticket** tab:
+
+- **Start now** starts it at once, with the agent or rule it is handed to (nobody: the workspace's default agent).
+- **Start when free** queues it: it starts on its own once its agent is free (see below). The card says **Starts when free**. **Don't start yet** takes it out of the queue again.
+
+An agent's `tickets.add` can ask to start when free too, and you approve that before it is written.
+
+## Start when free {#start-when-free}
+
+A ticket queued with **Start when free** starts on its own once its agent is free. Tickets checks every minute. For each waiting ticket, oldest first, it starts the ticket if its agent (or one of its rule's agents) is free and has not just been given another ticket. A ticket handed to an agent that is off waits.
 
 The ticket starts as the person who turned Tickets on, so they need the right to start projects in the workspace.
 
@@ -70,7 +78,7 @@ The **Tickets** row in the sidebar counts the projects that need you: a plan to 
 
 Tickets asks an org admin to allow, once:
 
-- reading tasks, projects and agents (`read: task`, `read: project`, `read: agent`);
+- reading tasks, projects and agents (`read: task`, `read: project`, `read: agent`); reading projects also lets the **Project** tab show a project's steps, report, files and screenshots;
 - adding, changing and starting tasks (`core.task.create`, `core.task.set`, `core.task.start`);
 - approving a plan and replying to an agent (`core.project.approve`, `core.project.reply`).
 

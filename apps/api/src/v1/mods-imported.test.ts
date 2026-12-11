@@ -80,6 +80,9 @@ describe("Tickets and Local models, imported", () => {
 		expect(html).toContain("ticketsBoard");
 		expect(html).toContain("var(--surface)");
 		expect(html).not.toContain('src="board.js"');
+		// A frame cannot submit a form: a ticket is written in Yard's sidebar (`yard.compose`).
+		expect(html).not.toContain("<form");
+		expect(html).toContain("yard.compose");
 		expect(mod.nav[0]).toMatchObject({ id: "tickets", page: "/tickets", badge: { tone: "warn" }, hover: "views/hover.json" });
 		expect(mod.views.some((v) => v.path === "views/hover.json")).toBe(true);
 		expect(active.mods.find((m) => m.id === "local-models")?.agents).toEqual([expect.objectContaining({ provider: "mod:local-models.local", label: "Local model" })]);
