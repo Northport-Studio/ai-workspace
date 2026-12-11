@@ -4,6 +4,19 @@ import { assertNotLimited, noteHeaders, rateLimitOf, serially } from "./rate-lim
 
 ;
 
+/**
+ * GitHub's message for a refused request, with the detail of its `errors` list: a 422 alone says only "Validation
+ * failed", and the reason (e.g. "There are no new commits between base branch …") is in `errors[].message`.
+ */
+export function githubErrorMessage(body: unknown, status: number): string {
+	const b = body as { message?: string; errors?: ({ message?: string; code?: string; field?: string; resource?: string } | string)[] } | null;
+	const message = (typeof b?.message === "string" && b.message) || `GitHub answered ${status}`;
+	const details = (Array.isArray(b?.errors) ? b.errors : [])
+		.map((e) => (typeof e === "string" ? e : e?.message || (e?.code ? [e.resource, e.field, e.code].filter(Boolean).join(" ") : "")))
+		.filter((d): d is string => !!d && !message.includes(d));
+	return details.length ? `${message}: ${[...new Set(details)].join("; ")}` : message;
+}
+
 export class GithubError extends RequestError {
 	constructor(
 		public readonly githubStatus: number,
@@ -97,7 +110,7 @@ async function call<T>(env: Env, path: string, request: GithubRequest): Promise<
 		body = text;
 	}
 	if (!res.ok) {
-		const message = (body as { message?: string } | null)?.message ?? `GitHub answered ${res.status}`;
+		const message = githubErrorMessage(body, res.status);
 		const limited = rateLimitOf(request.token, res.status, res.headers, message);
 		if (limited) throw limited;
 		throw new GithubError(res.status, message, body);

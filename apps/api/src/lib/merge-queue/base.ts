@@ -2,7 +2,7 @@ import { RequestError, slugify } from "@yard/shared";
 import { CreateContainerBody, type MergeQueue as MergeQueueDto, type MergeQueueItem as MergeQueueItemDto, type MergeQueueState } from "@yard/shared/contract";
 import { criteriaRanked, holdingWords } from "@yard/shared/ui/app/container-status.ts";
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
-import { container, mergeQueueItem, user, workspace } from "../../db/schema/index.ts";
+import { container, containerRepo, mergeQueueItem, user, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { TurnEnd } from "../chat/engine.ts";
 import type { ContainerRow } from "../containers.ts";
@@ -393,8 +393,32 @@ export abstract class MergeQueueBase {
 		if (state === "failed") {
 			const href = await this.deps.containers.href(row).catch(() => "/app");
 			await notify(this.deps, { userId: item.queuedBy, workspaceId: row.workspaceId, kind: "error", title: `“${row.title}” could not be merged`, body: line, href }).catch(() => {});
+			if (item.into) for (const target of await this.projectsOn(row.workspaceId, item.into, row.id)) await this.say(target, `Merge queue: “${row.title}” could not be merged into ${item.into}, so this branch does not have it yet. ${line}`);
 		}
 		await this.announceAll(row.workspaceId);
+	}
+
+	/**
+	 * The open projects that work on `branch` (other than `except`): a project made to merge queued projects into,
+	 * whose chat hears when one of them fails, so it does not look as if they all arrived.
+	 */
+	protected async projectsOn(workspaceId: string, branch: string, except: string): Promise<ContainerRow[]> {
+		try {
+			const rows = await this.deps.db
+				.selectDistinct({ id: container.id })
+				.from(containerRepo)
+				.innerJoin(container, eq(container.id, containerRepo.containerId))
+				.where(and(eq(container.workspaceId, workspaceId), eq(containerRepo.mode, "worktree"), eq(containerRepo.branch, branch), ne(container.id, except), isNull(container.deletedAt), isNull(container.closedAt)));
+			const found: ContainerRow[] = [];
+			for (const { id } of rows.slice(0, 5)) {
+				const target = await this.deps.containers.byId(id);
+				if (target) found.push(target);
+			}
+			return found;
+		} catch (err) {
+			console.warn(JSON.stringify({ tag: "merge_queue_target_lookup_failed", workspaceId, branch, error: String(err) }));
+			return [];
+		}
 	}
 
 	/** Every open project of the workspace that is (or just was) in the queue reads its place again: positions moved. */
