@@ -56,14 +56,17 @@
 		if (field) onfield?.(field);
 	});
 
-	// The backdrop wraps its lines where the box does: as wide as the box's text area (a scrollbar takes from it).
+	// The backdrop wraps its lines where the box does: it copies the box's classes (border, padding, background) and its
+	// size, less the box's scrollbar, which takes from the text area only.
 	$effect(() => {
 		const el = field;
 		const back = backdrop;
 		if (!el || !back) return;
 		const fit = () => {
-			back.style.width = `${el.clientWidth}px`;
-			back.style.height = `${el.clientHeight}px`;
+			const style = getComputedStyle(el);
+			const scrollbar = el.offsetWidth - el.clientWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+			back.style.width = `${el.offsetWidth - Math.max(0, scrollbar)}px`;
+			back.style.height = `${el.offsetHeight}px`;
 			back.scrollTop = el.scrollTop;
 		};
 		void text.shown;
@@ -116,7 +119,7 @@
 
 <div class={cx("relative", wrapClass)} data-token-field>
 	{#if chips}
-		<div bind:this={backdrop} aria-hidden="true" class={cx(klass, "pointer-events-none absolute left-0 top-0 overflow-hidden whitespace-pre-wrap break-words text-fg")} data-token-backdrop>
+		<div bind:this={backdrop} aria-hidden="true" class={cx(klass, "pointer-events-none absolute left-0 top-0 box-border overflow-hidden whitespace-pre-wrap break-words text-fg")} data-token-backdrop>
 			{#each parts as part, i (i)}{#if part.token}<span
 						data-token={text.tokens.indexOf(part.token)}
 						class="rounded-sm bg-accent-subtle text-accent-text shadow-[0_0_0_2px_var(--color-accent-subtle)]">{part.text}</span
@@ -127,6 +130,7 @@
 		bind:this={field}
 		{...rest}
 		value={text.shown}
+		style:background-color={chips ? "transparent" : undefined}
 		class={cx(klass, chips && "relative text-transparent caret-fg selection:bg-accent-subtle selection:text-transparent")}
 		onbeforeinput={(e) => {
 			selected = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd };

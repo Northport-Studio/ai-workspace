@@ -422,7 +422,7 @@
 		{/if}
 	</div>
 {:else if p.kind === "TokenField"}
-	<div class="flex w-[420px] flex-col gap-[8px]">
+	<div class="flex w-full max-w-[420px] min-w-0 flex-col gap-[8px]">
 		<TokenField
 			value={tokenValue ?? (p.variant === "plain" ? "No references, just text" : tokenStart)}
 			rows={3}
@@ -430,7 +430,7 @@
 			class="box-border block w-full resize-none rounded-control border border-line bg-surface px-3 py-2 text-body text-fg outline-none focus:border-accent"
 			oninput={(next) => (tokenValue = next)}
 		/>
-		<p class="text-small text-fg-muted">Sent as: <code>{tokenValue ?? (p.variant === "plain" ? "No references, just text" : tokenStart)}</code></p>
+		<p class="text-small text-fg-muted break-words">Sent as: <code class="break-all">{tokenValue ?? (p.variant === "plain" ? "No references, just text" : tokenStart)}</code></p>
 	</div>
 {:else if p.kind === "DictationButton"}
 	<div class="flex items-center gap-[8px]">
