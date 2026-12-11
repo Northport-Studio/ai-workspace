@@ -53,6 +53,26 @@
 		return () => wizard.dispose();
 	});
 
+	// The Computer step moves on by itself when a computer of the person's own connects while it waits for one.
+	let waitingForComputer = false;
+	$effect(() => {
+		if (wizard.step !== STEP.computer || wizard.resuming) {
+			waitingForComputer = false;
+			return;
+		}
+		const ready = wizard.runnerReady;
+		if (!ready) {
+			// Only once the list was read: the first reading must not count as a computer that just connected.
+			if (wizard.runners.loaded) waitingForComputer = true;
+			return;
+		}
+		if (!waitingForComputer) return;
+		waitingForComputer = false;
+		untrack(() => {
+			if (!wizard.busy) void wizard.next();
+		});
+	});
+
 	// Which repositories can be ticked depends on who is connected.
 	$effect(() => {
 		const me = github.me;
