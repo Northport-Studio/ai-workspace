@@ -78,6 +78,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/runner/releases": { policy: "public" },
 	"GET /v1/runner/releases/{version}/{file}": { policy: "public" },
 	// Yard for desktop's installers (lib/desktop-releases.test.ts); 404 here, where no release holds them.
+	"GET /v1/desktop/latest": { policy: "public" },
 	"GET /v1/desktop/latest/{file}": { policy: "public" },
 	"GET /v1/desktop/releases/{tag}/{file}": { policy: "public" },
 

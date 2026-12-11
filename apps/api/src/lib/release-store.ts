@@ -184,7 +184,9 @@ export class GithubReleaseStore extends Cached {
 		private readonly github: GithubApp,
 		readonly repo: string,
 	) {
-		super(5 * 60_000, 60_000);
+		// Asked again every minute: the list is a conditional request (lib/github/rest.ts), and GitHub's 304 for an
+		// unchanged list does not count against the rate limit, so a published release is served within a minute.
+		super(60_000, 60_000);
 	}
 
 	private async token(): Promise<string> {

@@ -4,7 +4,7 @@ slug: install/desktop
 description: Use your own Mac or Windows PC as your Yard computer, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/runner/src/cli/connect.ts
   - apps/desktop/src/**
@@ -24,7 +24,8 @@ server. There is no terminal to open and nothing to install by hand.
 ## Download {#download}
 
 For Mac, Windows and Linux. No account is needed to download it; you sign in
-once it is installed. The installer for your system is listed first.
+once it is installed. The installer for your system is listed first, and
+under the buttons is the version they download and the day it was released.
 
 ```demo desktop-downloads
 ```

@@ -7,6 +7,7 @@
 	import { onMount } from "svelte";
 	import DesktopDownloadButtons from "./DesktopDownloadButtons.svelte";
 	import type { DesktopDownloadsLiveState } from "./desktop-downloads-live.svelte.ts";
+	import { desktopReleaseLine } from "./register-steps.ts";
 
 	interface Props {
 		live: DesktopDownloadsLiveState;
@@ -19,6 +20,7 @@
 <div class="flex flex-col gap-2" data-desktop-downloads-live={live.phase}>
 	{#if live.phase === "ready" && live.downloads}
 		<DesktopDownloadButtons downloads={live.downloads} />
+		{#if live.release}<p class="m-0 text-small text-fg-muted" data-desktop-release={live.release.version}>{desktopReleaseLine(live.release)}</p>{/if}
 	{:else if live.phase === "none"}
 		<p class="m-0 text-small text-fg-muted">This Yard does not publish Yard for desktop.</p>
 	{:else}

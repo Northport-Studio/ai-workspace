@@ -65,11 +65,27 @@ describe("Yard for desktop served from a private repository's releases", () => {
 		});
 	});
 
-	test("an installer is a redirect to GitHub's signed link of the newest published release, never a draft", async () => {
+	test("an installer under latest redirects to the newest published release by its tag, never a draft", async () => {
 		const res = await t.request("/v1/desktop/latest/Yard-windows-x64.exe", { redirect: "manual" });
 		expect(res.status).toBe(302);
-		expect(res.headers.get("location")).toBe(`${gh.url}signed/Yard-windows-x64.exe?sig=x`);
+		expect(res.headers.get("location")).toBe("https://api.example.com/v1/desktop/releases/desktop-v0.2.0/Yard-windows-x64.exe");
+		expect(res.headers.get("x-yard-version")).toBe("0.2.0");
 		expect(res.headers.get("cache-control")).toBe("no-store");
+		const versioned = await t.request("/v1/desktop/releases/desktop-v0.2.0/Yard-windows-x64.exe", { redirect: "manual" });
+		expect(versioned.status).toBe(302);
+		expect(versioned.headers.get("location")).toBe(`${gh.url}signed/Yard-windows-x64.exe?sig=x`);
+	});
+
+	test("the live version and its versioned installer links", async () => {
+		const res = await t.request("/v1/desktop/latest");
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as { version: string; tag: string; publishedAt: string | null; installers: { name: string; url: string }[] };
+		expect(body.version).toBe("0.2.0");
+		expect(body.tag).toBe("desktop-v0.2.0");
+		// The stub's latest.json has no pub_date.
+		expect(body.publishedAt).toBeNull();
+		expect(body.installers.find((i) => i.name === "Yard-windows-x64.exe")?.url).toBe("https://api.example.com/v1/desktop/releases/desktop-v0.2.0/Yard-windows-x64.exe");
+		expect(body.installers).toHaveLength(4);
 	});
 
 	test("latest.json points the updater at this API, and versioned files resolve by tag", async () => {

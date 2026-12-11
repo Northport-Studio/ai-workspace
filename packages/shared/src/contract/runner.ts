@@ -347,6 +347,21 @@ export const RunnerReleases = z
 	.meta({ id: "RunnerReleases" });
 export type RunnerReleases = z.infer<typeof RunnerReleases>;
 
+/** The Yard for desktop release `/v1/desktop/latest/…` serves right now. */
+export const DesktopRelease = z
+	.object({
+		/** `0.67.2`. */
+		version: z.string(),
+		/** The release's tag, as the versioned links name it: `v0.67.2`. */
+		tag: z.string(),
+		/** When it was released (its `latest.json`'s `pub_date`), ISO 8601; null when the release does not say. */
+		publishedAt: z.string().nullable(),
+		/** The installers this release holds, each at its versioned link (`/v1/desktop/releases/<tag>/<name>`). */
+		installers: z.array(z.object({ name: z.string(), url: z.string() })),
+	})
+	.meta({ id: "DesktopRelease" });
+export type DesktopRelease = z.infer<typeof DesktopRelease>;
+
 export const StorageKind = z.enum(["managed", "r2", "s3", "gcs"]);
 export type StorageKind = z.infer<typeof StorageKind>;
 
