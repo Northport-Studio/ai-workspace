@@ -22,9 +22,10 @@ export const FRAME_SANDBOX = "allow-scripts";
 
 /**
  * The version of the frame SDK (`yard.version`). 2 added results, query, watch, open, me and theme; 3 added compose (a
- * sidebar of the app's own to write in: a title, the Docs editor with files and references, and the frame's fields).
+ * sidebar of the app's own to write in: a title, the Docs editor with files and references, and the frame's fields);
+ * 4 added project and image (where a project stands, its report, attachments and screenshots, and a picture of it).
  */
-export const FRAME_SDK_VERSION = 3;
+export const FRAME_SDK_VERSION = 4;
 
 /** A host a frame may reach: `api.example.com` or `*.example.com`, https only. Anything else is dropped. */
 const HOST = /^(\*\.)?([a-z0-9-]+\.)+[a-z]{2,}$/i;
@@ -87,13 +88,15 @@ const scriptJson = (value: unknown): string =>
  *   submit, `onsubmit(values)` runs (`FrameComposed`): it returns nothing to close the sidebar, or an error (a string,
  *   or it throws) to show there. The promise resolves with the values once it closes, or null when it was cancelled;
  *   without `onsubmit` it closes on submit. The person has to have just clicked in the frame;
+ * - `yard.project(id)` resolves with where a project stands (`FrameProject`), and `yard.image(project, path)` with one
+ *   of its pictures as a `data:` URL; both only for a mod that may read projects;
  * - `yard.resize(height)`, and `yard.kv.get(key, scope)` / `yard.kv.set(key, value, scope)` (scope `member` unless
  *   named: `project`, `org`).
  */
 function bridge(me: FrameMe | null, theme: "light" | "dark"): string {
 	return `<script>
 (function(){var l={},last=null,n=0,w={},ws={},cs={};var ask=function(type,body){return new Promise(function(ok,no){var id=++n;w[id]={ok:ok,no:no};var m={yard:1,type:type,id:id};for(var k in body)m[k]=body[k];parent.postMessage(m,"*")})};var kv=function(op,k,v,s){return ask("kv",{op:op,key:String(k),value:v===undefined?null:v,scope:s||"member"})};
-window.yard={version:${FRAME_SDK_VERSION},me:${scriptJson(me)},theme:${scriptJson(theme)},on:function(t,f){(l[t]=l[t]||[]).push(f);if(t==="data"&&last!==null)try{f(last)}catch(x){console.error(x)}},call:function(a,v){return ask("call",{action:String(a),with:v||{}})},query:function(k,o){return ask("query",{kind:String(k),opts:o||{}})},watch:function(k,f){var id=++n;ws[id]=f;parent.postMessage({yard:1,type:"watch",id:id,kind:String(k)},"*");return function(){delete ws[id];parent.postMessage({yard:1,type:"unwatch",id:id},"*")}},open:function(h){parent.postMessage({yard:1,type:"open",href:String(h)},"*")},compose:function(s,f){return new Promise(function(ok,no){var id=++n;cs[id]=f;w[id]={ok:function(v){delete cs[id];ok(v)},no:function(x){delete cs[id];no(x)}};parent.postMessage({yard:1,type:"compose",id:id,spec:s||{}},"*")})},resize:function(h){parent.postMessage({yard:1,type:"resize",height:Number(h)||0},"*")},kv:{get:function(k,s){return kv("get",k,null,s)},set:function(k,v,s){return kv("set",k,v,s)}}};
+window.yard={version:${FRAME_SDK_VERSION},me:${scriptJson(me)},theme:${scriptJson(theme)},on:function(t,f){(l[t]=l[t]||[]).push(f);if(t==="data"&&last!==null)try{f(last)}catch(x){console.error(x)}},call:function(a,v){return ask("call",{action:String(a),with:v||{}})},query:function(k,o){return ask("query",{kind:String(k),opts:o||{}})},watch:function(k,f){var id=++n;ws[id]=f;parent.postMessage({yard:1,type:"watch",id:id,kind:String(k)},"*");return function(){delete ws[id];parent.postMessage({yard:1,type:"unwatch",id:id},"*")}},open:function(h){parent.postMessage({yard:1,type:"open",href:String(h)},"*")},compose:function(s,f){return new Promise(function(ok,no){var id=++n;cs[id]=f;w[id]={ok:function(v){delete cs[id];ok(v)},no:function(x){delete cs[id];no(x)}};parent.postMessage({yard:1,type:"compose",id:id,spec:s||{}},"*")})},resize:function(h){parent.postMessage({yard:1,type:"resize",height:Number(h)||0},"*")},project:function(p){return ask("project",{project:String(p)})},image:function(p,f){return ask("image",{project:String(p),path:String(f)})},kv:{get:function(k,s){return kv("get",k,null,s)},set:function(k,v,s){return kv("set",k,v,s)}}};
 addEventListener("message",function(e){if(e.source!==parent||!e.data||e.data.yard!==1)return;var d=e.data;if(d.type==="reply"){var p=w[d.id];if(p){delete w[d.id];d.ok?p.ok(d.value):p.no(new Error(String(d.error||"failed")))}return}if(d.type==="change"){var f=ws[d.id];if(f)try{f(d.payload)}catch(x){console.error(x)}return}if(d.type==="submit"){var g=cs[d.id],id=d.id,done=function(x){parent.postMessage({yard:1,type:"submitted",id:id,error:x?String(x&&x.message||x):null},"*")};Promise.resolve().then(function(){return g?g(d.payload):null}).then(function(r){done(typeof r==="string"&&r?r:null)},done);return}if(d.type==="theme"){window.yard.theme=d.payload&&d.payload.theme||window.yard.theme;document.documentElement.setAttribute("data-theme",window.yard.theme);var st=document.getElementById("yard-tokens");if(st&&d.payload&&typeof d.payload.css==="string")st.textContent=d.payload.css}if(d.type==="data")last=d.payload;(l[d.type]||[]).forEach(function(f){try{f(d.payload)}catch(x){console.error(x)}})});
 var fit=function(){parent.postMessage({yard:1,type:"resize",height:Math.ceil(document.documentElement.scrollHeight)},"*")};addEventListener("load",fit);if(window.ResizeObserver)new ResizeObserver(fit).observe(document.documentElement);parent.postMessage({yard:1,type:"ready"},"*");})();
 </script>`;
@@ -190,6 +193,30 @@ export function frameShellMessage(doc: string): { yard: 1; type: "document"; htm
 /** How a frame asks for entities: filter by component fields, sort by one, and how many (at most 500). */
 export type FrameQuery = { where?: Record<string, unknown>; sort?: string; limit?: number };
 
+/**
+ * Where a project stands, for a frame that may read projects (`yard.project(id)`): its progress file as steps, the
+ * agent's report, the files people attached and the pictures in `.yard/screenshots/` and `uploads/` (newest first).
+ * A picture's bytes come from `yard.image(project, path)`, since a frame cannot load the app's files itself.
+ */
+export type FrameProject = {
+	id: string;
+	slug: string;
+	title: string;
+	/** `working`, `awaiting_input`, `done`, `error`, `closed`… as the project's Status says. */
+	state: string;
+	href: string;
+	progress: { state: string | null; lastAction: string | null; updated: string | null; done: number; total: number; phases: { title: string | null; steps: { text: string; status: string }[] }[] } | null;
+	criteria: { done: number; total: number };
+	report: { markdown: string; updatedAt: string | null } | null;
+	attachments: { name: string; size: number; path: string; attachedAt: string }[];
+	screenshots: string[];
+};
+
+/** A picture a frame shows (`yard.image`) is at most this big; a bigger one is refused. */
+export const FRAME_IMAGE_MAX = 6 * 1024 * 1024;
+/** A project a frame names: its entity id (`project:<id>`) or its id. */
+const PROJECT_REF = /^(project:)?[A-Za-z0-9_-]{1,100}$/;
+
 /** One choice of a compose field: what it sends, what it says, the group it is listed under and a line under it. */
 export type FrameComposeOption = { value: string; label: string; group?: string; hint?: string };
 
@@ -283,6 +310,8 @@ export type FrameMessage =
 	| { type: "compose"; id: number; spec: FrameCompose }
 	| { type: "submitted"; id: number; error: string | null }
 	| { type: "resize"; height: number }
+	| { type: "project"; id: number; project: string }
+	| { type: "image"; id: number; project: string; path: string }
 	| { type: "ready" }
 	| { type: "kv"; id: number; op: "get" | "set"; key: string; scope: FrameKvScope; value: unknown };
 
@@ -337,6 +366,15 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
 	if (msg.type === "open" && typeof msg.href === "string" && msg.href.startsWith("/") && !msg.href.startsWith("//") && msg.href.length <= 500) return { type: "open", href: msg.href };
 	if (msg.type === "resize" && typeof msg.height === "number" && Number.isFinite(msg.height)) return { type: "resize", height: Math.max(40, Math.min(2000, Math.round(msg.height))) };
 	if (msg.type === "ready") return { type: "ready" };
+	if (msg.type === "project" || msg.type === "image") {
+		const ref = data as { id?: unknown; project?: unknown; path?: unknown };
+		if (!isId(ref.id) || typeof ref.project !== "string" || !PROJECT_REF.test(ref.project)) return null;
+		const project = ref.project.replace(/^project:/, "");
+		if (msg.type === "project") return { type: "project", id: ref.id, project };
+		const path = ref.path;
+		if (typeof path !== "string" || !path || path.length > 1000 || path.startsWith("/") || path.split("/").includes("..")) return null;
+		return { type: "image", id: ref.id, project, path };
+	}
 	if (msg.type === "kv") {
 		const kv = data as { id?: unknown; op?: unknown; key?: unknown; scope?: unknown; value?: unknown };
 		if (typeof kv.id !== "number" || !Number.isSafeInteger(kv.id) || (kv.op !== "get" && kv.op !== "set")) return null;

@@ -383,3 +383,41 @@ describe("frame compose (SDK v3)", () => {
 		expect((await answered(ask.id)).error).toBeNull();
 	});
 });
+
+describe("frame project and image (SDK v4)", () => {
+	test("a frame names a project by id or entity id, and a picture by a path inside it", () => {
+		expect(readFrameMessage({ yard: 1, type: "project", id: 3, project: "project:c_1" })).toEqual({ type: "project", id: 3, project: "c_1" });
+		expect(readFrameMessage({ yard: 1, type: "project", id: 3, project: "c_1" })).toEqual({ type: "project", id: 3, project: "c_1" });
+		expect(readFrameMessage({ yard: 1, type: "image", id: 4, project: "c_1", path: ".yard/screenshots/board.png" })).toEqual({ type: "image", id: 4, project: "c_1", path: ".yard/screenshots/board.png" });
+		for (const project of ["", "task:t1", "c 1", "../x", 7]) expect(readFrameMessage({ yard: 1, type: "project", id: 3, project })).toBeNull();
+		for (const path of ["", "/etc/passwd", "../other/x.png", ".yard/../../x.png", 1]) expect(readFrameMessage({ yard: 1, type: "image", id: 4, project: "c_1", path })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "project", project: "c_1" })).toBeNull();
+	});
+
+	test("the bridge asks for a project and a picture and resolves with the answers", async () => {
+		const doc = frameDocument({ html: "", assetOrigin: null, theme: "light" });
+		const script = /<script>([\s\S]*?)<\/script>/.exec(doc)?.[1] ?? "";
+		const sent: Record<string, unknown>[] = [];
+		const listeners: ((e: { source: unknown; data: unknown }) => void)[] = [];
+		const parent = { postMessage: (m: Record<string, unknown>) => sent.push(m) };
+		type Yard = { version: number; project: (id: string) => Promise<unknown>; image: (project: string, path: string) => Promise<unknown> };
+		const win: { yard?: Yard } = {};
+		const document = { documentElement: { scrollHeight: 10, setAttribute: () => {} }, getElementById: () => null };
+		new Function("window", "parent", "addEventListener", "document", script)(win, parent, (t: string, f: (e: { source: unknown; data: unknown }) => void) => t === "message" && listeners.push(f), document);
+		const yard = win.yard!;
+		const deliver = (data: unknown) => listeners.forEach((f) => f({ source: parent, data }));
+		expect(yard.version).toBe(4);
+
+		const reading = yard.project("project:c_1");
+		const ask = sent.find((m) => m.type === "project")!;
+		expect(readFrameMessage(ask)).toEqual({ type: "project", id: ask.id as number, project: "c_1" });
+		deliver(frameReply(ask.id as number, { ok: true, value: { id: "c_1", screenshots: [".yard/screenshots/a.png"] } }));
+		expect(await reading).toEqual({ id: "c_1", screenshots: [".yard/screenshots/a.png"] });
+
+		const loading = yard.image("project:c_1", ".yard/screenshots/a.png");
+		const img = sent.find((m) => m.type === "image")!;
+		expect(readFrameMessage(img)).toEqual({ type: "image", id: img.id as number, project: "c_1", path: ".yard/screenshots/a.png" });
+		deliver(frameReply(img.id as number, { ok: false, error: "That picture is not there anymore." }));
+		await expect(loading).rejects.toThrow("That picture is not there anymore.");
+	});
+});

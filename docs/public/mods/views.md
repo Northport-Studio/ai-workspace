@@ -209,14 +209,15 @@ When the elements aren't enough, such as a 3D viewer, a map or a whole board, a 
   await yard.compose({
     heading: "New ticket", submit: "Add ticket",
     title: { placeholder: "What needs doing?" }, body: { placeholder: "Details, files, context" },
-    fields: [{ name: "start", label: "Start", type: "choice", value: "later", options: [{ value: "later", label: "Later" }, { value: "now", label: "Now" }] }],
+    fields: [{ name: "flow", label: "Flow", type: "choice", value: "spec", options: [{ value: "spec", label: "Plan first" }, { value: "direct", label: "Straight to work" }] }],
   }, async ({ title, body, fields }) => {
     if (!title.trim()) return "Give it a title.";        // shown in the sidebar, which stays open
     await yard.call("core.task.create", { title, body }); // a throw is shown the same way
   });                                                     // returning nothing closes it
   ```
 
-  `fields` are a `select` (a list; an option's `group` heads a section), a `choice` (a row of buttons) or a `toggle`. Each has a `name`, a `label`, a `value` and, except toggles, `options` of `{ value, label }`. The promise resolves with the values once the sidebar closes, or `null` if it was cancelled. Without `onsubmit`, it closes on submit. `yard.version` is `3` where this is there.
+  `fields` are a `select` (a list; an option's `group` heads a section), a `choice` (a row of buttons) or a `toggle`. Each has a `name`, a `label`, a `value` and, except toggles, `options` of `{ value, label }`. The promise resolves with the values once the sidebar closes, or `null` if it was cancelled. Without `onsubmit`, it closes on submit. `yard.version` is `3` or later where this is there.
+- A mod that lists `read: project` can show where a project stands. `await yard.project(id)` (an entity id such as `project:c_1`, or the bare id) resolves with its `title`, `state`, `href`, its progress file as `progress` (`{ state, lastAction, updated, done, total, phases: [{ title, steps: [{ text, status }] }] }`, or null), `criteria` (`{ done, total }`), the agent's `report` (`{ markdown, updatedAt }`, or null), the files people attached as `attachments` (`{ name, size, path, attachedAt }`) and the paths of its pictures in `.yard/screenshots/` and `uploads/` as `screenshots`, newest first. A frame cannot load the app's files itself, so `await yard.image(project, path)` resolves with one of those pictures as a `data:` URL to put in an `<img>` (up to 6 MB; SVG is refused). Both read as the person looking, and fail with the reason when they may not. `yard.version` is `4` where these are there.
 - The app's colors, radii and fonts are CSS variables in the frame (`var(--surface)`, `var(--text-muted)`, `var(--accent)`, `var(--warn-bg)`, `var(--radius-control)`, `var(--font-ui)`…), and change with the theme, so a frame that uses them looks like the rest of Yard in light and dark. See [the Tickets board](../features/tickets.md) for a whole page made this way.
 - It keeps values in the mod's cache with `await yard.kv.get(key, scope)` and `await yard.kv.set(key, value, scope)`, as the person looking at it. `scope` is `member` (the default), `project` or `org`, with the same rights as `PUT …/mods/{mod}/kv/{key}`: a project value needs edit rights on the project, an org value an org admin. A value is plain JSON, up to 64 KB. Both return a promise that fails with the API's message.
 

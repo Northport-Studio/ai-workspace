@@ -1,5 +1,5 @@
 import type { Component } from "svelte";
-import type { ComponentDef, FrameCompose, FrameComposed, FrameKvScope, FrameMe, FrameQuery, Scope, ViewAction } from "../../src/view/index.ts";
+import type { ComponentDef, FrameCompose, FrameComposed, FrameKvScope, FrameMe, FrameProject, FrameQuery, Scope, ViewAction } from "../../src/view/index.ts";
 
 /** One of Yard's own modules (`module: { src: "yard:plan" }`): how to load it, and what it is drawn with. */
 export interface ViewModuleRef {
@@ -33,6 +33,10 @@ export interface FrameApi {
 	 * `signal` aborted (the frame went away). Without it, a frame's compose is refused.
 	 */
 	compose?: (spec: FrameCompose, submit: (values: FrameComposed) => Promise<string | null>, signal: AbortSignal) => Promise<FrameComposed | null>;
+	/** Where a project stands: progress, report, attachments, screenshots (`yard.project`). Only with `read: project`. */
+	project?: (id: string) => Promise<FrameProject>;
+	/** One of a project's pictures as a `data:` URL (`yard.image`); a frame cannot load the app's files itself. */
+	image?: (project: string, path: string) => Promise<string>;
 	/** Who looks at it. */
 	me: FrameMe | null;
 	/** The app's design tokens as they are now (`FRAME_TOKENS`), for the frame's CSS. */

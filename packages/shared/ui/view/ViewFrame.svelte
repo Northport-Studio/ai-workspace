@@ -111,6 +111,8 @@
 				const compose = api?.compose;
 				answer(msg.id, compose ? compose(msg.spec, submitTo(msg.id), gone.signal) : Promise.reject(new Error("This page cannot open a sidebar here.")));
 			} else if (msg.type === "submitted") submits.get(msg.id)?.(msg.error);
+			else if (msg.type === "project") answer(msg.id, api?.project ? api.project(msg.project) : Promise.reject(new Error("This frame cannot read projects here.")));
+			else if (msg.type === "image") answer(msg.id, api?.image ? api.image(msg.project, msg.path) : Promise.reject(new Error("This frame cannot read projects here.")));
 			else if (msg.type === "kv") {
 				if (!kv) answer(msg.id, Promise.reject(new Error("This frame has no key–value cache here.")));
 				else answer(msg.id, msg.op === "get" ? kv.get(msg.key, msg.scope) : kv.set(msg.key, msg.value, msg.scope).then(() => msg.value));
