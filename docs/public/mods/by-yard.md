@@ -5,7 +5,7 @@ description: The mods that ship with Yard, what each one does, and what happens 
 section: Reference
 group: Mods
 order: 2
-updated: 2026-12-10
+updated: 2026-12-11
 covers:
   - mods/*/mod.json
   - mods/*/views/page.json
@@ -51,7 +51,7 @@ All of these except Checklist and Jira are parts of Yard itself. Turning one off
 | App hosting | The Apps page, `yard app` and previews |
 | Canvas | Canvases other than a project's own |
 | Docs | Doc pages |
-| Feedback | The Feedback inbox and `yard feedback` |
+| Feedback | The Feedback inbox, its sidebar row and `yard feedback` |
 | Health checks | Monitors, incidents and their `yard` commands |
 | Insights | The Insights page and `yard insight` |
 | Messages | Messages and `yard conversation` |

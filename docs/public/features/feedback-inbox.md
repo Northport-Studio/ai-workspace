@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-12-10
+updated: 2026-12-11
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -34,8 +34,8 @@ itself, see [feedback](feedback.md).
 
 ## Open it
 
-In a workspace, open **More in workspace** at the foot of the sidebar and
-choose **Feedback** (it shows how many entries are new). Everyone who can open
+In a workspace, choose **Feedback** in the sidebar, under Studio (it shows how
+many entries are new). Everyone who can open
 the workspace can read the entries. Marking, archiving, deleting, making
 something from an entry and the setup need edit access.
 
