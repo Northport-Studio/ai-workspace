@@ -146,6 +146,13 @@ export default [
 		frame: { height: 320 },
 	}),
 	chat({
+		component: "TokenField",
+		note: "the text box of the chat and Messages composers: each [[kind:target]](label) reference shows as one @label chip, the pointer on it shows its kind and id, Backspace takes the whole chip; what is sent stays the markup the agent reads",
+		argTypes: { variant: select(["chips", "plain"], "Text") },
+		args: { variant: "chips" },
+		presets: { Chips: {}, Plain: { variant: "plain" } },
+	}),
+	chat({
 		component: "DictationButton",
 		note: "off, listening (pulsing dot), transcribing a recording; renders nothing where the browser has no speech recognition",
 		argTypes: { listening: { control: "boolean" }, busy: { control: "boolean", label: "Transcribing" }, supported: { control: "boolean" } },
