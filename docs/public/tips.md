@@ -5,7 +5,7 @@ description: Get better results from Yard's agents and keep a canvas easy to wor
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-12-09
+updated: 2026-12-11
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
@@ -57,6 +57,14 @@ the box shows the total against the model's budget: amber from 80 %, red
 past it. Something the agent would not get (personal data you did not
 allow, for example) counts 0. Drop the biggest chip, or a doc you only
 need part of, before you send. See [Context size](features/chat.md#context-size).
+
+## Put the mods you use where you see them
+
+A mod's page shows either in the sidebar, under Search, or as a row of
+**More in workspace** (`⋯` at the foot of the sidebar). Right-click it in
+either place to move it, or open **Customize sidebar** from More to set
+them all at once. It is your own choice: it follows your account to every
+workspace and changes nothing for anyone else.
 
 ## Frame by piece of work
 

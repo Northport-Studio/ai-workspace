@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, SidebarCustomizeDialog, type SidebarCustomizeItem } from "@yard/shared/ui";
+	import { Button, SidebarCustomizeDialog, type SidebarCustomizeItem, type SidebarPlacementItem } from "@yard/shared/ui";
 	/** `open` is driven by the controls panel's "Open" action. */
 	let { open = false, hideFirst = false }: { open?: boolean; hideFirst?: boolean } = $props();
 	let shown = $state(false);
@@ -14,15 +14,24 @@
 	];
 	let hidden = $state<Record<string, boolean>>({});
 	const items = $derived(base.map((i, n) => ({ ...i, hidden: hidden[i.id] ?? (hideFirst && n === 0) })));
+	const pages: SidebarPlacementItem[] = [
+		{ key: "running/running", label: "Running", icon: "activity", where: "top", defaultWhere: "top" },
+		{ key: "plan/plan", label: "Plan", icon: "calendar", where: "more", defaultWhere: "more" },
+		{ key: "health-checks/monitors", label: "Monitors", icon: "activity", where: "more", defaultWhere: "more" },
+	];
+	let moved = $state<Record<string, "top" | "more">>({});
+	const places = $derived(pages.map((p) => ({ ...p, where: moved[p.key] ?? p.where })));
 </script>
 
 <Button variant="secondary" onclick={() => (shown = true)}>Customize the sidebar</Button>
 {#if shown}
 	<SidebarCustomizeDialog
 		{items}
+		{places}
+		onplace={(key, where) => (moved[key] = where)}
 		ontoggle={(id, h) => (hidden[id] = h)}
 		onmove={() => {}}
-		onreset={() => (hidden = Object.fromEntries(base.map((i) => [i.id, false])))}
+		onreset={() => ((hidden = Object.fromEntries(base.map((i) => [i.id, false]))), (moved = {}))}
 		onclose={() => (shown = false)}
 	/>
 {/if}

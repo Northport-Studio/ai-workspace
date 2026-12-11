@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { ActiveMod, ModNavRow } from "@yard/shared/contract";
-import { atPage, badgeText, modulesUsed, navKey, navRows, viewKey } from "./mod-nav.ts";
+import { atPage, badgeText, modulesUsed, navKey, navRows, placeRows, viewKey, withPlacement } from "./mod-nav.ts";
 
 const row = (fields: Record<string, unknown>) => ModNavRow.parse({ label: "Row", page: "/row", ...fields });
 const mod = (id: string, nav: ModNavRow[], extra: Record<string, unknown> = {}) => ActiveMod.parse({ id, name: id, version: "1.0.0", needs: [], kinds: [], actions: [], views: [], elements: [], nav, ...extra });
@@ -35,6 +35,30 @@ describe("navRows", () => {
 		expect(badgeText(one!.badge)).toBe("2");
 		expect(badgeText({ count: 0, note: "healthy" })).toBe("healthy");
 		expect(badgeText(undefined)).toBeUndefined();
+	});
+});
+
+describe("placeRows", () => {
+	const rows = navRows([mod("plan", [row({ id: "plan", where: "more" })]), mod("running", [row({ id: "running", where: "top" })])], "", null);
+
+	test("a row goes where the person put it, and remembers where its mod put it", () => {
+		const placed = placeRows(rows, { "plan/plan": "top", "running/running": "more" });
+		expect(placed.map((one) => [one.key, one.where, one.defaultWhere])).toEqual([
+			["plan/plan", "top", "more"],
+			["running/running", "more", "top"],
+		]);
+	});
+
+	test("a row the person did not move, or a key of a mod that is gone, changes nothing", () => {
+		expect(placeRows(rows, { "gone/row": "top" })).toEqual(rows);
+		expect(placeRows(rows, undefined)).toEqual(rows);
+	});
+
+	test("moving a row back where its mod put it forgets the choice", () => {
+		const [plan] = rows;
+		const moved = withPlacement({}, plan!, "top");
+		expect(moved).toEqual({ "plan/plan": "top" });
+		expect(withPlacement(moved, plan!, "more")).toEqual({});
 	});
 });
 
