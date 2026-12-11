@@ -180,6 +180,8 @@
 					root.appendChild(list);
 				}
 				var item = doc.createElement("li");
+				// A checklist item has its own mark, so no bullet.
+				if (/^\[( |x)\]/i.test(li[1])) item.className = "check";
 				inline(item, li[1].replace(/^\[( |x)\]\s*/i, function (_m, x) {
 					return x.trim() ? "✓ " : "○ ";
 				}));

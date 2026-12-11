@@ -5,7 +5,7 @@ description: A board of the workspace's tasks as tickets. Hand one to an agent, 
 section: How-to
 group: Run a project
 order: 26
-updated: 2026-12-10
+updated: 2026-12-11
 covers:
   - mods/tickets/**
 ---
@@ -36,13 +36,15 @@ The board follows the app's light or dark theme and its colors.
 
 ## Add a ticket
 
-Click **New ticket**. Give it a title and, if you like, details. Under **Hand to**, pick an agent or a rule, or nobody (it goes to the Inbox). Then pick when it starts:
+Click **New ticket**. A sidebar opens on the right; on a phone it takes the whole screen. Give the ticket a title and, if you like, details. The details are written in the same editor as Docs: headings, lists, checklists and code, and **@** or **/** to add a doc, a project, a block or a repository. Drop or paste a file or an image to attach it. Under **Hand to**, pick an agent or a rule, or nobody (it goes to the Inbox). Then pick when it starts:
 
-- **Later**: it waits in Ready until you start it.
-- **When an agent is free**: it starts on its own once its agent is free (see [Start when free](#start-when-free)).
+- **Wait in Ready**: it waits until you start it.
+- **When free**: it starts on its own once its agent is free (see [Start when free](#start-when-free)).
 - **Now**: it starts at once.
 
-**Flow** picks how the agent works: plan first, then build (`spec`), or straight to the work (`direct`). Left empty, the workspace's default.
+**Flow** picks how the agent works: plan first, then build (`spec`), or straight to the work (`direct`). Left empty, the workspace's default. Click **Add ticket**. If something is missing, the sidebar says what and stays open.
+
+When a ticket starts, what its details attach and reference goes to the project as context, as it does from the chat: the agent gets the files and images, and reads the docs, projects and blocks. A repository it references is checked out for the project. On the board, references and files in the details show as chips.
 
 Agents add tickets too. With Tickets on, an agent in a chat can call `tickets.add` (a title, details, who to hand it to and whether to start when free) or `tickets.from-notes`, which turns meeting notes or a list into several tickets. Either asks you to approve before it writes. From a terminal, `yard task add "Title" --agent <name>` does the same.
 
@@ -54,7 +56,7 @@ Click a card to open its drawer. It opens on the tab that needs you.
 
 - **Plan**: the plan the agent wrote. **Approve plan and start** lets the agent build it. To change it, write what to change and click **Send changes**: the agent writes the plan again.
 - **Review**: when the work is done, the criteria met, the pull request and its size, and the agent's summary. **Open the project** shows the diff and the checks; **Mark the ticket done** closes it. When the agent asks a question, it shows here: write your answer and click **Answer**.
-- **Ticket**: change the title, the details, who it is handed to and **Start when free**. **Start now** starts it; **Drop** takes it off the board.
+- **Ticket**: the details, and who it is handed to and **Start when free**. **Edit details** opens the same sidebar to change the title and the details. **Start now** starts it; **Drop** takes it off the board.
 
 ## Start when free
 
