@@ -13,7 +13,10 @@ const outDir = join(import.meta.dir, "..", "src", "generated");
 const out = join(outDir, "mod-routes.ts");
 
 const files: { mod: string; file: string }[] = [];
-for (const path of [...new Bun.Glob("*/api/*.ts").scanSync({ cwd: modsDir })].sort()) {
+// Bun's glob answers with the system's separator (`\` on Windows), so split on either and sort the `/` form: the
+// generated file is the same on every system.
+const paths = [...new Bun.Glob("*/api/*.ts").scanSync({ cwd: modsDir })].map((p) => p.replaceAll("\\", "/")).sort();
+for (const path of paths) {
 	const [mod, , file] = path.split("/") as [string, string, string];
 	if (file.endsWith(".test.ts") || !existsSync(join(modsDir, mod, "mod.json"))) continue;
 	files.push({ mod, file });
