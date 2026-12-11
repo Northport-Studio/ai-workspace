@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { StoredEntity } from "@yard/shared/contract";
-import { aspectOf, assetKindOf, briefParts, clipRows, compareBuilds, KEPT, lengthText, mediaOf, newestBuild, outdatedPlan, phraseGroups, phraseRow, planFromTemplate, sectionsOf, showcaseSetting, suggestions, takeName, templateFromPlan, tintOf, totalOf, videoRows } from "./studio.ts";
+import { aspectOf, assetKindOf, briefParts, clipRows, compareBuilds, KEPT, lengthText, mediaOf, newestBuild, outdatedPlan, phraseGroups, phraseRow, planFromTemplate, sectionsOf, showcaseSetting, STUDIO_PROJECT_INSTRUCTIONS, suggestions, takeName, templateFromPlan, tintOf, totalOf, videoRows } from "./studio.ts";
 
 const entity = (id: string, components: Record<string, unknown>): StoredEntity => ({
 	id,
@@ -136,6 +136,15 @@ describe("how the Studio page draws things", () => {
 		expect(groups.map((g) => [g.name, g.phrases.length])).toEqual([["Calls to action", 2], ["Openers and sign-offs", 2]]);
 		expect(p("e", "opener").length).toBe("1.6 s");
 		expect(p("e", "opener").tags).toEqual(["opener"]);
+	});
+
+	test("a project started from the Studio's chat is told it is the Studio agent and works in studio/", () => {
+		expect(STUDIO_PROJECT_INSTRUCTIONS).toContain("you are the Studio agent");
+		expect(STUDIO_PROJECT_INSTRUCTIONS).toContain("~/workspace/studio/");
+		expect(STUDIO_PROJECT_INSTRUCTIONS).toContain("studio/videos/<slug>/");
+		expect(STUDIO_PROJECT_INSTRUCTIONS).toContain("studio.showcase");
+		// The devlog suggestion asks for a draft: the agent keeps it in the Studio, not only in the chat.
+		expect(STUDIO_PROJECT_INSTRUCTIONS).toMatch(/draft.*studio\.video/s);
 	});
 
 	test("a clip kept as is is not outdated", () => {

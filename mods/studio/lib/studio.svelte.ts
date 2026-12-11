@@ -25,6 +25,7 @@ import {
 	showcaseRow,
 	showcaseSetting,
 	sourceOf,
+	STUDIO_PROJECT_INSTRUCTIONS,
 	suggestions,
 	templateFromPlan,
 	textOf,
@@ -154,6 +155,14 @@ export class StudioState {
 	openVideo(id: string | null, tab: VideoTab = "outputs"): void {
 		this.videoId = id;
 		this.videoTab = tab;
+	}
+
+	/**
+	 * Sends what was asked in the Studio's chat: it starts a Studio project, whose agent is told it is the Studio agent
+	 * and works in studio/. Null when the project could not be made.
+	 */
+	send(text: string): Promise<unknown> {
+		return this.session.askNewProject(text, { instructions: STUDIO_PROJECT_INSTRUCTIONS });
 	}
 
 	/** Asks the Studio agent: the text on the chat's composer, to edit and send. */
