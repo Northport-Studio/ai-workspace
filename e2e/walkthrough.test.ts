@@ -209,4 +209,24 @@ describe("every feature has a place in the new frame", () => {
 		}),
 		120_000,
 	);
+
+	test(
+		"a reference in a Messages conversation is a chip in its bubble, not its [[…]] markup",
+		journey("inbox-reference-chips", () => [page], async () => {
+			const workspaceId = e2e.seeded.workspace!.id;
+			const { members } = await e2e.api<{ members: { userId: string; name: string; email: string }[] }>("alex", "/v1/orgs/:org/members");
+			const sam = members.find((m) => /sam/i.test(`${m.name} ${m.email}`))!;
+			const doc = (await e2e.api<{ docs: { id: string; title: string }[] }>("alex", `/v1/workspaces/${workspaceId}/library`)).docs[0]!;
+			const dm = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${workspaceId}/conversations`, { json: { kind: "dm", members: [sam.userId] } });
+			await e2e.api("alex", `/v1/conversations/${dm.id}/messages`, { json: { body: `Read [[doc:${doc.id}]](${doc.title}) before Friday` } });
+			const p = (page = await e2e.open("sam", `/:org/w/:workspace/inbox?c=${dm.id}`, { width: 1440, height: 900 }));
+			const body = p.locator("[data-message-body]", { hasText: "before Friday" });
+			await body.waitFor(T);
+			const chip = body.locator(`[data-mention-key='doc:${doc.id}']`);
+			await chip.waitFor(T);
+			expect(await chip.textContent()).toContain(doc.title);
+			expect(await body.textContent()).not.toContain("[[doc:");
+		}),
+		120_000,
+	);
 });

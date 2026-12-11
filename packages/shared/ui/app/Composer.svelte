@@ -38,7 +38,9 @@
 	import { refsOfDrop, WORK_MODES } from "./composer/work.ts";
 	import CommentField from "./composer/CommentField.svelte";
 	import type { CommentProps, ComposerAttachment, ComposerProps } from "./composer/composer-types.ts";
-	import { applySuggestion, suggestionsFor, type ComposerSuggestion } from "./composer-assist.ts";
+	import { applySuggestion, currentMention, suggestionsFor, type ComposerSuggestion } from "./composer-assist.ts";
+	import TokenField from "./composer/TokenField.svelte";
+	import { editShown, insertToken, showText, toMarkup, toShown } from "./composer/tokens.ts";
 	import ComposerAttachMenu, { type ComposerAttachFind, type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
 	import ContextBudgetBar from "./composer/ContextBudgetBar.svelte";
@@ -271,9 +273,10 @@
 		oninput(next);
 		dismissed = false;
 		await tick();
+		const end = showText(next).shown.length;
 		field?.focus();
-		field?.setSelectionRange(next.length, next.length);
-		caret = next.length;
+		field?.setSelectionRange(end, end);
+		caret = end;
 	}
 
 	const failed = $derived(attachments.filter((file) => !!file.error).length);
@@ -295,11 +298,13 @@
 	// ── /commands and @ ─────────────────────────────────────────────────
 	const uid = $props.id();
 	const listId = `composer-suggest-${uid}`;
+	/** Places in the box (`caret`) are places in this shown text, where each reference is one `@Label` chip. */
+	const shown = $derived(showText(value));
 	let caret = $state(0);
 	let active = $state(0);
 	/** Escape closed the list; typing opens it again. */
 	let dismissed = $state(false);
-	const items = $derived(dismissed || disabled ? [] : suggestionsFor(value, caret, commands, onmention ? files : [], onmentionref ? mentions : []));
+	const items = $derived(dismissed || disabled ? [] : suggestionsFor(shown.masked, caret, commands, onmention ? files : [], onmentionref ? mentions : []));
 	$effect(() => {
 		void items.length;
 		active = 0;
@@ -309,8 +314,17 @@
 		caret = target.selectionStart;
 	}
 
+	/** The text with `item` picked: a ref that has a reference is written in as a chip, the rest as before. */
+	function withSuggestion(item: ComposerSuggestion): { value: string; caret: number; run?: () => void } {
+		const mention = item.kind === "ref" && item.ref.reference ? currentMention(shown.masked, caret) : null;
+		const made = mention && item.kind === "ref" && item.ref.reference ? insertToken(value, mention.start, caret, item.ref.reference) : null;
+		if (made) return { value: made.markup, caret: made.caret };
+		const next = applySuggestion(value, toMarkup(shown, caret), item);
+		return { ...next, caret: toShown(showText(next.value), next.caret) };
+	}
+
 	async function pick(item: ComposerSuggestion) {
-		const next = applySuggestion(value, caret, item);
+		const next = withSuggestion(item);
 		oninput(next.value);
 		if (item.kind === "file") onmention?.(item.path);
 		if (item.kind === "ref") onmentionref?.(item.ref.id);
@@ -397,7 +411,7 @@
 			return;
 		}
 		// Long text goes in as a file, when there is somewhere to attach it.
-		const file = onattachProp ? pastedText.take(event, field, value, pasteText) : null;
+		const file = onattachProp ? pastedText.take(event, field, shown.shown, pasteText) : null;
 		if (!file) return;
 		event.preventDefault();
 		onattach([file]);
@@ -406,11 +420,12 @@
 	/** "Insert as text": the converted paste comes off the attachments and goes back where it was pasted. */
 	async function insertPasted() {
 		const name = pastedText.notice?.name;
-		const next = pastedText.inserted(value);
-		if (!name || !next) return;
+		const back = pastedText.inserted(shown.shown);
+		if (!name || !back) return;
+		const next = editShown(value, back.value, back.caret);
 		const chip = pastedAttachment(attachments, name);
 		if (chip) onremoveattachment(chip.id);
-		oninput(next.value);
+		oninput(next.markup);
 		await tick();
 		field?.focus();
 		field?.setSelectionRange(next.caret, next.caret);
@@ -599,9 +614,8 @@
 		{#if items.length > 0}
 			<ComposerSuggest {items} {active} id={listId} onpick={(item) => void pick(item)} onhover={(i) => (active = i)} />
 		{/if}
-		<!-- svelte-ignore a11y_autofocus -->
-		<textarea
-			bind:this={field}
+		<TokenField
+			onfield={(el) => (field = el)}
 			{autofocus}
 			rows={rows ?? (work ? 2 : 3)}
 			placeholder={placeholder ?? room?.placeholder}
@@ -613,11 +627,11 @@
 			aria-activedescendant={items.length > 0 ? `${listId}-${active}` : undefined}
 			aria-keyshortcuts={work ? "Meta+Enter" : undefined}
 			data-composer-text
-			oninput={(e) => {
+			oninput={(next, el) => {
 				dismissed = false;
 				pastedText.dismiss();
-				track(e.currentTarget);
-				oninput(e.currentTarget.value);
+				track(el);
+				oninput(next);
 			}}
 			onkeyup={(e) => !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key) && track(e.currentTarget)}
 			onclick={(e) => track(e.currentTarget)}
@@ -629,7 +643,7 @@
 			onkeydown={keydown}
 			onpaste={paste}
 			class={cx("box-border min-h-11 w-full resize-none overflow-y-auto border-none bg-transparent text-body text-fg outline-none placeholder:text-fg-muted", work ? "px-4 py-3" : "px-3 pb-1 pt-2.5")}
-		></textarea>
+		/>
 
 		{#if attachments.length > 0}
 			<ComposerAttachmentList {attachments} onremove={onremoveattachment} onretry={onretryattachment} />

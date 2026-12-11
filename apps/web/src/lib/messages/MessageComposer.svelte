@@ -1,14 +1,20 @@
 <script lang="ts">
 	/*
 	 * The box a message is written in: the message it quotes, the files waiting to go with it (`tray`), what it
-	 * references (`referencing`), the text, and a toolbar: Attach (+), Reference (@), code, list, link, emoji, the
-	 * hint and Send. Enter sends, Shift Enter breaks the line. `@` opens the reference picker (`MessageMentions`): tabs
-	 * by kind with counts, a preview of the highlighted one; Enter writes its reference into the text, Shift Enter puts
-	 * it on a line of its own (a card under the message) or, for a file, attaches the file. Tab goes to the next kind.
+	 * references (`referencing`), the text, and a toolbar: Attach (+, or the paperclip), Reference (@), code, list,
+	 * link, emoji, the hint and Send. Enter sends, Shift Enter breaks the line. `@` opens the reference picker
+	 * (`MessageMentions`): tabs by kind with counts, a preview of the highlighted one; Enter writes its reference into
+	 * the text, where it shows as an `@Name` chip that says what it is on hover (`TokenField`); Shift Enter puts it on a
+	 * line of its own (a card under the message) or, for a file, attaches the file. Tab goes to the next kind.
+	 *
+	 * With `onfiles` and no attach menu, the paperclip picks files from the computer; with `onfiles` a pasted file
+	 * attaches. Without a `tray`, what is attached so far (`attachments`, `uploading`) shows over the field, each with a
+	 * button to take it off again (`ondetach`).
 	 */
 	import { tick, type Snippet } from "svelte";
-	import { Button, currentMention, Icon, IconButton, Menu, MenuItem, QUICK_REACTIONS, ReferencePicker, nextPickerKind, pickerShown, type PickerEntry, type PickerKind } from "@yard/shared/ui";
+	import { Button, currentMention, Icon, IconButton, Menu, MenuItem, QUICK_REACTIONS, ReferencePicker, nextPickerKind, pickerShown, showText, toMarkup, toShown, TokenField, type PickerEntry, type PickerKind } from "@yard/shared/ui";
 	import type { MessageMention, MessageMentions } from "./message-mentions.svelte.ts";
+	import { messageFileName } from "./messages.svelte.ts";
 
 	interface Props {
 		value: string;
@@ -26,6 +32,14 @@
 		hasFiles?: boolean;
 		/** Files are still uploading: Send waits. */
 		busy?: boolean;
+		/** Files picked with the paperclip or pasted. Left out, there is no paperclip. */
+		onfiles?: (files: File[]) => void;
+		/** The workspace paths attached to the draft so far. */
+		attachments?: readonly string[];
+		/** How many files are still uploading. */
+		uploading?: number;
+		/** Takes an attached file off the draft. */
+		ondetach?: (path: string) => void;
 		disabled?: boolean;
 		/** The message this one quotes, above everything. */
 		quote?: Snippet;
@@ -35,16 +49,19 @@
 		referencing?: Snippet;
 	}
 
-	let { value, placeholder = "Message", mentions, oninput, onsend, onattach, onattachmenu, attachOpen = false, onpaste, hasFiles = false, busy = false, disabled = false, quote, tray, referencing }: Props = $props();
+	let { value, placeholder = "Message", mentions, oninput, onsend, onattach, onattachmenu, attachOpen = false, onpaste, hasFiles = false, busy = false, onfiles, attachments = [], uploading = 0, ondetach, disabled = false, quote, tray, referencing }: Props = $props();
 
 	const listId = `message-mention-${Math.random().toString(36).slice(2, 8)}`;
 	let field = $state<HTMLTextAreaElement | null>(null); // ui-state: the text field's element
-	let caret = $state(0); // ui-state: the caret position, for the reference picker
+	let picker = $state<HTMLInputElement | null>(null); // ui-state: the hidden file input the paperclip opens
+	let caret = $state(0); // ui-state: the caret position in the shown text, for the reference picker
 	let active = $state(0); // ui-state: the picker row highlighted
 	let kind = $state<PickerKind | "all">("all"); // ui-state: the picker's kind tab
 	let dismissed = $state(false); // ui-state: the picker was dismissed
 	let emojiAnchor = $state<HTMLElement | null>(null); // ui-state: the emoji menu's button, while it is open
-	const typed = $derived(dismissed || disabled ? null : currentMention(value, caret));
+	/** The text as the box shows it: each reference one `@Name` chip. The caret is a place in it. */
+	const shown = $derived(showText(value));
+	const typed = $derived(dismissed || disabled ? null : currentMention(shown.masked, caret));
 	$effect(() => {
 		if (typed && mentions) mentions.load();
 	});
@@ -68,14 +85,14 @@
 				}))
 			: [],
 	);
-	const shown = $derived(pickerShown(entries, kind));
+	const rows = $derived(pickerShown(entries, kind));
 	$effect(() => {
 		void typed?.query;
 		active = 0;
 		kind = "all";
 	});
 	$effect(() => {
-		if (active >= shown.length) active = 0;
+		if (active >= rows.length) active = 0;
 	});
 	const open = $derived(!!typed && entries.length + (mentions?.searched === typed.query ? 0 : 1) > 0);
 
@@ -83,12 +100,11 @@
 
 	async function pick(entry: MessageMention, asCard: boolean) {
 		if (!typed) return;
-		const before = value.slice(0, typed.start);
-		const after = value.slice(caret).replace(/^\s+/, "");
+		const before = value.slice(0, toMarkup(shown, typed.start));
+		const after = value.slice(toMarkup(shown, caret, true)).replace(/^\s+/, "");
 		if (asCard && entry.file && onattach && entry.kind === "files") {
-			oninput(before + after);
 			onattach(entry.file, entry.file.split("/").pop() || entry.label);
-			await place(before.length);
+			await place(before + after, before.length);
 			return;
 		}
 		if (asCard) {
@@ -96,20 +112,23 @@
 			const head = before.replace(/[ \t]+$/, "");
 			const lead = head && !head.endsWith("\n") ? `${head}\n` : head;
 			const text = `${entry.insert.trim()}\n`;
-			oninput(lead + text + after);
-			await place(lead.length + text.length);
+			await place(lead + text + after, lead.length + text.length);
 			return;
 		}
 		const text = `${entry.insert.trimEnd()} `;
-		oninput(before + text + after);
-		await place(before.length + text.length);
+		await place(before + text + after, before.length + text.length);
 	}
 
-	async function place(at: number, to = at) {
+	/** Puts `next` in and selects from `at` to `to` (places in the markup). */
+	async function place(next: string, at: number, to = at) {
+		oninput(next);
 		await tick();
+		const text = showText(next);
+		const from = toShown(text, at);
+		const end = toShown(text, to);
 		field?.focus();
-		field?.setSelectionRange(at, to);
-		caret = to;
+		field?.setSelectionRange(from, end);
+		caret = end;
 	}
 
 	function keydown(event: KeyboardEvent) {
@@ -117,7 +136,7 @@
 		if (open && typed) {
 			if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 				event.preventDefault();
-				if (shown.length) active = (active + (event.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length;
+				if (rows.length) active = (active + (event.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length;
 				return;
 			}
 			if (event.key === "Tab") {
@@ -126,9 +145,9 @@
 				active = 0;
 				return;
 			}
-			if (event.key === "Enter" && shown[active]) {
+			if (event.key === "Enter" && rows[active]) {
 				event.preventDefault();
-				void pick(shown[active]!.mention, event.shiftKey);
+				void pick(rows[active]!.mention, event.shiftKey);
 				return;
 			}
 			if (event.key === "Escape") {
@@ -140,30 +159,38 @@
 		}
 		if (event.key === "Enter" && !event.shiftKey) {
 			event.preventDefault();
-			if (!busy) onsend();
+			if (!waiting) onsend();
 		}
 	}
 
+	function paste(event: ClipboardEvent) {
+		onpaste?.(event);
+		if (event.defaultPrevented || !onfiles) return;
+		const files = [...(event.clipboardData?.files ?? [])];
+		if (!files.length) return;
+		event.preventDefault();
+		onfiles(files);
+	}
+
 	// ── The toolbar: each writes Markdown around what is selected ──
+	/** The selection, as places in the markup: a chip is taken whole. */
 	function selection(): { start: number; end: number; text: string } {
-		const start = field?.selectionStart ?? value.length;
-		const end = field?.selectionEnd ?? value.length;
+		const start = field ? toMarkup(shown, field.selectionStart) : value.length;
+		const end = field ? toMarkup(shown, field.selectionEnd, true) : value.length;
 		return { start, end, text: value.slice(start, end) };
 	}
 	function reference() {
 		const { start, end } = selection();
 		const pad = start > 0 && !/\s$/.test(value.slice(0, start)) ? " " : "";
-		oninput(`${value.slice(0, start)}${pad}@${value.slice(end)}`);
 		dismissed = false;
-		void place(start + pad.length + 1);
+		void place(`${value.slice(0, start)}${pad}@${value.slice(end)}`, start + pad.length + 1);
 	}
 	function code() {
 		const { start, end, text } = selection();
 		const fence = text.includes("\n") ? "```" : "`";
 		const open = fence === "```" ? "```\n" : "`";
 		const close = fence === "```" ? "\n```" : "`";
-		oninput(`${value.slice(0, start)}${open}${text}${close}${value.slice(end)}`);
-		void place(start + open.length, start + open.length + text.length);
+		void place(`${value.slice(0, start)}${open}${text}${close}${value.slice(end)}`, start + open.length, start + open.length + text.length);
 	}
 	function list() {
 		const { start, end } = selection();
@@ -171,21 +198,18 @@
 		const lines = value.slice(from, end).split("\n");
 		const listed = lines.every((line) => /^- /.test(line)) ? lines.map((line) => line.slice(2)) : lines.map((line) => `- ${line}`);
 		const text = listed.join("\n");
-		oninput(`${value.slice(0, from)}${text}${value.slice(end)}`);
-		void place(from + text.length);
+		void place(`${value.slice(0, from)}${text}${value.slice(end)}`, from + text.length);
 	}
 	function link() {
 		const { start, end, text } = selection();
 		const label = text || "link";
 		const made = `[${label}](https://)`;
-		oninput(`${value.slice(0, start)}${made}${value.slice(end)}`);
 		const url = start + label.length + 3;
-		void place(url, url + "https://".length);
+		void place(`${value.slice(0, start)}${made}${value.slice(end)}`, url, url + "https://".length);
 	}
 	function emoji(char: string) {
 		const { start, end } = selection();
-		oninput(`${value.slice(0, start)}${char}${value.slice(end)}`);
-		void place(start + char.length);
+		void place(`${value.slice(0, start)}${char}${value.slice(end)}`, start + char.length);
 	}
 
 	function resize(node: HTMLTextAreaElement) {
@@ -196,20 +220,34 @@
 		void value;
 		if (field) resize(field);
 	});
-	const canSend = $derived(!disabled && !busy && (!!value.trim() || hasFiles));
+	const waiting = $derived(busy || uploading > 0);
+	const canSend = $derived(!disabled && !waiting && (!!value.trim() || hasFiles || attachments.length > 0));
 </script>
 
-<div class="relative rounded-control border border-line bg-surface" data-field="box" data-message-box>
+<div class="relative rounded-control border border-line bg-surface" data-field="box" data-message-box data-message-composer-box>
 	{#if open && typed}
 		<ReferencePicker query={typed.query} entries={entries} {kind} {active} id={listId} loading={mentions?.searched !== typed.query.trim()} onkind={(k) => ((kind = k), (active = 0), field?.focus())} onpick={(entry, asCard) => void pick((entry as (typeof entries)[number]).mention, asCard)} onhover={(i) => (active = i)} />
 	{/if}
 	{#if quote}<div class="px-3 pt-3">{@render quote()}</div>{/if}
-	{#if tray}<div class="flex flex-wrap gap-2 px-3 pt-3" data-attachment-tray>{@render tray()}</div>{/if}
+	{#if tray}
+		<div class="flex flex-wrap gap-2 px-3 pt-3" data-attachment-tray>{@render tray()}</div>
+	{:else if attachments.length || uploading}
+		<ul class="m-0 flex list-none flex-wrap gap-2 px-3 pt-3 text-small" aria-label="Attached to this message" data-message-attachments>
+			{#each attachments as path (path)}
+				<li class="flex items-center gap-1 rounded bg-surface-active py-0.5 pl-2 pr-0.5" data-message-attachment={path}>
+					<Icon name="paperclip" size={12} />
+					<span class="max-w-60 truncate">{messageFileName(path)}</span>
+					{#if ondetach}<IconButton label={`Remove ${messageFileName(path)}`} size={24} variant="bare" onclick={() => ondetach(path)}><Icon name="close" size={12} /></IconButton>{/if}
+				</li>
+			{/each}
+			{#if uploading}<li class="py-0.5 text-fg-muted">Uploading…</li>{/if}
+		</ul>
+	{/if}
 	{#if referencing}
 		<div class="flex flex-wrap items-center gap-1.5 px-3 pt-2 text-small text-fg-muted" data-referencing><span>Referencing</span>{@render referencing()}</div>
 	{/if}
-	<textarea
-		bind:this={field}
+	<TokenField
+		onfield={(el) => (field = el)}
 		rows={1}
 		{placeholder}
 		{disabled}
@@ -217,14 +255,14 @@
 		aria-label="Message"
 		aria-autocomplete="list"
 		aria-controls={open ? listId : undefined}
-		aria-activedescendant={open && shown.length ? `${listId}-${active}` : undefined}
+		aria-activedescendant={open && rows.length ? `${listId}-${active}` : undefined}
 		class="box-border block w-full resize-none border-none bg-transparent px-3 py-2.5 text-body text-fg outline-none placeholder:text-fg-muted"
 		data-message-composer
 		data-composer-text
-		oninput={(event) => {
+		oninput={(next, el) => {
 			dismissed = false;
-			track(event.currentTarget);
-			oninput(event.currentTarget.value);
+			track(el);
+			oninput(next);
 		}}
 		onkeyup={(event) => !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key) && track(event.currentTarget)}
 		onclick={(event) => track(event.currentTarget)}
@@ -234,11 +272,27 @@
 		}}
 		onblur={() => (dismissed = true)}
 		onkeydown={keydown}
-		{onpaste}
-	></textarea>
+		onpaste={paste}
+	/>
 	<div class="flex items-center gap-0.5 px-1.5 pb-1.5" role="toolbar" aria-label="Message tools" data-composer-tools>
 		{#if onattachmenu}
 			<IconButton label="Attach" shortcut="⌘U" size={28} variant="bare" haspopup="menu" expanded={attachOpen} onclick={(event) => onattachmenu(event.currentTarget as HTMLElement)} data-composer-attach><Icon name="plus" size={15} /></IconButton>
+		{:else if onfiles}
+			<input
+				bind:this={picker}
+				type="file"
+				multiple
+				class="hidden"
+				tabindex="-1"
+				aria-hidden="true"
+				data-message-picker
+				onchange={(event) => {
+					const files = [...(event.currentTarget.files ?? [])];
+					event.currentTarget.value = "";
+					if (files.length) onfiles(files);
+				}}
+			/>
+			<IconButton label="Attach files" size={28} variant="bare" {disabled} onclick={() => picker?.click()}><Icon name="paperclip" size={15} /></IconButton>
 		{/if}
 		<IconButton label="Reference" shortcut="@" size={28} variant="bare" {disabled} onclick={reference} data-composer-reference><Icon name="at" size={15} /></IconButton>
 		<span class="mx-1 h-4 w-px bg-line" aria-hidden="true"></span>
@@ -247,7 +301,7 @@
 		<IconButton label="Link" size={28} variant="bare" {disabled} onclick={link} data-composer-link><Icon name="link" size={15} /></IconButton>
 		<IconButton label="Emoji" size={28} variant="bare" {disabled} haspopup="menu" expanded={!!emojiAnchor} onclick={(event) => (emojiAnchor = emojiAnchor ? null : (event.currentTarget as HTMLElement))} data-composer-emoji><Icon name="smile-plus" size={15} /></IconButton>
 		<span class="ml-auto flex items-center gap-3">
-			<span class="text-small text-fg-muted max-sm:hidden" data-composer-hint>{busy ? "Uploading…" : "Drop or paste files · @ to reference"}</span>
+			<span class="text-small text-fg-muted max-sm:hidden" data-composer-hint>{waiting ? "Uploading…" : "Drop or paste files · @ to reference"}</span>
 			<Button variant="primary" size="sm" disabled={!canSend} onclick={onsend} data-composer-send><Icon name="send" size={13} />Send</Button>
 		</span>
 	</div>

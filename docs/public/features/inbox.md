@@ -44,7 +44,8 @@ pictures show as a 2×2 gallery with "+N"; other files as a card with **Preview*
 
 **Reference.** Type `@` to pick a person, doc, task, project, pull request, file or message. Tabs with counts narrow
 the list (**Tab** moves to the next kind), and a preview says who in the conversation can open it. **Enter** inserts
-a link; **Shift Enter** inserts it as a card on its own line. What the draft references shows in a **Referencing** row.
+it as a tag such as `@Brief` instead of `[[doc:…]](Brief)`, and Backspace removes the whole tag; **Shift Enter**
+inserts it as a card on its own line. What the draft references shows in a **Referencing** row.
 In the conversation, a task, pull request, doc section or message referenced on its own line shows as a live card.
 
 **Quote.** Paste or drop a copied message link alone into the field to quote that message above your reply.
