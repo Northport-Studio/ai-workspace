@@ -86,4 +86,14 @@ describe("pageState", () => {
 		expect(pageState(row("q", "done", "awaiting_input", "2026-01-01"))).toMatchObject({ group: "needs_you", label: "Needs input" });
 		expect(pageState(row("w", "ready", "running", "2026-01-01"))).toMatchObject({ group: "running", label: "Working" });
 	});
+
+	test("a project marked ready to merge waits in its own group until it merges or its agent works again", () => {
+		const marked = (base: Row, extra: Partial<Row> = {}) => ({ ...base, readyToMergeAt: "2026-01-02T00:00:00.000Z", ...extra }) as Row;
+		expect(pageState(marked(withRepos("done", [repo({})])))).toMatchObject({ group: "merge", label: "Ready to merge" });
+		expect(projectGroup(marked(row("m", "done", "idle", "2026-01-01")))).toBe("merge");
+		expect(nextStep(marked(row("m", "done", "idle", "2026-01-01")))).toBe("Queue for merge");
+		expect(pageState(marked(withRepos("done", [repo({ unpushed: 0, pushed: true, pr: { state: "merged" } })])))).toMatchObject({ group: "merged" });
+		expect(pageState(marked(row("q", "done", "awaiting_input", "2026-01-01")))).toMatchObject({ group: "needs_you" });
+		expect(pageState(marked(row("w", "ready", "running", "2026-01-01")))).toMatchObject({ group: "running" });
+	});
 });

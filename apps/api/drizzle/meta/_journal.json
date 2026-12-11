@@ -1009,6 +1009,13 @@
       "when": 1797018682293,
       "tag": "0143_clever_gwen_stacy",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1797019948732,
+      "tag": "0144_wet_scrambler",
+      "breakpoints": true
     }
   ]
 }

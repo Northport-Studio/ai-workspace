@@ -1,0 +1,1 @@
+ALTER TABLE "container" ADD COLUMN "ready_to_merge_at" timestamp with time zone;
