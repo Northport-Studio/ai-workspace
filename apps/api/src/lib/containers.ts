@@ -6,7 +6,7 @@ import { settle, subjects } from "./notify.ts";
 import { sameProgress } from "./containers/helpers.ts";
 import { ContainersClose } from "./containers/close.ts";
 
-export { type ContainerRow, sameProgress, countCriteria, isBlockedCriterion, openCriteriaText, finishedTitle, openCriteriaMessage, MAX_CARRY_ONS, setupErrorText, onWorkspaceBranch, gitLine, storedDetail } from "./containers/helpers.ts";
+export { type ContainerRow, sameProgress, countCriteria, isBlockedCriterion, openCriteriaText, finishedTitle, openCriteriaMessage, MAX_CARRY_ONS, setupErrorText, checkedOutBranch, onWorkspaceBranch, gitLine, storedDetail } from "./containers/helpers.ts";
 
 /** What a project cut off mid-setup by a restart says. It is set up again by itself once its runner is back. */
 const INTERRUPTED = "Yard restarted while this project was being set up. It continues when the computer is back; Retry if it does not.";
