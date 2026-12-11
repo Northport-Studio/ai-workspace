@@ -105,7 +105,7 @@
 			{/each}
 		</div>
 		{#if view.error}<p class="text-small text-danger-text">{view.error}</p>{/if}
-		<MessageComposer value={view.draft} placeholder="Message the project · @claude asks your agent" {mentions} oninput={(value) => (view.draft = value)} onsend={() => void view.send()} />
+		<MessageComposer value={view.draft} placeholder="Message the project · @claude asks your agent" {mentions} oninput={(value) => (view.draft = value)} onsend={() => void view.send()} attachments={view.attachments} uploading={view.uploading} onfiles={(files) => void view.attach(files)} ondetach={(path) => view.detach(path)} />
 
 		<div class="flex flex-col gap-2 border-t border-line pt-3" data-project-summaries>
 			<div class="flex items-center gap-2">

@@ -3,6 +3,7 @@
  * Resources (docs, prototypes, sheets, repositories, research), each as the same ref a drag of its row carries, so a
  * mention and a drop put the same thing in the context. Plain functions over the sidebar's rows.
  */
+import { writeReference, type Reference, type ReferenceKind } from "@yard/shared/doc";
 import type { ComposerRef, IconName, NavDoc, WorkRef } from "@yard/shared/ui";
 import type { NavItemId } from "#lib/workspace/nav-tree.svelte.ts";
 
@@ -25,6 +26,20 @@ export function refOfRow(item: NavDoc): WorkRef {
 	const kind = (item.kind ?? "doc") as WorkRef["kind"];
 	// A prototype is a block of the document it is kept in.
 	return { kind, id: item.id, label: item.title, ...(kind === "prototype" ? { sheetId: item.sheetId ?? null } : {}) };
+}
+
+/** The kinds a message can name inline, as a `[[kind:id]](Label)` reference. */
+const INLINE_KINDS: Partial<Record<WorkRef["kind"], ReferenceKind>> = { doc: "doc", prototype: "prototype", project: "project", research: "research", canvas: "canvas", block: "block", conversation: "conversation" };
+
+/**
+ * The reference a mention writes into the text, so the message itself says what it points at (agents read it, the
+ * feed draws it as a chip). None for a kind the markdown has no form for, or an id it does not take.
+ */
+export function referenceOfRef(ref: Pick<WorkRef, "kind" | "id" | "label">): Reference | undefined {
+	const kind = INLINE_KINDS[ref.kind];
+	if (!kind) return undefined;
+	const reference: Reference = { kind, target: ref.id, title: ref.label };
+	return writeReference(reference) ? reference : undefined;
 }
 
 /** One key per thing, whatever list it comes from: `doc:<id>`, `repo:<repoId>`. */
@@ -57,7 +72,7 @@ export function resourceMentions(source: ResourceSource | null | undefined, opti
 		const key = mentionKey(entry.ref);
 		if (seen.has(key)) return;
 		seen.add(key);
-		out.push({ ...entry, id: key });
+		out.push({ ...entry, id: key, reference: entry.reference ?? referenceOfRef(entry.ref) });
 	};
 	for (const entry of options.first ?? []) push(entry);
 	if (!source) return out;

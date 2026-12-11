@@ -5,6 +5,7 @@
  * keep which entry is highlighted. Ported from Eye of Horus's `mentions.ts`.
  */
 import type { IconName } from "../icons.ts";
+import type { Reference } from "../../src/doc/schema.ts";
 
 export interface ComposerCommand {
 	/** Typed after the `/`, e.g. `stop`. */
@@ -26,6 +27,8 @@ export interface ComposerRef {
 	group?: string;
 	/** Drawn before the label: the kind's icon. */
 	icon?: IconName;
+	/** Written into the text where `@` was typed, shown there as a chip (`[[doc:…]](Label)`), so the message says what it means. */
+	reference?: Reference;
 }
 
 export type ComposerSuggestion = { kind: "command"; command: ComposerCommand } | { kind: "ref"; ref: ComposerRef } | { kind: "file"; path: string };

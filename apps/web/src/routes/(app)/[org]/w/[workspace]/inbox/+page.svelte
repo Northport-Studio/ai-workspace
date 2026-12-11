@@ -640,13 +640,7 @@
 			<footer class={cx("border-t border-line px-6 py-3", dropOver === "composer" && "bg-surface-hover")} data-drop-composer ondragover={dragover("composer")} ondragleave={dragleave} ondrop={drop("composer")}>
 				{#if dropOver === "composer"}<p class="pointer-events-none mb-2 flex items-center gap-2 text-small text-fg" data-drop-hint="attach"><Icon name="paperclip" size={12} /> Drop to add it to your message</p>{/if}
 				{#if view.error}<p class="mb-2 text-small text-danger-text" role="alert">{view.error}</p>{/if}
-				{#if view.attachments.length || view.uploading}
-					<div class="mb-2 flex flex-wrap gap-2 text-small">
-						{#each view.attachments as path (path)}<span class="flex items-center gap-1 rounded bg-surface-active px-2 py-0.5"><Icon name="paperclip" size={12} />{fileName(path)}</span>{/each}
-						{#if view.uploading}<span class="text-fg-muted">Uploading…</span>{/if}
-					</div>
-				{/if}
-				<MessageComposer value={view.draft} placeholder={open ? `Message ${conversationLabel(open)}` : "Message"} mentions={atList} oninput={(value) => (view.draft = value)} onsend={() => void view.send()} onattach={(path, name) => void attachFile(view, path, name)} {onpaste} />
+				<MessageComposer value={view.draft} placeholder={open ? `Message ${conversationLabel(open)}` : "Message"} mentions={atList} oninput={(value) => (view.draft = value)} onsend={() => void view.send()} onattach={(path, name) => void attachFile(view, path, name)} {onpaste} attachments={view.attachments} uploading={view.uploading} onfiles={(files) => void view.attach(files)} ondetach={(path) => view.detach(path)} />
 			</footer>
 		{:else}
 			<div class="mx-auto flex w-full max-w-[820px] flex-col gap-4 overflow-y-auto px-10 pb-16 pt-8 max-sm:px-4" data-scroll>
