@@ -31,10 +31,6 @@ export function descendants<T>(node: ProjectNode<T>): T[] {
 	return node.children.flatMap((child) => [child.item, ...descendants(child)]);
 }
 
-/** The most urgent of a node and everything under it, by `rank` (lower is more urgent). */
-export function urgentRank<T>(node: ProjectNode<T>, rank: (item: T) => number): number {
-	return Math.min(rank(node.item), ...node.children.map((child) => urgentRank(child, rank)));
-}
 
 /** Whether `id` is the node or under it. */
 export function holds<T extends Treeable>(node: ProjectNode<T>, id: string | null | undefined): boolean {

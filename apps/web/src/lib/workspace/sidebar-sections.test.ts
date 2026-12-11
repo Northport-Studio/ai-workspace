@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { RecentItem } from "@yard/shared/contract";
-import { arrangeSections, byRecentActivity, moveSection, recentRows, viewSectionId } from "./sidebar-sections.ts";
+import { arrangeSections, byCreated, moveSection, recentRows, viewSectionId } from "./sidebar-sections.ts";
 
 const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
 
@@ -18,14 +18,16 @@ describe("sidebar sections", () => {
 		expect(moveSection(["a", "b", "c"], "b", 1)).toEqual(["a", "c", "b"]);
 	});
 
-	test("projects: newest activity first, a dragged order kept ahead", () => {
+	test("projects: newest created first, a dragged order kept, ones started since on top", () => {
 		const projects = [
-			{ id: "old", updatedAt: "2026-12-01T00:00:00Z" },
-			{ id: "new", updatedAt: "2026-12-06T00:00:00Z" },
-			{ id: "mid", updatedAt: "2026-12-03T00:00:00Z" },
+			{ id: "old", createdAt: "2026-12-01T00:00:00Z" },
+			{ id: "new", createdAt: "2026-12-06T00:00:00Z" },
+			{ id: "mid", createdAt: "2026-12-03T00:00:00Z" },
 		];
-		expect(ids(byRecentActivity(projects, []))).toEqual(["new", "mid", "old"]);
-		expect(ids(byRecentActivity(projects, ["old"]))).toEqual(["old", "new", "mid"]);
+		expect(ids(byCreated(projects, []))).toEqual(["new", "mid", "old"]);
+		// Dragged into an order: kept as placed, whatever their dates.
+		expect(ids(byCreated(projects, ["old", "mid"]))).toEqual(["new", "old", "mid"]);
+		expect(ids(byCreated(projects, ["old", "new", "mid"]))).toEqual(["old", "new", "mid"]);
 	});
 
 	test("recents: the last 5 opened here, newest first, gone ones skipped", () => {
