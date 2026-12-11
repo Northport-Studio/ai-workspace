@@ -28,6 +28,8 @@ export function workingLine(texts: string[]): string | null {
  * else "working". Null while the agent does not run and nothing is set up.
  */
 export function workingCaption(container: ContainerDto): string | null {
+	// Its files are being removed in the background: nothing else it says holds any more.
+	if (container.deletingAt) return "Deleting…";
 	if (container.status === "creating" && container.setup) return container.setup;
 	if (container.agentState !== "running") return null;
 	const started = container.status === "ready" || container.status === "done";

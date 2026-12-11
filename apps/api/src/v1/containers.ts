@@ -129,7 +129,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	const { containers, links, limiter, testBaselines, testRuns } = deps;
 
 	/** A container is reached through its workspace: no access to the workspace, no container (404). */
-	async function open(c: Context<AppEnv>, id: string, need: Need, live = need !== "view", options: { closed?: boolean } = {}) {
+	async function open(c: Context<AppEnv>, id: string, need: Need, live = need !== "view", options: { closed?: boolean; deleting?: boolean } = {}) {
 		const row = await containers.byId(id);
 		if (!row) throw new RequestError(404, "container_not_found");
 		const scope = await requireWorkspace(c, row.workspaceId, need).catch((err) => {
@@ -139,6 +139,8 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		if (live) requireLive(scope, (rid) => links.isOnline(rid));
 		// A closed container can be looked at and reopened; everything else waits for that.
 		if (row.closedAt && !options.closed) throw new RequestError(409, "container_closed", "This project is closed. Reopen it first.");
+		// One being deleted can only be looked at while its files go.
+		if (row.deletingAt && need !== "view" && !options.deleting) throw new RequestError(409, "container_deleting", "This project is being deleted.");
 		return { row, scope };
 	}
 
@@ -432,7 +434,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(remove, async (c) => {
 		// A closed project can be deleted for good from the Closed list.
-		const { row, scope } = await open(c, c.req.valid("param").id, "edit", false, { closed: true });
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit", false, { closed: true, deleting: true });
 		const query = c.req.valid("query");
 		await containers.remove(row, { force: query.force === "true", outputs: query.outputs, actorId: scope.auth.user.id });
 		return c.json({ ok: true as const }, 200);
