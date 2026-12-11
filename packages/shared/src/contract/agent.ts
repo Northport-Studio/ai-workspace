@@ -371,17 +371,19 @@ export const FeedbackBody = z
 	})
 	.meta({ id: "FeedbackBody" });
 /**
- * Something made from a feedback entry in its workspace: a project, or a prototype block in its library. `removed`:
- * the project was deleted, or the document the prototype was in is gone.
+ * Something made from a feedback entry in its workspace: a project, a prototype block in its library, or a ticket (a
+ * task of the workspace). `removed`: the project or the ticket was deleted, or the document the prototype was in is gone.
  */
 export const FeedbackLink = z
 	.object({
-		kind: z.enum(["project", "prototype"]),
-		/** The project's id, or the prototype block's. */
+		kind: z.enum(["project", "prototype", "task"]),
+		/** The project's id, the prototype block's, or the task's. */
 		id: z.string(),
 		title: z.string(),
 		/** A project's slug, for its address. */
 		slug: z.string().nullable(),
+		/** A ticket's reference: `T-42`. */
+		ref: z.string().nullable().optional(),
 		/** The document a prototype is in (null: the workspace's own). */
 		sheetId: z.string().nullable(),
 		by: z.object({ id: z.string(), name: z.string() }).nullable(),

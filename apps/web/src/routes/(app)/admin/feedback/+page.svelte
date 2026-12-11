@@ -16,7 +16,7 @@
 		{ value: "inbox", label: "Inbox" },
 		{ value: "archived", label: "Archived" },
 	];
-	const madeLabel = (m: NonNullable<FeedbackItem["entry"]>["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : `Prototype: ${m.title}`);
+	const madeLabel = (m: NonNullable<FeedbackItem["entry"]>["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : m.kind === "task" ? `Ticket${m.ref ? ` ${m.ref}` : ""}: ${m.title}` : `Prototype: ${m.title}`);
 	const archivedView = $derived(admin.feedbackView === "archived");
 
 	// Where in-app feedback also goes. The connected workspace is listed even when this admin cannot edit it.
@@ -101,7 +101,7 @@
 								{#if m.removed}
 									<span class="text-fg-muted">{madeLabel(m)} (removed)</span>
 								{:else}
-									<a class="text-accent-text no-underline hover:underline" href={m.kind === "project" && m.slug ? `/${connected.orgSlug}/w/${connected.slug}/c/${m.slug}` : `/${connected.orgSlug}/w/${connected.slug}${m.sheetId ? `?sheet=${encodeURIComponent(m.sheetId)}` : ""}`}>{madeLabel(m)}</a>
+									<a class="text-accent-text no-underline hover:underline" href={m.kind === "project" && m.slug ? `/${connected.orgSlug}/w/${connected.slug}/c/${m.slug}` : m.kind === "task" ? `/${connected.orgSlug}/w/${connected.slug}/tickets` : `/${connected.orgSlug}/w/${connected.slug}${m.sheetId ? `?sheet=${encodeURIComponent(m.sheetId)}` : ""}`}>{madeLabel(m)}</a>
 								{/if}
 								<span class="text-fg-muted">{m.by ? `by ${m.by.name}, ` : ""}{relativeTime(m.at)}</span>
 							</li>

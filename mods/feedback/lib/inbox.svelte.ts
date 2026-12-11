@@ -1,5 +1,5 @@
 import type { components } from "@yard/shared/client";
-import { feedbackHeadline } from "@yard/shared";
+import { feedbackHeadline, feedbackRequestText } from "@yard/shared";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "@yard/web/lib/api.ts";
 import { API_URL } from "@yard/web/lib/env.ts";
@@ -39,6 +39,19 @@ const STATUS_ICON: Record<FeedbackStatus, IconName> = { new: "circle", seen: "ey
 const entriesNoun = (n: number) => `${n} ${n === 1 ? "entry" : "entries"}`;
 /** How long rows animate after a removal: other changes of the list (a filter, a reload) do not. */
 const MOTION_MS = 400;
+
+/** A task's title is at most this long (`CreateTaskBody`). */
+const TICKET_TITLE_MAX = 300;
+
+/**
+ * The ticket made from an entry: titled after it, with the request a project would be asked for as its body. Yard's own
+ * feedback names its page by path, so `host` goes in front.
+ */
+export function ticketOf(entry: FeedbackEntry, host: string): { title: string; body: string } {
+	const headline = feedbackHeadline(entry);
+	const title = headline.length > TICKET_TITLE_MAX ? `${headline.slice(0, TICKET_TITLE_MAX - 1).trimEnd()}…` : headline;
+	return { title, body: feedbackRequestText({ ...entry, host: entry.source === "yard" ? host : null }) };
+}
 
 export interface FormDraft {
 	title: string;
@@ -283,6 +296,33 @@ export class FeedbackInbox {
 			const n = moved.size;
 			this.counts = { inbox: this.counts.inbox + (archived ? -n : n), archived: this.counts.archived + (archived ? n : -n) };
 			this.#host.toast(`${n === 1 ? "1 entry" : `${n} entries`} ${archived ? "archived" : "moved back to the inbox"}`, "default", this.#undo(takeBack));
+		});
+	}
+
+	/**
+	 * One ticket per entry, when the Tickets mod is on: a task of the workspace titled after the entry, with its request
+	 * as the body (what was sent stays in its untrusted block, for the agent it is handed to), then listed on the entry,
+	 * which becomes seen. `host` is the site Yard's own feedback was sent from; `open` goes to the Tickets board.
+	 */
+	makeTickets(entries: FeedbackEntry[], host: string, open: () => void): Promise<boolean> {
+		if (entries.length === 0) return Promise.resolve(true);
+		return this.#run(entries.length === 1 ? entries[0]!.id : "selection", async () => {
+			const refs: string[] = [];
+			let unlinked = 0;
+			for (const entry of entries) {
+				const made = await unwrap(api.POST("/v1/workspaces/{ws}/tasks", { params: { path: { ws: this.#host.workspaceId } }, body: ticketOf(entry, host) }));
+				refs.push(made.ref);
+				try {
+					const next = (await unwrap(api.POST("/v1/feedback-entries/{id}/links", { params: { path: { id: entry.id } }, body: { kind: "task", id: made.id } }))) as FeedbackEntry;
+					this.entries = this.entries?.map((e) => (e.id === entry.id ? next : e)) ?? null;
+				} catch {
+					// The ticket is there either way; only the entry does not list it.
+					unlinked++;
+				}
+			}
+			this.#keepSelected();
+			const said = refs.length === 1 ? `Ticket ${refs[0]} made` : `${refs.length} tickets made (${refs.join(", ")})`;
+			this.#host.toast(unlinked ? `${said}; ${unlinked === 1 ? "one entry does" : `${unlinked} entries do`} not list it yet.` : said, "default", { label: "Open tickets", run: open });
 		});
 	}
 
