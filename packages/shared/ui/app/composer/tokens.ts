@@ -85,6 +85,15 @@ export function toShown(text: ShownText, pos: number): number {
 export const tokenAt = (text: ShownText, pos: number): ShownToken | null => text.tokens.find((token) => pos > token.at && pos < token.end) ?? null;
 
 /**
+ * The chip the caret is in or right next to, for its card while typing: none while text is selected. Between two
+ * chips that touch, the one the caret just passed (it ends there) wins.
+ */
+export function tokenNear(text: ShownText, start: number, end = start): ShownToken | null {
+	if (start !== end) return null;
+	return text.tokens.find((token) => token.end === start) ?? text.tokens.find((token) => start >= token.at && start <= token.end) ?? null;
+}
+
+/**
  * The box's text changed to `next`, the caret now at `caret`: the markup that edit makes. A chip the edit touches
  * goes whole (Backspace at its end takes the chip, not its last letter); what was typed stays. Returns the markup
  * and the caret in the box's text of it.

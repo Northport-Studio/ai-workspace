@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { editShown, insertToken, showText, toMarkup, toShown } from "./tokens.ts";
+import { editShown, insertToken, showText, tokenNear, toMarkup, toShown } from "./tokens.ts";
 
 const DOC = "[[doc:doc_y16q05]](AI usage: spending less on Opus)";
 
@@ -65,5 +65,20 @@ describe("message box tokens", () => {
 		const made = insertToken(markup, 4, 7, { kind: "doc", target: "doc_y16q05", title: "AI usage" })!;
 		expect(made.markup).toBe("see [[doc:doc_y16q05]](AI usage) please");
 		expect(showText(made.markup).shown.slice(0, made.caret)).toBe("see @AI usage ");
+	});
+
+	test("the caret in or next to a chip names that chip, for its card while typing", () => {
+		const text = showText(`a ${DOC}[[task:t_1]](Ship it) b`);
+		const [doc, task] = text.tokens;
+		// "a @AI usage: spending less on Opus@Ship it b"
+		expect(tokenNear(text, 0)).toBeNull();
+		expect(tokenNear(text, doc!.at)).toBe(doc!); // right before it
+		expect(tokenNear(text, doc!.at + 3)).toBe(doc!); // inside it
+		expect(tokenNear(text, doc!.end)).toBe(doc!); // right after it: the chip just passed wins over the one that starts there
+		expect(tokenNear(text, task!.at + 1)).toBe(task!);
+		expect(tokenNear(text, task!.end)).toBe(task!);
+		expect(tokenNear(text, task!.end + 1)).toBeNull();
+		// A selection shows no card.
+		expect(tokenNear(text, doc!.at, doc!.end)).toBeNull();
 	});
 });

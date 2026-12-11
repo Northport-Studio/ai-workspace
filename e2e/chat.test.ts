@@ -742,6 +742,14 @@ describe("a chat", () => {
 			await chip.waitFor(T);
 			expect((await text.inputValue()).trim()).toBe(`Look at @${picked.title}`);
 			expect(await alex.locator(`${SIDEBAR} [data-token-backdrop] [data-token]`, { hasText: picked.title }).count()).toBe(1);
+			// The keyboard alone shows the tag's card: with the caret right after the tag, and gone once it moves away.
+			const card = alex.locator(`${SIDEBAR} [data-token-card]`);
+			if ((await text.inputValue()).endsWith(" ")) await text.press("ArrowLeft");
+			await card.waitFor(T);
+			expect(await card.textContent()).toContain(picked.id);
+			expect(await text.getAttribute("aria-describedby")).toBe(await card.getAttribute("id"));
+			await text.press("Home");
+			await card.waitFor({ state: "detached", ...T });
 			expect(await chip.getAttribute("data-composer-linked")).toBeTruthy();
 			// Picked again with Tab: still one chip.
 			await text.fill(`Look at @${query}`);

@@ -15,7 +15,7 @@
 	import Icon from "../../Icon.svelte";
 	import { cx } from "../../cx.ts";
 	import { REFERENCE_ICON } from "../../resource/picker-rows.ts";
-	import { editShown, showText, type ShownToken } from "./tokens.ts";
+	import { editShown, showText, tokenNear, type ShownToken } from "./tokens.ts";
 
 	interface Props extends Omit<HTMLTextareaAttributes, "value" | "oninput" | "class"> {
 		/** The text as it is sent: references as markdown. */
@@ -30,12 +30,16 @@
 		onfield?: (field: HTMLTextAreaElement) => void;
 	}
 
-	let { value, class: klass = "", wrapClass = "", oninput, onfield, onbeforeinput, onscroll, onmousemove, onmouseleave, ...rest }: Props = $props();
+	let { value, class: klass = "", wrapClass = "", oninput, onfield, onbeforeinput, onscroll, onmousemove, onmouseleave, onkeyup, onclick, onfocus, onblur, ...rest }: Props = $props();
+	const cardId = $props.id();
 
 	let field = $state<HTMLTextAreaElement>();
 	let backdrop = $state<HTMLDivElement>();
 	/** The chip under the pointer and where its card goes, in the wrapper's coordinates. */
 	let hover = $state<{ token: ShownToken; x: number; y: number } | null>(null); // ui-state: which chip the pointer is on, from the pointer alone
+	let near = $state<{ token: ShownToken; x: number; y: number } | null>(null); // ui-state: the chip the caret is in or next to, while the box has focus
+	/** The pointer's chip first, else the caret's: the card shows for either. */
+	const card = $derived(hover ?? near);
 
 	const text = $derived(showText(value));
 	const chips = $derived(text.tokens.length > 0);
@@ -91,6 +95,7 @@
 			el.setSelectionRange(next.caret, next.caret);
 		}
 		hover = null;
+		near = null;
 		oninput?.(next.markup, el);
 	}
 
@@ -112,6 +117,22 @@
 			}
 		}
 		hover = null;
+	}
+
+	/** Where a chip's card goes: over the first line the backdrop draws the chip on. */
+	function place(token: ShownToken): { token: ShownToken; x: number; y: number } | null {
+		const mark = backdrop?.querySelector<HTMLElement>(`[data-token="${text.tokens.indexOf(token)}"]`);
+		const rect = mark?.getClientRects()[0];
+		if (!mark || !rect) return null;
+		const wrap = backdrop!.parentElement!.getBoundingClientRect();
+		return { token, x: rect.left - wrap.left, y: rect.top - wrap.top };
+	}
+
+	/** The caret moved (a key, a click, focus): show the card of the chip it is in or next to. */
+	function caret(el: HTMLTextAreaElement) {
+		const token = chips && document.activeElement === el ? tokenNear(text, el.selectionStart, el.selectionEnd) : null;
+		if (near?.token === token) return;
+		near = token ? place(token) : null;
 	}
 
 	const kindName = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1).replace(/-/g, " ");
@@ -141,24 +162,44 @@
 			if (backdrop) backdrop.scrollTop = e.currentTarget.scrollTop;
 			onscroll?.(e);
 		}}
+		aria-describedby={card ? cardId : rest["aria-describedby"]}
+		onkeyup={(e) => {
+			caret(e.currentTarget);
+			onkeyup?.(e);
+		}}
+		onclick={(e) => {
+			caret(e.currentTarget);
+			onclick?.(e);
+		}}
+		onfocus={(e) => {
+			const el = e.currentTarget;
+			// The caret lands after focus: read it once it has.
+			requestAnimationFrame(() => caret(el));
+			onfocus?.(e);
+		}}
+		onblur={(e) => {
+			near = null;
+			onblur?.(e);
+		}}
 		onmousemove={point}
 		onmouseleave={(e) => {
 			hover = null;
 			onmouseleave?.(e);
 		}}
 	></textarea>
-	{#if hover}
+	{#if card}
 		<div
+			id={cardId}
 			role="tooltip"
 			class="pointer-events-none absolute z-20 flex max-w-80 -translate-y-full items-center gap-2 rounded-panel border border-line-strong bg-surface px-2.5 py-1.5 text-small shadow-overlay"
-			style:left="{hover.x}px"
-			style:top="{hover.y - 6}px"
+			style:left="{card.x}px"
+			style:top="{card.y - 6}px"
 			data-token-card
 		>
-			<Icon name={REFERENCE_ICON[hover.token.ref.kind] ?? "link"} size={16} class="shrink-0 text-fg-muted" />
+			<Icon name={REFERENCE_ICON[card.token.ref.kind] ?? "link"} size={16} class="shrink-0 text-fg-muted" />
 			<span class="min-w-0">
-				<span class="block truncate font-medium text-fg">{hover.token.ref.title || hover.token.ref.target}</span>
-				<span class="block truncate text-fg-muted">{kindName(hover.token.ref.kind)} · <code class="font-mono">{hover.token.ref.target}</code></span>
+				<span class="block truncate font-medium text-fg">{card.token.ref.title || card.token.ref.target}</span>
+				<span class="block truncate text-fg-muted">{kindName(card.token.ref.kind)} · <code class="font-mono">{card.token.ref.target}</code></span>
 			</span>
 		</div>
 	{/if}
