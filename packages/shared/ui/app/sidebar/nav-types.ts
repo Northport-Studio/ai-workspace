@@ -163,6 +163,8 @@ export interface NavPlace {
 	onhover?: (anchor: HTMLElement | null) => void;
 	/** It opens a menu, open now or not. */
 	menu?: { open: boolean };
+	/** Has a menu of its own on a right-click (where it shows, for a mod's row): the row, and the pointer (none from the keyboard). */
+	oncontextmenu?: (anchor: HTMLElement, point?: MenuPoint) => void;
 	/** `data-*` attributes on its row, for tests and capture targets. */
 	data?: Record<string, string | undefined>;
 }
