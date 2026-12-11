@@ -17,8 +17,12 @@ export type ControlLevel = z.infer<typeof ControlLevel>;
 export const RequestedBy = z.object({ userId: z.string().min(1).max(64), name: z.string().max(120) });
 export type RequestedBy = z.infer<typeof RequestedBy>;
 
-/** What the runner reports about its local control: in `runner.info` and the `runner.control` event. */
-export const RunnerControlState = z.object({ level: ControlLevel, paused: z.boolean() });
+/**
+ * What the runner reports about its local control: in `runner.info` and the `runner.control` event. `waiting`: the
+ * workspaces whose setup waits on the machine for the owner to approve them (a new workspace at `approved` or `ask`),
+ * so the web app can say so instead of a plain spinner. Left out by runners from before it.
+ */
+export const RunnerControlState = z.object({ level: ControlLevel, paused: z.boolean(), waiting: z.array(z.string()).optional() });
 export type RunnerControlState = z.infer<typeof RunnerControlState>;
 
 /** How long a call waits on the machine for the owner to answer before it fails with `needs_owner_approval`. */
