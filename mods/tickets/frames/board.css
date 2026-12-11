@@ -542,3 +542,143 @@ textarea {
 		scroll-snap-align: start;
 	}
 }
+
+/* Project tab: where the ticket's project stands. */
+.overview-state {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.overview-line {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+.overview-state .last {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.overview-part {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.overview-part h3 {
+	margin: 0;
+}
+.steps {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.step {
+	display: flex;
+	gap: 8px;
+	overflow-wrap: anywhere;
+}
+.step .mark {
+	flex: none;
+	width: 1em;
+	color: var(--text-muted);
+	text-align: center;
+}
+.step.done {
+	color: var(--text-muted);
+}
+.step.done .mark {
+	color: var(--ok-text);
+}
+.step.in_progress .mark {
+	color: var(--accent);
+}
+.step.blocked .mark {
+	color: var(--danger-text);
+}
+.shots {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+	gap: 8px;
+}
+.shot {
+	display: block;
+	min-height: 72px;
+	padding: 0;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-control);
+	background: var(--bg-subtle);
+	overflow: hidden;
+	cursor: zoom-in;
+}
+.shot img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	max-height: 140px;
+	object-fit: cover;
+	object-position: top;
+}
+.shot.wide {
+	grid-column: 1 / -1;
+	cursor: zoom-out;
+}
+.shot.wide img {
+	max-height: none;
+	object-fit: contain;
+}
+.shot.missing {
+	cursor: default;
+}
+.files {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.files li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.files .name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Ticket tab: who it goes to, and starting it (only ever by the person). */
+.field-row {
+	display: flex;
+	align-items: flex-end;
+	gap: 8px;
+}
+.field-row .field {
+	flex: 1;
+	min-width: 0;
+}
+.start {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-panel);
+}
+.start h3,
+.start p {
+	margin: 0;
+}
+/* The agent's report: its own headings sit inside a box, under the tab's. */
+.overview-part[data-report] .markdown {
+	padding: 4px 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-panel);
+	background: var(--bg-subtle);
+}
