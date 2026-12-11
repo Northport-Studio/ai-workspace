@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { git, tempDir } from "@yard/shared/testing";
@@ -55,5 +55,37 @@ describe("checkouts Yard did not make", () => {
 
 		const { worktrees } = await t.call("container.worktrees", { workspaceId: WS, slug });
 		expect(worktrees).toEqual([{ repo: "atlas", dir: "atlas", branch: "moved-fix" }]);
+	});
+
+	test("a stray checkout is removed on request, its branch kept, after saying what it holds", async () => {
+		const slug = "remove-stray";
+		await t.call("container.create", { workspaceId: WS, slug, repos: [{ slug: "atlas", mode: "worktree", branch: slug, base: BASE }], blockIds: [], attachments: [] });
+		const tree = join(home, slug, "atlas");
+		const stray = join(home, slug, "wt-extra");
+		await git(tree, "worktree", "add", "-q", "-b", "extra-fix", "../wt-extra");
+		writeFileSync(join(stray, "fix.txt"), "fixed\n");
+		await git(stray, "add", ".");
+		await git(stray, "-c", "user.name=Alex Kim", "-c", "user.email=alex@northport.dev", "commit", "-q", "-m", "Fix");
+		writeFileSync(join(stray, "notes.txt"), "draft\n");
+
+		const ask = { workspaceId: WS, slug, repo: "atlas", path: "wt-extra", base: slug };
+		expect(await t.call("container.removeWorktree", { ...ask, dryRun: true })).toEqual({ removed: false, branch: "extra-fix", ahead: 1, dirty: true });
+		expect(existsSync(stray)).toBe(true);
+
+		expect(await t.call("container.removeWorktree", { ...ask, dryRun: false })).toMatchObject({ removed: true, branch: "extra-fix" });
+		expect(existsSync(stray)).toBe(false);
+		// The commit stays on its branch, and the project's own checkout is untouched.
+		expect(await git(tree, "rev-list", "--count", `${slug}..extra-fix`)).toBe("1");
+		expect(existsSync(join(tree, ".git"))).toBe(true);
+	});
+
+	test("the project's own checkout, a path outside the project and one git does not list are refused", async () => {
+		const slug = "remove-stray";
+		const ask = { workspaceId: WS, slug, repo: "atlas", base: slug, dryRun: false };
+		await expect(t.call("container.removeWorktree", { ...ask, path: "atlas" })).rejects.toMatchObject({ code: "invalid_path" });
+		await expect(t.call("container.removeWorktree", { ...ask, path: "../load-fix/wt-load-fix" })).rejects.toMatchObject({ code: "invalid_path" });
+		await expect(t.call("container.removeWorktree", { ...ask, path: "canvas" })).rejects.toMatchObject({ code: "worktree_not_found" });
+		expect(existsSync(join(home, slug, "atlas", ".git"))).toBe(true);
+		expect(existsSync(join(home, "load-fix", "wt-load-fix"))).toBe(true);
 	});
 });

@@ -818,6 +818,18 @@ export class GitOps {
 		});
 	}
 
+	/**
+	 * What removing a checkout would leave behind: how many commits its branch has that `base` has not (null when
+	 * either branch is unknown), and whether it has uncommitted or untracked files (true when git cannot say).
+	 */
+	async worktreeLoss(spec: BoxSpec, primary: string, target: string, branch: string | null, base: string | null): Promise<{ ahead: number | null; dirty: boolean }> {
+		const status = await this.git.run(spec, target, ["status", "--porcelain"], { allowFail: true });
+		const dirty = status.code !== 0 || status.stdout.trim() !== "";
+		if (!branch || !base) return { ahead: null, dirty };
+		const count = await this.git.run(spec, primary, ["rev-list", "--count", `refs/heads/${assertBranch(base)}..refs/heads/${assertBranch(branch)}`], { allowFail: true });
+		return { ahead: count.code === 0 ? Number(count.stdout.trim()) || 0 : null, dirty };
+	}
+
 	removeWorktree(spec: BoxSpec, primary: string, target: string, options: { deleteBranch?: string } = {}): Promise<void> {
 		return withLock(primary, async () => {
 			await this.git.run(spec, primary, ["worktree", "remove", "--force", target], { allowFail: true });

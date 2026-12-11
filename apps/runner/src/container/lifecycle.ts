@@ -753,18 +753,14 @@ export async function renameWorktreeBranch(deps: Pick<ContainerDeps, "boxes" | "
 export async function scanWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps">, account: WorkspaceAccount, slug: string): Promise<{ repo: string; dir: string; branch: string | null }[]> {
 	assertSlug(slug);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));
-	const dir = containerDir(account, slug);
-	// git prints `C:/…` on Windows where the runner has `C:\…`, in any letter case: compared with `/` and case-folded there.
-	const norm = (p: string) => (process.platform === "win32" ? p.replace(/\\/g, "/").toLowerCase() : p);
-	const prefixes = [...new Set([dir, deps.boxes.driver.boxPath(spec, dir)])].map((p) => `${norm(p).replace(/\/+$/, "")}/`);
+	const nameOf = nameInContainer(deps, account, spec, slug);
 	const out = [];
 	for (const repo of safeList(account.home, "repos")) {
 		if (!isValidRepoSlug(repo)) continue;
 		const primary = repoDir(account, repo);
 		if (!existsSync(join(primary, ".git"))) continue;
 		for (const entry of await deps.gitOps.listWorktrees(spec, primary)) {
-			const prefix = prefixes.find((p) => norm(entry.path).startsWith(p));
-			const name = prefix ? entry.path.slice(prefix.length).replace(/\/+$/, "") : "";
+			const name = nameOf(entry.path);
 			if (!name) continue;
 			if (name.includes("/") || !isValidRepoSlug(name)) {
 				out.push({ repo, dir: name, branch: entry.branch });
@@ -785,6 +781,51 @@ export async function scanWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps"
 		}
 	}
 	return out;
+}
+
+/**
+ * A checkout's path inside a container's directory, as git recorded it (the host's path, or the box's `~/workspace/…`
+ * for one an agent made in its box), or "" when it is not inside it.
+ */
+function nameInContainer(deps: Pick<ContainerDeps, "boxes">, account: WorkspaceAccount, spec: BoxSpec, slug: string): (path: string) => string {
+	const dir = containerDir(account, slug);
+	// git prints `C:/…` on Windows where the runner has `C:\…`, in any letter case: compared with `/` and case-folded there.
+	const norm = (p: string) => (process.platform === "win32" ? p.replace(/\\/g, "/").toLowerCase() : p);
+	const prefixes = [...new Set([dir, deps.boxes.driver.boxPath(spec, dir)])].map((p) => `${norm(p).replace(/\/+$/, "")}/`);
+	return (path) => {
+		const prefix = prefixes.find((p) => norm(path).startsWith(p));
+		return prefix ? path.slice(prefix.length).replace(/\/+$/, "") : "";
+	};
+}
+
+/**
+ * Removes a checkout made in a project without Yard (`git worktree add`), named by its path inside the project's
+ * directory: only one git lists for that repository there, and never the project's own `<slug>/<repo>`. Its branch is
+ * kept, so its commits stay in the repository. With `dryRun` nothing changes: the answer says what removing it would
+ * leave behind, commits on its branch that `base` (the project's branch) has not and uncommitted files.
+ */
+export async function removeStrayWorktree(
+	deps: Pick<ContainerDeps, "boxes" | "gitOps">,
+	account: WorkspaceAccount,
+	input: { slug: string; repo: string; path: string; base: string | null; dryRun: boolean },
+): Promise<{ removed: boolean; branch: string | null; ahead: number | null; dirty: boolean }> {
+	assertSlug(input.slug);
+	if (!isValidRepoSlug(input.repo)) throw new RpcError("invalid_repo", "invalid repo");
+	const name = input.path.replace(/\\/g, "/").replace(/\/+$/, "");
+	if (!name || name === input.repo) throw new RpcError("invalid_path", "That is the project's own checkout: it is not removed here.");
+	// The jail: the path stays inside the project's directory, symlinks included.
+	const target = assertEntryUnderRoot(containerDir(account, input.slug), name);
+	const primary = repoDir(account, input.repo);
+	if (!existsSync(join(primary, ".git"))) throw new RpcError("worktree_not_found", "That repository is not in the workspace.");
+	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));
+	const nameOf = nameInContainer(deps, account, spec, input.slug);
+	const entry = (await deps.gitOps.listWorktrees(spec, primary)).find((e) => nameOf(e.path) === name);
+	if (!entry) throw new RpcError("worktree_not_found", `git knows no checkout of ${input.repo} at ${name} in this project.`);
+	const loss = await deps.gitOps.worktreeLoss(spec, primary, target, entry.branch, input.base);
+	if (input.dryRun) return { removed: false, branch: entry.branch, ...loss };
+	await deps.gitOps.removeWorktree(spec, primary, entry.path);
+	log.info("worktree_removed", { container: input.slug, repo: input.repo, path: name, branch: entry.branch, ahead: loss.ahead, dirty: loss.dirty });
+	return { removed: !existsSync(target), branch: entry.branch, ...loss };
 }
 
 /**
