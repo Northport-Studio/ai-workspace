@@ -6,7 +6,7 @@
 	 * comes from (the hosted form, the API) is under Settings.
 	 */
 	import { tick, untrack } from "svelte";
-	import { replaceState } from "$app/navigation";
+	import { goto, replaceState } from "$app/navigation";
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRunnerLine } from "@yard/shared";
 	import { Banner, Button, Checkbox, DialogBody, DialogFooter, DialogHeader, Dot, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, PageHeader, RemovedRow, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, collapse, contextMenuAt, flip, type MenuPoint, type StatusTone } from "@yard/shared/ui";
@@ -15,6 +15,7 @@
 	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "../lib/inbox.svelte.ts";
 	import { UNDO_MS, undoDeletes } from "@yard/web/lib/state/undo-delete.svelte.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";
+	import { viewRegistry } from "@yard/web/lib/views/registry.svelte.ts";
 	import { projectStatus } from "@yard/web/lib/workspace/project-groups.ts";
 	import { relativeTime } from "@yard/web/lib/workspace/time.ts";
 
@@ -169,7 +170,12 @@
 	$effect(() => {
 		if (session.work?.feedbackLinked) untrack(() => void inbox.load());
 	});
-	const madeLabel = (m: FeedbackEntry["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : "Prototype");
+	const madeLabel = (m: FeedbackEntry["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : m.kind === "task" ? `Ticket${m.ref ? ` ${m.ref}` : ""}: ${m.title}` : "Prototype");
+
+	// ── A ticket from an entry: offered while the Tickets mod is on in this workspace (its views are registered then) ──
+	const ticketsOn = $derived(viewRegistry.views.some((v) => v.mod === "tickets"));
+	const openTickets = () => void goto(`${base}/tickets`);
+	const makeTickets = (entries: FeedbackEntry[]) => inbox.makeTickets(entries, page.url.host, openTickets);
 
 	// ── "Open in workspace" from the admin inbox: `?entry=<id>` lands on that entry, in the archive when it is there ──
 	const wanted = $derived(page.url.searchParams.get("entry"));
@@ -345,6 +351,8 @@
 													<li class="min-w-0 [overflow-wrap:anywhere]" data-feedback-made-kind={m.kind} data-feedback-made-removed={m.removed || undefined}>
 														{#if m.removed}
 															<span class="text-fg-muted">{madeLabel(m)} (removed)</span>
+														{:else if m.kind === "task"}
+															<a class="text-accent-text no-underline hover:underline" href={`${base}/tickets`} title={m.title}>{madeLabel(m)}</a>
 														{:else if m.kind === "project" && m.slug}
 															{@const state = projectState(m)}
 															<a class="text-accent-text no-underline hover:underline" href={session.containerHref(m.slug)}>{madeLabel(m)}</a>
@@ -385,6 +393,7 @@
 											{ id: "prototype", label: "Prototype", group: "make" },
 											{ id: "spec", label: "Write spec", group: "make" },
 											{ id: "work", label: "New project", group: "make" },
+											...(ticketsOn ? [{ id: "ticket", label: picked.length === 1 ? "Ticket" : "Ticket each", group: "make", disabled: inbox.busy !== null }] : []),
 										]
 									: []),
 								...(["new", "seen", "done"] as const).map((status) => ({ id: `mark:${status}`, label: `Mark ${status}`, tone: "ghost" as const, group: "mark", disabled: inbox.busy !== null || picked.every((e) => e.status === status) })),
@@ -394,6 +403,7 @@
 								if (id === "prototype") make(picked, "prototype");
 								else if (id === "spec") make(picked, "work", true);
 								else if (id === "work") make(picked, "work");
+								else if (id === "ticket") void makeTickets(picked).then((ok) => ok && inbox.clearSelection());
 								else if (id === "archive") void inbox.archiveSelected(inbox.view === "inbox");
 								else if (id.startsWith("mark:")) void inbox.markSelected(id.slice(5) as "new" | "seen" | "done");
 							}}
@@ -413,6 +423,9 @@
 		<MenuItem onselect={() => make([entry], "prototype", false, anchor)}>{#snippet leading()}<Icon name="square-dashed" size={16} class="flex-none text-fg-muted" />{/snippet}Prototype</MenuItem>
 		<MenuItem onselect={() => make([entry], "work", true, anchor)}>{#snippet leading()}<Icon name="file" size={16} class="flex-none text-fg-muted" />{/snippet}Write spec</MenuItem>
 		<MenuItem onselect={() => make([entry], "work", false, anchor)}>{#snippet leading()}<Icon name="play" size={16} class="flex-none text-fg-muted" />{/snippet}New project</MenuItem>
+		{#if ticketsOn}
+			<MenuItem disabled={inbox.busy !== null} onselect={() => void makeTickets([entry])}>{#snippet leading()}<Icon name="ticket" size={16} class="flex-none text-fg-muted" />{/snippet}Ticket</MenuItem>
+		{/if}
 	</Menu>
 {:else if menu?.kind === "more"}
 	{@const entry = menu.entry}

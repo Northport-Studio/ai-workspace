@@ -411,9 +411,11 @@ Such rows are bold with a dot while unread, with an `@` count for mentions. They
   that arrives meanwhile shows after a reload. It needs a workspace event on `addEntry`, and a count on the
   sidebar's Feedback entry.
 - **A notification for a new entry** (in the bell and by email, per person), and a webhook for one.
-- **From an entry to work, the rest.** An entry has Prototype, Write spec and Start work. Still open: "Put on the
-  board" (the entry as a block), entries as chat context for the workspace agent, and telling the sender what
-  became of their feedback.
+- **From an entry to work, the rest.** An entry has Prototype, Write spec, Start work and, with the Tickets mod on,
+  Ticket. Still open: "Put on the board" (the entry as a block), entries as chat context for the workspace agent,
+  telling the sender what became of their feedback, a ticket handed to an agent or rule straight from the entry
+  (it waits in the board's inbox now), a link from the entry to that one ticket on the board (it opens the board),
+  and moving the entry to In progress or Done as its ticket moves.
 - **Who marked an entry before this round.** Entries marked seen or done before `0067` have no "by" and show the
   state alone.
 - **A prototype from an entry joins blocks of one tab.** Blocks picked on other tabs are left out without a word
