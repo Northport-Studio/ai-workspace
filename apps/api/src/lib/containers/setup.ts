@@ -19,11 +19,11 @@ import { container, containerRepo, repo, user, workspaceRepo } from "../../db/sc
 import { readOnlyError } from "../repos.ts";
 import type { TurnMode } from "../../db/schema/index.ts";
 import { getPull } from "../github/pulls.ts";
-import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "../naming.ts";
+import { buildNamePrompt, canName, isSlugBranch, namedBranch, suggestName, uniqueBranch, type NameInput } from "../naming.ts";
 import { markStartedFrom } from "../feedback-inbox.ts";
 import { checkParent } from "../sub-projects.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
-import { type ContainerRow, type UserRef, assertTransition, openCriteriaMessage, setupErrorText, storedDetail } from "./helpers.ts";
+import { type ContainerRow, type UserRef, assertTransition, checkedOutBranch, openCriteriaMessage, setupErrorText, storedDetail } from "./helpers.ts";
 import { ContainersCriteria } from "./criteria.ts";
 
 /** Creating a project and setting it up: its branches and worktrees, its name, starting and stopping its agent. */
@@ -142,6 +142,9 @@ export abstract class ContainersSetup extends ContainersCriteria {
 			.insert(container)
 			.values({ workspaceId: ws.id, slug, title, instructions, parentId, flow: body.flow, checkoutMode, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null })
 			.returning();
+		// Each repository's new branch: `<slug>`, else `<slug>-2`, … when another project has used that one there.
+		const newBranches = new Map<string, string>();
+		for (const r of chosen) if ((r.mode === "worktree" || (r.mode === "direct" && directBranch === "new")) && !r.pull && !r.branch) newBranches.set(r.row.id, await this.freeBranch(r.row.id, slug, row!.id));
 		if (chosen.length) {
 			await db.insert(containerRepo).values(
 				chosen.map((r) => ({
@@ -152,7 +155,7 @@ export abstract class ContainersSetup extends ContainersCriteria {
 					// A pull request's own branch, or an existing one asked for, so pushing updates it; else the project's `<slug>`
 					// (renamed once it has an AI name). The runner checks an existing branch out tracking `origin`, with its commits.
 					// Direct mode works on the workspace branch itself, or on `ctr/<slug>` made in the same checkout.
-					branch: r.mode === "worktree" || (r.mode === "direct" && directBranch === "new") ? (r.pull?.branch ?? r.branch ?? containerBranch(slug)) : r.from,
+					branch: r.mode === "worktree" || (r.mode === "direct" && directBranch === "new") ? (r.pull?.branch ?? r.branch ?? newBranches.get(r.row.id) ?? containerBranch(slug)) : r.from,
 					base: `origin/${r.from}`,
 					...(r.pull ? { prNumber: r.pull.number, prUrl: r.pull.url, prState: "open" as const } : {}),
 				})),
@@ -275,6 +278,18 @@ export abstract class ContainersSetup extends ContainersCriteria {
 		return base;
 	}
 
+	/**
+	 * A project's new branch in a repository: `<slug>`, else `<slug>-2`, `<slug>-3`, … : the first no other project
+	 * (open, closed or deleted) has had there. git checks a branch out in one worktree only, and a used name may still
+	 * carry another project's commits on `origin`. A project's slug is unique among projects, not among branches: an
+	 * AI-named branch, or one renamed to `-2`, can be another project's slug.
+	 */
+	private async freeBranch(repoId: string, slug: string, self?: string, alsoTaken: Iterable<string> = []): Promise<string> {
+		const rows = await this.deps.db.select({ branch: containerRepo.branch, containerId: containerRepo.containerId }).from(containerRepo).where(eq(containerRepo.repoId, repoId));
+		const taken = new Set([...rows.filter((x) => x.containerId !== self).map((x) => x.branch), ...alsoTaken]);
+		return uniqueBranch(containerBranch(slug), (b) => taken.has(b)) ?? `${containerBranch(slug)}-${Date.now().toString(36)}`;
+	}
+
 	/** Builds the container on the runner, names it, then asks the agent for the spec (unless it is not to start). Runs in the background. */
 	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { /** Made from an old chat: when, to put back if setting it up fails. */ convertedAt?: Date | null; /** What it is made from (`projectContextOf`): its blocks, files and manifest. */ plan: ProjectPlan; attachments: string[]; choice: AgentChoice; sheet?: string | null; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean }; fromBox?: boolean }): Promise<void> {
 		const { links, repos, chats } = this.deps;
@@ -286,7 +301,7 @@ export abstract class ContainersSetup extends ContainersCriteria {
 		};
 		try {
 			const runnerId = this.runnerOf(ws);
-			const rows = await this.reposOf(row.id);
+			let rows = await this.reposOf(row.id);
 			// Branch from what is on GitHub now, not from whenever the clone was last fetched.
 			for (const { repo: r } of rows) {
 				const [held] = await this.deps.db.select({ status: workspaceRepo.status }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, r.id)));
@@ -300,19 +315,41 @@ export abstract class ContainersSetup extends ContainersCriteria {
 			await at(`${rows.length ? `Creating the worktree${rows.length === 1 ? "" : "s"} for ${rows.map(({ repo: r }) => r.fullName).join(", ")}` : "Creating the project's directory"}${linked ? ` and copying in what it links (${linked})` : ""}`);
 			// The plan is applied by the runner as it makes the project.
 			const own = input.plan.blocks.find((g) => g.sheet === (input.sheet ?? null))?.ids ?? [];
-			// Each repository's credentials go along for its Git LFS files, downloaded after the checkout (runner 0.55.0+).
-			const withAuth = await Promise.all(
-				rows.map(async ({ link, repo: r }) => {
-					const token = await (input.fromBox ? repos.boxReadToken(ws.orgId, r.fullName) : repos.readToken(ws.orgId, creator.id, r.fullName)).catch(() => null);
-					return { slug: r.slug, mode: link.mode, branch: link.branch, base: link.base, ...(token ? { auth: { token } } : {}) };
-				}),
-			);
-			const created = await links.call(
-				runnerId,
-				"container.create",
-				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, kvm: ws.useKvm, repos: withAuth, blockIds: own, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.spec?.trim() ? { spec: input.spec } : {}), plan: input.plan },
-				{ timeoutMs: 15 * 60_000 },
-			);
+			const createOnRunner = async () => {
+				// Each repository's credentials go along for its Git LFS files, downloaded after the checkout (runner 0.55.0+).
+				const withAuth = await Promise.all(
+					rows.map(async ({ link, repo: r }) => {
+						const token = await (input.fromBox ? repos.boxReadToken(ws.orgId, r.fullName) : repos.readToken(ws.orgId, creator.id, r.fullName)).catch(() => null);
+						return { slug: r.slug, mode: link.mode, branch: link.branch, base: link.base, ...(token ? { auth: { token } } : {}) };
+					}),
+				);
+				return links.call(
+					runnerId,
+					"container.create",
+					{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, kvm: ws.useKvm, repos: withAuth, blockIds: own, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.spec?.trim() ? { spec: input.spec } : {}), plan: input.plan },
+					{ timeoutMs: 15 * 60_000 },
+				);
+			};
+			// A branch git has checked out in another worktree (one Yard does not know of, made outside it) cannot be this
+			// project's: its own new branch moves on to the next free name and setup goes on, rather than stopping there.
+			// Worktrees already made are kept (the runner leaves an existing one as it is).
+			const busy = new Set<string>();
+			let created: Awaited<ReturnType<typeof createOnRunner>>;
+			for (let attempt = 0; ; attempt++) {
+				try {
+					created = await createOnRunner();
+					break;
+				} catch (err) {
+					const branch = checkedOutBranch(err);
+					const link = branch && attempt < 5 ? rows.find(({ link: l }) => l.mode === "worktree" && l.branch === branch && !l.prNumber && isSlugBranch(l.branch, row.slug)) : undefined;
+					if (!link) throw err;
+					busy.add(branch!);
+					const next = await this.freeBranch(link.repo.id, row.slug, row.id, busy);
+					await this.deps.db.update(containerRepo).set({ branch: next }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, link.repo.id), eq(containerRepo.dir, link.link.dir)));
+					console.warn(JSON.stringify({ tag: "project_branch_checked_out", containerId: row.id, repo: link.repo.slug, branch, next }));
+					rows = await this.reposOf(row.id);
+				}
+			}
 
 			await this.set(row.id, { error: null });
 			await at(input.naming ? "Naming the project" : "Starting the agent");
@@ -421,12 +458,13 @@ export abstract class ContainersSetup extends ContainersCriteria {
 			const wanted = namedBranch(name);
 			const renamed: string[] = [];
 			for (const { link, repo: r } of rows) {
-				if (link.mode !== "worktree" || link.branch !== containerBranch(row.slug) || link.prNumber) continue;
-				// Unique among the branches Yard knows of in this repository; the runner also refuses a name git already has.
-				const taken = new Set((await db.select({ branch: containerRepo.branch }).from(containerRepo).where(eq(containerRepo.repoId, r.id))).map((x) => x.branch));
+				if (link.mode !== "worktree" || !isSlugBranch(link.branch, row.slug) || link.prNumber) continue;
+				// Unique among the branches Yard knows of in this repository, this project's own left out (a name that is
+				// already its branch stays as it is, not `-2`); the runner also refuses a name git already has.
+				const taken = new Set((await db.select({ branch: containerRepo.branch, containerId: containerRepo.containerId }).from(containerRepo).where(eq(containerRepo.repoId, r.id))).filter((x) => x.containerId !== row.id).map((x) => x.branch));
 				for (let attempt = 0; attempt < 5; attempt++) {
 					const candidate = uniqueBranch(wanted, (b) => taken.has(b));
-					if (!candidate) break;
+					if (!candidate || candidate === link.branch) break;
 					const result = await links.call(runnerId, "container.renameBranch", { workspaceId: ws.id, slug: row.slug, repo: r.slug, from: link.branch, to: candidate }, { timeoutMs: 60_000 });
 					if (result.renamed) {
 						await db.update(containerRepo).set({ branch: candidate }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id), eq(containerRepo.dir, link.dir)));
@@ -630,10 +668,10 @@ export abstract class ContainersSetup extends ContainersCriteria {
 			const have = existing.find((e) => e.repo.id === w.repoId);
 			const from = bases.get(w.repoId) ?? found.branch ?? found.repo.defaultBranch;
 			if (!have) {
-				await db.insert(containerRepo).values({ containerId: row.id, repoId: w.repoId, mode: w.mode, branch: w.mode === "worktree" ? containerBranch(row.slug) : from, base: `origin/${from}` });
+				await db.insert(containerRepo).values({ containerId: row.id, repoId: w.repoId, mode: w.mode, branch: w.mode === "worktree" ? await this.freeBranch(w.repoId, row.slug, row.id) : from, base: `origin/${from}` });
 				inserted.push(w.repoId);
 			} else if (have.link.mode === "readonly" && w.mode === "worktree") {
-				await db.update(containerRepo).set({ mode: "worktree", branch: containerBranch(row.slug) }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, w.repoId)));
+				await db.update(containerRepo).set({ mode: "worktree", branch: await this.freeBranch(w.repoId, row.slug, row.id) }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, w.repoId)));
 				promoted.push({ repoId: w.repoId, branch: have.link.branch });
 			} else if (have.link.stats?.removed) {
 				// Removed when its pull request merged ("Delete worktrees when done"): asking for it again brings it back.
