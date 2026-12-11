@@ -258,13 +258,19 @@
 
 {#if host.placeMenu}
 	{@const target = host.placeMenu.row}
+	<!-- `target` reads `host.placeMenu`: take the key before clearing it. -->
+	{@const place = (where: "top" | "more") => {
+		const key = target.key;
+		host.placeMenu = null;
+		host.placeNav(key, where);
+	}}
 	<!-- Where a mod's page shows: among the places, or in More in workspace. -->
 	<Menu anchor={host.placeMenu.anchor} point={host.placeMenu.point} placement="right-start" width={248} label={`Where ${target.label} shows`} data={{ "data-nav-place-menu": target.key }} onclose={() => (host.placeMenu = null)}>
-		<MenuItem checked={target.where === "top"} hint={target.defaultWhere === "top" ? "Default" : undefined} onselect={() => ((host.placeMenu = null), host.placeNav(target.key, "top"))}>
+		<MenuItem checked={target.where === "top"} hint={target.defaultWhere === "top" ? "Default" : undefined} onselect={() => place("top")}>
 			{#snippet leading()}<Icon name="panel-left" size={16} class="flex-none text-fg-muted" />{/snippet}
 			<span data-place-choice="top">Show in the sidebar</span>
 		</MenuItem>
-		<MenuItem checked={target.where === "more"} hint={target.defaultWhere === "more" ? "Default" : undefined} onselect={() => ((host.placeMenu = null), host.placeNav(target.key, "more"))}>
+		<MenuItem checked={target.where === "more"} hint={target.defaultWhere === "more" ? "Default" : undefined} onselect={() => place("more")}>
 			{#snippet leading()}<Icon name="dots" size={16} class="flex-none text-fg-muted" />{/snippet}
 			<span data-place-choice="more">Only in More in workspace</span>
 		</MenuItem>
