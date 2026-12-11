@@ -11,7 +11,7 @@ import { tick, untrack } from "svelte";
 import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 import { page } from "$app/state";
 import type { Block } from "@yard/shared/canvas";
-import type { AttachmentKeptAs, AttachmentsSince } from "@yard/shared/contract";
+import type { AttachmentKeptAs, AttachmentsSince, UnmanagedWorktreeCheck } from "@yard/shared/contract";
 import type { ProjectContextChip, ProjectHeaderPerson, SelectOption, WorkRef } from "@yard/shared/ui";
 import { baseName } from "#lib/container/git-ladder.ts";
 import { api, unwrap } from "#lib/api.ts";
@@ -210,6 +210,42 @@ export class ProjectPage {
 		else this.session.toast(this.containers.error ?? "The repository could not be added.", "error");
 	}
 
+	// ── Checkouts made with `git worktree add` ────────────────────────
+	/** The unmanaged checkout being looked at before it is removed, with what removing it would lose; null when none is. */
+	removingTree = $state<UnmanagedWorktreeCheck | null>(null);
+	/** The path whose check or removal is under way. */
+	treeBusy = $state<string | null>(null);
+	/** Asks the runner what removing the checkout would lose, so the dialog can say so before anything is removed. */
+	async checkUnmanaged(path: string) {
+		const container = this.container;
+		if (!container || this.treeBusy) return;
+		this.treeBusy = path;
+		try {
+			this.removingTree = await unwrap(api.POST("/v1/containers/{id}/unmanaged-worktrees/check", { params: { path: { id: container.id } }, body: { path } }));
+		} catch (err) {
+			this.session.toast(errorText(err), "error");
+		} finally {
+			this.treeBusy = null;
+		}
+	}
+	/** `git worktree remove` on it. Its branch stays in the repository, so commits on it are not lost. */
+	async removeUnmanaged() {
+		const container = this.container;
+		const tree = this.removingTree;
+		if (!container || !tree || this.treeBusy) return;
+		this.treeBusy = tree.path;
+		try {
+			await unwrap(api.POST("/v1/containers/{id}/unmanaged-worktrees/remove", { params: { path: { id: container.id } }, body: { path: tree.path } }));
+			this.removingTree = null;
+			await this.containers.refresh(container.id);
+			this.session.toast(`Removed ${tree.path}`);
+		} catch (err) {
+			this.session.toast(errorText(err), "error");
+		} finally {
+			this.treeBusy = null;
+		}
+	}
+
 	// ── Implementing its screens ──────────────────────────────────────
 	/** It has screens and no worktree yet: the next step is Implement. */
 	get canImplement(): boolean {
@@ -266,7 +302,7 @@ export class ProjectPage {
 		if (!container) return [] as ProjectViewId[];
 		return workTabIds({
 			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
-			proof: !!container.reportAt || this.screenshots.length > 0,
+
 			context: this.contextCount,
 			plan: container.flow === "spec" || !!this.specText || container.criteria.total > 0,
 			prototypes: this.prototypeCount,

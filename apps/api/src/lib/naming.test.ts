@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildNamePrompt, humanizeSlug, namedBranch, parseNameReply, uniqueBranch } from "./naming.ts";
+import { buildNamePrompt, humanizeSlug, isSlugBranch, namedBranch, parseNameReply, uniqueBranch } from "./naming.ts";
 
 describe("project naming", () => {
 	test("the reply Claude gave with no tools (apps/runner/src/agent/adapters/__fixtures__/claude-name.jsonl) is a name", () => {
@@ -42,6 +42,14 @@ describe("project naming", () => {
 		expect(uniqueBranch("b", (b) => taken.has(b))).toBe("b");
 		expect(uniqueBranch("a", (b) => taken.has(b))).toBe("a-3");
 		expect(uniqueBranch("x", () => true)).toBeNull();
+	});
+
+	test("a project's own plain branch is its slug, or its slug with the number uniqueBranch put on it", () => {
+		expect(isSlugBranch("stateless-app", "stateless-app")).toBe(true);
+		expect(isSlugBranch("stateless-app-3", "stateless-app")).toBe(true);
+		expect(isSlugBranch("stateless-app-ui", "stateless-app")).toBe(false);
+		expect(isSlugBranch("stateless-app-", "stateless-app")).toBe(false);
+		expect(isSlugBranch("fix-login", "stateless-app")).toBe(false);
 	});
 
 	test("the prompt carries the instructions, the context's titles and excerpts, and says what to do without instructions", () => {

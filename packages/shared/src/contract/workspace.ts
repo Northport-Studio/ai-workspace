@@ -3,6 +3,7 @@ import { EdgeOrgUsage } from "./public-hosting.ts";
 import { OrgRole, WorkspaceOrgAccess, WorkspaceRole } from "../roles.ts";
 import { Email } from "./auth.ts";
 import { RunnerKind } from "./runner.ts";
+import { ControlLevel } from "../protocol/control.ts";
 
 /**
  * How far an agent goes to verify its work, told to it in one sentence: `quick` (fast checks and the tests next to the
@@ -55,6 +56,10 @@ export const WorkspaceRunner = z
 		/** Its machine has hardware virtualisation (`/dev/kvm`) Docker can hand over: "Android emulator (KVM)" can be turned on. */
 		kvm: z.boolean(),
 		personal: z.object({ ownerName: z.string(), othersCanEdit: z.boolean() }).nullable(),
+		/** The local control its owner set on the machine (Privacy & control in the desktop app); null for a runner that does not report one. */
+		control: z.object({ level: ControlLevel, paused: z.boolean() }).nullable(),
+		/** This workspace's setup waits on the machine for the runner's owner to approve it. */
+		waitingForOwner: z.boolean(),
 	})
 	.meta({ id: "WorkspaceRunner" });
 

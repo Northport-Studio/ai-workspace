@@ -265,10 +265,24 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 				for (const r of moving) {
 					const fullName = pullsRepo(r.repo);
 					const from = r.link.base.replace(/^origin\//, "") || r.repo.defaultBranch;
-					this.doing.set(item.id, `Making ${into} from ${from} on ${fullName}`);
-					if (await ensureBranch(env, token, fullName, into, from)) made.push(`${into} was made from ${from} on ${fullName}`);
-					this.doing.set(item.id, `Retargeting the pull request to ${into}`);
-					await updatePull(env, token, fullName, r.link.prNumber!, { base: into });
+					try {
+						this.doing.set(item.id, `Making ${into} from ${from} on ${fullName}`);
+						if (await ensureBranch(env, token, fullName, into, from)) made.push(`${into} was made from ${from} on ${fullName}`);
+						this.doing.set(item.id, `Retargeting the pull request to ${into}`);
+						await updatePull(env, token, fullName, r.link.prNumber!, { base: into });
+					} catch (err) {
+						// GitHub refused to move this pull request (a 422 "Validation failed", say): asking again
+						// gives the same answer, so the item fails now, saying why and what to do, and the
+						// pull request stays on its own base.
+						if (!(err instanceof GithubError) || (err.githubStatus !== 422 && err.githubStatus !== 404)) throw err;
+						const already = /no (new )?commits between/i.test(err.message);
+						const what = `GitHub would not move ${r.repo.slug}'s pull request #${r.link.prNumber} from ${from} onto ${into}: ${err.message.slice(0, 300).replace(/[.\s]+$/, "")}.`;
+						const next = already
+							? ` Its changes are already on ${into}, so there is nothing to merge into it: remove this project from the queue, or merge it into ${from} on its own.`
+							: ` It stays on ${from}. Retry, or remove this project from the queue and merge it into ${from} on its own.`;
+						await this.finish(item, row, "failed", what + next);
+						return "next";
+					}
 					await db.update(containerRepo).set({ base: `origin/${into}` }).where(eq(containerRepo.id, r.link.id));
 				}
 				const slugs = moving.map((r) => r.repo.slug).join(", ");

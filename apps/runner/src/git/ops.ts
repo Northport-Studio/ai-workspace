@@ -720,6 +720,10 @@ export class GitOps {
 				await this.git.run(spec, primary, [...LFS_DEFERRED, "worktree", "add", "-q", "--detach", target, await this.emptyCommit(spec, primary)], CHECKOUT);
 				await this.git.run(spec, target, [...LFS_DEFERRED, "switch", "-q", "--orphan", branch], CHECKOUT);
 			} else {
+				// git refuses a branch another worktree has checked out: said with the branch and where, so the API can give
+				// the project another one instead of stopping on git's words.
+				const holder = exists.code === 0 ? await this.checkedOutAt(spec, primary, branch) : null;
+				if (holder) throw new RpcError("branch_checked_out", `'${branch}' is already checked out at '${holder}'`, { branch, path: holder });
 				const args =
 					exists.code === 0
 						? ["worktree", "add", "-q", target, branch]
@@ -731,6 +735,18 @@ export class GitOps {
 			await this.git.run(spec, target, ["config", "core.hooksPath", "/dev/null"], { allowFail: true });
 			return this.checkoutLfs(spec, target, options);
 		});
+	}
+
+	/** Where a worktree of `primary` (the primary clone included) has `branch` checked out, from `git worktree list`; null when none has. */
+	async checkedOutAt(spec: BoxSpec, primary: string, branch: string): Promise<string | null> {
+		const res = await this.git.run(spec, primary, ["worktree", "list", "--porcelain"], { allowFail: true });
+		if (res.code !== 0) return null;
+		for (const entry of res.stdout.split(/\n\s*\n/)) {
+			const lines = entry.split("\n");
+			if (!lines.includes(`branch refs/heads/${branch}`)) continue;
+			return lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length) ?? null;
+		}
+		return null;
 	}
 
 	private async resolves(spec: BoxSpec, dir: string, rev: string): Promise<boolean> {
@@ -816,6 +832,18 @@ export class GitOps {
 		return withLock(primary, async () => {
 			await this.git.run(spec, primary, ["worktree", "move", from, to]);
 		});
+	}
+
+	/**
+	 * What removing a checkout would leave behind: how many commits its branch has that `base` has not (null when
+	 * either branch is unknown), and whether it has uncommitted or untracked files (true when git cannot say).
+	 */
+	async worktreeLoss(spec: BoxSpec, primary: string, target: string, branch: string | null, base: string | null): Promise<{ ahead: number | null; dirty: boolean }> {
+		const status = await this.git.run(spec, target, ["status", "--porcelain"], { allowFail: true });
+		const dirty = status.code !== 0 || status.stdout.trim() !== "";
+		if (!branch || !base) return { ahead: null, dirty };
+		const count = await this.git.run(spec, primary, ["rev-list", "--count", `refs/heads/${assertBranch(base)}..refs/heads/${assertBranch(branch)}`], { allowFail: true });
+		return { ahead: count.code === 0 ? Number(count.stdout.trim()) || 0 : null, dirty };
 	}
 
 	removeWorktree(spec: BoxSpec, primary: string, target: string, options: { deleteBranch?: string } = {}): Promise<void> {

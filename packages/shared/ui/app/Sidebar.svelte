@@ -237,6 +237,12 @@
 		if (place.href) go(event, place.href);
 	}
 
+	function placeMenu(event: MouseEvent, place: NavPlace) {
+		if (!place.oncontextmenu) return;
+		const at = contextMenuAt(event);
+		if (at) place.oncontextmenu(event.currentTarget as HTMLElement, at.point);
+	}
+
 	function commitRename(item: NavDoc, value: string) {
 		renamingDoc = null;
 		const title = value.trim();
@@ -601,6 +607,22 @@
 				</a>
 				{#if folds}<span class="mr-1 flex flex-none"><IconButton label={section.folded ? `Show ${section.label}` : `Fold ${section.label}`} size={roomy ? 44 : 24} toggle active={!section.folded} data-nav-section-fold={section.id} onclick={() => onkindfold?.(section.id)}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></IconButton></span>{/if}
 			</div>
+		{:else if folds && !section.folder}
+			<!-- Laid out as Projects' heading: the label and count, then the chevron apart on the right (Recents). -->
+			<div class="group/fold flex min-w-0 items-center">
+				<button
+					type="button"
+					class={[ROW, row, "min-w-0 flex-1 border-none bg-transparent text-left font-medium text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]}
+					aria-expanded={!section.folded}
+					data-nav-section-fold={section.id}
+					onclick={() => onkindfold?.(section.id)}
+				>
+					<svelte:element this={section.group ? "h4" : "h3"} class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</svelte:element>
+					<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? section.items.length}</span>
+				</button>
+				{@render headActions(section)}
+				<span class="mr-1 flex flex-none"><IconButton label={section.folded ? `Show ${section.label}` : `Fold ${section.label}`} size={roomy ? 44 : 24} toggle active={!section.folded} data-nav-section-fold={section.id} onclick={() => onkindfold?.(section.id)}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></IconButton></span>
+			</div>
 		{:else if folds}
 			<div class="group/fold flex min-w-0 items-center" data-nav-folder={section.folder ? section.id : undefined} data-open={section.folder && !section.folded ? "" : undefined}>
 				<button
@@ -673,9 +695,9 @@
 	{@const look = [ROW, row, "border-none text-left", place.current ? CURRENT : ["font-medium", place.menu?.open ? SELECTED : ["bg-transparent", OTHER]]]}
 	{@const keys = place.keys ? place.keys.replace("⌘", "Meta+").replace(/^Ctrl /, "Control+") : undefined}
 	{#if place.href && !place.onselect}
-		<a {...place.data} href={place.href} class={look} aria-current={place.current ? "page" : undefined} aria-keyshortcuts={keys} data-sidebar-nav={place.id} data-current={place.current ? "" : undefined} onclick={(event) => placeClick(event, place)} onpointerenter={(event) => place.onhover?.(event.currentTarget)} onpointerleave={() => place.onhover?.(null)} onfocus={(event) => place.onhover?.(event.currentTarget)} onblur={() => place.onhover?.(null)}>{@render placeInner(place)}</a>
+		<a {...place.data} href={place.href} class={look} aria-current={place.current ? "page" : undefined} aria-keyshortcuts={keys} data-sidebar-nav={place.id} data-current={place.current ? "" : undefined} onclick={(event) => placeClick(event, place)} oncontextmenu={(event) => placeMenu(event, place)} onpointerenter={(event) => place.onhover?.(event.currentTarget)} onpointerleave={() => place.onhover?.(null)} onfocus={(event) => place.onhover?.(event.currentTarget)} onblur={() => place.onhover?.(null)}>{@render placeInner(place)}</a>
 	{:else}
-		<button {...place.data} type="button" class={look} aria-current={place.current ? "page" : undefined} aria-haspopup={place.menu ? "menu" : undefined} aria-expanded={place.menu ? place.menu.open : undefined} aria-keyshortcuts={keys} data-sidebar-nav={place.id} data-current={place.current ? "" : undefined} onclick={(event) => placeClick(event, place)}>{@render placeInner(place)}</button>
+		<button {...place.data} type="button" class={look} aria-current={place.current ? "page" : undefined} aria-haspopup={place.menu ? "menu" : undefined} aria-expanded={place.menu ? place.menu.open : undefined} aria-keyshortcuts={keys} data-sidebar-nav={place.id} data-current={place.current ? "" : undefined} onclick={(event) => placeClick(event, place)} oncontextmenu={(event) => placeMenu(event, place)}>{@render placeInner(place)}</button>
 	{/if}
 {/snippet}
 

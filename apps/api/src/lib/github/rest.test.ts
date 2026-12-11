@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { startFakeGithub } from "@yard/shared/testing";
 import type { Env } from "../../env.ts";
 import { resetRateLimits } from "./rate-limit.ts";
-import { GithubError, githubMessage, githubRest, resetConditional } from "./rest.ts";
+import { GithubError, githubErrorMessage, githubRest, resetConditional } from "./rest.ts";
 
 const gh = startFakeGithub();
 gh.addUser("a", { repos: ["o/r", "o/s"] });
@@ -87,6 +87,14 @@ describe("errors", () => {
 		const long = (await failure())!.message;
 		expect(long.length).toBe(500);
 		expect(long.startsWith("Validation Failed: xxx")).toBe(true);
-		expect(githubMessage(500, null)).toBe("GitHub answered 500");
+	});
+});
+
+describe("githubErrorMessage", () => {
+	test("adds the detail of GitHub's errors list to a bare 'Validation failed'", () => {
+		expect(githubErrorMessage({ message: "Validation failed", errors: [{ resource: "PullRequest", code: "custom", message: "No commits between main and x" }] }, 422)).toBe("Validation failed: No commits between main and x");
+		expect(githubErrorMessage({ message: "Validation failed", errors: [{ resource: "PullRequest", field: "base", code: "invalid" }] }, 422)).toBe("Validation failed: PullRequest base invalid");
+		expect(githubErrorMessage({ message: "Not Found" }, 404)).toBe("Not Found");
+		expect(githubErrorMessage(null, 500)).toBe("GitHub answered 500");
 	});
 });

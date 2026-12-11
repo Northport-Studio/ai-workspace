@@ -18,6 +18,7 @@
 	const view = $derived(project.view);
 	const canEdit = $derived(project.canEdit);
 	const narrow = $derived(project.phone);
+	const unmanaged = $derived(container.unmanagedWorktrees ?? []);
 	const HEAD = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover disabled:opacity-60 max-sm:h-11";
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 	let fileInput = $state<HTMLInputElement | null>(null); // ui-state: the hidden file input's element
@@ -156,7 +157,7 @@
 		</section>
 	{/if}
 
-	{#if project.repos.length > 0 || canEdit}
+	{#if project.repos.length > 0 || unmanaged.length > 0 || canEdit}
 		<Card page title="Repositories" id="worktrees" padded={false} data={{ "data-project-section": "worktrees", "data-project-card": "repositories", "data-worktrees": worktreesCount(project.repos) }}>
 			{#snippet actions()}
 				{#if canEdit && container.status !== "creating"}
@@ -184,6 +185,18 @@
 					<p class="m-0 px-4 py-3 text-body text-fg-muted" data-worktrees-state="empty">No repository is attached: the agent works in this project's own files.{canEdit ? " Add one to give it code to read or change." : ""}</p>
 				{/if}
 			{/each}
+			{#if unmanaged.length}
+				<!-- Checkouts an agent made with `git worktree add`: Yard does not push them or show their changes. -->
+				<p class="m-0 border-t border-border px-4 pt-3 pb-1 text-small text-fg-muted" data-unmanaged-note>
+					Not managed by Yard: {plural(unmanaged.length, "checkout")} made with <code>git worktree add</code> in this project's folder. Nothing in {unmanaged.length === 1 ? "it" : "them"} is pushed or shown under Changes until the work is moved to the project's branch.
+				</p>
+				{#each unmanaged as tree (tree.path)}
+					<ResourceRow variant="section" icon="warning" label={tree.path} mono meta={`${tree.repo}, ${tree.branch ? `on ${tree.branch}` : "detached"}`} data={{ "data-unmanaged-worktree": tree.path }}>{#snippet trailing()}
+						<Status label="Not managed" tone="warn" />
+						{#if canEdit}<span data-unmanaged-remove><Button variant="ghost" size="sm" loading={project.treeBusy === tree.path && !project.removingTree} disabled={!!project.treeBusy || project.offline} onclick={() => void project.checkUnmanaged(tree.path)}>Remove</Button></span>{/if}
+					{/snippet}</ResourceRow>
+				{/each}
+			{/if}
 		</Card>
 	{/if}
 	{#if linked}
@@ -193,6 +206,14 @@
 	{/if}
 </div>
 
+{#if project.removingTree}
+	{@const tree = project.removingTree}
+	<ConfirmDialog title="Remove {tree.path}?" body="This runs git worktree remove on the checkout in this project's folder. {tree.branch ? `Its branch ${tree.branch} stays in the repository.` : 'It is detached, so it has no branch to keep.'}" confirmLabel="Remove checkout" tone="danger" busy={project.treeBusy === tree.path} oncancel={() => (project.removingTree = null)} onconfirm={() => void project.removeUnmanaged()}>
+		{#if tree.ahead}<p class="m-0 text-body text-warn-text" data-unmanaged-ahead>{plural(tree.ahead, "commit")} on {tree.branch} {tree.ahead === 1 ? "is" : "are"} not on the project's branch{tree.base ? ` ${tree.base}` : ""}. Move {tree.ahead === 1 ? "it" : "them"} there first if {tree.ahead === 1 ? "it is" : "they are"} wanted.</p>{/if}
+		{#if tree.ahead === null && tree.branch}<p class="m-0 text-body text-fg-muted" data-unmanaged-ahead>Yard could not tell whether {tree.branch} has commits the project's branch lacks.</p>{/if}
+		{#if tree.dirty}<p class="m-0 text-body text-warn-text" data-unmanaged-dirty>It has uncommitted changes. They are lost when it is removed.</p>{/if}
+	</ConfirmDialog>
+{/if}
 {#if overwriting}
 	<ConfirmDialog title="Discard the edits made here?" body="{overwriting.label} was edited in this project. Updating replaces it with what its origin is now." confirmLabel="Update and discard" tone="danger" oncancel={() => (overwriting = null)} onconfirm={() => { const id = offKept(overwriting!); overwriting = null; if (id) void project.updateAttachment(id, true); }} />
 {/if}

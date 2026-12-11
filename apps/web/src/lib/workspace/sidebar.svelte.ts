@@ -25,13 +25,13 @@ import { dragSet } from "./drag-set.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 import { HIDEABLE, NavTree, type NavItemId } from "./nav-tree.svelte.ts";
-import { queueEntries } from "#lib/container/merge-queue.ts";
+import { queueEntries, queueRowStatus } from "#lib/container/merge-queue.ts";
 import { newDoc } from "./new-doc.ts";
 import { agentOf, cutActive, needsYouRows } from "./place-lists.ts";
 import { projectNeed, type AskingItem } from "./home-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
-import { nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
+import { finishedWord, nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
 import { descendants, holds, projectTree, urgentRank, type ProjectNode } from "./project-tree.ts";
 import { recordVisit } from "./recent.svelte.ts";
 import { byRecentActivity, PROJECT_ROWS, recentRows } from "./sidebar-sections.ts";
@@ -63,22 +63,30 @@ export function projectLine(container: ContainerDto, merging: "merging" | "finis
 	const repos = container.repos.filter((repo) => !repo.worktreeRemoved);
 	const where = repos.length > 1 ? `${repos.length} repos` : repos[0] ? (repos[0].fullName.split("/").pop() ?? repos[0].fullName) : "";
 	const group = projectGroup(container);
-	const state = merging ?? (group === "needs_you" ? nextStep(container) : group === "running" ? `${agentOf(container)} working` : projectStatus(container).label.toLowerCase());
+	const queued = merging || group === "needs_you" ? null : queueRowStatus(container);
+	const state = merging ?? queued?.label.toLowerCase() ?? (group === "needs_you" ? nextStep(container) : group === "running" ? `${agentOf(container)} working` : projectStatus(container).label.toLowerCase());
 	return [where, state].filter(Boolean).join(", ");
 }
 
 /** Whether a project was made from an old chat and has had no message since. Until then it folds under Earlier. */
 const isEarlier = (container: ContainerDto): boolean => !!(container as ContainerDto & { convertedAt?: string | null }).convertedAt;
 
-/** A project's state in one short word, at the right of its row in Active: asks, failed, working, ready, draft, stopped. */
+/** A project's state in one short word, at the right of its row in Active: asks, failed, working, ready, merged, draft, stopped. */
 const specWaits = (container: ContainerDto): boolean => projectNeed(container)?.label === "Spec waits for review";
+
+/**
+ * Marked ready to merge: off Active's list (the "Ready to merge" link counts it), except while it is the project on
+ * screen, which is always listed.
+ */
+const parked = (container: ContainerDto, current: string | null): boolean => container.id !== current && projectGroup(container) === "merge";
 
 export function stateWord(container: ContainerDto): string {
 	const group = projectGroup(container);
 	const { kind } = projectStatus(container);
 	if (group === "needs_you") return kind === "setup_failed" || kind === "error" ? "failed" : "asks";
 	if (group === "running") return "working";
-	if (group === "review") return "ready";
+	if (group === "review") return finishedWord(container);
+	if (group === "merge") return "to merge";
 	// A draft whose spec waits for review waits on you, as Home's Needs you says.
 	if (specWaits(container)) return "review";
 	return kind === "stopped" ? "stopped" : "draft";
@@ -223,6 +231,7 @@ export class SidebarState {
 			const base = projectRow(session, container, open?.id === container.id);
 			const status = projectStatus(container);
 			const merging = session.containerState?.mergingOf(container.id) ?? null;
+			const queued = queueRowStatus(container);
 			const row: NavDoc = {
 				...base,
 				detail: projectLine(container, merging),
@@ -230,7 +239,8 @@ export class SidebarState {
 				running: false,
 				// A finished project can be waiting for an answer too: its badge elsewhere says Done, its row here says so.
 				// A failed one carries why ("Setup failed: …") as its tooltip and accessible name.
-				status: merging ? MERGING_STATUS[merging] : container.agentState === "awaiting_input" ? NEEDS_INPUT : specWaits(container) ? { label: "Spec waits for review", tone: "warn" } : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running", ...(container.agentState === "error" && container.error ? { title: container.error } : {}) },
+				// In the merge queue it reads its place there ("Queued #2", "Merging"), not "Ready to merge".
+				status: merging ? MERGING_STATUS[merging] : container.agentState === "awaiting_input" ? NEEDS_INPUT : queued ? queued : specWaits(container) ? { label: "Spec waits for review", tone: "warn" } : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running", ...(container.agentState === "error" && container.error ? { title: container.error } : {}) },
 				selected: this.selection.has(container.id),
 				pinned: this.#pinnedKeys.has(`project:${container.id}`),
 				...(this.#shownPrototype?.projects.has(container.id) ? { related: true, mark: { icon: "monitor" as const, label: `${this.#shownPrototype.title} is on screen` } } : {}),
@@ -410,6 +420,16 @@ export class SidebarState {
 		return [{ id: "merge-queue", label, href: `${base}/projects?queue`, icon: "pull-request", count: active.length, ...(paused ? { tone: "warn" as const } : {}), ariaLabel: `${label}, ${plural(active.length, "project")}` }];
 	}
 
+	/**
+	 * "Ready to merge 3" over the projects while any is marked ready to merge and not queued yet: they are out of the
+	 * list below, and the link opens their group on the Projects page, where they are queued together.
+	 */
+	#readyLink(base: string): NavSectionLink[] {
+		const count = this.#session.containers.filter((container) => projectGroup(container) === "merge" && (!container.mergeQueue || container.mergeQueue.state === "failed")).length;
+		if (!count) return [];
+		return [{ id: "ready-to-merge", label: "Ready to merge", href: `${base}/projects?ready`, icon: "check-circle", count, ariaLabel: `Ready to merge, ${plural(count, "project")}` }];
+	}
+
 	/** "Foundation, from Build my own Discord, atlas, started 2h ago": what tells a project from another of its name. */
 	#whichProject(container: ContainerDto): string {
 		const from = container.sourceSheetId ? this.#session.sheets?.byId(container.sourceSheetId)?.name : undefined;
@@ -465,7 +485,7 @@ export class SidebarState {
 		// place; the heading opens the projects list. Everything else is in Everything, ⌘K and More.
 		const sections: NavKindSection[] = [
 			{ id: "recent", label: "Recents", items: this.recents, folded: this.tree.folded("recent"), empty: "What you open shows here" },
-			{ id: "active", label: "Projects", href: `${base}/projects`, items: listed, total: open.filter((entry) => !isEarlier(entry.container)).length, folded: this.tree.folded("active"), empty: "No open projects", links: this.#queueLink(base), ...(toggle ? { more: { label: toggle.expanded ? "Show less" : "Show all", expanded: toggle.expanded, onselect: () => this.tree.showAllActive() } } : {}) },
+			{ id: "active", label: "Projects", href: `${base}/projects`, items: listed, total: open.filter((entry) => !isEarlier(entry.container) && !parked(entry.container, current)).length, folded: this.tree.folded("active"), empty: "No open projects", links: [...this.#readyLink(base), ...this.#queueLink(base)], ...(toggle ? { more: { label: toggle.expanded ? "Show less" : "Show all", expanded: toggle.expanded, onselect: () => this.tree.showAllActive() } } : {}) },
 		];
 		const once = (rows: NavDoc[]) => rows.filter((row, at) => rows.findIndex((other) => other.id === row.id) === at);
 		return sections.map((section) => ({ ...section, items: once(section.items).map((item) => (section.id === this.rowsSection && this.rows.has(item.id) ? { ...item, selected: true } : item)) }));
@@ -477,7 +497,8 @@ export class SidebarState {
 	 * the order the person dragged its rows into.
 	 */
 	readonly #activeTree = $derived.by(() => {
-		const entries = this.#projectEntries.filter((entry) => !isEarlier(entry.container));
+		const current = this.#projectEntries.find((entry) => entry.row.current)?.container.id ?? null;
+		const entries = this.#projectEntries.filter((entry) => !isEarlier(entry.container) && !parked(entry.container, current));
 		const open = byRecentActivity(
 			entries.map((entry) => ({ id: entry.container.id, updatedAt: entry.container.updatedAt, entry })),
 			this.tree.projectOrder,
@@ -544,7 +565,8 @@ export class SidebarState {
 		];
 	});
 
-	readonly rowsOrder = $derived(this.list.find((section) => section.id === this.rowsSection)?.items ?? []);
+	// Docs is a section the host adds while the Docs mod is on (`docs-section.ts`): its rows are the live docs.
+	readonly rowsOrder = $derived(this.rowsSection === "docs" ? this.kinds.docs.filter((row) => !row.archived) : (this.list.find((section) => section.id === this.rowsSection)?.items ?? []));
 	readonly rowsPicked = $derived(this.rows.ordered(this.rowsOrder.map((item) => item.id)).map((id) => this.rowsOrder.find((item) => item.id === id)!).filter(Boolean));
 	/** The section whose rows a tap picks while a long press's selection is open: projects are the "active" section's rows. */
 	readonly selecting = $derived(!this.picking ? null : this.picked.length ? ("active" as const) : this.rowsPicked.length ? this.rowsSection : null);

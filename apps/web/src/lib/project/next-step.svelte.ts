@@ -18,7 +18,7 @@ import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, pr
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ContainerView } from "#lib/container/view.svelte.ts";
 import { openAccount } from "#lib/account/tabs.ts";
-import { nextStep, signInTarget, type NextStepView } from "./next-step.ts";
+import { freshSuggestion, nextStep, signInTarget, SUGGESTED, type NextStepView } from "./next-step.ts";
 import { detailText } from "./setup-failure.ts";
 import { copyText } from "#lib/format/nav.ts";
 
@@ -164,6 +164,8 @@ export class NextStepSystem {
 		if (this.gitBusy) return;
 		this.gitBusy = "resolve";
 		this.failure = null;
+		// The chat shown now is where the agent is asked, even if another tab is opened while the base is fetched.
+		const chatId = this.session.chatToAsk(this.container.id);
 		const inProgress = !!repo.operation;
 		try {
 			const fetch = async () => {
@@ -186,7 +188,7 @@ export class NextStepSystem {
 			};
 			const files = await filesToResolve({ inProgress, conflicted: repo.conflicted, fetch, conflicts });
 			if (!files) return;
-			if (await this.session.resolveWithAgent(this.container.id, repo, files, inProgress, { workspaceId: this.container.workspaceId, container: this.container.slug })) this.finishing = null;
+			if (await this.session.resolveWithAgent(this.container.id, repo, files, inProgress, { workspaceId: this.container.workspaceId, container: this.container.slug }, chatId)) this.finishing = null;
 		} catch (err) {
 			this.failure = { text: `Could not start the agent: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
 		} finally {
@@ -237,6 +239,8 @@ export class NextStepSystem {
 		else if (action === "take-files") session.takeFiles(container.id);
 		else if (action === "close") session.closeContainer(container.id, container.slug);
 		else if (action === "queue") this.confirmQueue = true;
+		else if (action === "ready") void this.act(() => containers.setReadyToMerge(container.id, true), "Ready to merge: it waits with the others to be queued");
+		else if (action === "unready") void this.act(() => containers.setReadyToMerge(container.id, false), "Back in Ready to review");
 		else if (action === "dequeue") void this.act(() => containers.dequeueMerge(container.id), "Removed from the merge queue");
 		else if (action === "queue-retry") void this.act(() => containers.retryMerge(container.id), "Back in the merge queue");
 		else if (action === "queue-pause") void this.act(() => containers.pauseMergeQueue(), "Merge queue paused");
@@ -263,9 +267,19 @@ export class NextStepSystem {
 				return void this.act(() => containers.markDone(container.id));
 			case "sign-in":
 				return this.signInAgain();
+			case SUGGESTED:
+				return void this.askSuggested();
 			default:
 				return this.#doneAction(id as DoneAction["id"]);
 		}
+	}
+
+	/** The agent's suggested step was pressed: its words go to the agent, in this person's chat of the project. */
+	async askSuggested(): Promise<void> {
+		const step = this.container.progress?.nextStep?.trim();
+		if (!step) return;
+		this.failure = null;
+		if (!(await this.session.askProject(this.container.slug, step))) this.failure = { text: "The agent could not be asked. Open the chat and ask it there.", code: null };
 	}
 
 	async queue(options: QueueMergeOptions): Promise<void> {
@@ -342,7 +356,26 @@ export class NextStepSystem {
 			done: this.done,
 			waitingOn: this.#waitingOn,
 			resolving: this.gitBusy === "resolve" || !!this.resolvingRepo,
+			suggested: freshSuggestion(container.progress?.nextStep, container.progress?.updated, this.#lastSentAt),
 		});
+	});
+	/**
+	 * When a message last went to this project's agent, in the project's chats whose messages are loaded. A message after
+	 * the progress file was saved means the agent's suggested step is stale (see `freshSuggestion`).
+	 */
+	readonly #lastSentAt = $derived.by((): string | null => {
+		const chats = this.session.chats;
+		let last: string | null = null;
+		for (const summary of chats.tabs(this.container.id).chats) {
+			const messages = chats.peek(summary.id)?.messages ?? [];
+			for (let i = messages.length - 1; i >= 0; i--) {
+				const message = messages[i]!;
+				if (message.role !== "user") continue;
+				if (!last || Date.parse(message.createdAt) > Date.parse(last)) last = message.createdAt;
+				break;
+			}
+		}
+		return last;
 	});
 	readonly showFooter = $derived(this.bar.state === "done");
 }

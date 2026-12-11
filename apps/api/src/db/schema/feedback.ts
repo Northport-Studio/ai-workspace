@@ -7,9 +7,9 @@ import { user } from "./auth.ts";
 import { org } from "./org.ts";
 import { workspace } from "./workspace.ts";
 
-/** A project or a prototype block made from an entry, as stored on it. */
+/** A project, a prototype block or a ticket (a task of the workspace) made from an entry, as stored on it. */
 export interface FeedbackMade {
-	kind: "project" | "prototype";
+	kind: "project" | "prototype" | "task";
 	id: string;
 	title: string;
 	sheetId?: string | null;

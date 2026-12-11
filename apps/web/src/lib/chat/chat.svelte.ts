@@ -6,6 +6,7 @@ import { errorText } from "#lib/format/nav.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { ChatController } from "./chat-controller.svelte.ts";
 import type { ChatDto, ChatHost, ChatStatus, ChatSummaryDto } from "./chat-model.ts";
+import { ownShownChat } from "./own-chat.ts";
 
 export { NOTE_ATTACHMENTS, ChatController };
 export type * from "./chat-model.ts";
@@ -164,6 +165,14 @@ export class ChatTabs {
 
 	select(chatId: string): void {
 		if (this.chats.some((chat) => chat.id === chatId)) this.selectedId = chatId;
+	}
+
+	/**
+	 * The chat of this person's own that a request made now belongs in: the one shown when it is theirs, else their
+	 * newest. Read when a button is pressed, so switching tabs while the request is prepared does not move it.
+	 */
+	get ownShown(): string | null {
+		return ownShownChat(this.chats, this.selectedId, this.mineId, this.host.user().id);
 	}
 
 	/** A chat of this person's own was started from another: it joins the tabs and is shown. */

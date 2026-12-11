@@ -715,12 +715,25 @@ export const runnerMethods = {
 		z.object({ branch: z.string().nullable(), warning: z.string().nullable() }),
 	),
 	/**
-	 * The checkouts git knows of directly inside a container's directory, made by Yard or not (an agent's own
+	 * The checkouts git knows of inside a container's directory, made by Yard or not (an agent's own
 	 * `git worktree add`). One of a repository Yard keeps elsewhere is moved to `<slug>/<repo>` when that is free.
+	 * `dir` is the checkout's path inside the container's directory: deeper ones (`atlas/wt-fix`) are answered too,
+	 * for the API to list as unmanaged.
 	 */
 	"container.worktrees": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string() }),
 		z.object({ worktrees: z.array(z.object({ repo: z.string(), dir: z.string(), branch: z.string().nullable() })) }),
+	),
+	/**
+	 * Removes a checkout made in a container without Yard (`git worktree add`), `path` being its path inside the
+	 * container's directory as `container.worktrees` answers it; never the container's own `<slug>/<repo>`. Its branch
+	 * is kept. With `dryRun` nothing changes: `ahead` counts the commits on its branch that `base` (the project's
+	 * branch) has not, null when either is unknown, and `dirty` says it has uncommitted files, which removing it loses.
+	 * `worktree_not_found` when git lists no such checkout.
+	 */
+	"container.removeWorktree": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), path: z.string().max(500), base: z.string().nullable(), dryRun: z.boolean() }),
+		z.object({ removed: z.boolean(), branch: z.string().nullable(), ahead: z.number().int().nullable(), dirty: z.boolean() }),
 	),
 	/**
 	 * Renames a container worktree's branch (`git branch -m`), for the name an AI suggested. Refused once the branch has

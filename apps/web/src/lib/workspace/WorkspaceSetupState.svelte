@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* The workspace's own screen while it is set up or after setup failed: what it waits on or why it failed, and the
 	   owner's ways out (Retry setup, Reset workspace files, Workspace settings). Stateless: the view comes in. */
-	import { Button, Spinner } from "@yard/shared/ui";
+	import { Button, Icon, Spinner } from "@yard/shared/ui";
 	import type { SetupView } from "./setup-state.ts";
 
 	interface Props {
@@ -18,7 +18,13 @@
 
 <div class="grid h-full place-items-center p-6">
 	<div class="flex max-w-[460px] flex-col items-center gap-3 text-center" data-workspace-state={view.state} data-workspace-slow={view.slow ? "" : undefined}>
-		{#if view.state === "provisioning"}
+		{#if view.waitingForOwner}
+			<!-- Not a spinner: nothing moves until someone answers on the computer. -->
+			<span class="grid size-10 place-items-center rounded-full bg-warn-bg text-warn-text" aria-hidden="true"><Icon name="shield" size={20} /></span>
+			<p class="m-0 text-body font-semibold text-fg" data-workspace-waiting-for-owner>{view.title}</p>
+			<p class="m-0 break-words text-body text-fg-muted" data-workspace-setup-detail>{view.detail}</p>
+			<p class="m-0 flex items-center gap-1.5 text-small text-fg-muted"><Spinner size={12} />Setup goes on as soon as it is approved.</p>
+		{:else if view.state === "provisioning"}
 			<Spinner size={20} />
 			<p class="m-0 text-body text-fg">{view.title}</p>
 			<p class="m-0 break-words text-body text-fg-muted" data-workspace-setup-detail>{view.detail}</p>

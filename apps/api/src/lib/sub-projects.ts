@@ -60,7 +60,7 @@ async function isAncestor(db: Db, ancestor: string, id: string): Promise<boolean
  * 404, as any cross-tenant read is; a closed one, a cycle or too deep is 409.
  */
 export async function checkParent(db: Db, workspaceId: string, parentId: string, child?: Pick<Row, "id"> | null): Promise<Row> {
-	const [parent] = await db.select().from(container).where(and(eq(container.id, parentId), isNull(container.deletedAt)));
+	const [parent] = await db.select().from(container).where(and(eq(container.id, parentId), isNull(container.deletedAt), isNull(container.deletingAt)));
 	if (!parent || parent.workspaceId !== workspaceId) throw new RequestError(404, "parent_not_found", "That project is not in this workspace.");
 	if (parent.closedAt) throw new RequestError(409, "parent_closed", `“${parent.title}” is closed. Reopen it first, or pick another parent.`);
 	if (child && (await isAncestor(db, child.id, parent.id))) throw new RequestError(409, "parent_cycle", "A project cannot be put under itself or one of its own sub-projects.");

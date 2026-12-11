@@ -4,6 +4,25 @@ import { assertNotLimited, noteHeaders, rateLimitOf, serially } from "./rate-lim
 
 ;
 
+/** At most this much of GitHub's answer goes into an error's message; the whole of it stays in `GithubError.body`. */
+const MESSAGE_MAX = 500;
+
+/**
+ * GitHub's message for a refused request, with the detail of its `errors` list: a 422 alone says only "Validation
+ * failed", and the reason (e.g. "There are no new commits between base branch …") is in `errors[].message`, or only
+ * a `resource`, `field` and `code`. Cut to `MESSAGE_MAX` characters.
+ * https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#validation-failed
+ */
+export function githubErrorMessage(body: unknown, status: number): string {
+	const b = body as { message?: string; errors?: ({ message?: string; code?: string; field?: string; resource?: string } | string)[] } | null;
+	const message = (typeof b?.message === "string" && b.message) || `GitHub answered ${status}`;
+	const details = (Array.isArray(b?.errors) ? b.errors : [])
+		.map((e) => (typeof e === "string" ? e : e?.message || (e?.code ? [e.resource, e.field, e.code].filter(Boolean).join(" ") : "")))
+		.filter((d): d is string => !!d && !message.includes(d));
+	const full = details.length ? `${message}: ${[...new Set(details)].join("; ")}` : message;
+	return full.length > MESSAGE_MAX ? `${full.slice(0, MESSAGE_MAX - 1)}…` : full;
+}
+
 export class GithubError extends RequestError {
 	constructor(
 		public readonly githubStatus: number,
@@ -97,7 +116,7 @@ async function call<T>(env: Env, path: string, request: GithubRequest): Promise<
 		body = text;
 	}
 	if (!res.ok) {
-		const message = githubMessage(res.status, body);
+		const message = githubErrorMessage(body, res.status);
 		const limited = rateLimitOf(request.token, res.status, res.headers, message);
 		if (limited) throw limited;
 		throw new GithubError(res.status, message, body);
@@ -108,31 +127,6 @@ async function call<T>(env: Env, path: string, request: GithubRequest): Promise<
 		else conditional.delete(key);
 	}
 	return body as T;
-}
-
-/** At most this much of GitHub's answer goes into an error's message; the whole of it stays in `GithubError.body`. */
-const MESSAGE_MAX = 500;
-
-/**
- * What GitHub said when it refused a call. Its `message` alone is often only "Validation Failed" (every 422): the
- * reason is in its `errors`, each with a `message`, or only a `resource`, `field` and `code`.
- * https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#validation-failed
- */
-export function githubMessage(status: number, body: unknown): string {
-	const answer = body && typeof body === "object" ? (body as { message?: unknown; errors?: unknown }) : null;
-	const message = typeof answer?.message === "string" && answer.message ? answer.message : `GitHub answered ${status}`;
-	const errors = Array.isArray(answer?.errors) ? answer.errors : [];
-	const details = errors
-		.map((e) => {
-			if (typeof e === "string") return e;
-			if (!e || typeof e !== "object") return "";
-			const { message, resource, field, code } = e as Record<string, unknown>;
-			if (typeof message === "string" && message) return message;
-			return [resource, field, code].filter((p) => typeof p === "string" && p).join(" ");
-		})
-		.filter((d) => d && d !== message);
-	const full = details.length ? `${message}: ${[...new Set(details)].join("; ")}` : message;
-	return full.length > MESSAGE_MAX ? `${full.slice(0, MESSAGE_MAX - 1)}…` : full;
 }
 
 /**

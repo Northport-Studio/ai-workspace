@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { ContainerRepoOrderBody, CreateFollowUpBody, CreateSubProjectsBody, SubProjects, UpdateFollowUpBody, AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, PushDirectBody, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UpdateContainerBody } from "@yard/shared/contract";
+import { ContainerRepoOrderBody, CreateFollowUpBody, CreateSubProjectsBody, SubProjects, UpdateFollowUpBody, AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, PushDirectBody, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UnmanagedWorktreeBody, UnmanagedWorktreeCheck, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -25,7 +25,7 @@ const create = createRoute({ method: "post", path: "/workspaces/{ws}/containers"
 const bySlug = createRoute({ method: "get", path: "/workspaces/{ws}/containers/by-slug/{slug}", tags, summary: "A container by its directory name", request: { params: WsParam.extend({ slug: z.string() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const chatLogs = createRoute({ method: "get", path: "/workspaces/{ws}/chat-logs", tags, summary: "What the chat-log blocks show, including for deleted containers", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ logs: z.array(ChatLog) })), ...errorResponses } });
 const get = one("get", "/containers/{id}", "A container, with fresh branch state when its runner is online");
-const update = withBody("patch", "/containers/{id}", "Rename a container, or (owners) give its box limits of its own", UpdateContainerBody);
+const update = withBody("patch", "/containers/{id}", "Rename a container, mark it ready to merge, or (owners) give its box limits of its own", UpdateContainerBody);
 const retry = one("post", "/containers/{id}/retry", "Retry a container whose creation failed");
 const attachRepos = withBody("post", "/containers/{id}/repos", "Check repositories out in the container (new worktrees, read-only checkouts, or read-only ones made writable)", AttachContainerReposBody);
 const start = withBody("post", "/containers/{id}/start", "Work: the agent implements the spec", StartContainerBody);
@@ -53,6 +53,20 @@ const switchToWorktree = createRoute({
 	request: { params: IdParam.extend({ repo: z.string().max(64) }) },
 	responses: { 200: jsonRes(Container), ...errorResponses },
 });
+const checkUnmanaged = createRoute({
+	method: "post",
+	path: "/containers/{id}/unmanaged-worktrees/check",
+	tags,
+	summary: "What removing a checkout the project lists as unmanaged would leave behind: commits on its branch that the project's branch has not, and uncommitted files. Changes nothing. 404 `worktree_not_found` for a path the project does not list.",
+	request: { params: IdParam, body: jsonBody(UnmanagedWorktreeBody) },
+	responses: { 200: jsonRes(UnmanagedWorktreeCheck), ...errorResponses },
+});
+const removeUnmanaged = withBody(
+	"post",
+	"/containers/{id}/unmanaged-worktrees/remove",
+	"Remove a checkout the project lists as unmanaged (made with `git worktree add`) with `git worktree remove`: its branch is kept, its uncommitted files are lost. 404 `worktree_not_found` for a path the project does not list.",
+	UnmanagedWorktreeBody,
+);
 const prs = withBody("post", "/containers/{id}/prs", "Open pull requests as the caller", ContainerPrsBody);
 const merge = withBody("post", "/containers/{id}/merge", "Merge the open pull requests as the caller", ContainerMergeBody);
 const link = createRoute({ method: "post", path: "/containers/{id}/links", tags, summary: "Link workspace blocks into the container", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
@@ -129,7 +143,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	const { containers, links, limiter, testBaselines, testRuns } = deps;
 
 	/** A container is reached through its workspace: no access to the workspace, no container (404). */
-	async function open(c: Context<AppEnv>, id: string, need: Need, live = need !== "view", options: { closed?: boolean } = {}) {
+	async function open(c: Context<AppEnv>, id: string, need: Need, live = need !== "view", options: { closed?: boolean; deleting?: boolean } = {}) {
 		const row = await containers.byId(id);
 		if (!row) throw new RequestError(404, "container_not_found");
 		const scope = await requireWorkspace(c, row.workspaceId, need).catch((err) => {
@@ -139,6 +153,8 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		if (live) requireLive(scope, (rid) => links.isOnline(rid));
 		// A closed container can be looked at and reopened; everything else waits for that.
 		if (row.closedAt && !options.closed) throw new RequestError(409, "container_closed", "This project is closed. Reopen it first.");
+		// One being deleted can only be looked at while its files go.
+		if (row.deletingAt && need !== "view" && !options.deleting) throw new RequestError(409, "container_deleting", "This project is being deleted.");
 		return { row, scope };
 	}
 
@@ -232,6 +248,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		if (body.title !== undefined) row = await containers.rename(row, body.title);
 		if (body.verificationDepth !== undefined) row = await containers.setVerificationDepth(row, body.verificationDepth);
 		if (body.parentId !== undefined) row = await containers.setParent(row, body.parentId);
+		if (body.readyToMerge !== undefined) row = await containers.setReadyToMerge(row, body.readyToMerge);
 		return c.json(await containers.toDto(row), 200);
 	});
 
@@ -307,6 +324,16 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		const { id, repo } = c.req.valid("param");
 		const { row } = await open(c, id, "edit");
 		return c.json(await containers.toDto(await containers.switchToWorktree(row, repo)), 200);
+	});
+
+	v1.openapi(checkUnmanaged, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "edit");
+		return c.json(await containers.removeUnmanagedWorktree(row, c.req.valid("json").path, true), 200);
+	});
+
+	v1.openapi(removeUnmanaged, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "edit");
+		return c.json(await containers.toDto(await containers.removeUnmanagedWorktree(row, c.req.valid("json").path, false)), 200);
 	});
 
 	v1.openapi(prs, async (c) => {
@@ -432,7 +459,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(remove, async (c) => {
 		// A closed project can be deleted for good from the Closed list.
-		const { row, scope } = await open(c, c.req.valid("param").id, "edit", false, { closed: true });
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit", false, { closed: true, deleting: true });
 		const query = c.req.valid("query");
 		await containers.remove(row, { force: query.force === "true", outputs: query.outputs, actorId: scope.auth.user.id });
 		return c.json({ ok: true as const }, 200);

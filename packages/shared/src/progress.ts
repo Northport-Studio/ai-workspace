@@ -8,6 +8,7 @@
  * current_phase: 2
  * updated: 2026-10-04T18:40:00Z
  * last_action: Wiring the progress event into the API
+ * next_step: Write the spec   # optional: what the agent suggests a person does next
  * ---
  *
  * ## Phase 1: The parser
@@ -50,8 +51,17 @@ export interface ProjectProgress {
 	currentPhase: number | null;
 	updated: string | null;
 	lastAction: string | null;
+	/**
+	 * The step the agent suggests a person takes next, in a few words ("Write the spec"): the project's header offers
+	 * it as its main button when no git step is due (nothing to push, so the bar would only offer "Close project").
+	 * Optional in the contract: runners from before it leave it out.
+	 */
+	nextStep?: string | null;
 	phases: ProgressPhase[];
 }
+
+/** Characters kept of `next_step`: it is a button's label. */
+export const PROGRESS_MAX_NEXT_STEP = 60;
 
 /** At most this many steps are read; the rest of the file is ignored. */
 export const PROGRESS_MAX_STEPS = 200;
@@ -107,6 +117,8 @@ function parse(text: string): ProjectProgress | null {
 	const currentPhase = /^\d+$/.test(fields.current_phase ?? "") && phaseNumber >= 1 ? phaseNumber : null;
 	const updated = fields.updated && !Number.isNaN(Date.parse(fields.updated)) ? fields.updated : null;
 	const lastAction = fields.last_action ? clip(fields.last_action) : null;
+	const next = fields.next_step?.replace(/\s+/g, " ").trim() ?? "";
+	const nextStep = next ? (next.length > PROGRESS_MAX_NEXT_STEP ? `${next.slice(0, PROGRESS_MAX_NEXT_STEP - 1)}…` : next) : null;
 
 	const phases: ProgressPhase[] = [{ title: null, steps: [] }];
 	let count = 0;
@@ -149,7 +161,7 @@ function parse(text: string): ProjectProgress | null {
 
 	const kept = phases.filter((phase, i) => i > 0 || phase.steps.length > 0);
 	if (!head && kept.every((phase) => phase.steps.length === 0)) return null;
-	return { state, currentPhase, updated, lastAction, phases: kept };
+	return { state, currentPhase, updated, lastAction, nextStep, phases: kept };
 }
 
 /**

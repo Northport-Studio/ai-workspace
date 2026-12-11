@@ -744,26 +744,28 @@ export async function renameWorktreeBranch(deps: Pick<ContainerDeps, "boxes" | "
 }
 
 /**
- * Every checkout of a workspace repository directly inside a container's directory, whoever made it. git records
- * the path it was made with: the host's, or the box's `~/workspace/…` for one an agent made in its box. One in a
- * directory of another name (`<slug>/atlas-wt`) is moved to `<slug>/<repo>`, where Yard keeps it, when that is free.
+ * Every checkout of a workspace repository inside a container's directory, whoever made it. git records the path it
+ * was made with: the host's, or the box's `~/workspace/…` for one an agent made in its box. One in a directory of
+ * another name (`<slug>/atlas-wt`) is moved to `<slug>/<repo>`, where Yard keeps it, when that is free. One that
+ * cannot be (that place is taken, or it is deeper: `<slug>/atlas/wt-fix`) is answered with `dir` its path inside the
+ * container's directory: the API lists it as unmanaged, so work in it is not missed.
  */
 export async function scanWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps">, account: WorkspaceAccount, slug: string): Promise<{ repo: string; dir: string; branch: string | null }[]> {
 	assertSlug(slug);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));
-	const dir = containerDir(account, slug);
-	// git prints `C:/…` on Windows where the runner has `C:\…`, in any letter case: compared with `/` and case-folded there.
-	const norm = (p: string) => (process.platform === "win32" ? p.replace(/\\/g, "/").toLowerCase() : p);
-	const prefixes = [...new Set([dir, deps.boxes.driver.boxPath(spec, dir)])].map((p) => `${norm(p).replace(/\/+$/, "")}/`);
+	const nameOf = nameInContainer(deps, account, spec, slug);
 	const out = [];
 	for (const repo of safeList(account.home, "repos")) {
 		if (!isValidRepoSlug(repo)) continue;
 		const primary = repoDir(account, repo);
 		if (!existsSync(join(primary, ".git"))) continue;
 		for (const entry of await deps.gitOps.listWorktrees(spec, primary)) {
-			const prefix = prefixes.find((p) => norm(entry.path).startsWith(p));
-			const name = prefix ? entry.path.slice(prefix.length) : "";
-			if (!name || name.includes("/") || !isValidRepoSlug(name)) continue;
+			const name = nameOf(entry.path);
+			if (!name) continue;
+			if (name.includes("/") || !isValidRepoSlug(name)) {
+				out.push({ repo, dir: name, branch: entry.branch });
+				continue;
+			}
 			let at = name;
 			// A follow-up's checkout has its own place beside the repository's.
 			if (name !== repo && cloneOf(name) !== repo && !existsSync(worktreeDir(account, slug, repo))) {
@@ -779,6 +781,51 @@ export async function scanWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps"
 		}
 	}
 	return out;
+}
+
+/**
+ * A checkout's path inside a container's directory, as git recorded it (the host's path, or the box's `~/workspace/…`
+ * for one an agent made in its box), or "" when it is not inside it.
+ */
+function nameInContainer(deps: Pick<ContainerDeps, "boxes">, account: WorkspaceAccount, spec: BoxSpec, slug: string): (path: string) => string {
+	const dir = containerDir(account, slug);
+	// git prints `C:/…` on Windows where the runner has `C:\…`, in any letter case: compared with `/` and case-folded there.
+	const norm = (p: string) => (process.platform === "win32" ? p.replace(/\\/g, "/").toLowerCase() : p);
+	const prefixes = [...new Set([dir, deps.boxes.driver.boxPath(spec, dir)])].map((p) => `${norm(p).replace(/\/+$/, "")}/`);
+	return (path) => {
+		const prefix = prefixes.find((p) => norm(path).startsWith(p));
+		return prefix ? path.slice(prefix.length).replace(/\/+$/, "") : "";
+	};
+}
+
+/**
+ * Removes a checkout made in a project without Yard (`git worktree add`), named by its path inside the project's
+ * directory: only one git lists for that repository there, and never the project's own `<slug>/<repo>`. Its branch is
+ * kept, so its commits stay in the repository. With `dryRun` nothing changes: the answer says what removing it would
+ * leave behind, commits on its branch that `base` (the project's branch) has not and uncommitted files.
+ */
+export async function removeStrayWorktree(
+	deps: Pick<ContainerDeps, "boxes" | "gitOps">,
+	account: WorkspaceAccount,
+	input: { slug: string; repo: string; path: string; base: string | null; dryRun: boolean },
+): Promise<{ removed: boolean; branch: string | null; ahead: number | null; dirty: boolean }> {
+	assertSlug(input.slug);
+	if (!isValidRepoSlug(input.repo)) throw new RpcError("invalid_repo", "invalid repo");
+	const name = input.path.replace(/\\/g, "/").replace(/\/+$/, "");
+	if (!name || name === input.repo) throw new RpcError("invalid_path", "That is the project's own checkout: it is not removed here.");
+	// The jail: the path stays inside the project's directory, symlinks included.
+	const target = assertEntryUnderRoot(containerDir(account, input.slug), name);
+	const primary = repoDir(account, input.repo);
+	if (!existsSync(join(primary, ".git"))) throw new RpcError("worktree_not_found", "That repository is not in the workspace.");
+	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));
+	const nameOf = nameInContainer(deps, account, spec, input.slug);
+	const entry = (await deps.gitOps.listWorktrees(spec, primary)).find((e) => nameOf(e.path) === name);
+	if (!entry) throw new RpcError("worktree_not_found", `git knows no checkout of ${input.repo} at ${name} in this project.`);
+	const loss = await deps.gitOps.worktreeLoss(spec, primary, target, entry.branch, input.base);
+	if (input.dryRun) return { removed: false, branch: entry.branch, ...loss };
+	await deps.gitOps.removeWorktree(spec, primary, entry.path);
+	log.info("worktree_removed", { container: input.slug, repo: input.repo, path: name, branch: entry.branch, ahead: loss.ahead, dirty: loss.dirty });
+	return { removed: !existsSync(target), branch: entry.branch, ...loss };
 }
 
 /**
@@ -802,17 +849,41 @@ export async function closeContainer(deps: ContainerDeps, account: WorkspaceAcco
 	renameSync(dir, target);
 }
 
-/** Brings a closed container back to where it was, with its worktrees checked out again. */
-export async function reopenContainer(deps: ContainerDeps, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<void> {
+/**
+ * Brings a closed container back to where it was, with its worktrees checked out again.
+ *
+ * While it was closed, its directory may have been made again by the host: a write for it (`safeWrite` makes missing
+ * parents, as root) or a box's mount. That folder is not the project: the archived one is moved back in its place, and
+ * the stray one goes to trash. Either way the directory ends up the workspace user's, or git, which runs in the box
+ * as that user, cannot make the checkouts in it ("could not create leading directories … Permission denied").
+ */
+export async function reopenContainer(deps: Pick<ContainerDeps, "boxes" | "gitOps" | "owner" | "trashDir">, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }, chown: (path: string, uid: number, gid: number) => void = lchownSync): Promise<void> {
 	assertSlug(input.slug);
 	const dir = containerDir(account, input.slug);
 	const from = archivedDir(account, input.slug);
+	if (existsSync(dir) && existsSync(from)) {
+		mkdirSync(deps.trashDir, { recursive: true });
+		const stray = join(deps.trashDir, `${account.user}-${input.slug}-reopened-${Date.now()}`);
+		renameSync(dir, stray);
+		log.warn("container_reopen_stray_dir", { workspaceId: account.workspaceId, container: input.slug, movedTo: stray });
+	}
 	if (!existsSync(dir)) {
 		if (!existsSync(from)) throw new RpcError("not_found", "This container's files are no longer in the archive.");
 		renameSync(from, dir);
 	}
-	ensureScratch(account, input.slug, deps.owner(account));
+	const owner = deps.owner(account);
+	giveBack(dir, owner, chown);
+	ensureScratch(account, input.slug, owner);
 	await restoreWorktrees(deps, account, input);
+}
+
+/** A project's directory (only the directory itself, never a link) given to the workspace user when someone else owns it. */
+function giveBack(dir: string, owner: Owner, chown: (path: string, uid: number, gid: number) => void): void {
+	if (!owner.chown) return;
+	const stat = lstatSync(dir);
+	if (!stat.isDirectory() || (stat.uid === owner.uid && stat.gid === owner.gid)) return;
+	chown(dir, owner.uid, owner.gid);
+	log.info("container_dir_repaired", { dir, was: `${stat.uid}:${stat.gid}` });
 }
 
 /** Removes a container's runtime: box, worktrees, live document. Its directory goes to trash for a grace period. */

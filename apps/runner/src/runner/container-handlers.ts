@@ -4,7 +4,7 @@ import { posix } from "node:path";
 import { runInBox } from "../box/driver.ts";
 import { listBoxPorts } from "../box/port-proxy.ts";
 import { orgRoot } from "../config.ts";
-import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, removeContainer, renameWorktreeBranch, reopenContainer, restoreWorktrees, scanWorktrees, switchToWorktree, syncAttachments } from "../container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, removeContainer, removeStrayWorktree, renameWorktreeBranch, reopenContainer, restoreWorktrees, scanWorktrees, switchToWorktree, syncAttachments } from "../container/lifecycle.ts";
 import { assertChildOfRoot, assertUnderRoot } from "../fs/jail.ts";
 import { safeWrite } from "../fs/safe.ts";
 import { ensureDir } from "../fs/ops.ts";
@@ -195,6 +195,7 @@ export function registerContainerHandlers(this: Runner): void {
 	});
 	r.method("container.worktrees", async (p) => ({ worktrees: await scanWorktrees(this.containerDeps(), this.account(p.workspaceId), p.slug) }));
 	r.method("container.renameBranch", (p) => renameWorktreeBranch(this.containerDeps(), this.account(p.workspaceId), p));
+	r.method("container.removeWorktree", (p) => removeStrayWorktree(this.containerDeps(), this.account(p.workspaceId), p));
 
 	// Private previews (docs/previews.md): never start a box for them; a stopped box has nothing listening.
 	r.method("preview.ports", async (p) => {

@@ -280,15 +280,26 @@ export class WorkspaceSession extends WorkspaceSessionCore {
 	 * message is written (`files` stands in when they cannot be), so it names what conflicts when it is sent.
 	 * Resolves to whether the message was sent.
 	 */
-	async resolveWithAgent(containerId: string, repo: { slug: string; branch: string; base: string }, files: string[], inProgress: boolean, where?: { workspaceId: string; container: string }): Promise<boolean> {
+	/** The chat a request about this project goes to, read at the moment its button is pressed (see `ChatTabs.ownShown`). */
+	chatToAsk(containerId: string): string | null {
+		const tabs = this.chats.tabs(containerId);
+		return tabs.loaded ? tabs.ownShown : null;
+	}
+
+	/**
+	 * "Resolve conflicts": the agent is asked in `chatId`, the chat that was shown when the button was pressed (from
+	 * `chatToAsk`), not whichever tab is shown once the base has been fetched. Without one, this person's newest chat.
+	 */
+	async resolveWithAgent(containerId: string, repo: { slug: string; branch: string; base: string }, files: string[], inProgress: boolean, where?: { workspaceId: string; container: string }, chatId?: string | null): Promise<boolean> {
 		const tabs = this.chats.tabs(containerId);
 		if (!tabs.loaded) await tabs.load();
-		if (!tabs.mineId) {
+		const target = chatId && tabs.chats.some((chat) => chat.id === chatId) ? chatId : tabs.mineId;
+		if (!target) {
 			this.toast("Your chat in this project could not be opened.", "error");
 			return false;
 		}
-		tabs.select(tabs.mineId);
-		const chat = this.chats.controller(tabs.mineId, containerId);
+		tabs.select(target);
+		const chat = this.chats.controller(target, containerId);
 		if (where) files = await conflictFilesNow(where.workspaceId, where.container, repo.slug, inProgress).catch(() => files);
 		const sent = await chat.send(buildConflictPrompt({ dir: repo.slug, branch: repo.branch, base: repo.base, files, inProgress }));
 		if (!sent) {

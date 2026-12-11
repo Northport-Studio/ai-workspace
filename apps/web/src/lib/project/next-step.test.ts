@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { doneBar } from "#lib/container/done-bar.ts";
-import { doneNote, nextStep, signInTarget, type NextStepFacts } from "./next-step.ts";
+import { doneNote, freshSuggestion, nextStep, signInTarget, type NextStepFacts } from "./next-step.ts";
 
 const done = { kind: "review", head: "Ready", text: "Merge it", actions: [{ id: "merge", label: "Merge", primary: true }, { id: "close", label: "Close" }] } as unknown as NextStepFacts["done"];
 const repo = { mode: "worktree", branch: "project/a", base: "origin/main", worktreeRemoved: false, slug: "atlas", commits: 0, dirty: 0 };
@@ -73,6 +73,41 @@ describe("the next step", () => {
 		expect(view.actions.find((action) => action.id === "criteria")!.more!.map((item) => item.label)).toEqual(["Continue working", "Accept as is"]);
 		// Accepted: closing is the next step again.
 		expect(primaries(nextStep(facts({ status: "done", container, done: doneBar(container, { done: 7, total: 10, accepted: true }) })))).toEqual(["Close project"]);
+	});
+
+	test("nothing left for git: the agent's suggested step leads, Close project stays beside it", () => {
+		const container = { status: "done", agentState: "idle", error: null, repos: [], mergeQueue: null } as never;
+		const bar = doneBar(container, { done: 0, total: 0 });
+		expect(primaries(nextStep(facts({ status: "done", container, done: bar })))).toEqual(["Close project"]);
+		const view = nextStep(facts({ status: "done", container, done: bar, suggested: "Write the spec" }));
+		expect(view.state).toBe("done");
+		expect(primaries(view)).toEqual(["Write the spec"]);
+		expect(ids(view)).toEqual(["take-files", "close", "suggested"]);
+		expect(view.note).toBe("Suggested by the agent");
+		// A blank suggestion is none.
+		expect(primaries(nextStep(facts({ status: "done", container, done: bar, suggested: "  " })))).toEqual(["Close project"]);
+	});
+
+	test("a step the state drives wins over the agent's suggestion", () => {
+		const view = nextStep(facts({ status: "done", suggested: "Write the spec" }));
+		expect(primaries(view)).toEqual(["Merge"]);
+		expect(ids(view)).not.toContain("suggested");
+		// Working, or waiting for an answer, the suggestion is not offered either.
+		expect(ids(nextStep(facts({ working: true, suggested: "Write the spec" })))).toEqual(["stop"]);
+		expect(primaries(nextStep(facts({ agentState: "awaiting_input", suggested: "Write the spec" })))).toEqual(["Merge"]);
+	});
+
+	test("a message sent after the progress file was saved makes the suggestion stale", () => {
+		const saved = "2026-12-11T10:00:00Z";
+		expect(freshSuggestion(" Write the spec ", saved, null)).toBe("Write the spec");
+		expect(freshSuggestion("Write the spec", saved, "2026-12-11T09:59:00Z")).toBe("Write the spec");
+		expect(freshSuggestion("Write the spec", saved, saved)).toBe("Write the spec");
+		expect(freshSuggestion("Write the spec", saved, "2026-12-11T10:00:01Z")).toBeNull();
+		// Without a time to compare against, the step stays; without a step there is nothing to offer.
+		expect(freshSuggestion("Write the spec", null, "2026-12-11T10:00:01Z")).toBe("Write the spec");
+		expect(freshSuggestion("Write the spec", "soon", "2026-12-11T10:00:01Z")).toBe("Write the spec");
+		expect(freshSuggestion("  ", saved, null)).toBeNull();
+		expect(freshSuggestion(null, saved, null)).toBeNull();
 	});
 });
 

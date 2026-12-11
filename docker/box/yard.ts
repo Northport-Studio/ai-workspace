@@ -1662,7 +1662,15 @@ if (group === "git") {
 }
 
 if (group === "worktree" || group === "worktrees") {
-	const showList = (d) => (d.worktrees.length ? table([["REPO", "MODE", "BRANCH", "PATH"], ...d.worktrees.map((w) => [w.repo, w.mode, w.mode === "worktree" && w.base ? `${w.branch} from ${w.base}` : w.branch, w.mode === "removed" ? `none (yard worktree add ${w.repo} checks it out again)` : `~/workspace/${d.project}/${w.repo}`])]) : console.log(`The project ${d.project} has no repositories yet: yard worktree add <repo>.`));
+	const showList = (d) => {
+		if (d.worktrees.length) table([["REPO", "MODE", "BRANCH", "PATH"], ...d.worktrees.map((w) => [w.repo, w.mode, w.mode === "worktree" && w.base ? `${w.branch} from ${w.base}` : w.branch, w.mode === "removed" ? `none (yard worktree add ${w.repo} checks it out again)` : `~/workspace/${d.project}/${w.repo}`])]);
+		else console.log(`The project ${d.project} has no repositories yet: yard worktree add <repo>.`);
+		// Checkouts made with `git worktree add`: Yard does not push them or show their changes.
+		if (d.unmanaged?.length) {
+			console.log(`\nNot managed by Yard (made with git worktree add): nothing in them is pushed or reviewed. Commit the work on the project's branch in its own checkout, then remove them with git worktree remove.`);
+			table([["REPO", "BRANCH", "PATH"], ...d.unmanaged.map((w) => [w.repo, w.branch ?? "detached", `~/workspace/${d.project}/${w.path}`])]);
+		}
+	};
 	if ((command ?? "list") === "list") done(await ask({ op: "worktrees.list", ...(project ? { project } : {}) }), showList);
 	if (command === "order") {
 		const order = own.filter((a) => !a.startsWith("-") && a !== project);

@@ -195,11 +195,16 @@ export const Preferences = z
 		 * The sidebar's sections as this person arranged them, the same in every workspace: `order` lists section ids
 		 * (`recent`, `active` (Projects), `messages`, `unread`, `view:<mod>/<view>`) first to last, a section not listed keeps its
 		 * place after those; `hidden` lists the ones the person took out (Customize sidebar brings them back).
+		 * `placement` moves a mod's nav row (`<mod>/<row>`) to the sidebar's places (`top`) or into More in workspace
+		 * (`more`), whatever its `mod.json` says; a row not listed stays where its mod put it.
 		 */
 		sidebar: z
 			.object({
 				order: z.array(z.string().max(200)).max(60),
 				hidden: z.array(z.string().max(200)).max(60),
+				placement: z
+					.record(z.string().max(200), z.enum(["top", "more"]))
+					.refine((rows) => Object.keys(rows).length <= 100, "at most 100 rows placed"),
 			})
 			.partial(),
 		/** How composers treat pasted text. */

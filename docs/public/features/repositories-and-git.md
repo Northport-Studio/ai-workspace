@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -455,7 +455,18 @@ branch where it is, keeping what is in it. Under the cards, **+ owner/repo**
 adds a worktree of any repository in the workspace that the project does not
 have yet. Agents do the same from the project's terminal with
 `yard worktree add <repo>` (see [the CLI reference](../reference/cli.md#inside-a-yard-box)).
-A worktree made with plain `git worktree add` is one Yard does not know about.
+A worktree made with plain `git worktree add` is not one Yard manages: when it
+sits in the project's folder, beside the project's own checkout of that
+repository or deeper, the project's **Repositories** card lists it under
+**Not managed by Yard** with its path and branch, and `yard worktree list`
+prints it too. Nothing in it is pushed or shown under Changes; move the work to
+the project's branch in its own checkout and remove it with
+`git worktree remove`, or with **Remove** on its row. Remove first says how
+many commits its branch has that the project's branch lacks and whether it has
+uncommitted changes; the branch itself is kept. The project's agent is told
+about such checkouts at the start of each turn and asked to move their work.
+One made in the project's folder for a repository the
+project has no checkout of yet becomes the project's worktree.
 With **Delete worktrees when done** on, a checkout is removed once its pull
 request merges, and `yard worktree list` shows it as `removed`. The next
 message to the project's agent, Start, or `yard worktree add <repo>` checks it

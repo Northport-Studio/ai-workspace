@@ -371,17 +371,19 @@ export const FeedbackBody = z
 	})
 	.meta({ id: "FeedbackBody" });
 /**
- * Something made from a feedback entry in its workspace: a project, or a prototype block in its library. `removed`:
- * the project was deleted, or the document the prototype was in is gone.
+ * Something made from a feedback entry in its workspace: a project, a prototype block in its library, or a ticket (a
+ * task of the workspace). `removed`: the project or the ticket was deleted, or the document the prototype was in is gone.
  */
 export const FeedbackLink = z
 	.object({
-		kind: z.enum(["project", "prototype"]),
-		/** The project's id, or the prototype block's. */
+		kind: z.enum(["project", "prototype", "task"]),
+		/** The project's id, the prototype block's, or the task's. */
 		id: z.string(),
 		title: z.string(),
 		/** A project's slug, for its address. */
 		slug: z.string().nullable(),
+		/** A ticket's reference: `T-42`. */
+		ref: z.string().nullable().optional(),
 		/** The document a prototype is in (null: the workspace's own). */
 		sheetId: z.string().nullable(),
 		by: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -1105,6 +1107,23 @@ export const ContainerPr = z.object({
 	draft: z.boolean(),
 });
 
+/**
+ * A checkout of a workspace repository inside a project's directory that is not one of the project's worktrees: made
+ * with `git worktree add` rather than `yard worktree add`, beside the project's own checkout of that repository or
+ * deeper in the directory. Its commits are not pushed and its changes are not in the Changes tab until it is dealt with.
+ */
+export const UnmanagedWorktree = z
+	.object({
+		/** The repository's directory name under `repos/`. */
+		repo: z.string(),
+		/** Where it is, relative to the project's directory (`wt-load-fix`, `atlas/wt-fix`). */
+		path: z.string(),
+		/** The branch it is on; null when detached. */
+		branch: z.string().nullable(),
+	})
+	.meta({ id: "UnmanagedWorktree" });
+export type UnmanagedWorktree = z.infer<typeof UnmanagedWorktree>;
+
 export const ContainerRepo = z
 	.object({
 		/** This worktree, among a project's: it can hold a repository twice with a follow-up. */
@@ -1184,6 +1203,8 @@ export const ProjectProgress = z
 		currentPhase: z.number().int().nullable(),
 		updated: z.string().nullable(),
 		lastAction: z.string().nullable(),
+		/** What the agent suggests a person does next (`next_step`), offered as the header's main button when no git step is due. Left out by runners from before it. */
+		nextStep: z.string().nullable().optional(),
 		phases: z.array(
 			z.object({
 				/** Null for the steps of a file without phases. */
@@ -1531,6 +1552,13 @@ export const Container = z
 		context: z.array(ContextManifestEntry).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
+		/** Set while it is being deleted: it is off-limits, and its files are removed in the background. It then leaves the list. */
+		deletingAt: z.string().nullable().default(null),
+		/**
+		 * When someone marked the finished project ready to merge ("I'm happy with this"): it leaves the active lists for
+		 * the Ready to merge list, whose projects are queued for merge together. Cleared when its agent works again.
+		 */
+		readyToMergeAt: z.string().nullable().default(null),
 		/** The project this one is a sub-project of; null at the top level. Sub-projects are full projects, not crew children. */
 		parentId: z.string().nullable().default(null),
 		/** Its sub-projects: the open ones and all of them (closed included). */
@@ -1541,6 +1569,8 @@ export const Container = z
 		convertedAt: z.string().nullable(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
+		/** Checkouts in the project's directory that Yard did not make and could not adopt (an agent's own `git worktree add`). */
+		unmanagedWorktrees: z.array(UnmanagedWorktree),
 		/** The project's own limits for its box; each null field is the workspace's. */
 		limits: ContainerLimits,
 		/** How far its agent goes to verify its work, when the project has its own; null: the workspace's. */
@@ -1658,8 +1688,10 @@ export const UpdateContainerBody = z
 		verificationDepth: ProjectVerificationDepth.optional(),
 		/** Move it under another project of the workspace (a sub-project), or back to the top level with null. */
 		parentId: z.string().max(40).nullable().optional(),
+		/** Mark a Done project ready to merge (it moves to the Ready to merge list), or put it back with false. */
+		readyToMerge: z.boolean().optional(),
 	})
-	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined || body.parentId !== undefined, "Nothing to change.")
+	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined || body.parentId !== undefined || body.readyToMerge !== undefined, "Nothing to change.")
 	.meta({ id: "UpdateContainerBody" });
 /** Repositories to check out in a project that exists: new ones, or read-only ones made writable (`worktree`). */
 export const AttachContainerReposBody = z
@@ -1719,6 +1751,22 @@ export const MergeTargetBranch = z
 export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
 /** Push to main: `confirm` is the person's yes when the workspace asks before merging to main. */
 export const PushDirectBody = z.object({ confirm: z.boolean().default(false) }).meta({ id: "PushDirectBody" });
+
+/** A checkout the project lists under `unmanagedWorktrees`, by its `path`. */
+export const UnmanagedWorktreeBody = z.object({ path: z.string().min(1).max(500) }).meta({ id: "UnmanagedWorktreeBody" });
+
+/** What removing an unmanaged checkout would leave behind, asked before it is removed. */
+export const UnmanagedWorktreeCheck = z
+	.object({
+		path: z.string(),
+		repo: z.string(),
+		branch: z.string().nullable().describe("The checkout's branch, kept when it is removed; null when detached."),
+		base: z.string().nullable().describe("The project's branch in that repository; null when the project has no checkout of it."),
+		ahead: z.number().int().nullable().describe("Commits on `branch` that `base` has not; null when either is unknown."),
+		dirty: z.boolean().describe("It has uncommitted or untracked files: removing it loses them."),
+	})
+	.meta({ id: "UnmanagedWorktreeCheck" });
+export type UnmanagedWorktreeCheck = z.infer<typeof UnmanagedWorktreeCheck>;
 
 export const MergeQueueItem = z
 	.object({
@@ -1802,6 +1850,8 @@ export interface ContainerStatusEvent {
 	/** The background work still running, when it is known (absent: unchanged). */
 	background?: ChatBackgroundProcess[];
 	deleted?: boolean;
+	/** Being deleted (`Container.deletingAt`): its files go in the background, then `deleted` follows. */
+	deleting?: boolean;
 	/** Closed (archived, reopenable): gone from the sidebar and the canvas like a deleted one, but still listed among closed ones. */
 	closed?: boolean;
 }

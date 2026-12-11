@@ -91,7 +91,7 @@ export { default as NavItemMenu, NAV_ITEM_KIND, type NavItemFact, type NavItemKi
 export { default as FirstRun, type FirstRunRow } from "./app/FirstRun.svelte";
 export { default as HomeList, type HomeListRow } from "./app/HomeList.svelte";
 export { default as RunnerBusyList, type RunnerBusyRow } from "./app/RunnerBusyList.svelte";
-export { default as SidebarCustomizeDialog, type SidebarCustomizeItem } from "./app/SidebarCustomizeDialog.svelte";
+export { default as SidebarCustomizeDialog, type SidebarCustomizeItem, type SidebarPlacementItem } from "./app/SidebarCustomizeDialog.svelte";
 export { default as RunnerUpdateDialog } from "./app/RunnerUpdateDialog.svelte";
 export type { FileReference } from "./app/FilePeek.svelte";
 export { default as FileDialog, type FileDialogFacts, type FileDialogMenuItem, type FileDialogUse } from "./app/FileDialog.svelte";

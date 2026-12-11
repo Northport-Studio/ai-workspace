@@ -9,6 +9,9 @@
 	let navWidth = $state(264);
 	/** Active unfolded past its first rows ("Show less"). */
 	let activeAll = $state(false);
+	/** Recents and Active folded by their chevron, as in the app. */
+	let recentsFolded = $state(false);
+	let activeFolded = $state(false);
 	// svelte-ignore state_referenced_locally
 	let pinsFolded = $state(!pinsOpen);
 	$effect(() => {
@@ -29,9 +32,13 @@
 		{ id: "search", label: "Search", icon: "search", onselect: () => (navNote = "search"), keys: "⌘K" },
 	]);
 	const sections = $derived<NavKindSection[]>([
+		{ id: "recent", label: "Recents", folded: recentsFolded, items: [row("rc1", "Main spec", "file-text", { menu: false }), row("rc2", "Bulk bar prototype", "monitor", { kind: "prototype", menu: false })] },
 		{
 			id: "active",
 			label: "Active",
+			href: "#projects",
+			total: 7,
+			folded: activeFolded,
 			items: [
 				project("c1", "Bulk select for assets", "asks", { label: "Needs input", tone: "warn" }),
 				project("c2", "Fix flaky upload test", "asks", { label: "Needs input", tone: "warn" }),
@@ -74,7 +81,7 @@
 		itemMenu={navItemMenu}
 		onitemrename={(item, title) => (navNote = `rename ${item.id}: ${title}`)}
 		onitemdrag={(item, event) => (event.dataTransfer?.setData("text/plain", item.title), (navNote = `drag ${item.id}`))}
-		onkindfold={(kind) => kind === "pinned" && (pinsFolded = !pinsFolded)}
+		onkindfold={(kind) => (kind === "pinned" ? (pinsFolded = !pinsFolded) : kind === "recent" ? (recentsFolded = !recentsFolded) : kind === "active" && (activeFolded = !activeFolded))}
 		onclose={drawer ? () => (navNote = "close") : undefined}
 		width={navWidth}
 		resize={{ min: 200, max: 480, onresize: (width) => (navWidth = width), onend: () => (navNote = `width ${navWidth}`), onreset: () => (navWidth = 264) }}

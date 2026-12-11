@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-12-10
+updated: 2026-12-11
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -34,8 +34,8 @@ itself, see [feedback](feedback.md).
 
 ## Open it
 
-In a workspace, open **More in workspace** at the foot of the sidebar and
-choose **Feedback** (it shows how many entries are new). Everyone who can open
+In a workspace, choose **Feedback** in the sidebar, under Studio (it shows how
+many entries are new). Everyone who can open
 the workspace can read the entries. Marking, archiving, deleting, making
 something from an entry and the setup need edit access.
 
@@ -99,6 +99,8 @@ shown. A bar appears under the list with the number selected and:
   leave the list together.
 - **Prototype**, **Write spec** and **New project**, which make one thing
   from all of them, or one for each ([below](#several)).
+- **Ticket each**, while the Tickets mod is on: one ticket per entry
+  ([below](#tickets)).
 
 After a mark or an archive, the toast has **Undo** for a few seconds. It
 takes back that change only: each entry gets the state it had, with who
@@ -178,6 +180,27 @@ While an entry is not done, **Make** stays, so it can lead to a
 prototype first and a project after. A **Done** entry no longer shows
 **Make**; mark it new or seen (under **⋯**) to get it back. The selection bar hides them too when every selected entry
 is done.
+
+## Make a ticket from an entry {#tickets}
+
+When the [Tickets](../mods/by-yard.md) mod is on in the workspace, **Make**
+has a fourth item, **Ticket**, and the selection bar has **Ticket each**
+(**Ticket** with one entry selected). Turn the mod off and they are gone.
+
+A ticket is made at once, without a dialog: a task of the workspace titled
+after the entry, with the same request a project would get as its text
+(the `Feedback: <id>` line, what was sent inside its untrusted block, and
+who sent it). Several selected entries make one ticket each. It waits in
+the board's inbox until you hand it to an agent or a rule there.
+
+A message says what was made (`Ticket T-42 made`), with **Open tickets** to
+go to the board. The entry lists it as **Ticket T-42: Export over 10 MB**,
+linking to the board, and an entry that was **New** becomes **Seen**. A
+ticket deleted since is listed as removed.
+
+The same through the API: `POST /v1/workspaces/<id>/tasks` with a `title`
+and `body`, then `POST /v1/feedback-entries/<entry id>/links` with
+`{ "kind": "task", "id": "<task id>" }`.
 
 ## Make one thing from several entries {#several}
 
