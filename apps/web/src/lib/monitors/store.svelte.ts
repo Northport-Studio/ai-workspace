@@ -77,6 +77,8 @@ export class WorkspaceMonitors {
 	#users = 0;
 	#off: (() => void) | null = null;
 	readonly #wanted = new Set<MonitorKind>();
+	/** `loaded`, kept outside state for `use()`, which effects call. */
+	readonly #read = new Set<MonitorKind>();
 	readonly #flowUsers = new Map<string, number>();
 	readonly #boardUsers = new Map<string, number>();
 	/** Which run the kept step results of a flow are of, by flow id. */
@@ -86,14 +88,19 @@ export class WorkspaceMonitors {
 
 	constructor(readonly workspaceId: string) {}
 
-	/** Reads the lists named and keeps them live; call the returned function when done (what an `$effect` returns). */
+	/**
+	 * Reads the lists named and keeps them live; call the returned function when done (what an `$effect` returns).
+	 * It reads no state: an effect that calls it must not follow `loaded`, or each finished read would run it again,
+	 * release the store (emptying `loaded` when it was the last user) and read everything once more (the sidebar's
+	 * Monitors row blinked "unconfigured").
+	 */
 	use(kinds: readonly MonitorKind[]): () => void {
 		this.#users++;
 		this.#listen();
 		for (const kind of kinds) {
 			const fresh = !this.#wanted.has(kind);
 			this.#wanted.add(kind);
-			if (fresh || !this.loaded.has(kind)) void this.load(kind);
+			if (fresh || !this.#read.has(kind)) void this.load(kind);
 		}
 		let released = false;
 		return () => {
@@ -149,6 +156,7 @@ export class WorkspaceMonitors {
 		this.#off?.();
 		this.#off = null;
 		this.#wanted.clear();
+		this.#read.clear();
 		this.loaded = new Set();
 	}
 
@@ -255,6 +263,7 @@ export class WorkspaceMonitors {
 		} catch (err) {
 			this.errors = { ...this.errors, [kind]: (err as Error).message || "Could not be read." };
 		}
+		this.#read.add(kind);
 		this.loaded = new Set([...this.loaded, kind]);
 	}
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * What the Monitors row says: "N failing", else "healthy" when a live monitor has passed and nothing waits for a
-	 * person, else "unconfigured".
+	 * person, else "unconfigured". While the lists are read again it keeps what it said, so the row does not blink.
 	 */
 	import { untrack } from "svelte";
 	import { flowStatus } from "@yard/web/lib/monitors/format.ts";
@@ -23,8 +23,8 @@
 		const live = passing;
 		const ready = loaded;
 		untrack(() => {
-			if (!ready) set("monitors", null);
-			else if (failed > 0) set("monitors", { note: `${failed} failing`, tone: "danger" });
+			if (!ready) return;
+			if (failed > 0) set("monitors", { note: `${failed} failing`, tone: "danger" });
 			else if (live > 0 && waiting === 0) set("monitors", { note: "healthy", tone: "ok" });
 			else set("monitors", { note: "unconfigured", tone: "warn" });
 		});
