@@ -16,6 +16,8 @@ const Body = {
 	install: z.object({ dep: z.enum(["docker", "git", "python", "wsl"]) }),
 	fix: z.object({ fix: z.string().max(40) }),
 	setup: z.object({ mode: z.enum(["docker", "direct"]).optional() }),
+	connect: z.object({ embedded: z.boolean().optional() }),
+	confirm: z.object({ yes: z.boolean() }),
 	adopt: z.object({ dataDir: z.string().max(1000) }),
 	check: z.object({ mode: z.enum(["docker", "direct"]).optional() }),
 	mode: z.object({ mode: z.enum(["docker", "direct"]) }),
@@ -72,10 +74,15 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 				await backend.useServer(s.kind, s.apiUrl);
 				return json({ server: backend.server, account: backend.account });
 			}
-			case "POST /api/connect":
-				// Answered at once: the window shows the code in /api/state while the browser is waited for.
-				void backend.connect().catch(() => {});
+			case "POST /api/connect": {
+				// Answered at once: the window shows the code in /api/state while the browser is waited for. `embedded`: the web
+				// app in the window started it (connect_start), and the person's yes here comes before the computer connects.
+				if (backend.task?.running) return fail("something is already being set up; wait for it to finish", 409);
+				void backend.connect(parse(Body.connect)).catch(() => {});
 				return json({ started: true });
+			}
+			case "POST /api/connect/confirm":
+				return json({ ok: backend.confirmConnect(parse(Body.confirm).yes) });
 			case "POST /api/check":
 				return json({ checks: await backend.check(parse(Body.check).mode) });
 			case "POST /api/mode":

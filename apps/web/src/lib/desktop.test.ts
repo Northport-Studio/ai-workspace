@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { afterEach, describe, expect, test } from "bun:test";
-import { desktopBlocksPasskeys, desktopInfo, inDesktop, openRunnerScreen } from "./desktop.ts";
+import { connectStart, desktopBlocksPasskeys, desktopInfo, inDesktop, openRunnerScreen } from "./desktop.ts";
 
 const g = globalThis as unknown as { window?: unknown; __TAURI_INTERNALS__?: unknown };
 
@@ -44,6 +44,15 @@ describe("in Yard for desktop", () => {
 		shell(async (cmd, args) => calls.push([cmd, args]));
 		expect(await openRunnerScreen("workspaces")).toBe(true);
 		expect(calls).toEqual([["open_runner_screen", { screen: "workspaces" }]]);
+	});
+
+	test("connect_start hands over the code only, and a refusal reads as an error to show", async () => {
+		shell(async (cmd) => (cmd === "connect_start" ? { code: "HQ4M-7TZC", expiresAt: "2026-12-11T15:00:00Z", deviceToken: "never" } : null));
+		expect(await connectStart()).toEqual({ code: "HQ4M-7TZC", expiresAt: "2026-12-11T15:00:00Z" });
+		shell(async () => {
+			throw "Already connecting this computer";
+		});
+		expect(await connectStart()).toEqual({ error: "Already connecting this computer" });
 	});
 
 	test("passkeys are hidden except on Windows", () => {

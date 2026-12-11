@@ -15,7 +15,7 @@ use tauri::Url;
 pub const WEB: &str = "web";
 
 /// The bridge's commands: what a page of the web origin may call, and nothing else (no `core:default`, no shell).
-pub const BRIDGE_PERMISSIONS: [&str; 2] = ["allow-desktop-info", "allow-open-runner-screen"];
+pub const BRIDGE_PERMISSIONS: [&str; 3] = ["allow-desktop-info", "allow-open-runner-screen", "allow-connect-start"];
 
 /// A web origin the shell agrees to load: https anywhere, http only on this computer (a server run here, or a dev
 /// server). Path, query and fragment are dropped: the webview starts at the origin's root.
@@ -110,6 +110,34 @@ impl DesktopInfo {
     }
 }
 
+/// A page of the web origin to open (`web_show`'s `path`, e.g. `/setup`): a path on that origin, never another site
+/// (`//host`, a backslash, a scheme).
+pub fn page_url(web: &Url, path: &str) -> Option<Url> {
+    if !path.starts_with('/') || path.starts_with("//") || path.contains('\\') || path.len() > 500 {
+        return None;
+    }
+    let url = web.join(path).ok()?;
+    (url.origin() == web.origin()).then_some(url)
+}
+
+/// `connect_start`'s answer: the code the page approves (`POST /v1/connect/{code}/approve`) and when it expires.
+/// Never the device token: that stays with `yard connect`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectCode {
+    pub code: String,
+    pub expires_at: String,
+}
+
+impl ConnectCode {
+    /// A device code as the API makes them (letters, digits and a dash) and a time: nothing else passes to the page.
+    pub fn checked(self) -> Option<Self> {
+        let code_ok = !self.code.is_empty() && self.code.len() <= 20 && self.code.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-');
+        let time_ok = !self.expires_at.is_empty() && self.expires_at.len() <= 40 && self.expires_at.chars().all(|c| c.is_ascii_alphanumeric() || ":.-+".contains(c));
+        (code_ok && time_ok).then_some(self)
+    }
+}
+
 /// The runner screens a page may switch to (`open_runner_screen`), as the local UI names them, and "yard" for the
 /// web app itself (the tray's "Open Yard").
 pub fn runner_screen(name: &str) -> Option<&'static str> {
@@ -130,6 +158,25 @@ mod tests {
 
     fn u(s: &str) -> Url {
         Url::parse(s).unwrap()
+    }
+
+    #[test]
+    fn pages() {
+        let web = u("https://useyard.app/");
+        assert_eq!(page_url(&web, "/setup").unwrap().as_str(), "https://useyard.app/setup");
+        assert_eq!(page_url(&web, "/signin?from=desktop").unwrap().as_str(), "https://useyard.app/signin?from=desktop");
+        assert!(page_url(&web, "//evil.example/x").is_none());
+        assert!(page_url(&web, "/\\evil.example").is_none());
+        assert!(page_url(&web, "https://evil.example/").is_none());
+        assert!(page_url(&web, "setup").is_none());
+    }
+
+    #[test]
+    fn connect_codes() {
+        let ok = ConnectCode { code: "ABCD-2345".into(), expires_at: "2026-12-11T14:00:00.000Z".into() };
+        assert_eq!(ok.clone().checked(), Some(ok));
+        assert!(ConnectCode { code: "abc<script>".into(), expires_at: "2026-12-11T14:00:00Z".into() }.checked().is_none());
+        assert!(ConnectCode { code: "ABCD".into(), expires_at: "x'); alert(1".into() }.checked().is_none());
     }
 
     #[test]

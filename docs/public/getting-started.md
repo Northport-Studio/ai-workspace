@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -63,7 +63,8 @@ be changed later in **Settings**.
 3. **Computer**: where agents run. Add this computer with
    [Yard Desktop](install/desktop.md), a server with one command, or use
    Yard's cloud computer when it is offered. The step shows it coming online,
-   and the workspace is made on it when you go on.
+   and the workspace is made on it when you go on. In [Yard for desktop](install/desktop.md#first-run)
+   the step offers **Connect this computer** and is done once you confirm it in the app.
 4. **AI**: sign in to Claude, ChatGPT (Codex) or Cursor on that computer.
    Teammates connect theirs under **Account settings**, **Agents**.
 5. **Custom tools** (only when you picked one Yard has no mod for): **Ask an

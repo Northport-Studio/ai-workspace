@@ -12,6 +12,7 @@ import { WorkspacesState } from "./workspaces.svelte.ts";
 import type { WorkspaceDto } from "./workspace.svelte.ts";
 import type { CreateContainerInput } from "./containers.svelte.ts";
 import { checkTask, codeChoice, customTools, emptyPicks, pickedMods, taskKind, type ToolPicks } from "#lib/onboarding/tools.ts";
+import { connectStart, type DesktopInfo, desktopInfo } from "#lib/desktop.ts";
 
 /**
  * Onboarding (plan 11): Workspace → Your tools → Computer → AI → Check custom tools → Set up mods → First project.
@@ -104,6 +105,14 @@ export class SetupWizard {
 	readonly agents = new AgentAccountsState();
 	readonly workspaces = new WorkspacesState(() => this.org?.id);
 
+	/**
+	 * In Yard for desktop's window (the bridge answers `desktop_info`): the Computer step is this computer. Once it is
+	 * connected (`runnerId`) the step is done and skipped, and the workspace is made on it; before, it connects this
+	 * computer from here (`connectThisComputer`). In a browser this stays null and the step is as it always was.
+	 */
+	desktop = $state.raw<DesktopInfo | null>(null);
+	#desktopTimer: ReturnType<typeof setInterval> | null = null;
+
 	/** Coming back from GitHub: the org is being read again before the step shows. */
 	resuming = $state(pendingSetup() !== null);
 
@@ -116,10 +125,40 @@ export class SetupWizard {
 		return this.runners.online.some((r) => r.kind === "org" || r.kind === "personal");
 	}
 
-	/** Where the workspace goes: the person's or the org's own computer, else Yard's cloud computer when one is online. */
+	/**
+	 * Where the workspace goes: in the desktop window this computer once it is online, else the person's or the org's
+	 * own computer, else Yard's cloud computer when one is online.
+	 */
 	get computer() {
 		const online = this.runners.online;
-		return online.find((r) => r.kind === "org" || r.kind === "personal") ?? online.find((r) => r.kind === "official" || r.kind === "official-pro") ?? null;
+		const here = this.desktop?.runnerId ? online.find((r) => r.id === this.desktop?.runnerId) : undefined;
+		return here ?? online.find((r) => r.kind === "org" || r.kind === "personal") ?? online.find((r) => r.kind === "official" || r.kind === "official-pro") ?? null;
+	}
+
+	/** In the desktop window, and this computer is connected: the Computer step is done. */
+	get desktopConnected(): boolean {
+		return !!this.desktop?.runnerId;
+	}
+
+	/** Asks the window which computer it runs on (null in a browser). */
+	async loadDesktop(): Promise<void> {
+		this.desktop = await desktopInfo(true);
+	}
+
+	/**
+	 * The Computer step in the desktop window: the window starts `yard connect` and gives back its code, and the person
+	 * chooses what this computer may do on the usual connect page. The window then asks for their yes before anything
+	 * is set up, and this step moves on once the computer is connected.
+	 */
+	async connectThisComputer(): Promise<string | null> {
+		this.error = null;
+		const started = await connectStart();
+		if ("error" in started) {
+			this.#fail(started.error);
+			return null;
+		}
+		this.remember();
+		return `/connect?code=${encodeURIComponent(started.code)}&from=desktop`;
 	}
 
 	get githubReady(): boolean {
@@ -205,6 +244,16 @@ export class SetupWizard {
 		if (!ok) return;
 		let to = this.step + 1;
 		if (to === STEP.custom && this.custom.length === 0) to++;
+		// The desktop window's own computer is connected: the Computer step is done, and the workspace is made on it.
+		if (to === STEP.computer && this.desktopConnected) {
+			this.#enter(to);
+			this.busy = true;
+			await this.runners.load();
+			const made = await this.#ensureWorkspace();
+			this.busy = false;
+			if (!made || !this.workspace) return;
+			to = STEP.ai;
+		}
 		this.#enter(to);
 	}
 
@@ -217,6 +266,14 @@ export class SetupWizard {
 			void this.runners.loadReleases();
 			if (!this.#stopRunners) this.#stopRunners = this.runners.watch();
 		} else this.#unwatchRunners();
+		// In the desktop window, waiting for this computer: asked again until the window names its runner.
+		if (index === STEP.computer && this.desktop && !this.desktopConnected && !this.#desktopTimer)
+			this.#desktopTimer = setInterval(() => {
+				void this.loadDesktop().then(() => {
+					if (this.desktopConnected) this.#stopDesktop();
+				});
+			}, 3000);
+		else if (index !== STEP.computer) this.#stopDesktop();
 		if (index === STEP.ai || index === STEP.custom) void this.agents.load();
 		if (index === STEP.mods) {
 			void this.#applyMods();
@@ -295,8 +352,14 @@ export class SetupWizard {
 		this.#stopRunners = null;
 	}
 
+	#stopDesktop(): void {
+		if (this.#desktopTimer) clearInterval(this.#desktopTimer);
+		this.#desktopTimer = null;
+	}
+
 	dispose(): void {
 		this.#unwatchRunners();
+		this.#stopDesktop();
 		this.agents.dispose();
 		this.repos.dispose();
 	}

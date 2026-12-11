@@ -12,6 +12,7 @@
 	import TraceLog from "#lib/screens/TraceLog.svelte";
 	import Welcome from "#lib/screens/Welcome.svelte";
 	import Rail from "#lib/screens/Rail.svelte";
+	import ConfirmConnect from "#lib/screens/ConfirmConnect.svelte";
 	import { apiOrigin, inShell, invoke, isScreen, webOrigin } from "#lib/shell.ts";
 	import type { RunMode } from "@yard/shared/desktop";
 
@@ -41,14 +42,41 @@
 	}
 
 	/**
-	 * The web app in the window: in the shell, once signed in, the rail switches between "Yard" (the web app of the
-	 * server in use, in its own webview the shell places over `webArea`) and "This computer" (the pages below). Outside
-	 * the shell, or with a server whose web app is unknown, the window is as before: the runner pages only.
+	 * The web app in the window: in the shell, the rail switches between "Yard" (the web app of the server in use, in its
+	 * own webview the shell places over `webArea`) and "This computer" (Welcome, setup, or the pages below). Outside the
+	 * shell, or with a server whose web app is unknown, the window is as before: the runner pages only.
+	 *
+	 * First run: Welcome's Get started opens the web app on `/setup` (which signs the person in or up first). Its Computer
+	 * step asks the shell to connect this computer (`connect_start`), which comes here as `yard:connect-start`; once
+	 * approved there, the person's yes is asked on this side (`confirming`). Once connected, the window shows Yard.
 	 */
 	const web = $derived(inShell() ? webOrigin(s) : null);
-	let view = $state<"yard" | "computer">("yard");
-	const showWeb = $derived(at === "computer" && !!web && view === "yard");
+	let view = $state<"yard" | "computer">("computer");
+	const showWeb = $derived(at !== "loading" && !!web && view === "yard" && !s?.confirming);
 	let webArea = $state<HTMLElement | null>(null);
+	/** The page the web app opens on next (Get started: `/setup`); read once by the next `web_show`. */
+	let nextPath: string | null = null;
+	// Arriving at the computer (at start, or once the first run connected it), the window shows Yard.
+	let lastStage: string = "loading";
+	$effect(() => {
+		if (at === "computer" && lastStage !== "computer") view = "yard";
+		lastStage = at;
+	});
+	// A connection the web app approved waits for the person's yes on this side.
+	$effect(() => {
+		if (s?.confirming) view = "computer";
+	});
+	let answering = $state(false);
+	async function answerConnect(yes: boolean) {
+		answering = true;
+		await app.confirmConnect(yes);
+		answering = false;
+		if (!yes) view = "yard";
+	}
+	function getStarted() {
+		nextPath = "/setup";
+		view = "yard";
+	}
 	$effect(() => {
 		if (!showWeb || !webArea || !web) {
 			void invoke("web_hide");
@@ -58,7 +86,9 @@
 		const api = apiOrigin(s);
 		const place = () => {
 			const r = area.getBoundingClientRect();
-			void invoke("web_show", { origin: web, apiOrigin: api, x: r.left, y: r.top, width: r.width, height: r.height });
+			const path = nextPath;
+			nextPath = null;
+			void invoke("web_show", { origin: web, apiOrigin: api, path, x: r.left, y: r.top, width: r.width, height: r.height });
 		};
 		const watch = new ResizeObserver(place);
 		watch.observe(area);
@@ -80,8 +110,13 @@
 				go(screen);
 			}
 		};
+		const onConnect = () => void app.connectFromWeb();
 		addEventListener("yard:screen", onScreen);
-		return () => removeEventListener("yard:screen", onScreen);
+		addEventListener("yard:connect-start", onConnect);
+		return () => {
+			removeEventListener("yard:screen", onScreen);
+			removeEventListener("yard:connect-start", onConnect);
+		};
 	});
 
 	/** The Logs page follows the runner: read again every 2 seconds while it is open and Follow is on. */
@@ -118,12 +153,6 @@
 			<Status label="Starting" tone="info" spin />
 			<div class="w-full max-w-3xl"><TraceLog lines={app.trace} /></div>
 		</main>
-	{:else if at === "welcome"}
-		<main class="flex-1 px-4"><Welcome server={s!.server} connecting={s!.connecting} task={s!.task} switching={app.switching} onconnect={app.connect} onserver={app.useServer} /></main>
-	{:else if at === "setup"}
-		<main class="flex-1 px-4">
-			<Setup checks={s!.checks} task={s!.task} dataDir={s!.dataDir} platform={s!.platform} mode={s!.mode} existing={s!.existing} ready={checksPass(s!.checks)} oninstall={app.install} oncheck={app.check} onmode={app.chooseMode} onfinish={(mode: RunMode) => app.finishSetup(mode)} onadopt={app.adopt} />
-		</main>
 	{:else}
 		<div class="flex flex-1">
 		{#if web}<Rail {view} tone={pill.tone} onview={(v) => (view = v)} />{/if}
@@ -131,6 +160,14 @@
 			<!-- The shell draws the web app over this area; what shows here is only seen while it loads. -->
 			<main class="flex flex-1 items-center justify-center" bind:this={webArea} data-web-area>
 				<Status label="Opening Yard" tone="info" spin />
+			</main>
+		{:else if s?.confirming}
+			<main class="flex-1 px-4"><ConfirmConnect orgs={s.confirming.orgs} busy={answering} onanswer={answerConnect} /></main>
+		{:else if at === "welcome"}
+			<main class="flex-1 px-4"><Welcome server={s!.server} connecting={s!.connecting} task={s!.task} switching={app.switching} onconnect={app.connect} onserver={app.useServer} web={!!web} onstart={getStarted} /></main>
+		{:else if at === "setup"}
+			<main class="flex-1 px-4">
+				<Setup checks={s!.checks} task={s!.task} dataDir={s!.dataDir} platform={s!.platform} mode={s!.mode} existing={s!.existing} ready={checksPass(s!.checks)} oninstall={app.install} oncheck={app.check} onmode={app.chooseMode} onfinish={(mode: RunMode) => app.finishSetup(mode)} onadopt={app.adopt} />
 			</main>
 		{:else}
 		<div class="flex flex-1 flex-col md:flex-row">

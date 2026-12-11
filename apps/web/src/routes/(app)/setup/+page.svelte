@@ -45,7 +45,8 @@
 	onMount(() => {
 		// GitHub sends the browser back here with `?github=…`: return to the step it left from.
 		const result = page.url.searchParams.get("github");
-		void wizard.resume().then(() => {
+		// In the desktop window, which computer this is comes first: the Computer step depends on it.
+		void wizard.loadDesktop().then(() => wizard.resume()).then(() => {
 			const message = githubResultText(result);
 			if (message) toasts.show(message.text, message.tone);
 			if (result) void goto("/setup", { replaceState: true, reset: false });
@@ -59,6 +60,15 @@
 		if (!me) return;
 		untrack(() => (me.connected && me.usable !== false ? void repos.loadAvailable() : repos.markUnconnected()));
 	});
+
+	/** The desktop window's Connect this computer: on to the usual connect page with the code the window got. */
+	let connecting = $state(false);
+	async function connectHere() {
+		connecting = true;
+		const href = await wizard.connectThisComputer();
+		connecting = false;
+		if (href) await goto(href);
+	}
 
 	async function copyUserCode(text: string) {
 		if (await copyText(text)) toasts.show("Code copied");
@@ -230,6 +240,17 @@
 			</div>
 		{:else if wizard.step === STEP.computer}
 			{@render heading("A computer", "Agents work on a computer: this one through Yard Desktop, or a server with one command. Your code and files stay on it. The AI signs in on it next.")}
+			{#if wizard.desktop}
+				<!-- In Yard for desktop's window: the computer is this one. No download, no command to copy. -->
+				<div class="flex flex-col gap-3 rounded-panel border border-line bg-surface px-[14px] py-[12px]" data-setup-desktop>
+					{#if wizard.desktopConnected}
+						<Status tone="ok" label="This computer — connected" />
+					{:else}
+						<p class="m-0 text-small text-fg-muted">Connect the computer this window runs on. You choose what it may do on the next page, then say yes in this window.</p>
+						<div><Button variant="primary" size="sm" disabled={connecting} onclick={connectHere} data-setup-connect-here>Connect this computer</Button></div>
+					{/if}
+				</div>
+			{:else}
 			<div class="flex flex-col gap-4 rounded-panel border border-line bg-surface px-[14px] py-[12px]" data-setup-runner>
 				<ConnectMachineSteps state={machine} />
 				<div class="flex gap-2">
@@ -240,6 +261,7 @@
 					{/if}
 				</div>
 			</div>
+			{/if}
 			<div class="flex flex-wrap items-center gap-[10px] rounded-panel border border-line bg-bg px-[14px] py-[10px]" data-setup-runner-status>
 				{#if wizard.runnerReady}
 					<Status tone="ok" label="Computer connected" />

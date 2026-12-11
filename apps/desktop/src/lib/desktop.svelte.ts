@@ -200,6 +200,31 @@ export class Desktop {
 	};
 	/** Welcome's Connect, and "Run workspaces on this computer" later: `yard connect`, one code in the browser. */
 	connect = () => this.act("/api/connect");
+	/**
+	 * The web app's `connect_start` (Get started's Computer step in the window): `yard connect` without the browser, and
+	 * only the code goes back to the shell, which hands it to the page. The computer is connected only after the
+	 * person's yes in this window (`confirmConnect`).
+	 */
+	connectFromWeb = async () => {
+		const answer = (args: Record<string, unknown>) => void invoke("connect_code", args);
+		try {
+			await this.call("/api/connect", { embedded: true });
+		} catch (err) {
+			return answer({ error: err instanceof Error ? err.message : String(err) });
+		}
+		const until = Date.now() + 45_000;
+		while (Date.now() < until) {
+			await this.refresh();
+			const c = this.state?.connecting;
+			if (c?.code && c.expiresAt) return answer({ code: { code: c.code, expiresAt: c.expiresAt } });
+			const t = this.state?.task;
+			if (t?.kind === "connect" && !t.running) return answer({ error: t.error?.title ?? "This computer could not start connecting" });
+			await new Promise((done) => setTimeout(done, 300));
+		}
+		answer({ error: "This computer did not get a code in time" });
+	};
+	/** "Connect this computer to …?": the person's answer to a connection the web app approved. */
+	confirmConnect = (yes: boolean) => this.act("/api/connect/confirm", { yes });
 	install = (dep: string) => this.act("/api/install", { dep });
 	fix = (fix: string) => this.act("/api/fix", { fix });
 	finishSetup = (mode: RunMode) => this.act("/api/setup", { mode });

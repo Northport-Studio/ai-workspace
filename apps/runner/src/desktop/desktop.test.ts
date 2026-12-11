@@ -5,7 +5,7 @@ import { fixtureDeps } from "./fixtures.ts";
 import { serveDesktop } from "./server.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { hostDesktopDeps, LOCAL_API_URL, normalizeApiUrl, serverKind } from "./host.ts";
+import { guessWebUrl, hostDesktopDeps, LOCAL_API_URL, LOCAL_WEB_URL, normalizeApiUrl, serverKind } from "./host.ts";
 
 describe("Yard for desktop's backend", () => {
 	test("Connect runs `yard connect` with one code for the browser: no key or token passes through the window, and the account is read from the saved key", async () => {
@@ -42,6 +42,43 @@ describe("Yard for desktop's backend", () => {
 		expect(state.account?.user.name).toBe("Alex Rivera");
 		// Set up to the end: no setup screen.
 		expect(state.finishing).toBe(false);
+	});
+
+	test("a connection the web app in the window started opens no browser and connects only after the person's yes here", async () => {
+		const opened: string[] = [];
+		const answers: { file: string; yes: boolean }[] = [];
+		let args: string[] = [];
+		let answered: (yes: boolean) => void = () => {};
+		const backend = new DesktopBackend({
+			...fixtureDeps("welcome"),
+			openUrl: async (url: string) => void opened.push(url),
+			answerConnect: (file: string, yes: boolean) => (answers.push({ file, yes }), answered(yes)),
+			yard: async (a: string[], on: (e: never) => void) => {
+				args = a;
+				on({ type: "connect", code: "HQ4M-7TZC", verifyUrl: "https://useyard.app/connect?code=HQ4M-7TZC", expiresAt: "2026-11-25T10:00:00Z" } as never);
+				const yes = await new Promise<boolean>((done) => {
+					answered = done;
+					on({ type: "confirm", orgs: ["you", "Northport"] } as never);
+				});
+				if (!yes) return 1;
+				on({ type: "connected", runners: [{ name: "ALEX-PC", scope: "personal", orgName: null }] } as never);
+				return 0;
+			},
+		});
+		// Nothing waits for an answer yet: a yes now does nothing.
+		expect(backend.confirmConnect(true)).toBe(false);
+		const done = backend.connect({ embedded: true });
+		await Bun.sleep(5);
+		expect(args).toContain("--confirm-file");
+		expect(args[args.indexOf("--confirm-file") + 1]).toEndWith("connect-confirm");
+		expect(opened).toEqual([]);
+		const state = await backend.state();
+		expect(state.connecting).toBeNull();
+		expect(state.confirming).toEqual({ orgs: ["you", "Northport"] });
+		expect(backend.confirmConnect(true)).toBe(true);
+		expect(await done).toBe(true);
+		expect(answers.map((a) => a.yes)).toEqual([true]);
+		expect((await backend.state()).confirming).toBeNull();
 	});
 
 	test("a connection whose runner setup stopped leads with the setup screen, and Finish setting up carries on with `yard runner up`", async () => {
@@ -85,7 +122,7 @@ describe("Yard for desktop's backend", () => {
 		await waiting.refreshAccount();
 		void waiting.connect();
 		await Bun.sleep(5);
-		expect((await waiting.state()).connecting).toEqual({ code: "HQ4M-7TZC", verifyUrl: "https://useyard.app/connect/runner?code=HQ4M-7TZC" });
+		expect((await waiting.state()).connecting).toMatchObject({ code: "HQ4M-7TZC", verifyUrl: "https://useyard.app/connect/runner?code=HQ4M-7TZC" });
 
 		expect((await backend.state()).connections.map((c) => c.orgName)).toEqual([null, "Northport"]);
 		await backend.addOrganizations();
@@ -344,6 +381,9 @@ describe("choosing the server", () => {
 		expect(serverKind("https://api.useyard.app")).toBe("official");
 		expect(serverKind(LOCAL_API_URL)).toBe("local");
 		expect(serverKind("https://api.yard.example.com")).toBe("custom");
+		expect(guessWebUrl("https://api.useyard.app")).toBe("https://useyard.app");
+		expect(guessWebUrl(LOCAL_API_URL)).toBe(LOCAL_WEB_URL);
+		expect(guessWebUrl("https://yard.example.com")).toBeNull();
 	});
 
 	test("switching asks the deps and reads the account again", async () => {

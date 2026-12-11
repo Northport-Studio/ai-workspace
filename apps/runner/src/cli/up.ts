@@ -1,5 +1,5 @@
 /** `yard connect` and `yard runner up`: connecting this machine, and the guided setup that follows. */
-import { accessSync, constants, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { checkoutRoot, compiled } from "../compiled.ts";
@@ -14,7 +14,7 @@ import { currentTarget, ensureUserSession, findInstance, installedServices, serv
 import { commandChain, detailLine, emitSetup, headerLine, nextLine, preflight, prompt, resumeSkips, stepLine, tildePath, yesNoPrompt } from "../setup-steps.ts";
 import { checkForUpdate, shadowWarning, updateNotice } from "../update.ts";
 import { RUNNER_VERSION } from "../version.ts";
-import { connectRunner, localIdFor, saveConnections } from "./connect.ts";
+import { connectRunner, localIdFor, saveConnections, waitForConfirm } from "./connect.ts";
 import { loadConfig as loadCliConfig } from "./credentials.ts";
 import { checkToken, enroll } from "./enroll.ts";
 import { openBrowser, type SavedKey, saveCliKey, storeText } from "./login.ts";
@@ -50,7 +50,19 @@ export async function connectCommand(): Promise<number> {
 	const mode = flagged === "direct" || flagged === "docker" ? flagged : (saved?.mode ?? config.mode ?? "docker");
 	const official = api === DEFAULT_API_URL;
 	say(`${"Server".padEnd(9)}${serverLabel(api)} (${official ? "official · another: yard connect --server yard.example.com" : "self-hosted · the official one: yard connect --server useyard.app"})`);
+	// Yard for desktop, when its web app approves the code: the person's yes in the app's own screen comes through this file.
+	const confirmFile = arg("confirm-file");
+	if (confirmFile) rmSync(confirmFile, { force: true });
 	const result = await connectRunner(api, mode, purpose, {
+		...(confirmFile
+			? {
+					confirm: (regs) => {
+						emitSetup({ type: "confirm", orgs: regs.map((r) => (r.scope === "personal" ? "you" : (r.orgName ?? r.name))) });
+						say("Approved in Yard. Waiting for your yes in Yard for desktop…");
+						return waitForConfirm(confirmFile);
+					},
+				}
+			: {}),
 		onCode: async (code, verifyUrl, expiresAt) => {
 			emitSetup({ type: "connect", code, verifyUrl, expiresAt });
 			say(`${"Code".padEnd(9)}${code}`);

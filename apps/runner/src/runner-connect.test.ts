@@ -4,10 +4,10 @@
  * keeps about its connections (Yard for desktop's list of organizations) holds no token.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@yard/shared/testing";
-import { connectRunner, forgetConnection, loadConnections, saveConnections } from "./cli/connect.ts";
+import { connectRunner, forgetConnection, loadConnections, saveConnections, waitForConfirm } from "./cli/connect.ts";
 import { bootStack, type Person, type TestStack } from "./testing/stack.ts";
 
 let stack: TestStack;
@@ -61,4 +61,35 @@ describe("connecting a runner from the machine", () => {
 		await alex.json(`/v1/runners/connect/${code}/deny`, { method: "POST", json: {} });
 		expect(await connecting).toEqual({ ok: false, reason: "the connection was refused in the browser" });
 	}, 30_000);
+
+	test("Yard for desktop's web app approves the code, and the computer keeps nothing until the person says yes on it", async () => {
+		for (const yes of [false, true]) {
+			let code: string | null = null;
+			let asked: string[] | null = null;
+			const connecting = connectRunner(stack.api.url, "docker", "connect", {
+				onCode: (c) => (code = c),
+				confirm: async (regs) => ((asked = regs.map((r) => r.scope)), yes),
+				sleep: () => Bun.sleep(20),
+			});
+			while (!code) await Bun.sleep(10);
+			await alex.json(`/v1/connect/${code}/approve`, { json: { runner: true, personal: true, orgIds: [] } });
+			const result = await connecting;
+			expect(asked as string[] | null).toEqual(["personal"]);
+			if (yes) expect(result.ok && !!result.key && result.registrations.length === 1).toBe(true);
+			else expect(result).toEqual({ ok: false, reason: "it was not confirmed on this computer" });
+		}
+	}, 30_000);
+
+	test("--confirm-file: the answer written by the app is read once and removed", async () => {
+		const file = join(tempDir("yard-confirm-"), "connect-confirm");
+		let now = 0;
+		const waiting = waitForConfirm(file, 1000, async (ms) => void (now += ms), () => now);
+		writeFileSync(file, "yes\n");
+		expect(await waiting).toBe(true);
+		expect(existsSync(file)).toBe(false);
+		writeFileSync(file, "no\n");
+		expect(await waitForConfirm(file, 1000, async (ms) => void (now += ms), () => now)).toBe(false);
+		now = 0;
+		expect(await waitForConfirm(file, 1000, async (ms) => void (now += ms), () => now)).toBe(false);
+	});
 });

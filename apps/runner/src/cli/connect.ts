@@ -5,7 +5,7 @@
  * setup token per runner it now is. Nothing is copied by hand. `cli.ts` keeps the key (as `yard login --with-key`
  * does), enrols the first runner (`up`) and adds the others as organizations (`addOrg`).
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { cpus, hostname, totalmem } from "node:os";
 import { join } from "node:path";
 import { createApiClient, unwrap } from "@yard/shared/client";
@@ -58,6 +58,11 @@ export function thisMachine(mode: "docker" | "direct") {
 export interface ConnectHooks {
 	/** The code and the link, as soon as there are: shown, and opened in a browser when there is one. */
 	onCode(code: string, verifyUrl: string, expiresAt: string): void;
+	/**
+	 * Approved in the browser: whether to go on. Yard for desktop's web app approves the code in its own page, so the
+	 * computer waits for the person's yes in the app's own screen first (`--confirm-file`). No: nothing is kept.
+	 */
+	confirm?(registrations: Registration[]): Promise<boolean>;
 	sleep?: (ms: number) => Promise<void>;
 	now?: () => number;
 }
@@ -69,6 +74,23 @@ export type ConnectResult = { ok: true; registrations: Registration[]; key?: str
  * Starts a connection and waits for the browser: until it is confirmed, refused, or expires. `connect`: the CLI key
  * and, when the person chose it, runners; `setup` / `add`: runners only (what `yard runner connect` asked for before).
  */
+/**
+ * `--confirm-file`: waits for Yard for desktop to write `yes` or `no` into `file` (the person's answer in its own
+ * screen), at most `ms`. The file is removed once read, so an answer never carries over to the next connection.
+ */
+export async function waitForConfirm(file: string, ms = 5 * 60_000, sleep: (ms: number) => Promise<void> = (t) => Bun.sleep(t), now: () => number = Date.now): Promise<boolean> {
+	const until = now() + ms;
+	while (now() < until) {
+		if (existsSync(file)) {
+			const answer = readFileSync(file, "utf8").trim();
+			rmSync(file, { force: true });
+			return answer === "yes";
+		}
+		await sleep(250);
+	}
+	return false;
+}
+
 export async function connectRunner(apiUrl: string, mode: "docker" | "direct", purpose: "connect" | "setup" | "add", hooks: ConnectHooks): Promise<ConnectResult> {
 	const client = createApiClient({ baseUrl: apiUrl });
 	const sleep = hooks.sleep ?? ((ms: number) => Bun.sleep(ms));
@@ -82,6 +104,7 @@ export async function connectRunner(apiUrl: string, mode: "docker" | "direct", p
 		await sleep(Math.max(1, started.interval) * 1000);
 		const answer = await unwrap(purpose === "connect" ? client.POST("/v1/connect/poll", poll) : client.POST("/v1/runners/connect/poll", poll)).catch(() => null);
 		if (!answer || answer.status === "pending") continue;
+		if (answer.status === "approved" && hooks.confirm && !(await hooks.confirm(answer.registrations ?? []))) return { ok: false, reason: "it was not confirmed on this computer" };
 		if (answer.status === "approved" && purpose === "connect" && (answer.key || answer.registrations?.length))
 			return { ok: true, registrations: answer.registrations ?? [], ...(answer.key ? { key: answer.key, keyId: answer.keyId } : {}) };
 		if (answer.status === "approved" && answer.registrations?.length) return { ok: true, registrations: answer.registrations };

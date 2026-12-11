@@ -39,6 +39,8 @@ export type SetupEvent<Step extends string = string> =
 	/** `yard runner connect`: the code and link to confirm in the browser, then who the machine now runs for. */
 	| { type: "connect"; code: string; verifyUrl: string; expiresAt: string }
 	| { type: "connected"; runners: { name: string; scope: "personal" | "org"; orgName: string | null }[] }
+	/** `yard connect --confirm-file`: approved in the browser, waiting for the person's yes on this computer. `orgs`: who it would run for ("you" for a personal runner); empty for the terminal only. */
+	| { type: "confirm"; orgs: string[] }
 	/** `yard runner install`: each step of the plan as it starts and ends. */
 	| { type: "install"; dep: string; label: string; state: "running" | "done" | "failed"; error: RunnerErrorReport | null };
 
@@ -171,8 +173,10 @@ export interface DesktopState {
 	mode: RunMode;
 	runner: (MachineStatus & { control: RunnerControlState; pending: number }) | null;
 	connections: Connection[];
-	/** A connection waiting for the browser: its code and page. */
-	connecting: { code: string; verifyUrl: string } | null;
+	/** A connection waiting for the browser: its code, page and end. */
+	connecting: { code: string; verifyUrl: string; expiresAt?: string } | null;
+	/** A connection the web app in the window started, approved there and waiting for the person's yes in this window. */
+	confirming?: { orgs: string[] } | null;
 	control: ControlDetails | null;
 	checks: CheckResult[] | null;
 	task: Task | null;

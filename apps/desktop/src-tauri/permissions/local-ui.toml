@@ -12,3 +12,8 @@ commands.allow = ["update_now"]
 identifier = "allow-web-view"
 description = "The rail shows or hides the web app, and tells the shell what the web app may know (desktop_info)."
 commands.allow = ["web_show", "web_hide", "set_desktop_info"]
+
+[[permission]]
+identifier = "allow-connect-code"
+description = "The local UI hands the shell the code of the connection the web app started (connect_start's answer)."
+commands.allow = ["connect_code"]

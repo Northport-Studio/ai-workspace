@@ -31,6 +31,12 @@ export const webOrigin = (api: string) => api.replace(/\/\/api\./, "//").replace
 export const LOCAL_API_URL = "http://127.0.0.1:8787";
 export const LOCAL_WEB_URL = "http://127.0.0.1:8080";
 
+/**
+ * The web app of a server whose `/v1/health` does not say: the one on this computer, or the API's address without
+ * `api.`. Another name is not guessed (null): the window then shows no web app and connects through the browser.
+ */
+export const guessWebUrl = (api: string): string | null => (api === LOCAL_API_URL ? LOCAL_WEB_URL : /^https?:\/\/api\./.test(api) ? webOrigin(api) : null);
+
 export const serverKind = (apiUrl: string): ServerKind => (apiUrl === DEFAULT_API_URL ? "official" : apiUrl === LOCAL_API_URL ? "local" : "custom");
 
 /** `/v1/health` of a Yard API: its web app's address, or null when it does not answer as one. */
@@ -259,6 +265,9 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 			return { url: `${await webUrlOf(url())}/${org}/w/${made.slug}` };
 		},
 		control: (dataDir, req) => controlRequest(dataDir, req),
+		answerConnect(file: string, yes: boolean) {
+			writeFileSync(file, yes ? "yes\n" : "no\n", { mode: 0o600 });
+		},
 		prepareDataDir(dataDir: string, given: RequestedBy | null) {
 			mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 			const saved = loadPersistedConfig(dataDir)?.control;
@@ -287,7 +296,7 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 		async server() {
 			const api = url();
 			const answer = await health(api);
-			return { kind: serverKind(api), apiUrl: api, webUrl: answer?.webUrl ?? (answer ? webOrigin(api) : null), reachable: !!answer };
+			return { kind: serverKind(api), apiUrl: api, webUrl: answer ? (answer.webUrl ?? guessWebUrl(api)) : null, reachable: !!answer };
 		},
 		async useServer(kind, given) {
 			if (kind === "official") return useApi(DEFAULT_API_URL);

@@ -1,7 +1,9 @@
 <script lang="ts">
 	/**
 	 * Welcome: Yard is installed and asks for nothing. Connect runs `yard connect`, which opens the browser on one code;
-	 * there the person confirms and chooses what this computer may do. Until then nothing is shared.
+	 * there the person confirms and chooses what this computer may do. Until then nothing is shared. In the shell, with
+	 * a server whose web app is known (`web`), Get started opens that web app in the window instead: the account, this
+	 * computer and the first workspace are all done there, and Connect with the browser stays as the other way.
 	 */
 	import { Button, Logo, Status } from "@yard/shared/ui";
 	import ServerRow from "./ServerRow.svelte";
@@ -14,9 +16,12 @@
 		task: Task | null;
 		switching: boolean;
 		onconnect: () => void;
+		/** The window can show the web app: Get started opens it. */
+		web?: boolean;
+		onstart?: () => void;
 		onserver: (kind: ServerKind, apiUrl?: string) => void;
 	}
-	let { server, connecting, task, switching, onconnect, onserver }: Props = $props();
+	let { server, connecting, task, switching, onconnect, onserver, web = false, onstart }: Props = $props();
 
 	const connect = $derived(task?.kind === "connect" ? task : null);
 	const confirmed = $derived(!!connect?.events.some((e) => e.type === "connected"));
@@ -44,6 +49,11 @@
 		<p class="m-0" data-connect-progress>
 			<Status label={confirmed ? (step && step.type === "step" ? `Confirmed. ${step.step}: ${step.detail}` : "Confirmed. Setting up this computer") : "Asking Yard for a code"} tone="info" spin />
 		</p>
+	{:else if web && onstart}
+		<Button variant="primary" size="lg" full onclick={onstart} disabled={switching || unreachable} data-get-started>Get started</Button>
+		{#if failed}<p class="m-0 text-small text-danger-text" data-connect-failed>{failed}</p>{/if}
+		<p class="m-0 text-small text-fg-muted">Create your account or sign in, connect this computer and make your first workspace, all in this window.</p>
+		<button type="button" class="text-small font-semibold text-accent-text underline" onclick={onconnect} disabled={switching || unreachable} data-connect>Connect with your browser instead</button>
 	{:else}
 		<Button variant="primary" size="lg" full onclick={onconnect} disabled={switching || unreachable} data-connect>Connect</Button>
 		{#if failed}<p class="m-0 text-small text-danger-text" data-connect-failed>{failed}</p>{/if}

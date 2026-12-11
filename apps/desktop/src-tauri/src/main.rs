@@ -13,7 +13,7 @@ mod web;
 use std::{
     fs,
     sync::atomic::{AtomicBool, Ordering},
-    sync::Mutex,
+    sync::{mpsc, Mutex},
     time::Duration,
 };
 use tauri::{
@@ -24,7 +24,7 @@ use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, Rect, RunEvent, Url, WebviewUrl, WindowEvent,
 };
 use tauri_plugin_shell::{process::CommandChild, ShellExt};
-use web::{DesktopInfo, Navigation};
+use web::{ConnectCode, DesktopInfo, Navigation};
 
 /// The `yard desktop` this app started (the window's backend), stopped when the app quits or installs an update: left
 /// running, it keeps `yard.exe` in the install folder open and the installer cannot replace it.
@@ -35,6 +35,8 @@ struct Backend(Mutex<Option<CommandChild>>);
 struct Web {
     origin: Mutex<Option<Url>>,
     info: Mutex<DesktopInfo>,
+    /// A `connect_start` waiting for the local UI's `connect_code`.
+    connect: Mutex<Option<mpsc::Sender<Result<ConnectCode, String>>>>,
 }
 
 fn stop_backend(app: &AppHandle) {
@@ -80,10 +82,13 @@ fn set_tray(app: AppHandle, state: String) -> Result<(), String> {
 
 /// The local UI shows the web app (the rail's "Yard") in the area it leaves for it, in CSS pixels. The first call
 /// creates the web webview on `origin` (the server's web app); a call with another origin (the server was changed)
-/// makes it again. The webview keeps its page while hidden, so switching back finds it as it was.
+/// makes it again. The webview keeps its page while hidden, so switching back finds it as it was. `path` (first run:
+/// `/setup`) opens that page of the origin; without it the page stays where the person left it.
 #[tauri::command]
-fn web_show(app: AppHandle, origin: String, api_origin: Option<String>, x: f64, y: f64, width: f64, height: f64) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+fn web_show(app: AppHandle, origin: String, api_origin: Option<String>, path: Option<String>, x: f64, y: f64, width: f64, height: f64) -> Result<(), String> {
     let origin = web::parse_origin(&origin)?;
+    let page = path.as_deref().and_then(|p| web::page_url(&origin, p));
     let api = api_origin.as_deref().and_then(|a| Url::parse(a).ok());
     let state = app.state::<Web>();
     let bounds = Rect { position: LogicalPosition::new(x, y).into(), size: LogicalSize::new(width.max(1.0), height.max(1.0)).into() };
@@ -91,6 +96,9 @@ fn web_show(app: AppHandle, origin: String, api_origin: Option<String>, x: f64, 
     if let Some(view) = app.get_webview(web::WEB) {
         if current.as_ref() == Some(&origin) {
             view.set_bounds(bounds).map_err(|e| e.to_string())?;
+            if let Some(page) = page {
+                view.navigate(page).map_err(|e| e.to_string())?;
+            }
             return view.show().map_err(|e| e.to_string());
         }
         let _ = view.close();
@@ -100,7 +108,7 @@ fn web_show(app: AppHandle, origin: String, api_origin: Option<String>, x: f64, 
     app.add_capability(web::bridge_capability(&origin)).map_err(|e| e.to_string())?;
     let (nav_web, nav_api, nav_app) = (origin.clone(), api.clone(), app.clone());
     let (new_app, new_web, new_api) = (app.clone(), origin.clone(), api);
-    let builder = WebviewBuilder::new(web::WEB, WebviewUrl::External(origin.clone()))
+    let builder = WebviewBuilder::new(web::WEB, WebviewUrl::External(page.unwrap_or_else(|| origin.clone())))
         .devtools(cfg!(debug_assertions))
         .on_navigation(move |to| match web::navigation(&nav_web, nav_api.as_ref(), to) {
             Navigation::Stay => true,
@@ -152,6 +160,50 @@ fn desktop_info(app: AppHandle) -> Result<DesktopInfo, String> {
 fn open_runner_screen(app: AppHandle, screen: String) -> Result<(), String> {
     let page = web::runner_screen(&screen).ok_or("Unknown screen")?;
     show_screen(&app, page);
+    Ok(())
+}
+
+/// Bridge: the web app starts connecting this computer (the Computer step of Get started). The local UI runs
+/// `yard connect` as it does for its own Connect button, but without opening the browser and with the confirm gate: the
+/// page gets only the code, approves it with the person's session, and the computer is connected only once the person
+/// says yes in the local UI ("Connect this computer to …?"), which no script of the web page can reach.
+#[tauri::command]
+async fn connect_start(app: AppHandle) -> Result<ConnectCode, String> {
+    let (tx, rx) = mpsc::channel();
+    {
+        let state = app.state::<Web>();
+        let mut waiting = state.connect.lock().map_err(|e| e.to_string())?;
+        if waiting.is_some() {
+            return Err("Already connecting this computer".into());
+        }
+        *waiting = Some(tx);
+    }
+    let main = app.get_webview("main").ok_or("The window is not open")?;
+    let asked = main.eval("window.dispatchEvent(new CustomEvent('yard:connect-start'))");
+    let answer = match asked {
+        Ok(()) => tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(60)))
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r.map_err(|_| "This computer did not answer in time".to_string())),
+        Err(e) => Err(e.to_string()),
+    };
+    // Whatever happened, the next connect_start may try again.
+    if let Ok(mut waiting) = app.state::<Web>().connect.lock() {
+        waiting.take();
+    }
+    answer?
+}
+
+/// The local UI's answer to `connect_start`: the code `yard connect` got, or why there is none.
+#[tauri::command]
+fn connect_code(app: AppHandle, code: Option<ConnectCode>, error: Option<String>) -> Result<(), String> {
+    let state = app.state::<Web>();
+    let waiting = state.connect.lock().map_err(|e| e.to_string())?.take().ok_or("Nothing is waiting for a code")?;
+    let answer = match code.and_then(ConnectCode::checked) {
+        Some(code) => Ok(code),
+        None => Err(error.map(|e| e.chars().take(300).collect()).unwrap_or_else(|| "This computer could not start connecting".into())),
+    };
+    let _ = waiting.send(answer);
     Ok(())
 }
 
@@ -211,6 +263,8 @@ fn main() {
             set_tray,
             set_auto_update,
             update_now,
+            connect_start,
+            connect_code,
             web_show,
             web_hide,
             set_desktop_info,

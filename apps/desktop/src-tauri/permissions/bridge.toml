@@ -8,3 +8,8 @@ commands.allow = ["desktop_info"]
 identifier = "allow-open-runner-screen"
 description = "The web app switches the window to one of this computer's screens."
 commands.allow = ["open_runner_screen"]
+
+[[permission]]
+identifier = "allow-connect-start"
+description = "The web app starts connecting this computer and gets the code to approve, never a token. The computer is connected only after the person says yes in the app's own screen."
+commands.allow = ["connect_start"]

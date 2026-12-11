@@ -33,6 +33,31 @@ once it is installed. The installer for your system is listed first.
 
 ## Download and set up
 
+### In the window {#first-run}
+
+On a fresh install the app opens on its welcome screen. Press **Get started**
+and Yard itself opens in the window: sign in, or make an account (with a code
+or GitHub; passkeys [as below](#window)). Then:
+
+1. **Get started** goes through your workspace and tools. At **Computer** it
+   offers **Connect this computer** instead of a download.
+2. Press it. The connect page opens in the same window with the code already
+   filled in. Choose what the computer may do (as in step 4 below) and press
+   **Connect**.
+3. The window switches to **This computer** and asks **Connect this computer
+   to run workspaces for …?** Nothing is set up until you press **Connect**
+   there; **Don't connect** leaves the computer as it was. This answer is
+   given on the computer itself, so a web page alone cannot connect it.
+4. The app gets the computer ready (as in step 3 below) and starts it. Press
+   **Yard** on the rail: Get started sees **This computer — connected** and
+   goes on to **AI** and your first workspace.
+
+Rather use your browser? **Connect with your browser instead** on the welcome
+screen does the steps below. A Yard server whose web app the app cannot find
+uses the browser too.
+
+### With your browser {#browser}
+
 1. In **Get started**, the **Computer** step (after your workspace and
    tools, before signing in to an AI) offers the download for your system
    (it is listed first). Or

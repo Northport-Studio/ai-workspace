@@ -22,8 +22,8 @@ runner domains, and falls back to the relay.
 - **Navigation lock** (`apps/desktop/src-tauri/src/web.rs`). It stays on the web origin, the API's `/v1/auth/` paths
   (OAuth start and callback) and GitHub's sign-in pages. Any other http(s) link, `target=_blank` and `window.open`
   open in the system browser; other schemes are refused. Previews open in the system browser.
-- **Bridge.** A capability added at run time (`web-bridge`) for the `web` webview and `<web origin>/*` only, with two
-  commands: `desktop_info` and `open_runner_screen` (phase 2 adds `connect_start`, behind a native confirm). No
+- **Bridge.** A capability added at run time (`web-bridge`) for the `web` webview and `<web origin>/*` only, with three
+  commands: `desktop_info`, `open_runner_screen` and `connect_start` (see below). No
   `core:default`, no shell plugin. Every command the app defines needs a permission (`AppManifest::commands`), so a
   page of another origin can call none of them. `desktop_info` carries no key or token: the desktop `#key=` stays in
   the local webview and in Rust.
@@ -34,6 +34,31 @@ runner domains, and falls back to the relay.
 
 Before this change the local UI's capability allowed only `set-tray`, so `set_auto_update` and `update_now` were
 refused by Tauri's ACL. The local UI now has permissions for each command it calls.
+
+## Connecting from the window
+
+`connect_start` lets Get started connect the computer it runs in without the system browser:
+
+1. The page calls `connect_start`. Rust passes it to the local UI (`yard:connect-start`), which starts
+   `yard connect --confirm-file <data dir>/connect-confirm` through the backend (`POST /api/connect {embedded:true}`,
+   no browser) and hands back the device code and its expiry (`connect_code`). Rust checks the code's shape and
+   returns only `{code, expiresAt}`; no key, token or URL reaches the page.
+2. The page opens `/connect?code=…&from=desktop`; the person approves as in a browser.
+3. Approval alone does not finish. The CLI emits a `confirm` event naming the organizations and waits up to five
+   minutes for the confirm file. The window switches to **This computer** and asks "Connect this computer to run
+   workspaces for …?". Only **Connect** there writes `yes`; anything else (no, timeout) ends the connect with nothing
+   saved.
+
+So a script on the web origin can start a connect and show its code, but cannot finish one: that needs a press in
+the local webview, which the web origin cannot reach (its capability allows neither `connect_code` nor any local
+command).
+
+The spec asked for a native confirm. No OS dialog crate (`rfd`, `tauri-plugin-dialog`) was available to this build,
+so the confirm is the app's own screen in the local webview. It has the property that matters (outside the web page's
+reach); swapping in an OS dialog later changes only where `yes` is pressed.
+
+`/setup` uses `desktop_info().runnerId`: once this computer is connected and online, the Computer step is done and
+the first workspace is placed on it. Without the bridge `/setup` is unchanged.
 
 ## Passkeys in the window
 

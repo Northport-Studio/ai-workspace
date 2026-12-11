@@ -10,7 +10,7 @@ fn main() {
         "web_hide",
         "set_desktop_info",
         "desktop_info",
-        "open_runner_screen",
+        "open_runner_screen", "connect_start", "connect_code",
     ])))
     .expect("tauri build");
 }

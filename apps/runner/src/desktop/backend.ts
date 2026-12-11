@@ -7,6 +7,7 @@
  * local control and support details all go through here. No key or token passes through the window, and every side
  * effect comes in through `DesktopDeps` so it is tested without a machine.
  */
+import { join } from "node:path";
 import { compareVersions, type RunnerErrorReport, runnerError, VERSION_RE } from "@yard/shared";
 import { redactSecrets } from "@yard/shared/redact";
 import type { CheckResult, Connection, Isolation, RunMode, ServerChoice, ServerKind, Task } from "@yard/shared/desktop";
@@ -77,6 +78,8 @@ export interface DesktopDeps {
 	 * yet (before the first connection); one saved earlier is kept.
 	 */
 	prepareDataDir(dataDir: string, owner: RequestedBy | null): void;
+	/** The person's answer to a connection the web app approved: written where `yard connect --confirm-file` waits for it. */
+	answerConnect?(file: string, yes: boolean): void;
 	existingRunners(): ExistingRunner[];
 	/** The runner's last `lines` log lines (its service log, or the file a terminal runner writes). */
 	recentLogs(dataDir: string, lines?: number): Promise<string[]>;
@@ -189,6 +192,8 @@ export class DesktopBackend {
 	 */
 	finishing = false;
 	task: Task | null = null;
+	/** The connection running now was started by the web app in the window: no browser, and the person's yes here first. */
+	private embedded = false;
 	dataDir: string;
 	runnerId: string | null = null;
 	server: ServerChoice | null = null;
@@ -327,6 +332,8 @@ export class DesktopBackend {
 			workspaceSlugs: Object.fromEntries(Object.keys(names).filter((id) => this.slugs.has(id)).map((id) => [id, this.slugs.get(id)!])),
 			/** The code and page of a connection waiting for the browser, while one does. */
 			connecting: this.connecting(),
+			/** A connection the web app approved, waiting for the person's yes here. */
+			confirming: this.confirming(),
 			control: control?.ok ? control.result : null,
 			checks: this.checks,
 			task: this.task,
@@ -361,12 +368,32 @@ export class DesktopBackend {
 	}
 
 	/** The `connect` event of a connection or an "Add organizations" that is still waiting for the browser. */
-	private connecting(): { code: string; verifyUrl: string } | null {
+	private connecting(): { code: string; verifyUrl: string; expiresAt: string } | null {
 		const t = this.task;
 		if (!t?.running || (t.kind !== "connect" && t.kind !== "orgs")) return null;
-		if (t.events.some((e) => e.type === "connected")) return null;
+		if (t.events.some((e) => e.type === "connected" || e.type === "confirm")) return null;
 		const e = [...t.events].reverse().find((x) => x.type === "connect");
-		return e && e.type === "connect" ? { code: e.code, verifyUrl: e.verifyUrl } : null;
+		return e && e.type === "connect" ? { code: e.code, verifyUrl: e.verifyUrl, expiresAt: e.expiresAt } : null;
+	}
+
+	/** A connection the web app approved, waiting for the person's yes in this window. */
+	private confirming(): { orgs: string[] } | null {
+		const t = this.task;
+		if (!t?.running || t.kind !== "connect" || !this.embedded) return null;
+		if (t.events.some((e) => e.type === "connected")) return null;
+		const e = [...t.events].reverse().find((x) => x.type === "confirm");
+		return e && e.type === "confirm" ? { orgs: e.orgs } : null;
+	}
+
+	private get confirmFile(): string {
+		return join(this.dataDir, "connect-confirm");
+	}
+
+	/** "Connect this computer to …?": the person's answer, here and nowhere else. False when nothing waits for one. */
+	confirmConnect(yes: boolean): boolean {
+		if (!this.confirming() || !this.d.answerConnect) return false;
+		this.d.answerConnect(this.confirmFile, yes);
+		return true;
 	}
 
 	/** `mode`: the setup screen's choice; a runner already set up keeps the mode it saved (`setMode` changes that). */
@@ -389,7 +416,8 @@ export class DesktopBackend {
 				const line = eventLine(e);
 				if (line) this.note(`  ${line}`);
 				// The confirmation page opens once, as soon as the CLI has its code.
-				if (e.type === "connect") void this.d.openUrl(e.verifyUrl).catch(() => {});
+				// Not when the web app in the window started it: that page approves the code itself.
+				if (e.type === "connect" && !(kind === "connect" && this.embedded)) void this.d.openUrl(e.verifyUrl).catch(() => {});
 				// Confirmed: the key is saved, so the window can name the account while the runner (if any) is set up.
 				if (e.type === "connected") {
 					if (e.runners.length) this.finishing = true;
@@ -460,7 +488,12 @@ export class DesktopBackend {
 	 * background service at once. Keys and tokens go from the API to the CLI, never through the window. Also "Run
 	 * workspaces on this computer" later, and "Connect again" when the key no longer works.
 	 */
-	async connect(): Promise<boolean> {
+	async connect(options: { embedded?: boolean } = {}): Promise<boolean> {
+		if (this.task?.running) throw new Error("something is already being set up; wait for it to finish");
+		// From the web app in the window (Get started's Computer step): it approves the code in its own page, so the
+		// computer is connected only after the person's yes in this window (`--confirm-file`, `confirmConnect`).
+		const embedded = !!options.embedded && !!this.d.answerConnect;
+		this.embedded = embedded;
 		this.d.prepareDataDir(this.dataDir, this.owner());
 		const mode = this.mode;
 		this.chosenMode = mode;
@@ -468,7 +501,8 @@ export class DesktopBackend {
 		const copy = this.d.installYard?.(this.dataDir) ?? null;
 		const argv = copy ? copy.slice(0, copy.at(-1) === "runner" ? -1 : undefined) : this.d.yardCli;
 		const server = this.server?.apiUrl;
-		const ok = await this.run("connect", "Connecting this computer", ["connect", ...(server ? ["--server", server] : []), "--service", "--mode", mode, ...(mode === "direct" ? ["--yes"] : []), "--no-install-docker", "--no-browser", "--data-dir", this.dataDir], undefined, argv);
+		const ok = await this.run("connect", "Connecting this computer", ["connect", ...(server ? ["--server", server] : []), "--service", "--mode", mode, ...(mode === "direct" ? ["--yes"] : []), "--no-install-docker", "--no-browser", ...(embedded ? ["--confirm-file", this.confirmFile] : []), "--data-dir", this.dataDir], undefined, argv);
+		this.embedded = false;
 		await this.afterSetup(ok);
 		return ok;
 	}

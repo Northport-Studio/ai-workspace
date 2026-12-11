@@ -7,6 +7,8 @@
 
 	const connect = new RunnerConnectState(page.url.searchParams.get("code") ?? "", page.url.searchParams.get("workspace"));
 	onMount(() => void connect.load());
+	/** Opened from Get started in Yard for desktop's window: the machine is this one, and the way back is Get started. */
+	const fromDesktop = page.url.searchParams.get("from") === "desktop";
 
 	/** "useyard.app · official", or the address of a self-hosted Yard. */
 	const serverLine = $derived.by(() => {
@@ -109,6 +111,9 @@
 				<Button variant="primary" size="lg" full loading={connect.busy === "approve"} disabled={connect.busy !== null || !connect.valid} onclick={() => void connect.answer("approve")}>Connect {request.machine.hostname}</Button>
 				<Button variant="ghost" size="lg" full loading={connect.busy === "deny"} disabled={connect.busy !== null} onclick={() => void connect.answer("deny")}>This was not me</Button>
 			</div>
+		{:else if request.status === "approved" && fromDesktop}
+			<Banner tone="info">Approved. Say yes in this window to connect it: Yard asks you on This computer.</Banner>
+			<Button variant="primary" size="lg" full href="/setup">Back to Get started</Button>
 		{:else if request.status === "approved"}
 			<Banner tone="info">Connected. Go back to the machine: it finishes by itself{connect.makesRunner ? " and shows under Computers" : ""}.</Banner>
 		{:else if request.status === "denied"}
