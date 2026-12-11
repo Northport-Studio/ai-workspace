@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { GroupOrder, groupProjects, nextProject, nextStep, pageState, projectGroup } from "./project-groups.ts";
+import { finishedWord, GroupOrder, groupProjects, nextProject, nextStep, pageState, projectGroup } from "./project-groups.ts";
 
 type Row = Pick<ContainerDto, "id" | "status" | "agentState" | "flow" | "criteria" | "updatedAt">;
 
@@ -85,5 +85,14 @@ describe("pageState", () => {
 		expect(pageState(row("d", "draft", "idle", "2026-01-01"))).toMatchObject({ group: "drafts", label: "Draft" });
 		expect(pageState(row("q", "done", "awaiting_input", "2026-01-01"))).toMatchObject({ group: "needs_you", label: "Needs input" });
 		expect(pageState(row("w", "ready", "running", "2026-01-01"))).toMatchObject({ group: "running", label: "Working" });
+	});
+
+	test("the sidebar's word for a finished project: merged once its work is merged, nothing left on the branch", () => {
+		expect(finishedWord(row("a", "done", "idle", "2026-01-01"))).toBe("ready");
+		expect(finishedWord(withRepos("done", [repo({})]))).toBe("ready");
+		expect(finishedWord(withRepos("done", [repo({ pushed: true, unpushed: 0, pr: { state: "open", mergeable: "mergeable" } })]))).toBe("ready");
+		// Merged: the branch has no commits left over the base, its pull request merged.
+		expect(finishedWord(withRepos("done", [repo({ commits: 0, unpushed: 0, pushed: true, pr: { state: "merged", mergeable: "unknown" } })]))).toBe("merged");
+		expect(projectGroup(withRepos("done", [repo({ commits: 0, unpushed: 0, pushed: true, pr: { state: "merged", mergeable: "unknown" } })]))).toBe("review");
 	});
 });

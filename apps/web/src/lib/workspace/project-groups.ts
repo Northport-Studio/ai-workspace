@@ -113,6 +113,11 @@ export function pageWhere(container: ContainerDto): { label: string; tone: "mute
 	}
 }
 
+/** The word of a finished project (the `review` group) in the sidebar: "merged" once its work is merged, else "ready". */
+export function finishedWord(container: ProjectLike): "merged" | "ready" {
+	return pageState(container).group === "merged" ? "merged" : "ready";
+}
+
 export function projectGroup(container: ProjectLike): ProjectGroup {
 	// At any stage: a finished project reads Done, but its agent asked something all the same.
 	if (container.agentState === "awaiting_input") return "needs_you";

@@ -31,7 +31,7 @@ import { agentOf, cutActive, needsYouRows } from "./place-lists.ts";
 import { projectNeed, type AskingItem } from "./home-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
-import { nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
+import { finishedWord, nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
 import { descendants, holds, projectTree, urgentRank, type ProjectNode } from "./project-tree.ts";
 import { recordVisit } from "./recent.svelte.ts";
 import { byRecentActivity, PROJECT_ROWS, recentRows } from "./sidebar-sections.ts";
@@ -70,7 +70,7 @@ export function projectLine(container: ContainerDto, merging: "merging" | "finis
 /** Whether a project was made from an old chat and has had no message since. Until then it folds under Earlier. */
 const isEarlier = (container: ContainerDto): boolean => !!(container as ContainerDto & { convertedAt?: string | null }).convertedAt;
 
-/** A project's state in one short word, at the right of its row in Active: asks, failed, working, ready, draft, stopped. */
+/** A project's state in one short word, at the right of its row in Active: asks, failed, working, ready, merged, draft, stopped. */
 const specWaits = (container: ContainerDto): boolean => projectNeed(container)?.label === "Spec waits for review";
 
 export function stateWord(container: ContainerDto): string {
@@ -78,7 +78,7 @@ export function stateWord(container: ContainerDto): string {
 	const { kind } = projectStatus(container);
 	if (group === "needs_you") return kind === "setup_failed" || kind === "error" ? "failed" : "asks";
 	if (group === "running") return "working";
-	if (group === "review") return "ready";
+	if (group === "review") return finishedWord(container);
 	// A draft whose spec waits for review waits on you, as Home's Needs you says.
 	if (specWaits(container)) return "review";
 	return kind === "stopped" ? "stopped" : "draft";
