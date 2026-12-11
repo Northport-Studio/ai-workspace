@@ -164,6 +164,8 @@ export class NextStepSystem {
 		if (this.gitBusy) return;
 		this.gitBusy = "resolve";
 		this.failure = null;
+		// The chat shown now is where the agent is asked, even if another tab is opened while the base is fetched.
+		const chatId = this.session.chatToAsk(this.container.id);
 		const inProgress = !!repo.operation;
 		try {
 			const fetch = async () => {
@@ -186,7 +188,7 @@ export class NextStepSystem {
 			};
 			const files = await filesToResolve({ inProgress, conflicted: repo.conflicted, fetch, conflicts });
 			if (!files) return;
-			if (await this.session.resolveWithAgent(this.container.id, repo, files, inProgress, { workspaceId: this.container.workspaceId, container: this.container.slug })) this.finishing = null;
+			if (await this.session.resolveWithAgent(this.container.id, repo, files, inProgress, { workspaceId: this.container.workspaceId, container: this.container.slug }, chatId)) this.finishing = null;
 		} catch (err) {
 			this.failure = { text: `Could not start the agent: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
 		} finally {
