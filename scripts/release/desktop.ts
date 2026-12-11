@@ -16,9 +16,10 @@
  * Targets: darwin-arm64, darwin-x64, windows-x64, linux-x64 (or their Rust names, e.g. aarch64-apple-darwin). A
  * Mac builds the macOS ones, Windows the Windows one, Linux the AppImage (with WebKitGTK's development packages).
  */
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { unzipEntry } from "../lib/archive.ts";
 import { appleSigningEnv } from "./apple-certificate.ts";
 import { capture, dist, ReleaseError, root, run } from "./common.ts";
 import { RUNNER_TARGETS, runnerArchive } from "./runner.ts";
@@ -64,16 +65,21 @@ export function findDesktopTarget(name: string | undefined): DesktopTarget {
 function placeSidecar(t: DesktopTarget): void {
 	const runner = RUNNER_TARGETS.find((r) => `${r.os}-${r.arch}` === t.yard)!;
 	const archive = runnerArchive(runner);
+	const dir = join(root, "apps/desktop/src-tauri/binaries");
+	mkdirSync(dir, { recursive: true });
+	if (runner.os === "windows") {
+		// Read in-process: Git Bash's GNU tar cannot read the .zip, and Windows PowerShell's Expand-Archive fails
+		// (without failing the command) when PowerShell 7's module path leaks into it, as on GitHub's runners.
+		const exe = unzipEntry(readFileSync(archive), "yard.exe");
+		if (!exe) throw new ReleaseError(`${archive} has no yard.exe`);
+		writeFileSync(join(dir, `yard-${t.rust}.exe`), exe);
+		return;
+	}
 	const unpack = mkdtempSync(join(tmpdir(), "yard-sidecar-"));
 	try {
-		// Git Bash's GNU tar cannot read the Windows .zip, so PowerShell unpacks that one; options go before the file,
-		// since macOS's bsdtar reads anything after it as a member name.
-		if (runner.os === "windows") run(["powershell", "-NoProfile", "-Command", `Expand-Archive -Force -Path '${archive}' -DestinationPath '${unpack}'`]);
-		else run(["tar", "-xzf", archive, "-C", unpack]);
-		const ext = runner.os === "windows" ? ".exe" : "";
-		const dir = join(root, "apps/desktop/src-tauri/binaries");
-		mkdirSync(dir, { recursive: true });
-		copyFileSync(join(unpack, `yard${ext}`), join(dir, `yard-${t.rust}${ext}`));
+		// Options go before the file, since macOS's bsdtar reads anything after it as a member name.
+		run(["tar", "-xzf", archive, "-C", unpack]);
+		copyFileSync(join(unpack, "yard"), join(dir, `yard-${t.rust}`));
 	} finally {
 		rmSync(unpack, { recursive: true, force: true });
 	}
