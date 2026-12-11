@@ -98,9 +98,12 @@ go into the project and a note says what was added, with **Undo**: that takes
 the links and the files back out. What it does not take (another project, or
 a thing set not to be context) is refused, and a note says why.
 
-Projects in the sidebar's **Active** list are grouped by what they wait for.
-Within a group, drag a project above or below another to put them in your
-own order; this browser remembers it. In the sidebar's **Pinned**, drag a row
+Projects in the sidebar's **Projects** list are listed newest first, by when
+they were started, so a row stays where it is while its project works. Drag a
+project to the top or bottom edge of another (a line shows where it goes) to
+put it above or below; this browser remembers your order, and a project
+started later comes in on top. Dropped on the middle of a row instead, the
+dragged item is added to that project as context. In the sidebar's **Pinned**, drag a row
 onto another to move it there.
 
 **Pinned**, on the workspace overview (the sidebar's **Overview** row, which

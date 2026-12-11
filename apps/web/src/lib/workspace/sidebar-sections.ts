@@ -34,11 +34,14 @@ export function moveSection(ids: readonly string[], id: string, by: -1 | 1): str
 	return next;
 }
 
-/** Projects, newest activity first; those the person dragged into an order keep it, ahead of the rest. */
-export function byRecentActivity<T extends { id: string; updatedAt: string }>(projects: readonly T[], order: readonly string[]): T[] {
+/**
+ * Projects, newest created first, so a row stays where it is while its project works. Those the person dragged into an
+ * order keep it; a project started since (never placed) comes first, where the newest belongs.
+ */
+export function byCreated<T extends { id: string; createdAt: string }>(projects: readonly T[], order: readonly string[]): T[] {
 	const placed = order.map((id) => projects.find((project) => project.id === id)).filter((project): project is T => !!project);
-	const rest = projects.filter((project) => !order.includes(project.id)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-	return [...placed, ...rest];
+	const rest = projects.filter((project) => !order.includes(project.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+	return [...rest, ...placed];
 }
 
 /** Recents: the last things opened in this workspace, any kind, each as the row the sidebar already has for it. */

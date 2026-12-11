@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { continueMessage, followUpText, madeFrom, subProjectOf } from "#lib/container/project-report.svelte.ts";
 import { depthIn, parentChoices } from "#lib/project/sub-projects.svelte.ts";
-import { descendants, holds, projectLines, projectTree, urgentRank } from "./project-tree.ts";
+import { descendants, holds, projectLines, projectTree } from "./project-tree.ts";
 
 type P = { id: string; parentId: string | null; title: string };
 const p = (id: string, parentId: string | null = null): P => ({ id, parentId, title: id });
@@ -35,9 +35,6 @@ describe("projectTree", () => {
 		]);
 		const open = projectLines(tree, () => true);
 		expect(open.map((l) => `${"-".repeat(l.depth)}${l.item.id}`)).toEqual(["review", "-ssrf", "--deep", "-sqli", "billing", "orphan"]);
-		const rank = (x: P) => (x.id === "deep" ? 0 : 3);
-		expect(urgentRank(tree[0]!, rank)).toBe(0);
-		expect(urgentRank(tree[1]!, rank)).toBe(3);
 	});
 });
 

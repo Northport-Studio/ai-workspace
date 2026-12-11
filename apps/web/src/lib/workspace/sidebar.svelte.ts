@@ -31,10 +31,10 @@ import { agentOf, cutActive, needsYouRows } from "./place-lists.ts";
 import { projectNeed, type AskingItem } from "./home-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
-import { finishedWord, nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./project-groups.ts";
-import { descendants, holds, projectTree, urgentRank, type ProjectNode } from "./project-tree.ts";
+import { finishedWord, nextStep, projectGroup, projectStatus } from "./project-groups.ts";
+import { descendants, holds, projectTree, type ProjectNode } from "./project-tree.ts";
 import { recordVisit } from "./recent.svelte.ts";
-import { byRecentActivity, PROJECT_ROWS, recentRows } from "./sidebar-sections.ts";
+import { byCreated, PROJECT_ROWS, recentRows } from "./sidebar-sections.ts";
 import { refOfRow } from "#lib/chat/mentionables.ts";
 import { Selection } from "./selection.svelte.ts";
 import { relativeTime } from "./time.ts";
@@ -55,8 +55,7 @@ export const MERGING_STATUS = {
 
 /** A project of Active's tree, with its row. */
 type ActiveNode = ProjectNode<{ id: string; entry: { container: ContainerDto; row: NavDoc } }>;
-/** Where a project's own state puts it among Active's groups (lower is more urgent). */
-const activeRank = (item: { entry: { container: ContainerDto } }): number => SIDEBAR_SECTIONS.findIndex(({ group }) => group === projectGroup(item.entry.container));
+
 
 /** The second line of a project's row: where it works, and where it stands (`merging`: what this browser's merge of it is at). */
 export function projectLine(container: ContainerDto, merging: "merging" | "finishing" | null = null): string {
@@ -481,7 +480,7 @@ export class SidebarState {
 			};
 		};
 		const listed: NavDoc[] = shown.map((node) => rowOf(node, 0));
-		// Recents, then Projects: the 6 with the latest activity and their live state, "Show all" unfolding the rest in
+		// Recents, then Projects: the first 6 (newest created, or as dragged) and their live state, "Show all" unfolding the rest in
 		// place; the heading opens the projects list. Everything else is in Everything, ⌘K and More.
 		const sections: NavKindSection[] = [
 			{ id: "recent", label: "Recents", items: this.recents, folded: this.tree.folded("recent"), empty: "What you open shows here" },
@@ -492,15 +491,14 @@ export class SidebarState {
 	});
 
 	/**
-	 * Active's open projects as a tree: sub-projects fold under their parent, the top level lists each parent in the group
-	 * of whatever under it is most urgent (a sub-project that asks puts its parent under Needs you), and every level keeps
-	 * the order the person dragged its rows into.
+	 * Active's open projects as a tree: sub-projects fold under their parent, newest created first at every level, so a
+	 * row does not move while its project works; every level keeps the order the person dragged its rows into.
 	 */
 	readonly #activeTree = $derived.by(() => {
 		const current = this.#projectEntries.find((entry) => entry.row.current)?.container.id ?? null;
 		const entries = this.#projectEntries.filter((entry) => !isEarlier(entry.container) && !parked(entry.container, current));
-		const open = byRecentActivity(
-			entries.map((entry) => ({ id: entry.container.id, updatedAt: entry.container.updatedAt, entry })),
+		const open = byCreated(
+			entries.map((entry) => ({ id: entry.container.id, createdAt: entry.container.createdAt, entry })),
 			this.tree.projectOrder,
 		).map(({ entry }) => entry);
 		return projectTree(open.map((entry) => ({ id: entry.container.id, parentId: entry.container.parentId, entry })));
@@ -527,7 +525,7 @@ export class SidebarState {
 		});
 	});
 
-	/** Every row of Active's tree, top to bottom, with the rows it can be moved among: its siblings, in the same group at the top. */
+	/** Every row of Active's tree, top to bottom, with the rows it can be moved among: its siblings. */
 	readonly #activeLines = $derived.by(() => {
 		const lines: { id: string; among: string }[] = [];
 		const walk = (nodes: ActiveNode[], among: (node: ActiveNode) => string) => {
@@ -536,7 +534,7 @@ export class SidebarState {
 				walk(node.children, () => `under:${node.item.id}`);
 			}
 		};
-		walk(this.#activeTree, (node) => `top:${urgentRank(node, activeRank)}`);
+		walk(this.#activeTree, () => "top");
 		return lines;
 	});
 
@@ -675,7 +673,7 @@ export class SidebarState {
 		return !dragged || !dropRefusal({ kind: (target.kind ?? "doc") as WorkRef["kind"], id: target.ref?.id ?? target.id }, dragged.ref ?? ({ kind: dragged.kind ?? "doc", id: dragged.id } as WorkRef));
 	};
 
-	/** Whether `dragged` can be put before or after `target` in `section`: Active's projects, among siblings of one group. */
+	/** Whether `dragged` can be put before or after `target` in `section`: Active's projects, among their siblings. */
 	movable = (section: NavKindSection["id"], dragged: NavDoc, target: NavDoc): boolean => {
 		if (section !== "active" || dragged.kind !== "project" || target.kind !== "project" || dragged.id === target.id) return false;
 		const of = (id: string) => this.#activeLines.find((line) => line.id === id)?.among;
