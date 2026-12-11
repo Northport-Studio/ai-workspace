@@ -98,6 +98,14 @@ hidden on a Mac. A system-browser hand-off for passkeys is the other way out (sp
   `desktop_info.localDirect` is set, checks `/.well-known/yard-runner` against the device key with WebCrypto Ed25519,
   and only then uses the listener. A failure backs off local for five minutes and goes on to the runner's own address
   or the relay.
+- **Files.** Downloads (`saveFile`) and the preview's reads (`fetchFile`) in `apps/web/src/lib/files/download.ts` take
+  a `file` ticket for the API's `/file` address and read `GET /files` on the listener, else the API. Uploads ask
+  `POST /uploads` with `local: true`; the API answers `mode: "local"` with an `upload` ticket (a new purpose, not
+  `file` as the plan said: a ticket that writes names its one path and size, and a read ticket stays read-only) and
+  the relay URL as the fallback. Images shown with `<img src>` still load from the API.
+- **Logs.** Not moved, and no `logs` purpose yet. App logs are a backlog of at most 500 lines read once as JSON, and
+  live lines already arrive pushed on the realtime channel: a ticket per read would cost an API round trip for less
+  than it saves. A runner-side log stream (backlog, then lines as they are written) would be worth a `logs` ticket.
 - **Engines.** Not yet run: the WKWebView and WebKitGTK mixed-content spikes, and granting WebView2's local network
   access permission from the shell. Where an engine blocks the request, the proof fails and terminals use the relay.
 

@@ -73,6 +73,8 @@ interface PendingUpload {
 	bucketId: string | null;
 	size: number;
 	expiresAt: number;
+	/** Sent to the runner's loopback listener (local direct): completing it only indexes what the runner wrote. */
+	local?: boolean;
 }
 
 function containerOf(value: string | undefined): string | null {
@@ -165,6 +167,18 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 			if (conv.workspaceId !== scope.workspace.id) throw new RequestError(404, "conversation_not_found", "No such conversation.");
 			path = `${messageUploadDir(conv.id)}${id.slice(4, 12)}-${name}`;
 		}
+		const relayUrl = `${deps.env.PUBLIC_API_URL}/v1/workspaces/${scope.workspace.id}/uploads/${id}/content`;
+		// Yard for desktop, uploading to a workspace on its own computer: straight to the runner's loopback listener, with a
+		// ticket for this one path. The relay is the fallback, so it stays within the relay's limit.
+		if (body.local && body.size <= UPLOAD_RELAY_MAX_BYTES) {
+			const runnerId = requireLive(scope, (rid) => links.isOnline(rid));
+			const [row] = await db.select({ localDirect: runner.localDirect, deviceKey: runner.devicePublicKey }).from(runner).where(eq(runner.id, runnerId));
+			if (row?.localDirect && row.deviceKey) {
+				const { ticket } = await deps.direct.issue({ runnerId, userId: scope.auth.user.id, workspaceId: scope.workspace.id, container, purpose: "upload", path, size: body.size });
+				uploads.set(id, { workspaceId: scope.workspace.id, orgId: scope.org.id, userId: scope.auth.user.id, root: rootFor(scope.workspace.id, container), path, key: null, bucketId: null, size: body.size, expiresAt: Date.now() + 3600_000, local: true });
+				return c.json({ id, mode: "local" as const, url: relayUrl, path, ticket, deviceKey: row.deviceKey }, 200);
+			}
+		}
 		const key = keys.upload(scope.org.id, id, name);
 		const signed = await storage.sign({ orgId: scope.org.id, workspaceId: scope.workspace.id }, "PUT", key, 3600);
 		if (!signed && body.size > UPLOAD_RELAY_MAX_BYTES) {
@@ -172,7 +186,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		}
 		uploads.set(id, { workspaceId: scope.workspace.id, orgId: scope.org.id, userId: scope.auth.user.id, root: rootFor(scope.workspace.id, container), path, key: signed ? key : null, bucketId: scope.workspace.storageBucketId, size: body.size, expiresAt: Date.now() + 3600_000 });
 		return c.json(
-			{ id, mode: signed ? ("bucket" as const) : ("relay" as const), url: signed ?? `${deps.env.PUBLIC_API_URL}/v1/workspaces/${scope.workspace.id}/uploads/${id}/content`, path },
+			{ id, mode: signed ? ("bucket" as const) : ("relay" as const), url: signed ?? relayUrl, path },
 			200,
 		);
 	});
@@ -205,8 +219,16 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const { ws, id } = c.req.valid("param");
 		const scope = await requireWorkspace(c, ws, "edit");
 		const upload = uploads.get(id);
-		if (!upload || upload.workspaceId !== scope.workspace.id || upload.userId !== scope.auth.user.id || !upload.key) throw new RequestError(404, "upload_not_found");
+		if (!upload || upload.workspaceId !== scope.workspace.id || upload.userId !== scope.auth.user.id || (!upload.key && !upload.local)) throw new RequestError(404, "upload_not_found");
 		const runnerId = requireLive(scope, (rid) => links.isOnline(rid));
+		if (upload.local) {
+			// The bytes went to the runner directly: read back what it wrote (its first megabyte) to index it as the relay does.
+			const read = await links.call(runnerId, "fs.read", { root: upload.root, path: upload.path, encoding: "base64", maxBytes: 1024 * 1024 }, { timeoutMs: 60_000 });
+			uploads.delete(id);
+			if (upload.root.scope === "workspace") await uploadIndexed(deps.db, { workspaceId: upload.workspaceId, path: upload.path, by: scope.auth.user.name, text: read.truncated ? null : textOfUpload(upload.path, Buffer.from(read.content, "base64")) }).catch(() => {});
+			return c.json({ path: upload.path, size: read.size }, 200);
+		}
+		if (!upload.key) throw new RequestError(404, "upload_not_found");
 		const url = await storage.signFrom(upload.bucketId, { orgId: upload.orgId, workspaceId: upload.workspaceId }, "GET", upload.key, 900);
 		if (!url) throw new RequestError(409, "storage_required", "Storage is not configured.");
 		const pulled = await links.call(runnerId, "storage.pull", { root: upload.root, path: upload.path, url }, { timeoutMs: 10 * 60_000 });

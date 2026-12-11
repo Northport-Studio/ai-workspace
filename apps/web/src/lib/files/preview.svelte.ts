@@ -12,6 +12,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
 import { highlightLines } from "#lib/code/highlight.ts";
 import { hub } from "#lib/realtime/hub.ts";
+import { fetchFile } from "./download.ts";
 import { decodeHead, workspaceUrlFor, looksBinary, PDF_PREVIEW_BYTES, TEXT_PREVIEW_BYTES, type PreviewKind } from "./preview-kind.ts";
 
 export { isTextual, mayBeText, previewKind, type PreviewKind } from "./preview-kind.ts";
@@ -156,7 +157,7 @@ class FilePreviews {
 	async #read(url: string, name: string, kind: PreviewKind, fresh: boolean): Promise<void> {
 		const before = this.#text.get(url);
 		try {
-			const response = await fetch(url, { credentials: "include", cache: fresh ? "no-cache" : "default" });
+			const response = await fetchFile(url, { cache: fresh ? "no-cache" : "default" });
 			if (!response.ok) throw Object.assign(new Error("unreadable"), { code: await errorCode(response) });
 			const { bytes, truncated } = await readHead(response, TEXT_PREVIEW_BYTES);
 			if (looksBinary(bytes)) {
@@ -200,7 +201,7 @@ class FilePreviews {
 		this.#pdfs.set(key, { url: null });
 		void (async () => {
 			try {
-				const response = await fetch(url, { credentials: "include", cache: version > 0 ? "no-cache" : "default" });
+				const response = await fetchFile(url, { cache: version > 0 ? "no-cache" : "default" });
 				if (!response.ok) throw Object.assign(new Error("unreadable"), { code: await errorCode(response) });
 				const bytes = new Uint8Array(await response.arrayBuffer());
 				if (bytes.length > PDF_PREVIEW_BYTES) throw Object.assign(new Error("too large"), { code: "too_large" });

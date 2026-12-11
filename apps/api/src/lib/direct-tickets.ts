@@ -64,7 +64,7 @@ export class DirectTickets {
 	}
 
 	/** A ticket for one connection, valid for a minute. */
-	async issue(input: { runnerId: string; userId: string; workspaceId: string; container: string | null; purpose: "terminal" | "file"; terminalId?: string }): Promise<{ ticket: string; expiresAt: Date }> {
+	async issue(input: { runnerId: string; userId: string; workspaceId: string; container: string | null; purpose: "terminal" | "file" | "upload"; terminalId?: string; path?: string; size?: number }): Promise<{ ticket: string; expiresAt: Date }> {
 		const key = await this.loadKey();
 		const expiresAt = new Date(Date.now() + TICKET_TTL_MS);
 		const [row] = await this.deps.db.insert(directTicket).values({ runnerId: input.runnerId, userId: input.userId, workspaceId: input.workspaceId, purpose: input.purpose, expiresAt }).returning({ id: directTicket.id });
@@ -77,6 +77,8 @@ export class DirectTickets {
 			ctr: input.container,
 			purpose: input.purpose,
 			...(input.terminalId ? { terminalId: input.terminalId } : {}),
+			...(input.path !== undefined ? { path: input.path } : {}),
+			...(input.size !== undefined ? { size: input.size } : {}),
 			exp: Math.floor(expiresAt.getTime() / 1000),
 		};
 		const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
@@ -119,6 +121,8 @@ export class DirectTickets {
 		const access = await workspaceAccess(db, claimed.userId, claimed.workspaceId);
 		if (!access || access.workspace.runnerId !== runnerId) throw new RequestError(403, "ticket_refused", "This person no longer has access to that workspace here.");
 		if (claimed.purpose === "terminal" && !canEditWorkspace(access.role)) throw new RequestError(403, "ticket_refused", "Viewers do not get a terminal.");
+		// An upload writes, as the relayed upload route does: editors only (the path is signed into the ticket).
+		if (claimed.purpose === "upload" && !canEditWorkspace(access.role)) throw new RequestError(403, "ticket_refused", "Viewers cannot upload files.");
 		// A file of the workspace root (the runner names it) in a tab's folder needs that tab to be this workspace's, as through the API.
 		if (claimed.purpose === "file" && path !== undefined) {
 			await requireSheetPath(db, claimed.userId, claimed.workspaceId, path, "view").catch(() => {

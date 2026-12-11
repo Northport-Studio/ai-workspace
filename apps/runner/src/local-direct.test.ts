@@ -117,6 +117,38 @@ describe("local direct", () => {
 		expect((await preflight("https://evil.example")).headers.get("access-control-allow-private-network")).toBeNull();
 	});
 
+	test("an upload goes to the listener with a ticket for its one path, then reads back over loopback", async () => {
+		const bytes = new TextEncoder().encode("Shot list, day two\n");
+		const up = await alex.json<{ id: string; mode: string; path: string; ticket?: string; deviceKey?: string; url: string }>(`/v1/workspaces/${wsId}/uploads`, { json: { name: "shots.txt", size: bytes.length, local: true } });
+		expect(up.mode).toBe("local");
+		expect(up.ticket && up.deviceKey).toBeTruthy();
+		const put = (path: string, body: Uint8Array, headers: Record<string, string> = {}) =>
+			fetch(`${base}/files?path=${encodeURIComponent(path)}`, { method: "PUT", body, headers: { authorization: `Yard-Ticket ${up.ticket}`, origin: ORIGIN, ...headers } });
+		// The ticket names the path and the size: another path, another size, a page that is not the web app are refused first.
+		expect((await put("uploads/other.txt", bytes)).status).toBe(403);
+		expect((await put(up.path, new TextEncoder().encode("longer than announced, by a lot"))).status).toBe(400);
+		expect((await fetch(`${base}/files?path=${encodeURIComponent(up.path)}`, { method: "PUT", body: bytes, headers: { authorization: `Yard-Ticket ${up.ticket}` } })).status).toBe(403);
+		const sent = await put(up.path, bytes);
+		expect(sent.status).toBe(200);
+		expect(sent.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+		expect(await sent.json()).toEqual({ path: up.path, size: bytes.length });
+		// Once only.
+		expect((await put(up.path, bytes)).status).toBe(403);
+		expect(await alex.json(`/v1/workspaces/${wsId}/uploads/${up.id}/complete`, { method: "POST" })).toEqual({ path: up.path, size: bytes.length });
+		const read = await fetch(`${base}/files?path=${encodeURIComponent(up.path)}`, { headers: { authorization: `Yard-Ticket ${await ticket(alex, { purpose: "file" })}`, origin: ORIGIN } });
+		expect(read.status).toBe(200);
+		expect(await read.text()).toBe("Shot list, day two\n");
+		// An upload ticket opens nothing else.
+		expect((await fetch(`${base}/files?path=${encodeURIComponent(up.path)}`, { headers: { authorization: `Yard-Ticket ${up.ticket}`, origin: ORIGIN } })).status).toBe(403);
+	});
+
+	test("a viewer cannot start an upload; too large for the relay goes the usual way", async () => {
+		// Hannah was made a viewer above.
+		expect((await hannah.request(`/v1/workspaces/${wsId}/uploads`, { json: { name: "x.txt", size: 3, local: true } })).status).toBe(403);
+		const big = await alex.json<{ mode: string }>(`/v1/workspaces/${wsId}/uploads`, { json: { name: "film.mov", size: 60 * 1024 * 1024, local: true } }).catch(() => ({ mode: "refused" }));
+		expect(big.mode).not.toBe("local");
+	});
+
 	test("a runner without the listener: local tickets are refused with 409", async () => {
 		const created = await alex.json<{ runner: { id: string }; token: string }>(`/v1/orgs/${orgId}/runners`, { json: { name: "server" } });
 		const plain = createTestRunner();

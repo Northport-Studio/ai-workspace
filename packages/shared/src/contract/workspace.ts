@@ -259,17 +259,25 @@ export const CreateUploadBody = z
 		place: z.enum(["uploads"]).optional(),
 		/** A file pasted or dropped into a conversation: kept as `uploads/messages/<conversation id>/<name>`, for its members. */
 		conversation: z.string().optional(),
+		/** Yard for desktop: send the bytes to this computer's runner over its loopback listener when it has one (`mode: "local"`). */
+		local: z.boolean().optional(),
 	})
 	.meta({ id: "CreateUploadBody" });
 
 export const UploadTicket = z
 	.object({
 		id: z.string(),
-		/** `bucket`: PUT the bytes to `url` (a signed bucket URL). `relay`: PUT them to `url` on the API, which passes them to the runner. */
-		mode: z.enum(["bucket", "relay"]),
+		/**
+		 * `bucket`: PUT the bytes to `url` (a signed bucket URL). `relay`: PUT them to `url` on the API, which passes them to
+		 * the runner. `local` (Yard for desktop): PUT them to the runner's loopback listener with `ticket`, once it proved it
+		 * holds `deviceKey`, then complete the upload; `url` is the relay, if that fails.
+		 */
+		mode: z.enum(["bucket", "relay", "local"]),
 		url: z.string(),
 		/** Where the file will be inside the workspace. */
 		path: z.string(),
+		ticket: z.string().optional(),
+		deviceKey: z.string().optional(),
 	})
 	.meta({ id: "UploadTicket" });
 export const UploadResult = z.object({ path: z.string(), size: z.number() }).meta({ id: "UploadResult" });

@@ -199,8 +199,11 @@ export const DirectTicketPayload = z.object({
 	sub: z.string(),
 	ws: z.string(),
 	ctr: z.string().nullable(),
-	purpose: z.enum(["terminal", "file"]),
+	/** `upload`: one file written on the runner's loopback listener (local direct), at `path`, at most `size` bytes. */
+	purpose: z.enum(["terminal", "file", "upload"]),
 	terminalId: z.string().optional(),
+	path: z.string().optional(),
+	size: z.number().int().nonnegative().optional(),
 	/** Seconds since the epoch; a ticket opens a connection only before this. */
 	exp: z.number().int(),
 });

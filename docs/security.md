@@ -250,8 +250,19 @@ are those of direct runner domains, plus:
 - The page sends the ticket only after the listener signed a fresh nonce
   with that key, so another program that took the port first never sees a
   ticket. Any failure sends the page to the relay for five minutes.
+- Files use the same `file` tickets as direct runner domains (`GET /files`,
+  read through the runner's own `fs.readStream` and its jail). Uploads are
+  loopback only, with an `upload` ticket the API issues from
+  `POST /v1/workspaces/{ws}/uploads` (`local: true`, editors, at most the
+  relay's 50 MB). The ticket signs the upload's path and size, chosen by the
+  API as for any upload: `PUT /files` refuses another path or another
+  `Content-Length`, and writes through `fs.writeStream`, so the jail, the
+  size check and the write beside the target apply as for a relayed upload.
+  An upload ticket opens nothing else, and a file ticket cannot write.
+  Completing the upload only reads the file back for the search index.
 - The shell does not grant WebView2's local network access prompt itself:
-  where an engine blocks the loopback request, terminals use the relay.
+  where an engine blocks the loopback request, terminals and files use the
+  relay. A failed local upload goes through the relay with the same upload.
 
 ## Hosting and the public edge
 

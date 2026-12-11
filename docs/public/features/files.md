@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse and edit the workspa
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-12-10
+updated: 2026-12-11
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -238,6 +238,15 @@ in a reply or in a Markdown file such as a report, a **Download** button
 follows the link; see [the chat](chat.md#files-to-download). While the computer is offline, images and files are served
 from the workspace's stored copy when your organization has
 [storage](storage.md) set up.
+
+### In Yard for desktop {#desktop}
+
+When the workspace is on the computer you are using, Yard for desktop moves
+files between the window and the workspace on that computer directly.
+Uploads of up to 50 MB, downloads of up to 200 MB and the file previews you
+read do not travel through Yard's servers, so they are as fast as your
+disk. Nothing changes for you: if the direct path does not answer, the
+file takes the usual way through Yard.
 
 ## Exporting Markdown as .md or PDF {#export}
 

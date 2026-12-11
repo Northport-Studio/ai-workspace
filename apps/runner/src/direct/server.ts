@@ -12,7 +12,7 @@
  * refused. Tickets come in a header or a WebSocket subprotocol, never in a
  * URL, and are never logged.
  */
-import { DirectTicketPayload, directProofMessage, type FileStreamOut, PtyClientChunk, type RootRef } from "@yard/shared/protocol";
+import { DirectTicketPayload, directProofMessage, FILE_CHUNK_BYTES, FILE_STREAM_WINDOW, type FileStreamOut, PtyClientChunk, type RootRef } from "@yard/shared/protocol";
 import { mimeFor, safeFileName } from "@yard/shared";
 import type { Server, ServerWebSocket } from "bun";
 import { readFileSync } from "node:fs";
@@ -94,9 +94,9 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 		return entry.n > perMinute;
 	};
 
-	const cors = (origin: string | null): Record<string, string> =>
-		origin && ctx.webOrigins().includes(origin) ? { "access-control-allow-origin": origin, "access-control-allow-headers": "authorization", "access-control-allow-methods": "GET", vary: "origin" } : {};
 	const local = options.local === true;
+	const cors = (origin: string | null): Record<string, string> =>
+		origin && ctx.webOrigins().includes(origin) ? { "access-control-allow-origin": origin, "access-control-allow-headers": "authorization", "access-control-allow-methods": local ? "GET, PUT" : "GET", vary: "origin" } : {};
 	/** Local direct: the Host a page on this computer sends, for the port actually bound. */
 	const loopbackHost = (host: string | null, port: number): boolean => host === `127.0.0.1:${port}` || host === `localhost:${port}` || host === `[::1]:${port}`;
 
@@ -182,6 +182,26 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				} catch (err) {
 					const code = (err as { code?: string }).code ?? "error";
 					return new Response(code, { status: code === "not_found" ? 404 : code === "invalid_path" || code === "not_a_file" ? 400 : code === "too_large" ? 413 : 500, headers: cors(origin) });
+				}
+			}
+
+			// Uploads only on loopback (Yard for desktop): the ticket names the path and the size, so the API decided both.
+			if (local && url.pathname === "/files" && req.method === "PUT") {
+				const raw = req.headers.get("authorization")?.match(/^Yard-Ticket\s+(\S+)$/)?.[1];
+				const ticket = raw ? await readTicket(raw, ctx, "upload") : null;
+				const path = url.searchParams.get("path") ?? "";
+				const length = Number(req.headers.get("content-length") ?? Number.NaN);
+				if (!ticket || ticket.path !== path || ticket.size === undefined) return new Response("ticket refused", { status: 403, headers: cors(origin) });
+				if (!Number.isInteger(length) || length !== ticket.size) return new Response("size_mismatch", { status: 400, headers: cors(origin) });
+				if (!req.body || !(await authorize(ticket))) return new Response("ticket refused", { status: 403, headers: cors(origin) });
+				const root = ticket.ctr ? { workspaceId: ticket.ws, scope: "container" as const, container: ticket.ctr } : { workspaceId: ticket.ws, scope: "workspace" as const };
+				log.info("direct_opened", { purpose: "upload", workspaceId: ticket.ws, local: true });
+				try {
+					const bytes = await writeFileBody(ctx.registry, root, path, ticket.size, req.body);
+					return Response.json({ path, size: bytes }, { headers: { ...cors(origin), "cache-control": "no-store" } });
+				} catch (err) {
+					const code = (err as { code?: string }).code ?? "error";
+					return new Response(code, { status: code === "too_large" ? 413 : code === "invalid_path" || code === "incomplete" || code === "cancelled" ? 400 : 500, headers: cors(origin) });
 				}
 			}
 
@@ -287,4 +307,84 @@ async function openFileBody(registry: RpcRegistry, root: RootRef, path: string):
 		},
 	});
 	return { size, body };
+}
+
+/**
+ * A request body written through `fs.writeStream` on this runner's own registry (so the jail and ownership apply as
+ * for an upload relayed by the API): chunks of `FILE_CHUNK_BYTES` with at most `FILE_STREAM_WINDOW` unacked, then
+ * `end`. Resolves with the bytes written once the file is in place; throws the stream's error (`too_large`, …).
+ */
+async function writeFileBody(registry: RpcRegistry, root: RootRef, path: string, size: number, body: ReadableStream<Uint8Array>): Promise<number> {
+	const toHandler: ((chunk: unknown) => void)[] = [];
+	const closed: ((info: { dropped: boolean }) => void)[] = [];
+	let acked = 0;
+	let outcome: { bytes: number } | (Error & { code?: string }) | null = null;
+	// Set by the stream's callbacks, which the compiler does not see run.
+	const settled = () => outcome;
+	let wake: (() => void) | null = null;
+	const kick = () => {
+		const w = wake;
+		wake = null;
+		w?.();
+	};
+	const wait = async (ready: () => boolean) => {
+		while (!ready()) await new Promise<void>((resolve) => (wake = resolve));
+	};
+	const stream: StreamContext = {
+		sid: `direct-upload-${++fileStreams}`,
+		write: (chunk) => {
+			const c = chunk as FileStreamOut | { type: "ack"; n: number };
+			if (c.type === "ack") acked = Math.max(acked, c.n);
+			else if (c.type === "end") outcome = { bytes: c.bytes };
+			else if (c.type === "error") outcome = Object.assign(new Error(c.message), { code: c.code });
+			kick();
+		},
+		end: () => {
+			if (!outcome) outcome = Object.assign(new Error("the file stream ended early"), { code: "cancelled" });
+			kick();
+		},
+		onData: (listener) => toHandler.push(listener),
+		onEnd: (listener) => closed.push(listener),
+	};
+	await registry.openStream("fs.writeStream", { root, path, size }, stream);
+	const send = (chunk: FileStreamOut) => {
+		for (const listener of toHandler) listener(chunk);
+	};
+	let sent = 0;
+	let bytes = 0;
+	const reader = body.getReader();
+	try {
+		let pending = Buffer.alloc(0);
+		const flush = async (data: Buffer) => {
+			await wait(() => !!outcome || sent - acked < FILE_STREAM_WINDOW);
+			if (outcome) return;
+			send({ type: "data", data: data.toString("base64") });
+			sent++;
+			bytes += data.length;
+		};
+		while (!outcome) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			pending = pending.length ? Buffer.concat([pending, value]) : Buffer.from(value);
+			while (pending.length >= FILE_CHUNK_BYTES && !outcome) {
+				await flush(pending.subarray(0, FILE_CHUNK_BYTES));
+				pending = pending.subarray(FILE_CHUNK_BYTES);
+			}
+			// More than the ticket allows: the write is refused anyway, so stop reading.
+			if (bytes + pending.length > size) break;
+		}
+		if (!outcome && pending.length) await flush(pending);
+		if (!outcome) send({ type: "end", bytes });
+		await wait(() => !!outcome);
+	} catch (err) {
+		// The browser went away mid-upload: nothing is left behind (the write happens beside the target).
+		for (const listener of closed) listener({ dropped: true });
+		throw Object.assign(err instanceof Error ? err : new Error(String(err)), { code: "cancelled" });
+	} finally {
+		reader.releaseLock();
+	}
+	const result = settled();
+	if (!result) throw Object.assign(new Error("the file stream ended early"), { code: "cancelled" });
+	if (result instanceof Error) throw result;
+	return result.bytes;
 }
