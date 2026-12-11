@@ -28,9 +28,9 @@ describe("setupView", () => {
 		expect(view).toMatchObject({ state: "error", detail: "Setup did not finish on de-threadripper-1 within 10 minutes.", actions: ["retry", "reset", "settings"] });
 	});
 	test("waiting for the computer's owner: says so, who and where to approve, and offers nothing to retry", () => {
-		const view = setupView(facts({ waitingForOwner: true, ownerApproves: true, ownerName: "Henrik S.", updatedAt: new Date(now - SETUP_STUCK_MS - 1000).toISOString() }), now)!;
+		const view = setupView(facts({ waitingForOwner: true, ownerApproves: true, ownerName: "Alex Kim", updatedAt: new Date(now - SETUP_STUCK_MS - 1000).toISOString() }), now)!;
 		expect(view).toMatchObject({ state: "provisioning", waitingForOwner: true, title: "Waiting for approval on de-threadripper-1", slow: false, actions: [] });
-		expect(view.detail).toContain("its owner, Henrik S.,");
+		expect(view.detail).toContain("its owner, Alex Kim,");
 		expect(view.detail).toContain("Privacy & control");
 		expect(view.detail).toContain("approve this workspace");
 		expect(view.detail).toContain("5 minutes");
