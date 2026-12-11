@@ -734,13 +734,14 @@ describe("a chat", () => {
 			await text.press("Escape");
 			await list.waitFor({ state: "detached", ...T });
 			expect(await text.inputValue()).toBe(`Look at @${query}`);
-			// Typed again, Enter picks it: the @query goes and the doc is a chip, attached as a link from elsewhere.
+			// Typed again, Enter picks it: the @query becomes the doc's tag in the text, and the doc is a chip, attached as a link from elsewhere.
 			await text.fill(`Look at @${query}`);
 			await option.waitFor(T);
 			await text.press("Enter");
 			const chip = alex.locator(`${SIDEBAR} [data-composer-chip$='${picked.id}']`);
 			await chip.waitFor(T);
-			expect((await text.inputValue()).trim()).toBe("Look at");
+			expect((await text.inputValue()).trim()).toBe(`Look at @${picked.title}`);
+			expect(await alex.locator(`${SIDEBAR} [data-token-backdrop] [data-token]`, { hasText: picked.title }).count()).toBe(1);
 			expect(await chip.getAttribute("data-composer-linked")).toBeTruthy();
 			// Picked again with Tab: still one chip.
 			await text.fill(`Look at @${query}`);

@@ -89,20 +89,31 @@ export const tokenAt = (text: ShownText, pos: number): ShownToken | null => text
  * goes whole (Backspace at its end takes the chip, not its last letter); what was typed stays. Returns the markup
  * and the caret in the box's text of it.
  */
-export function editShown(markup: string, next: string, caret: number): { markup: string; caret: number } {
+export function editShown(markup: string, next: string, caret: number, selected?: { start: number; end: number }): { markup: string; caret: number } {
 	const text = showText(markup);
 	const old = text.shown;
 	if (old === next) return { markup, caret };
-	// The changed part: the longest common start and end, with the caret at or after where the change ends.
-	let suffix = 0;
-	const maxSuffix = Math.min(old.length, next.length, next.length - caret);
-	while (suffix < maxSuffix && old[old.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix++;
-	let prefix = 0;
-	const maxPrefix = Math.min(old.length - suffix, next.length - suffix, caret);
-	while (prefix < maxPrefix && old[prefix] === next[prefix]) prefix++;
-	let start = prefix;
-	let end = old.length - suffix;
-	const typed = next.slice(prefix, next.length - suffix);
+	let start: number;
+	let end: number;
+	let typed: string;
+	const kept = selected ? next.length - (old.length - (selected.end - selected.start)) : -1;
+	if (selected && selected.end > selected.start && kept >= 0 && next.startsWith(old.slice(0, selected.start)) && next.endsWith(old.slice(selected.end))) {
+		// What was selected was replaced (typed over, cut, the whole text set at once): that is the change, exactly.
+		start = selected.start;
+		end = selected.end;
+		typed = next.slice(start, start + kept);
+	} else {
+		// The changed part: the longest common start and end, with the caret at or after where the change ends.
+		let suffix = 0;
+		const maxSuffix = Math.min(old.length, next.length, next.length - caret);
+		while (suffix < maxSuffix && old[old.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix++;
+		let prefix = 0;
+		const maxPrefix = Math.min(old.length - suffix, next.length - suffix, caret);
+		while (prefix < maxPrefix && old[prefix] === next[prefix]) prefix++;
+		start = prefix;
+		end = old.length - suffix;
+		typed = next.slice(prefix, next.length - suffix);
+	}
 	// A chip the change reaches into goes whole.
 	for (const token of text.tokens) {
 		const reached = end > start ? token.at < end && token.end > start : token.at < start && token.end > start;

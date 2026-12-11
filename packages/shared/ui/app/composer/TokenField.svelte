@@ -30,7 +30,7 @@
 		onfield?: (field: HTMLTextAreaElement) => void;
 	}
 
-	let { value, class: klass = "", wrapClass = "", oninput, onfield, onscroll, onmousemove, onmouseleave, ...rest }: Props = $props();
+	let { value, class: klass = "", wrapClass = "", oninput, onfield, onbeforeinput, onscroll, onmousemove, onmouseleave, ...rest }: Props = $props();
 
 	let field = $state<HTMLTextAreaElement>();
 	let backdrop = $state<HTMLDivElement>();
@@ -74,9 +74,13 @@
 		return () => watch.disconnect();
 	});
 
+	/** The selection just before an edit: a replaced selection is the change itself, not a guess from the text. */
+	let selected: { start: number; end: number } | undefined;
+
 	function input(event: Event & { currentTarget: HTMLTextAreaElement }) {
 		const el = event.currentTarget;
-		const next = editShown(value, el.value, el.selectionEnd);
+		const next = editShown(value, el.value, el.selectionEnd, selected);
+		selected = undefined;
 		const shown = showText(next.markup).shown;
 		// A chip went whole, or the text was not what the box showed: put the box right before the caller hears of it.
 		if (shown !== el.value) {
@@ -124,6 +128,10 @@
 		{...rest}
 		value={text.shown}
 		class={cx(klass, chips && "relative text-transparent caret-fg selection:bg-accent-subtle selection:text-transparent")}
+		onbeforeinput={(e) => {
+			selected = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd };
+			onbeforeinput?.(e);
+		}}
 		oninput={input}
 		onscroll={(e) => {
 			if (backdrop) backdrop.scrollTop = e.currentTarget.scrollTop;

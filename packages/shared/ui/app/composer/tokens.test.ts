@@ -49,6 +49,17 @@ describe("message box tokens", () => {
 		expect(next.markup).toBe("Z!");
 	});
 
+	test("a replaced selection is the change: setting the whole text keeps what was set, even where it matches a chip", () => {
+		const markup = `Look at ${DOC} `;
+		const shown = showText(markup).shown;
+		// "Look at @AI" is where the chip's text starts; the diff alone would read it as Backspace into the chip.
+		const next = editShown(markup, "Look at @AI", 11, { start: 0, end: shown.length });
+		expect(next).toEqual({ markup: "Look at @AI", caret: 11 });
+		// Part of a chip selected and typed over: the chip still goes whole.
+		const over = editShown(markup, `${shown.slice(0, 10)}Z${shown.slice(12)}`, 11, { start: 10, end: 12 });
+		expect(over.markup).toBe("Look at Z ");
+	});
+
 	test("an @query becomes a reference", () => {
 		const markup = "see @ai please";
 		const made = insertToken(markup, 4, 7, { kind: "doc", target: "doc_y16q05", title: "AI usage" })!;
