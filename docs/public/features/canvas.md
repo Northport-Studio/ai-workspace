@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, projects and canvases dir
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-12-09
+updated: 2026-12-11
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -40,8 +40,8 @@ A **doc** is where a piece of work is gathered: what people said, the
 screens as they are today, the code it touches. It is a page of text and
 blocks that grows downwards: pasted text, files, repositories, other docs,
 prototypes, projects and research. Nothing is opened for you: the workspace
-opens on **Home**, and you pick a doc from Home's **Docs** card, from
-**Recents** in the sidebar or from **Everything**. Work starts from one
+opens on **Home**, and you pick a doc from Home's **Docs** card, from the
+sidebar's **Docs** or **Recents**, or from **Everything**. Work starts from one
 **composer**, which **Start work** (or `⌘J`, from anywhere in the workspace)
 opens over whatever you are looking at. The projects that come out of it are
 listed under **Projects** in the sidebar. What you ask is
@@ -50,8 +50,10 @@ on. Everyone in the workspace sees the same docs, live.
 
 The sidebar is the same on every page. At its top are **Search** (`⌘K`),
 **Home**, **Inbox** and [**Everything**](everything.md); under them are the
-sections **Recents** (what you opened last), **Projects**, **Messages** and
-**Unread**, and any section a mod adds. At its foot are **Mods**,
+sections **Recents** (what you opened last), **Projects**, **Messages**,
+**Docs** (the workspace's docs, with a **+** on its heading that makes a new
+one; there while the Docs mod is on) and **Unread**, and any section a mod
+adds. At its foot are **Mods**,
 **Computers**, workspace settings and **More in workspace** (Calendar, Plan,
 Pinned, Prototypes, Monitors, Feedback and the rest, **New doc**
 and **New prototype**, and **Customize sidebar**, which hides

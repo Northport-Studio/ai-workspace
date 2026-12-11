@@ -1105,6 +1105,23 @@ export const ContainerPr = z.object({
 	draft: z.boolean(),
 });
 
+/**
+ * A checkout of a workspace repository inside a project's directory that is not one of the project's worktrees: made
+ * with `git worktree add` rather than `yard worktree add`, beside the project's own checkout of that repository or
+ * deeper in the directory. Its commits are not pushed and its changes are not in the Changes tab until it is dealt with.
+ */
+export const UnmanagedWorktree = z
+	.object({
+		/** The repository's directory name under `repos/`. */
+		repo: z.string(),
+		/** Where it is, relative to the project's directory (`wt-load-fix`, `atlas/wt-fix`). */
+		path: z.string(),
+		/** The branch it is on; null when detached. */
+		branch: z.string().nullable(),
+	})
+	.meta({ id: "UnmanagedWorktree" });
+export type UnmanagedWorktree = z.infer<typeof UnmanagedWorktree>;
+
 export const ContainerRepo = z
 	.object({
 		/** This worktree, among a project's: it can hold a repository twice with a follow-up. */
@@ -1184,6 +1201,8 @@ export const ProjectProgress = z
 		currentPhase: z.number().int().nullable(),
 		updated: z.string().nullable(),
 		lastAction: z.string().nullable(),
+		/** What the agent suggests a person does next (`next_step`), offered as the header's main button when no git step is due. Left out by runners from before it. */
+		nextStep: z.string().nullable().optional(),
 		phases: z.array(
 			z.object({
 				/** Null for the steps of a file without phases. */
@@ -1531,6 +1550,8 @@ export const Container = z
 		context: z.array(ContextManifestEntry).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
+		/** Set while it is being deleted: it is off-limits, and its files are removed in the background. It then leaves the list. */
+		deletingAt: z.string().nullable().default(null),
 		/**
 		 * When someone marked the finished project ready to merge ("I'm happy with this"): it leaves the active lists for
 		 * the Ready to merge list, whose projects are queued for merge together. Cleared when its agent works again.
@@ -1546,6 +1567,8 @@ export const Container = z
 		convertedAt: z.string().nullable(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
+		/** Checkouts in the project's directory that Yard did not make and could not adopt (an agent's own `git worktree add`). */
+		unmanagedWorktrees: z.array(UnmanagedWorktree),
 		/** The project's own limits for its box; each null field is the workspace's. */
 		limits: ContainerLimits,
 		/** How far its agent goes to verify its work, when the project has its own; null: the workspace's. */
@@ -1809,6 +1832,8 @@ export interface ContainerStatusEvent {
 	/** The background work still running, when it is known (absent: unchanged). */
 	background?: ChatBackgroundProcess[];
 	deleted?: boolean;
+	/** Being deleted (`Container.deletingAt`): its files go in the background, then `deleted` follows. */
+	deleting?: boolean;
 	/** Closed (archived, reopenable): gone from the sidebar and the canvas like a deleted one, but still listed among closed ones. */
 	closed?: boolean;
 }

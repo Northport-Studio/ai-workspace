@@ -6,6 +6,6 @@
   "icon": "feedback",
   "feature": "feedback",
   "views": ["views/page.json"],
-  "nav": [{ "id": "feedback", "label": "Feedback", "page": "/feedback", "group": 2, "order": 50, "keywords": ["inbox", "form", "ideas", "problems", "requests"] }],
+  "nav": [{ "id": "feedback", "label": "Feedback", "page": "/feedback", "where": "top", "order": 45, "keywords": ["inbox", "form", "ideas", "problems", "requests"] }],
   "description": "An inbox for what people send from your app or a hosted form, with a spec, work or a prototype one click away."
 }

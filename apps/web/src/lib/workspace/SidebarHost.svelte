@@ -12,9 +12,10 @@
 	import { bulkActions } from "./project-bulk.svelte.ts";
 	import { sidebarHost, type SidebarHostProps } from "./sidebar-host.svelte.ts";
 	import { withMessages } from "./messages-section.ts";
+	import { withDocs } from "./docs-section.ts";
 	import { HoldSheet } from "./hold-sheet.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
-	import { portal } from "@yard/shared/ui";
+	import { contextMenuAt, portal } from "@yard/shared/ui";
 	import { floating } from "@yard/shared/ui/controls/floating.ts";
 
 
@@ -37,7 +38,11 @@
 	/** Each view a mod adds to `sidebar.section` is a section of its own, folded, moved and hidden like Yard's. */
 	const modSections = $derived<NavKindSection[]>(registry.forSlot("sidebar.section").map((entry) => ({ id: viewSectionId(entry.key), label: entry.view.title || entry.key, items: [], folded: sidebar.tree.folded(viewSectionId(entry.key)), body: modSection })));
 	/** Every section before the person's order and hiding. */
-	const allSections = $derived([...host.withUnread(host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list), ...modSections]);
+	const ownSections = $derived.by(() => {
+		const withMessagesList = host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list;
+		return host.docsList ? withDocs(withMessagesList, host.docsList) : withMessagesList;
+	});
+	const allSections = $derived([...host.withUnread(ownSections), ...modSections]);
 	/** The foot's rows above Workspace settings (plan 6): Mods and Computers; Agents (plan 10) follows them and opens its settings tab. */
 	const footRows = $derived([
 		{ id: "mods", label: "Mods", icon: "puzzle" as const, href: `${props.base}/mods`, current: props.place === "mods" },
@@ -210,7 +215,7 @@
 {/if}
 
 {#if host.customizing}
-	<SidebarCustomizeDialog items={host.customizable(allSections)} ontoggle={(id, hidden) => host.hideSection(id, hidden)} onmove={(ids, id, by) => host.moveSection(ids, id, by)} onreset={() => host.resetSections()} onclose={() => (host.customizing = false)} />
+	<SidebarCustomizeDialog items={host.customizable(allSections)} places={host.placementItems} onplace={(key, where) => host.placeNav(key, where)} ontoggle={(id, hidden) => host.hideSection(id, hidden)} onmove={(ids, id, by) => host.moveSection(ids, id, by)} onreset={() => host.resetSections()} onclose={() => (host.customizing = false)} />
 {/if}
 
 <ProjectBulkDialogs bulk={sidebar.bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => host.openSettings("general")} />
@@ -227,12 +232,47 @@
 		{#each host.moreRows as group, at (at)}
 			{#if at > 0}<MenuDivider />{/if}
 			{#each group as row (row.id)}
-				<MenuItem onselect={() => host.moreRow(row)}>
-					{#snippet leading()}<Icon name={row.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
-					<span class="flex min-w-0 items-baseline gap-2" data-more-item={row.id} data-current={row.current ? "" : undefined}><span class="min-w-0 flex-1 truncate">{row.label}</span>{#if row.aside}<span class="flex-none text-small text-fg-muted">{row.aside}</span>{/if}</span>
-				</MenuItem>
+				<!-- A mod's row: a right-click offers to show it in the sidebar instead. -->
+				<div
+					class="contents"
+					role="none"
+					oncontextmenu={(event) => {
+						const key = row.key;
+						const anchor = moreAnchor;
+						if (!key || !anchor || phone) return;
+						const at = contextMenuAt(event);
+						if (!at) return;
+						host.moreAnchor = null;
+						host.openPlaceMenu(key, anchor, at.point);
+					}}
+				>
+					<MenuItem onselect={() => host.moreRow(row)}>
+						{#snippet leading()}<Icon name={row.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
+						<span class="flex min-w-0 items-baseline gap-2" data-more-item={row.id} data-current={row.current ? "" : undefined}><span class="min-w-0 flex-1 truncate">{row.label}</span>{#if row.aside}<span class="flex-none text-small text-fg-muted">{row.aside}</span>{/if}</span>
+					</MenuItem>
+				</div>
 			{/each}
 		{/each}
+	</Menu>
+{/if}
+
+{#if host.placeMenu}
+	{@const target = host.placeMenu.row}
+	<!-- Where a mod's page shows: among the places, or in More in workspace. -->
+	<Menu anchor={host.placeMenu.anchor} point={host.placeMenu.point} placement="right-start" width={248} label={`Where ${target.label} shows`} data={{ "data-nav-place-menu": target.key }} onclose={() => (host.placeMenu = null)}>
+		<MenuItem checked={target.where === "top"} hint={target.defaultWhere === "top" ? "Default" : undefined} onselect={() => ((host.placeMenu = null), host.placeNav(target.key, "top"))}>
+			{#snippet leading()}<Icon name="panel-left" size={16} class="flex-none text-fg-muted" />{/snippet}
+			<span data-place-choice="top">Show in the sidebar</span>
+		</MenuItem>
+		<MenuItem checked={target.where === "more"} hint={target.defaultWhere === "more" ? "Default" : undefined} onselect={() => ((host.placeMenu = null), host.placeNav(target.key, "more"))}>
+			{#snippet leading()}<Icon name="dots" size={16} class="flex-none text-fg-muted" />{/snippet}
+			<span data-place-choice="more">Only in More in workspace</span>
+		</MenuItem>
+		<MenuDivider />
+		<MenuItem onselect={() => ((host.placeMenu = null), (host.customizing = true))}>
+			{#snippet leading()}<Icon name="sliders" size={16} class="flex-none text-fg-muted" />{/snippet}
+			Customize sidebar…
+		</MenuItem>
 	</Menu>
 {/if}
 

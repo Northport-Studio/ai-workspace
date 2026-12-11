@@ -257,12 +257,12 @@ one filled button on the page. The terminal opens from the bottom bar (see
 The tabs stay at the top of the page while the header scrolls away. Each has
 its own address (`?tab=plan`), so Back and Forward move between them, and
 the keys `1` to `4` go to **Overview**, **Plan**, **Changes** and **Files**.
-A project opens on Overview when it has one (on Plan while its spec waits
-for your review), else on Changes. **Context** (the full list) and **Crew**
+A project opens on Overview (on Plan while its spec waits for your
+review). **Context** (the full list) and **Crew**
 are in the project's `⋯` menu, and show as a tab while one is open. After
 each name the tab says what it holds:
 
-- **Overview**, the first tab once there is anything to sum up: the report
+- **Overview**, always the first tab, report or not: the report
   once the agent has written it (see [the report](#the-report)), then
   **Screenshots** once there are pictures (see [screenshots](#screenshots)),
   then short cards, in two columns when there is room:
@@ -736,6 +736,15 @@ the next step, as its filled button:
    keep the project open, choose **Merge PRs only** from the menu beside it.
 4. **Close project** finishes it without merging.
 
+When nothing is left to push or merge (no repository, or nothing committed,
+say after a prototype round) and the agent's reply ends with a step only you
+can start, such as "Write the spec", the header offers that step as its
+filled button instead, marked **Suggested by the agent**; pressing it sends
+those words to the agent. **Close project** stays beside it. A step the
+project's state calls for (commit, push, resolve, merge) always comes first.
+Once a message goes to the agent after it last saved its progress, the
+suggestion is gone until the agent offers one again.
+
 Until then, a project whose agent is done reads where its branches stand,
 in the sidebar, on the Projects page and in the **Projects** tab of the
 workspace settings, rather than a plain **Done**: **Ready to push** (work
@@ -1071,7 +1080,9 @@ again before losing unpushed work. Its confirm shows what is done so far, and
 keeps it current while it is open: the plan's steps done and in progress, the
 step the agent is on (or its last action), the acceptance criteria ticked, and
 whether the agent is still working or work is not on GitHub yet. A finished project can be removed with
-**Delete forever…**, in the **More** menu of its page or on its row. Files of deleted projects stay in storage for the
+**Delete forever…**, in the **More** menu of its page or on its row. Once confirmed, the project
+says **Deleting…** at once and can no longer be changed, while its agent, apps, box, worktrees and files are
+removed in the background; you can go on working meanwhile, and it leaves the list when they are gone. Files of deleted projects stay in storage for the
 organization's [retention period](storage.md#retention).
 
 Closed projects are also deleted by themselves a set time after they were

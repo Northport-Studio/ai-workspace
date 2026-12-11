@@ -1,0 +1,1 @@
+ALTER TABLE "container" ADD COLUMN "unmanaged_worktrees" jsonb DEFAULT '[]'::jsonb NOT NULL;

@@ -27,7 +27,10 @@ export interface NavRow {
 	label: string;
 	icon: IconName;
 	href: string;
+	/** Where it shows: the person's choice (`placeRows`), else its mod's. */
 	where: ModNavRow["where"];
+	/** Where its `mod.json` puts it. */
+	defaultWhere: ModNavRow["where"];
 	group: number;
 	order: number;
 	phone: boolean;
@@ -85,6 +88,7 @@ export function navRows(mods: readonly ActiveMod[], base: string, path: string |
 				icon: iconOf(row.icon) ?? iconOf(mod.icon) ?? "puzzle",
 				href: `${base}${row.page}`,
 				where: row.where,
+				defaultWhere: row.where,
 				group: row.group,
 				order: row.order,
 				phone: row.phone,
@@ -96,6 +100,28 @@ export function navRows(mods: readonly ActiveMod[], base: string, path: string |
 		}
 	}
 	return rows.sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+}
+
+/** Where the person moved mods' rows (`sidebar.placement` in their preferences), by key. */
+export type NavPlacement = Readonly<Record<string, ModNavRow["where"]>>;
+
+/** The rows, each where the person put it: a row they did not move stays where its mod put it. */
+export function placeRows(rows: readonly NavRow[], placement: NavPlacement | undefined): NavRow[] {
+	return rows.map((row) => {
+		const where = placement?.[row.key];
+		return where && where !== row.where ? { ...row, where } : row;
+	});
+}
+
+/**
+ * The placement after the person moves the row `key` to `where`: back where its mod put it drops the entry, so a mod
+ * that later changes its default is followed again.
+ */
+export function withPlacement(placement: NavPlacement | undefined, row: Pick<NavRow, "key" | "defaultWhere">, where: ModNavRow["where"]): Record<string, ModNavRow["where"]> {
+	const next = { ...placement };
+	if (where === row.defaultWhere) delete next[row.key];
+	else next[row.key] = where;
+	return next;
 }
 
 /** A badge as a row of More says it at its right: the count, else the note. */

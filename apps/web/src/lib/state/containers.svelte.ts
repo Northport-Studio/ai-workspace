@@ -288,7 +288,7 @@ export class ContainersState {
 	handle(name: string, payload: unknown): void {
 		if (this.#disposed) return;
 		if (name === "container.status") {
-			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; errorAuth?: boolean; errorDetail?: ContainerDto["errorDetail"]; activity?: ContainerDto["activity"]; setup?: string | null; background?: ContainerDto["background"]; tick?: boolean; deleted?: boolean; closed?: boolean };
+			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; errorAuth?: boolean; errorDetail?: ContainerDto["errorDetail"]; activity?: ContainerDto["activity"]; setup?: string | null; background?: ContainerDto["background"]; tick?: boolean; deleted?: boolean; deleting?: boolean; closed?: boolean };
 			if (event.tick) {
 				// Only the live line (or the setup step) moved: nothing is read again.
 				this.#patch(event.containerId, { activity: event.activity ?? null, setup: event.setup ?? null });
@@ -299,6 +299,11 @@ export class ContainersState {
 				this.#drop(event.containerId);
 				if (this.closed.some((item) => item.id === event.containerId)) this.closed = this.closed.filter((item) => item.id !== event.containerId);
 				this.#logsSoon();
+				return;
+			}
+			if (event.deleting) {
+				// Someone deleted it: it says so at once and stays listed until its files are gone (`deleted`).
+				if (!this.#patch(event.containerId, { deletingAt: this.byId(event.containerId)?.deletingAt ?? new Date().toISOString(), agentState: "idle" })) void this.load();
 				return;
 			}
 			if (event.closed) {
@@ -582,7 +587,8 @@ export class ContainersState {
 
 	/**
 	 * Deletes a container. Without `force` the API refuses to lose unpushed work (`errorCode` is then `unpushed_changes`).
-	 * With unmerged monitors the person is asked first (`outputsQuestion`).
+	 * With unmerged monitors the person is asked first (`outputsQuestion`). The API answers once the project is marked
+	 * deleting: it stays listed as such (`deletingAt`) while its files go, and leaves on the `deleted` event.
 	 */
 	remove(id: string, force = false): Promise<boolean> {
 		return this.#withOutputs(id, "remove", (outputs) =>
@@ -591,7 +597,7 @@ export class ContainersState {
 				() => unwrap(api.DELETE("/v1/containers/{id}", { params: { path: { id }, query: { ...(force ? { force: "true" as const } : {}), ...(outputs ? { outputs } : {}) } } })),
 				() => {
 					this.#touch(id);
-					this.#drop(id);
+					this.#patch(id, { deletingAt: this.byId(id)?.deletingAt ?? new Date().toISOString(), agentState: "idle" });
 					this.#logsSoon();
 				},
 			),

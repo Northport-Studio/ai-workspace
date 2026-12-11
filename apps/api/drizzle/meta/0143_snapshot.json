@@ -1,5 +1,5 @@
 {
-  "id": "ca8e0b86-9a22-4323-a1cd-70a05aa32df8",
+  "id": "6bf3d667-1843-4402-b35c-f4ae5ce90ff7",
   "prevId": "e9e37fbd-6ed8-4945-8abc-5baaa23093e5",
   "version": "7",
   "dialect": "postgresql",
@@ -5111,14 +5111,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "ready_to_merge_at": {
-          "name": "ready_to_merge_at",
+        "closed_at": {
+          "name": "closed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
-        "closed_at": {
-          "name": "closed_at",
+        "deleting_at": {
+          "name": "deleting_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

@@ -2,7 +2,10 @@
 import { describe, expect, test } from "bun:test";
 import type { Container, ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
 import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
-import { MessageFileUse, countReply, messageReference, placeMessage, sortConversations, taskFromMessage, useInProjects } from "./messages.svelte.ts";
+import { setItemCopy } from "@yard/shared/ui/dnd/clipboard.ts";
+import { readDrop } from "@yard/shared/ui/dnd/item.ts";
+import { messageOfDrop } from "./message-drop.ts";
+import { MessageFileUse, countReply, messageLinkItem, messageReference, messageUrl, placeMessage, sortConversations, taskFromMessage, useInProjects } from "./messages.svelte.ts";
 
 // The class fields are runes, which only the Svelte compiler turns into signals; here plain values do.
 const plain = <T>(value: T) => value;
@@ -10,6 +13,20 @@ Object.assign(globalThis, { $state: Object.assign(plain, { raw: plain }) });
 
 const conv = (id: string, lastMessageAt: string | null, createdAt = "2026-12-01T00:00:00Z") => ({ id, kind: "dm", name: id, lastMessageAt, createdAt }) as ConversationDto;
 const msg = (id: string, seq: number, body = id) => ({ id, seq, body }) as ConversationMessageDto;
+
+/** The part of DataTransfer a copy and a paste use. */
+function clipboard(): DataTransfer {
+	const store = new Map<string, string>();
+	return {
+		get types() {
+			return [...store.keys()];
+		},
+		files: [],
+		effectAllowed: "all",
+		setData: (type: string, value: string) => void store.set(type, value),
+		getData: (type: string) => store.get(type) ?? "",
+	} as unknown as DataTransfer;
+}
 
 describe("messages", () => {
 	test("conversations: the newest message first; one never written in by when it was made", () => {
@@ -31,6 +48,19 @@ describe("messages", () => {
 		const ref = messageReference({ id: "cvm_1", author: { id: "u", name: "Mia", image: null } }, "#launch");
 		expect(ref).toBe("[[conversation-message:cvm_1]](Mia in #launch)");
 		expect(referencesOfMarkdown(ref).map(entityKey)).toEqual(["conversation-message:cvm_1"]);
+	});
+
+	test("a message's link is its address outside the app and its reference inside it", () => {
+		const message = { id: "cvm_1", conversationId: "cnv_9", threadRootId: null, author: { id: "u", name: "Mia", image: null } };
+		expect(messageUrl(message, "https://useyard.app", "/acme/w/site")).toBe("https://useyard.app/acme/w/site/inbox?c=cnv_9&m=cvm_1");
+		expect(messageUrl({ ...message, threadRootId: "cvm_0" }, "https://useyard.app", "/acme/w/site")).toBe("https://useyard.app/acme/w/site/inbox?c=cnv_9&t=cvm_0");
+		const item = messageLinkItem(message, "#launch (old)", "https://useyard.app", "/acme/w/site");
+		const data = clipboard();
+		expect(setItemCopy(data, [item])).toBe(true);
+		expect(data.getData("text/plain")).toBe("https://useyard.app/acme/w/site/inbox?c=cnv_9&m=cvm_1");
+		const pasted = messageOfDrop(readDrop(data));
+		expect(pasted.text).toBe("[[conversation-message:cvm_1]](Mia in #launch old)");
+		expect(referencesOfMarkdown(pasted.text).map(entityKey)).toEqual(["conversation-message:cvm_1"]);
 	});
 
 	test("a task made from a message: its first line as title, the message as body, a link back and its files", () => {

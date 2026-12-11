@@ -28,6 +28,9 @@ export abstract class ContainersBase {
 	protected readonly missingOnRunner = new Set<string>();
 	protected prSweep: (() => void) | null = null;
 	protected retentionSweep: (() => void) | null = null;
+	protected deletingSweep: (() => void) | null = null;
+	/** Projects whose files this process is removing now (`remove`), by id: the background half of a delete. */
+	protected readonly removals = new Map<string, Promise<void>>();
 	/** A pull request of a project changed state (opened, merged, closed). */
 	readonly prChanged: ((row: ContainerRow) => void)[] = [];
 	/** Container documents edited a moment ago, waiting for the edits to pause (`startOnSpecEdit`). */
@@ -149,6 +152,7 @@ export abstract class ContainersBase {
 			testRuns: await this.deps.testRuns.forContainer(row.workspaceId, row.id),
 			progress: row.progress ?? null,
 			reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null,
+			unmanagedWorktrees: row.unmanagedWorktrees ?? [],
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen.map(withCriterionDefaults), skipped: row.criteriaSkipped ?? [], breakdown: row.criteriaBreakdown ?? null, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...read.criteria },
 			chatId: read.chatId,
 			blockId: row.blockId,
@@ -160,6 +164,7 @@ export abstract class ContainersBase {
 			linkedItems: row.linkedItems ?? [],
 			context: row.context ?? [],
 			closedAt: row.closedAt?.toISOString() ?? null,
+			deletingAt: row.deletingAt?.toISOString() ?? null,
 			readyToMergeAt: row.readyToMergeAt?.toISOString() ?? null,
 			parentId: row.parentId ?? null,
 			childCount: read.childCount,
@@ -216,7 +221,7 @@ export abstract class ContainersBase {
 
 	protected announce(row: ContainerRow, deleted = false, tick = false): void {
 		const background = this.backgrounds.get(row.id);
-		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, errorDetail: row.errorDetail ?? null, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, errorDetail: row.errorDetail ?? null, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}), ...(row.deletingAt && !deleted ? { deleting: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
 		// The project entity changed (renamed, its state): search finds it by its title and slug, open tabs hear
 		// `entity.changed`; a tick changes nothing they read. A deleted project also leaves every link it was on.
