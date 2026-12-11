@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { firstWorkTab, modTabOf, modTabs, MORE_VIEWS, rowTabIds, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 
-const none = { worktrees: 0, proof: false, context: 0, plan: false, prototypes: 0, sheets: 0 };
+const none = { worktrees: 0, context: 0, plan: false, prototypes: 0, sheets: 0 };
 
 describe("the work tabs", () => {
 	test("Plan counts what holds the merge, Context what it holds, and neither shows 0", () => {
@@ -15,9 +15,9 @@ describe("the work tabs", () => {
 	});
 
 	test("appear for what exists", () => {
-		expect(workTabIds(none)).toEqual(["files", "apps", "talk", "crew"]);
+		expect(workTabIds(none)).toEqual(["overview", "files", "apps", "talk", "crew"]);
 		expect(workTabIds({ ...none, worktrees: 1, context: 2, plan: true, prototypes: 1, sheets: 1 })).toEqual(["overview", "changes", "context", "plan", "screens", "sheet", "files", "apps", "talk", "crew"]);
-		expect(workTabIds({ ...none })).toEqual(["files", "apps", "talk", "crew"]);
+
 	});
 
 	test("the mod switches are in the menu, not on the row; each mod's view is a tab named by the mod", () => {
@@ -25,7 +25,7 @@ describe("the work tabs", () => {
 		expect(ids).toContain("mods");
 		expect(MORE_VIEWS).toContain("mods");
 		expect(rowTabIds(ids, "files")).not.toContain("mods");
-		expect(rowTabIds(ids, "mods")).toEqual(["files", "apps", "talk", "mods"]);
+		expect(rowTabIds(ids, "mods")).toEqual(["overview", "files", "apps", "talk", "mods"]);
 		expect(workTabIds({ ...none, modSwitches: false })).not.toContain("mods");
 
 		expect(modTabs([{ key: "pulse/today", mod: "pulse", title: "Pulse" }, { key: "jira/board", mod: "jira", title: "Board" }, { key: "linear/board", mod: "linear", title: "Board" }])).toEqual([
@@ -39,11 +39,11 @@ describe("the work tabs", () => {
 		expect(modTabOf(null)).toBeNull();
 	});
 
-	test("Overview leads whatever there is to sum up; Changes is only for a worktree", () => {
-		expect(workTabIds({ ...none, proof: true })).toEqual(["overview", "files", "apps", "talk", "crew"]);
+	test("Overview is always there, with or without a report; Changes is only for a worktree", () => {
+		expect(workTabIds(none)[0]).toBe("overview");
 		expect(workTabIds({ ...none, plan: true }).slice(0, 2)).toEqual(["overview", "plan"]);
 		expect(workTabIds({ ...none, worktrees: 1 }).slice(0, 2)).toEqual(["overview", "changes"]);
-		expect(workTabIds({ ...none, context: 1 })).toEqual(["context", "files", "apps", "talk", "crew"]);
+		expect(workTabIds({ ...none, context: 1 })).toEqual(["overview", "context", "files", "apps", "talk", "crew"]);
 	});
 
 	test("a spec to review opens on Plan, anything to sum up on Overview, else Changes, else the first tab of the row", () => {
