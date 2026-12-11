@@ -74,6 +74,28 @@ describe("the next step", () => {
 		// Accepted: closing is the next step again.
 		expect(primaries(nextStep(facts({ status: "done", container, done: doneBar(container, { done: 7, total: 10, accepted: true }) })))).toEqual(["Close project"]);
 	});
+
+	test("nothing left for git: the agent's suggested step leads, Close project stays beside it", () => {
+		const container = { status: "done", agentState: "idle", error: null, repos: [], mergeQueue: null } as never;
+		const bar = doneBar(container, { done: 0, total: 0 });
+		expect(primaries(nextStep(facts({ status: "done", container, done: bar })))).toEqual(["Close project"]);
+		const view = nextStep(facts({ status: "done", container, done: bar, suggested: "Write the spec" }));
+		expect(view.state).toBe("done");
+		expect(primaries(view)).toEqual(["Write the spec"]);
+		expect(ids(view)).toEqual(["take-files", "close", "suggested"]);
+		expect(view.note).toBe("Suggested by the agent");
+		// A blank suggestion is none.
+		expect(primaries(nextStep(facts({ status: "done", container, done: bar, suggested: "  " })))).toEqual(["Close project"]);
+	});
+
+	test("a step the state drives wins over the agent's suggestion", () => {
+		const view = nextStep(facts({ status: "done", suggested: "Write the spec" }));
+		expect(primaries(view)).toEqual(["Merge"]);
+		expect(ids(view)).not.toContain("suggested");
+		// Working, or waiting for an answer, the suggestion is not offered either.
+		expect(ids(nextStep(facts({ working: true, suggested: "Write the spec" })))).toEqual(["stop"]);
+		expect(primaries(nextStep(facts({ agentState: "awaiting_input", suggested: "Write the spec" })))).toEqual(["Merge"]);
+	});
 });
 
 describe("a project whose setup failed or waits", () => {

@@ -1184,6 +1184,8 @@ export const ProjectProgress = z
 		currentPhase: z.number().int().nullable(),
 		updated: z.string().nullable(),
 		lastAction: z.string().nullable(),
+		/** What the agent suggests a person does next (`next_step`), offered as the header's main button when no git step is due. Left out by runners from before it. */
+		nextStep: z.string().nullable().optional(),
 		phases: z.array(
 			z.object({
 				/** Null for the steps of a file without phases. */

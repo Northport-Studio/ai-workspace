@@ -18,7 +18,7 @@ import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, pr
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ContainerView } from "#lib/container/view.svelte.ts";
 import { openAccount } from "#lib/account/tabs.ts";
-import { nextStep, signInTarget, type NextStepView } from "./next-step.ts";
+import { nextStep, signInTarget, SUGGESTED, type NextStepView } from "./next-step.ts";
 import { detailText } from "./setup-failure.ts";
 import { copyText } from "#lib/format/nav.ts";
 
@@ -263,9 +263,19 @@ export class NextStepSystem {
 				return void this.act(() => containers.markDone(container.id));
 			case "sign-in":
 				return this.signInAgain();
+			case SUGGESTED:
+				return void this.askSuggested();
 			default:
 				return this.#doneAction(id as DoneAction["id"]);
 		}
+	}
+
+	/** The agent's suggested step was pressed: its words go to the agent, in this person's chat of the project. */
+	async askSuggested(): Promise<void> {
+		const step = this.container.progress?.nextStep?.trim();
+		if (!step) return;
+		this.failure = null;
+		if (!(await this.session.askProject(this.container.slug, step))) this.failure = { text: "The agent could not be asked. Open the chat and ask it there.", code: null };
 	}
 
 	async queue(options: QueueMergeOptions): Promise<void> {
@@ -342,6 +352,7 @@ export class NextStepSystem {
 			done: this.done,
 			waitingOn: this.#waitingOn,
 			resolving: this.gitBusy === "resolve" || !!this.resolvingRepo,
+			suggested: container.progress?.nextStep ?? null,
 		});
 	});
 	readonly showFooter = $derived(this.bar.state === "done");

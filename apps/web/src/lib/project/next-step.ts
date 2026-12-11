@@ -55,7 +55,18 @@ export interface NextStepFacts {
 	waitingOn?: string | null;
 	/** "Resolve conflicts" was pressed: the base is fetched and the agent asked, or the agent was asked and has not started yet. */
 	resolving?: boolean;
+	/** The step the agent suggests next (`next_step` of its progress file), or null. */
+	suggested?: string | null;
 }
+
+/**
+ * The done bar's steps after which nothing is left for git to do, so the bar would only offer "Close project": there
+ * the agent's suggested step leads instead. Every other step is the state's own (commit, push, resolve, merge) and wins.
+ */
+const OPEN_ENDED: ReadonlySet<DoneBar["kind"]> = new Set(["no-repo", "no-commits"]);
+
+/** The bar's id for the agent's suggested step: pressing it sends its words to the agent. */
+export const SUGGESTED = "suggested";
 
 /** `project/x into main`: the first branch, and where it goes. */
 export function whereLine(repos: Pick<Container["repos"][number], "mode" | "branch" | "base" | "worktreeRemoved">[]): string | undefined {
@@ -105,6 +116,12 @@ export function nextStep(facts: NextStepFacts): NextStepView {
 		if (action.id === "resolve" && facts.resolving) return { id: action.id, label: "Resolving…", primary: action.primary, pending: true };
 		return { id: action.id, label: action.label, primary: action.primary, reason: action.reason, pending: action.pending, more: action.more };
 	});
+	const suggested = facts.suggested?.trim();
+	if (suggested && OPEN_ENDED.has(done.kind)) {
+		// The agent's step leads; Close project and the rest stay as plain buttons beside it.
+		const rest = actions.map((action) => ({ ...action, primary: false }));
+		return { state: "done", where, head: "Next step", text: `The agent suggests: ${suggested}. Pressing it asks the agent to go on. ${done.text}`, note: "Suggested by the agent", tone: "ok", actions: [...rest, { id: SUGGESTED, label: suggested, primary: true }] };
+	}
 	return { state: "done", where, head: done.head, text: done.text, note: doneNote(done), tone: "ok", actions };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PROGRESS_MAX_STEPS, PROGRESS_MAX_TEXT, parseProgressFile, progressFinished, summarizeProgress, tallySteps } from "./progress.ts";
+import { PROGRESS_MAX_NEXT_STEP, PROGRESS_MAX_STEPS, PROGRESS_MAX_TEXT, parseProgressFile, progressFinished, summarizeProgress, tallySteps } from "./progress.ts";
 
 const PHASED = `---
 state: working            # planning | working | blocked | done
@@ -27,6 +27,7 @@ describe("parseProgressFile", () => {
 			currentPhase: null,
 			updated: null,
 			lastAction: null,
+			nextStep: null,
 			phases: [
 				{
 					title: null,
@@ -38,6 +39,13 @@ describe("parseProgressFile", () => {
 			],
 		});
 		expect(summarizeProgress(progress!)).toMatchObject({ done: 1, active: 0, blocked: 0, total: 2, stuck: false, working: [], current: { n: 2 } });
+	});
+
+	test("next_step is the agent's suggested step, one line, clipped to a button's length", () => {
+		expect(parseProgressFile("---\nstate: working\nnext_step: Write the spec   # after the prototype\n---\n")!.nextStep).toBe("Write the spec");
+		expect(parseProgressFile('---\nnext_step: "Build   round 2"\n---\n')!.nextStep).toBe("Build round 2");
+		expect(parseProgressFile("---\nnext_step:\n---\n")!.nextStep).toBeNull();
+		expect(parseProgressFile(`---\nnext_step: ${"x".repeat(200)}\n---\n`)!.nextStep).toHaveLength(PROGRESS_MAX_NEXT_STEP);
 	});
 
 	test("a phased list keeps its phases, frontmatter, notes and commits", () => {

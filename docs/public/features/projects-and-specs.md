@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -735,6 +735,13 @@ the next step, as its filled button:
    finishes the project: it moves to **Done** on the Projects page. To merge and
    keep the project open, choose **Merge PRs only** from the menu beside it.
 4. **Close project** finishes it without merging.
+
+When nothing is left to push or merge (no repository, or nothing committed,
+say after a prototype round) and the agent's reply ends with a step only you
+can start, such as "Write the spec", the header offers that step as its
+filled button instead, marked **Suggested by the agent**; pressing it sends
+those words to the agent. **Close project** stays beside it. A step the
+project's state calls for (commit, push, resolve, merge) always comes first.
 
 Until then, a project whose agent is done reads where its branches stand,
 in the sidebar, on the Projects page and in the **Projects** tab of the
