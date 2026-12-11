@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { actionReady, FRAME_ARGS_MAX, frameChange, frameTheme, frameTokenCss, inlineFrameFile, modFrames, applyQuery, bindArgs, bindValue, chartData, checkView, FRAME_KV_MAX, FRAME_SANDBOX, FRAME_SHELL, fieldOf, formatValue, frameCsp, frameDocument, frameReply, frameShellMessage, interpolate, mayCall, normalizeView, queryParams, readFrameMessage, run } from "./index.ts";
+import { actionReady, FRAME_ARGS_MAX, FRAME_SDK_VERSION, frameSubmit, readFrameCompose, frameChange, frameTheme, frameTokenCss, inlineFrameFile, modFrames, applyQuery, bindArgs, bindValue, chartData, checkView, FRAME_KV_MAX, FRAME_SANDBOX, FRAME_SHELL, fieldOf, formatValue, frameCsp, frameDocument, frameReply, frameShellMessage, interpolate, mayCall, normalizeView, queryParams, readFrameMessage, run } from "./index.ts";
 
 const issue = (id: string, title: string, state: string, due: string | null, level = "low") => ({ id: `jira.issue:${id}`, kind: "jira.issue", components: { Title: { data: { text: title } }, Status: { data: { state } }, ...(due ? { Due: { data: { on: due } } } : {}), "jira.Priority": { data: { level } } } });
 const issues = [issue("a", "Refunds fail", "todo", "2026-12-20", "high"), issue("b", "Slow export", "doing", "2026-12-10"), issue("c", "Old bug", "done", null)];
@@ -271,7 +271,7 @@ describe("frames from mod files (SDK v2)", () => {
 		const document = { documentElement: { scrollHeight: 10, setAttribute: (k: string, v: string) => (attrs[k] = v) }, getElementById: () => tokens };
 		new Function("window", "parent", "addEventListener", "document", script)(win, parent, (t: string, f: (e: { source: unknown; data: unknown }) => void) => t === "message" && listeners.push(f), document);
 		const yard = win.yard!;
-		expect(yard.version).toBe(2);
+		expect(yard.version).toBe(FRAME_SDK_VERSION);
 		expect(yard.me.name).toBe("Ada");
 		const deliver = (data: unknown) => listeners.forEach((f) => f({ source: parent, data }));
 
@@ -302,5 +302,84 @@ describe("frames from mod files (SDK v2)", () => {
 		expect(yard.theme).toBe("dark");
 		expect(attrs["data-theme"]).toBe("dark");
 		expect(tokens.textContent).toBe(":root{--text:#eee}");
+	});
+});
+
+describe("frame compose (SDK v3)", () => {
+	const bridgeOf = () => {
+		const doc = frameDocument({ html: "", assetOrigin: null, theme: "light" });
+		const script = /<script>([\s\S]*?)<\/script>/.exec(doc)?.[1] ?? "";
+		const sent: Record<string, unknown>[] = [];
+		const listeners: ((e: { source: unknown; data: unknown }) => void)[] = [];
+		const parent = { postMessage: (m: Record<string, unknown>) => sent.push(m) };
+		type Yard = { compose: (spec: unknown, f?: (v: unknown) => unknown) => Promise<unknown> };
+		const win: { yard?: Yard } = {};
+		const document = { documentElement: { scrollHeight: 10, setAttribute: () => {} }, getElementById: () => null };
+		new Function("window", "parent", "addEventListener", "document", script)(win, parent, (t: string, f: (e: { source: unknown; data: unknown }) => void) => t === "message" && listeners.push(f), document);
+		const deliver = (data: unknown) => listeners.forEach((f) => f({ source: parent, data }));
+		const answered = async (id: unknown) => {
+			for (let i = 0; i < 20; i++) {
+				const found = sent.find((m) => m.type === "submitted" && m.id === id);
+				if (found) {
+					sent.splice(sent.indexOf(found), 1);
+					return found;
+				}
+				await Promise.resolve();
+			}
+			throw new Error("no answer");
+		};
+		return { yard: win.yard!, sent, deliver, answered };
+	};
+
+	test("a spec is read bounded, with only the fields it knows", () => {
+		const spec = readFrameCompose({
+			heading: "New ticket",
+			submit: "Add ticket",
+			title: { placeholder: "What needs doing?", value: "x".repeat(400) },
+			body: true,
+			fields: [
+				{ name: "agent", label: "Hand to", type: "select", value: "nope", options: [{ value: "", label: "Nobody" }, { value: "a:1", label: "Ada", group: "Agents" }, { label: "no value" }] },
+				{ name: "start", type: "choice", value: "now", options: [{ value: "later", label: "Later" }, { value: "now", label: "Now" }] },
+				{ name: "draft", label: "Draft", type: "toggle", value: true },
+				{ name: "agent", type: "toggle" },
+				{ name: "bad name!", type: "toggle" },
+				{ name: "x", type: "file" },
+			],
+		})!;
+		expect(spec.heading).toBe("New ticket");
+		expect(spec.title?.value.length).toBe(300);
+		expect(spec.body).toEqual({ label: "Details", placeholder: "", value: "" });
+		expect(spec.fields.map((f) => f.name)).toEqual(["agent", "start", "draft"]);
+		expect(spec.fields[0]).toMatchObject({ value: "", options: [{ value: "" }, { value: "a:1", group: "Agents" }] });
+		expect(spec.fields[1]).toMatchObject({ label: "start", value: "now" });
+		expect(readFrameCompose({})).toEqual({ heading: "Write", submit: "Done", title: null, body: null, fields: [] });
+		expect(readFrameCompose("x")).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "compose", id: 3, spec: { body: { value: "y".repeat(FRAME_ARGS_MAX) } } })).toMatchObject({ type: "compose", id: 3 });
+		expect(readFrameMessage({ yard: 1, type: "submitted", id: 3, error: "" })).toEqual({ type: "submitted", id: 3, error: null });
+	});
+
+	test("compose: onsubmit's error goes back to the sidebar, nothing closes it, the promise has the values", async () => {
+		const { yard, sent, deliver, answered } = bridgeOf();
+		let tries = 0;
+		const done = yard.compose({ heading: "New ticket" }, (v) => {
+			tries++;
+			if (tries === 1) return "Give the ticket a title.";
+			if (tries === 2) throw new Error("No agent.");
+			expect(v).toEqual({ title: "x", body: "", fields: {} });
+		});
+		const ask = sent.find((m) => m.type === "compose")!;
+		expect(ask).toMatchObject({ yard: 1, type: "compose", spec: { heading: "New ticket" } });
+		const values = { title: "x", body: "", fields: {} };
+		deliver(frameSubmit(ask.id as number, values));
+		expect((await answered(ask.id)).error).toBe("Give the ticket a title.");
+		deliver(frameSubmit(ask.id as number, values));
+		expect((await answered(ask.id)).error).toBe("No agent.");
+		deliver(frameSubmit(ask.id as number, values));
+		expect((await answered(ask.id)).error).toBeNull();
+		deliver(frameReply(ask.id as number, { ok: true, value: values }));
+		expect(await done).toEqual(values);
+		// Once it closed, a late submit finds no handler and closes nothing.
+		deliver(frameSubmit(ask.id as number, values));
+		expect((await answered(ask.id)).error).toBeNull();
 	});
 });

@@ -5,7 +5,7 @@ description: Show a list, a chart, stat boxes, a drawing, a laid-out dashboard, 
 section: Reference
 group: Mods
 order: 4
-updated: 2026-12-10
+updated: 2026-12-11
 covers:
   - apps/web/src/lib/chat/AgentReply.svelte
   - scripts/lib/stateless.ts
@@ -202,7 +202,21 @@ When the elements aren't enough, such as a 3D viewer, a map or a whole board, a 
 - It sets its own height: it is resized to fit its content, or it calls `yard.resize(px)`. `height` is the height until then.
 - It calls actions with `yard.call(action, args)`, under the same rules as a button: the promise resolves with the action's answer, or with `{ needs_approval: true }` when the person must approve it first, and fails with the reason it was refused. Yard's own actions (`core.task.create`…) are open to it only when the mod lists them under `needs`.
 - It reads with `await yard.query(kind, { where, sort, limit })`: entities of the mod's own kinds or of a kind it lists as `read: <kind>`, as the person looking sees them, up to 200. `where` takes `{ "Review.state": ["plan", "work"] }` (a list matches any value); `sort` is a field (`Title.text`), with `-` first for the other way (`-Due.on`, latest first). `yard.watch(kind, f)` calls `f` whenever one of that kind changes, and returns a function that stops it.
-- `yard.open(href)` opens a page of the app (an address starting with `/`). `yard.me` is who is looking (`{ id, name }`), and `yard.theme` is `light` or `dark`, also set as `data-theme` on its `<html>`.
+- `yard.open(href)` opens a page of the app: an address in the workspace, such as `/projects/fix-login` or an entity's `Preview.href`, opens in the workspace the frame is in. `yard.me` is who is looking (`{ id, name }`), and `yard.theme` is `light` or `dark`, also set as `data-theme` on its `<html>`.
+- A frame can't submit a `<form>` (the sandbox refuses it). To let the person write something, call `yard.compose(spec, onsubmit)` from a click. It opens Yard's own sidebar (full screen on a phone) with a one-line `title`, a `body` written in the Docs editor, and your `fields`. In the editor the person can attach files and images, and add docs, projects, blocks and repos with `@` or `/`. They come back in the markdown as `[[file:…]]`, `[[image:…]]`, `[[doc:…]]` and so on.
+
+  ```js
+  await yard.compose({
+    heading: "New ticket", submit: "Add ticket",
+    title: { placeholder: "What needs doing?" }, body: { placeholder: "Details, files, context" },
+    fields: [{ name: "start", label: "Start", type: "choice", value: "later", options: [{ value: "later", label: "Later" }, { value: "now", label: "Now" }] }],
+  }, async ({ title, body, fields }) => {
+    if (!title.trim()) return "Give it a title.";        // shown in the sidebar, which stays open
+    await yard.call("core.task.create", { title, body }); // a throw is shown the same way
+  });                                                     // returning nothing closes it
+  ```
+
+  `fields` are a `select` (a list; an option's `group` heads a section), a `choice` (a row of buttons) or a `toggle`. Each has a `name`, a `label`, a `value` and, except toggles, `options` of `{ value, label }`. The promise resolves with the values once the sidebar closes, or `null` if it was cancelled. Without `onsubmit`, it closes on submit. `yard.version` is `3` where this is there.
 - The app's colors, radii and fonts are CSS variables in the frame (`var(--surface)`, `var(--text-muted)`, `var(--accent)`, `var(--warn-bg)`, `var(--radius-control)`, `var(--font-ui)`…), and change with the theme, so a frame that uses them looks like the rest of Yard in light and dark. See [the Tickets board](../features/tickets.md) for a whole page made this way.
 - It keeps values in the mod's cache with `await yard.kv.get(key, scope)` and `await yard.kv.set(key, value, scope)`, as the person looking at it. `scope` is `member` (the default), `project` or `org`, with the same rights as `PUT …/mods/{mod}/kv/{key}`: a project value needs edit rights on the project, an org value an org admin. A value is plain JSON, up to 64 KB. Both return a promise that fails with the API's message.
 

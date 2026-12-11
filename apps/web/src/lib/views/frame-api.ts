@@ -24,6 +24,8 @@ export interface FrameApiInput {
 	actions: ViewActions;
 	me: () => FrameMe | null;
 	open: (href: string) => void;
+	/** Opens the app's compose sidebar; without it, a frame's `yard.compose` is refused. */
+	compose?: NonNullable<FrameApi["compose"]>;
 }
 
 /** `{ "Review.state": ["plan", "work"] }` → `Review.state:plan|work` (the list route's `where`). */
@@ -98,6 +100,12 @@ export function frameApi(input: FrameApiInput): FrameApi {
 		},
 		open: (href) => {
 			if (href.startsWith("/") && !href.startsWith("//")) input.open(href);
+		},
+		compose: (spec, submit, signal) => {
+			if (!input.compose) return Promise.reject(new Error("This page cannot open a sidebar here."));
+			// Like a call that changes data unasked: only right after the person pressed something in the frame.
+			if (!clicked()) return Promise.reject(new Error("A sidebar opens only from a click in the frame."));
+			return input.compose(spec, submit, signal);
 		},
 		get me() {
 			return input.me();

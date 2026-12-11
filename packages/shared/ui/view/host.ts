@@ -1,5 +1,5 @@
 import type { Component } from "svelte";
-import type { ComponentDef, FrameKvScope, FrameMe, FrameQuery, Scope, ViewAction } from "../../src/view/index.ts";
+import type { ComponentDef, FrameCompose, FrameComposed, FrameKvScope, FrameMe, FrameQuery, Scope, ViewAction } from "../../src/view/index.ts";
 
 /** One of Yard's own modules (`module: { src: "yard:plan" }`): how to load it, and what it is drawn with. */
 export interface ViewModuleRef {
@@ -27,6 +27,12 @@ export interface FrameApi {
 	watch: (kind: string, onchange: (change: unknown) => void) => () => void;
 	/** Opens a page of the app (`/projects/x`). */
 	open: (href: string) => void;
+	/**
+	 * Opens the app's sidebar to write in (`yard.compose`). On submit it awaits `submit(values)`: null closes it, a
+	 * message is shown there. Resolves with the values once it closed after a submit, or null when it was cancelled or
+	 * `signal` aborted (the frame went away). Without it, a frame's compose is refused.
+	 */
+	compose?: (spec: FrameCompose, submit: (values: FrameComposed) => Promise<string | null>, signal: AbortSignal) => Promise<FrameComposed | null>;
 	/** Who looks at it. */
 	me: FrameMe | null;
 	/** The app's design tokens as they are now (`FRAME_TOKENS`), for the frame's CSS. */

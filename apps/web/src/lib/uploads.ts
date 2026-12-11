@@ -1,4 +1,11 @@
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import { API_URL } from "#lib/env.ts";
+
+/** Where the browser loads a workspace file from: the workspace's, or a project's (`container`, its slug). */
+export function workspaceFileHref(workspaceId: string, path: string, container?: string | null): string {
+	const query = `path=${encodeURIComponent(path)}${container ? `&container=${encodeURIComponent(container)}` : ""}`;
+	return `${API_URL}/v1/workspaces/${workspaceId}/file?${query}`;
+}
 
 export interface UploadOptions {
 	/** Container slug, when the file belongs to a container rather than the workspace. */
