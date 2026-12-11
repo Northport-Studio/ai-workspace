@@ -398,6 +398,11 @@ export class ContainersState {
 		return this.#act("depth", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { verificationDepth } })));
 	}
 
+	/** Marks a Done project ready to merge (it leaves the active lists for Ready to merge), or puts it back with false. */
+	setReadyToMerge(id: string, readyToMerge: boolean): Promise<boolean> {
+		return this.#act("readyToMerge", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { readyToMerge } })));
+	}
+
 	/** Gives a project's box limits of its own (owners); each null field is the workspace's. Its box restarts with them. */
 	setLimits(id: string, limits: { cpus: number | null; memoryMb: number | null; shmMb: number | null }): Promise<boolean> {
 		return this.#act("limits", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { limits } })));

@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -904,6 +904,15 @@ settings](agents.md#review)), only a person queues a project, and agents are tol
   are queued; the button says how many of the selection it takes.
 - **Queue one.** **Queue for merge** in a Done project's row menu (⋯), or
   in the menu beside the main button of the bar under its spec.
+- **Collect them first.** When you are happy with a Done project but do not
+  want to merge it yet, choose **Ready to merge** in the menu beside the
+  bar's main button, or **Mark ready to merge** in its row menu (⋯). It
+  leaves the sidebar's list of projects (it stays there while it is the one
+  open) and waits under **Ready to merge** on the Projects page; the
+  sidebar's **Ready to merge** link, with how many wait, opens that group.
+  **Queue all N for merge** on the group's header queues them together.
+  **Back to review** puts one back. A project whose agent works on it again
+  goes back by itself.
 
 The confirm lists the projects in order and lets you pick the merge method
 (squash by default) and whether each project is **closed after merging**

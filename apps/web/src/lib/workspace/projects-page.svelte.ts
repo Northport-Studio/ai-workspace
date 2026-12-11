@@ -26,6 +26,7 @@ export const PAGE_GROUPS: { id: PageGroup; label: string; tone: StatusTone; icon
 	{ id: "running", label: "Working", tone: "ok", icon: "loader" },
 	{ id: "review", label: "Ready to review", tone: "ok", icon: "check-circle" },
 	{ id: "ship", label: "Ready to ship", tone: "ok", icon: "upload" },
+	{ id: "merge", label: "Ready to merge", tone: "ok", icon: "pull-request" },
 	{ id: "merged", label: "Merged", tone: "ok", icon: "merge" },
 	{ id: "stopped", label: "Stopped", tone: "neutral", icon: "pause" },
 	{ id: "drafts", label: "Draft", tone: "neutral", icon: "circle" },
