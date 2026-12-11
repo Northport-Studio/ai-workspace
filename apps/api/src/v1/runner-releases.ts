@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { RequestError } from "@yard/shared";
-import { RunnerReleases } from "@yard/shared/contract";
+import { DesktopRelease, RunnerReleases } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { DESKTOP_INSTALLERS, DESKTOP_UPDATER_JSON, DesktopReleases } from "../lib/desktop-releases.ts";
@@ -18,6 +18,14 @@ const releases = createRoute({
 	tags,
 	summary: "Downloadable runner builds (public)",
 	responses: { 200: jsonRes(RunnerReleases), ...errorResponses },
+});
+
+const desktopLatest = createRoute({
+	method: "get",
+	path: "/desktop/latest",
+	tags,
+	summary: "The Yard for desktop version served now, with its versioned installer links (public)",
+	responses: { 200: jsonRes(DesktopRelease), ...errorResponses },
 });
 
 /** Yard for desktop's installers under DESKTOP_DOWNLOAD_URL, or null when it is not set. */
@@ -86,8 +94,24 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 		return c.body(Bun.file(file.path).stream(), 200);
 	});
 
-	// Yard for desktop (lib/desktop-releases.ts): streamed from a directory store, or a redirect to a bucket's or
-	// GitHub's signed link, which expires within minutes, so nothing here is cached for long.
+	// Yard for desktop (lib/desktop-releases.ts). Which version is live, and where each installer of it is.
+	v1.openapi(desktopLatest, async (c) => {
+		const latest = await desktop.latest();
+		if (!latest) throw new RequestError(404, "release_not_found");
+		const at = `${base}/v1/desktop/releases/${encodeURIComponent(latest.tag)}`;
+		c.header("Cache-Control", "public, max-age=60");
+		return c.json(
+			{
+				version: latest.version,
+				tag: latest.tag,
+				installers: DESKTOP_INSTALLERS.filter((n) => latest.files.includes(n)).map((name) => ({ name, url: `${at}/${name}` })),
+			} satisfies z.infer<typeof DesktopRelease>,
+			200,
+		);
+	});
+	// An installer under `latest` is a redirect to the same file of the newest release by its tag, so the address it
+	// lands on (and `X-Yard-Version`) says which version is downloaded. That one is streamed from a directory store, or
+	// a redirect to a bucket's or GitHub's signed link, which expires within minutes, so nothing is cached for long.
 	v1.get("/desktop/latest/:file", async (c) => {
 		const name = c.req.param("file");
 		if (name === DESKTOP_UPDATER_JSON) {
@@ -97,7 +121,10 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 			return c.json(manifest, 200);
 		}
 		if (!(DESKTOP_INSTALLERS as readonly string[]).includes(name)) throw new RequestError(404, "release_not_found");
-		return desktopFile(c, name, await desktop.file("latest", name));
+		const latest = await desktop.latest();
+		if (!latest?.files.includes(name)) throw new RequestError(404, "release_not_found");
+		c.header("X-Yard-Version", latest.version);
+		return redirectTo(c, `${base}/v1/desktop/releases/${encodeURIComponent(latest.tag)}/${name}`);
 	});
 	// Versioned files, for the updater: `latest.json` points here.
 	v1.get("/desktop/releases/:tag/:file", async (c) => desktopFile(c, c.req.param("file"), await desktop.file(c.req.param("tag"), c.req.param("file"))));

@@ -84,9 +84,14 @@ describe("a release published to a directory, served with RELEASE_STORE=dir:<pat
 		const update = await t.request(`/v1/desktop/releases/v${version}/Yard-macos-arm64.app.tar.gz`);
 		expect(update.status).toBe(200);
 		expect(await update.text()).toBe("update");
-		const installer = await t.request("/v1/desktop/latest/Yard-windows-x64.exe");
+		const latest = await t.request("/v1/desktop/latest/Yard-windows-x64.exe", { redirect: "manual" });
+		expect(latest.status).toBe(302);
+		expect(latest.headers.get("location")).toBe(`https://api.example.com/v1/desktop/releases/v${version}/Yard-windows-x64.exe`);
+		expect(latest.headers.get("x-yard-version")).toBe(version);
+		const installer = await t.request(`/v1/desktop/releases/v${version}/Yard-windows-x64.exe`);
 		expect(installer.status).toBe(200);
 		expect(await installer.text()).toBe("installer Yard-windows-x64.exe");
+		expect(((await (await t.request("/v1/desktop/latest")).json()) as { version: string }).version).toBe(version);
 		expect((await t.request("/v1/desktop/latest/desktop-darwin-arm64.json")).status).toBe(404);
 	});
 });

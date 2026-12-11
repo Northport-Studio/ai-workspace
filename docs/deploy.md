@@ -361,9 +361,14 @@ points. A release:
    its `latest.json`. When a test or build fails, no release is made: fix it
    and run it again (a draft's files are replaced; a version already
    published is refused). Run by hand without "publish", it only builds.
-3. Publish the draft on GitHub. Within five minutes the dialog links to
-   `/v1/desktop/latest/<installer>`, a redirect to GitHub's signed download
-   link, and the app's updater reads `/v1/desktop/latest/latest.json`.
+3. Publish the draft on GitHub. Within a minute the dialog links to
+   `/v1/desktop/latest/<installer>`, a redirect to that release's own
+   `/v1/desktop/releases/<tag>/<installer>` (and from there to GitHub's
+   signed download link), and the app's updater reads
+   `/v1/desktop/latest/latest.json`. `GET /v1/desktop/latest` answers which
+   version is live, and the redirect carries it in `X-Yard-Version`. The
+   release list is re-read every minute as a conditional request, which
+   costs no GitHub rate limit while nothing changed.
    Releases tagged `desktop-v…` before the one tag scheme are still read.
 
 The workflow needs the secrets listed at its top, and the repository variable

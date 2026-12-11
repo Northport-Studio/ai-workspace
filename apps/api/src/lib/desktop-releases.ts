@@ -23,10 +23,10 @@ export class DesktopReleases {
 		return !!latest && DESKTOP_INSTALLERS.every((n) => latest.files.includes(n));
 	}
 
-	/** One file of a release (`latest` or its tag, `v1.2.3`); null when there is none. */
+	/** One file of a release, by its tag (`v1.2.3`); null when there is none. */
 	async file(tag: string, name: string): Promise<ServedFile | null> {
 		if (!this.store || !RELEASE_FILE.test(name)) return null;
-		const release = tag === "latest" ? await this.latest() : (await this.store.releases()).find((r) => r.tag === tag);
+		const release = (await this.store.releases()).find((r) => r.tag === tag);
 		return release ? this.store.serve(release, name) : null;
 	}
 
