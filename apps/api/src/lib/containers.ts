@@ -31,6 +31,8 @@ export class Containers extends ContainersClose {
 		this.prSweep = null;
 		this.retentionSweep?.();
 		this.retentionSweep = null;
+		this.deletingSweep?.();
+		this.deletingSweep = null;
 	}
 
 	/** Wires the stage machine to chat turns and to what runners report. Called once at boot. */
@@ -216,6 +218,8 @@ export class Containers extends ContainersClose {
 			this.prSweep = this.deps.scheduler.every("pr-sweep", 10 * 60_000, () => this.sweepPrs());
 			// Closed projects past their workspace's retention are deleted by one process at a time.
 			this.retentionSweep = this.deps.scheduler.every("closed-retention", 60 * 60_000, () => this.sweepRetention());
+			// A delete whose background half was cut short (the API restarted) is finished by one process at a time.
+			this.deletingSweep = this.deps.scheduler.every("deleting-resume", 5 * 60_000, () => this.sweepDeleting());
 		}
 
 		workspaces.counters.push(async (workspaceId) => {

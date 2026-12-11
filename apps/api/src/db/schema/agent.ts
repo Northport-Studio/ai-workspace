@@ -263,6 +263,8 @@ export const container = pgTable(
 		namedAt: ts("named_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */
 		closedAt: ts("closed_at"),
+		/** Being deleted: off-limits at once, while its box, worktrees and files are removed in the background; `deletedAt` once they are. */
+		deletingAt: ts("deleting_at"),
 		deletedAt: ts("deleted_at"),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),

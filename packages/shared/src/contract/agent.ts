@@ -1531,6 +1531,8 @@ export const Container = z
 		context: z.array(ContextManifestEntry).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
+		/** Set while it is being deleted: it is off-limits, and its files are removed in the background. It then leaves the list. */
+		deletingAt: z.string().nullable().default(null),
 		/** The project this one is a sub-project of; null at the top level. Sub-projects are full projects, not crew children. */
 		parentId: z.string().nullable().default(null),
 		/** Its sub-projects: the open ones and all of them (closed included). */
@@ -1802,6 +1804,8 @@ export interface ContainerStatusEvent {
 	/** The background work still running, when it is known (absent: unchanged). */
 	background?: ChatBackgroundProcess[];
 	deleted?: boolean;
+	/** Being deleted (`Container.deletingAt`): its files go in the background, then `deleted` follows. */
+	deleting?: boolean;
 	/** Closed (archived, reopenable): gone from the sidebar and the canvas like a deleted one, but still listed among closed ones. */
 	closed?: boolean;
 }
