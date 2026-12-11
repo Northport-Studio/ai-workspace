@@ -1,8 +1,11 @@
 /**
- * The live cards under a message: the pull requests, tasks and doc sections its text references, each read now (its
- * state, who has it, its first lines) and kept for a minute. What a message references is read from its Markdown
- * (`[[task:…]]`, `[[pr:repo::445]]`, `[[doc:…]](Doc › Heading)`) and from GitHub pull request addresses in it.
+ * The live cards under a message: the pull requests, tasks, doc sections and messages of other conversations its
+ * text references, each read now (its state, who has it, its first lines, when it was edited) and kept for a minute.
+ * What a message references is read from its Markdown (`[[task:…]]`, `[[pr:repo::445]]`, `[[doc:…]](Doc › Heading)`,
+ * `[[conversation-message:…]]`) and from GitHub pull request addresses in it. A reply that quotes a message starts
+ * with that message's reference as a quote line (`> [[conversation-message:…]](Mara Lind in #launch)`).
  */
+import type { ConversationMessageDto, RepoPull } from "@yard/shared/contract";
 import { SvelteMap } from "svelte/reactivity";
 import { parseGithubUrl } from "@yard/shared";
 import { docSlugs, type DocMeta } from "@yard/shared/canvas";
@@ -10,6 +13,7 @@ import { referencesOfMarkdown, sheetPrefix } from "@yard/shared/entity";
 import type { ReferenceCardProps, ReferenceCardTone } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { GithubLinks } from "#lib/github/links.svelte.ts";
+import { relativeTime } from "#lib/workspace/time.ts";
 
 /** A message shows this many cards at most; the rest stay chips in its text. */
 export const MAX_CARDS = 4;
@@ -20,7 +24,44 @@ const SECTION_MARK = " › ";
 export type CardTarget =
 	| { kind: "task"; key: string; id: string; label: string | null }
 	| { kind: "pr"; key: string; repo: string; number: number; url: string | null; label: string | null }
-	| { kind: "doc"; key: string; id: string; doc: string | null; section: string | null };
+	| { kind: "doc"; key: string; id: string; doc: string | null; section: string | null }
+	| { kind: "message"; key: string; id: string; label: string | null };
+
+const QUOTE = /^>[ \t]*\[\[conversation-message:([^\]\n]+)\]\]\(([^)\n]*)\)[ \t]*(?:\n|$)/;
+
+/** The message a reply quotes (its first line), and the reply's own text after it. */
+export function quoteOf(body: string): { id: string; label: string; rest: string } | null {
+	const m = QUOTE.exec(body);
+	return m ? { id: m[1]!, label: m[2]!, rest: body.slice(m[0].length).replace(/^\s*\n/, "") } : null;
+}
+
+/** The reply's text with the quote line before it. */
+export function withQuote(text: string, quote: { id: string; label: string } | null): string {
+	return quote ? `> [[conversation-message:${quote.id}]](${quote.label.replace(/[()[\]]/g, "")})\n\n${text}` : text;
+}
+
+/** Text that is one message's reference and nothing else (a copied message link, pasted or dropped): what it quotes. */
+export function messageRefOnly(text: string): { id: string; label: string } | null {
+	const m = /^\[\[conversation-message:([^\]\n]+)\]\]\(([^)\n]*)\)$/.exec(text.trim());
+	return m ? { id: m[1]!, label: m[2]! } : null;
+}
+
+/** "Mara Lind in #launch" → the author and the place. */
+export function quoteLabelOf(label: string): { author: string; where: string | null } {
+	const at = label.lastIndexOf(" in ");
+	return at > 0 ? { author: label.slice(0, at), where: label.slice(at + 4) } : { author: label, where: null };
+}
+
+/** A message's text as one plain line: references by their label, Markdown marks gone. */
+export function plainExcerpt(body: string): string {
+	return (quoteOf(body)?.rest ?? body)
+		.replace(/\[\[[\w-]+:[^\]]+\]\]\(([^)]*)\)/g, "$1")
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/^[ \t]*(?:>|[-*+]|\d+[.)])[ \t]*/gm, "")
+		.replace(/[*_`#]/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+}
 
 /** "Launch plan › Pricing" → the doc and the section; a label without the mark names the doc alone. */
 export function docSectionOf(label: string | null | undefined): { doc: string | null; section: string | null } {
@@ -45,6 +86,7 @@ export function cardTargetsOf(body: string, max = MAX_CARDS): CardTarget[] {
 	for (const ref of referencesOfMarkdown(body)) {
 		const at = body.indexOf(`:${ref.kind === "repo-pr" ? "" : ref.id}`);
 		if (ref.kind === "task") found.push({ at, target: { kind: "task", key: `task:${ref.id}`, id: ref.id, label: ref.label ?? null } });
+		else if (ref.kind === "conversation-message") found.push({ at, target: { kind: "message", key: `conversation-message:${ref.id}`, id: ref.id, label: ref.label ?? null } });
 		else if (ref.kind === "doc") {
 			const { doc, section } = docSectionOf(ref.label);
 			found.push({ at, target: { kind: "doc", key: `doc:${ref.id}:${section ?? ""}`, id: ref.id, doc, section } });
@@ -99,9 +141,9 @@ export function sectionLines(markdown: string, heading: string | null, n = 2): s
 	return out;
 }
 
-const TASK_STATES: Record<string, { label: string; tone: ReferenceCardTone }> = {
+export const TASK_STATES: Record<string, { label: string; tone: ReferenceCardTone }> = {
 	todo: { label: "To do", tone: "neutral" },
-	doing: { label: "Doing", tone: "info" },
+	doing: { label: "In progress", tone: "info" },
 	review: { label: "In review", tone: "warn" },
 	done: { label: "Done", tone: "done" },
 	dropped: { label: "Dropped", tone: "neutral" },
@@ -133,23 +175,61 @@ export interface MessageCardsHost {
 	taskHref: (id: string) => string;
 	/** Where a doc (at a section) opens. */
 	docHref: (id: string, section: string | null) => string;
+	/** A conversation's name as the reader sees it (`#design`, `Mara Lind`), when it is one of theirs. */
+	conversation?: (id: string) => string | null;
+	/** Where a message opens. */
+	messageHref?: (message: ConversationMessageDto) => string;
 }
+
+/** A referenced message, as `MessageEmbed` (and a quote, as `QuotedMessage`) show it. */
+export interface MessageEmbedCard {
+	where: string;
+	when?: string;
+	author: { id: string; name: string; image?: string | null };
+	text: string;
+	href: string;
+	loading?: boolean;
+	missing?: boolean;
+}
+
+export type MessageCard = ({ key: string; type: "reference" } & ReferenceCardProps) | ({ key: string; type: "message" } & MessageEmbedCard);
+
+const CHECKS: Record<NonNullable<RepoPull["checks"]>, string> = { success: "checks passed", failure: "checks failing", pending: "checks running" };
 
 type Read<T> = { at: number; value: T | null };
 
 export class MessageCards {
 	readonly #tasks = new SvelteMap<string, Read<TaskRead>>();
 	readonly #docs = new SvelteMap<string, Read<string>>();
+	readonly #edited = new SvelteMap<string, Read<string>>();
+	readonly #pulls = new SvelteMap<string, Read<RepoPull[]>>();
+	readonly #messages = new SvelteMap<string, Read<ConversationMessageDto>>();
 	readonly #reading = new Set<string>();
 
 	constructor(readonly host: MessageCardsHost) {}
 
-	/** The cards of a message's text. Reactive: they fill in as each thing is read. */
-	cards(body: string): (ReferenceCardProps & { key: string })[] {
-		return cardTargetsOf(body).map((target) => ({ key: target.key, ...this.#card(target) }));
+	/** The cards of a message's text (not of the message it quotes). Reactive: they fill in as each thing is read. */
+	cards(body: string): MessageCard[] {
+		return cardTargetsOf(quoteOf(body)?.rest ?? body).map((target) => (target.kind === "message" ? { key: target.key, type: "message", ...this.message(target.id, target.label) } : { key: target.key, type: "reference", ...this.#card(target) }));
 	}
 
-	#card(target: CardTarget): ReferenceCardProps {
+	/** A message of any conversation the reader is in, read once a minute. */
+	message(id: string, label: string | null): MessageEmbedCard {
+		const read = this.#read(this.#messages, id, async () => (await unwrap(api.GET("/v1/conversation-messages/{id}", { params: { path: { id } } }))) as ConversationMessageDto);
+		const named = quoteLabelOf(label ?? "Message");
+		const fallback = { where: named.where ?? "a conversation", author: { id: named.author, name: named.author }, text: "", href: "" };
+		if (read === undefined) return { ...fallback, loading: true };
+		if (read === null || read.deletedAt) return { ...fallback, missing: true };
+		return {
+			where: this.host.conversation?.(read.conversationId) ?? named.where ?? "a conversation",
+			when: relativeTime(read.createdAt),
+			author: { id: read.author.id, name: read.author.name, image: read.author.image ?? null },
+			text: plainExcerpt(read.body),
+			href: this.host.messageHref?.(read) ?? "",
+		};
+	}
+
+	#card(target: Exclude<CardTarget, { kind: "message" }>): ReferenceCardProps {
 		if (target.kind === "task") return this.#taskCard(target);
 		if (target.kind === "pr") return this.#pullCard(target);
 		return this.#docCard(target);
@@ -160,9 +240,9 @@ export class MessageCards {
 		const base = { kind: "task", icon: "check-circle" as const, kindLabel: "Task", href: this.host.taskHref(target.id) };
 		if (read === undefined) return { ...base, title: target.label || "Task", loading: true };
 		if (read === null) return { ...base, title: target.label || "Task", missing: true, href: null };
-		const details = [read.ref, read.assignee?.name || "Unassigned"];
-		if (read.dueOn) details.push(`Due ${new Date(`${read.dueOn}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`);
-		return { ...base, title: read.title, state: TASK_STATES[read.status] ?? { label: read.status, tone: "neutral" }, details };
+		const details = [read.assignee?.name || "Unassigned"];
+		if (read.dueOn) details.push(`due ${new Date(`${read.dueOn}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`);
+		return { ...base, title: `${read.ref} ${read.title}`, state: TASK_STATES[read.status] ?? { label: read.status, tone: "neutral" }, details, action: { label: "Open", href: base.href } };
 	}
 
 	#pullCard(target: Extract<CardTarget, { kind: "pr" }>): ReferenceCardProps {
@@ -175,7 +255,10 @@ export class MessageCards {
 		if (peek === undefined) return { ...base, title: fallback, loading: true };
 		if (!peek || peek.kind !== "pull") return { ...base, title: fallback, missing: true };
 		const state = peek.draft && peek.state === "open" ? { label: "Draft", tone: "neutral" as const } : peek.state === "open" ? { label: "Open", tone: "ok" as const } : peek.state === "merged" ? { label: "Merged", tone: "done" as const } : { label: "Closed", tone: "danger" as const };
-		const details = [peek.author, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, peek.comments ? `${peek.comments} comment${peek.comments === 1 ? "" : "s"}` : null].filter((d): d is string => !!d);
+		// The checks are in the repository's list of open pull requests (the peek does not carry them).
+		const listed = repo && peek.state === "open" ? this.#read(this.#pulls, repo.id, async () => (await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/pulls", { params: { path: { ws: this.host.workspaceId, id: repo.id } } }))).pulls) : null;
+		const checks = listed?.find((pull) => pull.number === peek.number)?.checks;
+		const details = [peek.fullName, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, checks ? CHECKS[checks] : null, peek.comments ? `${peek.comments} comment${peek.comments === 1 ? "" : "s"}` : null].filter((d): d is string => !!d);
 		return { ...base, title: `#${peek.number} ${peek.title}`, state, details, action: peek.state === "open" ? { label: "Review", href: `${url}/files`, external: true } : null };
 	}
 
@@ -193,7 +276,13 @@ export class MessageCards {
 		});
 		if (text === undefined) return { ...base, title, loading: true };
 		const lines = text ? sectionLines(text, target.section) : [];
-		return { ...base, title, lines, details: lines.length ? [] : [target.section && text ? "Section not found" : "Empty so far"] };
+		// When it was last edited: the search index keeps it (a doc's file does not say).
+		const edited = this.#read(this.#edited, meta.id, async () => {
+			const found = await unwrap(api.GET("/v1/workspaces/{ws}/entities/search", { params: { path: { ws: this.host.workspaceId }, query: { q: meta.title, kinds: "doc", limit: 20 } } }));
+			return found.results.find((hit) => hit.ref === `doc:${meta.id}`)?.updatedAt ?? "";
+		});
+		const details = [edited ? `edited ${relativeTime(edited)}` : null, lines.length ? null : target.section && text ? "Section not found" : "Empty so far"].filter((d): d is string => !!d);
+		return { ...base, kindLabel: target.section ? "Doc section" : "Doc", title: target.section ? `${meta.title || target.doc || "Doc"} › ${target.section}` : title, lines, details, action: { label: "Open", href: base.href } };
 	}
 
 	/** A thing's last reading: undefined while it is read, null when it could not be. */
