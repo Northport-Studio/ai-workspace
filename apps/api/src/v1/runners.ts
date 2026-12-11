@@ -288,9 +288,19 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	// The owner changed this runner's local control on its machine: kept with its capabilities, so the Runners page and
 	// a refused call can say "Paused by its owner". The API only hears about it; it has no way to change it.
 	links.on("runner.control", async (runnerId, state) => {
-		links.setControl(runnerId, state);
 		const [row] = await db.select({ capabilities: runner.capabilities }).from(runner).where(eq(runner.id, runnerId));
+		const before = links.capabilities(runnerId)?.control?.waiting ?? row?.capabilities?.control?.waiting ?? [];
+		links.setControl(runnerId, state);
 		if (row?.capabilities) await db.update(runner).set({ capabilities: { ...row.capabilities, control: state } }).where(eq(runner.id, runnerId));
+		// A workspace whose setup started or stopped waiting for the owner's approval: its setup screen reads it again.
+		const after = state.waiting ?? [];
+		const changed = [...new Set([...before, ...after])].filter((id) => before.includes(id) !== after.includes(id));
+		if (!changed.length) return;
+		const hosted = await db.select({ id: workspace.id, orgId: workspace.orgId }).from(workspace).where(and(eq(workspace.runnerId, runnerId), inArray(workspace.id, changed)));
+		for (const ws of hosted) {
+			deps.broker.publish(`ws:${ws.id}`, "workspace.status", { workspaceId: ws.id });
+			deps.broker.publish(`org:${ws.orgId}`, "workspace.status", { workspaceId: ws.id });
+		}
 	});
 	links.onStatus(async (runnerId, online) => {
 		if (online) return;
