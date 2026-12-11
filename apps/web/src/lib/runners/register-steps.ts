@@ -1,4 +1,5 @@
 import { BASE, MINIMUM, PER_AGENT, RECOMMENDED, SIZING_DOCS, SIZING_NOTE, sizeText } from "@yard/shared";
+import type { components } from "@yard/shared/client";
 import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
 
 /**
@@ -255,6 +256,15 @@ export interface DesktopDownload {
  * Yard for desktop's download for the visitor's system first (from the browser's user agent), then the others.
  * Apple silicon cannot be told from Intel by the user agent, so a Mac gets both, Apple silicon first.
  */
+export type DesktopRelease = components["schemas"]["DesktopRelease"];
+
+/** "Version 0.67.2 · released 11 Dec 2026", or the version alone when the release has no date. */
+export function desktopReleaseLine(release: Pick<DesktopRelease, "version" | "publishedAt">, locale?: string): string {
+	const at = release.publishedAt ? new Date(release.publishedAt) : null;
+	const date = at && !Number.isNaN(at.getTime()) ? at.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : null;
+	return date ? `Version ${release.version} · released ${date}` : `Version ${release.version}`;
+}
+
 export function desktopDownloads(desktop: { macArm: string; macIntel: string; windows: string; linux: string } | null | undefined, userAgent: string): { primary: DesktopDownload[]; others: DesktopDownload[] } | null {
 	if (!desktop) return null;
 	const mac = [

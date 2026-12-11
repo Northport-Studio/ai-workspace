@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
-import { desktopDownloads, MACHINE_MODES, registerSteps, setupAgain, STALE_AFTER_MS, stillNotOnline, waitPhase, waitText } from "./register-steps.ts";
+import { desktopDownloads, desktopReleaseLine, MACHINE_MODES, registerSteps, setupAgain, STALE_AFTER_MS, stillNotOnline, waitPhase, waitText } from "./register-steps.ts";
 
 const created = {
 	token: "yrn_t",
@@ -111,6 +111,16 @@ describe("the register dialog's steps", () => {
 		expect(stillNotOnline(checked, seen + STALE_AFTER_MS - 1000)).toBe(false);
 		expect(stillNotOnline(checked, seen + STALE_AFTER_MS + 1000)).toBe(true);
 		expect(stillNotOnline(runner({ online: true, lastSeenAt: "2026-10-05T10:00:00.000Z" }), seen + 3_600_000)).toBe(false);
+	});
+});
+
+describe("Yard for desktop's live version", () => {
+	test("the version and the day it was released, in UTC", () => {
+		expect(desktopReleaseLine({ version: "0.67.2", publishedAt: "2026-12-11T23:30:00.000Z" }, "en-GB")).toBe("Version 0.67.2 · released 11 Dec 2026");
+	});
+	test("the version alone without a date, or with one that does not parse", () => {
+		expect(desktopReleaseLine({ version: "0.67.2", publishedAt: null })).toBe("Version 0.67.2");
+		expect(desktopReleaseLine({ version: "0.67.2", publishedAt: "soon" })).toBe("Version 0.67.2");
 	});
 });
 

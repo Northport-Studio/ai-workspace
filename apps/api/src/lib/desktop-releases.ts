@@ -10,7 +10,32 @@ export const DESKTOP_UPDATER_JSON = "latest.json";
  * to a short-lived signed link, so nothing is stored here.
  */
 export class DesktopReleases {
+	/** `latest.json` by tag: a published release's files are not replaced, so it is read once per release. */
+	private updaterText = new Map<string, string>();
+
 	constructor(private readonly store: ReleaseStore | null) {}
+
+	private async updaterJsonText(release: StoredRelease): Promise<string | null> {
+		const kept = this.updaterText.get(release.tag);
+		if (kept !== undefined) return kept;
+		const text = await this.store!.text(release, DESKTOP_UPDATER_JSON);
+		if (text) {
+			if (this.updaterText.size >= 20) this.updaterText.delete(this.updaterText.keys().next().value!);
+			this.updaterText.set(release.tag, text);
+		}
+		return text;
+	}
+
+	/** When a release was published, from its `latest.json` (`pub_date`); null when it does not say. */
+	async publishedAt(release: StoredRelease): Promise<string | null> {
+		const text = await this.updaterJsonText(release);
+		try {
+			const date = text ? (JSON.parse(text) as { pub_date?: unknown }).pub_date : null;
+			return typeof date === "string" && !Number.isNaN(Date.parse(date)) ? new Date(date).toISOString() : null;
+		} catch {
+			return null;
+		}
+	}
 
 	/** The newest release with a desktop build; null when there is none (or no store). */
 	async latest(): Promise<StoredRelease | null> {
@@ -36,7 +61,7 @@ export class DesktopReleases {
 	 */
 	async updaterJson(apiBase: string): Promise<unknown | null> {
 		const latest = await this.latest();
-		const text = latest && (await this.store!.text(latest, DESKTOP_UPDATER_JSON));
+		const text = latest && (await this.updaterJsonText(latest));
 		if (!latest || !text) return null;
 		let manifest: { platforms?: Record<string, { url?: string }> };
 		try {

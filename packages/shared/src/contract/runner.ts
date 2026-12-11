@@ -354,6 +354,8 @@ export const DesktopRelease = z
 		version: z.string(),
 		/** The release's tag, as the versioned links name it: `v0.67.2`. */
 		tag: z.string(),
+		/** When it was released (its `latest.json`'s `pub_date`), ISO 8601; null when the release does not say. */
+		publishedAt: z.string().nullable(),
 		/** The installers this release holds, each at its versioned link (`/v1/desktop/releases/<tag>/<name>`). */
 		installers: z.array(z.object({ name: z.string(), url: z.string() })),
 	})

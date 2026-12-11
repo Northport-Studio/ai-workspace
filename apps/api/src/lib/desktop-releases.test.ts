@@ -79,9 +79,11 @@ describe("Yard for desktop served from a private repository's releases", () => {
 	test("the live version and its versioned installer links", async () => {
 		const res = await t.request("/v1/desktop/latest");
 		expect(res.status).toBe(200);
-		const body = (await res.json()) as { version: string; tag: string; installers: { name: string; url: string }[] };
+		const body = (await res.json()) as { version: string; tag: string; publishedAt: string | null; installers: { name: string; url: string }[] };
 		expect(body.version).toBe("0.2.0");
 		expect(body.tag).toBe("desktop-v0.2.0");
+		// The stub's latest.json has no pub_date.
+		expect(body.publishedAt).toBeNull();
 		expect(body.installers.find((i) => i.name === "Yard-windows-x64.exe")?.url).toBe("https://api.example.com/v1/desktop/releases/desktop-v0.2.0/Yard-windows-x64.exe");
 		expect(body.installers).toHaveLength(4);
 	});

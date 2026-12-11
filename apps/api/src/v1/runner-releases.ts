@@ -104,6 +104,7 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 			{
 				version: latest.version,
 				tag: latest.tag,
+				publishedAt: await desktop.publishedAt(latest),
 				installers: DESKTOP_INSTALLERS.filter((n) => latest.files.includes(n)).map((name) => ({ name, url: `${at}/${name}` })),
 			} satisfies z.infer<typeof DesktopRelease>,
 			200,

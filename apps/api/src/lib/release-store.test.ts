@@ -91,7 +91,7 @@ describe("a release published to a directory, served with RELEASE_STORE=dir:<pat
 		const installer = await t.request(`/v1/desktop/releases/v${version}/Yard-windows-x64.exe`);
 		expect(installer.status).toBe(200);
 		expect(await installer.text()).toBe("installer Yard-windows-x64.exe");
-		expect(((await (await t.request("/v1/desktop/latest")).json()) as { version: string }).version).toBe(version);
+		expect((await (await t.request("/v1/desktop/latest")).json()) as { version: string; publishedAt: string | null }).toMatchObject({ version, publishedAt: "2026-12-01T00:00:00.000Z" });
 		expect((await t.request("/v1/desktop/latest/desktop-darwin-arm64.json")).status).toBe(404);
 	});
 });
