@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { actionReady, FRAME_ARGS_MAX, FRAME_SDK_VERSION, frameSubmit, readFrameCompose, frameChange, frameTheme, frameTokenCss, inlineFrameFile, modFrames, applyQuery, bindArgs, bindValue, chartData, checkView, FRAME_KV_MAX, FRAME_SANDBOX, FRAME_SHELL, fieldOf, formatValue, frameCsp, frameDocument, frameReply, frameShellMessage, interpolate, mayCall, normalizeView, queryParams, readFrameMessage, run } from "./index.ts";
+import { actionReady, FRAME_ARGS_MAX, FRAME_SDK_VERSION, frameSubmit, readFrameCompose, frameChange, frameTheme, frameTokenCss, inlineFrameFile, modFrames, applyQuery, bindArgs, bindValue, chartData, checkView, FRAME_KV_MAX, FRAME_SANDBOX, FRAME_SHELL, fieldOf, formatValue, frameCsp, frameDocument, frameReply, frameShellMessage, interpolate, mayCall, formArgs, normalizeView, queryParams, readFrameMessage, run } from "./index.ts";
 
 const issue = (id: string, title: string, state: string, due: string | null, level = "low") => ({ id: `jira.issue:${id}`, kind: "jira.issue", components: { Title: { data: { text: title } }, Status: { data: { state } }, ...(due ? { Due: { data: { on: due } } } : {}), "jira.Priority": { data: { level } } } });
 const issues = [issue("a", "Refunds fail", "todo", "2026-12-20", "high"), issue("b", "Slow export", "doing", "2026-12-10"), issue("c", "Old bug", "done", null)];
@@ -91,6 +91,13 @@ describe("bindings", () => {
 		expect(applyQuery(issues, q, { $prefs: { status: ["todo", "done"] } }).map((i) => i.id)).toEqual(["jira.issue:a", "jira.issue:c"]);
 		expect(applyQuery(issues, q, { $prefs: { status: [] } })).toHaveLength(3);
 		expect(applyQuery(issues, q, {})).toHaveLength(3);
+	});
+
+	test("a form sends its fields' values with the submit action's own arguments", () => {
+		const scope = { $project: { id: "ctr_1" } };
+		expect(formArgs({ with: { project: "$project.id" } }, { title: "Write the tests" }, scope)).toEqual({ title: "Write the tests", project: "ctr_1" });
+		expect(formArgs({}, { title: "A" }, scope)).toEqual({ title: "A" });
+		expect(formArgs({ with: { name: "$form.title", project: "$project.id" } }, { title: "B" }, scope)).toEqual({ title: "B", name: "B", project: "ctr_1" });
 	});
 
 	test("an action's arguments are bound, and it waits for what it needs", () => {
