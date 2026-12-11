@@ -5,7 +5,7 @@ description: Direct messages and channels with the people in your workspace, unr
 section: How-to
 group: Plan in docs
 order: 14
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/inbox/**
   - apps/web/src/lib/messages/**
@@ -33,10 +33,12 @@ workspace.
 
 ## Write
 
-Press **Enter** to send and **Shift Enter** for a new line. To attach a file, paste or drop it into the
-conversation. It is uploaded to `uploads/messages/<conversation>/` and sent with your next message, and pictures
-show inline. References such as `[[doc:…]](Brief)` and mentions of people become links, so the doc's Linked
-panel lists the message.
+Press **Enter** to send and **Shift Enter** for a new line. To attach a file, click the paperclip in the
+composer, or paste or drop it into the conversation. It shows under the box (remove it with its ×), is uploaded
+to `uploads/messages/<conversation>/` and sent with your next message, and pictures show inline. Type `@` to
+mention a doc, task or person: the box shows a tag such as `@Brief` instead of `[[doc:…]](Brief)`, and Backspace
+removes the whole tag. References and mentions of people become links, so the doc's Linked panel lists the
+message.
 
 Hover over one of your own messages to **Edit** or **Delete** it. A deleted message keeps its place as "Message
 deleted" and leaves search.
