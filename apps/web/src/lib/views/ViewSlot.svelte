@@ -11,7 +11,7 @@
 
 	import { frameApi } from "./frame-api.ts";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
-	import { moduleRef, type ModContext } from "#lib/mods/modules.ts";
+	import { inWorkspace, moduleRef, type ModContext } from "#lib/mods/modules.ts";
 	import { MODULES } from "#lib/mods/shipped.ts";
 	import { ViewActions } from "./actions.svelte.ts";
 	import { ViewData, type ViewContext } from "./data.svelte.ts";
@@ -103,7 +103,11 @@
 				const me = context.me as ({ id: string; name: string; isAdmin?: boolean } | null | undefined);
 				return me ? { id: me.id, name: me.name, admin: me.isAdmin === true } : null;
 			},
-			open: (href) => void goto(href),
+			// A mod names addresses under the workspace (`/projects/x`); the app's routes are under `/<org>/w/<workspace>`.
+			open: (href) => {
+				const to = inWorkspace(href, page.url.pathname);
+				if (to) void goto(to);
+			},
 		});
 		found = { data, actions, mod, frame };
 		live.set(entry.key, found);

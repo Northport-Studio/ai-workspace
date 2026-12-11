@@ -54,6 +54,18 @@ export function workspacePath(pathname: string | null | undefined): string | nul
 }
 
 /**
+ * Where an address a mod names opens. A mod names it under the workspace (`/projects/x`, an entity's `Preview`), so it
+ * goes under the workspace the page is in (`/<org>/w/<workspace>/projects/x`). An address already in a workspace stays;
+ * outside a workspace, or for anything but a path, it is null.
+ */
+export function inWorkspace(href: string, pathname: string | null | undefined): string | null {
+	if (!href.startsWith("/") || href.startsWith("//")) return null;
+	if (workspacePath(href.split(/[?#]/)[0]) != null) return href;
+	const base = /^\/[^/]+\/w\/[^/]+/.exec(pathname ?? "")?.[0];
+	return base ? `${base}${href === "/" ? "" : href}` : null;
+}
+
+/**
  * The params of `route` at `path` (`/actions/[action]` at `/actions/deploy` is `{ action: "deploy" }`), or null when
  * it is not that address.
  */
