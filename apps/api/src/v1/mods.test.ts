@@ -6,7 +6,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ActiveMod, ModDetail, ModDraftDto, ModKvList, ModRunList, ModRunResult, ModSummary, SearchResults, StoredEntityList } from "@yard/shared/contract";
 import { refOfEntityKey, resolveContext } from "@yard/shared/entity";
-import { container } from "../db/schema/index.ts";
+import { eq } from "drizzle-orm";
+import { container, modInstall, workspace } from "../db/schema/index.ts";
+import { loadEnv } from "../env.ts";
+import { seedWorkspaceMods } from "../lib/mods/catalog.ts";
 import { DocsHost } from "../lib/chat/context-host.ts";
 import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -409,5 +412,23 @@ describe("mods", () => {
 		expect(alone.on).toBe(true);
 		expect((await find("checklist")).on).toBe(false);
 		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: true }));
+	});
+
+	test("a new workspace starts with only hosting, composer, docs, prototypes, running and sidebar on; an org decision stands", async () => {
+		const orgId = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, wsId)))[0]!.orgId;
+		await t.deps.db.insert(modInstall).values({ orgId, modId: "plan", scope: "org", scopeId: orgId, source: "byyard", version: "1.0.0", enabled: true });
+		const fresh = await t.addWorkspace(orgId, alex, { slug: "fresh", name: "Fresh" });
+		const NEW_WORKSPACE_MODS = loadEnv({}).NEW_WORKSPACE_MODS;
+		expect(NEW_WORKSPACE_MODS).toEqual(["hosting", "composer", "docs", "prototypes", "running", "sidebar"]);
+		await seedWorkspaceMods(t.deps.db, orgId, fresh, alex.id, NEW_WORKSPACE_MODS);
+		const { mods } = await json<{ mods: ModSummary[] }>(alex.get(`/v1/workspaces/${fresh}/mods`));
+		const on = mods.filter((m) => m.source === "byyard" && m.on).map((m) => m.id).sort();
+		const orgDecided = await t.deps.db.select().from(modInstall).where(eq(modInstall.scope, "org"));
+		const orgOn = orgDecided.filter((i) => i.enabled).map((i) => i.modId);
+		expect(orgOn).toContain("plan");
+		expect(on).toEqual([...new Set([...NEW_WORKSPACE_MODS, ...orgOn])].filter((id) => mods.some((m) => m.id === id && m.source === "byyard")).sort());
+		expect(mods.find((m) => m.id === "tickets")?.on).toBe(false);
+		// The workspace made before keeps every mod on.
+		expect((await json<{ mods: ModSummary[] }>(alex.get(`${base}/mods`))).mods.find((m) => m.id === "tickets")?.on).toBe(true);
 	});
 });

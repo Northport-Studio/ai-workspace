@@ -25,7 +25,7 @@ const create = createRoute({ method: "post", path: "/workspaces/{ws}/containers"
 const bySlug = createRoute({ method: "get", path: "/workspaces/{ws}/containers/by-slug/{slug}", tags, summary: "A container by its directory name", request: { params: WsParam.extend({ slug: z.string() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const chatLogs = createRoute({ method: "get", path: "/workspaces/{ws}/chat-logs", tags, summary: "What the chat-log blocks show, including for deleted containers", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ logs: z.array(ChatLog) })), ...errorResponses } });
 const get = one("get", "/containers/{id}", "A container, with fresh branch state when its runner is online");
-const update = withBody("patch", "/containers/{id}", "Rename a container, or (owners) give its box limits of its own", UpdateContainerBody);
+const update = withBody("patch", "/containers/{id}", "Rename a container, mark it ready to merge, or (owners) give its box limits of its own", UpdateContainerBody);
 const retry = one("post", "/containers/{id}/retry", "Retry a container whose creation failed");
 const attachRepos = withBody("post", "/containers/{id}/repos", "Check repositories out in the container (new worktrees, read-only checkouts, or read-only ones made writable)", AttachContainerReposBody);
 const start = withBody("post", "/containers/{id}/start", "Work: the agent implements the spec", StartContainerBody);
@@ -129,7 +129,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	const { containers, links, limiter, testBaselines, testRuns } = deps;
 
 	/** A container is reached through its workspace: no access to the workspace, no container (404). */
-	async function open(c: Context<AppEnv>, id: string, need: Need, live = need !== "view", options: { closed?: boolean } = {}) {
+	async function open(c: Context<AppEnv>, id: string, need: Need, live = need !== "view", options: { closed?: boolean; deleting?: boolean } = {}) {
 		const row = await containers.byId(id);
 		if (!row) throw new RequestError(404, "container_not_found");
 		const scope = await requireWorkspace(c, row.workspaceId, need).catch((err) => {
@@ -139,6 +139,8 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		if (live) requireLive(scope, (rid) => links.isOnline(rid));
 		// A closed container can be looked at and reopened; everything else waits for that.
 		if (row.closedAt && !options.closed) throw new RequestError(409, "container_closed", "This project is closed. Reopen it first.");
+		// One being deleted can only be looked at while its files go.
+		if (row.deletingAt && need !== "view" && !options.deleting) throw new RequestError(409, "container_deleting", "This project is being deleted.");
 		return { row, scope };
 	}
 
@@ -232,6 +234,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		if (body.title !== undefined) row = await containers.rename(row, body.title);
 		if (body.verificationDepth !== undefined) row = await containers.setVerificationDepth(row, body.verificationDepth);
 		if (body.parentId !== undefined) row = await containers.setParent(row, body.parentId);
+		if (body.readyToMerge !== undefined) row = await containers.setReadyToMerge(row, body.readyToMerge);
 		return c.json(await containers.toDto(row), 200);
 	});
 
@@ -432,7 +435,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(remove, async (c) => {
 		// A closed project can be deleted for good from the Closed list.
-		const { row, scope } = await open(c, c.req.valid("param").id, "edit", false, { closed: true });
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit", false, { closed: true, deleting: true });
 		const query = c.req.valid("query");
 		await containers.remove(row, { force: query.force === "true", outputs: query.outputs, actorId: scope.auth.user.id });
 		return c.json({ ok: true as const }, 200);

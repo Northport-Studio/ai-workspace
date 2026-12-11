@@ -123,6 +123,12 @@ export function uniqueBranch(base: string, taken: (branch: string) => boolean): 
 	return null;
 }
 
+/** Whether `branch` is a project's own plain branch: `<slug>`, or `<slug>-2`, … that `uniqueBranch` gave it when `<slug>` was taken. */
+export function isSlugBranch(branch: string, slug: string): boolean {
+	const base = containerBranch(slug);
+	return branch === base || (branch.startsWith(`${base}-`) && /^\d+$/.test(branch.slice(base.length + 1)));
+}
+
 /** Whether names are asked for this agent at all. */
 export const canName = (agent: Pick<ResolvedAgent, "provider">): boolean => !!CHEAP_MODEL[agent.provider];
 

@@ -27,6 +27,22 @@ describe("setupView", () => {
 		const view = setupView(facts({ status: "error", error: "Setup did not finish on de-threadripper-1 within 10 minutes." }), now)!;
 		expect(view).toMatchObject({ state: "error", detail: "Setup did not finish on de-threadripper-1 within 10 minutes.", actions: ["retry", "reset", "settings"] });
 	});
+	test("waiting for the computer's owner: says so, who and where to approve, and offers nothing to retry", () => {
+		const view = setupView(facts({ waitingForOwner: true, ownerApproves: true, ownerName: "Alex Kim", updatedAt: new Date(now - SETUP_STUCK_MS - 1000).toISOString() }), now)!;
+		expect(view).toMatchObject({ state: "provisioning", waitingForOwner: true, title: "Waiting for approval on de-threadripper-1", slow: false, actions: [] });
+		expect(view.detail).toContain("its owner, Alex Kim,");
+		expect(view.detail).toContain("Privacy & control");
+		expect(view.detail).toContain("approve this workspace");
+		expect(view.detail).toContain("5 minutes");
+	});
+	test("an offline runner holds no approval: it waits to come online", () => {
+		expect(setupView(facts({ runnerOnline: false, waitingForOwner: true }), now)!.title).toBe("Setting up the workspace on de-threadripper-1");
+	});
+	test("slow on a computer that approves workspaces (a runner that does not say what waits): points at the approval", () => {
+		const view = setupView(facts({ ownerApproves: true, updatedAt: new Date(now - SETUP_STUCK_MS - 1000).toISOString() }), now)!;
+		expect(view.detail).toContain("asks for approval");
+		expect(setupView(facts({ updatedAt: new Date(now - SETUP_STUCK_MS - 1000).toISOString() }), now)!.detail).not.toContain("approval");
+	});
 	test("a ready workspace has no setup screen", () => {
 		expect(setupView(facts({ status: "ready" }), now)).toBeNull();
 	});

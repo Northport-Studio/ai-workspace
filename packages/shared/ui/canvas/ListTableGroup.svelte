@@ -19,15 +19,18 @@
 		oncheck?: () => void;
 		children: Snippet;
 		data?: Record<string, string | undefined>;
+		/** What acts on the whole group, at the right of its head before the count ("Queue all for merge"). */
+		action?: Snippet;
 	}
 
-	let { label, tone = "neutral", icon, count, checked = false, oncheck, children, data = {} }: Props = $props();
+	let { label, tone = "neutral", icon, count, checked = false, oncheck, children, data = {}, action }: Props = $props();
 </script>
 
 <section class="contents" aria-label={label} {...data}>
 	<div class="flex min-h-9 items-center gap-3 border-t border-line bg-bg-subtle pr-3 pl-6 text-small font-bold max-sm:min-h-11 max-sm:pl-3 sm:pr-10" data-list-group-head>
 		{#if oncheck}<span class="-mx-1 flex"><Checkbox checked={checked === true} mixed={checked === "mixed"} label={`Select all ${label}`} onchange={() => oncheck()} /></span>{/if}
 		<span class="flex min-w-0 flex-1"><Status variant="plain" {tone} {icon} {label} /></span>
+		{#if action}<span class="flex flex-none font-normal">{@render action()}</span>{/if}
 		<span class="flex-none font-normal text-fg-muted">{count}</span>
 	</div>
 	<div role="grid" aria-multiselectable="true" aria-label={label}>{@render children()}</div>

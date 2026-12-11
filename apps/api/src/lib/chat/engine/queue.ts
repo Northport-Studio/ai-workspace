@@ -307,6 +307,7 @@ export abstract class ChatEngineQueue extends ChatEngineRows {
 			const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
 			if (row.closedAt) throw new RequestError(409, "chat_closed", "This chat was closed.");
 			if (row.containerId && (!ctr || ctr.deletedAt)) throw new RequestError(404, "container_not_found", "This project no longer exists.");
+			if (ctr?.deletingAt) throw new RequestError(409, "container_deleting", "This project is being deleted.");
 			if (ctr?.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it to keep working.");
 			if (!ws) throw new RequestError(404, "workspace_not_found", "The workspace no longer exists.");
 			await this.startSession(row, after.owner, after.agent, ws, ctr, after.size);

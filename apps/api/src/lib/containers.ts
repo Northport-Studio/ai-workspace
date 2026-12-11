@@ -6,7 +6,7 @@ import { settle, subjects } from "./notify.ts";
 import { sameProgress } from "./containers/helpers.ts";
 import { ContainersClose } from "./containers/close.ts";
 
-export { type ContainerRow, sameProgress, countCriteria, isBlockedCriterion, openCriteriaText, finishedTitle, openCriteriaMessage, MAX_CARRY_ONS, setupErrorText, onWorkspaceBranch, gitLine, storedDetail } from "./containers/helpers.ts";
+export { type ContainerRow, sameProgress, countCriteria, isBlockedCriterion, openCriteriaText, finishedTitle, openCriteriaMessage, MAX_CARRY_ONS, setupErrorText, checkedOutBranch, onWorkspaceBranch, gitLine, storedDetail } from "./containers/helpers.ts";
 
 /** What a project cut off mid-setup by a restart says. It is set up again by itself once its runner is back. */
 const INTERRUPTED = "Yard restarted while this project was being set up. It continues when the computer is back; Retry if it does not.";
@@ -31,6 +31,8 @@ export class Containers extends ContainersClose {
 		this.prSweep = null;
 		this.retentionSweep?.();
 		this.retentionSweep = null;
+		this.deletingSweep?.();
+		this.deletingSweep = null;
 	}
 
 	/** Wires the stage machine to chat turns and to what runners report. Called once at boot. */
@@ -216,6 +218,8 @@ export class Containers extends ContainersClose {
 			this.prSweep = this.deps.scheduler.every("pr-sweep", 10 * 60_000, () => this.sweepPrs());
 			// Closed projects past their workspace's retention are deleted by one process at a time.
 			this.retentionSweep = this.deps.scheduler.every("closed-retention", 60 * 60_000, () => this.sweepRetention());
+			// A delete whose background half was cut short (the API restarted) is finished by one process at a time.
+			this.deletingSweep = this.deps.scheduler.every("deleting-resume", 5 * 60_000, () => this.sweepDeleting());
 		}
 
 		workspaces.counters.push(async (workspaceId) => {

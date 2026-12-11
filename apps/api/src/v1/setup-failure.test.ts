@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { chat, chatMessage, repo, workspaceRepo } from "../db/schema/index.ts";
-import { gitLine, setupErrorText, storedDetail } from "../lib/containers.ts";
+import { checkedOutBranch, gitLine, setupErrorText, storedDetail } from "../lib/containers.ts";
 import { RunnerCallError } from "../lib/link-registry.ts";
 import { cloneError } from "../lib/repos.ts";
 import { until } from "../testing/fake-runner.ts";
@@ -166,6 +166,17 @@ describe("setupErrorText and the stored detail", () => {
 		expect(setupErrorText("Creating the worktree for northport/game", new Error("fatal: smudge filter lfs failed"))).toBe("Creating the worktree for northport/game: fatal: smudge filter lfs failed");
 		expect(setupErrorText("Creating the worktree for northport/game", Object.assign(new Error("git worktree failed: git: 'lfs' is not a git command."), { code: "git_lfs_missing" }))).toContain("Install it on the computer");
 		expect(setupErrorText("Creating the worktree for northport/game", new Error("fatal: bad object"))).toBe("Creating the worktree for northport/game: fatal: bad object");
+	});
+
+	test("a branch checked out in another worktree is named, with what to do, from the runner's code or git's own words", () => {
+		const fromRunner = new RunnerCallError("branch_checked_out", "'ui-2' is already checked out at '/ws/ui/game'", { branch: "ui-2", path: "/ws/ui/game" });
+		expect(checkedOutBranch(fromRunner)).toBe("ui-2");
+		expect(checkedOutBranch(new Error("git worktree failed: fatal: 'ui-2' is already checked out at '/ws/ui/game'"))).toBe("ui-2");
+		expect(checkedOutBranch(new Error("git worktree failed: fatal: 'ui-2' is already used by worktree at '/ws/ui/game'"))).toBe("ui-2");
+		expect(checkedOutBranch(new Error("fatal: bad object"))).toBeNull();
+		const text = setupErrorText("Creating the worktree for northport/game", fromRunner);
+		expect(text).toStartWith("Creating the worktree for northport/game: the branch ui-2 is already checked out in another worktree");
+		expect(text).toContain("new branch");
 	});
 
 	test("git's line is quoted after any sentence, and not twice", () => {

@@ -1,6 +1,6 @@
 import { criterionKey, RequestError } from "@yard/shared";
 import { addBlock, Block, keepsDocs, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, docIds, emptySpot, readBlocks } from "@yard/shared/canvas";
-import { type ChatGitEvent, type ContainerReport } from "@yard/shared/contract";
+import { type ChatGitEvent, type ContainerReport, type UnmanagedWorktree } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
 import type * as Y from "yjs";
 import { containerRepo, repo, workspaceRepo } from "../../db/schema/index.ts";
@@ -29,6 +29,18 @@ export abstract class ContainersMeasure extends ContainersPulls {
 		await this.deps.links.call(ws.runnerId, "workspace.provision", await provisionInput(this.deps.db, ws), { timeoutMs: 180_000 });
 		this.announce(next);
 		return next;
+	}
+
+	/**
+	 * Marks a Done project ready to merge, or puts it back among the projects to review. Only finished work can be: a
+	 * project still being worked on, or one whose agent asks something, is refused.
+	 */
+	async setReadyToMerge(row: ContainerRow, ready: boolean): Promise<ContainerRow> {
+		if (!ready) return row.readyToMergeAt ? this.set(row.id, { readyToMergeAt: null }) : row;
+		if (row.readyToMergeAt) return row;
+		if (row.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it first.");
+		if (row.status !== "done" || row.agentState === "running" || row.agentState === "awaiting_input") throw new RequestError(409, "not_done", "Only a Done project can be marked ready to merge.");
+		return this.set(row.id, { readyToMergeAt: new Date() });
 	}
 
 	async rename(row: ContainerRow, title: string): Promise<ContainerRow> {
@@ -62,7 +74,12 @@ export abstract class ContainersMeasure extends ContainersPulls {
 		// A workspace in error (its runner does not have it, say) has nothing to measure; asking would only fail again.
 		// Nor has a project from an old chat, which has no directory yet.
 		if (row.convertedAt || !ws.runnerId || !links.isOnline(ws.runnerId) || row.status === "creating" || ws.status === "error") return row;
-		const adopted = !row.closedAt && (await this.adoptWorktrees(row, ws, ws.runnerId));
+		const scan = row.closedAt ? null : await this.adoptWorktrees(row, ws, ws.runnerId);
+		const adopted = scan?.changed ?? false;
+		// Null when the runner could not say: what was found before stays.
+		const unmanaged = scan?.unmanaged ?? row.unmanagedWorktrees ?? [];
+		const unmanagedChanged = canonical(unmanaged) !== canonical(row.unmanagedWorktrees ?? []);
+		if (unmanagedChanged && unmanaged.length) console.warn(JSON.stringify({ tag: "worktree_unmanaged", containerId: row.id, worktrees: unmanaged.map((w) => `${w.repo}:${w.path}@${w.branch ?? "detached"}`) }));
 		const rows = await this.reposOf(row.id);
 		const status = await links.call(ws.runnerId, "container.status", { workspaceId: ws.id, slug: row.slug, repos: rows.filter((r) => r.link.mode === "worktree" || r.link.mode === "direct").map((r) => ({ slug: r.repo.slug, base: r.link.base })) }, { timeoutMs: 60_000 });
 		let additions = 0;
@@ -109,8 +126,8 @@ export abstract class ContainersMeasure extends ContainersPulls {
 		const report = status.report === undefined || row.closedAt || status.report === (row.report ?? null) ? undefined : status.report;
 		// By content: a jsonb column hands keys back in its own order, and a read that always "changed" announces itself for ever.
 		const breakdownChanged = canonical(criteria.breakdown) !== canonical(row.criteriaBreakdown ?? null);
-		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || breakdownChanged || skipsChanged || progress !== undefined || report !== undefined || gitState(rows) !== gitState(await this.reposOf(row.id));
-		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, criteriaBreakdown: criteria.breakdown, ...(skipsChanged ? { criteriaSkipped: skippedKept } : {}), ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}) }, { quiet: true });
+		const changed = unmanagedChanged || additions !== row.additions || deletions !== row.deletions || criteriaChanged || breakdownChanged || skipsChanged || progress !== undefined || report !== undefined || gitState(rows) !== gitState(await this.reposOf(row.id));
+		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, criteriaBreakdown: criteria.breakdown, ...(skipsChanged ? { criteriaSkipped: skippedKept } : {}), ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}), ...(unmanagedChanged ? { unmanagedWorktrees: unmanaged } : {}) }, { quiet: true });
 		if (progress !== undefined) this.publishProgress(next);
 		if (report !== undefined) this.reportChanged(row, next);
 		if (changed || adopted) this.announce(next);
@@ -122,9 +139,11 @@ export abstract class ContainersMeasure extends ContainersPulls {
 	/**
 	 * Checkouts made in the project without Yard (an agent's own `git worktree add`) become the project's: a
 	 * repository of the workspace checked out at `<slug>/<repo>` with no row gets one, and a read-only row whose
-	 * checkout is now on a branch becomes a worktree on it. True when a row changed.
+	 * checkout is now on a branch becomes a worktree on it. `changed` when a row changed. Any other checkout of a
+	 * workspace repository in the project's directory (beside the project's own, or deeper) is `unmanaged`: listed on
+	 * the project so its work is not missed. Null when the runner could not be asked.
 	 */
-	private async adoptWorktrees(row: ContainerRow, ws: WorkspaceRow, runnerId: string): Promise<boolean> {
+	private async adoptWorktrees(row: ContainerRow, ws: WorkspaceRow, runnerId: string): Promise<{ changed: boolean; unmanaged: UnmanagedWorktree[] } | null> {
 		const { db, links } = this.deps;
 		const found = await links.call(runnerId, "container.worktrees", { workspaceId: ws.id, slug: row.slug }, { timeoutMs: 60_000 }).catch((err) => {
 			// A runner from before the scan cannot say: said once per runner, so an outdated one is noticed.
@@ -142,9 +161,16 @@ export abstract class ContainersMeasure extends ContainersPulls {
 			} else if (code !== "unknown_method") console.warn(JSON.stringify({ tag: "worktree_scan_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) }));
 			return null;
 		});
-		if (!found?.worktrees.length) return false;
+		if (!found) return null;
+		if (!found.worktrees.length) return { changed: false, unmanaged: [] };
 		const mounted = await db.select({ repo, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
 		const existing = await this.reposOf(row.id);
+		// The project's own checkouts, a follow-up's under its own directory name included.
+		const own = new Set(existing.map((e) => e.repo.slug));
+		const unmanaged = found.worktrees
+			.filter((tree) => tree.dir !== tree.repo && !own.has(tree.dir))
+			.map((tree) => ({ repo: tree.repo, path: tree.dir, branch: tree.branch }))
+			.sort((a, b) => a.path.localeCompare(b.path));
 		let changed = false;
 		for (const tree of found.worktrees) {
 			if (tree.dir !== tree.repo) continue;
@@ -170,7 +196,7 @@ export abstract class ContainersMeasure extends ContainersPulls {
 			console.log(JSON.stringify({ tag: "worktree_adopted", containerId: row.id, repo: tree.repo, branch: tree.branch }));
 			this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: tree.repo });
 		}
-		return changed;
+		return { changed, unmanaged };
 	}
 
 	protected publishProgress(row: ContainerRow): void {

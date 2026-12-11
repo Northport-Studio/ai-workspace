@@ -80,7 +80,7 @@ describe("the control policy", () => {
 describe("local control", () => {
 	test("a runner set up with the CLI keeps today's behaviour (`org`, nothing paused); leaving `org` keeps the workspaces already on the machine running", () => {
 		const c = new LocalControl(tmp(), { knownWorkspaces: () => ["ws_old", "ws_agentlogin"] });
-		expect(c.state()).toEqual({ level: "org", paused: false });
+		expect(c.state()).toEqual({ level: "org", paused: false, waiting: [] });
 		c.setLevel("approved");
 		expect(c.details().approvedWorkspaces).toEqual(["ws_old"]);
 		c.close();
@@ -125,11 +125,26 @@ describe("local control", () => {
 		c.setLevel("ask");
 		c.setPaused(true);
 		expect(reported).toEqual([
-			{ level: "ask", paused: false },
-			{ level: "ask", paused: true },
+			{ level: "ask", paused: false, waiting: [] },
+			{ level: "ask", paused: true, waiting: [] },
 		]);
 		c.close();
-		expect(new LocalControl(dir).state()).toEqual({ level: "ask", paused: true });
+		expect(new LocalControl(dir).state()).toEqual({ level: "ask", paused: true, waiting: [] });
+	});
+
+	test("a workspace waiting for the owner is reported while it waits, so the web app can say what setup waits on", async () => {
+		const reported: unknown[] = [];
+		const c = new LocalControl(tmp(), { approvalTimeoutMs: 1000 });
+		c.setLevel("ask");
+		c.onChange = (s) => reported.push(s.waiting);
+		const provision = c.check("workspace.provision", { workspaceId: "ws_new", orgId: "o", requestedBy: OTHER });
+		expect(c.state().waiting).toEqual(["ws_new"]);
+		// A terminal waiting for the owner is not a workspace waiting: it is not reported.
+		void c.check("pty.open", { workspaceId: "ws_new", requestedBy: OTHER }).catch(() => {});
+		c.answer(c.pending().find((p) => p.kind === "workspace")!.id, true);
+		await provision;
+		expect(reported).toEqual([["ws_new"], []]);
+		c.close();
 	});
 
 	test("no RPC method or stream the API can call changes local control", () => {
@@ -204,7 +219,7 @@ describe("local control in a running runner", () => {
 		control.setPaused(true);
 		expect(await t.call("box.ensure", { workspaceId: "ws_desk" }).catch((e) => e)).toMatchObject({ code: CONTROL_ERRORS.paused });
 		expect(await t.call("fs.list", { root: { workspaceId: "ws_desk", scope: "workspace" }, path: "" }).catch((e) => e)).not.toMatchObject({ code: CONTROL_ERRORS.paused });
-		expect((await t.runner.registry.dispatch("runner.info", {}).then((i) => (i as { control?: unknown }).control))).toEqual({ level: "approved", paused: true });
+		expect((await t.runner.registry.dispatch("runner.info", {}).then((i) => (i as { control?: unknown }).control))).toEqual({ level: "approved", paused: true, waiting: [] });
 
 		const outcomes = control.activity.read().map((e) => `${e.method}:${e.outcome}`);
 		expect(outcomes).toContain(windows ? "workspace.provision:error" : "workspace.provision:approved");

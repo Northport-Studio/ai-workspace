@@ -13,7 +13,7 @@ type ContainerRepoDto = components["schemas"]["ContainerRepo"];
 
 /** One thing the bar under a finished project's spec offers. */
 export interface DoneAction {
-	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume" | "criteria" | "accept" | `compare:${string}`;
+	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume" | "criteria" | "accept" | "ready" | "unready" | `compare:${string}`;
 	label: string;
 	/** The step that comes next: drawn as the bar's main button. */
 	primary?: boolean;
@@ -109,12 +109,22 @@ export function doneBar(container: ContainerDto, criteria: ContainerStatusCriter
 	}
 	if (queued) return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queued", label: queued.button, primary: true, pending: true }, { id: "queue-pause", label: "Pause queue" }, { id: "dequeue", label: "Remove from queue" }] };
 	const bar = ladder(container, openCriteria, criteria);
-	if (openCriteria > 0 && END_KINDS.has(bar.kind)) return criteriaFirst(bar, openCriteria, criteria!);
-	if (openCriteria === 0) return unfinished > 0 ? finishFirst(bar, unfinished) : readyForReview(bar, criteria);
-	return { ...bar, head: bar.head === "Done" ? criteriaLabel(criteria!) : bar.head, actions: bar.actions.map(({ more, ...action }) => {
+	if (openCriteria > 0 && END_KINDS.has(bar.kind)) return withReady(container, criteriaFirst(bar, openCriteria, criteria!));
+	if (openCriteria === 0) return withReady(container, unfinished > 0 ? finishFirst(bar, unfinished) : readyForReview(bar, criteria));
+	return withReady(container, { ...bar, head: bar.head === "Done" ? criteriaLabel(criteria!) : bar.head, actions: bar.actions.map(({ more, ...action }) => {
 		const kept = more?.filter((option) => option.id !== "queue");
 		return kept?.length ? { ...action, more: kept } : action;
-	}) };
+	}) });
+}
+
+/**
+ * "Ready to merge" beside the bar's steps while the work is not merged: the person is happy with it, and it leaves the
+ * active lists for the Ready to merge list, queued for merge with the others there. Marked, "Back to review" undoes it.
+ */
+function withReady(container: ContainerDto, bar: DoneBar): DoneBar {
+	if (bar.kind === "merged" || bar.kind === "no-repo" || bar.kind === "no-commits") return bar;
+	const ready: DoneAction = container.readyToMergeAt ? { id: "unready", label: "Back to review" } : { id: "ready", label: "Ready to merge" };
+	return { ...bar, head: container.readyToMergeAt && bar.head === "Done" ? "Ready to merge" : bar.head, actions: [...bar.actions, ready] };
 }
 
 /**

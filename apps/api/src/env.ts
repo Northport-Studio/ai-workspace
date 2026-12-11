@@ -120,6 +120,10 @@ export const EnvSchema = z.object({
 		description:
 			"Comma-separated agents whose turns in a person's own chat start the chat's terminal session, so Open in terminal attaches to the session that does the work. None by default: turns run headless.",
 	}),
+	NEW_WORKSPACE_MODS: csv("hosting,composer,docs,prototypes,running,sidebar", {
+		description:
+			"Comma-separated By Yard mods a new workspace starts with on; every other By Yard mod starts off there, unless the org turned it on or off for itself. `all` starts a new workspace with every mod on. Workspaces made before keep their mods.",
+	}),
 	YARD_ENABLE_FAKE_AGENT: bool(false, { description: "Test-only switch. Never set in production.", internal: true }),
 	YARD_TEST_ENDPOINTS: bool(false, { description: "Test-only switch. Never set in production.", internal: true }),
 });
