@@ -141,7 +141,7 @@ export function frameApi(input: FrameApiInput): FrameApi {
 				slug: project.slug,
 				title: project.title,
 				state,
-				href: `/projects/${project.slug}`,
+				href: `/c/${project.slug}`,
 				progress: frameProgress(project.progress),
 				criteria: { done: project.criteria.done, total: project.criteria.total },
 				report: report ? { markdown: report.text, updatedAt: report.updatedAt } : null,

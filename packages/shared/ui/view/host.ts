@@ -25,7 +25,7 @@ export interface FrameApi {
 	query: (kind: string, opts: FrameQuery) => Promise<unknown[]>;
 	/** Changes to a kind as they happen; returns the function that stops listening. */
 	watch: (kind: string, onchange: (change: unknown) => void) => () => void;
-	/** Opens a page of the app (`/projects/x`). */
+	/** Opens a page of the app (`/c/x`). */
 	open: (href: string) => void;
 	/**
 	 * Opens the app's sidebar to write in (`yard.compose`). On submit it awaits `submit(values)`: null closes it, a

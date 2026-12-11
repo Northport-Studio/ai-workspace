@@ -46,7 +46,11 @@ describe("modules from the mods' own folders", () => {
 
 	test("an address a mod names opens under the workspace the page is in", () => {
 		const at = "/northport/w/shop/tickets";
-		expect(inWorkspace("/projects/fix-login", at)).toBe("/northport/w/shop/projects/fix-login");
+		expect(inWorkspace("/c/fix-login", at)).toBe("/northport/w/shop/c/fix-login");
+		// The address the docs once gave for a project opens at its route; the list of projects stays.
+		expect(inWorkspace("/projects/fix-login", at)).toBe("/northport/w/shop/c/fix-login");
+		expect(inWorkspace("/projects/fix-login?tab=changes", at)).toBe("/northport/w/shop/c/fix-login?tab=changes");
+		expect(inWorkspace("/projects", at)).toBe("/northport/w/shop/projects");
 		expect(inWorkspace("/plan?task=tsk_1", at)).toBe("/northport/w/shop/plan?task=tsk_1");
 		expect(inWorkspace("/", at)).toBe("/northport/w/shop");
 		expect(inWorkspace("/northport/w/shop/inbox", at)).toBe("/northport/w/shop/inbox");

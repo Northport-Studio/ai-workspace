@@ -54,15 +54,17 @@ export function workspacePath(pathname: string | null | undefined): string | nul
 }
 
 /**
- * Where an address a mod names opens. A mod names it under the workspace (`/projects/x`, an entity's `Preview`), so it
- * goes under the workspace the page is in (`/<org>/w/<workspace>/projects/x`). An address already in a workspace stays;
- * outside a workspace, or for anything but a path, it is null.
+ * Where an address a mod names opens. A mod names it under the workspace (`/c/x`, an entity's `Preview`), so it goes
+ * under the workspace the page is in (`/<org>/w/<workspace>/c/x`). An address already in a workspace stays; outside a
+ * workspace, or for anything but a path, it is null. A project named the way the docs once had it (`/projects/x`) opens
+ * at its route (`/c/x`): there is no page at `/projects/x`.
  */
 export function inWorkspace(href: string, pathname: string | null | undefined): string | null {
 	if (!href.startsWith("/") || href.startsWith("//")) return null;
 	if (workspacePath(href.split(/[?#]/)[0]) != null) return href;
 	const base = /^\/[^/]+\/w\/[^/]+/.exec(pathname ?? "")?.[0];
-	return base ? `${base}${href === "/" ? "" : href}` : null;
+	const to = href.replace(/^\/projects\/(?=[^/?#]+(?:[?#]|$))/, "/c/");
+	return base ? `${base}${to === "/" ? "" : to}` : null;
 }
 
 /**
