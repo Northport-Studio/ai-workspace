@@ -53,5 +53,6 @@ export function machineStatus(input: { runtime: RuntimeStatus; runners: { org: s
 			? { os: c.os, arch: c.arch, hostname: c.hostname, docker: c.docker, gpu: c.gpu, display: c.display, kvm: !!c.kvm, sandboxedDocker: !!c.sandboxedDocker, git: c.tools?.git ?? null, agents: c.tools?.agents ?? [] }
 			: null,
 		sessions: sessions.sort((a, b) => b.usedAt.localeCompare(a.usedAt)).slice(0, SESSIONS_SHOWN),
+		localDirectPort: first?.localDirect?.port ?? null,
 	};
 }

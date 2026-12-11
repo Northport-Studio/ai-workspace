@@ -121,6 +121,8 @@ export interface MachineStatus {
 	} | null;
 	/** Agent sessions other projects' agents ran here (`sessions/<id>`), newest first. */
 	sessions?: { id: string; org: string; repos: string[]; usedAt: string; running: boolean }[];
+	/** The port of this runner's loopback direct server (desktop runners only); null when none listens. */
+	localDirectPort?: number | null;
 }
 
 /** What a call waits on the owner for. */

@@ -74,6 +74,7 @@ function status(paused: boolean, connected: boolean, pending: number) {
 		],
 		control: { level: "approved", paused },
 		pending,
+		localDirectPort: 41873,
 		capabilities: { os: "windows", arch: "x64", hostname: "ALEX-PC", docker: "27.3.1", gpu: ["NVIDIA GeForce RTX 4070"], display: true, kvm: false, sandboxedDocker: false, git: "git version 2.47.1", agents: ["claude", "codex"] },
 		sessions: [
 			{ id: "chat_7Qk2mN", org: "org_northport", repos: ["web"], usedAt: new Date(Date.now() - 12 * 60_000).toISOString(), running: !paused },

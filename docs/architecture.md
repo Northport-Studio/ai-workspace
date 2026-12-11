@@ -92,6 +92,17 @@ last change, or on Save.
   from a customer runner to the public edge, opened with a one-minute ticket
   the API signed, carrying multiplexed HTTP and WebSocket streams for the
   runner's free names.
+- **Direct runner paths** (`apps/runner/src/direct/server.ts`,
+  `apps/api/src/v1/direct.ts`, `apps/web/src/lib/realtime/direct.ts`): a
+  browser opens a terminal or reads a file on the runner itself with a
+  one-minute Ed25519 ticket from `POST /v1/workspaces/{ws}/direct`, either on
+  the runner's own address (direct runner domains) or, in Yard for desktop's
+  window, on the loopback listener of the runner on the same computer (local
+  direct: the hello's `localDirect`, the `runner.local_direct` column, a
+  ticket with `local: true` and no URL). The page checks a local listener's
+  `/.well-known/yard-runner` signature against the runner's pinned device key
+  before it sends a ticket; any failure falls back to the relay. See
+  [security.md](security.md#local-direct) and decision 029.
 - **Private previews** ([previews.md](previews.md)): a request for a
   preview host (`PREVIEW_URL`) is relayed by the API to the project's runner
   on a `preview.open` link stream, as edge-tunnel frames, and by the runner

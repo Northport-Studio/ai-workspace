@@ -334,6 +334,8 @@ export class DesktopBackend {
 			connecting: this.connecting(),
 			/** A connection the web app approved, waiting for the person's yes here. */
 			confirming: this.confirming(),
+			/** Where the web app in the window reaches this runner directly (loopback only); null when it cannot. */
+			localDirect: typeof (running as { localDirectPort?: unknown } | null)?.localDirectPort === "number" ? `http://127.0.0.1:${(running as { localDirectPort: number }).localDirectPort}` : null,
 			control: control?.ok ? control.result : null,
 			checks: this.checks,
 			task: this.task,

@@ -39,6 +39,7 @@ export function defaultDataDir(): string {
 }
 
 /** A data directory a runner has used: it holds the saved settings or the owner record. */
+
 export const isYardDataDir = (dir: string) => existsSync(join(dir, "config.json")) || existsSync(join(dir, "state", "owner.json"));
 
 /** Entries a fresh filesystem or volume comes with; a directory holding only these counts as empty. */
@@ -169,6 +170,11 @@ export interface RunnerConfig {
 	directListen: string | null;
 	directCert: string | null;
 	directKey: string | null;
+	/**
+	 * Local direct: a loopback direct listener on a random port for the web app in Yard for desktop's window (its port in
+	 * the machine status). On for desktop runners unless `RUNNER_LOCAL_DIRECT=0`.
+	 */
+	localDirect?: boolean;
 	/** Hosting's machine-local settings (docs/hosting.md); the rest comes from the API in `hosting.configure`. */
 	hosting: HostingLocal;
 	/** Drop traffic from box networks to the cloud metadata address (`box/metadata-block.ts`). On unless `RUNNER_BLOCK_METADATA=0`. */
@@ -260,6 +266,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,
 		directCert: env.RUNNER_DIRECT_CERT ?? persisted?.direct?.cert ?? null,
 		directKey: env.RUNNER_DIRECT_KEY ?? persisted?.direct?.key ?? null,
+		localDirect: env.RUNNER_LOCAL_DIRECT === undefined ? persisted?.desktop === true : flag(env.RUNNER_LOCAL_DIRECT),
 		hosting: {
 			listen: env.RUNNER_HOSTING_LISTEN ?? persisted?.hosting?.listen ?? DEFAULT_HOSTING_LISTEN,
 			listenFrom: env.RUNNER_HOSTING_LISTEN ? "env" : persisted?.hosting?.listen ? "machine" : "default",

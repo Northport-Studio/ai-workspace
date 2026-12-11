@@ -66,6 +66,8 @@ export interface LinkOptions {
 	encryptionKey?: (device: DeviceIdentity) => Promise<{ publicKey: string; signature: string } | null>;
 	/** How the previous runner process ended, for the hello (null: cleanly, or unknown). Said until a welcome. */
 	previousExit?: () => LinkPreviousExit | null;
+	/** Local direct: whether the loopback listener is up, for the hello. */
+	localDirect?: () => boolean;
 	/** The worst event-loop lag of the last minute, in ms, sent with every pong. */
 	loopLagMs?: () => number;
 	/** The API holds this runner until an admin approves its new machine. */
@@ -275,6 +277,7 @@ export class Link implements ApiChannel {
 				...(this.device ? { device: this.device.info } : {}),
 				...(encryptionKey ? { encryptionKey } : {}),
 				...(this.options.previousExit?.() ? { previousExit: this.options.previousExit() } : {}),
+				...(this.options.localDirect?.() ? { localDirect: true } : {}),
 			});
 			let lastTick = Date.now();
 			let lastPing = Date.now();

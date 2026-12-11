@@ -5,7 +5,7 @@ description: Open a shell in a workspace or a project's container from a tab, an
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-12-06
+updated: 2026-12-11
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/terminal/TerminalPanel.svelte
@@ -142,5 +142,9 @@ same address.
 A terminal that connects directly shows "Direct". When the address cannot
 be reached, the terminal falls back to the usual route through the API by
 itself, so nothing breaks for people outside your network.
+
+In [Yard for desktop](../install/desktop.md), terminals of workspaces on the
+same computer connect to it directly without any setup, over a listener only
+that computer can reach. They show "Direct" too, and fall back the same way.
 
 See [connecting a computer](../install/runner.md) for setting up computers.

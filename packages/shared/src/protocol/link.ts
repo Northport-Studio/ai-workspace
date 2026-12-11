@@ -159,6 +159,8 @@ export const LinkHello = z.object({
 	encryptionKey: z.object({ publicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/), signature: z.string().min(40).max(200) }).optional(),
 	/** The previous runner process died without stopping (0.37.2): see `LinkPreviousExit`. */
 	previousExit: LinkPreviousExit.nullable().optional(),
+	/** Local direct: this runner has a loopback direct listener (Yard for desktop), so the API may issue local tickets. */
+	localDirect: z.boolean().optional(),
 });
 
 /** API → runner after a protocol-2 hello: sign this nonce with the device key. */

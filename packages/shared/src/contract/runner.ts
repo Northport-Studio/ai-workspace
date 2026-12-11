@@ -32,9 +32,24 @@ export const RunnerDirect = z
 export const SetRunnerDirectBody = z.object({ url: z.string().trim().min(8).max(300) }).meta({ id: "SetRunnerDirectBody" });
 
 export const DirectTicketBody = z
-	.object({ purpose: z.enum(["terminal", "file"]), terminalId: z.string().optional(), container: z.string().optional() })
+	.object({
+		purpose: z.enum(["terminal", "file"]),
+		terminalId: z.string().optional(),
+		container: z.string().optional(),
+		/** Local direct (Yard for desktop): a ticket for the runner's loopback listener on the caller's own computer. */
+		local: z.boolean().optional(),
+	})
 	.meta({ id: "DirectTicketBody" });
-export const DirectTicket = z.object({ url: z.string(), ticket: z.string(), expiresAt: z.string() }).meta({ id: "DirectTicket" });
+export const DirectTicket = z
+	.object({
+		/** The runner's own address; null for a local ticket, whose address the desktop app knows. */
+		url: z.string().nullable(),
+		ticket: z.string(),
+		expiresAt: z.string(),
+		/** Local tickets: the runner's pinned device key (raw Ed25519, base64), to check `/.well-known/yard-runner` with before the ticket is sent. */
+		deviceKey: z.string().optional(),
+	})
+	.meta({ id: "DirectTicket" });
 
 /** The load gate's settings (`LoadPolicy` on the wire): percentages of the runner's machine. */
 export const RunnerLoadSettings = z

@@ -227,6 +227,32 @@ integration keys or app and monitor secrets.
 - The address is checked against the device key the runner is pinned to, so
   another machine (or another runner) cannot pose as it.
 
+## Local direct
+
+Yard for desktop's window reaches the runner on its own computer without the
+relay. The runner of `yard desktop` (or one with `RUNNER_LOCAL_DIRECT=1`)
+runs a second direct listener on `127.0.0.1` with a random port, reported to
+the window over the control pipe, never written to a file. The ticket rules
+are those of direct runner domains, plus:
+
+- The listener binds loopback only and answers only a `Host` of
+  `127.0.0.1`, `localhost` or `[::1]` with its own port (421 otherwise), so a
+  page that rebinds its own name to 127.0.0.1 is refused. It ignores
+  `X-Forwarded-For`.
+- Every request but `/.well-known/yard-runner` needs an `Origin` that is one
+  of the web app's origins: a local program without one gets 403, a ticket
+  or not. Private network access preflights are answered for those origins
+  only.
+- The API issues a local ticket (`local: true`, no URL) only when the
+  workspace's runner said in its hello that it listens, with the same role
+  rules and the same 404 across organizations as any ticket, and returns
+  the runner's pinned device key with it.
+- The page sends the ticket only after the listener signed a fresh nonce
+  with that key, so another program that took the port first never sees a
+  ticket. Any failure sends the page to the relay for five minutes.
+- The shell does not grant WebView2's local network access prompt itself:
+  where an engine blocks the loopback request, terminals use the relay.
+
 ## Hosting and the public edge
 
 Hosting is a runner feature ([hosting.md](hosting.md)), so a runner with it

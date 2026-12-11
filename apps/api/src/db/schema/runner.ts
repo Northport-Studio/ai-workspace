@@ -56,6 +56,8 @@ export const runner = pgTable(
 		directStatus: text("direct_status", { enum: ["unverified", "ok", "unreachable"] }),
 		directCheckedAt: ts("direct_checked_at"),
 		directError: text("direct_error"),
+		/** Local direct (Yard for desktop): the runner said in its hello that it has a loopback listener. Cleared when it goes offline. */
+		localDirect: boolean("local_direct").notNull().default(false),
 		/** A personal runner's owner: the only person who may place workspaces or run sign-ins on it. */
 		ownerId: text("owner_id").references(() => user.id, { onDelete: "cascade" }),
 		/** Personal runners: whether people other than the owner may edit (never own) the workspaces it hosts. */

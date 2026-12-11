@@ -77,6 +77,7 @@ export const RunnerEnvSchema = z.object({
 	RUNNER_DIRECT_LISTEN: text({ description: "The runner's own domain: host:port to serve browsers on. Unset: off." }),
 	RUNNER_DIRECT_CERT: text({ description: "The runner's own domain: the TLS certificate file (unset behind a proxy that terminates TLS)." }),
 	RUNNER_DIRECT_KEY: text({ description: "The runner's own domain: the TLS key file." }),
+	RUNNER_LOCAL_DIRECT: flag({ description: "Local direct: a loopback listener for Yard for desktop's window (its port in the control status). On for desktop runners; 0 turns it off.", example: "1" }),
 	RUNNER_HOSTING_LISTEN: text({ description: "Where hosting's proxy listens; wins over the address set in Yard. Default: Yard's Listen address, else 0.0.0.0:443." }),
 	RUNNER_HOSTING_PROXY_NAME: text({ description: "The runner's id in yard-proxy-<id>. Default: the id in <data>/runner-id." }),
 	RUNNER_HOSTING_CERT: text({ description: "Hosting with TLS manual: the certificate file." }),

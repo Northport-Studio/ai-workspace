@@ -140,6 +140,8 @@ describe("Yard for desktop's backend", () => {
 		await backend.refreshAccount();
 		await backend.check();
 		const before = await backend.state();
+		// The runner's loopback listener, from its status: what the bridge's `desktop_info.localDirect` carries.
+		expect(before.localDirect).toBe("http://127.0.0.1:41873");
 		expect(before.problem).toMatchObject({ code: "YRD-DOCKER-002", fix: "start-docker", guide: "https://useyard.app/docs/troubleshooting/docker-not-running" });
 		expect(before.setUp).toBe(true);
 		expect(await backend.setMode("direct")).toBe(true);

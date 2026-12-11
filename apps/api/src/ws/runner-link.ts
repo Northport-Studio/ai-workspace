@@ -89,7 +89,7 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 		startPings(ws, data);
 		// The first real connection swaps the setup token for the runner token (lib/runner-setup.ts).
 		if (data.setupHash) void completeSetup(deps, data.runnerId, data.setupHash).catch((err) => console.error(JSON.stringify({ tag: "runner_setup_failed", runnerId: data.runnerId, error: String(err) })));
-		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
+		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, localDirect: message.localDirect === true, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
 		// After the welcome: make the org's vault if it has none, and hand the runner the vault keys it holds.
 		deps.vaults.connected(data.runnerId);
 	};
@@ -206,7 +206,9 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 				// 1009: a message over the frame limit (`LINK_MAX_FRAME_BYTES`) reached this server; both ends check for that, so it is a bug.
 				console.warn(JSON.stringify({ tag: "runner_link_closed", runnerId: data.runnerId, code, reason: reason || null, silentForMs: Date.now() - data.lastFrameAt, loopLagMs: data.loopLagMs, ...(code === 1009 ? { tooLarge: true, limitBytes: LINK_MAX_FRAME_BYTES } : {}) }));
 				deps.links.detach(data.runnerId, data.socket, code);
-				await deps.db.update(runner).set({ lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId)).catch(() => {});
+				// A reconnect may already hold the link: its hello said what it has.
+				const gone = !deps.links.isOnline(data.runnerId);
+				await deps.db.update(runner).set({ lastSeenAt: new Date(), ...(gone ? { localDirect: false } : {}) }).where(eq(runner.id, data.runnerId)).catch(() => {});
 			}
 		},
 	};

@@ -172,6 +172,8 @@ export class Runner {
 	link: Link | null = null;
 	/** The direct endpoint, when this runner has its own address. */
 	direct: ReturnType<typeof startDirectServer> | null = null;
+	/** Local direct: the loopback listener for Yard for desktop's window (`config.localDirect`). */
+	localDirect: ReturnType<typeof startDirectServer> | null = null;
 	/** Hosting: apps behind this machine's proxy, and the public edge (docs/hosting.md). Off until the API configures it. */
 	readonly hosting: Hosting;
 	/** Remote runs (docs/runner.md → Remote runs): commands of other workspaces' projects of this org, run here. */
@@ -710,9 +712,34 @@ export class Runner {
 		}
 	}
 
+	/**
+	 * Local direct: a direct listener on 127.0.0.1 and a random port, so the web app in Yard for desktop's window reaches
+	 * this runner without the relay. Its port is in the machine status (`localDirectPort`), which `yard desktop` reads over
+	 * the control pipe for the window; a failure to listen only leaves the relay.
+	 */
+	private startLocalDirect(): void {
+		if (!this.config.localDirect || this.localDirect) return;
+		try {
+			this.localDirect = startDirectServer(
+				{ runnerId: () => this.link?.runnerId ?? null, keys: () => this.link?.directKeys ?? [], webOrigins: () => this.link?.webOrigins ?? [], device: () => this.link?.deviceIdentity ?? null, api: () => this.api, registry: this.registry, version: RUNNER_VERSION },
+				{ listen: "127.0.0.1:0", local: true },
+			);
+		} catch (err) {
+			log.warn("local_direct_failed", { error: err instanceof Error ? err.message : String(err) });
+		}
+	}
+
+	private stopLocalDirect(): void {
+		if (!this.localDirect) return;
+		this.localDirect.stop(true);
+		this.localDirect = null;
+	}
+
 	/** Connects to the API and serves until stopped. */
 	connect(apiUrl: string, token: string, options: { onFatal?: (reason: string) => void; backoffMinMs?: number; onLink?: (connected: boolean, runnerId: string | null) => void } = {}): Link {
 		const { onLink, ...rest } = options;
+		// Before the link, so its first hello can say the listener is there.
+		this.startLocalDirect();
 		const link: Link = new Link({
 			apiUrl,
 			token,
@@ -723,6 +750,7 @@ export class Runner {
 			...(this.driver.name === "docker" ? { boxStats: () => this.boxLoad.latest } : {}),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			previousExit: () => this.previousExit,
+			localDirect: () => !!this.localDirect,
 			loopLagMs: () => this.loopLag.worst(),
 			encryptionKey: async (device) => (device.signMessage ? signedEncryptionKey(await this.vault.encryptionKey(), device.signMessage) : null),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
@@ -767,6 +795,7 @@ export class Runner {
 		this.hosting.stop();
 		this.direct?.stop(true);
 		this.direct = null;
+		this.stopLocalDirect();
 		this.boxes.stopSweeper();
 		this.loopLag.stop();
 		this.oom.stop();

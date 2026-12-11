@@ -37,6 +37,12 @@ export interface DirectOptions {
 	key?: string | null;
 	/** Requests per minute per address. */
 	perMinute?: number;
+	/**
+	 * Local direct (Yard for desktop): a listener on this computer's loopback for the web app in the desktop window.
+	 * Host must be the loopback address itself (no DNS rebinding), every request but the proof needs an allowed Origin,
+	 * and no forwarded address is trusted (there is no proxy in front).
+	 */
+	local?: boolean;
 }
 
 interface SocketData {
@@ -90,6 +96,9 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 
 	const cors = (origin: string | null): Record<string, string> =>
 		origin && ctx.webOrigins().includes(origin) ? { "access-control-allow-origin": origin, "access-control-allow-headers": "authorization", "access-control-allow-methods": "GET", vary: "origin" } : {};
+	const local = options.local === true;
+	/** Local direct: the Host a page on this computer sends, for the port actually bound. */
+	const loopbackHost = (host: string | null, port: number): boolean => host === `127.0.0.1:${port}` || host === `localhost:${port}` || host === `[::1]:${port}`;
 
 	/** The API says whether this ticket may still be used (once). */
 	const authorize = async (ticket: DirectTicketPayload, path?: string): Promise<boolean> => {
@@ -103,7 +112,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 	};
 
 	const server = Bun.serve<SocketData, never>({
-		hostname: host || "0.0.0.0",
+		hostname: local ? "127.0.0.1" : host || "0.0.0.0",
 		port: Number(portText),
 		...(options.cert && options.key ? { tls: { cert: readFileSync(options.cert, "utf8"), key: readFileSync(options.key, "utf8") } } : {}),
 
@@ -112,9 +121,11 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 			const peer = srv.requestIP(req)?.address ?? "unknown";
 			// Behind the operator's proxy on this machine every request comes from loopback: the client is the first forwarded hop.
 			const loopback = peer === "127.0.0.1" || peer === "::1" || peer === "::ffff:127.0.0.1";
-			const ip = (loopback && req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()) || peer;
+			const ip = (!local && loopback && req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()) || peer;
 			const origin = req.headers.get("origin");
 			if (limited(ip)) return new Response("slow down", { status: 429 });
+			// A name that resolves to 127.0.0.1 (DNS rebinding) brings its own Host: only the loopback address itself is served.
+			if (local && !loopbackHost(req.headers.get("host"), srv.port ?? 0)) return new Response("host not allowed", { status: 421 });
 
 			if (url.pathname === "/.well-known/yard-runner") {
 				const runnerId = ctx.runnerId();
@@ -126,8 +137,15 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				return Response.json(body, { headers: { "cache-control": "no-store", ...cors(origin), "access-control-allow-origin": "*" } });
 			}
 
-			if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
+			if (req.method === "OPTIONS") {
+				const headers = cors(origin);
+				// Private network access: a public https page asks before it reaches a loopback address.
+				if (headers["access-control-allow-origin"] && req.headers.get("access-control-request-private-network") === "true") headers["access-control-allow-private-network"] = "true";
+				return new Response(null, { status: 204, headers });
+			}
 			if (origin && !ctx.webOrigins().includes(origin)) return new Response("origin not allowed", { status: 403 });
+			// On loopback anything on this computer can connect: only pages of the web app are served (a ticket is still needed).
+			if (local && !origin) return new Response("origin not allowed", { status: 403 });
 
 			const terminal = url.pathname.match(/^\/terminals\/([A-Za-z0-9_-]{4,64})$/);
 			if (terminal) {
@@ -175,6 +193,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				const { ticket } = ws.data;
 				const listeners = { data: [] as ((chunk: unknown) => void)[], end: [] as ((info: { dropped: boolean }) => void)[] };
 				ws.data.stream = listeners;
+				log.info("direct_opened", { purpose: "terminal", workspaceId: ticket.ws, ...(local ? { local: true } : {}) });
 				const stream: StreamContext = {
 					sid: `direct-${ticket.tid}`,
 					write: (chunk) => void ws.send(JSON.stringify(chunk)),
@@ -206,7 +225,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 			},
 		},
 	});
-	log.info("direct_listening", { listen: options.listen, tls: !!(options.cert && options.key) });
+	log.info("direct_listening", { listen: local ? `127.0.0.1:${server.port}` : options.listen, tls: !!(options.cert && options.key), ...(local ? { local: true } : {}) });
 	return server;
 }
 

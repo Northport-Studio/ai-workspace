@@ -32,7 +32,14 @@ export function registerDirectRoutes(v1: App, deps: AppDeps): void {
 			if (!record || record.workspaceId !== scope.workspace.id || record.userId !== scope.auth.user.id) throw new RequestError(404, "not_found", "No such terminal in this workspace.");
 		}
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
-		const [row] = await db.select({ url: runner.directUrl, status: runner.directStatus }).from(runner).where(eq(runner.id, runnerId));
+		const [row] = await db.select({ url: runner.directUrl, status: runner.directStatus, localDirect: runner.localDirect, deviceKey: runner.devicePublicKey }).from(runner).where(eq(runner.id, runnerId));
+		if (body.local) {
+			// Local direct: the page reaches the runner on its own computer's loopback, an address the API cannot check. The page
+			// checks `/.well-known/yard-runner` against the pinned device key before it sends the ticket, so it needs one.
+			if (!row?.localDirect || !row.deviceKey) throw new RequestError(409, "direct_unavailable", "This workspace's computer has no local listener; use the relay.");
+			const { ticket, expiresAt } = await deps.direct.issue({ runnerId, userId: scope.auth.user.id, workspaceId: scope.workspace.id, container: body.container ?? null, purpose: body.purpose, terminalId: body.terminalId });
+			return c.json({ url: null, ticket, expiresAt: expiresAt.toISOString(), deviceKey: row.deviceKey }, 200);
+		}
 		if (!row?.url || row.status !== "ok") throw new RequestError(409, "direct_unavailable", "This workspace's computer has no address of its own; use the relay.");
 		const { ticket, expiresAt } = await deps.direct.issue({ runnerId, userId: scope.auth.user.id, workspaceId: scope.workspace.id, container: body.container ?? null, purpose: body.purpose, terminalId: body.terminalId });
 		return c.json({ url: row.url, ticket, expiresAt: expiresAt.toISOString() }, 200);

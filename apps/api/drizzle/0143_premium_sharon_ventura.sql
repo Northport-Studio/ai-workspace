@@ -1,0 +1,1 @@
+ALTER TABLE "runner" ADD COLUMN "local_direct" boolean DEFAULT false NOT NULL;

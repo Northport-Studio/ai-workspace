@@ -35,6 +35,7 @@ export function sessionConfig(base: RunnerConfig, entry: OrgEntry, listen?: stri
 		quota: entry.quota ?? base.quota,
 		// One process listens once: no second direct server.
 		directListen: null,
+		localDirect: false,
 		directCert: null,
 		directKey: null,
 		hosting: listen ? { ...base.hosting, listen, listenFrom: "env" } : base.hosting,

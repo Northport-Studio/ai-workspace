@@ -87,4 +87,18 @@ hidden on a Mac. A system-browser hand-off for passkeys is the other way out (sp
 
 ## Local direct
 
-Recorded with phase 3: see [security.md](../security.md#local-direct) and [architecture.md](../architecture.md).
+- **Listener.** The runner of `yard desktop` starts a second direct server on `127.0.0.1:0` before its link, with a Host
+  check, an Origin requirement and private-network preflights (`RUNNER_LOCAL_DIRECT`, on for desktop runners). Its
+  port reaches the window through the control pipe's machine status (`localDirectPort`), not `window.json` as the plan
+  said: the runner starts after the window file is written, and the status is already what `yard desktop` polls.
+- **API.** The link hello says `localDirect: true`; the API keeps it in `runner.local_direct` (cleared when the runner
+  goes offline) and `POST /v1/workspaces/{ws}/direct` with `local: true` returns a ticket with `url: null` and the
+  runner's pinned device key, or 409 when the runner has no listener.
+- **Page.** `directTicket` in `apps/web/src/lib/realtime/direct.ts` asks for a local ticket when the bridge's
+  `desktop_info.localDirect` is set, checks `/.well-known/yard-runner` against the device key with WebCrypto Ed25519,
+  and only then uses the listener. A failure backs off local for five minutes and goes on to the runner's own address
+  or the relay.
+- **Engines.** Not yet run: the WKWebView and WebKitGTK mixed-content spikes, and granting WebView2's local network
+  access permission from the shell. Where an engine blocks the request, the proof fails and terminals use the relay.
+
+See [security.md](../security.md#local-direct) and [architecture.md](../architecture.md).
