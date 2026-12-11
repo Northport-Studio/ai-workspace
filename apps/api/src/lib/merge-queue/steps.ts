@@ -6,6 +6,7 @@ import type { TurnEnd } from "../chat/engine.ts";
 import type { ContainerRow } from "../containers.ts";
 import { ensureBranch, type Mergeable, pullChecks, pullState, type PullState, updatePull } from "../github/pulls.ts";
 import { budgetOf, GithubRateLimitError } from "../github/rate-limit.ts";
+import { GithubError } from "../github/rest.ts";
 import { pullsRepo } from "../repos.ts";
 import { MergeQueueBase } from "./base.ts";
 import { type ItemRow, MAX_ATTEMPTS, MAX_ERRORS, MAX_LIMIT_WAIT_MS, MAX_SECONDARY_LIMITS, renumberedLine, RESERVE, type Step, type UserRef } from "./helpers.ts";
@@ -60,6 +61,7 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 			const [item] = await this.active(workspaceId);
 			if (!item) return;
 			let step: Step;
+			this.doing.delete(item.id);
 			try {
 				step = await this.step(item);
 				this.errors.delete(item.id);
@@ -72,8 +74,9 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 	}
 
 	/**
-	 * An unexpected error in a step: a refusal fails the item at once, a hiccup (GitHub) is tried again a few times.
-	 * The runner going away (restarting, updating) is no fault of the item: it waits for the runner, however long.
+	 * An unexpected error in a step: a refusal (a 4xx of Yard's, or GitHub's 422 "Validation Failed") fails the item at
+	 * once, saying which step failed and why; a hiccup (GitHub's 5xx, the network) is tried again a few times. The
+	 * runner going away (restarting, updating) is no fault of the item: it waits for the runner, however long.
 	 */
 	private async failed(item: ItemRow, err: unknown): Promise<Step> {
 		const { containers, db, links } = this.deps;
@@ -88,12 +91,17 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 			return "wait";
 		}
 		if (err instanceof GithubRateLimitError) return this.rateLimited(item, row, err);
-		const refused = err instanceof RequestError && err.status >= 400 && err.status < 500;
+		// GitHub's 422 is a `GithubError` of status 502 for Yard's callers, but asking again gets the same answer.
+		const github = err instanceof GithubError ? err : null;
+		const refused = (err instanceof RequestError && err.status >= 400 && err.status < 500) || github?.githubStatus === 422;
 		const count = (this.errors.get(item.id) ?? 0) + 1;
 		this.errors.set(item.id, count);
-		console.warn(JSON.stringify({ tag: "merge_queue_step_failed", itemId: item.id, state: item.state, error: message, refused, count }));
+		const doing = this.doing.get(item.id) ?? null;
+		const githubErrors = github && github.body && typeof github.body === "object" ? (github.body as { errors?: unknown }).errors : undefined;
+		console.warn(JSON.stringify({ tag: "merge_queue_step_failed", itemId: item.id, state: item.state, doing, error: message, githubStatus: github?.githubStatus, githubErrors, refused, count }));
 		if (row && (refused || count >= MAX_ERRORS)) {
-			await this.finish(item, row, "failed", message);
+			const why = github ? `GitHub said: ${message}` : message;
+			await this.finish(item, row, "failed", doing ? `${doing} failed: ${why}` : why);
 			return "next";
 		}
 		this.kick(item.workspaceId, this.backoff(item));
@@ -191,6 +199,7 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 		// hand (here or on GitHub) means there is nothing left to do.
 		const { token, author } = await githubUsers.actor(actor);
 		this.spare(token);
+		this.doing.set(item.id, "Reading the pull request");
 		const locked = await containers.readOnlyRepos(ws.id);
 		const pulls = new Map<string, PullState>();
 		const read = async (r: { id: string; fullName: string; parent: string | null; pullsToParent: boolean }, number: number) => {
@@ -230,8 +239,10 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 		if (repos.some((r) => unpushed(r.link)) || repos.some((r) => r.link.stats?.pushed && !r.link.prState)) {
 			item = await this.move(item, row, "preparing");
 			for (const r of repos) if (unpushed(r.link)) pushed.add(r.link.id);
+			this.doing.set(item.id, "Pushing the branch");
 			if (pushed.size) await containers.push(row, actor);
 			repos = await trees();
+			this.doing.set(item.id, "Opening the pull request");
 			if (repos.some((r) => r.link.stats?.pushed && r.link.prState !== "open" && r.link.prState !== "merged")) await containers.openPrs(row, actor, {});
 			repos = await trees();
 		}
@@ -254,7 +265,9 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 				for (const r of moving) {
 					const fullName = pullsRepo(r.repo);
 					const from = r.link.base.replace(/^origin\//, "") || r.repo.defaultBranch;
+					this.doing.set(item.id, `Making ${into} from ${from} on ${fullName}`);
 					if (await ensureBranch(env, token, fullName, into, from)) made.push(`${into} was made from ${from} on ${fullName}`);
+					this.doing.set(item.id, `Retargeting the pull request to ${into}`);
 					await updatePull(env, token, fullName, r.link.prNumber!, { base: into });
 					await db.update(containerRepo).set({ base: `origin/${into}` }).where(eq(containerRepo.id, r.link.id));
 				}
@@ -268,6 +281,7 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 
 		// 3. Check: can GitHub merge every one of them? A pull request opened just now is read here, for the first time.
 		const states: ((typeof open)[number] & { mergeable: Mergeable })[] = [];
+		this.doing.set(item.id, "Reading the pull request");
 		for (const r of open) {
 			const known = pulls.get(`${r.repo.id}:${r.link.prNumber}`);
 			const pr = known && known.number === r.link.prNumber ? known : await read(r.repo, r.link.prNumber!);
@@ -285,6 +299,7 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 			if (conflicting.some((s) => s.link.stats?.removed)) await containers.restoreWorktrees(row);
 			const stuck: { slug: string; branch: string; base: string; files: string[] }[] = [];
 			let merged = false;
+			this.doing.set(item.id, "Merging the base in");
 			for (const s of conflicting) {
 				const root = { workspaceId: ws.id, scope: "worktree" as const, container: row.slug, repo: s.repo.slug };
 				const result = await links.call(ws.runnerId, "git.updateFromBase", { root, base: s.link.base, author, auth: { token, url: s.repo.cloneUrl } }, { timeoutMs: 15 * 60_000 });
@@ -292,6 +307,7 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 				else merged ||= result.result === "merged";
 				if (result.renumbered?.length) await this.say(row, `Merge queue: ${renumberedLine(s.repo.slug, result.renumbered)}`);
 			}
+			this.doing.set(item.id, "Pushing the branch");
 			if (merged) await containers.push(await containers.refresh(row).catch(() => row), actor);
 			if (!stuck.length) {
 				// Pushed: GitHub works out again whether it merges.
@@ -311,6 +327,7 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 			item = await this.move(item, row, "checks", item.state === "checks" ? undefined : "Merge queue: waiting for CI checks.");
 			const failing: string[] = [];
 			let pending = false;
+			this.doing.set(item.id, "Reading CI checks");
 			for (const s of open) {
 				const checks = await pullChecks(env, token, pullsRepo(s.repo), pulls.get(`${s.repo.id}:${s.link.prNumber}`)!.headSha);
 				if (checks.state === "failed") failing.push(`${s.repo.slug}: ${checks.failing.join(", ")}`);
@@ -331,6 +348,7 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 
 		// 5. Merge.
 		item = await this.move(item, row, "merging");
+		this.doing.set(item.id, "Merging");
 		try {
 			await containers.mergePrs(row, actor, item.method, new Map(states.map((s) => [s.repo.slug, s.mergeable])));
 		} catch (err) {
@@ -376,6 +394,7 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 		let chatRow = await chats.primary(row.workspaceId, row.id, row.createdBy);
 		if (chatRow.closedAt) chatRow = await chats.ensure(row.workspaceId, row.id, actor.id);
 		// What conflicts is read again as the request is written: the list the step saw may be from before a push or a fetch.
+		this.doing.set(item.id, "Asking the agent to resolve the conflicts");
 		const files = await this.conflictsNow(row, stuck, inProgress).catch(() => stuck.files);
 		const text = `${buildConflictPrompt({ dir: stuck.slug, branch: stuck.branch, base: stuck.base, files, inProgress })}\n\nThis turn was started by Yard's merge queue, for ${actor.name}. Commit the merge when it is resolved: Yard pushes it and merges the pull request.`;
 		// Recorded before the message is sent: a turn that starts and ends before `send` returns is still the queue's.

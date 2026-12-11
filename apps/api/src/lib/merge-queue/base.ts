@@ -23,6 +23,8 @@ export abstract class MergeQueueBase {
 	protected readonly errors = new Map<string, number>();
 	/** Merges GitHub refused in a row (branch protection, a review still required): the item fails after `MAX_ERRORS`. */
 	protected readonly refusals = new Map<string, number>();
+	/** What the item's current step is doing ("Pushing the branch"), for the message when it fails. */
+	protected readonly doing = new Map<string, string>();
 	/** How the queue's own resolving turn ended, by item, until its next step reads it. */
 	protected readonly ended = new Map<string, TurnEnd>();
 	/** Agent turns that belong to the item's resolving message: cut off and carried on, the continuation is still its turn. */
@@ -382,6 +384,7 @@ export abstract class MergeQueueBase {
 		this.waits.delete(item.id);
 		this.errors.delete(item.id);
 		this.refusals.delete(item.id);
+		this.doing.delete(item.id);
 		this.ended.delete(item.id);
 		this.turns.delete(item.id);
 		this.why.delete(item.id);

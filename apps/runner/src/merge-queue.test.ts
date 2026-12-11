@@ -547,4 +547,22 @@ describe("the merge queue", () => {
 		expect(await said()).toBe(1);
 		expect((await alex.json<Chat>(`/v1/chats/${other.id}`)).messages.filter((m) => m.text.includes("has conflicts with")).length).toBe(0);
 	}, 240_000);
+
+	test("GitHub refuses a step with a 422: the item fails at once, naming the step and GitHub's reason", async () => {
+		const p = await withPr(await project("Refused retarget", "refused.md", "- refused"));
+		const branch = p.repos[0]!.branch;
+		// The staging branch already holds the branch's commits: GitHub will not retarget its pull request there.
+		await gh.git("northport/atlas", "branch", "staging-refused", branch);
+		const from = gh.requests.length;
+		await enqueue([p.id], { closeAfter: false, into: "staging-refused" });
+		await until(async () => (await state(p.id)) === "failed", 30_000, "the item to fail");
+		const reason = `Validation Failed: There are no new commits between base branch 'staging-refused' and head branch '${branch}'.`;
+		const error = (await itemOf(p.id))!.error;
+		expect(error).toBe(`Retargeting the pull request to staging-refused failed: GitHub said: ${reason}`);
+		// Asked once: a refusal is not tried again as a hiccup would be.
+		expect(calls(from).filter((c) => c.method === "PATCH" && /\/pulls\/\d+$/.test(c.path))).toHaveLength(1);
+		expect(await chatLines(p)).toContain(`Merge queue: ${error}`);
+		expect(gh.pulls.find((x) => x.head === branch)!.base).toBe("main");
+		await alex.request(`/v1/workspaces/${wsId}/merge-queue/${p.id}`, { method: "DELETE" });
+	}, 120_000);
 });

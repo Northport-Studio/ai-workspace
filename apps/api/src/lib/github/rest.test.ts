@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { startFakeGithub } from "@yard/shared/testing";
 import type { Env } from "../../env.ts";
 import { resetRateLimits } from "./rate-limit.ts";
-import { githubRest, resetConditional } from "./rest.ts";
+import { GithubError, githubMessage, githubRest, resetConditional } from "./rest.ts";
 
 const gh = startFakeGithub();
 gh.addUser("a", { repos: ["o/r", "o/s"] });
@@ -63,5 +63,30 @@ describe("conditional GETs", () => {
 		await githubRest(env, "/repos/o/r", { token: "ghu_a", method: "PATCH", body: {} });
 		await githubRest(env, "/repos/o/r", { token: "ghu_a", method: "PATCH", body: {} });
 		expect(asked()).toEqual([null, null, null, null]);
+	});
+});
+
+describe("errors", () => {
+	const refuse = (status: number, body: unknown) => gh.answerNext(1, () => Response.json(body, { status }));
+	const failure = (path = "/repos/o/r/pulls") => githubRest(env, path, { token: "ghu_a", method: "POST", body: {} }).then(() => null, (err: GithubError) => err);
+
+	test("a 422 says why: each of GitHub's errors by its message, else by resource, field and code; the body is kept", async () => {
+		const body = { message: "Validation Failed", errors: [{ resource: "PullRequest", code: "custom", message: "A pull request already exists for northport:copy-chat-message-urls." }, { resource: "PullRequest", field: "base", code: "invalid" }], documentation_url: "https://docs.github.com/rest" };
+		refuse(422, body);
+		const err = await failure();
+		expect(err).toBeInstanceOf(GithubError);
+		expect(err!.githubStatus).toBe(422);
+		expect(err!.message).toBe("Validation Failed: A pull request already exists for northport:copy-chat-message-urls.; PullRequest base invalid");
+		expect(err!.body).toEqual(body);
+	});
+
+	test("without errors the message is GitHub's alone; a long one is cut short", async () => {
+		refuse(405, { message: "Pull Request is not mergeable" });
+		expect((await failure())!.message).toBe("Pull Request is not mergeable");
+		refuse(422, { message: "Validation Failed", errors: ["x".repeat(2000)] });
+		const long = (await failure())!.message;
+		expect(long.length).toBe(500);
+		expect(long.startsWith("Validation Failed: xxx")).toBe(true);
+		expect(githubMessage(500, null)).toBe("GitHub answered 500");
 	});
 });

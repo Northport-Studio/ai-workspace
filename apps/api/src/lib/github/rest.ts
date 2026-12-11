@@ -97,7 +97,7 @@ async function call<T>(env: Env, path: string, request: GithubRequest): Promise<
 		body = text;
 	}
 	if (!res.ok) {
-		const message = (body as { message?: string } | null)?.message ?? `GitHub answered ${res.status}`;
+		const message = githubMessage(res.status, body);
 		const limited = rateLimitOf(request.token, res.status, res.headers, message);
 		if (limited) throw limited;
 		throw new GithubError(res.status, message, body);
@@ -108,6 +108,31 @@ async function call<T>(env: Env, path: string, request: GithubRequest): Promise<
 		else conditional.delete(key);
 	}
 	return body as T;
+}
+
+/** At most this much of GitHub's answer goes into an error's message; the whole of it stays in `GithubError.body`. */
+const MESSAGE_MAX = 500;
+
+/**
+ * What GitHub said when it refused a call. Its `message` alone is often only "Validation Failed" (every 422): the
+ * reason is in its `errors`, each with a `message`, or only a `resource`, `field` and `code`.
+ * https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#validation-failed
+ */
+export function githubMessage(status: number, body: unknown): string {
+	const answer = body && typeof body === "object" ? (body as { message?: unknown; errors?: unknown }) : null;
+	const message = typeof answer?.message === "string" && answer.message ? answer.message : `GitHub answered ${status}`;
+	const errors = Array.isArray(answer?.errors) ? answer.errors : [];
+	const details = errors
+		.map((e) => {
+			if (typeof e === "string") return e;
+			if (!e || typeof e !== "object") return "";
+			const { message, resource, field, code } = e as Record<string, unknown>;
+			if (typeof message === "string" && message) return message;
+			return [resource, field, code].filter((p) => typeof p === "string" && p).join(" ");
+		})
+		.filter((d) => d && d !== message);
+	const full = details.length ? `${message}: ${[...new Set(details)].join("; ")}` : message;
+	return full.length > MESSAGE_MAX ? `${full.slice(0, MESSAGE_MAX - 1)}…` : full;
 }
 
 /**
