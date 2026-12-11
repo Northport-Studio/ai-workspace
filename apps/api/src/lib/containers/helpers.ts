@@ -210,6 +210,18 @@ export function carryOnMessage(open: OpenCriterion[]): string {
 export const canonical = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) => (item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : item));
 
 /**
+ * The branch a failed checkout wanted when git has it checked out in another worktree already, else null: the runner's
+ * `branch_checked_out` (its `detail.branch`), or git's own words from an older runner ("fatal: 'x' is already checked
+ * out at '…'", "is already used by worktree at" since git 2.42).
+ */
+export function checkedOutBranch(err: unknown): string | null {
+	const e = err as { code?: string; detail?: { branch?: unknown } } | null;
+	if (e?.code === "branch_checked_out" && typeof e.detail?.branch === "string") return e.detail.branch;
+	const message = err instanceof Error ? err.message : String(err);
+	return /'([^']+)' is already (?:checked out|used by worktree) at/.exec(message)?.[1] ?? null;
+}
+
+/**
  * A project's setup failure as a person reads it: the step that failed, then why. Causes Yard knows are said in plain
  * words with what to do; anything else keeps the runner's own message.
  */
@@ -230,6 +242,8 @@ export function setupErrorText(step: string, err: unknown): string {
 	if (code === "git_lfs_auth") return quoting(`${step}: GitHub refused the Git LFS download for this repository. Check that Yard's GitHub access covers it, then retry.`);
 	if (code === "git_lfs_not_found") return quoting(`${step}: some Git LFS files of this repository are not on GitHub (they were pushed without their LFS objects). Push them from a machine that has them (git lfs push --all origin), then retry.`);
 	if (code === "git_lfs_other") return quoting(`${step}: Git LFS could not check out the files.`);
+	const busy = checkedOutBranch(err);
+	if (busy) return quoting(`${step}: the branch ${busy} is already checked out in another worktree, and git checks a branch out in one place only. Close the project that works on it, or make this project again on a new branch (leave the branch out and Yard picks a free name).`);
 	return quoting(`${step}: ${message}`);
 }
 
