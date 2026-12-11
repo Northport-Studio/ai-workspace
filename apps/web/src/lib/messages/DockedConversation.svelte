@@ -111,7 +111,7 @@
 					<button type="button" class="flex-none text-fg-muted hover:text-fg" aria-label="Remove the quote" onclick={() => (dock.quote = null)}><Icon name="close" size={11} /></button>
 				</span>
 			{/if}
-			<MessageComposer value={view.draft} placeholder={dock.quote ? `Message ${label} about the quote` : `Message ${label}… select text in a doc to quote it`} {mentions} oninput={(value) => (view.draft = value)} onsend={() => void dock.send()} />
+			<MessageComposer value={view.draft} placeholder={dock.quote ? `Message ${label} about the quote` : `Message ${label}… select text in a doc to quote it`} {mentions} oninput={(value) => (view.draft = value)} onsend={() => void dock.send()} attachments={view.attachments} uploading={view.uploading} onfiles={(files) => void view.attach(files)} ondetach={(path) => view.detach(path)} />
 		</footer>
 	{/if}
 {/snippet}

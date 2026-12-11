@@ -252,6 +252,11 @@ export class ConversationView {
 		}
 	}
 
+	/** Takes an attached file off the draft (the upload stays in the workspace). */
+	detach(path: string): void {
+		this.attachments = this.attachments.filter((p) => p !== path);
+	}
+
 	async send(): Promise<boolean> {
 		const body = this.draft.trim();
 		if ((!body && !this.attachments.length) || this.sending || this.uploading) return false;

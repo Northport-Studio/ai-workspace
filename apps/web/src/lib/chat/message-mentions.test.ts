@@ -21,6 +21,12 @@ describe("messageMentions", () => {
 		const { parts } = messageMentions(message("ask @Hannah Lee"), { people: [{ id: "u1", name: "Hannah Lee" }] });
 		expect(parts?.[1]).toEqual({ chip: expect.objectContaining({ kind: "person", label: "Hannah Lee", key: "person:u1" }) });
 	});
+
+	test("a [[doc:…]](label) the composer wrote is a chip in the text and is not repeated in the row", () => {
+		const { parts, groups } = messageMentions(message("see [[doc:doc_y16q05qdb15v8y6x8rc0b8t7g4]](AI usage) please", [{ id: "doc_y16q05qdb15v8y6x8rc0b8t7g4", type: "doc", title: "AI usage" }]));
+		expect(parts).toEqual([{ text: "see " }, { chip: expect.objectContaining({ kind: "doc", label: "AI usage" }) }, { text: " please" }]);
+		expect(groups).toEqual([]);
+	});
 });
 
 describe("referenceChipOf", () => {

@@ -22,6 +22,8 @@ export { CONTEXT_ITEM, contextItem, itemOfWorkRef, refsOfContext, refsOfItem, PR
 export { default as InvestigationBar } from "./app/InvestigationBar.svelte";
 export { default as CommandPalette, type CommandPaletteItem, type CommandPaletteSection } from "./app/CommandPalette.svelte";
 export { default as ComposerSuggest } from "./app/ComposerSuggest.svelte";
+export { default as TokenField } from "./app/composer/TokenField.svelte";
+export { editShown, insertToken, showText, tokenText, toMarkup, toShown, type ShownText, type ShownToken } from "./app/composer/tokens.ts";
 export { default as ModelPill } from "./app/ModelPill.svelte";
 export { default as AgentMenu } from "./app/composer/AgentMenu.svelte";
 export { default as ComposerPicker } from "./app/composer/ComposerPicker.svelte";

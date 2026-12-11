@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/everything/embed.ts
@@ -255,6 +255,16 @@ after the first show what the agent will also look at:
 
 For repositories, the lines you highlighted are marked as worth particular
 attention.
+
+### Mentions in the text {#mentions}
+
+Type `@` in the composer and pick a doc, block, task or project: it appears
+in the text as a tag (`@AI usage`), not as raw link markup, and is also
+added as a chip above. Hover a tag for its kind and name. Backspace next to
+a tag removes the whole tag. The agent still gets the full reference, and
+the sent message draws it as the same tag. The composer of **Messages**
+(chats with people) works the same way, and its paperclip attaches files
+(you can also paste them).
 
 ### Context size {#context-size}
 
