@@ -248,7 +248,7 @@
 				<!-- Its place in the merge queue ("Queued 2nd", "Merge failed"), as the queue strip says it. -->
 				<span class="flex-none text-small max-sm:hidden" title="Merge queue" data-merge-queue={place.label}><Status variant="plain" tone={QUEUE_TONE[place.tone]} label={place.label} /></span>
 			{/if}
-			{#if canEdit && !container.closedAt}
+			{#if canEdit && !container.closedAt && !container.deletingAt}
 				<!-- Quick buttons while the pointer is on the row (Stop, Start work or Resume, Close); the ⋯ menu has them too, and a phone uses that. -->
 				<span class="flex flex-none items-center gap-0.5 self-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 max-sm:hidden" data-row-actions>
 					{#if stoppable(container)}<IconButton label="Stop the agent" size={24} disabled={!!store?.isBusy(container.id)} onclick={(event) => (event.stopPropagation(), void stop(container))} data-row-action="stop"><Icon name="stop" size={14} /></IconButton>{/if}

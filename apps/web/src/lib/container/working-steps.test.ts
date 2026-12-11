@@ -22,6 +22,10 @@ describe("the line a sidebar row shows", () => {
 		expect(workingCaption(project({ plan, progress, activity: { text: "Editing store.ts", steps: ["Read a.ts"], writingSpec: false } }))).toBe("Runner reads the file");
 	});
 
+	test("a project being deleted says so, whatever its agent was doing", () => {
+		expect(workingCaption(project({ deletingAt: "2026-12-11T10:00:00Z", activity: { text: "Editing store.ts", steps: [], writingSpec: false } }))).toBe("Deleting…");
+	});
+
 	test("while the spec is drafted the working step is writing spec.md (setting up without a spec)", () => {
 		expect(workingCaption(project({ status: "creating", activity: { text: "Reading schema.ts", steps: [], writingSpec: false } }))).toBe("Writing spec.md");
 		expect(workingCaption(project({ status: "creating", flow: "direct", activity: null }))).toBe("Setting up");
