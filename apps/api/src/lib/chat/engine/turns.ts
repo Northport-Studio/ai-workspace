@@ -299,7 +299,7 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 				mode: investigation ? "investigate" : item.mode,
 				...(investigation ? { investigation } : {}),
 				workspaceName: ws.name,
-				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr } : undefined,
+				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr, unmanaged: ctr.unmanagedWorktrees ?? [] } : undefined,
 				repos,
 				// An investigation that answers in a doc has no tab to send from: its record is no canvas.
 				sheet: place?.sheetId && !investigation?.doc ? { name: place.name, dir: place.prefix } : undefined,

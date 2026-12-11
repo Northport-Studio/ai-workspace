@@ -54,6 +54,8 @@ export interface PromptInput {
 		/** The workspace's automations: Yard pushes the branches (and opens the pull requests) itself when the turn ends. */
 		autoPush?: boolean;
 		autoOpenPr?: boolean;
+		/** Checkouts made in the project with `git worktree add` (its `unmanagedWorktrees`): the agent is asked to move their work. */
+		unmanaged?: { repo: string; path: string; branch: string | null }[];
 	};
 	repos: PromptRepo[];
 	/** Workspace turns sent from a tab kept apart (`sheets/<id>/`): its name and its directory. */
@@ -1311,6 +1313,17 @@ const READ_ONLY = " A reference repository, read-only in this workspace: never c
 /** Where a project's repository files are linked on GitHub. */
 const linkAt = (r: PromptRepo) => (r.linkBranch ? ` Link its files at \`https://github.com/${r.fullName}/blob/${r.linkBranch}/<path>\`.` : "");
 
+/**
+ * Checkouts made in the project with `git worktree add`: Yard does not push, review or show them, so the agent is
+ * asked to move their work to the project's branch and remove them.
+ */
+export function unmanagedLine(trees: { repo: string; path: string; branch: string | null }[]): string {
+	if (!trees.length) return "";
+	const named = trees.map((t) => `\`${t.path}/\` (${t.repo}, ${t.branch ? `branch \`${t.branch}\`` : "detached"})`).join(", ");
+	const one = trees.length === 1;
+	return `\n- Not managed by Yard: ${named}. ${one ? "It was" : "They were"} made with \`git worktree add\`, so Yard does not push ${one ? "it" : "them"}, open a pull request or show ${one ? "its" : "their"} changes. Move what ${one ? "it holds" : "they hold"} to this project's branch in its own checkout above (\`git cherry-pick\` the commits, copy over uncommitted files) and commit it there, then remove ${one ? "it" : "them"} with \`git worktree remove <path>\`.`;
+}
+
 function containerLayout(input: PromptInput): string {
 	const c = input.container!;
 	const worktrees = input.repos.filter((r) => r.mode === "worktree");
@@ -1332,7 +1345,7 @@ You are the agent for the project “${c.title}” in the Yard workspace “${in
 - .yard/context.json — everything this task was given as context: each thing, its files here, and what pulled it in. \`yard context add <path>\` brings in more (a doc, a note, a prototype of the workspace, with what it depends on).
 - ${SCREENSHOTS_DIR}/ — the pictures you take; the project's page shows them.
 - ${SOURCES_DIR}/ and ${SCRATCH_DIR}/ — what you make pictures and files from (kept), and your throwaway files (not kept). The Files tab shows both.
-${lines.length ? lines.join("\n") : "- (no repositories are attached to this task: run `yard worktree add <repo>` if the task needs one)"}
+${lines.length ? lines.join("\n") : "- (no repositories are attached to this task: run `yard worktree add <repo>` if the task needs one)"}${unmanagedLine(c.unmanaged ?? [])}
 
 # Rules
 

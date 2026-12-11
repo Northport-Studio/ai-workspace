@@ -725,6 +725,17 @@ export const runnerMethods = {
 		z.object({ worktrees: z.array(z.object({ repo: z.string(), dir: z.string(), branch: z.string().nullable() })) }),
 	),
 	/**
+	 * Removes a checkout made in a container without Yard (`git worktree add`), `path` being its path inside the
+	 * container's directory as `container.worktrees` answers it; never the container's own `<slug>/<repo>`. Its branch
+	 * is kept. With `dryRun` nothing changes: `ahead` counts the commits on its branch that `base` (the project's
+	 * branch) has not, null when either is unknown, and `dirty` says it has uncommitted files, which removing it loses.
+	 * `worktree_not_found` when git lists no such checkout.
+	 */
+	"container.removeWorktree": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), path: z.string().max(500), base: z.string().nullable(), dryRun: z.boolean() }),
+		z.object({ removed: z.boolean(), branch: z.string().nullable(), ahead: z.number().int().nullable(), dirty: z.boolean() }),
+	),
+	/**
 	 * Renames a container worktree's branch (`git branch -m`), for the name an AI suggested. Refused once the branch has
 	 * an upstream (it was pushed) or when `to` exists: answers `renamed: false` then, and nothing changes.
 	 */

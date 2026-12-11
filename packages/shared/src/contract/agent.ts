@@ -1752,6 +1752,22 @@ export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash
 /** Push to main: `confirm` is the person's yes when the workspace asks before merging to main. */
 export const PushDirectBody = z.object({ confirm: z.boolean().default(false) }).meta({ id: "PushDirectBody" });
 
+/** A checkout the project lists under `unmanagedWorktrees`, by its `path`. */
+export const UnmanagedWorktreeBody = z.object({ path: z.string().min(1).max(500) }).meta({ id: "UnmanagedWorktreeBody" });
+
+/** What removing an unmanaged checkout would leave behind, asked before it is removed. */
+export const UnmanagedWorktreeCheck = z
+	.object({
+		path: z.string(),
+		repo: z.string(),
+		branch: z.string().nullable().describe("The checkout's branch, kept when it is removed; null when detached."),
+		base: z.string().nullable().describe("The project's branch in that repository; null when the project has no checkout of it."),
+		ahead: z.number().int().nullable().describe("Commits on `branch` that `base` has not; null when either is unknown."),
+		dirty: z.boolean().describe("It has uncommitted or untracked files: removing it loses them."),
+	})
+	.meta({ id: "UnmanagedWorktreeCheck" });
+export type UnmanagedWorktreeCheck = z.infer<typeof UnmanagedWorktreeCheck>;
+
 export const MergeQueueItem = z
 	.object({
 		id: z.string(),

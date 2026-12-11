@@ -461,7 +461,11 @@ repository or deeper, the project's **Repositories** card lists it under
 **Not managed by Yard** with its path and branch, and `yard worktree list`
 prints it too. Nothing in it is pushed or shown under Changes; move the work to
 the project's branch in its own checkout and remove it with
-`git worktree remove`. One made in the project's folder for a repository the
+`git worktree remove`, or with **Remove** on its row. Remove first says how
+many commits its branch has that the project's branch lacks and whether it has
+uncommitted changes; the branch itself is kept. The project's agent is told
+about such checkouts at the start of each turn and asked to move their work.
+One made in the project's folder for a repository the
 project has no checkout of yet becomes the project's worktree.
 With **Delete worktrees when done** on, a checkout is removed once its pull
 request merges, and `yard worktree list` shows it as `removed`. The next
