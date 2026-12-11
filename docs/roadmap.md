@@ -515,8 +515,8 @@ and workspace logos and read-only repositories were done in that round.
   replies), what a message was sent with is a chip row grouped by kind, and
   a chip shows a card on hover (`MentionChip`, `MessageMentions`,
   `MentionPeek`, `apps/web/src/lib/chat/mention-peek.svelte.ts`). Still
-  open: pictures sent with a message as a horizontal strip of thumbnails;
-  the blocks of a project's own canvas are not held by the chat panel, so
+  open: in the chat panel, pictures sent with a message as a horizontal
+  strip of thumbnails (the inbox has a 2×2 gallery now); the blocks of a project's own canvas are not held by the chat panel, so
   their card has no preview and a deleted one is not marked missing (only
   the workspace canvas's are); the chat composer does not offer `@Name`
   (only the comment field does), so a person pill appears only when the
