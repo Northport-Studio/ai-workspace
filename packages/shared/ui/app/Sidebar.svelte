@@ -601,6 +601,22 @@
 				</a>
 				{#if folds}<span class="mr-1 flex flex-none"><IconButton label={section.folded ? `Show ${section.label}` : `Fold ${section.label}`} size={roomy ? 44 : 24} toggle active={!section.folded} data-nav-section-fold={section.id} onclick={() => onkindfold?.(section.id)}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></IconButton></span>{/if}
 			</div>
+		{:else if folds && !section.folder}
+			<!-- Laid out as Projects' heading: the label and count, then the chevron apart on the right (Recents). -->
+			<div class="group/fold flex min-w-0 items-center">
+				<button
+					type="button"
+					class={[ROW, row, "min-w-0 flex-1 border-none bg-transparent text-left font-medium text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]}
+					aria-expanded={!section.folded}
+					data-nav-section-fold={section.id}
+					onclick={() => onkindfold?.(section.id)}
+				>
+					<svelte:element this={section.group ? "h4" : "h3"} class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</svelte:element>
+					<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? section.items.length}</span>
+				</button>
+				{@render headActions(section)}
+				<span class="mr-1 flex flex-none"><IconButton label={section.folded ? `Show ${section.label}` : `Fold ${section.label}`} size={roomy ? 44 : 24} toggle active={!section.folded} data-nav-section-fold={section.id} onclick={() => onkindfold?.(section.id)}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></IconButton></span>
+			</div>
 		{:else if folds}
 			<div class="group/fold flex min-w-0 items-center" data-nav-folder={section.folder ? section.id : undefined} data-open={section.folder && !section.folded ? "" : undefined}>
 				<button
