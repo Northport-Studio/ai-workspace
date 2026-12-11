@@ -149,6 +149,7 @@ export abstract class ContainersBase {
 			testRuns: await this.deps.testRuns.forContainer(row.workspaceId, row.id),
 			progress: row.progress ?? null,
 			reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null,
+			unmanagedWorktrees: row.unmanagedWorktrees ?? [],
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen.map(withCriterionDefaults), skipped: row.criteriaSkipped ?? [], breakdown: row.criteriaBreakdown ?? null, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...read.criteria },
 			chatId: read.chatId,
 			blockId: row.blockId,

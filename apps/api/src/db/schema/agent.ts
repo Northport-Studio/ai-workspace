@@ -1,6 +1,6 @@
 import type { AgentProvider, BuiltinProvider, RemoteSessionCard } from "@yard/shared/contract";
 import type { ChatStepRun, ChatAction, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
-import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SetupFailureDetail, SkippedCriterion } from "@yard/shared/contract";
+import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SetupFailureDetail, SkippedCriterion, UnmanagedWorktree } from "@yard/shared/contract";
 import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
 import type { Need } from "@yard/shared";
@@ -184,6 +184,8 @@ export const container = pgTable(
 		report: text("report"),
 		/** When the report last changed. */
 		reportAt: ts("report_at"),
+		/** Checkouts in the project's directory Yard did not make and could not adopt, as the last measure found them. */
+		unmanagedWorktrees: jsonb("unmanaged_worktrees").$type<UnmanagedWorktree[]>().notNull().default([]),
 		criteriaDone: integer("criteria_done").notNull().default(0),
 		criteriaTotal: integer("criteria_total").notNull().default(0),
 		/** The unticked criteria, with the agent's `Open:` reasons. */

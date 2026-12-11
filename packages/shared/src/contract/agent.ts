@@ -1105,6 +1105,23 @@ export const ContainerPr = z.object({
 	draft: z.boolean(),
 });
 
+/**
+ * A checkout of a workspace repository inside a project's directory that is not one of the project's worktrees: made
+ * with `git worktree add` rather than `yard worktree add`, beside the project's own checkout of that repository or
+ * deeper in the directory. Its commits are not pushed and its changes are not in the Changes tab until it is dealt with.
+ */
+export const UnmanagedWorktree = z
+	.object({
+		/** The repository's directory name under `repos/`. */
+		repo: z.string(),
+		/** Where it is, relative to the project's directory (`wt-load-fix`, `atlas/wt-fix`). */
+		path: z.string(),
+		/** The branch it is on; null when detached. */
+		branch: z.string().nullable(),
+	})
+	.meta({ id: "UnmanagedWorktree" });
+export type UnmanagedWorktree = z.infer<typeof UnmanagedWorktree>;
+
 export const ContainerRepo = z
 	.object({
 		/** This worktree, among a project's: it can hold a repository twice with a follow-up. */
@@ -1541,6 +1558,8 @@ export const Container = z
 		convertedAt: z.string().nullable(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
+		/** Checkouts in the project's directory that Yard did not make and could not adopt (an agent's own `git worktree add`). */
+		unmanagedWorktrees: z.array(UnmanagedWorktree),
 		/** The project's own limits for its box; each null field is the workspace's. */
 		limits: ContainerLimits,
 		/** How far its agent goes to verify its work, when the project has its own; null: the workspace's. */
