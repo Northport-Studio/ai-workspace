@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { queueEntries, type MergeQueuePlace } from "./merge-queue.ts";
+import { queueEntries, queueRowStatus, type MergeQueuePlace } from "./merge-queue.ts";
 
 const project = (id: string, title: string, mergeQueue: MergeQueuePlace | null) => ({ id, slug: id, title, mergeQueue });
 const place = (state: MergeQueuePlace["state"], position: number, paused = false): MergeQueuePlace => ({ state, position, error: state === "failed" ? "conflicts" : null, paused });
@@ -31,5 +31,20 @@ describe("queueEntries", () => {
 		const entries = queueEntries([project("q", "Queued", place("queued", 1, true))]);
 		expect(entries[0]?.paused).toBe(true);
 		expect(entries[0]?.caption?.label).toBe("Queue paused");
+	});
+});
+
+describe("queueRowStatus", () => {
+	test("a project out of the queue keeps its own state word", () => {
+		expect(queueRowStatus({ mergeQueue: null })).toBeNull();
+		expect(queueRowStatus({ mergeQueue: place("merged", 0) })).toBeNull();
+	});
+
+	test("its place in the queue replaces Ready to merge in the sidebar", () => {
+		expect(queueRowStatus({ mergeQueue: place("queued", 2) })).toEqual({ label: "Queued #2", tone: "neutral", spin: false, title: "Merge queue: Queued #2" });
+		expect(queueRowStatus({ mergeQueue: place("merging", 1) })).toMatchObject({ label: "Merging", tone: "info", spin: true });
+		expect(queueRowStatus({ mergeQueue: place("resolving", 1) })).toMatchObject({ label: "Resolving conflicts", tone: "warn", spin: true });
+		expect(queueRowStatus({ mergeQueue: place("queued", 1, true) })).toMatchObject({ label: "Queue paused", tone: "warn", spin: false });
+		expect(queueRowStatus({ mergeQueue: place("failed", 0) })).toEqual({ label: "Merge failed", tone: "danger", spin: false, title: "Merge failed: conflicts" });
 	});
 });
