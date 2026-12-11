@@ -10,9 +10,11 @@ import {
 	type PublicKeyCredentialCreationOptionsJSON,
 	type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
+import { desktopBlocksPasskeys } from "../desktop.ts";
 
+/** Whether to offer passkeys here: a browser that has them, and not a Yard for desktop window whose engine lacks them. */
 export function passkeysSupported(): boolean {
-	return typeof window !== "undefined" && browserSupportsWebAuthn();
+	return typeof window !== "undefined" && browserSupportsWebAuthn() && !desktopBlocksPasskeys();
 }
 
 /** Asks the browser (and the person) for a new passkey. Resolves to the answer the API verifies. */

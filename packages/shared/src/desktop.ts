@@ -183,6 +183,8 @@ export interface DesktopState {
 	serviceInstalled: boolean;
 	/** Direct mode on Windows: workspaces kept out of the owner's files, and the folders they may use; null elsewhere. */
 	isolation: Isolation | null;
+	/** The runner's local direct listener (`http://127.0.0.1:<port>`), while it runs one: the web app in the window reaches it there. */
+	localDirect?: string | null;
 	/** Workspace id → name, as far as the API told yet. */
 	workspaceNames?: Record<string, string>;
 	/** Workspace id → its slug in Yard's addresses (for links to its Mods and Computers pages). */

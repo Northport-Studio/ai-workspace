@@ -3,6 +3,7 @@
  * The session key comes in the URL fragment the shell opened the window with (`#key=…`), which no request carries.
  */
 import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerChoice, ServerKind } from "@yard/shared/desktop";
+import { desktopInfo, invoke } from "./shell.ts";
 
 export type Page = "computer" | "workspaces" | "settings" | "control" | "activity" | "logs";
 
@@ -151,18 +152,17 @@ export class Desktop {
 		};
 	}
 
-	/** Tells the Tauri shell what the tray shows; nothing outside the shell. */
+	/** Tells the Tauri shell what the tray shows and what the web app may know; nothing outside the shell. */
 	private tray(): void {
-		const tauri = (globalThis as { __TAURI__?: { core?: { invoke?: (cmd: string, args: unknown) => Promise<unknown> } } }).__TAURI__;
-		void tauri?.core?.invoke?.("set_tray", { state: trayState(this.state) }).catch(() => {});
+		void invoke("set_tray", { state: trayState(this.state) });
 		// The shell updates itself only while automatic updates are on, like the runner.
-		if (this.state) void tauri?.core?.invoke?.("set_auto_update", { on: this.state.updates.auto }).catch(() => {});
+		if (this.state) void invoke("set_auto_update", { on: this.state.updates.auto });
+		void invoke("set_desktop_info", { info: { version: "", ...desktopInfo(this.state) } });
 	}
 
 	/** Tells the shell to install its own newer build now ("Update now"); outside the shell, nothing. */
 	private shellUpdateNow(): void {
-		const tauri = (globalThis as { __TAURI__?: { core?: { invoke?: (cmd: string, args: unknown) => Promise<unknown> } } }).__TAURI__;
-		void tauri?.core?.invoke?.("update_now", {}).catch(() => {});
+		void invoke("update_now");
 	}
 
 	check = () => this.act("/api/check");

@@ -1,0 +1,10 @@
+# The bridge: what a page of the web origin may call (granted by the capability src/web.rs adds for that origin only).
+[[permission]]
+identifier = "allow-desktop-info"
+description = "The web app asks whether it runs in Yard for desktop: version, this computer's runner, the API origin, the local direct address. Never a key or a token."
+commands.allow = ["desktop_info"]
+
+[[permission]]
+identifier = "allow-open-runner-screen"
+description = "The web app switches the window to one of this computer's screens."
+commands.allow = ["open_runner_screen"]

@@ -11,6 +11,8 @@
 	import Setup from "#lib/screens/Setup.svelte";
 	import TraceLog from "#lib/screens/TraceLog.svelte";
 	import Welcome from "#lib/screens/Welcome.svelte";
+	import Rail from "#lib/screens/Rail.svelte";
+	import { apiOrigin, inShell, invoke, isScreen, webOrigin } from "#lib/shell.ts";
 	import type { RunMode } from "@yard/shared/desktop";
 
 	const app = new Desktop();
@@ -37,6 +39,50 @@
 		if (page === "activity") void app.loadActivity();
 		if (page === "logs") void app.loadLogs();
 	}
+
+	/**
+	 * The web app in the window: in the shell, once signed in, the rail switches between "Yard" (the web app of the
+	 * server in use, in its own webview the shell places over `webArea`) and "This computer" (the pages below). Outside
+	 * the shell, or with a server whose web app is unknown, the window is as before: the runner pages only.
+	 */
+	const web = $derived(inShell() ? webOrigin(s) : null);
+	let view = $state<"yard" | "computer">("yard");
+	const showWeb = $derived(at === "computer" && !!web && view === "yard");
+	let webArea = $state<HTMLElement | null>(null);
+	$effect(() => {
+		if (!showWeb || !webArea || !web) {
+			void invoke("web_hide");
+			return;
+		}
+		const area = webArea;
+		const api = apiOrigin(s);
+		const place = () => {
+			const r = area.getBoundingClientRect();
+			void invoke("web_show", { origin: web, apiOrigin: api, x: r.left, y: r.top, width: r.width, height: r.height });
+		};
+		const watch = new ResizeObserver(place);
+		watch.observe(area);
+		addEventListener("resize", place);
+		place();
+		return () => {
+			watch.disconnect();
+			removeEventListener("resize", place);
+		};
+	});
+	// The tray ("Open Yard", "This computer") and the web app (`open_runner_screen`) switch the window through the shell.
+	onMount(() => {
+		const onScreen = (e: Event) => {
+			const screen = (e as CustomEvent).detail;
+			if (!isScreen(screen)) return;
+			if (screen === "yard") view = "yard";
+			else {
+				view = "computer";
+				go(screen);
+			}
+		};
+		addEventListener("yard:screen", onScreen);
+		return () => removeEventListener("yard:screen", onScreen);
+	});
 
 	/** The Logs page follows the runner: read again every 2 seconds while it is open and Follow is on. */
 	let follow = $state(true);
@@ -79,6 +125,14 @@
 			<Setup checks={s!.checks} task={s!.task} dataDir={s!.dataDir} platform={s!.platform} mode={s!.mode} existing={s!.existing} ready={checksPass(s!.checks)} oninstall={app.install} oncheck={app.check} onmode={app.chooseMode} onfinish={(mode: RunMode) => app.finishSetup(mode)} onadopt={app.adopt} />
 		</main>
 	{:else}
+		<div class="flex flex-1">
+		{#if web}<Rail {view} tone={pill.tone} onview={(v) => (view = v)} />{/if}
+		{#if showWeb}
+			<!-- The shell draws the web app over this area; what shows here is only seen while it loads. -->
+			<main class="flex flex-1 items-center justify-center" bind:this={webArea} data-web-area>
+				<Status label="Opening Yard" tone="info" spin />
+			</main>
+		{:else}
 		<div class="flex flex-1 flex-col md:flex-row">
 			<nav class="flex shrink-0 gap-1 overflow-x-auto border-line bg-bg-subtle p-3 md:w-56 md:flex-col md:border-r" aria-label="Pages">
 				{#each PAGES as p (p.id)}
@@ -112,6 +166,8 @@
 					<Activity entries={app.activity} onfilter={(m: string) => app.loadActivity(m || undefined)} />
 				{/if}
 			</main>
+		</div>
+		{/if}
 		</div>
 	{/if}
 	</svelte:boundary>

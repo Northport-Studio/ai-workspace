@@ -1,0 +1,14 @@
+[[permission]]
+identifier = "allow-set-auto-update"
+description = "The window's Automatic updates switch."
+commands.allow = ["set_auto_update"]
+
+[[permission]]
+identifier = "allow-update-now"
+description = "Update now: the shell installs its own newer build too."
+commands.allow = ["update_now"]
+
+[[permission]]
+identifier = "allow-web-view"
+description = "The rail shows or hides the web app, and tells the shell what the web app may know (desktop_info)."
+commands.allow = ["web_show", "web_hide", "set_desktop_info"]

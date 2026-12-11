@@ -41,3 +41,4 @@ Yjs, Tiptap core + ProseMirror, highlight.js, markdown-it, Hono, zod,
 drizzle, postgres.js, PGlite, openapi-fetch, Playwright (tests and
 screenshots only). Anything else needs a row above. No design frameworks and
 no icon packages.
+| 29 | Yard for desktop shows the real web app in a second webview of its window, with a rail to switch to **This computer**; people sign in there. The web page reaches the shell only through a bridge scoped to its origin ([029-desktop-hosts-the-web-app.md](029-desktop-hosts-the-web-app.md)) | A webview has its own cookie store, so a sign-in in the system browser would not reach the window. On the real origin the session cookie is first-party and the API's origin guard and CORS need no change. Navigation outside the web origin goes to the system browser; the bridge carries no key or token. Passkeys are hidden in the window except on Windows until the Mac app has the associated-domains entitlement |

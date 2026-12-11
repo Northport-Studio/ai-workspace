@@ -4,12 +4,14 @@ slug: install/desktop
 description: Use your own Mac or Windows PC as your Yard computer, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/runner/src/cli/connect.ts
   - apps/desktop/src/**
   - apps/web/src/lib/runners/DesktopDownloadsLive.svelte
   - apps/desktop/src-tauri/src/main.rs
+  - apps/desktop/src-tauri/src/web.rs
+  - apps/web/src/lib/desktop.ts
   - apps/runner/src/desktop/*.ts
   - apps/runner/src/control/*.ts
   - apps/runner/src/deps/*.ts
@@ -61,6 +63,30 @@ once it is installed. The installer for your system is listed first.
    on to **AI**: sign in to Claude, ChatGPT or Cursor on this computer. The
    app's setup screen shows the same order. Outside Get started, **create
    a workspace** on it, from the app or in Yard, and work as usual.
+
+## Yard in the window {#window}
+
+Once the computer is set up, the window has a slim rail on the left:
+
+- **Yard** is the Yard web app itself (useyard.app, or your own server's web
+  app): your workspaces, chat, files and everything else, as in a browser.
+  Sign in there once; you stay signed in after the app restarts.
+- **This computer** is the app's own screens: the overview, **Privacy &
+  control**, **Logs** and **Settings**. A dot next to it shows whether the
+  computer is online.
+
+Switching keeps each side where you left it. The tray icon has **Open Yard**
+and **This computer** too.
+
+The Yard side stays on Yard: a link to another site, or one that opens a new
+window, opens in your usual browser. So do app previews.
+
+Passkeys can be used in the window on Windows (Windows Hello). On a Mac and on
+Linux the window does not offer them yet; sign in with your email and
+password, a code or GitHub, or use passkeys in your browser.
+
+If your own Yard server does not say where its web app is, the window shows
+only **This computer**, and Yard opens in your browser as before.
 
 ## Run it from the app {#run}
 
