@@ -371,17 +371,19 @@ export const FeedbackBody = z
 	})
 	.meta({ id: "FeedbackBody" });
 /**
- * Something made from a feedback entry in its workspace: a project, or a prototype block in its library. `removed`:
- * the project was deleted, or the document the prototype was in is gone.
+ * Something made from a feedback entry in its workspace: a project, a prototype block in its library, or a ticket (a
+ * task of the workspace). `removed`: the project or the ticket was deleted, or the document the prototype was in is gone.
  */
 export const FeedbackLink = z
 	.object({
-		kind: z.enum(["project", "prototype"]),
-		/** The project's id, or the prototype block's. */
+		kind: z.enum(["project", "prototype", "task"]),
+		/** The project's id, the prototype block's, or the task's. */
 		id: z.string(),
 		title: z.string(),
 		/** A project's slug, for its address. */
 		slug: z.string().nullable(),
+		/** A ticket's reference: `T-42`. */
+		ref: z.string().nullable().optional(),
 		/** The document a prototype is in (null: the workspace's own). */
 		sheetId: z.string().nullable(),
 		by: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -1201,6 +1203,8 @@ export const ProjectProgress = z
 		currentPhase: z.number().int().nullable(),
 		updated: z.string().nullable(),
 		lastAction: z.string().nullable(),
+		/** What the agent suggests a person does next (`next_step`), offered as the header's main button when no git step is due. Left out by runners from before it. */
+		nextStep: z.string().nullable().optional(),
 		phases: z.array(
 			z.object({
 				/** Null for the steps of a file without phases. */
@@ -1548,6 +1552,13 @@ export const Container = z
 		context: z.array(ContextManifestEntry).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
+		/** Set while it is being deleted: it is off-limits, and its files are removed in the background. It then leaves the list. */
+		deletingAt: z.string().nullable().default(null),
+		/**
+		 * When someone marked the finished project ready to merge ("I'm happy with this"): it leaves the active lists for
+		 * the Ready to merge list, whose projects are queued for merge together. Cleared when its agent works again.
+		 */
+		readyToMergeAt: z.string().nullable().default(null),
 		/** The project this one is a sub-project of; null at the top level. Sub-projects are full projects, not crew children. */
 		parentId: z.string().nullable().default(null),
 		/** Its sub-projects: the open ones and all of them (closed included). */
@@ -1677,8 +1688,10 @@ export const UpdateContainerBody = z
 		verificationDepth: ProjectVerificationDepth.optional(),
 		/** Move it under another project of the workspace (a sub-project), or back to the top level with null. */
 		parentId: z.string().max(40).nullable().optional(),
+		/** Mark a Done project ready to merge (it moves to the Ready to merge list), or put it back with false. */
+		readyToMerge: z.boolean().optional(),
 	})
-	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined || body.parentId !== undefined, "Nothing to change.")
+	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined || body.parentId !== undefined || body.readyToMerge !== undefined, "Nothing to change.")
 	.meta({ id: "UpdateContainerBody" });
 /** Repositories to check out in a project that exists: new ones, or read-only ones made writable (`worktree`). */
 export const AttachContainerReposBody = z
@@ -1837,6 +1850,8 @@ export interface ContainerStatusEvent {
 	/** The background work still running, when it is known (absent: unchanged). */
 	background?: ChatBackgroundProcess[];
 	deleted?: boolean;
+	/** Being deleted (`Container.deletingAt`): its files go in the background, then `deleted` follows. */
+	deleting?: boolean;
 	/** Closed (archived, reopenable): gone from the sidebar and the canvas like a deleted one, but still listed among closed ones. */
 	closed?: boolean;
 }

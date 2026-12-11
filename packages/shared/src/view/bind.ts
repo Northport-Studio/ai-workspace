@@ -116,6 +116,14 @@ export function bindArgs(args: Record<string, unknown> | undefined, scope: Scope
 	return (walk(args ?? {}, 0) as Record<string, unknown>) ?? {};
 }
 
+/**
+ * What a form sends: the values of its fields, with the submit action's `with` bound on top (`$form` holds the
+ * values there). A `with` that adds context, such as the project, must not drop what the person typed.
+ */
+export function formArgs(action: Pick<ViewAction, "with">, values: Record<string, unknown>, scope: Scope): Record<string, unknown> {
+	return { ...values, ...bindArgs(action.with, { ...scope, $form: values }) };
+}
+
 /** Whether an action may run now: `needs: selection` waits for one, any other `needs` is an expression. */
 export function actionReady(action: Pick<ViewAction, "needs">, scope: Scope): boolean {
 	if (!action.needs) return true;

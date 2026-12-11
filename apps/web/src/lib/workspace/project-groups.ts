@@ -7,10 +7,12 @@ import { containerProgress, projectTestRuns, statusShip, testCaption, testsFaili
  * What a project needs, the same in the Projects menu, the projects sidebar and the home page's "Needs you":
  * the agent asked something (`needs_you`), the work is done and waits for a review and a push (`review`), the
  * agent is at it (`running`, at whatever stage the project is), or it is a draft or stopped with no agent at work (`drafts`).
+ * `merge`: someone is happy with the finished work and marked it ready to merge: it is out of the active lists, in Ready
+ * to merge, until it is queued and merged (or its agent works again).
  */
-export type ProjectGroup = "needs_you" | "review" | "running" | "drafts";
+export type ProjectGroup = "needs_you" | "review" | "running" | "drafts" | "merge";
 
-export const GROUP_ORDER: ProjectGroup[] = ["needs_you", "drafts", "review", "running"];
+export const GROUP_ORDER: ProjectGroup[] = ["needs_you", "drafts", "review", "running", "merge"];
 /**
  * The sections of the sidebar's Projects list, top to bottom: what needs you, then drafts (a draft waits for someone
  * to review its spec and start it, so it is not buried under the work in progress), then working, then ready.
@@ -23,7 +25,12 @@ export const SIDEBAR_SECTIONS: readonly { id: NavKindSection["id"]; group: Proje
 ];
 
 /** `repos`, when given, lets a done project read where its branches stand, and "Merged" once its pull requests are all merged. */
-type ProjectLike = Pick<ContainerDto, "status" | "agentState" | "flow" | "criteria" | "setup"> & { repos?: ContainerDto["repos"] };
+type ProjectLike = Pick<ContainerDto, "status" | "agentState" | "flow" | "criteria" | "setup"> & { repos?: ContainerDto["repos"]; readyToMergeAt?: string | null };
+
+/** Marked ready to merge, and still finished work: a question or a new turn puts it back among the active projects. */
+export function readyToMerge(container: ProjectLike): boolean {
+	return !!container.readyToMergeAt && container.status === "done" && container.agentState !== "running" && container.agentState !== "awaiting_input";
+}
 
 export function projectStatus(container: ProjectLike): { label: string; tone: StatusTone; kind: ReturnType<typeof containerStatusInfo>["kind"]; ship?: ReturnType<typeof containerStatusInfo>["ship"] } {
 	const info = containerStatusInfo(container.status, {
@@ -41,7 +48,7 @@ export function projectStatus(container: ProjectLike): { label: string; tone: St
  * The Projects page's groups, finer than `ProjectGroup`: done work is split into what waits for a review, what waits
  * to be shipped (push, PR, merge) and what is merged, and a stopped project is not listed under Draft.
  */
-export type PageGroup = "needs_you" | "running" | "review" | "ship" | "merged" | "stopped" | "drafts";
+export type PageGroup = "needs_you" | "running" | "review" | "ship" | "merge" | "merged" | "stopped" | "drafts";
 
 /**
  * A project's group on the Projects page and the word its row reads, from one mapping, so the word always agrees with
@@ -51,6 +58,7 @@ export function pageState(container: ProjectLike): { group: PageGroup; label: st
 	if (container.agentState === "awaiting_input") return { group: "needs_you", label: "Needs input", tone: "warn" };
 	const status = projectStatus(container);
 	const word = { label: status.label, tone: status.tone };
+	if (readyToMerge(container) && status.kind !== "merged" && status.ship !== "merged") return { group: "merge", label: "Ready to merge", tone: "ok" };
 	switch (status.kind) {
 		case "needs_input":
 		case "setup_failed":
@@ -113,11 +121,17 @@ export function pageWhere(container: ContainerDto): { label: string; tone: "mute
 	}
 }
 
+/** The word of a finished project (the `review` group) in the sidebar: "merged" once its work is merged, else "ready". */
+export function finishedWord(container: ProjectLike): "merged" | "ready" {
+	return pageState(container).group === "merged" ? "merged" : "ready";
+}
+
 export function projectGroup(container: ProjectLike): ProjectGroup {
 	// At any stage: a finished project reads Done, but its agent asked something all the same.
 	if (container.agentState === "awaiting_input") return "needs_you";
 	const { kind } = projectStatus(container);
 	if (kind === "needs_input" || kind === "setup_failed" || kind === "error") return "needs_you";
+	if (readyToMerge(container) && kind !== "merged") return "merge";
 	if (kind === "done" || kind === "done_open" || kind === "merged") return "review";
 	if (kind === "working" || kind === "background" || kind === "creating") return "running";
 	return "drafts";
@@ -126,6 +140,7 @@ export function projectGroup(container: ProjectLike): ProjectGroup {
 /** The one next step, starting with a verb, as a row says it ("Answer the agent", "Review changes"). */
 export function nextStep(container: ProjectLike): string {
 	if (container.agentState === "awaiting_input") return "Answer the agent";
+	if (readyToMerge(container)) return "Queue for merge";
 	const { kind } = projectStatus(container);
 	switch (kind) {
 		case "needs_input":

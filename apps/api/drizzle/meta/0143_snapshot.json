@@ -1,5 +1,5 @@
 {
-  "id": "3c18df6b-dfd2-42aa-834d-1b58afdf344a",
+  "id": "6bf3d667-1843-4402-b35c-f4ae5ce90ff7",
   "prevId": "e9e37fbd-6ed8-4945-8abc-5baaa23093e5",
   "version": "7",
   "dialect": "postgresql",
@@ -4861,13 +4861,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "unmanaged_worktrees": {
-          "name": "unmanaged_worktrees",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "criteria_done": {
           "name": "criteria_done",
           "type": "integer",
@@ -5120,6 +5113,12 @@
         },
         "closed_at": {
           "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleting_at": {
+          "name": "deleting_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

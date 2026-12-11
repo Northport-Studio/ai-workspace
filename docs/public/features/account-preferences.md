@@ -5,7 +5,7 @@ description: The two steps a new account is shown once, and where to change how 
 section: How-to
 group: Connect and configure
 order: 25
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/web/src/lib/workspace/sidebar-sections.ts
   - apps/web/src/lib/workspace/sidebar-host.svelte.ts
@@ -106,7 +106,9 @@ At the top of the sidebar are **Search** (⌘K), **Home**, **Inbox** and
 **Everything**. Under them, **Recents** lists the last five things you
 opened in the workspace, and **Projects** the six with the newest activity
 (**Show all** lists the rest in place; the heading opens the Projects page).
-**Messages** lists your conversations with people, and **Unread** what is
+**Messages** lists your conversations with people, **Docs** the workspace's
+docs (its **+** makes a new one; it is there while the Docs mod is on), and
+**Unread** what is
 new in the docs, tasks and projects you follow. A [mod](../mods/views.md)
 can add a section of its own; it goes away when the mod is turned off.
 

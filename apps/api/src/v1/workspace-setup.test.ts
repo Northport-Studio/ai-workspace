@@ -163,3 +163,59 @@ describe("retry and reset files", () => {
 		expect(after.error).toContain("too old");
 	});
 });
+
+describe("setup waiting for the computer's owner to approve the workspace", () => {
+	const fire = async (state: unknown) => {
+		const handlers = (t.deps.links as unknown as { eventHandlers: Map<string, ((runner: string, p: unknown) => Promise<void>)[]> }).eventHandlers;
+		for (const handler of handlers.get("runner.control") ?? []) await handler(runnerId, state);
+	};
+
+	test("the workspace says it waits for the owner while the runner holds the approval, and its setup screen is told", async () => {
+		const ws = await makeWorkspace("tr-approval", "provisioning");
+		const published: { channel: string; payload: unknown }[] = [];
+		const publish = t.deps.broker.publish.bind(t.deps.broker);
+		t.deps.broker.publish = ((channel: string, name: string, payload: unknown) => {
+			if (name === "workspace.status") published.push({ channel, payload });
+			return publish(channel, name as never, payload as never);
+		}) as never;
+		try {
+			await fire({ level: "ask", paused: false, waiting: [ws.id] });
+			let dto = (await (await alex.get(`/v1/workspaces/${ws.id}`)).json()) as { runner: { control: unknown; waitingForOwner: boolean } };
+			expect(dto.runner).toMatchObject({ control: { level: "ask", paused: false }, waitingForOwner: true });
+			expect(published).toContainEqual({ channel: `ws:${ws.id}`, payload: { workspaceId: ws.id } });
+
+			published.length = 0;
+			await fire({ level: "ask", paused: false, waiting: [] });
+			dto = (await (await alex.get(`/v1/workspaces/${ws.id}`)).json()) as typeof dto;
+			expect(dto.runner.waitingForOwner).toBe(false);
+			expect(published).toContainEqual({ channel: `ws:${ws.id}`, payload: { workspaceId: ws.id } });
+
+			// Nothing changed for it: no news.
+			published.length = 0;
+			await fire({ level: "ask", paused: true, waiting: [] });
+			expect(published).toEqual([]);
+		} finally {
+			t.deps.broker.publish = publish;
+		}
+	});
+
+	test("nobody approved it in time: it fails with what happened and what to do, not 'Waiting'", async () => {
+		const ws = await makeWorkspace("tr-approval-timeout", "provisioning");
+		answers["workspace.provision"] = () => {
+			throw rpcError("needs_owner_approval", "The owner of this computer did not answer in time.");
+		};
+		await t.deps.workspaces.provision(ws);
+		const after = await statusOf(ws.id);
+		expect(after.status).toBe("error");
+		expect(after.error).toBe("The owner of de-threadripper-1 did not approve this workspace in time (Privacy & control in the Yard app there). Retry setup, then approve it on that computer.");
+	});
+
+	test("an offline runner holds no approval open", async () => {
+		const ws = await makeWorkspace("tr-approval-offline", "provisioning");
+		await fire({ level: "approved", paused: false, waiting: [ws.id] });
+		online = false;
+		const dto = (await (await alex.get(`/v1/workspaces/${ws.id}`)).json()) as { runner: { waitingForOwner: boolean } };
+		expect(dto.runner.waitingForOwner).toBe(false);
+		await fire({ level: "approved", paused: false, waiting: [] });
+	});
+});

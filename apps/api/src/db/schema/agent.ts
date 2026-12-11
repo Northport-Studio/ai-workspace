@@ -263,8 +263,12 @@ export const container = pgTable(
 		goalBlocked: text("goal_blocked"),
 		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
 		namedAt: ts("named_at"),
+		/** Someone is happy with the finished work: it leaves the active lists for Ready to merge. Cleared when its agent works again. */
+		readyToMergeAt: ts("ready_to_merge_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */
 		closedAt: ts("closed_at"),
+		/** Being deleted: off-limits at once, while its box, worktrees and files are removed in the background; `deletedAt` once they are. */
+		deletingAt: ts("deleting_at"),
 		deletedAt: ts("deleted_at"),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),

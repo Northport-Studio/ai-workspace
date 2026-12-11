@@ -1,4 +1,5 @@
 import { type LoadLevel, RequestError, slugify, type WorkspaceRole } from "@yard/shared";
+import { CONTROL_ERRORS } from "@yard/shared/protocol";
 import { docIds, parseDocId } from "@yard/shared/canvas";
 import type { Workspace } from "@yard/shared/contract";
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
@@ -126,6 +127,9 @@ export class Workspaces {
 						sandboxedDocker: !!caps?.sandboxedDocker,
 						kvm: !!caps?.kvm,
 						personal: r.scope === "personal" ? { ownerName: owner?.name ?? "", othersCanEdit: r.othersCanEdit } : null,
+						control: caps?.control ? { level: caps.control.level, paused: caps.control.paused } : null,
+						// Only an online runner holds an approval open: one that went away asks again when it is back.
+						waitingForOwner: links.isOnline(r.id) && !!caps?.control?.waiting?.includes(row.id),
 					}
 				: null,
 			role,
@@ -253,6 +257,13 @@ export class Workspaces {
 		}
 	}
 
+	/** Why setup failed when the computer's owner did not approve the workspace on it, and what to do next. */
+	private async notApproved(runnerId: string, message: string): Promise<string> {
+		const [r] = await this.deps.db.select({ name: runner.name }).from(runner).where(eq(runner.id, runnerId));
+		const said = message.includes("said no") ? "said no to this workspace" : "did not approve this workspace in time";
+		return `The owner of ${r?.name ?? "its computer"} ${said} (Privacy & control in the Yard app there). Retry setup, then approve it on that computer.`;
+	}
+
 	/** Workspaces being archived right now: their home leaving the runner is intended, not something to recover from. */
 	private readonly archiving = new Set<string>();
 
@@ -284,7 +295,9 @@ export class Workspaces {
 			// The runner still has the account but not its files: bring them back instead of reporting an error.
 			if ((err as { code?: string }).code === "home_missing") return this.recoverHome(row);
 			const message = err instanceof Error ? err.message : String(err);
-			const updated = await this.set(row.id, { status: "error", error: message.slice(0, 300) });
+			// The owner of the computer did not approve it there (no answer, or a no): it no longer waits, so say what to do.
+			const error = (err as { code?: string }).code === CONTROL_ERRORS.needsApproval ? await this.notApproved(row.runnerId, message) : message;
+			const updated = await this.set(row.id, { status: "error", error: error.slice(0, 300) });
 			if (updated) this.announce(updated);
 			console.error(JSON.stringify({ tag: "workspace_provision_failed", workspaceId: row.id, error: message }));
 		} finally {

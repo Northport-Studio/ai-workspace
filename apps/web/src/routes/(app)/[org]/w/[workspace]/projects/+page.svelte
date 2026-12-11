@@ -29,7 +29,7 @@
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-view="projects">
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="w-full max-w-[1064px] px-6 pt-8 pb-28 max-sm:px-4 max-sm:pt-4">
-			<ProjectsList {session} page={list} showQueue={page.url.searchParams.has("queue")} onnew={session.canEdit ? () => void goto(base) : undefined} />
+			<ProjectsList {session} page={list} showQueue={page.url.searchParams.has("queue")} showReady={page.url.searchParams.has("ready")} onnew={session.canEdit ? () => void goto(base) : undefined} />
 		</div>
 	</div>
 </div>

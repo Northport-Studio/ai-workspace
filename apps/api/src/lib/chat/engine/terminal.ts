@@ -32,6 +32,7 @@ export abstract class ChatEngineTerminal extends ChatEngineBackground {
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
 		if (!ws?.runnerId || ws.status !== "ready" || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline.");
 		if (row.containerId && (!ctr || ctr.deletedAt)) throw new RequestError(404, "container_not_found", "This project no longer exists.");
+		if (ctr?.deletingAt) throw new RequestError(409, "container_deleting", "This project is being deleted.");
 		if (ctr?.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it to keep working.");
 		// The agent the chat carries on: the one its CLI session is of, unless another is asked for.
 		const agent = await agents.resolve(owner.id, { provider: choice.provider ?? (row.cliSession?.provider as AgentChoice["provider"]), model: choice.model, effort: choice.effort }, await agents.defaultsFor(ws, ctr));

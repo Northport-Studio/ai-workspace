@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -141,11 +141,13 @@ pane's zoom.
 - Under them, sections you can fold, move and hide:
   - **Recents** lists the last things you opened, of any kind.
   - **Projects** lists the open projects, each with its state in a word (asks, working, ready,
-    draft); **Show all** unfolds the rest in place, and the heading opens the full list. Drop
+    merged, draft); **Show all** unfolds the rest in place, and the heading opens the full list. Drop
     something on a project row to add it to that project's context; the toast has **Undo**. See
     [Drag in context](context/drag-in.md).
   - **Messages** lists your conversations with people, unread first, and **Unread** what is new in
     what you follow.
+  - **Docs** lists the workspace's docs while the Docs mod is on; the **+** on its heading makes a
+    new doc, and **All docs** opens them in Everything.
   - A mod can add a section of its own (see [Mods](mods/mods.md)).
 - At the foot, **Mods**, **Computers**, **Agents**, **Workspace settings** and **More in
   workspace** (`⋯`), which holds Calendar, Plan, Pinned, Actions, Prototypes, Manage repositories,

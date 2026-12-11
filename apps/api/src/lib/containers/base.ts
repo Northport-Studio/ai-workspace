@@ -28,6 +28,9 @@ export abstract class ContainersBase {
 	protected readonly missingOnRunner = new Set<string>();
 	protected prSweep: (() => void) | null = null;
 	protected retentionSweep: (() => void) | null = null;
+	protected deletingSweep: (() => void) | null = null;
+	/** Projects whose files this process is removing now (`remove`), by id: the background half of a delete. */
+	protected readonly removals = new Map<string, Promise<void>>();
 	/** A pull request of a project changed state (opened, merged, closed). */
 	readonly prChanged: ((row: ContainerRow) => void)[] = [];
 	/** Container documents edited a moment ago, waiting for the edits to pause (`startOnSpecEdit`). */
@@ -161,6 +164,8 @@ export abstract class ContainersBase {
 			linkedItems: row.linkedItems ?? [],
 			context: row.context ?? [],
 			closedAt: row.closedAt?.toISOString() ?? null,
+			deletingAt: row.deletingAt?.toISOString() ?? null,
+			readyToMergeAt: row.readyToMergeAt?.toISOString() ?? null,
 			parentId: row.parentId ?? null,
 			childCount: read.childCount,
 			unstarted: row.unstarted,
@@ -216,7 +221,7 @@ export abstract class ContainersBase {
 
 	protected announce(row: ContainerRow, deleted = false, tick = false): void {
 		const background = this.backgrounds.get(row.id);
-		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, errorDetail: row.errorDetail ?? null, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, errorDetail: row.errorDetail ?? null, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}), ...(row.deletingAt && !deleted ? { deleting: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
 		// The project entity changed (renamed, its state): search finds it by its title and slug, open tabs hear
 		// `entity.changed`; a tick changes nothing they read. A deleted project also leaves every link it was on.
@@ -304,6 +309,8 @@ export abstract class ContainersBase {
 		if ("error" in values && !("errorAuth" in values)) values = { ...values, errorAuth: false };
 		// The detail belongs to the error it came with: a new error (or none) without one clears it.
 		if ("error" in values && !("errorDetail" in values)) values = { ...values, errorDetail: null };
+		// Ready to merge holds for the work as it was: once its agent works again, it is back among the active projects.
+		if (values.agentState === "running" && !("readyToMergeAt" in values)) values = { ...values, readyToMergeAt: null };
 		const before = values.status ? (await this.deps.db.select({ status: container.status }).from(container).where(eq(container.id, id)))[0]?.status : undefined;
 		const [row] = await this.deps.db.update(container).set(values).where(eq(container.id, id)).returning();
 		if (!row) throw new RequestError(404, "container_not_found");

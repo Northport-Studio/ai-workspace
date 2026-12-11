@@ -66,6 +66,7 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 		try {
 			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline.");
 			if (row.containerId && (!ctr || ctr.deletedAt)) throw new RequestError(404, "container_not_found", "This project no longer exists.");
+			if (ctr?.deletingAt) throw new RequestError(409, "container_deleting", "This project is being deleted.");
 			if (ctr?.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it to keep working.");
 			turn.agent = await agents.resolve(sender.id, this.choiceOf(item), await agents.defaultsFor(ws, ctr));
 			// Out of AI usage: it waits for the account rather than failing (and the runner never sees it).

@@ -31,6 +31,18 @@ export abstract class ContainersMeasure extends ContainersPulls {
 		return next;
 	}
 
+	/**
+	 * Marks a Done project ready to merge, or puts it back among the projects to review. Only finished work can be: a
+	 * project still being worked on, or one whose agent asks something, is refused.
+	 */
+	async setReadyToMerge(row: ContainerRow, ready: boolean): Promise<ContainerRow> {
+		if (!ready) return row.readyToMergeAt ? this.set(row.id, { readyToMergeAt: null }) : row;
+		if (row.readyToMergeAt) return row;
+		if (row.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it first.");
+		if (row.status !== "done" || row.agentState === "running" || row.agentState === "awaiting_input") throw new RequestError(409, "not_done", "Only a Done project can be marked ready to merge.");
+		return this.set(row.id, { readyToMergeAt: new Date() });
+	}
+
 	async rename(row: ContainerRow, title: string): Promise<ContainerRow> {
 		const next = await this.set(row.id, { title });
 		await this.syncBlock(next);

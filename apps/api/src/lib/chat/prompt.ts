@@ -418,6 +418,7 @@ state: working            # planning | working | blocked | done
 current_phase: 2          # leave out when the work has no phases
 updated: 2026-01-31T18:40:00Z
 last_action: Wiring the progress event into the API
+next_step: Write the spec # optional, see below
 ---
 
 ## Phase 1: Parser and contract
@@ -438,6 +439,7 @@ last_action: Wiring the progress event into the API
 - Mark a step \`[~]\` when you start it and \`[x]\` when it has landed, update \`last_action\` and \`updated\`, and save the file before you move on. Write a \`Note:\` for anything left half done.
 - At the end of each phase, commit in each worktree the phase touched: stage only the paths that phase changed (never \`git add -A\`), with a plain message that says what landed (no "phase N" in it). Write it without a type prefix or scope (no \`feat:\`, \`chore:\`, \`style:\`, \`refactor:\`, no \`(auth)\`); only a bug fix starts with \`fix: \` and a change to documentation alone with \`docs: \`, unless the repository's own guide (AGENTS.md, CONTRIBUTING.md) asks for another format. Put the short hash on the phase's last step (\`— commit 3f2a1c9\`).
 - If you cannot go on: mark the step \`[!]\`, set \`state: blocked\` and put the question in \`last_action\`, then ask (below). When everything is done, set \`state: done\`.
+- \`next_step\` is what you suggest a person does next, when your turn ends with work waiting on their word rather than on git: "Write the spec" after a prototype they should look at first, "Build round 2" after a round of it. A short imperative of a few words (at most 60 characters), said as you would ask yourself to do it: the project's header shows it as its main button when nothing is left to commit, push or merge, and pressing it sends those words to you. Remove the line when you start on that step or when nothing waits on a person; never set it for what Yard's own buttons already do (commit, push, merge, close).
 - Your CLI's own to-do list may still be used, but the file is what the team sees.`;
 
 /** The report the agent writes when the work is done (`.yard/report.md`): shown on the project's page and kept after the project is closed. */

@@ -1,4 +1,5 @@
 import type { AgentProposalDto, ApproveChoice, Container, ConversationDto, ConversationMessageDto, InboxItem, MessageFile } from "@yard/shared/contract";
+import type { DragItem } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -27,9 +28,31 @@ export function conversationLabel(conversation: Pick<ConversationDto, "kind" | "
 /** `[[kind:id]](label)` shows as its label. */
 export const plainMessage = (body: string): string => body.replace(/\[\[[a-z-]+:[^\]]+\]\]\(([^)]*)\)/g, "$1");
 
-/** A reference to one message, for "Copy link": pasted into a doc, a task or another message it links back here. */
+/** What a message is called where it is linked: who wrote it, and where. */
+const messageLabel = (message: Pick<ConversationMessageDto, "author">, where: string): string => `${message.author.name} in ${where.replace(/[[\]()]/g, "")}`;
+
+/** A reference to one message (a task made from it links back with one): in a doc, a task or a message it links back here. */
 export function messageReference(message: Pick<ConversationMessageDto, "id" | "author">, where: string): string {
-	return `[[conversation-message:${message.id}]](${message.author.name} in ${where.replace(/[[\]()]/g, "")})`;
+	return `[[conversation-message:${message.id}]](${messageLabel(message, where)})`;
+}
+
+/**
+ * The address of one message: its conversation open on it, the message picked out (`m`), or for a reply in a
+ * thread, the thread open (`t`). `base` is the workspace's path (`/org/w/workspace`), `origin` the app's.
+ */
+export function messageUrl(message: Pick<ConversationMessageDto, "id" | "conversationId" | "threadRootId">, origin: string, base: string): string {
+	const params = new URLSearchParams({ c: message.conversationId });
+	if (message.threadRootId) params.set("t", message.threadRootId);
+	else params.set("m", message.id);
+	return `${origin}${base}/inbox?${params}`;
+}
+
+/**
+ * What "Copy link" puts on the clipboard: the message as the app's own item, so a paste in a doc, a task or a message
+ * is its reference and links back here, and its address as text, so a paste anywhere else is a link that opens it.
+ */
+export function messageLinkItem(message: Pick<ConversationMessageDto, "id" | "conversationId" | "threadRootId" | "author">, where: string, origin: string, base: string): DragItem {
+	return { type: "conversation-message", id: message.id, label: messageLabel(message, where), source: {}, data: { href: messageUrl(message, origin, base) } };
 }
 
 /**

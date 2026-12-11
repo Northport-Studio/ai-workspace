@@ -11,8 +11,8 @@ export type NavGroup = NavKindSection["id"];
 /** The folds of Resources' folders; the key before them (`yard:sidebar-tree`) held the folds of the old kind sections. */
 const KEY = "yard:sidebar-folders";
 const KINDS: readonly NavGroup[] = ["docs", "prototypes", "research", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library", "active", "messages"];
-/** Folded until the person unfolds them: every folder of Resources but Recent, and the Library's rows under a canvas's outline. */
-const FOLDED_FIRST: readonly NavGroup[] = ["docs", "prototypes", "repos", "research", "library"];
+/** Folded until the person unfolds them: every folder of Resources but Recent and Docs (a section of its own now), and the Library's rows under a canvas's outline. */
+const FOLDED_FIRST: readonly NavGroup[] = ["prototypes", "repos", "research", "library"];
 const HIDDEN_KEY = "yard:sidebar-hidden";
 const ORDER_KEY = "yard:sidebar-order";
 /** The order the person dragged Active's projects into. */

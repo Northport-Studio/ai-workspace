@@ -77,27 +77,30 @@ describe("NavTree", () => {
 		["nothing stored", null],
 		["an older tree's board folds", JSON.stringify({ folded: { boards: true }, boards: ["b1"], groups: ["b1:docs"] })],
 		["a broken stored value", "{not json"],
-	])("starts with Recent unfolded and every kind folder folded, with %s", (_: string, stored: string | null) => {
+	])("starts with Recent and Docs unfolded and every other kind folder folded, with %s", (_: string, stored: string | null) => {
 		if (stored) store.set("yard:sidebar-folders:ws1", stored);
 		const tree = new NavTree("ws1");
 		expect(tree.folded("recent")).toBe(false);
-		for (const kind of ["docs", "prototypes", "repos", "research"] as const) expect(tree.folded(kind)).toBe(true);
+		expect(tree.folded("docs")).toBe(false);
+		for (const kind of ["prototypes", "repos", "research"] as const) expect(tree.folded(kind)).toBe(true);
 	});
 
 	test("the kind an older Resources chip showed starts unfolded", () => {
 		store.set("yard:sidebar-panes:ws1", JSON.stringify({ folded: [], sizes: {}, chip: "repos", quietOpen: false }));
 		const tree = new NavTree("ws1");
 		expect(tree.folded("repos")).toBe(false);
-		expect(tree.folded("docs")).toBe(true);
+		expect(tree.folded("prototypes")).toBe(true);
 	});
 
 	test("the fold state survives a reload, per workspace", () => {
 		const tree = new NavTree("ws1");
-		tree.fold("docs", false);
+		tree.fold("prototypes", false);
+		tree.fold("docs", true);
 		const again = new NavTree("ws1");
-		expect(again.folded("docs")).toBe(false);
-		expect(again.folded("prototypes")).toBe(true);
-		expect(new NavTree("ws2").folded("docs")).toBe(true);
+		expect(again.folded("prototypes")).toBe(false);
+		expect(again.folded("docs")).toBe(true);
+		expect(new NavTree("ws2").folded("prototypes")).toBe(true);
+		expect(new NavTree("ws2").folded("docs")).toBe(false);
 	});
 
 	test("the panes keep their folds, sizes and quiet line, per workspace", () => {

@@ -199,7 +199,20 @@
 	});
 	const setup = $derived(
 		workspace && session
-			? setupView({ status: workspace.status, error: workspace.error, updatedAt: workspace.updatedAt, runnerName: workspace.runner?.name ?? null, runnerOnline: session.runnerOnline, isOwner: session.isOwner }, setupNow)
+			? setupView(
+					{
+						status: workspace.status,
+						error: workspace.error,
+						updatedAt: workspace.updatedAt,
+						runnerName: workspace.runner?.name ?? null,
+						runnerOnline: session.runnerOnline,
+						isOwner: session.isOwner,
+						waitingForOwner: workspace.runner?.waitingForOwner ?? false,
+						ownerApproves: !!workspace.runner?.control && workspace.runner.control.level !== "org",
+						ownerName: workspace.runner?.personal?.ownerName || null,
+					},
+					setupNow,
+				)
 			: null,
 	);
 	let confirmReset = $state(false);
