@@ -1,11 +1,11 @@
 ---
 title: Inbox and messages
 slug: features/inbox
-description: Direct messages and channels with the people in your workspace, unread counts in the sidebar, files pasted into a message, and one Inbox for messages, mentions and comments.
+description: Direct messages and channels with the people in your workspace, unread counts in the sidebar, files and references in a message, and one Inbox for messages, mentions and comments.
 section: How-to
 group: Plan in docs
 order: 14
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/inbox/**
   - apps/web/src/lib/messages/**
