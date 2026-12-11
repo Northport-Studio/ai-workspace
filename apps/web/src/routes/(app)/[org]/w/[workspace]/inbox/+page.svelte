@@ -10,7 +10,7 @@
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
 	import { AGENT_HANDLES, agentSignature, proposalAs, readLine } from "@yard/shared";
-	import { Avatar, Button, carriesItems, copyItems, Icon, IconButton, MentionPeek, ProposalCard, dragCarries, itemOfWorkRef, readDrop, setItemDrag, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
+	import { AttachPicker, Avatar, Button, carriesItems, copyItems, FileCard, Icon, IconButton, ImageGallery, MentionChip, MentionPeek, MessageEmbed, ProposalCard, QuotedMessage, StagedFileCard, dragCarries, itemOfWorkRef, readDrop, setItemDrag, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type ComposerAttachSource, type LinkedRow } from "@yard/shared/ui";
 	import { NavItemActions, projectRow } from "#lib/workspace/nav-items.svelte.ts";
 	import type { Reference } from "@yard/shared/doc";
 	import { entityHref, type EntityRef } from "@yard/shared/entity";
@@ -19,16 +19,21 @@
 	import { MentionPeeks, mentionHost } from "#lib/chat/mention-peek.svelte.ts";
 	import { referenceChipOf } from "#lib/chat/message-mentions.ts";
 	import { githubLinksOf } from "#lib/github/links.svelte.ts";
-	import { MessageCards } from "#lib/messages/message-cards.svelte.ts";
+	import { MessageCards, messageRefOnly, quoteLabelOf, quoteOf } from "#lib/messages/message-cards.svelte.ts";
+	import ComposerAttachMenu from "@yard/shared/ui/app/composer/ComposerAttachMenu.svelte";
+	import { MessageAttachSources } from "#lib/messages/attach-sources.svelte.ts";
+	import { fileBadge, stagedNote } from "#lib/messages/file-facts.ts";
+	import { MessageFileFacts } from "#lib/messages/file-facts.svelte.ts";
+	import { referencesOfMarkdown } from "@yard/shared/entity";
 	import { MessageMentions } from "#lib/messages/message-mentions.svelte.ts";
 	import MessageComposer from "#lib/messages/MessageComposer.svelte";
 	import { conversationDock } from "#lib/messages/dock.svelte.ts";
 	import { isEmptyDrop, messageOfDrop } from "#lib/messages/message-drop.ts";
-	import { rawFileUrl } from "#lib/code/roots.ts";
+	import { rawFileUrl, type CodeRoot } from "#lib/code/roots.ts";
 	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
 	import { CONVERSATION_FILE_FILTERS, CONVERSATION_TABS, asConversationTab, conversationFiles, filterCounts, filterFiles, sendFilesBody, type ConversationFile, type ConversationFileFilter } from "#lib/messages/conversation-files.ts";
-	import { ConversationView, INBOX_FILTERS, InboxList, MessageFileUse, conversationLabel, messageLinkItem, messagesFor, plainMessage, taskFromMessage, useInProjects, type InboxFilter } from "#lib/messages/messages.svelte.ts";
+	import { ConversationView, INBOX_FILTERS, InboxList, MessageFileUse, conversationLabel, messageLinkItem, messageUrl, messagesFor, plainMessage, taskFromMessage, useInProjects, type InboxFilter } from "#lib/messages/messages.svelte.ts";
 	import { SvelteMap } from "svelte/reactivity";
 
 	import { useSession } from "#lib/state/workspace.svelte.ts";
@@ -166,8 +171,8 @@
 	};
 	const attachPicked = () => {
 		if (!view) return;
-		const add = pickedFiles.filter((f) => f.kind !== "link" && !view.attachments.includes(f.path)).map((f) => f.path);
-		view.attachments = [...view.attachments, ...add];
+		const add = pickedFiles.filter((f) => f.kind !== "link" && !view.attachments.includes(f.path));
+		view.files.addPaths(add.map((f) => ({ name: f.name, path: f.path })));
 		session.toast(`${add.length} ${add.length === 1 ? "file" : "files"} added to your message`);
 	};
 	async function sendPicked(conversationId: string) {
@@ -231,6 +236,8 @@
 	const isPicture = (path: string) => /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(path);
 	const fileName = (path: string) => path.split("/").pop()?.replace(/^[a-z0-9]{8}-/, "") ?? path;
 	const fileUrl = (path: string) => rawFileUrl(workspaceId, { scope: "workspace" }, path);
+	/** A message's pictures: two or more show as a gallery. */
+	const picturesOf = (message: ConversationMessageDto) => message.attachments.filter(isPicture);
 	// "Use in…": a message's file goes to one of my open projects, into its `.yard/attachments/`.
 	const projects = $derived(useInProjects(session.containers, me));
 	const fileUse = new MessageFileUse(
@@ -266,8 +273,15 @@
 			docs: () => session.sheets?.library.docs ?? [],
 			taskHref: (id) => refHref(`task:${id}`),
 			docHref: (id) => refHref(`doc:${id}`),
+			conversation: (id) => {
+				const conversation = messages?.byId(id);
+				return conversation ? conversationLabel(conversation) : null;
+			},
+			messageHref: (message) => messageUrl(message, "", base),
 		}),
 	);
+	/** A sent file's size, pages or rows, read once: the file card's line. */
+	const fileFacts = $derived(new MessageFileFacts((path) => fileUrl(path)));
 	const chipOf = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("[data-mention]:not([data-file-link])") : null);
 	function chipOver(event: PointerEvent) {
 		if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
@@ -312,7 +326,7 @@
 		const files = [...(event.clipboardData?.files ?? [])];
 		if (!files.length || !view) return;
 		event.preventDefault();
-		void view.attach(files);
+		view.attach(files, { pasted: true });
 	}
 	/** A message's file dragged out: a workspace file, which a project's row or tab takes (it says so before the drop). */
 	function dragFile(event: DragEvent, path: string) {
@@ -345,7 +359,10 @@
 	};
 	/** What a drop on the composer (or a paste of a copied thing) adds to the draft. */
 	function intoDraft(on: ConversationView, dropped: ReturnType<typeof messageOfDrop>) {
-		if (dropped.text) on.draft = on.draft.trim() ? `${on.draft.replace(/\s+$/, "")}\n${dropped.text}` : dropped.text;
+		// A copied message link, alone: the reply quotes it.
+		const quoted = !dropped.files.length && !dropped.paths.length ? messageRefOnly(dropped.text) : null;
+		if (quoted) on.quoting = quoted;
+		else if (dropped.text) on.draft = on.draft.trim() ? `${on.draft.replace(/\s+$/, "")}\n${dropped.text}` : dropped.text;
 		if (dropped.files.length) void on.attach(dropped.files);
 		for (const one of dropped.paths) void attachFile(on, one.path, one.name);
 	}
@@ -365,18 +382,20 @@
 					projects: () => session.containers.filter((container) => !container.closedAt).map((container) => ({ id: container.id, name: container.title || container.slug })),
 					repos: () => github.repos,
 					prepare: () => void loadPeople().catch(() => {}),
+					where: () => where,
 				})
 			: null,
 	);
 	/** Shift Enter on a file or a doc in the `@` list: a copy of it goes with the message, as a pasted file does. */
-	async function attachFile(on: ConversationView, path: string, name: string) {
-		const file = await fileAt(path, name);
-		if (file) await on.attach([file]);
+	async function attachFile(on: ConversationView, path: string, name: string, root: CodeRoot = { scope: "workspace" }): Promise<boolean> {
+		const file = await fileAt(path, name, root);
+		if (file) on.attach([file]);
+		return !!file;
 	}
-	/** A copy of a workspace file, to upload with a message (a message's files live in its conversation's folder). */
-	async function fileAt(path: string, name: string): Promise<File | null> {
+	/** A copy of a workspace (or a project's) file, to upload with a message (a message's files live in its conversation's folder). */
+	async function fileAt(path: string, name: string, root: CodeRoot = { scope: "workspace" }): Promise<File | null> {
 		try {
-			const res = await fetch(rawFileUrl(workspaceId, { scope: "workspace" }, path), { credentials: "include" });
+			const res = await fetch(rawFileUrl(workspaceId, root, path), { credentials: "include" });
 			if (!res.ok) throw new Error(String(res.status));
 			return new File([await res.blob()], name, { type: res.headers.get("content-type") ?? "" });
 		} catch {
@@ -384,6 +403,45 @@
 			return null;
 		}
 	}
+	// ── The composer's +: this computer, a workspace file, a project's file, a canvas block, an app's page ──
+	let attachAnchor = $state<HTMLElement | null>(null); // ui-state: the + button, while its menu is open
+	let uploadInput = $state<HTMLInputElement | null>(null); // ui-state: the hidden file input of "Upload from computer"
+	const attachSources = $derived.by(() => {
+		const on = view;
+		if (!on || !workspaceId) return null;
+		return new MessageAttachSources({
+			workspaceId,
+			projects: () => session.containers.filter((container) => !container.closedAt).map((container) => ({ id: container.id, slug: container.slug, title: container.title || container.slug })),
+			attach: (root, path, name) => attachFile(on, path, name, root),
+			insert: (text) => (on.draft = on.draft.trim() ? `${on.draft.replace(/\s+$/, "")}\n${text}\n` : `${text}\n`),
+		});
+	});
+	const attachFrom = $derived<ComposerAttachSource[]>(
+		attachSources
+			? [
+					{ id: "computer", label: "Upload from computer", icon: "upload", hint: "⌘U", run: () => uploadInput?.click() },
+					{ id: "workspace", label: "From workspace files", icon: "folder", detail: "uploads/, canvas notes, docs", run: () => attachSources.open("workspace") },
+					{ id: "project", label: "From a project", icon: "repo", detail: "A file in a project's checkout", run: () => attachSources.open("project") },
+					{ id: "block", label: "A canvas block", icon: "layers", detail: "Sends the block as a card", run: () => attachSources.open("block") },
+					{ id: "app", label: "Screenshot of an app", icon: "monitor", detail: "Captures a running app's page", run: () => attachSources.open("app") },
+				]
+			: [],
+	);
+	/** The pictures shared here lately, newest first: one click puts one in the message again. */
+	const recentPictures = $derived(files.filter((file) => file.kind === "image").slice(-6).reverse());
+	function uploadPicked(event: Event & { currentTarget: HTMLInputElement }) {
+		const picked = [...(event.currentTarget.files ?? [])];
+		event.currentTarget.value = "";
+		if (picked.length) view?.attach(picked);
+	}
+	/** ⌘U: upload from this computer, while a conversation is open. */
+	function shortcut(event: KeyboardEvent) {
+		if (!view || composing || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "u") return;
+		event.preventDefault();
+		uploadInput?.click();
+	}
+	/** What the draft references, as the chips over it ("Referencing"). */
+	const draftRefs = $derived(view ? referencesOfMarkdown(view.draft) : []);
 	async function saveEdit(on: ConversationView, message: ConversationMessageDto) {
 		if (!editing) return;
 		const body = editing.body.trim();
@@ -391,6 +449,8 @@
 		if (body && body !== message.body) await on.edit(message.id, body);
 	}
 </script>
+
+<svelte:window onkeydown={shortcut} />
 
 {#snippet messageRow(on: ConversationView, message: ConversationMessageDto, inThread: boolean)}
 	<article class={cx("group relative flex gap-3 py-2", (message.id === aboutId || message.id === threadId) && !inThread && "rounded bg-surface-active/60")} data-message={message.id}>
@@ -407,8 +467,15 @@
 			{:else if editing?.id === message.id}
 				<TextArea value={editing.body} rows={2} autosize ariaLabel="Edit message" oninput={(value) => editing && (editing.body = value)} onkeydown={(event) => (event.key === "Enter" && !event.shiftKey ? (event.preventDefault(), void saveEdit(on, message)) : event.key === "Escape" && (editing = null))} />
 			{:else}
+				{@const quoted = quoteOf(message.body)}
+				{#if quoted}
+					{@const read = cards.message(quoted.id, quoted.label)}
+					<div class="mt-1 max-w-xl" data-message-quote={quoted.id}>
+						<QuotedMessage author={read.author.name} where={read.where} when={read.when} excerpt={read.text} href={read.href || null} loading={read.loading} missing={read.missing} />
+					</div>
+				{/if}
 				<div class="break-words text-body" data-message-body>
-					<AgentReply text={message.body} {githubPill} {referencePill} {referenceChip} />
+					<AgentReply text={quoted ? quoted.rest : message.body} {githubPill} {referencePill} {referenceChip} />
 				</div>
 				{#if message.agent?.read.length}
 					<p class="mt-1 flex flex-wrap items-center gap-x-2 text-small text-fg-muted" data-agent-read>
@@ -436,12 +503,28 @@
 				{@const shown = cards.cards(message.body)}
 				{#if shown.length}
 					<div class="mt-1.5 flex flex-col gap-1.5" data-message-cards>
-						{#each shown as card (card.key)}<ReferenceCard {...card} />{/each}
+						{#each shown as card (card.key)}
+							{#if card.type === "message"}
+								{@const { key: _key, type: _type, ...embed } = card}
+								<MessageEmbed {...embed} />
+							{:else}
+								{@const { key: _key, type: _type, ...reference } = card}
+								<ReferenceCard {...reference} />
+							{/if}
+						{/each}
 					</div>
 				{/if}
 			{/if}
+			{#if picturesOf(message).length > 1}
+				{@const pictures = picturesOf(message)}
+				<ImageGallery images={pictures.map((path) => ({ path, src: fileUrl(path), name: fileName(path), href: `${base}/everything?path=${encodeURIComponent(path)}` }))} ondragstart={(event, image) => dragFile(event, image.path)}>
+					{#snippet use()}<UseInMenu {projects} name={`${pictures.length} images`} busy={!!fileUse.busy} onpick={(id) => pictures.forEach((path) => useIn(path, id))} />{/snippet}
+				</ImageGallery>
+			{/if}
 			{#each message.attachments as path (path)}
-				{#if isPicture(path)}
+				{#if isPicture(path) && picturesOf(message).length > 1}
+					<!-- In the gallery above. -->
+				{:else if isPicture(path)}
 					<div class="group/file relative mt-2 w-fit max-w-full" data-message-file={path} draggable="true" ondragstart={(event) => dragFile(event, path)} role="group" aria-label={fileName(path)}>
 						<img class="max-h-72 max-w-full rounded border border-line" src={fileUrl(path)} alt={fileName(path)} />
 						<span class="absolute right-1.5 top-1.5 rounded-control bg-surface opacity-0 shadow-overlay transition-opacity group-focus-within/file:opacity-100 group-hover/file:opacity-100 max-sm:opacity-100">
@@ -449,9 +532,10 @@
 						</span>
 					</div>
 				{:else}
-					<div class="mt-1 flex items-center gap-2" data-message-file={path} draggable="true" ondragstart={(event) => dragFile(event, path)} role="group" aria-label={fileName(path)}>
-						<a class="flex min-w-0 items-center gap-1 text-body underline" href={`${base}/everything?path=${encodeURIComponent(path)}`}><Icon name="paperclip" size={13} /><span class="truncate">{fileName(path)}</span></a>
-						<UseInMenu {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
+					<div class="mt-2" data-message-file={path} draggable="true" ondragstart={(event) => dragFile(event, path)} role="group" aria-label={fileName(path)}>
+						<FileCard name={fileName(path)} note={fileFacts.note(path, fileName(path))} badge={fileBadge(path)} href={`${base}/everything?path=${encodeURIComponent(path)}`} download={fileUrl(path)}>
+							{#snippet use()}<UseInMenu {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />{/snippet}
+						</FileCard>
 					</div>
 				{/if}
 			{/each}
@@ -640,13 +724,65 @@
 			<footer class={cx("border-t border-line px-6 py-3", dropOver === "composer" && "bg-surface-hover")} data-drop-composer ondragover={dragover("composer")} ondragleave={dragleave} ondrop={drop("composer")}>
 				{#if dropOver === "composer"}<p class="pointer-events-none mb-2 flex items-center gap-2 text-small text-fg" data-drop-hint="attach"><Icon name="paperclip" size={12} /> Drop to add it to your message</p>{/if}
 				{#if view.error}<p class="mb-2 text-small text-danger-text" role="alert">{view.error}</p>{/if}
-				{#if view.attachments.length || view.uploading}
-					<div class="mb-2 flex flex-wrap gap-2 text-small">
-						{#each view.attachments as path (path)}<span class="flex items-center gap-1 rounded bg-surface-active px-2 py-0.5"><Icon name="paperclip" size={12} />{fileName(path)}</span>{/each}
-						{#if view.uploading}<span class="text-fg-muted">Uploading…</span>{/if}
-					</div>
+				{#snippet quote()}
+					{@const quoting = view.quoting!}
+					{@const read = cards.message(quoting.id, quoting.label)}
+					<QuotedMessage author={read.author.name || quoteLabelOf(quoting.label).author} where={read.where} when={read.when} excerpt={read.text} loading={read.loading} missing={read.missing} onremove={() => (view.quoting = null)} />
+				{/snippet}
+				{#snippet tray()}
+					{#each view.files.items as item (item.id)}
+						<StagedFileCard
+							name={item.name}
+							note={stagedNote(item.name, { size: item.size, pages: item.pages, rows: item.rows, pasted: item.pasted, progress: item.progress, error: item.error })}
+							thumb={item.kind === "image" ? item.thumb : undefined}
+							badge={fileBadge(item.name)}
+							progress={item.progress}
+							error={item.error}
+							onremove={() => view.files.remove(item.id)}
+							onretry={item.error ? () => view.files.retry(item.id) : undefined}
+						/>
+					{/each}
+					{#if view.uploading}<span class="self-center text-small text-fg-muted">Sending {view.uploading} dropped…</span>{/if}
+				{/snippet}
+				{#snippet referencing()}
+					{#each draftRefs as ref (`${ref.kind}:${ref.id}`)}<MentionChip chip={mentions.chip(ref)} />{/each}
+				{/snippet}
+				<MessageComposer
+					value={view.draft}
+					placeholder={open ? `Message ${conversationLabel(open)}` : "Message"}
+					mentions={atList}
+					oninput={(value) => (view.draft = value)}
+					onsend={() => void view.send()}
+					onattach={(path, name) => void attachFile(view, path, name)}
+					onattachmenu={(anchor) => (attachAnchor = attachAnchor ? null : anchor)}
+					attachOpen={!!attachAnchor}
+					hasFiles={view.attachments.length > 0}
+					busy={view.files.uploading || view.sending}
+					quote={view.quoting ? quote : undefined}
+					tray={view.files.items.length || view.uploading ? tray : undefined}
+					referencing={draftRefs.length ? referencing : undefined}
+					{onpaste}
+				/>
+				<input bind:this={uploadInput} type="file" multiple class="hidden" onchange={uploadPicked} data-composer-upload />
+				{#if attachAnchor}
+					<ComposerAttachMenu anchor={attachAnchor} sources={attachFrom} label="Attach" note={null} onclose={() => (attachAnchor = null)}>
+						{#snippet extra()}
+							{#if recentPictures.length}
+								<div class="my-1 h-px bg-line" role="separator"></div>
+								<p class="m-0 px-2 pb-1 pt-1.5 text-small font-bold text-fg-muted">Shared here recently</p>
+								<div class="flex gap-1.5 px-2 pb-1" data-attach-recent>
+									{#each recentPictures as file (file.path)}
+										<button type="button" class="size-12 overflow-hidden rounded border border-line hover:border-accent" aria-label={`Attach ${file.name}`} onclick={() => ((attachAnchor = null), view.files.addPaths([{ name: file.name, path: file.path }]))}><img class="h-full w-full object-cover" src={fileUrl(file.path)} alt="" loading="lazy" /></button>
+									{/each}
+								</div>
+							{/if}
+							<p class="m-0 px-2 pb-1 pt-1.5 text-small text-fg-muted" data-attach-footnote>Or drop files anywhere on the conversation · paste a screenshot</p>
+						{/snippet}
+					</ComposerAttachMenu>
 				{/if}
-				<MessageComposer value={view.draft} placeholder={open ? `Message ${conversationLabel(open)}` : "Message"} mentions={atList} oninput={(value) => (view.draft = value)} onsend={() => void view.send()} onattach={(path, name) => void attachFile(view, path, name)} {onpaste} />
+				{#if attachSources?.mode}
+					<AttachPicker items={attachSources.items} target={attachSources.title} busyKey={attachSources.busyKey} error={attachSources.error} loading={attachSources.loading} onpick={(item) => void attachSources.pick(item)} onclose={() => attachSources.close()} />
+				{/if}
 			</footer>
 		{:else}
 			<div class="mx-auto flex w-full max-w-[820px] flex-col gap-4 overflow-y-auto px-10 pb-16 pt-8 max-sm:px-4" data-scroll>

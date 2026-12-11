@@ -4,6 +4,8 @@ import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
+import { ComposerAttachments } from "#lib/chat/composer-attachments.svelte.ts";
+import { withQuote } from "./message-cards.svelte.ts";
 
 export type InboxFilter = "all" | "messages" | "mentions" | "comments";
 
@@ -194,7 +196,11 @@ export class ConversationView {
 	draft = $state("");
 	/** In a thread: the reply also goes to the channel. */
 	alsoInChannel = $state(false);
-	attachments = $state.raw<string[]>([]);
+	/** The files staged for the next message: each with its preview, progress, Remove and Retry. */
+	readonly files: ComposerAttachments;
+	/** The message the next one quotes (a copied message link pasted or dropped on the composer): `Mara Lind in #launch`. */
+	quoting = $state<{ id: string; label: string } | null>(null);
+	/** Files dropped on the conversation, on their way up to be sent at once. */
 	uploading = $state(0);
 	sending = $state(false);
 	#off: (() => void) | null = null;
@@ -205,7 +211,14 @@ export class ConversationView {
 		readonly messagesState: MessagesState,
 		readonly id: string,
 		readonly thread: string | null = null,
-	) {}
+	) {
+		this.files = new ComposerAttachments(() => messagesState.workspaceId, undefined, { conversation: id });
+	}
+
+	/** The paths that go with the next message: what is uploaded, not what failed or is still going up. */
+	get attachments(): string[] {
+		return this.files.paths;
+	}
 
 	start(): () => void {
 		this.#off = this.messagesState.onMessage((message) => {
@@ -238,29 +251,20 @@ export class ConversationView {
 	}
 
 	/** Uploads pasted or dropped files into `uploads/messages/<id>/`; they go with the next message. */
-	async attach(files: File[]): Promise<void> {
-		for (const file of files) {
-			this.uploading++;
-			try {
-				const { path } = await uploadFile(this.messagesState.workspaceId, file, { conversation: this.id });
-				this.attachments = [...this.attachments, path];
-			} catch (err) {
-				this.error = errorText(err);
-			} finally {
-				this.uploading--;
-			}
-		}
+	attach(files: File[], options: { pasted?: boolean } = {}): void {
+		this.files.attach(files, options);
 	}
 
 	async send(): Promise<boolean> {
 		const body = this.draft.trim();
-		if ((!body && !this.attachments.length) || this.sending || this.uploading) return false;
+		if ((!body && !this.attachments.length) || this.sending || this.files.uploading) return false;
 		this.sending = true;
 		try {
-			const sent = await unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id: this.id } }, body: { body, attachments: this.attachments, threadRootId: this.thread ?? undefined, alsoInChannel: !!this.thread && this.alsoInChannel } }));
+			const sent = await unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id: this.id } }, body: { body: withQuote(body, this.quoting), attachments: this.attachments, threadRootId: this.thread ?? undefined, alsoInChannel: !!this.thread && this.alsoInChannel } }));
 			this.messages = placeMessage(this.messages, sent);
 			this.draft = "";
-			this.attachments = [];
+			this.quoting = null;
+			this.files.clear();
 			return true;
 		} catch (err) {
 			this.error = errorText(err);
