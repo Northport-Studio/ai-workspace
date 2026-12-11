@@ -189,7 +189,7 @@ A button, a menu item, a row action or a form calls an action:
 - `open:<ref>` opens an entity in a pane.
 - `agent:<name>` asks an agent, with the arguments as its context.
 
-`with` gives the action its arguments, read from the context: `$selection`, `$row`, `$project.id` or `"Fix {{ title }}"`. `needs: selection` keeps the button off until something is picked. An action that changes data always asks before it runs. A view can't call another mod's action unless the mod lists it under `needs`.
+`with` gives the action its arguments, read from the context: `$selection`, `$row`, `$project.id` or `"Fix {{ title }}"`. `needs: selection` keeps the button off until something is picked. A form sends the values of its fields by their `name`, with its submit's `with` added on top (where `$form.<name>` reads a field), so `with: { project: $project.id }` adds the project without losing what was typed. An action that changes data always asks before it runs. A view can't call another mod's action unless the mod lists it under `needs`.
 
 ## Custom elements
 

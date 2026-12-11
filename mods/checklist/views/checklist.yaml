@@ -11,7 +11,7 @@ body:
       children:
         - text: { text: "{{ count(where(all, 'Status.state', 'done')) }} of {{ len(all) }} done", style: heading }
         - filter: { bind: prefs.show, options: [todo, done] }
-  - progress: { value: "{{ len(all) ? count(where(all, 'Status.state', 'done')) / len(all) : 0 }}", label: Done }
+  - progress: { value: "{{ count(where(all, 'Status.state', 'done')) }}", max: "{{ len(all) }}" }
   - table:
       rows: items
       empty: Nothing here yet. Add the first item below.
@@ -19,8 +19,8 @@ body:
         - { field: Title.text, label: Item, link: entity }
         - { field: Status, label: State, as: status }
       rowActions:
-        - { label: Tick or untick, action: checklist.toggle, with: { item: $row.id, done: "{{ $row.Status.state != 'done' }}" } }
+        - { label: "{{ $row.Status.state == 'done' ? 'Reopen' : 'Mark done' }}", action: checklist.toggle, with: { item: $row.id, done: "{{ $row.Status.state != 'done' }}" } }
   - form:
       submit: { label: Add, action: checklist.add, with: { project: $project.id } }
       fields:
-        - { name: title, label: New item, placeholder: Write the tests, required: true }
+        - { name: title, label: New item, placeholder: What needs doing?, required: true }
