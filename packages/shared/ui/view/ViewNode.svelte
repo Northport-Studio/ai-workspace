@@ -3,7 +3,7 @@
 	 * One element of a view, and what is inside it. Reads its data from `scope` through the view bindings and gives
 	 * every click to `host`. Stateless (AGENTS.md): the only state is which tab is open, marked as UI state.
 	 */
-	import { actionReady, asAction, bindArgs, bindData, bindText, canvasOps, chartData, componentScope, fieldOf, formatValue, run, titleOf, toneOf, type CanvasShape, type ViewAction, type ViewNode } from "../../src/view/index.ts";
+	import { actionReady, asAction, bindArgs, formArgs, bindData, bindText, canvasOps, chartData, componentScope, fieldOf, formatValue, run, titleOf, toneOf, type CanvasShape, type ViewAction, type ViewNode } from "../../src/view/index.ts";
 	import Avatar from "../Avatar.svelte";
 	import Button from "../Button.svelte";
 	import Status from "../Status.svelte";
@@ -398,7 +398,10 @@
 			class="flex min-w-0 flex-col gap-2"
 			onsubmit={(e) => {
 				e.preventDefault();
-				call(p.submit, { $form: formValues(e.currentTarget, p.fields) });
+				const action = asAction(p.submit);
+				const values = formValues(e.currentTarget, p.fields);
+				const local = { ...scope, $form: values };
+				if (actionReady(action, local)) host.onaction(action, formArgs(action, values, scope));
 			}}
 		>
 			{#each p.fields as field (field.name)}

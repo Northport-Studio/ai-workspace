@@ -26,6 +26,41 @@ const STEP_KEY = "yard.setup.step";
 const ORG_KEY = "yard.setup.org";
 /** The tools picked, kept across a reload or a visit to GitHub until the workspace has them. */
 const TOOLS_KEY = "yard.setup.tools";
+/** Where the wizard is once the organization exists, so a reload (or a new tab) does not start it over. */
+const PROGRESS_KEY = "yard.setup.progress";
+/** While no computer of its own is online, the list is read this often too, in case a `runner.status` event was missed. */
+const RUNNER_POLL_MS = 5_000;
+
+export interface SetupProgress {
+	org: string;
+	step: number;
+	/** Who it belongs to: another person signed in on the same browser does not pick it up. */
+	user: string | null;
+}
+
+/** The setup this browser left part-way for this person, if any. */
+export function savedProgress(user: string | null): SetupProgress | null {
+	try {
+		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(PROGRESS_KEY);
+		const parsed = raw ? (JSON.parse(raw) as Partial<SetupProgress>) : null;
+		if (!parsed || typeof parsed.org !== "string" || !parsed.org) return null;
+		const step = Number(parsed.step);
+		if (!Number.isInteger(step) || step < 0 || step >= SETUP_STEPS.length) return null;
+		if ((parsed.user ?? null) !== user) return null;
+		return { org: parsed.org, step, user };
+	} catch {
+		return null;
+	}
+}
+
+export function saveProgress(progress: SetupProgress | null): void {
+	try {
+		if (progress) localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+		else localStorage.removeItem(PROGRESS_KEY);
+	} catch {
+		// Kept for this visit only.
+	}
+}
 
 /** The setup that is waiting for GitHub to send the browser back, if any. */
 export function pendingSetup(): { step: number; org: string } | null {
@@ -104,8 +139,10 @@ export class SetupWizard {
 	readonly agents = new AgentAccountsState();
 	readonly workspaces = new WorkspacesState(() => this.org?.id);
 
-	/** Coming back from GitHub: the org is being read again before the step shows. */
-	resuming = $state(pendingSetup() !== null);
+	/** Coming back from GitHub or a reload: the org is being read again before the step shows. */
+	resuming = $state(pendingSetup() !== null || savedProgress(auth.user?.id ?? null) !== null);
+	/** The poll that backs up the live runner events on the steps that need a computer. */
+	#runnerPoll: ReturnType<typeof setInterval> | null = null;
 
 	get org() {
 		return this.orgState.org;
@@ -213,9 +250,14 @@ export class SetupWizard {
 		// A sign-in left half-way does not survive leaving the AI step.
 		if (this.step === STEP.ai && index !== STEP.ai) void this.agents.cancel();
 		this.step = index;
+		if (this.org) saveProgress({ org: this.org.slug, step: index, user: auth.user?.id ?? null });
 		if (index === STEP.computer || index === STEP.ai || index === STEP.custom) {
 			void this.runners.loadReleases();
 			if (!this.#stopRunners) this.#stopRunners = this.runners.watch();
+			if (!this.#runnerPoll)
+				this.#runnerPoll = setInterval(() => {
+					if (!this.runnerReady) void this.runners.load();
+				}, RUNNER_POLL_MS);
 		} else this.#unwatchRunners();
 		if (index === STEP.ai || index === STEP.custom) void this.agents.load();
 		if (index === STEP.mods) {
@@ -228,9 +270,12 @@ export class SetupWizard {
 		if (index === STEP.project) void this.#loadProjectChoices();
 	}
 
-	/** Picks the wizard up after GitHub sent the browser back. False when there was nothing to resume. */
+	/**
+	 * Picks the wizard up after GitHub sent the browser back, or after a reload once the organization was made.
+	 * False when there was nothing to resume.
+	 */
 	async resume(): Promise<boolean> {
-		const pending = pendingSetup();
+		const pending = pendingSetup() ?? savedProgress(auth.user?.id ?? null);
 		this.forget();
 		if (!pending) {
 			this.resuming = false;
@@ -240,6 +285,8 @@ export class SetupWizard {
 		await this.orgState.load(pending.org);
 		const org = this.org;
 		if (!org || !this.orgState.isAdmin) {
+			// The organization is gone or no longer this person's to set up: start over rather than resume into it.
+			saveProgress(null);
 			this.resuming = false;
 			this.orgState.org = null;
 			return false;
@@ -293,6 +340,8 @@ export class SetupWizard {
 	#unwatchRunners(): void {
 		this.#stopRunners?.();
 		this.#stopRunners = null;
+		if (this.#runnerPoll) clearInterval(this.#runnerPoll);
+		this.#runnerPoll = null;
 	}
 
 	dispose(): void {
@@ -311,6 +360,8 @@ export class SetupWizard {
 		if (!org) return this.#fail(this.orgState.error);
 		this.name = org.name;
 		this.slug = org.slug;
+		// Made: a reload from here on comes back to this organization instead of asking for a new one.
+		saveProgress({ org: org.slug, step: this.step, user: auth.user?.id ?? null });
 		// The new org must show up in the switcher and in `/app`.
 		await auth.refresh();
 		return true;
@@ -439,6 +490,7 @@ export class SetupWizard {
 		} catch {
 			// Nothing kept.
 		}
+		saveProgress(null);
 	}
 
 	async addInvite(): Promise<void> {

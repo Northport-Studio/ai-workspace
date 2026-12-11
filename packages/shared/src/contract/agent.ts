@@ -371,17 +371,19 @@ export const FeedbackBody = z
 	})
 	.meta({ id: "FeedbackBody" });
 /**
- * Something made from a feedback entry in its workspace: a project, or a prototype block in its library. `removed`:
- * the project was deleted, or the document the prototype was in is gone.
+ * Something made from a feedback entry in its workspace: a project, a prototype block in its library, or a ticket (a
+ * task of the workspace). `removed`: the project or the ticket was deleted, or the document the prototype was in is gone.
  */
 export const FeedbackLink = z
 	.object({
-		kind: z.enum(["project", "prototype"]),
-		/** The project's id, or the prototype block's. */
+		kind: z.enum(["project", "prototype", "task"]),
+		/** The project's id, the prototype block's, or the task's. */
 		id: z.string(),
 		title: z.string(),
 		/** A project's slug, for its address. */
 		slug: z.string().nullable(),
+		/** A ticket's reference: `T-42`. */
+		ref: z.string().nullable().optional(),
 		/** The document a prototype is in (null: the workspace's own). */
 		sheetId: z.string().nullable(),
 		by: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -1201,6 +1203,8 @@ export const ProjectProgress = z
 		currentPhase: z.number().int().nullable(),
 		updated: z.string().nullable(),
 		lastAction: z.string().nullable(),
+		/** What the agent suggests a person does next (`next_step`), offered as the header's main button when no git step is due. Left out by runners from before it. */
+		nextStep: z.string().nullable().optional(),
 		phases: z.array(
 			z.object({
 				/** Null for the steps of a file without phases. */
@@ -1747,6 +1751,22 @@ export const MergeTargetBranch = z
 export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
 /** Push to main: `confirm` is the person's yes when the workspace asks before merging to main. */
 export const PushDirectBody = z.object({ confirm: z.boolean().default(false) }).meta({ id: "PushDirectBody" });
+
+/** A checkout the project lists under `unmanagedWorktrees`, by its `path`. */
+export const UnmanagedWorktreeBody = z.object({ path: z.string().min(1).max(500) }).meta({ id: "UnmanagedWorktreeBody" });
+
+/** What removing an unmanaged checkout would leave behind, asked before it is removed. */
+export const UnmanagedWorktreeCheck = z
+	.object({
+		path: z.string(),
+		repo: z.string(),
+		branch: z.string().nullable().describe("The checkout's branch, kept when it is removed; null when detached."),
+		base: z.string().nullable().describe("The project's branch in that repository; null when the project has no checkout of it."),
+		ahead: z.number().int().nullable().describe("Commits on `branch` that `base` has not; null when either is unknown."),
+		dirty: z.boolean().describe("It has uncommitted or untracked files: removing it loses them."),
+	})
+	.meta({ id: "UnmanagedWorktreeCheck" });
+export type UnmanagedWorktreeCheck = z.infer<typeof UnmanagedWorktreeCheck>;
 
 export const MergeQueueItem = z
 	.object({

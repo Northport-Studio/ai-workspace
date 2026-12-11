@@ -25,13 +25,13 @@ import { dragSet } from "./drag-set.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
 import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 import { HIDEABLE, NavTree, type NavItemId } from "./nav-tree.svelte.ts";
-import { queueEntries } from "#lib/container/merge-queue.ts";
+import { queueEntries, queueRowStatus } from "#lib/container/merge-queue.ts";
 import { newDoc } from "./new-doc.ts";
 import { agentOf, cutActive, needsYouRows } from "./place-lists.ts";
 import { projectNeed, type AskingItem } from "./home-lists.ts";
 import { tabHref, type WorkspacePlace } from "./places.ts";
 import { bulkActions, ProjectBulk } from "./project-bulk.svelte.ts";
-import { nextStep, projectGroup, projectStatus } from "./project-groups.ts";
+import { finishedWord, nextStep, projectGroup, projectStatus } from "./project-groups.ts";
 import { descendants, holds, projectTree, type ProjectNode } from "./project-tree.ts";
 import { recordVisit } from "./recent.svelte.ts";
 import { byCreated, PROJECT_ROWS, recentRows } from "./sidebar-sections.ts";
@@ -62,14 +62,15 @@ export function projectLine(container: ContainerDto, merging: "merging" | "finis
 	const repos = container.repos.filter((repo) => !repo.worktreeRemoved);
 	const where = repos.length > 1 ? `${repos.length} repos` : repos[0] ? (repos[0].fullName.split("/").pop() ?? repos[0].fullName) : "";
 	const group = projectGroup(container);
-	const state = merging ?? (group === "needs_you" ? nextStep(container) : group === "running" ? `${agentOf(container)} working` : projectStatus(container).label.toLowerCase());
+	const queued = merging || group === "needs_you" ? null : queueRowStatus(container);
+	const state = merging ?? queued?.label.toLowerCase() ?? (group === "needs_you" ? nextStep(container) : group === "running" ? `${agentOf(container)} working` : projectStatus(container).label.toLowerCase());
 	return [where, state].filter(Boolean).join(", ");
 }
 
 /** Whether a project was made from an old chat and has had no message since. Until then it folds under Earlier. */
 const isEarlier = (container: ContainerDto): boolean => !!(container as ContainerDto & { convertedAt?: string | null }).convertedAt;
 
-/** A project's state in one short word, at the right of its row in Active: asks, failed, working, ready, draft, stopped. */
+/** A project's state in one short word, at the right of its row in Active: asks, failed, working, ready, merged, draft, stopped. */
 const specWaits = (container: ContainerDto): boolean => projectNeed(container)?.label === "Spec waits for review";
 
 /**
@@ -83,7 +84,7 @@ export function stateWord(container: ContainerDto): string {
 	const { kind } = projectStatus(container);
 	if (group === "needs_you") return kind === "setup_failed" || kind === "error" ? "failed" : "asks";
 	if (group === "running") return "working";
-	if (group === "review") return "ready";
+	if (group === "review") return finishedWord(container);
 	if (group === "merge") return "to merge";
 	// A draft whose spec waits for review waits on you, as Home's Needs you says.
 	if (specWaits(container)) return "review";
@@ -229,6 +230,7 @@ export class SidebarState {
 			const base = projectRow(session, container, open?.id === container.id);
 			const status = projectStatus(container);
 			const merging = session.containerState?.mergingOf(container.id) ?? null;
+			const queued = queueRowStatus(container);
 			const row: NavDoc = {
 				...base,
 				detail: projectLine(container, merging),
@@ -236,7 +238,8 @@ export class SidebarState {
 				running: false,
 				// A finished project can be waiting for an answer too: its badge elsewhere says Done, its row here says so.
 				// A failed one carries why ("Setup failed: …") as its tooltip and accessible name.
-				status: merging ? MERGING_STATUS[merging] : container.agentState === "awaiting_input" ? NEEDS_INPUT : specWaits(container) ? { label: "Spec waits for review", tone: "warn" } : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running", ...(container.agentState === "error" && container.error ? { title: container.error } : {}) },
+				// In the merge queue it reads its place there ("Queued #2", "Merging"), not "Ready to merge".
+				status: merging ? MERGING_STATUS[merging] : container.agentState === "awaiting_input" ? NEEDS_INPUT : queued ? queued : specWaits(container) ? { label: "Spec waits for review", tone: "warn" } : { label: status.label, tone: status.tone, spin: projectGroup(container) === "running", ...(container.agentState === "error" && container.error ? { title: container.error } : {}) },
 				selected: this.selection.has(container.id),
 				pinned: this.#pinnedKeys.has(`project:${container.id}`),
 				...(this.#shownPrototype?.projects.has(container.id) ? { related: true, mark: { icon: "monitor" as const, label: `${this.#shownPrototype.title} is on screen` } } : {}),

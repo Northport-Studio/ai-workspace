@@ -1,7 +1,7 @@
 import { containerBranch, followUpDir, mainWorktreeSlug, RequestError } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { buildConflictPrompt } from "@yard/shared/chat";
-import { type ChatGitEvent } from "@yard/shared/contract";
+import { type ChatGitEvent, type UnmanagedWorktreeCheck } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { and, eq, inArray, isNotNull, desc, ne, sql } from "drizzle-orm";
 import { chat, chatMessage, containerRepo, repo, user, workspaceRepo } from "../../db/schema/index.ts";
@@ -97,6 +97,33 @@ export abstract class ContainersPulls extends ContainersSetup {
 		}
 		await this.deps.db.update(containerRepo).set({ mode: "worktree", directBranch: null, branch }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
 		await this.deps.db.update(workspaceRepo).set({ directContainerId: null }).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, r.id), eq(workspaceRepo.directContainerId, row.id)));
+		return this.refresh(row);
+	}
+
+	/**
+	 * Removes a checkout the project lists as unmanaged (an agent's own `git worktree add`), its branch kept. With
+	 * `dryRun` nothing changes: the answer says what removing it would leave behind, for the person to confirm.
+	 * 404 `worktree_not_found` for a path the project does not list, or one git no longer knows.
+	 */
+	async removeUnmanagedWorktree(row: ContainerRow, path: string, dryRun: true): Promise<UnmanagedWorktreeCheck>;
+	async removeUnmanagedWorktree(row: ContainerRow, path: string, dryRun: false): Promise<ContainerRow>;
+	async removeUnmanagedWorktree(row: ContainerRow, path: string, dryRun: boolean): Promise<UnmanagedWorktreeCheck | ContainerRow> {
+		const tree = (row.unmanagedWorktrees ?? []).find((one) => one.path === path);
+		if (!tree) throw new RequestError(404, "worktree_not_found", "This project lists no unmanaged checkout at that path.");
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const own = (await this.reposOf(row.id)).find(({ link, repo: r }) => r.slug === tree.repo && link.dir === "" && link.mode !== "readonly");
+		const base = own?.link.branch ?? null;
+		const result = await this.deps.links.call(runnerId, "container.removeWorktree", { workspaceId: ws.id, slug: row.slug, repo: tree.repo, path, base, dryRun }, { timeoutMs: 60_000 }).catch((err) => {
+			const code = err instanceof RequestError ? err.code : "";
+			if (code === "worktree_not_found") throw new RequestError(404, code, err.message);
+			if (code === "invalid_path") throw new RequestError(400, code, err.message);
+			if (code === "unknown_method") throw new RequestError(409, "runner_outdated", "Update Yard on this computer to remove checkouts from here.");
+			throw err;
+		});
+		if (dryRun) return { path, repo: tree.repo, branch: result.branch, base, ahead: result.ahead, dirty: result.dirty };
+		if (!result.removed) throw new RequestError(409, "worktree_not_removed", "git did not remove the checkout: its folder is still there.");
+		console.info(JSON.stringify({ tag: "worktree_unmanaged_removed", containerId: row.id, repo: tree.repo, path, branch: result.branch, ahead: result.ahead, dirty: result.dirty }));
 		return this.refresh(row);
 	}
 

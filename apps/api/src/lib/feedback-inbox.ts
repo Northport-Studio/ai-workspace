@@ -3,8 +3,9 @@ import { FEEDBACK_SLUG_PATTERN, type AddFeedbackLinkBody, type CreateFeedbackEnt
 import { and, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
-import { canvasSheet, chat, container, feedback, feedbackEntry, feedbackForm, org, setting, user, workspace } from "../db/schema/index.ts";
+import { canvasSheet, chat, container, feedback, feedbackEntry, feedbackForm, org, setting, task, user, workspace } from "../db/schema/index.ts";
 import type { FeedbackMade } from "../db/schema/feedback.ts";
+import { taskRef } from "./plan.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type Need, requireWorkspace, type WorkspaceScope } from "./workspace-scope.ts";
@@ -29,25 +30,29 @@ export const feedbackFormUrl = (apiUrl: string, slug: string): string => `${apiU
 
 /**
  * What was made from these entries, as it is now: a project by its current title and address, and `removed` for a
- * project that was deleted or a prototype whose tab is gone. Answers one list per entry id.
+ * project or a ticket that was deleted, or a prototype whose tab is gone. Answers one list per entry id.
  */
 export async function madeOf(deps: Deps, rows: Pick<EntryRow, "id" | "made">[]): Promise<Map<string, FeedbackLink[]>> {
 	const all = rows.flatMap((row) => row.made);
 	const projectIds = [...new Set(all.filter((m) => m.kind === "project").map((m) => m.id))];
 	const sheetIds = [...new Set(all.flatMap((m) => (m.kind === "prototype" && m.sheetId ? [m.sheetId] : [])))];
+	const taskIds = [...new Set(all.filter((m) => m.kind === "task").map((m) => m.id))];
 	const projects = new Map((projectIds.length ? await deps.db.select({ id: container.id, slug: container.slug, title: container.title }).from(container).where(inArray(container.id, projectIds)) : []).map((p) => [p.id, p]));
 	const sheets = new Set((sheetIds.length ? await deps.db.select({ id: canvasSheet.id }).from(canvasSheet).where(inArray(canvasSheet.id, sheetIds)) : []).map((s) => s.id));
+	const tasks = new Map((taskIds.length ? await deps.db.select({ id: task.id, number: task.number, title: task.title }).from(task).where(inArray(task.id, taskIds)) : []).map((row) => [row.id, row]));
 	const link = (m: FeedbackMade): FeedbackLink => {
 		const project = m.kind === "project" ? projects.get(m.id) : undefined;
+		const ticket = m.kind === "task" ? tasks.get(m.id) : undefined;
 		return {
 			kind: m.kind,
 			id: m.id,
-			title: project?.title ?? m.title,
+			title: project?.title ?? ticket?.title ?? m.title,
 			slug: project?.slug ?? null,
+			ref: ticket ? taskRef(ticket.number) : null,
 			sheetId: m.kind === "prototype" ? (m.sheetId ?? null) : null,
 			by: { id: m.byId, name: m.byName },
 			at: m.at,
-			removed: m.kind === "project" ? !project : !!m.sheetId && !sheets.has(m.sheetId),
+			removed: m.kind === "project" ? !project : m.kind === "task" ? !ticket : !!m.sheetId && !sheets.has(m.sheetId),
 		};
 	};
 	return new Map(rows.map((row) => [row.id, row.made.map(link)]));
@@ -285,8 +290,8 @@ export async function followUpEntries(deps: Pick<Deps, "db">, project: { id: str
 const MADE_MAX = 50;
 
 /**
- * Records a project or a prototype block made from an entry, and marks a new entry seen: someone has read it. The
- * project must be one of the entry's workspace, the prototype's tab too. Naming the same thing twice keeps one.
+ * Records a project, a prototype block or a ticket made from an entry, and marks a new entry seen: someone has read it.
+ * The project and the ticket must be the entry's workspace's, the prototype's tab too. Naming the same thing twice keeps one.
  */
 export async function addEntryLink(deps: Deps, row: EntryRow, body: AddFeedbackLinkBody, by: { id: string; name: string }): Promise<EntryRow> {
 	const { db } = deps;
@@ -298,6 +303,10 @@ export async function addEntryLink(deps: Deps, row: EntryRow, body: AddFeedbackL
 		made = { kind: "project", id: project.id, title: project.title, byId: by.id, byName: by.name, at: new Date().toISOString() };
 		// Linked after the project was already set up and started (`markStartedFrom` ran before the link was there): in progress.
 		if (await isStarted(deps, project)) started = project.id;
+	} else if (body.kind === "task") {
+		const [ticket] = await db.select({ id: task.id, title: task.title }).from(task).where(and(eq(task.id, body.id), eq(task.workspaceId, row.workspaceId)));
+		if (!ticket) throw notFound("task_not_found");
+		made = { kind: "task", id: ticket.id, title: ticket.title, byId: by.id, byName: by.name, at: new Date().toISOString() };
 	} else {
 		// The workspace's own document has no row; any other must be one of the entry's workspace.
 		const [place] = body.sheetId ? await db.select({ id: canvasSheet.id }).from(canvasSheet).where(and(eq(canvasSheet.id, body.sheetId), eq(canvasSheet.workspaceId, row.workspaceId))) : [];

@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { container, feedback, feedbackEntry, user } from "../db/schema/index.ts";
+import { container, feedback, feedbackEntry, task, user } from "../db/schema/index.ts";
 import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -64,6 +64,21 @@ describe("entries", () => {
 		await db.delete(container).where(eq(container.id, project!.id));
 		const listed = await json<{ entries: { id: string; made: { kind: string; title: string; removed: boolean }[] }[] }>(await alex.get(`/v1/workspaces/${wsId}/feedback`));
 		expect(listed.entries.find((e) => e.id === entry.id)!.made).toMatchObject([{ kind: "prototype", removed: false }, { kind: "project", title: "Keep folders", removed: true }]);
+		await alex.delete(`/v1/feedback-entries/${entry.id}`);
+	});
+
+	test("a ticket made from an entry is kept on it with its reference, another workspace's task is refused, and a deleted one shows removed", async () => {
+		const entry = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { kind: "bug", title: "Search misses archived items" }));
+		const ticket = await json<{ id: string; ref: string }>(await alex.post(`/v1/workspaces/${wsId}/tasks`, { title: "Search misses archived items" }));
+		const foreign = await json<{ id: string }>(await outsider.post(`/v1/workspaces/${elsewhereWs}/tasks`, { title: "Not yours" }));
+
+		expect((await json(await alex.post(`/v1/feedback-entries/${entry.id}/links`, { kind: "task", id: foreign.id }))).code).toBe("task_not_found");
+		const linked = await json<{ status: string; made: { kind: string; title: string; ref: string | null; removed: boolean }[] }>(await alex.post(`/v1/feedback-entries/${entry.id}/links`, { kind: "task", id: ticket.id }));
+		expect(linked).toMatchObject({ status: "seen", made: [{ kind: "task", title: "Search misses archived items", ref: ticket.ref, removed: false }] });
+
+		await t.deps.db.delete(task).where(eq(task.id, ticket.id));
+		const listed = await json<{ entries: { id: string; made: { kind: string; removed: boolean }[] }[] }>(await alex.get(`/v1/workspaces/${wsId}/feedback`));
+		expect(listed.entries.find((e) => e.id === entry.id)!.made).toMatchObject([{ kind: "task", removed: true }]);
 		await alex.delete(`/v1/feedback-entries/${entry.id}`);
 	});
 });

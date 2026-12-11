@@ -55,6 +55,20 @@ export function queueCaption(container: Pick<ContainerDto, "mergeQueue">): { lab
 	}
 }
 
+/**
+ * The state word of a project's sidebar row while it is in the merge queue ("Queued #2", "Merging", "Merge failed"), in
+ * place of where its branches stand ("Ready to merge"), which the queue is now acting on. It spins while the queue
+ * works on it. Null when the project is not in the queue.
+ */
+export function queueRowStatus(container: Pick<ContainerDto, "mergeQueue">): { label: string; tone: "neutral" | "info" | "warn" | "danger"; spin: boolean; title: string } | null {
+	const caption = queueCaption(container);
+	if (!caption) return null;
+	const place = container.mergeQueue!;
+	const waiting = place.state === "queued" || place.state === "failed" || place.paused;
+	const tone = caption.tone === "red" ? "danger" : caption.tone === "amber" ? "warn" : waiting ? "neutral" : "info";
+	return { label: caption.label, tone, spin: !waiting, title: place.state === "failed" && place.error ? `Merge failed: ${place.error}` : `Merge queue: ${caption.label}` };
+}
+
 /** What the Done bar says while the project is in the queue: a head, a sentence, and the label of its waiting button. */
 export function queueStatus(container: ContainerDto): { head: string; text: string; button: string } | null {
 	const place = container.mergeQueue;

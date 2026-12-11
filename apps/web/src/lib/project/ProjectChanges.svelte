@@ -122,11 +122,13 @@
 	async function resolve() {
 		if (!git || !repo || sending) return;
 		sending = true;
+		// The chat shown now is where the agent is asked, even if another tab is opened while the base is fetched.
+		const chatId = project.session.chatToAsk(container.id);
 		try {
 			const inProgress = git.operation !== null;
 			const files = await filesToResolve({ inProgress, conflicted: git.conflicted, fetch: () => git.fetch(true), conflicts: () => git.loadConflicts() });
 			if (!files) return;
-			if (await project.session.resolveWithAgent(container.id, repo, files, inProgress, { workspaceId: container.workspaceId, container: container.slug })) finishing = false;
+			if (await project.session.resolveWithAgent(container.id, repo, files, inProgress, { workspaceId: container.workspaceId, container: container.slug }, chatId)) finishing = false;
 		} finally {
 			sending = false;
 		}

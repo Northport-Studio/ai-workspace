@@ -13,6 +13,8 @@ import { type MergeQueue, reportSummary } from "./merge-queue.ts";
 const calls: { call: string; body: unknown }[] = [];
 const branches = new Set(["main"]);
 const bases = new Map<number, string>();
+/** Pull requests GitHub refuses to retarget, with the 422 body it answers. */
+const refuse = new Map<number, unknown>();
 
 const github = Bun.serve({
 	port: 0,
@@ -29,6 +31,7 @@ const github = Bun.serve({
 		const pull = url.pathname.match(/^\/repos\/northport\/atlas\/pulls\/(\d+)$/);
 		if (pull) {
 			const number = Number(pull[1]);
+			if (req.method === "PATCH" && refuse.has(number)) return Response.json(refuse.get(number), { status: 422 });
 			if (req.method === "PATCH") bases.set(number, (body as { base: string }).base);
 			return Response.json({ number, html_url: `https://github.com/northport/atlas/pull/${number}`, title: "t", state: "open", merged_at: null, mergeable: null, head: { ref: `ctr/p${number}`, sha: "b".repeat(40), repo: { full_name: "northport/atlas" } }, base: { ref: bases.get(number) ?? "main", sha: "c".repeat(40) } });
 		}
@@ -151,6 +154,32 @@ describe("queueing into a branch", () => {
 		expect(reportSummary("# T\n\n## Summary\nLast section.")).toBe("Last section.");
 		expect(reportSummary("# T\n\nNo summary")).toBeNull();
 		expect(reportSummary(null)).toBeNull();
+	});
+
+	test("GitHub refusing to retarget fails the item at once with its reason, and the merge project hears of it", async () => {
+		const { row, link } = await project();
+		// The project made to merge into the branch: it works on it.
+		const [target] = await t.deps.db.insert(container).values({ workspaceId: wsRow.id, slug: `merge${n}`, title: "Release 13", instructions: "x", status: "ready" }).returning();
+		await t.deps.db.insert(containerRepo).values({ containerId: target!.id, repoId: repoRow.id, mode: "worktree", branch: "merge/release-13", base: "origin/main" });
+		refuse.set(link.prNumber!, { message: "Validation failed", errors: [{ resource: "PullRequest", code: "custom", message: "There are no new commits between base branch 'merge/release-13' and head branch 'ctr/x'." }] });
+		const said: { id: string; text: string }[] = [];
+		const say = (mq as unknown as { say: (r: { id: string }, text: string) => Promise<void> }).say;
+		(mq as unknown as { say: unknown }).say = async (r: { id: string }, text: string) => void said.push({ id: r.id, text });
+		try {
+			await mq.enqueue(wsRow, [row.id], actor, { method: "squash", closeAfter: false, into: "merge/release-13" });
+			expect(await step(await itemOf(row.id))).toBe("next");
+			const item = await itemOf(row.id);
+			expect(item.state).toBe("failed");
+			expect(item.error).toContain("There are no new commits between base branch");
+			expect(item.error).toContain("already on merge/release-13");
+			// The pull request and the worktree stay on their own base.
+			expect((await t.deps.db.select().from(containerRepo).where(eq(containerRepo.id, link.id)))[0]!.base).toBe("origin/main");
+			expect(said.some((s) => s.id === target!.id && s.text.includes(`“${row.title}” could not be merged into merge/release-13`))).toBe(true);
+		} finally {
+			(mq as unknown as { say: unknown }).say = say;
+			refuse.clear();
+			await t.deps.db.delete(mergeQueueItem).where(eq(mergeQueueItem.workspaceId, wsRow.id));
+		}
 	});
 
 	test("a pull request already on the branch is not retargeted again", async () => {

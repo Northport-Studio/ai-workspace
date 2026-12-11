@@ -5,7 +5,7 @@ import { splitViewFences } from "@yard/shared/view";
 import * as Y from "yjs";
 import { givenOfSheet } from "./context.ts";
 import { contextOf, one, told } from "./context-testing.ts";
-import { actionToolsSection, BUILD_TO_VISUALS, buildPrompt, SPEC_VISUALS, VIEWS, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope } from "./prompt.ts";
+import { actionToolsSection, BUILD_TO_VISUALS, buildPrompt, SPEC_VISUALS, VIEWS, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope, unmanagedLine } from "./prompt.ts";
 
 function canvas() {
 	const doc = new Y.Doc();
@@ -387,5 +387,18 @@ describe("Draft monitors", () => {
 		expect(text).toMatch(/# Draft monitors\n\nThe message below was sent from the “Draft monitors” dialog[\s\S]*# What to do now/);
 		expect(text).toEndWith(`<message>\n${message}\n</message>`);
 		expect(message).not.toContain("yard flow create");
+	});
+});
+
+describe("Unmanaged checkouts", () => {
+	test("names them and asks to move their work to the project's branch, or says nothing when there are none", () => {
+		expect(unmanagedLine([])).toBe("");
+		const one = unmanagedLine([{ repo: "atlas", path: "wt-fix", branch: "side-fix" }]);
+		expect(one).toContain("`wt-fix/` (atlas, branch `side-fix`)");
+		expect(one).toContain("It was made with `git worktree add`");
+		expect(one).toContain("Move what it holds to this project's branch");
+		const two = unmanagedLine([{ repo: "atlas", path: "a", branch: null }, { repo: "atlas", path: "b", branch: "x" }]);
+		expect(two).toContain("`a/` (atlas, detached), `b/` (atlas, branch `x`)");
+		expect(two).toContain("They were made");
 	});
 });

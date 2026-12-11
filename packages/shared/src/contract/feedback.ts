@@ -100,11 +100,13 @@ export const TakeBackFeedbackBody = z.object({ token: z.string().min(1).max(200_
 
 /**
  * What `POST /v1/feedback-entries/{id}/links` takes, after something was made from the entry: a project of the
- * workspace (`id`), or a prototype block (`id`, the tab it is on and what it is called).
+ * workspace (`id`), a prototype block (`id`, the tab it is on and what it is called), or a ticket: a task of the
+ * workspace (`id`), made by the Tickets mod's action on the Feedback page.
  */
 export const AddFeedbackLinkBody = z
 	.discriminatedUnion("kind", [
 		z.object({ kind: z.literal("project"), id: z.string().max(64) }),
+		z.object({ kind: z.literal("task"), id: z.string().max(64) }),
 		z.object({ kind: z.literal("prototype"), id: BlockId, sheetId: z.string().max(40).nullable().default(null), title: Text(140).default("") }),
 	])
 	.meta({ id: "AddFeedbackLinkBody" });

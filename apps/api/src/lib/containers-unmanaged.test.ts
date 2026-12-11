@@ -59,3 +59,51 @@ test("a measure keeps stray checkouts as unmanaged, and drops them once they are
 		Object.assign(links, { isOnline, call });
 	}
 });
+
+test("an unmanaged checkout can be checked and then removed, and only one Yard listed", async () => {
+	const [ws] = await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId));
+	const [r] = await t.deps.db.insert(repo).values({ orgId: ws!.orgId, slug: "beacon", fullName: "northport/beacon", cloneUrl: "https://github.com/northport/beacon.git", defaultBranch: "main" } as never).returning();
+	await t.deps.db.insert(workspaceRepo).values({ workspaceId: wsId, repoId: r!.id } as never);
+	const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "beacon-fix", title: "Beacon fix", instructions: "x", status: "ready", startedBy: alex.id, unmanagedWorktrees: [{ repo: "beacon", path: "wt-beacon", branch: "side-fix" }] } as never).returning();
+	await t.deps.db.insert(containerRepo).values({ containerId: ctr!.id, repoId: r!.id, mode: "worktree", branch: "beacon-fix", base: "origin/main" });
+
+	let found = [
+		{ repo: "beacon", dir: "beacon", branch: "beacon-fix" },
+		{ repo: "beacon", dir: "wt-beacon", branch: "side-fix" },
+	];
+	const asked: Record<string, unknown>[] = [];
+	const links = t.deps.links as unknown as { isOnline: (id: string) => boolean; call: (...args: unknown[]) => Promise<unknown> };
+	const { isOnline, call } = links;
+	links.isOnline = () => true;
+	links.call = async (_runner, method, params) => {
+		if (method === "container.removeWorktree") {
+			const p = params as Record<string, unknown>;
+			asked.push(p);
+			if (p.dryRun) return { removed: false, branch: "side-fix", ahead: 2, dirty: true };
+			found = found.filter((f) => f.dir !== p.path);
+			return { removed: true, branch: "side-fix", ahead: 2, dirty: true };
+		}
+		if (method === "container.worktrees") return { worktrees: found };
+		if (method === "container.status") return { repos: [] };
+		if (method === "doc.load") return { state: Buffer.from(Y.encodeStateAsUpdate(new Y.Doc())).toString("base64") };
+		return call.call(links, _runner, method, params);
+	};
+	try {
+		const base = `/v1/containers/${ctr!.id}/unmanaged-worktrees`;
+		const check = await alex.post(`${base}/check`, { path: "wt-beacon" });
+		expect(check.status).toBe(200);
+		expect(await check.json()).toEqual({ path: "wt-beacon", repo: "beacon", branch: "side-fix", base: "beacon-fix", ahead: 2, dirty: true });
+		expect(asked[0]).toMatchObject({ slug: "beacon-fix", repo: "beacon", path: "wt-beacon", base: "beacon-fix", dryRun: true });
+
+		// A path the project does not list is refused before the runner is asked.
+		expect((await alex.post(`${base}/remove`, { path: "beacon" })).status).toBe(404);
+		expect(asked).toHaveLength(1);
+
+		const removed = await alex.post(`${base}/remove`, { path: "wt-beacon" });
+		expect(removed.status).toBe(200);
+		expect(((await removed.json()) as { unmanagedWorktrees: unknown[] }).unmanagedWorktrees).toEqual([]);
+		expect(asked[1]).toMatchObject({ path: "wt-beacon", dryRun: false });
+	} finally {
+		Object.assign(links, { isOnline, call });
+	}
+});
