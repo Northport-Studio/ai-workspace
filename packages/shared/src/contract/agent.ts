@@ -1531,6 +1531,11 @@ export const Container = z
 		context: z.array(ContextManifestEntry).default([]),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
+		/**
+		 * When someone marked the finished project ready to merge ("I'm happy with this"): it leaves the active lists for
+		 * the Ready to merge list, whose projects are queued for merge together. Cleared when its agent works again.
+		 */
+		readyToMergeAt: z.string().nullable().default(null),
 		/** The project this one is a sub-project of; null at the top level. Sub-projects are full projects, not crew children. */
 		parentId: z.string().nullable().default(null),
 		/** Its sub-projects: the open ones and all of them (closed included). */
@@ -1658,8 +1663,10 @@ export const UpdateContainerBody = z
 		verificationDepth: ProjectVerificationDepth.optional(),
 		/** Move it under another project of the workspace (a sub-project), or back to the top level with null. */
 		parentId: z.string().max(40).nullable().optional(),
+		/** Mark a Done project ready to merge (it moves to the Ready to merge list), or put it back with false. */
+		readyToMerge: z.boolean().optional(),
 	})
-	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined || body.parentId !== undefined, "Nothing to change.")
+	.refine((body) => body.title !== undefined || body.limits !== undefined || body.verificationDepth !== undefined || body.parentId !== undefined || body.readyToMerge !== undefined, "Nothing to change.")
 	.meta({ id: "UpdateContainerBody" });
 /** Repositories to check out in a project that exists: new ones, or read-only ones made writable (`worktree`). */
 export const AttachContainerReposBody = z

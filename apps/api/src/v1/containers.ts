@@ -25,7 +25,7 @@ const create = createRoute({ method: "post", path: "/workspaces/{ws}/containers"
 const bySlug = createRoute({ method: "get", path: "/workspaces/{ws}/containers/by-slug/{slug}", tags, summary: "A container by its directory name", request: { params: WsParam.extend({ slug: z.string() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const chatLogs = createRoute({ method: "get", path: "/workspaces/{ws}/chat-logs", tags, summary: "What the chat-log blocks show, including for deleted containers", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ logs: z.array(ChatLog) })), ...errorResponses } });
 const get = one("get", "/containers/{id}", "A container, with fresh branch state when its runner is online");
-const update = withBody("patch", "/containers/{id}", "Rename a container, or (owners) give its box limits of its own", UpdateContainerBody);
+const update = withBody("patch", "/containers/{id}", "Rename a container, mark it ready to merge, or (owners) give its box limits of its own", UpdateContainerBody);
 const retry = one("post", "/containers/{id}/retry", "Retry a container whose creation failed");
 const attachRepos = withBody("post", "/containers/{id}/repos", "Check repositories out in the container (new worktrees, read-only checkouts, or read-only ones made writable)", AttachContainerReposBody);
 const start = withBody("post", "/containers/{id}/start", "Work: the agent implements the spec", StartContainerBody);
@@ -232,6 +232,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		if (body.title !== undefined) row = await containers.rename(row, body.title);
 		if (body.verificationDepth !== undefined) row = await containers.setVerificationDepth(row, body.verificationDepth);
 		if (body.parentId !== undefined) row = await containers.setParent(row, body.parentId);
+		if (body.readyToMerge !== undefined) row = await containers.setReadyToMerge(row, body.readyToMerge);
 		return c.json(await containers.toDto(row), 200);
 	});
 

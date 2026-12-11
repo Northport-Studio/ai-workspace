@@ -160,6 +160,7 @@ export abstract class ContainersBase {
 			linkedItems: row.linkedItems ?? [],
 			context: row.context ?? [],
 			closedAt: row.closedAt?.toISOString() ?? null,
+			readyToMergeAt: row.readyToMergeAt?.toISOString() ?? null,
 			parentId: row.parentId ?? null,
 			childCount: read.childCount,
 			unstarted: row.unstarted,
@@ -303,6 +304,8 @@ export abstract class ContainersBase {
 		if ("error" in values && !("errorAuth" in values)) values = { ...values, errorAuth: false };
 		// The detail belongs to the error it came with: a new error (or none) without one clears it.
 		if ("error" in values && !("errorDetail" in values)) values = { ...values, errorDetail: null };
+		// Ready to merge holds for the work as it was: once its agent works again, it is back among the active projects.
+		if (values.agentState === "running" && !("readyToMergeAt" in values)) values = { ...values, readyToMergeAt: null };
 		const before = values.status ? (await this.deps.db.select({ status: container.status }).from(container).where(eq(container.id, id)))[0]?.status : undefined;
 		const [row] = await this.deps.db.update(container).set(values).where(eq(container.id, id)).returning();
 		if (!row) throw new RequestError(404, "container_not_found");
