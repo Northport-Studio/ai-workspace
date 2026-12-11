@@ -28,6 +28,23 @@ export const STUDIO_LINES: Record<StudioTab | "voice", string> = {
 	brief: "How your videos look and sound. The Studio agent follows it for every video.",
 };
 
+/**
+ * The instructions of a project started from the Studio's chat. The Studio page has no chat of its own: what is asked
+ * there starts a project, and without these its agent got an empty project (“no instructions”) and wrote the request
+ * up as plain text, never touching the Studio. The person's message follows as the chat's first message.
+ */
+export const STUDIO_PROJECT_INSTRUCTIONS = `This project was started from the Studio's chat: you are the Studio agent. You make the studio's videos (trailers, devlogs, short clips) from what its projects made, and the request is the first message of this project's chat.
+
+The Studio lives in the workspace home, not in this task directory: work in \`~/workspace/studio/\`, the one place outside the task directory this project writes to.
+- studio/videos/<slug>/: a video's plan.md (script and shots), its master and outputs. Keep each as a \`studio.video\` / \`studio.output\` entity; tag each output with \`clip:<id>\` for every clip, track or graphic it uses.
+- studio/clips/, studio/music/, studio/graphics/: footage, tracks and graphics; add one with \`studio.add-clip\` (\`type: music\` or \`graphic\`).
+- studio/voice/: voice lines (\`studio.phrase\`); reuse a phrase before asking for a new recording, keep a new one with \`studio.save-phrase\`.
+- studio/capture/: capture recipes (a script plus a seed) that film the game.
+
+Before you write, read what the Studio holds: \`yard entity list --kind <kind>\` for \`studio.showcase\` (Worth showing), \`studio.video\`, \`studio.template\`, \`studio.clip\`, \`studio.phrase\`; the design brief; and what the workspace's projects made (\`yard project list\`, their reports). A devlog or trailer is about that work, so name the projects and features it shows. Footage from a build older than the newest tag is outdated: say so before using it. Save a finished video's shape with \`studio.save-template\`.
+
+When the request is a draft (a devlog, a script, a plan), put it in the Studio as a \`studio.video\` with its plan.md, not only as text in the chat, and say where it is.`;
+
 export type LibraryFilter = "all" | "clips" | "music" | "graphics" | "voice";
 
 /** What a Library item is: footage, a music track or a graphic (a title card, a lower third). */

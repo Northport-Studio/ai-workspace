@@ -33,7 +33,7 @@
 	const room = { tag: "Studio agent", name: "Studio", subtitle: "Works in studio/", reads: { what: "the Studio", after: ": its videos, library, templates and design brief." }, intro: "The Studio agent makes videos from what your projects made, in studio/. What you ask here starts a Studio project, and the agent answers there." };
 </script>
 
-<PageWithChat session={studio.session} title="Studio agent" {room} placeholder="Ask the Studio…">
+<PageWithChat session={studio.session} title="Studio agent" {room} placeholder="Ask the Studio…" ask={(text) => studio.send(text)}>
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="studio">
 		<header class="flex flex-col gap-2 px-4 pt-3 max-sm:px-3">
 			<div class="flex flex-wrap items-center gap-2">

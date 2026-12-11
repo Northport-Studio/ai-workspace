@@ -78,6 +78,11 @@ The Studio agent follows it. **✦ Fill with AI** drafts one for you to edit.
 
 ## Working with the Studio agent
 
+What you ask in the Studio's chat starts a Studio project: its agent is the
+Studio agent, reads what your projects made and Worth showing, and keeps what
+it makes (a devlog's script, a trailer plan) in `studio/` as a video, not
+only as text in the chat.
+
 **Ask Studio agent** opens the chat with the Studio in view. **✦
 Suggestions** (closed until you open it) offers next steps that fit what the
 Studio holds, such as cutting a short from new items or re-capturing

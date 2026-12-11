@@ -398,10 +398,11 @@ export class WorkspaceSession extends WorkspaceSessionCore {
 
 	/**
 	 * Something asked with no place of its own: there is no workspace chat, so a conversation is a project. It is made
-	 * empty, the message starts it, and its page opens. Null when it could not be made (a toast says why).
+	 * empty, the message starts it, and its page opens. A page whose questions start projects of its own agent (Studio)
+	 * gives `instructions`, so that agent knows what it is. Null when it could not be made (a toast says why).
 	 */
-	async askNewProject(text: string, options: { title?: string; repos?: { repoId: string; mode: "worktree" | "readonly" }[]; context?: SendContext; attachments?: string[]; send?: Record<string, unknown>; open?: boolean } = {}): Promise<ContainerDto | null> {
-		const made = await this.containerState?.create({ instructions: "", title: (options.title ?? text.split("\n")[0] ?? "New project").slice(0, 80) || "New project", start: false, flow: "direct", blockIds: [], repos: options.repos ?? [], attachments: [] });
+	async askNewProject(text: string, options: { title?: string; instructions?: string; repos?: { repoId: string; mode: "worktree" | "readonly" }[]; context?: SendContext; attachments?: string[]; send?: Record<string, unknown>; open?: boolean } = {}): Promise<ContainerDto | null> {
+		const made = await this.containerState?.create({ instructions: options.instructions ?? "", title: (options.title ?? text.split("\n")[0] ?? "New project").slice(0, 80) || "New project", start: false, flow: "direct", blockIds: [], repos: options.repos ?? [], attachments: [] });
 		if (!made) {
 			this.toast(this.containerState?.error ?? "The project could not be made.", "error");
 			return null;
