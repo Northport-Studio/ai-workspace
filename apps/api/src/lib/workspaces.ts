@@ -519,7 +519,8 @@ export class Workspaces {
 		for (const ctr of await this.deps.containers.list(workspaceId)) {
 			const worktrees = (runnerId: string) =>
 				links.call(runnerId, "container.worktrees", { workspaceId, slug: ctr.slug }).then(
-					(r) => r.worktrees.map((w) => `${w.repo}@${w.branch ?? "?"}`).sort().join(","),
+					// Nested stray checkouts (an agent's `git worktree add` under `.yard/scratch`, say) are not compared.
+					(r) => r.worktrees.filter((w) => !w.dir.includes("/")).map((w) => `${w.repo}@${w.branch ?? "?"}`).sort().join(","),
 					() => null,
 				);
 			const [before, after] = await Promise.all([worktrees(sourceId), worktrees(targetId)]);

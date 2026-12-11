@@ -744,9 +744,11 @@ export async function renameWorktreeBranch(deps: Pick<ContainerDeps, "boxes" | "
 }
 
 /**
- * Every checkout of a workspace repository directly inside a container's directory, whoever made it. git records
- * the path it was made with: the host's, or the box's `~/workspace/…` for one an agent made in its box. One in a
- * directory of another name (`<slug>/atlas-wt`) is moved to `<slug>/<repo>`, where Yard keeps it, when that is free.
+ * Every checkout of a workspace repository inside a container's directory, whoever made it. git records the path it
+ * was made with: the host's, or the box's `~/workspace/…` for one an agent made in its box. One in a directory of
+ * another name (`<slug>/atlas-wt`) is moved to `<slug>/<repo>`, where Yard keeps it, when that is free. One that
+ * cannot be (that place is taken, or it is deeper: `<slug>/atlas/wt-fix`) is answered with `dir` its path inside the
+ * container's directory: the API lists it as unmanaged, so work in it is not missed.
  */
 export async function scanWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps">, account: WorkspaceAccount, slug: string): Promise<{ repo: string; dir: string; branch: string | null }[]> {
 	assertSlug(slug);
@@ -762,8 +764,12 @@ export async function scanWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps"
 		if (!existsSync(join(primary, ".git"))) continue;
 		for (const entry of await deps.gitOps.listWorktrees(spec, primary)) {
 			const prefix = prefixes.find((p) => norm(entry.path).startsWith(p));
-			const name = prefix ? entry.path.slice(prefix.length) : "";
-			if (!name || name.includes("/") || !isValidRepoSlug(name)) continue;
+			const name = prefix ? entry.path.slice(prefix.length).replace(/\/+$/, "") : "";
+			if (!name) continue;
+			if (name.includes("/") || !isValidRepoSlug(name)) {
+				out.push({ repo, dir: name, branch: entry.branch });
+				continue;
+			}
 			let at = name;
 			// A follow-up's checkout has its own place beside the repository's.
 			if (name !== repo && cloneOf(name) !== repo && !existsSync(worktreeDir(account, slug, repo))) {

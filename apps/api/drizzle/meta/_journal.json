@@ -1016,6 +1016,13 @@
       "when": 1797019948732,
       "tag": "0144_wet_scrambler",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1797019959232,
+      "tag": "0145_colorful_goblin_queen",
+      "breakpoints": true
     }
   ]
 }
