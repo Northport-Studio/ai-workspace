@@ -137,6 +137,45 @@ export function zip(entries: ArchiveEntry[], now = new Date()): Uint8Array {
 	return concat([...locals, ...centrals, new Uint8Array(end.buffer)]);
 }
 
+/**
+ * One file out of a zip, found through its central directory; null when the archive has no such entry. Reads stored
+ * and deflated entries (all `zip` above writes), so the release needs no unzip tool: Windows PowerShell's
+ * Expand-Archive breaks when PowerShell 7's module path leaks into it, as on GitHub's Windows runners.
+ */
+export function unzipEntry(archive: Uint8Array, name: string): Uint8Array | null {
+	const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
+	let end = -1;
+	for (let i = archive.length - 22; i >= Math.max(0, archive.length - 22 - 0xffff); i--) {
+		if (view.getUint32(i, true) === 0x06054b50) {
+			end = i;
+			break;
+		}
+	}
+	if (end < 0) throw new Error("not a zip archive");
+	const count = view.getUint16(end + 10, true);
+	const decoder = new TextDecoder();
+	let at = view.getUint32(end + 16, true);
+	for (let n = 0; n < count; n++) {
+		if (view.getUint32(at, true) !== 0x02014b50) throw new Error("corrupt zip central directory");
+		const method = view.getUint16(at + 10, true);
+		const size = view.getUint32(at + 20, true);
+		const nameLength = view.getUint16(at + 28, true);
+		const extra = view.getUint16(at + 30, true);
+		const comment = view.getUint16(at + 32, true);
+		const local = view.getUint32(at + 42, true);
+		const entryName = decoder.decode(archive.subarray(at + 46, at + 46 + nameLength));
+		at += 46 + nameLength + extra + comment;
+		if (entryName !== name) continue;
+		if (view.getUint32(local, true) !== 0x04034b50) throw new Error(`corrupt zip entry ${name}`);
+		const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+		const packed = archive.subarray(start, start + size);
+		if (method === 0) return packed.slice();
+		if (method === 8) return Bun.inflateSync(packed);
+		throw new Error(`zip entry ${name} uses unsupported method ${method}`);
+	}
+	return null;
+}
+
 function concat(parts: Uint8Array[]): Uint8Array {
 	const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
 	let at = 0;
