@@ -36,42 +36,6 @@
 			<section class="drawer-body" id="drawer-body" role="tabpanel"></section>
 		</aside>
 
-		<div class="scrim" id="dialog-scrim" hidden>
-			<form class="dialog" id="dialog" aria-labelledby="dialog-title">
-				<h2 id="dialog-title">New ticket</h2>
-				<label class="field">
-					<span>Title</span>
-					<input name="title" required maxlength="300" placeholder="Fix the checkout total on mobile" autocomplete="off" />
-				</label>
-				<label class="field">
-					<span>Details</span>
-					<textarea name="body" rows="5" placeholder="What done looks like, links, context"></textarea>
-				</label>
-				<label class="field">
-					<span>Hand to</span>
-					<select name="agent" id="dialog-agent"></select>
-				</label>
-				<fieldset class="field" id="dialog-start">
-					<legend>Start</legend>
-					<label class="radio"><input type="radio" name="start" value="later" checked /> Wait in Ready</label>
-					<label class="radio"><input type="radio" name="start" value="free" /> Start when free</label>
-					<label class="radio"><input type="radio" name="start" value="now" /> Start now</label>
-				</fieldset>
-				<label class="field">
-					<span>Flow</span>
-					<select name="flow">
-						<option value="">The workspace's default</option>
-						<option value="spec">Plan first, then work</option>
-						<option value="direct">Straight to work</option>
-					</select>
-				</label>
-				<p class="error" id="dialog-error" hidden></p>
-				<footer class="dialog-foot">
-					<button type="button" class="btn" id="dialog-cancel">Cancel</button>
-					<button type="submit" class="btn primary">Add ticket</button>
-				</footer>
-			</form>
-		</div>
 
 		<div class="toast" id="toast" role="status" hidden></div>
 		<script src="board.js"></script>

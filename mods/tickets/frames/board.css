@@ -469,48 +469,50 @@ select:focus {
 textarea {
 	resize: vertical;
 }
-.radio,
 .check {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	font-weight: 400;
 }
-.radio input,
 .check input {
 	width: auto;
 }
-.error {
-	margin: 0;
-	color: var(--danger-text);
-}
 
-.scrim {
-	position: fixed;
-	inset: 0;
-	display: grid;
-	place-items: center;
-	padding: 16px;
-	background: var(--scrim);
-	z-index: 20;
-}
-.dialog {
+.details {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	width: min(480px, 100%);
-	max-height: 100%;
-	padding: 20px;
-	border: 1px solid var(--line-strong);
-	border-radius: var(--radius-panel);
-	background: var(--surface);
-	box-shadow: var(--overlay-shadow);
-	overflow-y: auto;
+	gap: 6px;
 }
-.dialog-foot {
+.details-head {
 	display: flex;
-	justify-content: flex-end;
+	align-items: center;
+	justify-content: space-between;
 	gap: 8px;
+}
+.details-head h3 {
+	margin: 0;
+}
+
+.ref-chip {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 4px;
+	max-width: 100%;
+	padding: 0 6px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-control);
+	background: var(--bg-subtle);
+	color: var(--text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	vertical-align: bottom;
+}
+.ref-kind {
+	color: var(--text-muted);
+	font-size: 11px;
+	font-weight: 500;
 }
 
 .toast {

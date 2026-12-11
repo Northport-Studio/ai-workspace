@@ -1,7 +1,8 @@
 // The Tickets board (mods/tickets): the workspace's tasks as tickets, in five columns that come from where each
 // ticket's project stands (Review.state), never from dragging. It runs in a frame and reaches Yard only through
-// `window.yard` (frame SDK v2): query and watch task, project and agent, and call the core actions the mod lists
-// under needs. The logic up to `start()` is plain functions, so a test can run it without a page.
+// `window.yard` (frame SDK v3): query and watch task, project and agent, call the core actions the mod lists under
+// needs, and write a ticket in Yard's own sidebar (`yard.compose`: a block editor with files and references), so the
+// frame has no form. The logic up to `start()` is plain functions, so a test can run it without a page.
 (function () {
 	"use strict";
 
@@ -97,7 +98,14 @@
 		return choice;
 	}
 
-	/** A short Markdown subset (headings, lists, code, bold, inline code) as DOM nodes; never HTML from the text. */
+	/** What a reference chip says before its label, by kind (`[[kind:target]](label)`). */
+	var REF_KINDS = { image: "Image", file: "File", doc: "Doc", project: "Project", repo: "Repo", code: "Code", task: "Ticket", link: "Link", block: "Block" };
+
+	/**
+	 * A short Markdown subset (headings, lists, code, bold, inline code) as DOM nodes; never HTML from the text.
+	 * References (`[[kind:target]](label)`) and attachments (`![title](path)`, `[title](path "N bytes")`) read as
+	 * chips: the frame cannot load workspace files, so it names them.
+	 */
 	function markdown(doc, text) {
 		var root = doc.createElement("div");
 		root.className = "markdown";
@@ -105,14 +113,32 @@
 		var list = null;
 		var para = [];
 		var inline = function (parent, s) {
-			var re = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+			var re = /(`[^`]+`|\*\*[^*]+\*\*|\[\[[a-z]+(?:-[a-z]+)*:[^\s]+?\]\]\((?:\\.|\([^()\n]*\)|[^()\n])*\)|!?\[[^\]\n]*\]\([^)\s]+(?: "[^"\n]*")?\))/g;
 			var at = 0;
 			var m;
 			while ((m = re.exec(s))) {
 				if (m.index > at) parent.appendChild(doc.createTextNode(s.slice(at, m.index)));
 				var tok = m[0];
-				var el = doc.createElement(tok[0] === "`" ? "code" : "strong");
-				el.textContent = tok[0] === "`" ? tok.slice(1, -1) : tok.slice(2, -2);
+				var ref = /^\[\[([a-z-]+):([^\s]+?)\]\]\(((?:\\.|\([^()]*\)|[^()])*)\)$/.exec(tok);
+				var link = ref ? null : /^(!?)\[([^\]]*)\]\(([^)\s]+)(?: "([^"]*)")?\)$/.exec(tok);
+				var el;
+				if (ref || link) {
+					var kind = ref ? ref[1] : link[1] ? "image" : /^https?:/i.test(link[3]) ? "link" : "file";
+					var label = ref ? ref[3].replace(/\\(.)/g, "$1") : link[2];
+					var target = ref ? ref[2] : link[3];
+					el = doc.createElement("span");
+					el.className = "ref-chip";
+					el.setAttribute("data-ref", kind);
+					el.title = target;
+					var what = doc.createElement("span");
+					what.className = "ref-kind";
+					what.textContent = REF_KINDS[kind] || kind;
+					el.appendChild(what);
+					el.appendChild(doc.createTextNode(label.trim() || target.split("/").pop()));
+				} else {
+					el = doc.createElement(tok[0] === "`" ? "code" : "strong");
+					el.textContent = tok[0] === "`" ? tok.slice(1, -1) : tok.slice(2, -2);
+				}
 				parent.appendChild(el);
 				at = m.index + tok.length;
 			}
@@ -488,6 +514,39 @@
 			return out;
 		};
 
+		/** The agents and rules as options of a compose `select`: grouped, with "nobody yet" first. */
+		var agentOptions = function () {
+			var options = [{ value: "", label: "Nobody yet (Inbox)" }];
+			state.agents.forEach(function (a) {
+				var tags = (data(a, "Tags") || {}).tags || [];
+				options.push({ value: a.id, label: (data(a, "Title") || {}).text || rawId(a.id), group: isRule(a) ? "Rules" : "Agents", hint: !isRule(a) && tags[1] ? tags[1] : undefined });
+			});
+			return options;
+		};
+
+		/** A refusal as words the sidebar shows (a "needs approval" reads as one too). */
+		var said = function (err) {
+			return String((err && err.message) || err || "That did not work.");
+		};
+		var tried = function (action, args) {
+			return yard.call(action, args).then(function (out) {
+				if (out && out.needs_approval) throw new Error("Yard asks you to approve that first.");
+				return out;
+			});
+		};
+
+		/** Opens Yard's sidebar to write in; an older Yard without it says so. */
+		var compose = function (spec, onsubmit) {
+			if (typeof yard.compose !== "function") {
+				toast("This Yard cannot open the ticket sidebar. Reload the page.");
+				return Promise.resolve(null);
+			}
+			return yard.compose(spec, onsubmit).catch(function (err) {
+				toast(said(err));
+				return null;
+			});
+		};
+
 		var agentSelect = function (selected, name) {
 			var select = h("select", { name: name || "agent" });
 			select.appendChild(h("option", { value: "" }, "No one yet (Inbox)"));
@@ -508,8 +567,7 @@
 		var ticketTab = function (item) {
 			var task = item.task;
 			var agent = data(task, "Agent") || {};
-			var title = h("input", { value: (data(task, "Title") || {}).text || "", maxlength: 300 });
-			var body = h("textarea", { rows: 6, value: (data(task, "Text") || {}).markdown || "" });
+			var text = (data(task, "Text") || {}).markdown || "";
 			var select = agentSelect(agentKey(task));
 			var whenFree = h("input", { type: "checkbox", checked: !!agent.whenFree });
 			var started = !!data(task, "Project");
@@ -518,9 +576,8 @@
 				className: "btn",
 				textContent: "Save",
 				onclick: function () {
-					if (!title.value.trim()) return title.focus();
 					save.disabled = true;
-					call("core.task.set", { task: task.id, title: title.value.trim(), body: body.value, agent: agentChoice(select.value, state.agents, whenFree.checked) }).then(function (res) {
+					call("core.task.set", { task: task.id, agent: agentChoice(select.value, state.agents, whenFree.checked) }).then(function (res) {
 						save.disabled = false;
 						if (res) {
 							toast("Saved.");
@@ -529,9 +586,34 @@
 					});
 				},
 			});
+			var edit = h("button", {
+				type: "button",
+				className: "btn",
+				"data-edit-details": true,
+				textContent: "Edit details",
+				onclick: function () {
+					compose(
+						{
+							heading: "Edit " + ((data(task, "Status") || {}).label || "ticket"),
+							submit: "Save",
+							title: { label: "Title", placeholder: "What needs doing?", value: (data(task, "Title") || {}).text || "" },
+							body: { label: "Details", placeholder: "What done looks like. Attach files, or @ a doc, project or repo.", value: text },
+						},
+						function (v) {
+							if (!v.title.trim()) return "Give the ticket a title.";
+							return tried("core.task.set", { task: task.id, title: v.title.trim(), body: v.body || null }).then(
+								function () {
+									toast("Saved.");
+									reload();
+								},
+								said,
+							);
+						},
+					);
+				},
+			});
 			var out = [
-				h("label", { className: "field" }, h("span", null, "Title"), title),
-				h("label", { className: "field" }, h("span", null, "Details"), body),
+				h("section", { className: "details" }, h("header", { className: "details-head" }, h("h3", null, "Details"), edit), text.trim() ? markdown(doc, text) : h("p", { className: "muted" }, "No details yet.")),
 				h("label", { className: "field" }, h("span", null, "Hand to"), select),
 				h("label", { className: "check" }, whenFree, "Start when free"),
 			];
@@ -614,61 +696,78 @@
 		};
 
 		// ---- New ticket ---------------------------------------------------------------------------------------------
-		var openDialog = function () {
-			var form = $("dialog");
-			form.reset();
-			var old = $("dialog-agent");
-			var select = agentSelect(state.filter);
-			select.id = "dialog-agent";
-			old.parentNode.replaceChild(select, old);
-			$("dialog-error").hidden = true;
-			$("dialog-scrim").hidden = false;
-			form.elements.title.focus();
-		};
-		var closeDialog = function () {
-			$("dialog-scrim").hidden = true;
-		};
-		var submit = function (e) {
-			e.preventDefault();
-			var form = $("dialog");
-			var f = form.elements;
-			var title = f.title.value.trim();
-			var startWith = f.start.value;
-			var choice = agentChoice(f.agent.value, state.agents, startWith === "free");
-			var error = $("dialog-error");
-			if (!title) return f.title.focus();
-			if (startWith !== "later" && !choice) {
-				error.textContent = "Pick an agent or a rule to start it.";
-				error.hidden = false;
-				return;
-			}
-			if (choice && f.flow.value) choice.flow = f.flow.value;
-			var button = form.querySelector("button[type=submit]");
-			button.disabled = true;
-			call("core.task.create", { title: title, body: f.body.value || undefined, agent: choice || undefined })
-				.then(function (made) {
-					if (!made) return null;
-					if (startWith !== "now") return made;
-					return call("core.task.start", { task: made.id }).then(function () {
-						return made;
-					});
-				})
-				.then(function (made) {
-					button.disabled = false;
-					if (!made) return;
-					closeDialog();
-					toast((made.ref || "The ticket") + " added.");
-					reload();
-				});
+		// Written in Yard's sidebar (`yard.compose`), sent with core actions: no form, which the frame's sandbox refuses.
+		var newTicket = function () {
+			var made = null;
+			compose(
+				{
+					heading: "New ticket",
+					submit: "Add ticket",
+					title: { label: "Title", placeholder: "Fix the checkout total on mobile", value: "" },
+					body: { label: "Details", placeholder: "What done looks like. Attach files, or @ a doc, project or repo.", value: "" },
+					fields: [
+						{ name: "agent", label: "Hand to", type: "select", value: state.filter || "", options: agentOptions() },
+						{
+							name: "start",
+							label: "Start",
+							type: "choice",
+							value: "later",
+							options: [
+								{ value: "later", label: "Wait in Ready" },
+								{ value: "free", label: "When free" },
+								{ value: "now", label: "Now" },
+							],
+						},
+						{
+							name: "flow",
+							label: "Flow",
+							type: "select",
+							value: "",
+							options: [
+								{ value: "", label: "The workspace's default" },
+								{ value: "spec", label: "Plan first, then work" },
+								{ value: "direct", label: "Straight to work" },
+							],
+						},
+					],
+				},
+				function (v) {
+					var title = v.title.trim();
+					var startWith = v.fields.start;
+					var choice = agentChoice(v.fields.agent, state.agents, startWith === "free");
+					if (!title) return "Give the ticket a title.";
+					if (startWith !== "later" && !choice) return "Pick an agent or a rule to start it.";
+					if (choice && v.fields.flow) choice.flow = v.fields.flow;
+					// A second submit after a failed start must not add the ticket again.
+					var ticket = made
+						? Promise.resolve(made)
+						: tried("core.task.create", { title: title, body: v.body || undefined, agent: choice || undefined }).then(function (out) {
+								made = out;
+								return out;
+							});
+					return ticket
+						.then(function (out) {
+							if (startWith !== "now") return out;
+							return tried("core.task.start", { task: out.id }).then(function () {
+								return out;
+							});
+						})
+						.then(
+							function (out) {
+								toast((out.ref || "The ticket") + " added.");
+								reload();
+							},
+							function (err) {
+								if (made) reload();
+								return made ? (made.ref || "The ticket") + " was added, but did not start: " + said(err) : said(err);
+							},
+						);
+				},
+			);
 		};
 
 		// ---- Wiring -------------------------------------------------------------------------------------------------
-		$("new-ticket").addEventListener("click", openDialog);
-		$("dialog-cancel").addEventListener("click", closeDialog);
-		$("dialog").addEventListener("submit", submit);
-		$("dialog-scrim").addEventListener("click", function (e) {
-			if (e.target === $("dialog-scrim")) closeDialog();
-		});
+		$("new-ticket").addEventListener("click", newTicket);
 		$("drawer-close").addEventListener("click", closeDrawer);
 		Array.prototype.forEach.call(doc.querySelectorAll(".tabs button"), function (b) {
 			b.addEventListener("click", function () {
@@ -677,9 +776,7 @@
 			});
 		});
 		doc.addEventListener("keydown", function (e) {
-			if (e.key !== "Escape") return;
-			if (!$("dialog-scrim").hidden) closeDialog();
-			else if (state.open) closeDrawer();
+			if (e.key === "Escape" && state.open) closeDrawer();
 		});
 
 		["task", "project", "agent"].forEach(function (kind) {
