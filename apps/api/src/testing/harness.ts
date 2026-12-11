@@ -59,7 +59,8 @@ export function cookieFrom(res: Response): string {
  * parameters postgres-js refuses (a JS Date inside a raw sql template), so run there before trusting a query. Each call is isolated.
  */
 export async function createTestApp(overrides: Record<string, string> = {}): Promise<TestApp> {
-	const env = loadEnv({ NODE_ENV: "test", WEB_ORIGINS: TEST_ORIGIN, YARD_TEST_ENDPOINTS: "1", ...overrides });
+	// Every mod on in a new workspace, as tests expect; mods.test.ts checks the starting set itself.
+	const env = loadEnv({ NODE_ENV: "test", WEB_ORIGINS: TEST_ORIGIN, YARD_TEST_ENDPOINTS: "1", NEW_WORKSPACE_MODS: "all", ...overrides });
 	const database = await createTestDatabase();
 	const dbHandle = await database.open().catch(async (error) => {
 		await database.drop();
