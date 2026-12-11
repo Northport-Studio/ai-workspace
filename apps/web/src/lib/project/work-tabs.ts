@@ -4,8 +4,6 @@ import { PROJECT_VIEW_ICON, PROJECT_VIEW_LABEL, PROJECT_VIEWS, type ProjectViewI
 export interface WorkFacts {
 	/** Writable worktrees. */
 	worktrees: number;
-	/** A report or screenshots: they are on Overview. */
-	proof: boolean;
 	/** What the Context tab holds: linked blocks, files, docs, what the project made. */
 	context: number;
 	/** A spec or criteria: D1, a direct project has no Plan tab. */
@@ -19,8 +17,9 @@ export interface WorkFacts {
 
 export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 	const has: Record<ProjectViewId, boolean> = {
-		// Overview sums up what there is: a report, screenshots, a worktree's changes or a plan.
-		overview: facts.proof || facts.worktrees > 0 || facts.plan,
+		// Overview is always there: it sums up what there is (a report, screenshots, changes, a plan, the crew), and says
+		// so when there is nothing yet, rather than the tab coming and going with the report.
+		overview: true,
 		changes: facts.worktrees > 0,
 		context: facts.context > 0,
 		plan: facts.plan,

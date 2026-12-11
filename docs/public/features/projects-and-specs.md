@@ -257,12 +257,12 @@ one filled button on the page. The terminal opens from the bottom bar (see
 The tabs stay at the top of the page while the header scrolls away. Each has
 its own address (`?tab=plan`), so Back and Forward move between them, and
 the keys `1` to `4` go to **Overview**, **Plan**, **Changes** and **Files**.
-A project opens on Overview when it has one (on Plan while its spec waits
-for your review), else on Changes. **Context** (the full list) and **Crew**
+A project opens on Overview (on Plan while its spec waits for your
+review). **Context** (the full list) and **Crew**
 are in the project's `⋯` menu, and show as a tab while one is open. After
 each name the tab says what it holds:
 
-- **Overview**, the first tab once there is anything to sum up: the report
+- **Overview**, always the first tab, report or not: the report
   once the agent has written it (see [the report](#the-report)), then
   **Screenshots** once there are pictures (see [screenshots](#screenshots)),
   then short cards, in two columns when there is room:
