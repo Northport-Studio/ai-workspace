@@ -85,7 +85,6 @@ describe("every feature has a place in the new frame", () => {
 				["monitors", /\/monitors/],
 				["insights", /\/insights/],
 				["apps", /\/apps/],
-				["feedback", /\/feedback/],
 				["pinned", /\/pinned$/],
 				["calendar", /\/calendar/],
 				["plan", /\/plan/],
@@ -95,8 +94,13 @@ describe("every feature has a place in the new frame", () => {
 				await p.waitForURL(url, T);
 				await notLost(p);
 			}
+			// Feedback has a row of its own in the sidebar, not one under More.
+			await sidebar.locator("[data-sidebar-feedback]").click();
+			await p.waitForURL(/\/feedback/, T);
+			await notLost(p);
 			// People and Settings are dialogs.
 			await sidebar.locator("[data-sidebar-more]").click();
+			expect(await p.locator("[data-more-item='feedback']").count()).toBe(0);
 			await p.locator("[data-more-item='people']").click();
 			await p.getByRole("dialog").first().waitFor(T);
 			await p.keyboard.press("Escape");
@@ -178,5 +182,31 @@ describe("every feature has a place in the new frame", () => {
 			expect(await p.locator("[data-error-page]").count()).toBe(0);
 		}),
 		180_000,
+	);
+
+	test(
+		"making a project from a Feedback entry updates the inbox in place: the page is not drawn again",
+		journey("feedback-make-in-place", () => [page], async () => {
+			await e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/feedback`, { json: { kind: "bug", title: "Make me a project", body: "From the walkthrough." } });
+			const p = (page = await e2e.open("alex", "/:org/w/:workspace/feedback?source=feedback&state=all"));
+			const entry = p.locator("[data-feedback-entry-id]", { hasText: "Make me a project" });
+			await entry.waitFor(T);
+			// A mark on the page's own element: a page drawn again (as a reload would) loses it.
+			await p.locator("[data-view='feedback']").evaluate((el) => el.setAttribute("data-kept", ""));
+			await entry.locator("[data-feedback-make] button").click();
+			await p.getByRole("menuitem", { name: "New project" }).click();
+			const dialog = p.locator("[data-feedback-dialog='make']");
+			await dialog.waitFor(T);
+			// The dialog stays open while the session settles around it.
+			await p.waitForTimeout(1_000);
+			expect(await dialog.count()).toBe(1);
+			await dialog.getByRole("button", { name: /^New project/ }).click();
+			await dialog.waitFor({ state: "detached", ...T });
+			// The entry lists the project it made, on the same page.
+			await entry.getByText(/^Project: /).waitFor(T);
+			expect(await p.locator("[data-view='feedback'][data-kept]").count()).toBe(1);
+			expect(e2e.errors.filter((e) => e.includes("derived_inert"))).toEqual([]);
+		}),
+		120_000,
 	);
 });

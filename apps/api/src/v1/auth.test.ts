@@ -139,6 +139,14 @@ describe("email verification is required", () => {
 		expect((await prefs(pia)).composer).toEqual({ pasteAsFileAt: null });
 	});
 
+	test("where mods' pages show in the sidebar is kept beside its sections, replaced whole, and checked", async () => {
+		const pia = await t.signUp("pia4@example.com", "Pia");
+		await setPrefs(pia, { sidebar: { hidden: ["recent"], placement: { "plan/plan": "top", "running/running": "more" } } });
+		await setPrefs(pia, { sidebar: { placement: { "plan/plan": "top" } } });
+		expect((await prefs(pia)).sidebar).toEqual({ hidden: ["recent"], placement: { "plan/plan": "top" } });
+		expect((await setPrefs(pia, { sidebar: { placement: { "plan/plan": "side" } } })).status).toBe(400);
+	});
+
 	test("a new account is shown the first steps once; an account made before they existed never is", async () => {
 		const kai = await t.signUp("kai@example.com", "Kai");
 		expect((await body(kai.get("/v1/auth/me"))).user.onboarded).toBe(false);

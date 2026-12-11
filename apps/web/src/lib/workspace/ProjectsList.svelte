@@ -29,11 +29,13 @@
 		page: ProjectsPage;
 		/** The merge queue is shown unfolded and scrolled into view (the sidebar's "Merge queue" link). */
 		showQueue?: boolean;
+		/** The Ready to merge group is scrolled into view (the sidebar's "Ready to merge" link). */
+		showReady?: boolean;
 		/** "New project": left out for a viewer. */
 		onnew?: () => void;
 	}
 
-	let { session, page: list, showQueue = false, onnew }: Props = $props();
+	let { session, page: list, showQueue = false, showReady = false, onnew }: Props = $props();
 
 	// The Repository column shows only when a listed project has one: a column of "None" says nothing.
 	const withRepo = $derived(list.found.some((container) => !!repoOf(container)));
@@ -119,6 +121,22 @@
 		if (!queueable(container)) session.toast("Only Done projects can be queued for merge.", "error");
 		else list.bulk.ask("queue", [container]);
 	}
+
+	/** "I'm happy with this": the project leaves the active lists for Ready to merge, or comes back to review. */
+	async function markReady(container: ContainerDto, ready: boolean) {
+		if (!store) return;
+		if (await store.setReadyToMerge(container.id, ready)) session.toast(ready ? `"${container.title}" is ready to merge` : `"${container.title}" is back in Ready to review`);
+		else session.toast(store.error ?? (ready ? "It could not be marked ready to merge." : "It could not be put back."), "error");
+	}
+
+	/** Ready to merge's projects that are not in the queue yet (a failed one is retried), in the order they are listed. */
+	const readyItems = (group: ProjectRowGroup) => group.items.filter(queueable);
+
+	// Once its group is drawn: its head, since the group itself is laid out as `contents`.
+	const hasReady = $derived(list.groups.some((group) => group.id === "merge"));
+	$effect(() => {
+		if (showReady && hasReady) untrack(() => document.querySelector('[data-project-group="merge"] [data-list-group-head]')?.scrollIntoView({ block: "nearest" }));
+	});
 
 	async function dequeue(container: ContainerDto) {
 		if (!store) return;
@@ -248,7 +266,7 @@
 				<!-- Its place in the merge queue ("Queued 2nd", "Merge failed"), as the queue strip says it. -->
 				<span class="flex-none text-small max-sm:hidden" title="Merge queue" data-merge-queue={place.label}><Status variant="plain" tone={QUEUE_TONE[place.tone]} label={place.label} /></span>
 			{/if}
-			{#if canEdit && !container.closedAt}
+			{#if canEdit && !container.closedAt && !container.deletingAt}
 				<!-- Quick buttons while the pointer is on the row (Stop, Start work or Resume, Close); the ⋯ menu has them too, and a phone uses that. -->
 				<span class="flex flex-none items-center gap-0.5 self-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 max-sm:hidden" data-row-actions>
 					{#if stoppable(container)}<IconButton label="Stop the agent" size={24} disabled={!!store?.isBusy(container.id)} onclick={(event) => (event.stopPropagation(), void stop(container))} data-row-action="stop"><Icon name="stop" size={14} /></IconButton>{/if}
@@ -434,9 +452,14 @@
 				{#if list.groupBy === "none"}
 					<div role="listbox" aria-multiselectable="true" aria-label="Projects" data-project-group="all">{@render groupRows(group)}</div>
 				{:else}
-					<ListTableGroup label={group.label} tone={group.tone} icon={group.icon} count={group.items.length} checked={list.groupState(group)} oncheck={canEdit ? () => list.toggleGroup(group) : undefined} data={{ "data-project-group": group.id }}>
+					{@const toQueue = group.id === "merge" && canEdit ? readyItems(group) : []}
+
+					<ListTableGroup label={group.label} tone={group.tone} icon={group.icon} count={group.items.length} checked={list.groupState(group)} oncheck={canEdit ? () => list.toggleGroup(group) : undefined} data={{ "data-project-group": group.id }} action={toQueue.length ? queueAll : undefined}>
 						{@render groupRows(group)}
 					</ListTableGroup>
+					{#snippet queueAll()}
+						<Button variant="secondary" size="xs" onclick={() => list.bulk.ask("queue", toQueue)} data-queue-ready>{toQueue.length === 1 ? "Queue for merge" : `Queue all ${toQueue.length} for merge`}</Button>
+					{/snippet}
 				{/if}
 			{/each}
 		</ListTable>
@@ -493,6 +516,11 @@
 		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log in the workspace" : "Add chat log to the workspace"}</MenuItem>
 		{#if starts}<MenuItem onselect={() => void start(target)}>{starts}</MenuItem>{/if}
 		{#if stoppable(target)}<MenuItem onselect={() => void stop(target)}>Stop the agent</MenuItem>{/if}
+		{#if target.readyToMergeAt && !target.mergeQueue}
+			<MenuItem onselect={() => void markReady(target, false)}>Back to review</MenuItem>
+		{:else if pageState(target).group === "review" || pageState(target).group === "ship"}
+			<MenuItem onselect={() => void markReady(target, true)}>Mark ready to merge</MenuItem>
+		{/if}
 		{#if target.status === "done" && !target.mergeQueue}
 			<MenuItem onselect={() => askQueue(target)}>Queue for merge</MenuItem>
 		{:else if target.mergeQueue?.state === "failed"}

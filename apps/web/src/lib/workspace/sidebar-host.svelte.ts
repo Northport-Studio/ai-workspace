@@ -6,12 +6,12 @@ import { goto } from "$app/navigation";
 import { plural } from "@yard/shared";
 import { page } from "$app/state";
 import { untrack } from "svelte";
-import type { AccountPanelLink, ContextOrg, IconName, NavKindSection, NavMenuAction, NavPlace, SidebarCustomizeItem } from "@yard/shared/ui";
+import type { AccountPanelLink, ContextOrg, IconName, MenuPoint, NavKindSection, NavMenuAction, NavPlace, SidebarCustomizeItem, SidebarPlacementItem } from "@yard/shared/ui";
 import { preferences } from "#lib/state/preferences.svelte.ts";
 import { arrangeSections, moveSection } from "./sidebar-sections.ts";
 
 /** Each section's icon in Customize sidebar; a mod's section has the puzzle. */
-const SECTION_ICON: Partial<Record<string, IconName>> = { recent: "history", active: "layers", messages: "inbox", unread: "bell" };
+const SECTION_ICON: Partial<Record<string, IconName>> = { recent: "history", active: "layers", messages: "inbox", docs: "file-text", unread: "bell" };
 import { accountUrl, openAccount } from "#lib/account/tabs.ts";
 import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
@@ -31,12 +31,13 @@ import type { SidebarState } from "./sidebar.svelte.ts";
 import { ContextTrayState } from "./context-tray.svelte.ts";
 import { messagesFor } from "#lib/messages/messages.svelte.ts";
 import { messagesSection, newConversationHref } from "./messages-section.ts";
+import { docsSection } from "./docs-section.ts";
 import { withUnread } from "./unread-section.ts";
 import { unreadFor } from "./unread.svelte.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
 import { relativeTime } from "./time.ts";
 import { usageBadge } from "#lib/accounts/usage-badge.svelte.ts";
-import { badgeText, type NavRow } from "./mod-nav.ts";
+import { badgeText, placeRows, withPlacement, type NavRow } from "./mod-nav.ts";
 
 export interface SidebarHostProps {
 	session: WorkspaceSession;
@@ -83,7 +84,9 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const place = $derived(props().place);
 	const isOff = (feature: FeatureKey | undefined): boolean => !!feature && !!props().featuresOff?.has(feature);
 	const variant = $derived(props().variant);
-	const navRows = $derived(props().navRows ?? []);
+	const sidebarPrefs = $derived(preferences.value.sidebar ?? {});
+	/** The mods' rows, each where the person put it (`sidebar.placement`), else where its mod did. */
+	const navRows = $derived(placeRows(props().navRows ?? [], sidebarPrefs.placement));
 	const peopleCount = $derived(props().peopleCount);
 	const onpeople = () => props().onpeople();
 	const onclose = () => props().onclose?.();
@@ -170,10 +173,11 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		if (!anchor) navHover = null;
 		else if (!phone) hoverTimer = setTimeout(() => (navHover = { view, anchor }), 350);
 	}
-	type MoreRow = { id: string; label: string; icon: IconName; href?: string; run?: () => void; aside?: string; current?: boolean; order?: number };
+	/** `key`: a mod's row (`<mod>/<row>`), which a right-click moves to the sidebar. */
+	type MoreRow = { id: string; key?: string; label: string; icon: IconName; href?: string; run?: () => void; aside?: string; current?: boolean; order?: number };
 	/** A mod's rows of More's group `group`, among Yard's own there (each at its `order`). */
 	const grouped = (group: number, own: MoreRow[]): MoreRow[] =>
-		[...own, ...navRows.filter((row) => row.where === "more" && row.group === group).map((row) => ({ id: own.some((mine) => mine.id === row.id) ? row.key : row.id, label: row.label, icon: row.icon, href: row.href, aside: badgeText(row.badge), current: row.current, order: row.order }))].sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+		[...own, ...navRows.filter((row) => row.where === "more" && row.group === group).map((row) => ({ id: own.some((mine) => mine.id === row.id) ? row.key : row.id, key: row.key, label: row.label, icon: row.icon, href: row.href, aside: badgeText(row.badge), current: row.current, order: row.order }))].sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
 	const moreRows = $derived.by<MoreRow[][]>(() => (<MoreRow[][]>[
 		grouped(1, [{ id: "pinned", label: "Pinned", icon: "pin", href: `${base}/pinned`, aside: sidebar.pinnedRows.length ? String(sidebar.pinnedRows.length) : undefined, order: 30 }]),
 		grouped(2, [
@@ -197,6 +201,24 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		else if (row.href) void goto(row.href);
 	}
 
+	// ── Where a mod's row shows ─────────────────────────────────────────
+	// A right-click on a mod's place, or on its row in More, moves it between the two; Customize sidebar lists them all.
+	let placeMenu = $state<{ row: NavRow; anchor: HTMLElement; point?: MenuPoint } | null>(null);
+	function openPlaceMenu(key: string, anchor: HTMLElement, point?: MenuPoint): void {
+		const row = navRows.find((one) => one.key === key);
+		if (!row) return;
+		clearTimeout(hoverTimer);
+		navHover = null;
+		placeMenu = { row, anchor, point };
+	}
+	function placeNav(key: string, where: NavRow["where"]): void {
+		const row = navRows.find((one) => one.key === key);
+		if (!row) return;
+		preferences.update({ sidebar: { ...sidebarPrefs, placement: withPlacement(sidebarPrefs.placement, row, where) } });
+	}
+	/** Every mod's row with where it shows, in the sidebar's order: Customize sidebar's "Pages from mods". */
+	const placementItems = $derived<SidebarPlacementItem[]>(navRows.map((row) => ({ key: row.key, label: row.label, icon: row.icon, where: row.where, defaultWhere: row.defaultWhere })));
+
 	// ── Customize sidebar ───────────────────────────────────────────────
 	// Which sections show, and in which order: More in workspace opens it, so hidden sections can always come back.
 	let customizing = $state(false);
@@ -213,6 +235,16 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const unread = $derived(workspace && auth.user ? unreadFor(workspace.id, auth.user.id) : null);
 	$effect(() => unread?.start());
 	const messagesList = $derived(messages?.loaded && !isOff("messages") ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null, (kind) => void goto(newConversationHref(`${base}/inbox`, kind))) : null);
+	// The Docs section, while the Docs mod is on: the workspace's docs, and a "+" that makes one.
+	const docsList = $derived(
+		isOff("docs")
+			? null
+			: docsSection(sidebar.kinds.docs, {
+					allHref: `${base}/everything?kind=doc`,
+					folded: sidebar.tree.folded("docs"),
+					add: session.canEdit && session.sheets?.loaded ? () => void sidebar.newDoc() : undefined,
+				}),
+	);
 	// Plan 6: the ⌘K field, then Home, Inbox, the mods' places (Running, Studio, Everything) and AI accounts. Projects
 	// is a section (its heading opens the list); Files and Search are Everything and ⌘K; the rest is under More.
 	const places = $derived<NavPlace[]>([
@@ -227,6 +259,8 @@ export function sidebarHost(props: () => SidebarHostProps) {
 			count: row.badge?.count || undefined,
 			...(row.badge?.count && row.badge.tone && row.badge.tone !== "neutral" ? { dot: { tone: row.badge.tone, label: `${row.badge.count} in ${row.label}` } } : {}),
 			...(row.hover ? { onhover: (anchor: HTMLElement | null) => hoverNav(row.hover!, anchor) } : {}),
+			...(phone ? {} : { oncontextmenu: (anchor: HTMLElement, point?: MenuPoint) => openPlaceMenu(row.key, anchor, point) }),
+			menu: placeMenu?.row.key === row.key ? { open: true } : undefined,
 			current: row.current,
 			data: { [`data-sidebar-${row.id}`]: "" },
 		})),
@@ -234,7 +268,6 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	]);
 
 	// ── The sections, in the person's order ─────────────────────────────
-	const sidebarPrefs = $derived(preferences.value.sidebar ?? {});
 	/** Every section, the person's order applied, hidden ones still in: Customize sidebar lists them all. */
 	function arranged(sections: NavKindSection[]): NavKindSection[] {
 		return arrangeSections(sections, sidebarPrefs.order ?? []);
@@ -253,7 +286,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		preferences.update({ sidebar: { ...sidebarPrefs, hidden: [...now] } });
 	}
 	function resetSections(): void {
-		preferences.update({ sidebar: { order: [], hidden: [] } });
+		preferences.update({ sidebar: { order: [], hidden: [], placement: {} } });
 	}
 	$effect(() => {
 		sidebar.appsRunning = props().appsRunning;
@@ -273,6 +306,8 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get places() { return places; },
 		/** The Messages section, above the sidebar's own sections, once conversations are loaded. */
 		get messagesList() { return messagesList; },
+		/** The Docs section, while the Docs mod is on. */
+		get docsList() { return docsList; },
 		/** The sidebar's sections with what is new for the person marked, and their Unread section. */
 		withUnread: (sections: NavKindSection[]) => (unread?.loaded ? withUnread(sections, unread.items, base, page.url.searchParams.get("ref")) : sections),
 		get user() { return auth.user; },
@@ -295,6 +330,11 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		set moreAnchor(value) { moreAnchor = value; },
 		get moreRows() { return moreRows; },
 		get moreNew() { return moreNew; },
+		get placeMenu() { return placeMenu; },
+		set placeMenu(value) { placeMenu = value; },
+		openPlaceMenu,
+		placeNav,
+		get placementItems() { return placementItems; },
 		get customizing() { return customizing; },
 		set customizing(value) { customizing = value; },
 		customizable,

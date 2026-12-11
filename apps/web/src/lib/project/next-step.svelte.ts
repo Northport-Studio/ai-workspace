@@ -239,6 +239,8 @@ export class NextStepSystem {
 		else if (action === "take-files") session.takeFiles(container.id);
 		else if (action === "close") session.closeContainer(container.id, container.slug);
 		else if (action === "queue") this.confirmQueue = true;
+		else if (action === "ready") void this.act(() => containers.setReadyToMerge(container.id, true), "Ready to merge: it waits with the others to be queued");
+		else if (action === "unready") void this.act(() => containers.setReadyToMerge(container.id, false), "Back in Ready to review");
 		else if (action === "dequeue") void this.act(() => containers.dequeueMerge(container.id), "Removed from the merge queue");
 		else if (action === "queue-retry") void this.act(() => containers.retryMerge(container.id), "Back in the merge queue");
 		else if (action === "queue-pause") void this.act(() => containers.pauseMergeQueue(), "Merge queue paused");

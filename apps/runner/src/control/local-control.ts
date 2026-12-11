@@ -25,7 +25,7 @@ interface Waiting {
 export interface LocalControlOptions {
 	/** How long a call waits for the owner (5 minutes; shorter in tests). */
 	approvalTimeoutMs?: number;
-	/** Told when the level or Pause changes, so every org session reports it (`runner.control`). */
+	/** Told when the level, Pause or the workspaces waiting for approval change, so every org session reports it (`runner.control`). */
 	onChange?: (state: RunnerControlState) => void;
 	/** Told when an approval starts waiting: the desktop app shows a notification. */
 	onApproval?: (approval: PendingApproval) => void;
@@ -68,7 +68,14 @@ export class LocalControl {
 	}
 
 	state(): RunnerControlState {
-		return { level: this.level, paused: this.paused };
+		return { level: this.level, paused: this.paused, waiting: this.waitingWorkspaces() };
+	}
+
+	/** The workspaces whose setup waits for the owner to approve them here. */
+	private waitingWorkspaces(): string[] {
+		const ids = new Set<string>();
+		for (const w of this.waiting.values()) if (w.approval.kind === "workspace" && w.approval.workspaceId) ids.add(w.approval.workspaceId);
+		return [...ids];
 	}
 
 	/** Everything the desktop app shows under Privacy & control. */
@@ -170,6 +177,7 @@ export class LocalControl {
 		this.waiting.set(approval.id, { approval, key, promise, resolve, reject, timer });
 		log.info("control_approval_waiting", { id: approval.id, kind, method, workspaceId: approval.workspaceId });
 		this.onApproval?.(approval);
+		if (kind === "workspace") this.onChange?.(this.state());
 		return promise;
 	}
 
@@ -187,6 +195,7 @@ export class LocalControl {
 		clearTimeout(w.timer);
 		this.waiting.delete(id);
 		log.info("control_approval_answered", { id, outcome: why });
+		if (w.approval.kind === "workspace") this.onChange?.(this.state());
 		if (approve) {
 			if (w.approval.kind === "workspace" && w.approval.workspaceId) this.allow(w.approval.workspaceId);
 			else if (remember && w.approval.kind !== "agent-login") this.remembered.add(w.key);

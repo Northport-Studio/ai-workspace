@@ -66,6 +66,8 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 			PUBLIC_API_URL: `http://localhost:${apiPort}`,
 			YARD_TEST_ENDPOINTS: "1",
 			YARD_ENABLE_FAKE_AGENT: "1",
+			// The seeded workspace shows every mod, as the screenshots and journeys expect.
+			NEW_WORKSPACE_MODS: "all",
 			// Goals carry on between turns as they do in production (e2e/goals.test.ts follows one to its first stage).
 
 

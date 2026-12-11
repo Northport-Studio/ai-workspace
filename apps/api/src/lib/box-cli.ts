@@ -610,7 +610,7 @@ export class BoxCli {
 			}
 			case "worktrees.list": {
 				const dto = await containers.toDto(await projectOf(request.project));
-				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, base: r.base, dirty: r.dirty, commits: r.commits })) };
+				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, base: r.base, dirty: r.dirty, commits: r.commits })), unmanaged: dto.unmanagedWorktrees };
 			}
 			case "docs.edit": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot edit a doc.");

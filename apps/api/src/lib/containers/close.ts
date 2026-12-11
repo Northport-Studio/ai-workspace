@@ -344,7 +344,7 @@ export abstract class ContainersClose extends ContainersTurns {
 		for (const { c, runnerId } of due) {
 			if (!runnerId || !links.isOnline(runnerId)) continue;
 			try {
-				await this.remove(c, { force: true, outputs: "delete" });
+				await this.remove(c, { force: true, outputs: "delete", wait: true });
 				deleted++;
 			} catch (err) {
 				console.error(JSON.stringify({ tag: "closed_retention_delete_failed", containerId: c.id, error: String(err) }));
@@ -417,17 +417,23 @@ export abstract class ContainersClose extends ContainersTurns {
 	}
 
 	/**
-	 * Deletes a container: its box, worktrees and directory go; its chat and
-	 * the chat-log block stay. Refuses when work would be lost, unless forced.
+	 * Deletes a container: its box, worktrees and directory go; its chat and the chat-log block stay. Refuses when
+	 * work would be lost, unless forced. What can refuse it is checked at once; then the project is marked deleting
+	 * (`deletingAt`: off-limits, shown as such, its sub-projects a level up) and the call returns, while its agent,
+	 * apps, box and files go in the background (`finishRemove`), which a slow computer can take minutes over. It is
+	 * deleted (`deletedAt`) once they are. `wait`: resolve only then (the retention sweep, tests).
 	 */
-	async remove(row: ContainerRow, options: { force: boolean; outputs?: "merge" | "delete"; actorId?: string | null }): Promise<void> {
-		const { db, links, rooms, chats } = this.deps;
+	async remove(row: ContainerRow, options: { force: boolean; outputs?: "merge" | "delete"; actorId?: string | null; wait?: boolean }): Promise<void> {
+		const { db, links } = this.deps;
+		// Asked again while it is being deleted: it already is.
+		if (row.deletingAt) {
+			if (options.wait) await this.removals.get(row.id);
+			return;
+		}
 		const ws = await this.workspaceOf(row);
 		// As for closing: unmerged monitors are merged or deleted by choice, never dropped silently (409 `unmerged_outputs`).
 		await this.deps.monitors.drafts.requireChoice(row, options.actorId ?? null, options.outputs);
 		const online = !!ws.runnerId && links.isOnline(ws.runnerId);
-		const chatRows = await chats.ofContainer(row.id);
-		const rows = await this.reposOf(row.id);
 
 		// A closed project has no worktrees left to lose anything from.
 		if (online && row.status !== "creating" && !options.force && !row.closedAt) {
@@ -438,9 +444,52 @@ export abstract class ContainersClose extends ContainersTurns {
 		}
 		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The computer is offline, so the project's files cannot be removed. Delete anyway to remove it from Yard.");
 
-		for (const chatRow of chatRows) await chats.close(chatRow.id);
 		await this.deps.monitors.drafts.settle(row, options.actorId ?? null, options.outputs, "delete");
-		for (const hook of this.deps.containerRemoving) await hook(row);
+		// Its sub-projects are not deleted with it: they move up to its parent, in the same transaction as the mark.
+		let lifted: string[] = [];
+		const [marked] = await db.transaction(async (tx) => {
+			const done = await tx.update(container).set({ deletingAt: new Date(), agentState: "idle", parentId: null }).where(and(eq(container.id, row.id), isNull(container.deletingAt), isNull(container.deletedAt))).returning();
+			if (done.length) lifted = await liftChildren(tx as unknown as typeof db, row);
+			return done;
+		});
+		for (const id of lifted) {
+			const child = await this.byId(id);
+			if (child) this.announce(child);
+		}
+		// Someone else started deleting it a moment ago.
+		if (!marked) return;
+		this.announce(marked);
+		const job = this.finishInBackground(marked);
+		if (options.wait) await job;
+	}
+
+	/** Runs the background half of a delete once per project in this process; its failure is logged and left to `sweepDeleting`. */
+	private finishInBackground(row: ContainerRow): Promise<void> {
+		const running = this.removals.get(row.id);
+		if (running) return running;
+		const job = this.finishRemove(row)
+			.catch((err) => console.error(JSON.stringify({ tag: "container_delete_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })))
+			.finally(() => this.removals.delete(row.id));
+		this.removals.set(row.id, job);
+		return job;
+	}
+
+	/** The project's files and runtime are being removed in this process: resolves once it is deleted (tests). */
+	async removed(id: string): Promise<void> {
+		await this.removals.get(id);
+	}
+
+	/**
+	 * The slow half of a delete, on a project marked deleting: its chats stop, what hangs on it lets go (apps, the
+	 * merge queue, published ports), the runner removes its box, worktrees and directory, and the row is deleted.
+	 */
+	private async finishRemove(row: ContainerRow): Promise<void> {
+		const { db, links, rooms, chats } = this.deps;
+		const ws = await this.workspaceOf(row);
+		const online = !!ws.runnerId && links.isOnline(ws.runnerId);
+		const rows = await this.reposOf(row.id);
+		for (const chatRow of await chats.ofContainer(row.id)) await chats.close(chatRow.id).catch((err) => console.error(JSON.stringify({ tag: "container_delete_chat_failed", containerId: row.id, error: String(err) })));
+		for (const hook of this.deps.containerRemoving) await hook(row).catch((err) => console.error(JSON.stringify({ tag: "container_delete_hook_failed", containerId: row.id, error: String(err) })));
 		if (online && !row.convertedAt) {
 			const runnerId = ws.runnerId!;
 			// Discarding the project gives its spec block the draft back, with what the spec says now.
@@ -452,18 +501,34 @@ export abstract class ContainersClose extends ContainersTurns {
 		}
 		await this.releaseDirect(row.id);
 		rooms.drop(docIds.container(ws.id, row.slug));
-		// Its sub-projects are not deleted with it: they move up to its parent, in the same transaction as the delete.
-		let lifted: string[] = [];
+		// A sub-project made while it was being deleted (it cannot be, but a race) moves up too.
 		const [gone] = await db.transaction(async (tx) => {
-			lifted = await liftChildren(tx as unknown as typeof db, row);
-			return tx.update(container).set({ deletedAt: new Date(), agentState: "idle", parentId: null }).where(eq(container.id, row.id)).returning();
+			await liftChildren(tx as unknown as typeof db, row);
+			return tx.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(and(eq(container.id, row.id), isNull(container.deletedAt))).returning();
 		});
-		for (const id of lifted) {
-			const child = await this.byId(id);
-			if (child) this.announce(child);
-		}
 		if (gone) this.announce(gone, true);
 		await this.settleAsks(row.id);
+	}
+
+	/**
+	 * Finishes the deletes whose background half was cut short (the API restarted, the call failed): projects marked
+	 * deleting for longer than `staleMs` that this process is not removing now. Only where the runner is online, so
+	 * the files go with them. Returns how many were finished.
+	 */
+	async sweepDeleting(now = new Date(), staleMs = 10 * 60_000): Promise<number> {
+		const { db, links } = this.deps;
+		const due = await db
+			.select({ c: container, runnerId: workspace.runnerId })
+			.from(container)
+			.innerJoin(workspace, eq(workspace.id, container.workspaceId))
+			.where(and(isNotNull(container.deletingAt), isNull(container.deletedAt), sql`${container.deletingAt} <= ${new Date(now.getTime() - staleMs).toISOString()}::timestamptz`));
+		let finished = 0;
+		for (const { c, runnerId } of due) {
+			if (this.removals.has(c.id) || (runnerId && !links.isOnline(runnerId))) continue;
+			await this.finishInBackground(c);
+			if (!(await this.byId(c.id))) finished++;
+		}
+		return finished;
 	}
 
 	/**

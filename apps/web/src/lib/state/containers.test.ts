@@ -287,3 +287,13 @@ describe("mergeAndFinish", () => {
 		expect(state.mergingOf(ID)).toBeNull();
 	});
 });
+
+describe("a project being deleted", () => {
+	test("says deleting on the event and stays listed until it is deleted", () => {
+		open(null);
+		state.handle("container.status", { containerId: ID, status: "done", agentState: "idle", error: null, deleting: true });
+		expect(state.byId(ID)?.deletingAt).toBeString();
+		state.handle("container.status", { containerId: ID, status: "done", agentState: "idle", error: null, deleted: true });
+		expect(state.byId(ID)).toBeNull();
+	});
+});

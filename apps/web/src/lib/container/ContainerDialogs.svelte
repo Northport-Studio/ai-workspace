@@ -52,7 +52,8 @@
 		const ok = await containers.remove(target.id, refusal !== null);
 		if (ok) {
 			cancel();
-			session.toast(`Deleted project "${target.title}"`);
+			// Its files go in the background; the project says "Deleting…" until they are gone.
+			session.toast(`Deleting project "${target.title}"…`);
 			if (session.view === target.slug) void goto(workspaceHref());
 		} else if (containers.errorCode === "unpushed_changes" || containers.errorCode === "runner_offline") {
 			refusal = containers.error;

@@ -4,13 +4,13 @@
 	 * channels), apart from agent chats. `?c=<id>` opens a conversation; a pasted or dropped file goes to
 	 * `uploads/messages/<id>/` and is shown inline when it is a picture. Only the author edits or deletes a message.
 	 */
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { copyText } from "#lib/format/nav.ts";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
 	import { AGENT_HANDLES, agentSignature, proposalAs, readLine } from "@yard/shared";
-	import { Avatar, Button, carriesItems, Icon, IconButton, MentionPeek, ProposalCard, dragCarries, itemOfWorkRef, readDrop, setItemDrag, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
+	import { Avatar, Button, carriesItems, copyItems, Icon, IconButton, MentionPeek, ProposalCard, dragCarries, itemOfWorkRef, readDrop, setItemDrag, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
 	import { NavItemActions, projectRow } from "#lib/workspace/nav-items.svelte.ts";
 	import type { Reference } from "@yard/shared/doc";
 	import { entityHref, type EntityRef } from "@yard/shared/entity";
@@ -28,7 +28,7 @@
 	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
 	import { CONVERSATION_FILE_FILTERS, CONVERSATION_TABS, asConversationTab, conversationFiles, filterCounts, filterFiles, sendFilesBody, type ConversationFile, type ConversationFileFilter } from "#lib/messages/conversation-files.ts";
-	import { ConversationView, INBOX_FILTERS, InboxList, MessageFileUse, conversationLabel, messageReference, messagesFor, plainMessage, taskFromMessage, useInProjects, type InboxFilter } from "#lib/messages/messages.svelte.ts";
+	import { ConversationView, INBOX_FILTERS, InboxList, MessageFileUse, conversationLabel, messageLinkItem, messagesFor, plainMessage, taskFromMessage, useInProjects, type InboxFilter } from "#lib/messages/messages.svelte.ts";
 	import { SvelteMap } from "svelte/reactivity";
 
 	import { useSession } from "#lib/state/workspace.svelte.ts";
@@ -87,6 +87,19 @@
 		return goto(`${url.pathname}${url.search}`, { replaceState: true });
 	};
 	const where = $derived(open ? conversationLabel(open) : "a conversation");
+	// A message's link (`?c=…&m=…`, or `&t=…` for a thread) opens with that message in view, once it has loaded.
+	let scrolledTo: string | null = null; // ui-state: the message last brought into view
+	$effect(() => {
+		const target = aboutId ?? threadId;
+		void view?.messages.length;
+		if (!target || target === scrolledTo) return;
+		void tick().then(() => {
+			const node = document.querySelector<HTMLElement>(`[data-message="${CSS.escape(target)}"]`);
+			if (!node || scrolledTo === target) return;
+			scrolledTo = target;
+			node.scrollIntoView({ block: "center" });
+		});
+	});
 	const aboutMessage = $derived(aboutId ? (view?.messages.find((m) => m.id === aboutId) ?? thread?.messages.find((m) => m.id === aboutId)) : undefined);
 	let about = $state<EntityLinked | null>(null);
 	$effect(() => {
@@ -457,7 +470,7 @@
 					onuse={message.attachments.length ? (id) => useAll(message, id) : undefined}
 					busy={!!fileUse.busy}
 					onmaketask={() => void makeTask(on, message)}
-					onlink={() => void copy(messageReference(message, where), "Link copied: paste it in a doc, a task or a message")}
+					onlink={() => void copyItems([messageLinkItem(message, where, window.location.origin, base)]).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error"))}
 					oncomment={() => side("m", message.id)}
 					onpin={() => void on.pin(message.id, !message.pinnedAt)}
 					oncopy={() => void copy(plain(message.body), "Text copied")}

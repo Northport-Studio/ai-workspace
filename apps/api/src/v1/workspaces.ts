@@ -6,6 +6,7 @@ import type { App } from "../app.ts";
 import { accessChanged as announceAccess } from "../lib/access-changed.ts";
 import { normaliseHistoryRemote } from "../lib/history-remote.ts";
 import { provisionInput, SETUP_STUCK_MS } from "../lib/workspaces.ts";
+import { seedWorkspaceMods } from "../lib/mods/catalog.ts";
 import { orgMember, repo, runner, user, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { checkLogo, githubOwnerLogo } from "../lib/workspace-logo.ts";
 import type { AppDeps } from "../deps.ts";
@@ -113,6 +114,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			.values({ orgId: scope.org.id, runnerId: target.id, name: body.name, slug: await workspaces.freeSlug(scope.org.id, body.name), useGpu: !!body.useGpu && gpu, createdBy: scope.auth.user.id, storageBucketId, closedProjectRetentionDays: body.closedProjectRetentionDays })
 			.returning();
 		await deps.crew.seed(row!.id, scope.org.id);
+		await seedWorkspaceMods(db, scope.org.id, row!.id, scope.auth.user.id, deps.env.NEW_WORKSPACE_MODS);
 		void workspaces.provision(row!);
 		return c.json(await workspaces.toDto(row!, "owner", target), 200);
 	});
