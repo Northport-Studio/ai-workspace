@@ -266,7 +266,7 @@ export class ProjectPage {
 		if (!container) return [] as ProjectViewId[];
 		return workTabIds({
 			worktrees: container.repos.filter((repo) => repo.mode === "worktree").length,
-			proof: !!container.reportAt || this.screenshots.length > 0,
+
 			context: this.contextCount,
 			plan: container.flow === "spec" || !!this.specText || container.criteria.total > 0,
 			prototypes: this.prototypeCount,
