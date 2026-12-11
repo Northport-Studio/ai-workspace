@@ -225,6 +225,20 @@ export function isOn(entry: ModEntry, installs: InstallRow[], place: ModPlace): 
 	return entry.home === "org" || (entry.home === "workspace" && entry.homeId === place.workspaceId) || (entry.home === "user" && entry.homeId === place.userId) || (entry.home === "project" && entry.homeId === place.projectId);
 }
 
+/**
+ * A new workspace's starting set: a workspace install, off, for each By Yard mod not in `startOn` (the env's
+ * `NEW_WORKSPACE_MODS`; `all` leaves every mod on). A mod the org already turned on or off for itself is left to that.
+ * Workspaces made before keep every mod as it was.
+ */
+export async function seedWorkspaceMods(db: Db, orgId: string, workspaceId: string, by: string, startOn: readonly string[]): Promise<void> {
+	if (startOn.includes("all")) return;
+	const decided = new Set((await installsOf(db, orgId)).filter((i) => i.scope === "org").map((i) => i.modId));
+	const values = [...byYardMods().values()]
+		.filter((entry) => !startOn.includes(entry.id) && !decided.has(entry.id))
+		.map((entry) => ({ orgId, modId: entry.id, scope: "workspace" as const, scopeId: workspaceId, source: "byyard" as const, version: entry.checked.manifest?.version ?? "0.0.0", enabled: false, installedBy: by }));
+	if (values.length) await db.insert(modInstall).values(values).onConflictDoNothing();
+}
+
 const installDto = (row: InstallRow): ModInstallDto => ({ scope: row.scope, scopeId: row.scopeId, enabled: row.enabled, version: row.version, settings: row.settings ?? null });
 
 /** The ids a mod lists under `needs` as `mod: <id>`. */

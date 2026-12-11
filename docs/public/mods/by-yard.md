@@ -5,7 +5,7 @@ description: The mods that ship with Yard, what each one does, and what happens 
 section: Reference
 group: Mods
 order: 2
-updated: 2026-12-10
+updated: 2026-12-11
 covers:
   - mods/*/mod.json
   - mods/*/views/page.json
@@ -23,7 +23,9 @@ covers:
 
 # Mods by Yard
 
-These mods ship with Yard. They are on in every workspace until you turn one off. Each line is the mod's own description.
+These mods ship with Yard. Each line is the mod's own description.
+
+A new workspace starts with App hosting, Composer, Docs, Prototypes, Running and Sidebar on, and every other mod off: turn on the ones you want on the Mods page. A mod your org turned on or off for the whole org follows that instead. Workspaces made before this keep their mods as they were.
 
 | Mod | What it does |
 | --- | --- |
