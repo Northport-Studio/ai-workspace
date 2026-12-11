@@ -427,7 +427,8 @@ and `done → ready | draft`; anything else is refused
   `last_action`, and optionally `next_step`, the step the agent suggests a
   person takes next, which the project header offers as its main button when
   the done bar would only offer Close project (`OPEN_ENDED` in
-  `apps/web/src/lib/project/next-step.ts`); steps `- [ ]`, `[~]`, `[x]`, `[!]` with indented `Note:`
+  `apps/web/src/lib/project/next-step.ts`) and no chat message went to the
+  agent after `updated` (`freshSuggestion`); steps `- [ ]`, `[~]`, `[x]`, `[!]` with indented `Note:`
   lines, optionally under `## Phase N: <title>`). The implement prompt tells
   it to read and reconcile the file against `git log` / `git status` first,
   to update it per step, to use phases for bigger work and to commit once

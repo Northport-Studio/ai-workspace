@@ -18,7 +18,7 @@ import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, pr
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ContainerView } from "#lib/container/view.svelte.ts";
 import { openAccount } from "#lib/account/tabs.ts";
-import { nextStep, signInTarget, SUGGESTED, type NextStepView } from "./next-step.ts";
+import { freshSuggestion, nextStep, signInTarget, SUGGESTED, type NextStepView } from "./next-step.ts";
 import { detailText } from "./setup-failure.ts";
 import { copyText } from "#lib/format/nav.ts";
 
@@ -352,8 +352,26 @@ export class NextStepSystem {
 			done: this.done,
 			waitingOn: this.#waitingOn,
 			resolving: this.gitBusy === "resolve" || !!this.resolvingRepo,
-			suggested: container.progress?.nextStep ?? null,
+			suggested: freshSuggestion(container.progress?.nextStep, container.progress?.updated, this.#lastSentAt),
 		});
+	});
+	/**
+	 * When a message last went to this project's agent, in the project's chats whose messages are loaded. A message after
+	 * the progress file was saved means the agent's suggested step is stale (see `freshSuggestion`).
+	 */
+	readonly #lastSentAt = $derived.by((): string | null => {
+		const chats = this.session.chats;
+		let last: string | null = null;
+		for (const summary of chats.tabs(this.container.id).chats) {
+			const messages = chats.peek(summary.id)?.messages ?? [];
+			for (let i = messages.length - 1; i >= 0; i--) {
+				const message = messages[i]!;
+				if (message.role !== "user") continue;
+				if (!last || Date.parse(message.createdAt) > Date.parse(last)) last = message.createdAt;
+				break;
+			}
+		}
+		return last;
 	});
 	readonly showFooter = $derived(this.bar.state === "done");
 }

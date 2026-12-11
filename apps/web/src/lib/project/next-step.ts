@@ -68,6 +68,19 @@ const OPEN_ENDED: ReadonlySet<DoneBar["kind"]> = new Set(["no-repo", "no-commits
 /** The bar's id for the agent's suggested step: pressing it sends its words to the agent. */
 export const SUGGESTED = "suggested";
 
+/**
+ * The agent's suggested step while it still stands: none once a message went to the agent after the progress file was
+ * last saved (`updated`), since the conversation has moved on and a step the agent forgot to take out would be stale.
+ * Without a valid `updated` there is nothing to compare, so the step stays.
+ */
+export function freshSuggestion(step: string | null | undefined, updated: string | null | undefined, lastSentAt: string | null | undefined): string | null {
+	const text = step?.trim();
+	if (!text) return null;
+	const saved = updated ? Date.parse(updated) : Number.NaN;
+	const sent = lastSentAt ? Date.parse(lastSentAt) : Number.NaN;
+	return Number.isNaN(saved) || Number.isNaN(sent) || sent <= saved ? text : null;
+}
+
 /** `project/x into main`: the first branch, and where it goes. */
 export function whereLine(repos: Pick<Container["repos"][number], "mode" | "branch" | "base" | "worktreeRemoved">[]): string | undefined {
 	const repo = repos.find((one) => one.mode === "worktree" && !one.worktreeRemoved);

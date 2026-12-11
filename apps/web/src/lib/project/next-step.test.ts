@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { doneBar } from "#lib/container/done-bar.ts";
-import { doneNote, nextStep, signInTarget, type NextStepFacts } from "./next-step.ts";
+import { doneNote, freshSuggestion, nextStep, signInTarget, type NextStepFacts } from "./next-step.ts";
 
 const done = { kind: "review", head: "Ready", text: "Merge it", actions: [{ id: "merge", label: "Merge", primary: true }, { id: "close", label: "Close" }] } as unknown as NextStepFacts["done"];
 const repo = { mode: "worktree", branch: "project/a", base: "origin/main", worktreeRemoved: false, slug: "atlas", commits: 0, dirty: 0 };
@@ -95,6 +95,19 @@ describe("the next step", () => {
 		// Working, or waiting for an answer, the suggestion is not offered either.
 		expect(ids(nextStep(facts({ working: true, suggested: "Write the spec" })))).toEqual(["stop"]);
 		expect(primaries(nextStep(facts({ agentState: "awaiting_input", suggested: "Write the spec" })))).toEqual(["Merge"]);
+	});
+
+	test("a message sent after the progress file was saved makes the suggestion stale", () => {
+		const saved = "2026-12-11T10:00:00Z";
+		expect(freshSuggestion(" Write the spec ", saved, null)).toBe("Write the spec");
+		expect(freshSuggestion("Write the spec", saved, "2026-12-11T09:59:00Z")).toBe("Write the spec");
+		expect(freshSuggestion("Write the spec", saved, saved)).toBe("Write the spec");
+		expect(freshSuggestion("Write the spec", saved, "2026-12-11T10:00:01Z")).toBeNull();
+		// Without a time to compare against, the step stays; without a step there is nothing to offer.
+		expect(freshSuggestion("Write the spec", null, "2026-12-11T10:00:01Z")).toBe("Write the spec");
+		expect(freshSuggestion("Write the spec", "soon", "2026-12-11T10:00:01Z")).toBe("Write the spec");
+		expect(freshSuggestion("  ", saved, null)).toBeNull();
+		expect(freshSuggestion(null, saved, null)).toBeNull();
 	});
 });
 

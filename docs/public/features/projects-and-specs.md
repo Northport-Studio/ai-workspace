@@ -742,6 +742,8 @@ can start, such as "Write the spec", the header offers that step as its
 filled button instead, marked **Suggested by the agent**; pressing it sends
 those words to the agent. **Close project** stays beside it. A step the
 project's state calls for (commit, push, resolve, merge) always comes first.
+Once a message goes to the agent after it last saved its progress, the
+suggestion is gone until the agent offers one again.
 
 Until then, a project whose agent is done reads where its branches stand,
 in the sidebar, on the Projects page and in the **Projects** tab of the
