@@ -121,6 +121,8 @@ export function startFakeGithub(): FakeGithub {
 
 	const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 	const notFound = () => json({ message: "Not Found" }, 404);
+	/** GitHub's 422: "Validation Failed", the reason in `errors`. */
+	const validationFailed = (...errors: Record<string, string>[]) => json({ message: "Validation Failed", errors, documentation_url: "https://docs.github.com/rest" }, 422);
 	const repoJson = (r: FakeRepo) => ({ full_name: r.fullName, description: r.description, private: r.private, default_branch: r.defaultBranch, clone_url: `file://${r.dir}`, permissions: { push: true }, fork: !!r.parent, ...(r.parent ? { parent: { full_name: r.parent } } : {}) });
 	/** Where a pull request's head commit is in its base repository. */
 	const headRef = (p: FakePull) => (p.fromFork ? `refs/pull/${p.number}/head` : `refs/heads/${p.head}`);
@@ -342,20 +344,33 @@ export function startFakeGithub(): FakeGithub {
 			if (!user) return json({ message: "Bad credentials" }, 401);
 			const owner = path === "/user/repos" ? user.login : path.split("/")[2]!;
 			const fullName = `${owner}/${String(body?.name)}`;
-			if (repos.has(fullName)) return json({ message: "name already exists on this account" }, 422);
+			if (repos.has(fullName)) return json({ message: "Repository creation failed.", errors: [{ resource: "Repository", code: "custom", field: "name", message: "name already exists on this account" }] }, 422);
 			const created = await createRepo(fullName, { private: body?.private !== false });
 			user.repos.add(fullName);
 			return json(repoJson(created), 201);
 		}
 
-		// A tag made through the API (`POST /git/refs`, `PATCH /git/refs/tags/<tag>`), as a goal's stage checkpoint is.
+		// One branch or tag (`GET /git/ref/heads/<branch>`), as the merge queue reads before making a branch.
+		m = path.match(/^\/repos\/([^/]+\/[^/]+)\/git\/ref\/((?:heads|tags)\/.+)$/);
+		if (m && req.method === "GET") {
+			const repo = repos.get(m[1]!);
+			if (!repo || !user || !canSee(user, repo)) return notFound();
+			const ref = `refs/${m[2]!.split("/").map(decodeURIComponent).join("/")}`;
+			const sha = await run(repo.dir, "rev-parse", "--verify", "-q", `${ref}^{commit}`).then((out) => out.trim(), () => "");
+			if (!sha) return notFound();
+			return json({ ref, object: { sha, type: "commit" } });
+		}
+
+		// A tag made through the API (`POST /git/refs`, `PATCH /git/refs/tags/<tag>`), as a goal's stage checkpoint is;
+		// a branch can be made too (`POST /git/refs` with `refs/heads/<branch>`).
 		m = path.match(/^\/repos\/([^/]+\/[^/]+)\/git\/refs(?:\/(tags\/[^/]+))?$/);
 		if (m && (req.method === "POST" || req.method === "PATCH")) {
 			const repo = repos.get(m[1]!);
 			if (!repo || !user || !canSee(user, repo)) return notFound();
 			const ref = req.method === "POST" ? String(body?.ref ?? "") : `refs/${m[2]}`;
 			const sha = String(body?.sha ?? "");
-			if (!/^refs\/tags\/[A-Za-z0-9._-]+$/.test(ref) || !/^[0-9a-f]{7,40}$/.test(sha)) return json({ message: "Validation Failed" }, 422);
+			const named = /^refs\/tags\/[A-Za-z0-9._-]+$/.test(ref) || (req.method === "POST" && /^refs\/heads\/[A-Za-z0-9._/-]+$/.test(ref));
+			if (!named || !/^[0-9a-f]{7,40}$/.test(sha)) return validationFailed({ resource: "Reference", field: /^[0-9a-f]{7,40}$/.test(sha) ? "ref" : "sha", code: "invalid" });
 			const exists = await run(repo.dir, "rev-parse", "--verify", ref).then(() => true, () => false);
 			if (req.method === "POST" && exists) return json({ message: "Reference already exists" }, 422);
 			await run(repo.dir, "update-ref", ref, sha);
@@ -403,6 +418,14 @@ export function startFakeGithub(): FakeGithub {
 				if (req.method === "PATCH") {
 					if (!user) return json({ message: "Bad credentials" }, 401);
 					if (typeof body?.body === "string") pull.body = body.body;
+					if (typeof body?.base === "string" && body.base !== pull.base) {
+						// As GitHub does: the new base must exist, and the head must still have commits it lacks.
+						const base = body.base;
+						if (!(await run(repo.dir, "rev-parse", "--verify", "-q", `refs/heads/${base}`).catch(() => ""))) return validationFailed({ resource: "PullRequest", field: "base", code: "invalid" });
+						await syncHead(repo.dir, pull);
+						const contained = await run(repo.dir, "merge-base", "--is-ancestor", headRef(pull), `refs/heads/${base}`).then(() => true, () => false);
+						if (contained) return validationFailed({ resource: "PullRequest", code: "custom", message: `There are no new commits between base branch '${base}' and head branch '${pull.head}'.` });
+					}
 					if (typeof body?.title === "string") pull.title = body.title;
 					if (typeof body?.base === "string") pull.base = body.base;
 				}
@@ -437,7 +460,9 @@ export function startFakeGithub(): FakeGithub {
 			const base = String(body?.base);
 			const baseExists = await run(repo.dir, "rev-parse", "--verify", "-q", `refs/heads/${base}`).catch(() => "");
 			const fromFork = !!from && from !== repo;
-			if (!exists || (fromFork && !baseExists) || pulls.some((p) => p.repo === repo.fullName && p.head === head && (p.headRepo ?? p.repo) === from!.fullName && p.state === "open")) return json({ message: "Validation Failed" }, 422);
+			if (!exists) return validationFailed({ resource: "PullRequest", field: "head", code: "invalid" });
+			if (fromFork && !baseExists) return validationFailed({ resource: "PullRequest", field: "base", code: "invalid" });
+			if (pulls.some((p) => p.repo === repo.fullName && p.head === head && (p.headRepo ?? p.repo) === from!.fullName && p.state === "open")) return validationFailed({ resource: "PullRequest", code: "custom", message: `A pull request already exists for ${prefix}:${head}.` });
 			const pull: FakePull = { number: ++pullSeq, repo: repo.fullName, title: String(body?.title), body: String(body?.body ?? ""), head, base, state: "open", mergedAt: null, author: user.login, draft: body?.draft === true, ...(fromFork ? { headRepo: from!.fullName, fromFork: true } : {}) };
 			pulls.push(pull);
 			await syncHead(repo.dir, pull);

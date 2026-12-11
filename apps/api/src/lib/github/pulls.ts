@@ -127,8 +127,10 @@ export async function openPull(env: Env, token: string, input: { fullName: strin
 		if (err instanceof GithubError && err.githubStatus === 422) {
 			const existing = await findPull(env, token, input.fullName, input.branch);
 			if (existing) return existing;
-			if (input.branch.includes(":")) throw new RequestError(409, "pr_not_possible", `GitHub could not open a pull request on ${input.fullName}. Push the branch to your fork first, make sure it has commits, and that ${input.fullName} has a branch ${input.base}.`);
-			throw new RequestError(409, "pr_not_possible", "GitHub could not open a pull request. Push the branch first and make sure it has commits.");
+			// GitHub's reason ("No commits between main and …", "A pull request already exists for …") goes with it.
+			const said = ` GitHub said: ${err.message}`;
+			if (input.branch.includes(":")) throw new RequestError(409, "pr_not_possible", `GitHub could not open a pull request on ${input.fullName}. Push the branch to your fork first, make sure it has commits, and that ${input.fullName} has a branch ${input.base}.${said}`);
+			throw new RequestError(409, "pr_not_possible", `GitHub could not open a pull request. Push the branch first and make sure it has commits.${said}`);
 		}
 		throw err;
 	}

@@ -4,9 +4,14 @@ import { assertNotLimited, noteHeaders, rateLimitOf, serially } from "./rate-lim
 
 ;
 
+/** At most this much of GitHub's answer goes into an error's message; the whole of it stays in `GithubError.body`. */
+const MESSAGE_MAX = 500;
+
 /**
  * GitHub's message for a refused request, with the detail of its `errors` list: a 422 alone says only "Validation
- * failed", and the reason (e.g. "There are no new commits between base branch …") is in `errors[].message`.
+ * failed", and the reason (e.g. "There are no new commits between base branch …") is in `errors[].message`, or only
+ * a `resource`, `field` and `code`. Cut to `MESSAGE_MAX` characters.
+ * https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#validation-failed
  */
 export function githubErrorMessage(body: unknown, status: number): string {
 	const b = body as { message?: string; errors?: ({ message?: string; code?: string; field?: string; resource?: string } | string)[] } | null;
@@ -14,7 +19,8 @@ export function githubErrorMessage(body: unknown, status: number): string {
 	const details = (Array.isArray(b?.errors) ? b.errors : [])
 		.map((e) => (typeof e === "string" ? e : e?.message || (e?.code ? [e.resource, e.field, e.code].filter(Boolean).join(" ") : "")))
 		.filter((d): d is string => !!d && !message.includes(d));
-	return details.length ? `${message}: ${[...new Set(details)].join("; ")}` : message;
+	const full = details.length ? `${message}: ${[...new Set(details)].join("; ")}` : message;
+	return full.length > MESSAGE_MAX ? `${full.slice(0, MESSAGE_MAX - 1)}…` : full;
 }
 
 export class GithubError extends RequestError {
