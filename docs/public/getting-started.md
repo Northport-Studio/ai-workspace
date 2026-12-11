@@ -141,7 +141,7 @@ pane's zoom.
 - Under them, sections you can fold, move and hide:
   - **Recents** lists the last things you opened, of any kind.
   - **Projects** lists the open projects, each with its state in a word (asks, working, ready,
-    draft); **Show all** unfolds the rest in place, and the heading opens the full list. Drop
+    merged, draft); **Show all** unfolds the rest in place, and the heading opens the full list. Drop
     something on a project row to add it to that project's context; the toast has **Undo**. See
     [Drag in context](context/drag-in.md).
   - **Messages** lists your conversations with people, unread first, and **Unread** what is new in
