@@ -8,11 +8,12 @@
  * the caller's, done before the action runs.
  */
 import { RequestError } from "@yard/shared";
-import { CreateContainerBody, CreateTaskBody, TaskAgent, UpdateTaskBody, type AgentChoice } from "@yard/shared/contract";
+import { CONTEXT_LIMIT, ContextEntity, CreateContainerBody, CreateTaskBody, TaskAgent, UpdateTaskBody, type AgentChoice } from "@yard/shared/contract";
+import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { GUARDED_CORE_ACTIONS } from "@yard/shared/mod";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { container, task, user, workspace } from "../../db/schema/index.ts";
+import { container, repo, task, user, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { createTask, taskDtos, taskRef, updateTask, type TaskRow } from "../plan.ts";
 import { activeMods, type ModPlace } from "./catalog.ts";
@@ -102,12 +103,44 @@ async function sendToProject(ctx: CoreContext, ctr: typeof container.$inferSelec
 	await chats.send(chatRow, sender, { ...choice, text }, mode);
 }
 
-/** A project made unstarted, then started with its first message (the way a project asked from the page is). */
-async function newProject(ctx: CoreContext, input: { title: string; text: string; flow: "spec" | "direct"; choice: AgentChoice }): Promise<typeof container.$inferSelect> {
+/**
+ * What a ticket's or a message's markdown gives as context, the way the chat composer gives it: each file and image
+ * it attaches, and each doc, project, block or repo it references (`[[kind:target]](label)`), once, in the order
+ * written. A reference the project cannot take is left out (it stays in the text).
+ */
+export function contextOfMarkdown(markdown: string, repoIdOfSlug?: (slug: string) => string | undefined): ContextEntity[] {
+	const seen = new Set<string>();
+	const out: ContextEntity[] = [];
+	for (const ref of referencesOfMarkdown(markdown, { repoIdOfSlug })) {
+		const parsed = ContextEntity.safeParse(ref);
+		if (!parsed.success || seen.has(entityKey(ref))) continue;
+		seen.add(entityKey(ref));
+		out.push(parsed.data);
+		if (out.length === CONTEXT_LIMIT) break;
+	}
+	return out;
+}
+
+/** The repositories of the workspace's org by directory name, which references write. */
+async function repoIds(ctx: CoreContext, orgId: string, markdown: string): Promise<Map<string, string>> {
+	if (!/\[\[(?:repo|code|branch|issue|pr):/.test(markdown)) return new Map();
+	const rows = await ctx.deps.db.select({ id: repo.id, slug: repo.slug }).from(repo).where(eq(repo.orgId, orgId));
+	return new Map(rows.map((r) => [r.slug, r.id]));
+}
+
+/**
+ * A project made unstarted, then started with its first message (the way a project asked from the page is). What
+ * `context` (markdown) attaches and references is given to it as context, so a ticket's files reach the agent.
+ */
+async function newProject(ctx: CoreContext, input: { title: string; text: string; context?: string; flow: "spec" | "direct"; choice: AgentChoice }): Promise<typeof container.$inferSelect> {
 	const containers = need(ctx, "containers");
 	const creator = await person(ctx);
-	const body = CreateContainerBody.parse({ instructions: "", title: input.title.slice(0, 80) || "New project", start: false, flow: input.flow, blockIds: [], repos: [], attachments: [] });
-	const made = await containers.create(await workspaceRow(ctx), creator, body);
+	const ws = await workspaceRow(ctx);
+	const markdown = input.context ?? "";
+	const slugs = await repoIds(ctx, ws.orgId, markdown);
+	const context = contextOfMarkdown(markdown, (slug) => slugs.get(slug));
+	const body = CreateContainerBody.parse({ instructions: "", title: input.title.slice(0, 80) || "New project", start: false, flow: input.flow, blockIds: [], repos: [], attachments: [], ...(context.length ? { context } : {}) });
+	const made = await containers.create(ws, creator, body);
 	await sendToProject(ctx, made, input.text, input.choice);
 	return made;
 }
@@ -155,7 +188,7 @@ export const CORE_ACTIONS: Record<string, CoreAction> = {
 			const row = await taskOf(ctx, input.task);
 			if (row.containerId) throw new RequestError(409, "task_started", `${taskRef(row.number)} is already being worked on.`);
 			const text = [`Work on [[task:${row.id}]](${taskRef(row.number)} ${row.title})`, row.body ?? ""].filter(Boolean).join("\n\n");
-			const made = await newProject(ctx, { title: row.title, text, flow: input.flow ?? row.agent?.flow ?? "direct", choice: choiceOf(input, row.agent) });
+			const made = await newProject(ctx, { title: row.title, text, context: row.body ?? "", flow: input.flow ?? row.agent?.flow ?? "direct", choice: choiceOf(input, row.agent) });
 			const next = await updateTask(ctx.deps.db, row, ctx.by, { containerId: made.id, status: row.status === "todo" ? "doing" : row.status });
 			changed(ctx, next);
 			return { task: await taskDto(ctx, next), project: { id: made.id, slug: made.slug } };
@@ -167,7 +200,7 @@ export const CORE_ACTIONS: Record<string, CoreAction> = {
 		args: z.object({ title: z.string().trim().min(1).max(80), text: z.string().trim().min(1).max(20_000), flow: z.enum(["spec", "direct"]).default("direct") }).extend(Choice.shape) as unknown as z.ZodType<Record<string, unknown>>,
 		async run(ctx, args) {
 			const input = z.object({ title: z.string().trim().min(1).max(80), text: z.string().trim().min(1).max(20_000), flow: z.enum(["spec", "direct"]).default("direct") }).extend(Choice.shape).parse(args);
-			const made = await newProject(ctx, { title: input.title, text: input.text, flow: input.flow, choice: choiceOf(input) });
+			const made = await newProject(ctx, { title: input.title, text: input.text, context: input.text, flow: input.flow, choice: choiceOf(input) });
 			return { id: made.id, slug: made.slug };
 		},
 	},
