@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button, SidebarCustomizeDialog, type SidebarCustomizeItem, type SidebarPlacementItem } from "@yard/shared/ui";
 	/** `open` is driven by the controls panel's "Open" action. */
-	let { open = false, hideFirst = false }: { open?: boolean; hideFirst?: boolean } = $props();
+	let { open = false, hideFirst = false, movePlan = false }: { open?: boolean; hideFirst?: boolean; movePlan?: boolean } = $props();
 	let shown = $state(false);
 	$effect(() => {
 		shown = open;
@@ -20,7 +20,7 @@
 		{ key: "health-checks/monitors", label: "Monitors", icon: "activity", where: "more", defaultWhere: "more" },
 	];
 	let moved = $state<Record<string, "top" | "more">>({});
-	const places = $derived(pages.map((p) => ({ ...p, where: moved[p.key] ?? p.where })));
+	const places = $derived(pages.map((p) => ({ ...p, where: moved[p.key] ?? (movePlan && p.key === "plan/plan" ? "top" : p.where) })));
 </script>
 
 <Button variant="secondary" onclick={() => (shown = true)}>Customize the sidebar</Button>

@@ -58,8 +58,8 @@
 <Modal width={420} label="Customize sidebar" {onclose}>
 	<DialogHeader title="Customize sidebar" description="Choose which sections the sidebar shows, in which order, and where each mod's page goes. A hidden section's things still open by their address and show in Files." />
 	<div class="flex flex-col gap-4 px-5 pb-4">
-		<section class="flex flex-col gap-1" aria-label="Folders in Resources">
-			<h3 class="m-0 text-small font-medium text-fg-muted">Folders in Resources</h3>
+		<section class="flex flex-col gap-1" aria-label="Sections">
+			<h3 class="m-0 text-small font-medium text-fg-muted">Sections</h3>
 			{#each items as row, index (row.id)}
 				<div class="flex items-center gap-3 py-1" data-customize-row={row.id}>
 					<Icon name={row.icon} size={16} />
