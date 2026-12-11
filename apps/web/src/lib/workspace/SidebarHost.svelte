@@ -12,6 +12,7 @@
 	import { bulkActions } from "./project-bulk.svelte.ts";
 	import { sidebarHost, type SidebarHostProps } from "./sidebar-host.svelte.ts";
 	import { withMessages } from "./messages-section.ts";
+	import { withDocs } from "./docs-section.ts";
 	import { HoldSheet } from "./hold-sheet.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import { portal } from "@yard/shared/ui";
@@ -37,7 +38,11 @@
 	/** Each view a mod adds to `sidebar.section` is a section of its own, folded, moved and hidden like Yard's. */
 	const modSections = $derived<NavKindSection[]>(registry.forSlot("sidebar.section").map((entry) => ({ id: viewSectionId(entry.key), label: entry.view.title || entry.key, items: [], folded: sidebar.tree.folded(viewSectionId(entry.key)), body: modSection })));
 	/** Every section before the person's order and hiding. */
-	const allSections = $derived([...host.withUnread(host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list), ...modSections]);
+	const ownSections = $derived.by(() => {
+		const withMessagesList = host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list;
+		return host.docsList ? withDocs(withMessagesList, host.docsList) : withMessagesList;
+	});
+	const allSections = $derived([...host.withUnread(ownSections), ...modSections]);
 	/** The foot's rows above Workspace settings (plan 6): Mods and Computers; Agents (plan 10) follows them and opens its settings tab. */
 	const footRows = $derived([
 		{ id: "mods", label: "Mods", icon: "puzzle" as const, href: `${props.base}/mods`, current: props.place === "mods" },

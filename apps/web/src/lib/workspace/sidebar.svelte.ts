@@ -544,7 +544,8 @@ export class SidebarState {
 		];
 	});
 
-	readonly rowsOrder = $derived(this.list.find((section) => section.id === this.rowsSection)?.items ?? []);
+	// Docs is a section the host adds while the Docs mod is on (`docs-section.ts`): its rows are the live docs.
+	readonly rowsOrder = $derived(this.rowsSection === "docs" ? this.kinds.docs.filter((row) => !row.archived) : (this.list.find((section) => section.id === this.rowsSection)?.items ?? []));
 	readonly rowsPicked = $derived(this.rows.ordered(this.rowsOrder.map((item) => item.id)).map((id) => this.rowsOrder.find((item) => item.id === id)!).filter(Boolean));
 	/** The section whose rows a tap picks while a long press's selection is open: projects are the "active" section's rows. */
 	readonly selecting = $derived(!this.picking ? null : this.picked.length ? ("active" as const) : this.rowsPicked.length ? this.rowsSection : null);

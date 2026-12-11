@@ -11,7 +11,7 @@ import { preferences } from "#lib/state/preferences.svelte.ts";
 import { arrangeSections, moveSection } from "./sidebar-sections.ts";
 
 /** Each section's icon in Customize sidebar; a mod's section has the puzzle. */
-const SECTION_ICON: Partial<Record<string, IconName>> = { recent: "history", active: "layers", messages: "inbox", unread: "bell" };
+const SECTION_ICON: Partial<Record<string, IconName>> = { recent: "history", active: "layers", messages: "inbox", docs: "file-text", unread: "bell" };
 import { accountUrl, openAccount } from "#lib/account/tabs.ts";
 import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
@@ -31,6 +31,7 @@ import type { SidebarState } from "./sidebar.svelte.ts";
 import { ContextTrayState } from "./context-tray.svelte.ts";
 import { messagesFor } from "#lib/messages/messages.svelte.ts";
 import { messagesSection, newConversationHref } from "./messages-section.ts";
+import { docsSection } from "./docs-section.ts";
 import { withUnread } from "./unread-section.ts";
 import { unreadFor } from "./unread.svelte.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
@@ -213,6 +214,16 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const unread = $derived(workspace && auth.user ? unreadFor(workspace.id, auth.user.id) : null);
 	$effect(() => unread?.start());
 	const messagesList = $derived(messages?.loaded && !isOff("messages") ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null, (kind) => void goto(newConversationHref(`${base}/inbox`, kind))) : null);
+	// The Docs section, while the Docs mod is on: the workspace's docs, and a "+" that makes one.
+	const docsList = $derived(
+		isOff("docs")
+			? null
+			: docsSection(sidebar.kinds.docs, {
+					allHref: `${base}/everything?kind=doc`,
+					folded: sidebar.tree.folded("docs"),
+					add: session.canEdit && session.sheets?.loaded ? () => void sidebar.newDoc() : undefined,
+				}),
+	);
 	// Plan 6: the ⌘K field, then Home, Inbox, the mods' places (Running, Studio, Everything) and AI accounts. Projects
 	// is a section (its heading opens the list); Files and Search are Everything and ⌘K; the rest is under More.
 	const places = $derived<NavPlace[]>([
@@ -273,6 +284,8 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get places() { return places; },
 		/** The Messages section, above the sidebar's own sections, once conversations are loaded. */
 		get messagesList() { return messagesList; },
+		/** The Docs section, while the Docs mod is on. */
+		get docsList() { return docsList; },
 		/** The sidebar's sections with what is new for the person marked, and their Unread section. */
 		withUnread: (sections: NavKindSection[]) => (unread?.loaded ? withUnread(sections, unread.items, base, page.url.searchParams.get("ref")) : sections),
 		get user() { return auth.user; },
