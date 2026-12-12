@@ -485,6 +485,16 @@
 	const showChips = $derived(chips.length > 0 || !!chipsNote || suggestedChips.length > 0 || (!work && (!!onaddchip || (dragging && (dragRef || dropHint)))));
 </script>
 
+{#snippet assistButtons(cls: string)}
+	<!-- @ and /: the same two in every composer's bar (the chat's and the start box's); a comment's field has its own row. -->
+	{#if canMention}
+		<button type="button" {disabled} class={cls} aria-label="Add with @" title="Add a doc, a block, a repository or a file (@)" data-composer-mention onclick={() => void startMention()}><Icon name="at" size={16} /></button>
+	{/if}
+	{#if commands.length > 0}
+		<button type="button" {disabled} class={cls} aria-label="Commands" title="Commands (/)" data-composer-slash onclick={() => void startCommand()}>/</button>
+	{/if}
+{/snippet}
+
 {#snippet workBar()}
 	<!-- The start composer's bar: + (context and actions), what it starts, who works on it, where, then Start and its options. -->
 	<div class="flex flex-none flex-wrap items-center gap-2 border-t border-line p-2 @sm:flex-nowrap @max-sm:gap-1 @max-sm:gap-y-1" data-composer-toolbar>
@@ -503,6 +513,7 @@
 			<Icon name="plus" size={16} />
 		</button>
 		<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
+		{@render assistButtons("inline-grid size-9 flex-none place-items-center rounded-control border-none bg-transparent text-fg transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50 max-sm:hidden")}
 		<!-- What, who and where stay on one row; on a narrow composer each gives up width and a long name wraps. -->
 		<span class="flex min-w-0 flex-wrap items-center gap-2 @max-sm:flex-1 @max-sm:flex-nowrap @max-sm:gap-0.5">
 		{#if onmode && modeItems.length > 1}
@@ -689,12 +700,7 @@
 			</button>
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
 
-			{#if canMention}
-				<button type="button" {disabled} class={cx(tool, "w-8 justify-center px-0")} aria-label="Add with @" title="Add a doc, a block, a repository or a file (@)" data-composer-mention onclick={() => void startMention()}><Icon name="at" size={16} /></button>
-			{/if}
-			{#if commands.length > 0}
-				<button type="button" {disabled} class={cx(tool, "w-8 justify-center px-0")} aria-label="Commands" title="Commands (/)" data-composer-slash onclick={() => void startCommand()}>/</button>
-			{/if}
+			{@render assistButtons(cx(tool, "w-8 justify-center px-0"))}
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
 

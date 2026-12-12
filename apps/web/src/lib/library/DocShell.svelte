@@ -31,7 +31,8 @@
 	import LibraryPageFrame, { type LibraryFrame } from "./LibraryPageFrame.svelte";
 	import { activityText } from "@yard/shared/chat";
 	import { Button, CommentThread, InvestigationBar, LinkedPanel } from "@yard/shared/ui";
-	import { canvasAttachmentHref, newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
+	import { canvasAttachmentHref, newThreadProps, threadProps, type CommentThings } from "#lib/comments/thread-items.ts";
+	import { attachables } from "#lib/chat/attachables.ts";
 	import LinkedAttach from "#lib/links/LinkedAttach.svelte";
 	import { investigationOfDoc } from "#lib/workspace/investigations.ts";
 	import { CONTINUE, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
@@ -56,6 +57,20 @@
 	});
 
 	// ── An investigation's doc: a bar under the header says how it stands, and offers what comes next ──
+	/** The workspace's docs and canvas blocks a comment on this doc may attach, the doc itself left out. */
+	function commentThings(docId: string): CommentThings {
+		const found = attachables(
+			{ kind: "project", id: null },
+			{
+				docs: library.docs.filter((d) => d.id !== docId),
+				blocks: session.canvasBlocks ? { entries: session.canvasBlocks, sheetId: null, sheetName: "Canvas" } : null,
+				// A comment attaches docs, blocks and files, not projects.
+				projects: [],
+			},
+		);
+		return { place: "In this workspace", ...found };
+	}
+
 	const investigation = $derived(investigationOfDoc(library.docId, session.sheets ?? null));
 
 	/** A comment being started on the doc: the passage selected when Comment was pressed, "" for the whole doc. */
@@ -271,7 +286,7 @@
 			{#snippet comments()}
 				{@const state = library.canvas.comments}
 				{@const docId = library.docId!}
-				{@const opts = { members: library.canvas.members ?? [], me: library.canvas.host.user.id, href: canvasAttachmentHref(library.canvas.host) }}
+				{@const opts = { members: library.canvas.members ?? [], me: library.canvas.host.user.id, href: canvasAttachmentHref(library.canvas.host), things: commentThings(docId) }}
 				{#each state.threadsOn(`doc:${docId}`) as thread (thread.id)}
 					<CommentThread quote={thread.anchor.kind === "text" ? thread.anchor.quote : undefined} {...threadProps(state, thread, { ...opts, canWrite: !library.readOnly })} />
 				{/each}

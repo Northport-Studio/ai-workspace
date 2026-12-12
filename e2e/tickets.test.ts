@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { FrameLocator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, WIDE } from "./helpers.ts";
+import { journey, keepShot, openDoc, WIDE } from "./helpers.ts";
 
 /**
  * The Tickets board: a ticket opens as a page of its own (`#/T-1`) with its description as a doc in the Docs editor
@@ -436,6 +436,71 @@ describe("Tickets", () => {
 			await alex.locator("[data-composer]").first().waitFor(T);
 		}),
 		180_000,
+	);
+
+	test(
+		"One composer everywhere: the workspace chat, the start box and a doc's comments offer @, attach, / and a screenshot, and take a drop",
+		journey("tickets-composer-tools", () => [alex], async () => {
+			const canShoot = await alex.evaluate(() => typeof navigator.mediaDevices?.getDisplayMedia === "function");
+			const slashOffers = async (tool: string) => {
+				await alex.locator(tool).first().click();
+				const list = alex.locator("[data-composer-suggest]").first();
+				await list.waitFor(T);
+				const text = await list.innerText();
+				if (canShoot) expect(text).toContain("screenshot");
+				await alex.keyboard.press("Escape");
+			};
+
+			// The workspace chat and the start box: the composer's own row.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/chat`);
+			const chat = alex.locator("[data-composer]").first();
+			await chat.waitFor(T);
+			for (const tool of ["data-composer-attach", "data-composer-mention", "data-composer-slash"]) await chat.locator(`[${tool}]`).first().waitFor(T);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
+			await alex.locator("[data-sidebar='left']").getByRole("link", { name: "Home", exact: true }).or(alex.locator("[data-sidebar='left']").getByRole("button", { name: "Home", exact: true })).first().click();
+			const start = alex.locator("[data-view='home'] [data-composer='start']").first();
+			await start.waitFor(T);
+			for (const tool of ["data-composer-attach", "data-composer-mention", "data-composer-slash"]) await start.locator(`[${tool}]`).first().waitFor(T);
+			await slashOffers("[data-view='home'] [data-composer='start'] [data-composer-slash]");
+
+			// A doc's comments (boards open on their docs): the same field, its @ and search offering the workspace's
+			// things as well as people.
+			const writer = await e2e.open("alex", "/:org/w/:workspace", WIDE, { docs: true });
+			await openDoc(writer, "Main");
+			// The sidebar's "Main" doc, as its row drags it.
+			const mainDoc = await writer
+				.locator("[draggable='true']", { hasText: /^\s*Main\s*$/ })
+				.first()
+				.evaluate((row) => {
+					const data = new DataTransfer();
+					row.dispatchEvent(new DragEvent("dragstart", { dataTransfer: data, bubbles: true, cancelable: true }));
+					row.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+					return JSON.stringify(Object.fromEntries([...data.types].map((t) => [t, data.getData(t)])));
+				});
+			const comments = writer.locator("section[aria-label='Comments']").last();
+			await comments.waitFor(T);
+			await comments.locator("[data-doc-comment]").click();
+			for (const tool of ["data-comment-attach", "data-comment-mention", "data-comment-commands"]) await comments.locator(`[${tool}]`).first().waitFor({ state: "attached", ...T });
+			await comments.locator("[data-comment-attach] button").click();
+			await writer.locator("[data-attach-item]").first().waitFor(T);
+			if (canShoot) await writer.locator("[data-attach-from='screenshot']").waitFor(T);
+			await writer.locator("[data-attach-item]").first().click();
+			await until("the thing is attached", () => comments.locator("[data-comment-attachment]").count(), (n) => n === 1, 10_000);
+			// Dropped on it, a doc goes in as well.
+			await comments.locator("textarea").first().evaluate((el, raw) => {
+				const data = new DataTransfer();
+				for (const [type, value] of Object.entries(JSON.parse(raw) as Record<string, string>)) data.setData(type, value);
+				const init = { dataTransfer: data, bubbles: true, cancelable: true };
+				el.dispatchEvent(new DragEvent("dragenter", init));
+				el.dispatchEvent(new DragEvent("dragover", init));
+				el.dispatchEvent(new DragEvent("drop", init));
+			}, mainDoc);
+			await until("the dropped doc is attached", () => comments.locator("[data-comment-attachment]").count(), (n) => n === 2, 10_000);
+			await keepShot(writer, "tickets-composer-tools-comment");
+			await writer.close();
+			// The live view's reply box is checked in Round 1's journey.
+		}),
+		120_000,
 	);
 
 	test(

@@ -12,6 +12,7 @@ import { canCaptureScreen, captureScreen } from "#lib/chat/screen-capture.ts";
 import { commentCommands } from "./comment-commands.ts";
 import { attachmentChips, attachmentName } from "./comment-attachments.svelte.ts";
 import type { CommentAnchor, CommentsState, CommentThread } from "./comments.svelte.ts";
+import type { Attachables } from "#lib/chat/attachables.ts";
 
 /** A member of the workspace, as the comments name them. */
 export interface CommentMember {
@@ -59,8 +60,18 @@ export function commentMentions(members: readonly CommentMember[], me?: string):
 }
 
 /** The answer box's attachments, kept under `key`: what it attaches, and files and drops to attach more. */
-function fieldFiles(state: CommentsState, key: string, self?: string) {
+function fieldFiles(state: CommentsState, key: string, self?: string, things?: CommentThings) {
 	const files = state.filesOf(key, self);
+	const attachFind = things
+		? {
+				place: things.place,
+				items: things.items,
+				onpick: (id: string) => {
+					const ref = things.refOf(id);
+					if (ref) files.addRefs([ref]);
+				},
+			}
+		: null;
 	const onscreenshot = canCaptureScreen()
 		? () =>
 				void captureScreen()
@@ -69,7 +80,14 @@ function fieldFiles(state: CommentsState, key: string, self?: string) {
 		: undefined;
 	return {
 		onscreenshot,
-		attachments: files.items,
+		attachFind,
+		/**
+		 * Read when the field draws, not here: the list is made the first time a thread is drawn, and Svelte does not
+		 * follow state made in the reaction that reads it, so a value taken here would never change.
+		 */
+		get attachments() {
+			return files.items;
+		},
 		onfiles: (list: File[]) => files.addFiles(list),
 		ondropdata: (data: DataTransfer) => files.drop(data),
 		onremoveattachment: (id: string) => files.remove(id),
@@ -84,14 +102,23 @@ interface ThreadOptions {
 	href?: AttachmentHref;
 	/** The block commented on: it does not attach to its own comment. */
 	self?: string;
+	/** The workspace's things `@` and the paperclip's search offer, besides the people. */
+	things?: CommentThings;
+}
+
+/** What a comment's `@` and search offer from the workspace (`attachables`), and the heading they go under. */
+export type CommentThings = Attachables & { place: string };
+
+/** `rest` with the answer box's props, its `attachments` getter kept (a spread would read it once). */
+function withField<F extends object, R extends object>(field: F | null, rest: R): R & Partial<F> {
+	return field ? Object.defineProperties(rest, Object.getOwnPropertyDescriptors(field)) : rest;
 }
 
 /** The props of `CommentThread` for an existing thread: its comments, its answer box, Resolve and Delete. */
 export function threadProps(state: CommentsState, thread: CommentThread, opts: ThreadOptions & { canWrite: boolean }) {
-	const field = opts.canWrite ? fieldFiles(state, thread.id, opts.self) : null;
+	const field = opts.canWrite ? fieldFiles(state, thread.id, opts.self, opts.things) : null;
 	const onresolve = (resolved: boolean) => void state.setResolved(thread.id, resolved);
-	return {
-		...field,
+	return withField(field, {
 		commands: field ? commentCommands({ screenshot: field.onscreenshot, resolved: thread.resolved, onresolve }) : [],
 		comments: threadItems(thread, opts.members, opts.me, opts.href),
 		resolved: thread.resolved,
@@ -104,14 +131,13 @@ export function threadProps(state: CommentsState, thread: CommentThread, opts: T
 		onreply: () => void state.reply(thread.id),
 		onresolve,
 		ondelete: (id: string) => void state.remove(id),
-	};
+	});
 }
 
 /** The props of `CommentThread` for a thread being started at `anchor`; its draft is kept under `key`. */
 export function newThreadProps(state: CommentsState, key: string, anchor: () => CommentAnchor, opts: ThreadOptions & { quote?: string; onstarted?: () => void }) {
-	const field = fieldFiles(state, key, opts.self);
-	return {
-		...field,
+	const field = fieldFiles(state, key, opts.self, opts.things);
+	return withField(field, {
 		commands: commentCommands({ screenshot: field.onscreenshot }),
 		comments: [],
 		quote: opts.quote,
@@ -124,5 +150,5 @@ export function newThreadProps(state: CommentsState, key: string, anchor: () => 
 			void state.startThread(anchor(), key).then((ok) => {
 				if (ok) opts.onstarted?.();
 			}),
-	};
+	});
 }

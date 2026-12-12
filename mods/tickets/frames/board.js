@@ -693,6 +693,9 @@
 			var review = data(project, "Review") || {};
 			var text = (data(project, "Text") || {}).markdown || "";
 			var out = [];
+			// Who reads a reply here: the ticket's agent.
+			var key = item.task ? agentKey(item.task) : null;
+			var to = key && key.indexOf("agent:") === 0 ? nameOf(key) : null;
 			if (review.state === "plan") {
 				var approve = h("button", {
 					type: "button",
@@ -713,7 +716,7 @@
 				out.push(text ? markdown(doc, text) : h("p", { className: "muted" }, "The plan is in the project."));
 				out.push(h("div", { className: "actions" }, approve, openProject(project)));
 				out.push(h("h3", null, "Ask for changes"));
-				out.push(reply(project, "Send changes", "What to change in the plan", "Sent to the agent."));
+				out.push(reply(project, "Send changes", "What to change in the plan", "Sent to the agent.", to));
 			} else {
 				out.push(h("p", { className: "muted" }, "The plan was approved."));
 				if (text) out.push(markdown(doc, text));
@@ -761,11 +764,11 @@
 				});
 				out.push(h("div", { className: "actions" }, openProject(project), done));
 				out.push(h("h3", null, "Ask for more"));
-				out.push(reply(project, "Send changes", "What else to change", "Sent to the agent."));
+				out.push(reply(project, "Send changes", "What else to change", "Sent to the agent.", to));
 			} else if (review.state === "question") {
 				out.push(h("div", { className: "callout warn" }, h("strong", null, "Question"), h("span", null, "The agent stopped and waits for you.")));
 				if (review.summary) out.push(markdown(doc, review.summary));
-				out.push(reply(project, "Answer", "Your answer", "Answered. The agent goes on."));
+				out.push(reply(project, "Answer", "Your answer", "Answered. The agent goes on.", to));
 				out.push(h("div", { className: "actions" }, openProject(project)));
 			} else {
 				out.push(h("p", { className: "muted" }, review.state === "done" ? "Done." : review.state === "plan" ? "The plan waits for you: see Plan." : "The agent is working on it."));
