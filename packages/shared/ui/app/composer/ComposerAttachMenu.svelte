@@ -6,8 +6,10 @@
 		id: string;
 		label: string;
 		icon: IconName;
-		/** Said at the right of its row, lighter: "@". */
+		/** Said at the right of its row, lighter: "@", "⌘U". */
 		hint?: string;
+		/** A second, lighter line under the label: where it attaches from ("uploads/, canvas notes, docs"). */
+		detail?: string;
 		run: () => void;
 	}
 
@@ -84,7 +86,13 @@
 	{#each sources as source (source.id)}
 		<MenuItem onselect={() => (onclose(), source.run())}>
 			{#snippet leading()}<Icon name={source.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
-			<span class="flex min-w-0 flex-1 items-center gap-2" data-attach-from={source.id}><span class="min-w-0 flex-1 truncate">{source.label}</span>{#if source.hint}<span class="flex-none text-fg-muted">{source.hint}</span>{/if}</span>
+			<span class="flex min-w-0 flex-1 items-center gap-2" data-attach-from={source.id}>
+				<span class="min-w-0 flex-1">
+					<span class="block truncate">{source.label}</span>
+					{#if source.detail}<span class="block truncate text-small text-fg-muted">{source.detail}</span>{/if}
+				</span>
+				{#if source.hint}<span class="flex-none text-fg-muted">{source.hint}</span>{/if}
+			</span>
 		</MenuItem>
 	{/each}
 	{#if find}

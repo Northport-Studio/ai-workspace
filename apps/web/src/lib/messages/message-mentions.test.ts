@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { dateMentions, headingsOf, mentionMatches } from "./message-mentions.svelte.ts";
+import { dateMentions, headingsOf, mentionMatches, messageOfHit, pickerMatches } from "./message-mentions.svelte.ts";
 
 describe("headingsOf", () => {
 	test("the sections of a doc, not its title nor what is in code", () => {
@@ -56,5 +56,42 @@ describe("mentionMatches", () => {
 	test("files and docs say what Shift Enter attaches", () => {
 		expect(list.matches("export-report")[0]?.file).toBe("uploads/export-report.csv");
 		expect(list.matches("launch").find((m) => m.group === "Doc")?.file).toBe("docs/abc123-launch-plan.md");
+	});
+});
+
+describe("pickerMatches", () => {
+	const src = {
+		people: [{ userId: "usr_mia", name: "Mia Chen" }],
+		docs: [{ id: "doc_abc123", title: "Launch plan", file: "docs/abc123-launch-plan.md" }],
+		projects: [{ id: "ctr_1", name: "Export to CSV" }],
+		tasks: [
+			{ id: "tsk_1", ref: "T-42", title: "Export queue stalls", status: "doing", assignee: "Jonas Berg", dueOn: "2026-12-16" },
+			{ id: "tsk_2", ref: "T-43", title: "Export retries", status: "done" },
+		],
+		files: ["uploads/export-report.csv"],
+		pulls: [{ repo: "atlas", number: 445, title: "Stream exports in chunks", checks: "success" as const }],
+		sections: [{ doc: "doc_abc123", title: "Launch plan", heading: "Exports", file: "docs/abc123-launch-plan.md", lines: ["Exports go out nightly."] }],
+		messages: [{ id: "msg_1", where: "#design", by: "Mara Lind", at: "2026-12-01T10:00:00Z", text: "The export button moves to the header" }],
+		where: "#launch",
+	};
+	const found = pickerMatches(src, "ex", new Date(2026, 11, 3));
+
+	test("each kind together, done tasks with their status, messages found by the search", () => {
+		const kinds = found.map((m) => m.kind);
+		expect(kinds.filter((kind, i) => kinds.indexOf(kind) !== i && kinds[i - 1] !== kind)).toEqual([]);
+		expect(found.filter((m) => m.kind === "tasks").map((m) => m.status?.label)).toEqual(["In progress", "Done"]);
+		expect(found.find((m) => m.kind === "messages")?.insert).toBe("[[conversation-message:msg_1]](Mara Lind in #design)");
+	});
+
+	test("a preview says who can open it", () => {
+		expect(found.find((m) => m.kind === "docs")?.preview?.access).toBe("People in #launch can open it.");
+	});
+});
+
+describe("messageOfHit", () => {
+	test("a message hit: its conversation as #name, its words without the match marks", () => {
+		const hit = { ref: "conversation-message:msg_9", kind: "conversation-message", title: "design", snippet: "the «export» button", updatedAt: "2026-12-01T10:00:00Z", by: "Mara Lind", links: [] };
+		expect(messageOfHit(hit as never)).toMatchObject({ id: "msg_9", where: "#design", text: "the export button", by: "Mara Lind" });
+		expect(messageOfHit({ ...hit, ref: "doc:abc" } as never)).toBeNull();
 	});
 });

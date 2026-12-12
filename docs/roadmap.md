@@ -517,10 +517,13 @@ and workspace logos and read-only repositories were done in that round.
   `MentionPeek`, `apps/web/src/lib/chat/mention-peek.svelte.ts`). The chat
   and Messages composers show a picked reference as an `@Label` tag in the
   text, not `[[kind:target]](label)` (`TokenField`,
-  `packages/shared/ui/app/composer/tokens.ts`), and the Messages composer
-  has a paperclip and an attachment list. Still open: the tag's hover card
-  shows only on mouse hover, not on keyboard focus; Messages bubbles in the
-  inbox still draw references as links, not tags. Also still open: pictures sent with a message as a horizontal strip of thumbnails;
+  `packages/shared/ui/app/composer/tokens.ts`); the docked Messages
+  composers have a paperclip and an attachment list, the inbox an attach
+  menu and a tray of file cards. Still open: the tag's hover card shows
+  only on mouse hover, not on keyboard focus; Messages bubbles in the
+  inbox still draw references as links, not tags. Also still open: in the
+  chat panel, pictures sent with a message as a horizontal strip of
+  thumbnails (the inbox has a 2×2 gallery now);
   the blocks of a project's own canvas are not held by the chat panel, so
   their card has no preview and a deleted one is not marked missing (only
   the workspace canvas's are); the chat composer does not offer `@Name`
