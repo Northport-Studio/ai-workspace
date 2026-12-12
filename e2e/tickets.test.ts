@@ -20,7 +20,8 @@ interface TaskDto {
 	id: string;
 	number: number;
 	docId: string | null;
-	containerId: string | null;
+	project: { id: string } | null;
+	status: string;
 }
 const task = (n: number) => e2e.api<TaskDto>("alex", `/v1/workspaces/${ws}/tasks/${n}`);
 const attached = async (n: number) => {
@@ -44,6 +45,22 @@ async function openTicket(title: string) {
 	await board().locator("[data-ticket]", { hasText: title }).first().click();
 	await board().locator("[data-start-work]").waitFor(T);
 }
+
+/** Lets go of a drag on the open ticket's page, as the app's own drags carry things (`application/x-yard-item`). */
+const drop = (what: { items?: unknown[]; raw?: string; uris?: string; file?: string }) =>
+	board()
+		.locator("#ticket")
+		.evaluate((page, what) => {
+			const data = new DataTransfer();
+			if (what.items || what.raw) data.setData("application/x-yard-item", what.raw ?? JSON.stringify(what.items));
+			if (what.uris) data.setData("text/uri-list", what.uris);
+			if (what.file) data.items.add(new File(["name,tags\nhero.png,launch\n"], what.file, { type: "text/csv" }));
+			const init = { dataTransfer: data, bubbles: true, cancelable: true };
+			page.dispatchEvent(new DragEvent("dragenter", init));
+			page.dispatchEvent(new DragEvent("dragover", init));
+			page.dispatchEvent(new DragEvent("drop", init));
+		}, what);
+const rows = () => board().locator("[data-context] li.ctx");
 
 beforeAll(async () => {
 	e2e = await startE2E();
@@ -102,21 +119,6 @@ describe("Tickets", () => {
 			expect(docItem.type).toBe("doc");
 			const docId = docItem.id;
 
-			/** Lets go of a drag on the ticket page, as the app's own drags carry things (`application/x-yard-item`). */
-			const drop = (what: { items?: unknown[]; raw?: string; uris?: string; file?: string }) =>
-				board()
-					.locator("#ticket")
-					.evaluate((page, what) => {
-						const data = new DataTransfer();
-						if (what.items || what.raw) data.setData("application/x-yard-item", what.raw ?? JSON.stringify(what.items));
-						if (what.uris) data.setData("text/uri-list", what.uris);
-						if (what.file) data.items.add(new File(["name,tags\nhero.png,launch\n"], what.file, { type: "text/csv" }));
-						const init = { dataTransfer: data, bubbles: true, cancelable: true };
-						page.dispatchEvent(new DragEvent("dragenter", init));
-						page.dispatchEvent(new DragEvent("dragover", init));
-						page.dispatchEvent(new DragEvent("drop", init));
-					}, what);
-			const rows = () => board().locator("[data-context] li.ctx");
 
 			await drop({ raw: mainDoc });
 			await drop({ items: [{ type: "entity", id: `feedback:${fb.id}`, label: "Tags on many assets", source: {} }] });
@@ -157,6 +159,54 @@ describe("Tickets", () => {
 			await dialog.locator("[data-selector-confirm] button").click();
 			await until("the picks are attached", () => attached(made.number), (r) => r.includes(`feedback:${fb.id}`) && r.includes(`feedback:${fb2.id}`) && r.includes("url:https://example.com/tag-colors"), 20_000);
 			await until("6 context rows", () => rows().count(), (n) => n === 6, 20_000);
+		}),
+		120_000,
+	);
+
+	test(
+		"Start work opens the start box on the ticket; leaving it makes nothing, sending makes the ticket's project",
+		journey("tickets-start", () => [alex], async () => {
+			const made = await e2e.api<TaskDto>("alex", `/v1/workspaces/${ws}/tasks`, { json: { title: "Rename assets in bulk", body: "Rename many assets with a pattern." } });
+			const fb = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/feedback`, { json: { kind: "feature", title: "Renaming one by one is slow" } });
+			await openTicket("Rename assets in bulk");
+			await drop({ items: [{ type: "entity", id: `feedback:${fb.id}`, label: "Renaming one by one is slow", source: {} }] });
+			await drop({ uris: "https://example.com/rename-rules" });
+			await until("two things are attached", () => rows().count(), (n) => n === 2, 20_000);
+
+			// Start work: Home's start box, on the ticket's title, its description and its context as chips,
+			// with who works on it and where it runs.
+			await board().locator("[data-start-work]").click();
+			const box = alex.locator("[data-view='home'] [data-composer='start']").first();
+			await box.waitFor(T);
+			const text = box.locator("[data-composer-text]").first();
+			await until("the draft is the ticket's", () => text.inputValue(), (v) => v.includes("Rename assets in bulk") && v.includes("Rename many assets with a pattern."), 20_000);
+			await until("its context is there as chips", () => box.locator("[data-composer-chip]").allInnerTexts(), (chips) => chips.some((c) => c.includes("Renaming one by one is slow")) && chips.some((c) => c.includes("example.com")), 20_000);
+			expect(await box.locator("[data-composer-model]").count()).toBeGreaterThan(0);
+			expect(await box.locator("[data-composer-machine]").count()).toBeGreaterThan(0);
+			expect(await box.locator("[data-composer-mode-now]").getAttribute("data-composer-mode-now")).toBe("work");
+			await keepShot(alex, "tickets-start-box");
+
+			// Left without sending: no project, and the ticket is where it was.
+			await openTicket("Rename assets in bulk");
+			expect((await task(made.number)).project).toBeNull();
+			await board().locator("[data-start-work]").waitFor(T);
+
+			// Sent: the project is made and linked, and the board moves the ticket on: In progress while it runs (the tests' scripted
+			// agent finishes at once, so it may already be in review or done), never back in Todo.
+			await board().locator("[data-start-work]").click();
+			await box.waitFor(T);
+			await until("the draft is the ticket's again", () => text.inputValue(), (v) => v.includes("Rename assets in bulk"), 20_000);
+			await box.locator("[data-composer-submit]").click();
+			const started = await until("the ticket's project is made", () => task(made.number), (t) => !!t.project, 60_000);
+			expect(started.status).not.toBe("todo");
+			expect(started.status).not.toBe("backlog");
+			await alex.goto(tickets());
+			await alex.locator("[data-view-frame][data-frame-ready]").first().waitFor(T);
+			await board().locator(":is([data-column='progress'], [data-column='review'], [data-column='done']) [data-ticket]", { hasText: "Rename assets in bulk" }).waitFor(T);
+			await board().locator(":is([data-column='progress'], [data-column='review'], [data-column='done']) [data-ticket]", { hasText: "Rename assets in bulk" }).first().click();
+			await board().getByRole("button", { name: "Open project" }).waitFor(T);
+			expect(await board().locator("[data-start-work]").count()).toBe(0);
+			await keepShot(alex, "tickets-started");
 		}),
 		120_000,
 	);
