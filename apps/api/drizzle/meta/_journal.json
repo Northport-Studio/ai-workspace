@@ -1023,6 +1023,13 @@
       "when": 1797019959232,
       "tag": "0145_colorful_goblin_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1797113091149,
+      "tag": "0146_right_salo",
+      "breakpoints": true
     }
   ]
 }

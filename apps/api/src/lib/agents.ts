@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { newId, notFound, RequestError } from "@yard/shared";
-import type { AgentAccount, AgentChoice, AgentLoginEvent, BoundAccount, AgentLoginState, AgentModelInfo, AgentProvider, BuiltinProvider } from "@yard/shared/contract";
+import type { AgentAccount, AgentChoice, AgentLoginEvent, BoundAccount, AgentLoginState, AgentModelInfo, AgentProvider, BuiltinProvider, CrewSkill } from "@yard/shared/contract";
 import { AGENT_CATALOG, capabilitiesOf, isModProvider, modelFor } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray, notExists, or } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, org, orgMember, orgVault as orgVaultTable, runner, workspace } from "../db/schema/index.ts";
@@ -405,14 +405,15 @@ export class Agents {
 	 */
 	async defaultsFor(
 		ws: { id: string; orgId: string; defaultAgent: string | null; defaultModel: string | null; defaultEffort: string | null },
-		ctr?: { id?: string; provider: string | null; model: string | null; effort: string | null } | null,
+		ctr?: { id?: string; provider: string | null; model: string | null; effort: string | null; skill?: CrewSkill | null } | null,
 	): Promise<CrewFallback & { workspaceId: string; provider: string | null; model: string | null; effort: string | null }> {
 		const workspaceId = ws.id;
 		const containerId = ctr?.id ?? null;
-		if (ctr?.provider) return { provider: ctr.provider, model: ctr.model, effort: ctr.effort, workspaceId, containerId, fromProject: true };
-		if (ws.defaultAgent) return { provider: ws.defaultAgent, model: ws.defaultModel, effort: ws.defaultEffort, workspaceId, containerId };
+		const skill = ctr?.skill ?? null;
+		if (ctr?.provider) return { provider: ctr.provider, model: ctr.model, effort: ctr.effort, workspaceId, containerId, fromProject: true, skill };
+		if (ws.defaultAgent) return { provider: ws.defaultAgent, model: ws.defaultModel, effort: ws.defaultEffort, workspaceId, containerId, skill };
 		const [o] = await this.deps.db.select({ provider: org.defaultAgent, model: org.defaultModel, effort: org.defaultEffort }).from(org).where(eq(org.id, ws.orgId));
-		return { ...(o ?? { provider: null, model: null, effort: null }), workspaceId, containerId };
+		return { ...(o ?? { provider: null, model: null, effort: null }), workspaceId, containerId, skill };
 	}
 
 	/** Runs `fn` after every earlier credential write of this account. */

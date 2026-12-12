@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { AgentProvider, BuiltinProvider } from "./agent-events.ts";
-import { AgentChoice, Chat, ChatStepRun, ChatSummary } from "./agent.ts";
+import { AgentChoice, Chat, ChatStepRun, ChatSummary, CrewSkill } from "./agent.ts";
+
+/** A rule's kind of work, or none. Inline rather than a reference: the generated client drops `null` from a nullable reference. */
+const RuleSkill = z.enum(CrewSkill.options).nullable();
 import { AskBefore } from "./ask-before.ts";
 
 /** An agent as a workspace defines it. Every member reads these, so instructions must not hold secrets. */
@@ -72,6 +75,10 @@ export const CrewRule = z
 		mode: CrewRuleMode,
 		isDefault: z.boolean(),
 		position: z.number().int(),
+		/** The model its agents run, for the CLI it belongs to (`modelFits`); null: by skill, else each agent's own. */
+		model: z.string().nullable(),
+		/** The kind of work it is for: its turns take that skill's model when no model is picked. Null: none. */
+		skill: RuleSkill,
 		/** In a project's list: this project changed the rule (shown as "Changed for this project"). */
 		changed: z.boolean().optional(),
 		/** In a project's list: deleted in this project only. Its work goes to the default rule; Reset brings it back. */
@@ -81,11 +88,12 @@ export const CrewRule = z
 export type CrewRule = z.infer<typeof CrewRule>;
 
 const AgentIds = z.array(z.string().max(60)).min(1).max(20);
+const RuleModel = z.string().trim().min(1).max(80).nullable();
 export const CreateCrewRuleBody = z
-	.object({ name: AgentName, instructions: Instructions.optional(), agentIds: AgentIds, mode: CrewRuleMode.optional(), isDefault: z.boolean().optional() })
+	.object({ name: AgentName, instructions: Instructions.optional(), agentIds: AgentIds, mode: CrewRuleMode.optional(), isDefault: z.boolean().optional(), model: RuleModel.optional(), skill: RuleSkill.optional() })
 	.meta({ id: "CreateCrewRuleBody" });
 export const UpdateCrewRuleBody = z
-	.object({ name: AgentName, instructions: Instructions, agentIds: AgentIds, mode: CrewRuleMode, isDefault: z.boolean() })
+	.object({ name: AgentName, instructions: Instructions, agentIds: AgentIds, mode: CrewRuleMode, isDefault: z.boolean(), model: RuleModel, skill: RuleSkill })
 	.partial()
 	.meta({ id: "UpdateCrewRuleBody" });
 /** A project's change to a rule. A null field goes back to the workspace's; an absent one keeps what the project set. `removed` deletes it in this project only. */
@@ -116,8 +124,16 @@ export type CrewSettings = z.infer<typeof CrewSettings>;
 /** Owners change every setting; editors change `askBefore` and `reviewerAgentId`. */
 export const UpdateCrewSettingsBody = CrewSettings.partial().meta({ id: "UpdateCrewSettingsBody" });
 
-/** `GET /v1/workspaces/{ws}/crew` and `GET /v1/containers/{id}/crew`: the rules (a project's: with its changes), and the settings. */
-export const CrewOverview = z.object({ rules: z.array(CrewRule), settings: CrewSettings }).meta({ id: "CrewOverview" });
+/** "Models by skill": this kind of work runs this model when the agent doing it is of this CLI and no model was picked. */
+export const SkillModel = z
+	.object({ skill: CrewSkill, provider: BuiltinProvider, model: z.string().trim().min(1).max(80), effort: z.string().max(20).nullable() })
+	.meta({ id: "SkillModel" });
+export type SkillModel = z.infer<typeof SkillModel>;
+/** `PUT /v1/workspaces/{ws}/crew/skill-models`: the whole map; what is not listed falls back to each agent's own model. */
+export const SkillModelsBody = z.object({ skillModels: z.array(SkillModel).max(60) }).meta({ id: "SkillModelsBody" });
+
+/** `GET /v1/workspaces/{ws}/crew` and `GET /v1/containers/{id}/crew`: the rules (a project's: with its changes), the settings, and the models by skill (empty: each agent runs its own model). */
+export const CrewOverview = z.object({ rules: z.array(CrewRule), settings: CrewSettings, skillModels: z.array(SkillModel) }).meta({ id: "CrewOverview" });
 export type CrewOverview = z.infer<typeof CrewOverview>;
 
 /** `POST /v1/chats/{id}/second-opinions`: ask another agent, in a child chat the first agent does not see. `sourceSeq`: the message it branches from (default: the latest). */

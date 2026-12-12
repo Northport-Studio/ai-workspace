@@ -140,7 +140,7 @@ export abstract class ContainersSetup extends ContainersCriteria {
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db
 			.insert(container)
-			.values({ workspaceId: ws.id, slug, title, instructions, parentId, flow: body.flow, checkoutMode, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null })
+			.values({ workspaceId: ws.id, slug, title, instructions, parentId, flow: body.flow, checkoutMode, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, skill: body.skill ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null })
 			.returning();
 		// Each repository's new branch: `<slug>`, else `<slug>-2`, … when another project has used that one there.
 		const newBranches = new Map<string, string>();

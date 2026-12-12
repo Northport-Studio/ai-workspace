@@ -305,9 +305,10 @@ export abstract class ChatEngineBase {
 		return null;
 	}
 
-	/** What a queued message asked for, for the resolver. */
+	/** What a queued message asked for, for the resolver. Writing a spec is planning work, so its model comes from the skill map. */
 	protected choiceOf(item: QueueRow): AgentChoice {
-		return { provider: item.provider ?? undefined, model: item.model ?? undefined, effort: item.effort ?? undefined, agentId: item.workspaceAgentId ?? undefined, accountId: item.accountId ?? undefined, ruleId: item.ruleId ?? undefined };
+		const skill = item.skill ?? (item.mode === "spec-draft" ? "planning" : undefined);
+		return { provider: item.provider ?? undefined, model: item.model ?? undefined, effort: item.effort ?? undefined, agentId: item.workspaceAgentId ?? undefined, accountId: item.accountId ?? undefined, ruleId: item.ruleId ?? undefined, ...(skill ? { skill } : {}) };
 	}
 
 

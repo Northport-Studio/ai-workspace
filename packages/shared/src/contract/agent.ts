@@ -145,10 +145,25 @@ export const AgentLoginTerminal = z.object({ terminalId: z.string() }).meta({ id
 export type AgentLoginTerminal = z.infer<typeof AgentLoginTerminal>;
 
 /**
- * What a sender asks for, all of it optional: `lib/crew.ts` resolves the rest. `agentId` picks a workspace's agent,
- * `ruleId` one of its rules, `accountId` one of the sender's own accounts (anyone else's is a 404).
+ * A kind of work, which the workspace's "Models by skill" maps to a model per agent CLI (`lib/crew.ts`): `planning`
+ * (writing a spec, a plan), `ui`, `backend`, `review`, `quick_fix`.
  */
-export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional(), accountId: z.string().max(60).optional(), agentId: z.string().max(60).optional(), ruleId: z.string().max(60).optional() });
+export const CrewSkill = z.enum(["planning", "ui", "backend", "review", "quick_fix"]).meta({ id: "CrewSkill" });
+export type CrewSkill = z.infer<typeof CrewSkill>;
+export const CREW_SKILLS: { skill: CrewSkill; label: string; hint: string }[] = [
+	{ skill: "planning", label: "Planning and specs", hint: "Writing a spec or a plan" },
+	{ skill: "ui", label: "UI", hint: "Pages, components, styles" },
+	{ skill: "backend", label: "Backend", hint: "APIs, data, services" },
+	{ skill: "review", label: "Review", hint: "Reading a diff and commenting" },
+	{ skill: "quick_fix", label: "Quick fixes", hint: "Small, well-understood changes" },
+];
+
+/**
+ * What a sender asks for, all of it optional: `lib/crew.ts` resolves the rest. `agentId` picks a workspace's agent,
+ * `ruleId` one of its rules, `accountId` one of the sender's own accounts (anyone else's is a 404). `skill`: the kind of
+ * work, whose mapped model runs when no model is picked.
+ */
+export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional(), accountId: z.string().max(60).optional(), agentId: z.string().max(60).optional(), ruleId: z.string().max(60).optional(), skill: CrewSkill.optional() });
 export type AgentChoice = z.infer<typeof AgentChoice>;
 
 // ---- chat ----------------------------------------------------------------------------
@@ -664,8 +679,8 @@ export const ChatMessage = z
 		handoff: z.object({ to: z.string(), messages: z.number().int() }).optional(),
 		/** A system line for "Ask another agent", with its child chat. Not told to the first agent until sent. */
 		secondOpinion: z.object({ chatId: z.string(), state: z.enum(["asked", "answered", "sent", "dismissed"]) }).optional(),
-		/** A system line about a child this chat started. */
-		childChat: z.object({ chatId: z.string(), title: z.string() }).optional(),
+		/** A system line about a child this chat started: with the agent and model it runs on (absent on older lines). */
+		childChat: z.object({ chatId: z.string(), title: z.string(), agent: z.string().optional(), model: z.string().nullable().optional(), skill: CrewSkill.optional() }).optional(),
 		/** A system line about an agent working on another computer, followed live: its session card. */
 		remoteSession: RemoteSessionCard.optional(),
 		/** A system line: the agent proposed a change to an action (`yard action propose|create`). Its card has Apply and View diff. */

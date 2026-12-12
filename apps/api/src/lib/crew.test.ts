@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { agentAccount, agentAccountWorkspace, agentUsageLimit, chatMessage, chatQueue, crewRule, crewRuleOverride, workspace, workspaceAgent, workspaceMember, container } from "../db/schema/index.ts";
+import { agentAccount, agentAccountWorkspace, agentUsageLimit, chatMessage, chatQueue, crewRule, crewRuleOverride, crewSkillModel, workspace, workspaceAgent, workspaceMember, container } from "../db/schema/index.ts";
 import { fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -48,6 +48,7 @@ beforeEach(async () => {
 	await db.delete(agentUsageLimit);
 	await db.delete(agentAccount);
 	await db.delete(chatQueue);
+	await db.delete(crewSkillModel).where(eq(crewSkillModel.workspaceId, wsId));
 	await db.delete(crewRule).where(eq(crewRule.workspaceId, wsId));
 	await db.delete(workspaceAgent).where(eq(workspaceAgent.workspaceId, wsId));
 	const [a] = await db.insert(workspaceAgent).values({ workspaceId: wsId, provider: "claude", name: "Claude Code", model: "sonnet", position: 0, instructions: "Keep it small." }).returning();
@@ -136,6 +137,68 @@ describe("walking a rule", () => {
 		} finally {
 			t.deps.sealed.copies = copies;
 		}
+	});
+});
+
+describe("models by skill", () => {
+	const map = (skillModels: { skill: string; provider: string; model: string; effort?: string | null }[]) => alex.put(`/v1/workspaces/${wsId}/crew/skill-models`, { skillModels: skillModels.map((m) => ({ effort: null, ...m })) });
+
+	test("with nothing set, a skill changes nothing: each agent runs on its own model", async () => {
+		await account(alex, "claude", "Personal");
+		const plain = await t.deps.agents.resolve(alex.id, {}, fallback());
+		const ui = await t.deps.agents.resolve(alex.id, { skill: "ui" }, fallback());
+		expect(plain).toMatchObject({ provider: "claude", model: "sonnet", ruleId });
+		expect(ui).toMatchObject({ provider: "claude", model: "sonnet", ruleId });
+		expect(((await (await alex.get(`/v1/workspaces/${wsId}/crew`)).json()) as { skillModels: unknown[] }).skillModels).toEqual([]);
+	});
+
+	test("with no model picked, the work's skill chooses it for the agent's provider; other providers keep their own", async () => {
+		await account(alex, "claude", "Claude");
+		await account(alex, "codex", "Codex");
+		const saved = await map([{ skill: "planning", provider: "claude", model: "opus", effort: "high" }, { skill: "quick_fix", provider: "claude", model: "haiku" }]);
+		expect(saved.status).toBe(200);
+		expect(((await saved.json()) as { skillModels: unknown[] }).skillModels).toHaveLength(2);
+		expect(await t.deps.agents.resolve(alex.id, { skill: "planning" }, fallback())).toMatchObject({ provider: "claude", model: "opus", effort: "high" });
+		expect(await t.deps.agents.resolve(alex.id, { skill: "quick_fix" }, fallback())).toMatchObject({ provider: "claude", model: "haiku" });
+		expect(await t.deps.agents.resolve(alex.id, { skill: "backend" }, fallback())).toMatchObject({ provider: "claude", model: "sonnet" });
+		expect(await t.deps.agents.resolve(alex.id, {}, fallback())).toMatchObject({ provider: "claude", model: "sonnet" });
+		expect((await t.deps.agents.resolve(alex.id, { agentId: codexAgent, skill: "planning" }, fallback())).provider).toBe("codex");
+		expect((await t.deps.agents.resolve(alex.id, { agentId: codexAgent, skill: "planning" }, fallback())).model).not.toBe("opus");
+	});
+
+	test("a picked model wins over the skill and the rule's model", async () => {
+		await account(alex, "claude", "Claude");
+		await map([{ skill: "ui", provider: "claude", model: "opus" }]);
+		await t.deps.db.update(crewRule).set({ model: "fable" }).where(eq(crewRule.id, ruleId));
+		expect(await t.deps.agents.resolve(alex.id, { skill: "ui", model: "haiku" }, fallback())).toMatchObject({ provider: "claude", model: "haiku" });
+		expect(await t.deps.agents.resolve(alex.id, { agentId: claudeAgent, skill: "ui", model: "haiku" }, fallback())).toMatchObject({ model: "haiku" });
+	});
+
+	test("a rule names a model for its agents of that provider, and its skill when the work names none", async () => {
+		await account(alex, "claude", "Claude");
+		await map([{ skill: "review", provider: "claude", model: "opus" }]);
+		const patched = await alex.patch(`/v1/crew-rules/${ruleId}`, { model: "fable" });
+		expect(patched.status).toBe(200);
+		expect(await patched.json()).toMatchObject({ model: "fable", skill: null });
+		expect(await t.deps.agents.resolve(alex.id, { skill: "review" }, fallback())).toMatchObject({ model: "fable" });
+		await alex.patch(`/v1/crew-rules/${ruleId}`, { model: null, skill: "review" });
+		expect(await t.deps.agents.resolve(alex.id, {}, fallback())).toMatchObject({ model: "opus" });
+	});
+
+	test("a project's skill picks the model when it starts with none picked; its own model wins", async () => {
+		await account(alex, "claude", "Claude");
+		await map([{ skill: "ui", provider: "claude", model: "opus" }]);
+		const ws = (await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId)))[0]!;
+		const project = { id: ctrId, provider: "claude", model: null, effort: null, skill: "ui" as const };
+		expect(await t.deps.agents.resolve(alex.id, {}, await t.deps.agents.defaultsFor(ws, project))).toMatchObject({ provider: "claude", model: "opus" });
+		expect(await t.deps.agents.resolve(alex.id, {}, await t.deps.agents.defaultsFor(ws, { ...project, model: "haiku" }))).toMatchObject({ model: "haiku" });
+	});
+
+	test("saving the map replaces it; one entry per skill and provider", async () => {
+		await map([{ skill: "ui", provider: "claude", model: "opus" }, { skill: "ui", provider: "claude", model: "haiku" }]);
+		const after = await map([{ skill: "backend", provider: "codex", model: "gpt-5" }]);
+		expect(((await after.json()) as { skillModels: unknown[] }).skillModels).toEqual([{ skill: "backend", provider: "codex", model: "gpt-5", effort: null }]);
+		expect((await map([{ skill: "nope", provider: "claude", model: "opus" }])).status).toBe(400);
 	});
 });
 

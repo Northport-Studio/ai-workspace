@@ -1,7 +1,7 @@
 import { fullSlug, RequestError } from "@yard/shared";
-import { AGENT_CATALOG, type AgentChoice, type AgentProvider, capabilitiesOf, isModProvider, type CrewOverview, type CrewRule as CrewRuleDto, type WorkspaceAgent as WorkspaceAgentDto } from "@yard/shared/contract";
+import { AGENT_CATALOG, type AgentChoice, type AgentProvider, capabilitiesOf, isModProvider, type CrewOverview, type CrewRule as CrewRuleDto, type CrewSkill, type SkillModel, type WorkspaceAgent as WorkspaceAgentDto } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { agentAccount, agentAccountWorkspace, agentUsageLimit, crewRule, crewRuleOverride, org, workspace, workspaceAgent } from "../db/schema/index.ts";
+import { agentAccount, agentAccountWorkspace, agentUsageLimit, crewRule, crewRuleOverride, crewSkillModel, org, workspace, workspaceAgent } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { workspaceModAgents } from "./mods/agents.ts";
 
@@ -45,6 +45,17 @@ export interface CrewFallback {
 	workspaceId?: string | null;
 	containerId?: string | null;
 	fromProject?: boolean;
+	/** The project's kind of work (`container.skill`): its model runs when nothing picked one and the turn names no skill. */
+	skill?: CrewSkill | null;
+}
+
+/**
+ * Whether a rule's model is for this CLI: the CLI whose catalog lists it, else (a model the catalog does not know, such
+ * as one a CLI discovered) the CLI of the rule's first agent.
+ */
+export function modelFits(model: string, provider: string, firstAgentProvider: string | null | undefined): boolean {
+	const listed = AGENT_CATALOG.filter((a) => a.models.some((m) => m.id === model)).map((a) => a.provider as string);
+	return listed.length ? listed.includes(provider) : firstAgentProvider === provider;
 }
 
 /** A name as `--agent` and a mention say it: "Claude Code" is `claude-code`. */
@@ -126,13 +137,28 @@ export class Crew {
 		return found ?? null;
 	}
 
+	/** "Models by skill": empty for a workspace that set none, which then runs each agent's own model. */
+	async skillModels(workspaceId: string): Promise<SkillModel[]> {
+		const rows = await this.deps.db.select().from(crewSkillModel).where(eq(crewSkillModel.workspaceId, workspaceId)).orderBy(asc(crewSkillModel.skill), asc(crewSkillModel.provider));
+		return rows.map(({ skill, provider, model, effort }) => ({ skill, provider, model, effort }));
+	}
+
+	/** Replaces the whole map. One model per skill and CLI: a later entry for the same pair wins. */
+	async setSkillModels(workspaceId: string, entries: SkillModel[]): Promise<void> {
+		const unique = [...new Map(entries.map((e) => [`${e.skill}:${e.provider}`, e])).values()];
+		await this.deps.db.transaction(async (tx) => {
+			await tx.delete(crewSkillModel).where(eq(crewSkillModel.workspaceId, workspaceId));
+			if (unique.length) await tx.insert(crewSkillModel).values(unique.map((e) => ({ workspaceId, skill: e.skill, provider: e.provider, model: e.model, effort: e.effort })));
+		});
+	}
+
 	async overview(workspaceId: string, containerId?: string | null): Promise<CrewOverview> {
 		const [ws] = await this.deps.db.select().from(workspace).where(eq(workspace.id, workspaceId));
 		if (!ws) throw new RequestError(404, "workspace_not_found");
 		const { crewNoOneLeft, agentsMayMessage, askBeforeAgentDocEdits, agentTurnLimit, delegateMaxChildren, delegateMaxDepth, askBefore, reviewerAgentId } = ws;
 		// A project's list keeps the rules it deleted, marked, so they are counted and Reset brings them back.
 		const rules = await this.rules(workspaceId, containerId, { withRemoved: true });
-		return { rules: rules.map((r) => ruleDto(containerId ? r : { ...r, changed: undefined, removed: undefined })), settings: { crewNoOneLeft, agentsMayMessage, askBeforeAgentDocEdits, agentTurnLimit, delegateMaxChildren, delegateMaxDepth, askBefore, reviewerAgentId } };
+		return { rules: rules.map((r) => ruleDto(containerId ? r : { ...r, changed: undefined, removed: undefined })), settings: { crewNoOneLeft, agentsMayMessage, askBeforeAgentDocEdits, agentTurnLimit, delegateMaxChildren, delegateMaxDepth, askBefore, reviewerAgentId }, skillModels: await this.skillModels(workspaceId) };
 	}
 
 	/** That these ids are agents of the workspace: a rule cannot name another workspace's. */
@@ -176,6 +202,10 @@ export class Crew {
 	/**
 	 * Resolves a turn for `userId`. Throws 412 `agent_not_connected` when they have nobody to run it with, and 404s for
 	 * an agent, a rule or an account that is not this workspace's or theirs. `except`: accounts just found unusable.
+	 *
+	 * The model, for whichever agent it lands on: `a picked model (the message's, the project's) > the rule's model (for
+	 * its CLI) > the skill's model for that CLI (skill: the message's, else the rule's, else the project's) > the agent's
+	 * own`. With no rule model and no models by skill, that is the agent's own, as before.
 	 */
 	async pick(userId: string, choice: AgentChoice, fallback: CrewFallback = {}, except: ReadonlySet<string> = new Set()): Promise<CrewPick> {
 		const { db, env } = this.deps;
@@ -192,6 +222,7 @@ export class Crew {
 		const modAgentsHere = ws && workspaceId ? await workspaceModAgents(this.deps, { orgId: ws.orgId, workspaceId, userId }) : [];
 		const agents = workspaceId ? await this.agents(workspaceId) : [];
 		const rules = workspaceId ? await this.rules(workspaceId, fallback.containerId) : [];
+		const bySkill = workspaceId ? await this.skillModels(workspaceId) : [];
 
 		/** The person's accounts for a provider here, in the order they are tried. Bound ones run only where they are bound. */
 		const accountsFor = (provider: string, rule: CrewRuleRow | null): { list: AccountRow[]; bound: boolean } => {
@@ -216,6 +247,7 @@ export class Crew {
 		if (choice.ruleId && !asked && workspaceId) throw new RequestError(404, "crew_rule_not_found", "That rule is not in this workspace.");
 		const defaultRule = rules.find((r) => r.isDefault && r.agentIds.length);
 
+		/** `model` and `effort`: what was picked; the rest is filled in by `filled`. */
 		interface Candidate {
 			provider: AgentProvider;
 			agent: WorkspaceAgentRow | null;
@@ -226,13 +258,13 @@ export class Crew {
 		let candidates: Candidate[];
 		const ofProvider = (provider: AgentProvider, model: string | null | undefined, effort: string | null | undefined): Candidate => {
 			const agent = agents.find((a) => a.provider === provider && a.enabled) ?? null;
-			return { provider, agent, model: model ?? agent?.model, effort: effort ?? agent?.effort };
+			return { provider, agent, model, effort };
 		};
 		const projectProvider = fallback.fromProject ? (fallback.provider as AgentProvider | null | undefined) : null;
 		if (choice.agentId) {
 			const agent = agents.find((a) => a.id === choice.agentId);
 			if (!agent) throw new RequestError(404, "workspace_agent_not_found", "That agent is not in this workspace.");
-			candidates = [{ provider: agent.provider, agent, model: choice.model ?? agent.model, effort: choice.effort ?? agent.effort }];
+			candidates = [{ provider: agent.provider, agent, model: choice.model, effort: choice.effort }];
 		} else if (choice.provider || chosenAccount) {
 			candidates = [ofProvider((choice.provider ?? chosenAccount!.provider) as AgentProvider, choice.model, choice.effort)];
 		} else if (projectProvider) {
@@ -241,7 +273,7 @@ export class Crew {
 			rule = (asked ?? defaultRule)!;
 			candidates = rule.agentIds.flatMap((id) => {
 				const agent = agents.find((a) => a.id === id);
-				return agent ? [{ provider: agent.provider, agent, model: choice.model ?? agent.model, effort: choice.effort ?? agent.effort }] : [];
+				return agent ? [{ provider: agent.provider, agent, model: choice.model, effort: choice.effort }] : [];
 			});
 		} else {
 			// A workspace with no rule (none was seeded for it): the default, else whichever account the person used last.
@@ -251,6 +283,18 @@ export class Crew {
 			// An account bound here and signed out is not stepped over: usage would land on one the person did not choose.
 			if (wanted && here.some((l) => l.provider === wanted)) candidates = candidates.slice(0, 1);
 		}
+
+		// Nothing picked a model: the rule's (for its CLI), else the skill's for this CLI, else the agent's own.
+		const skill = choice.skill ?? rule?.skill ?? fallback.skill ?? null;
+		const firstOfRule = rule ? agents.find((a) => a.id === rule!.agentIds[0])?.provider : undefined;
+		const filled = (c: Candidate): Candidate => {
+			if (c.model) return { ...c, effort: c.effort ?? c.agent?.effort };
+			if (rule?.model && modelFits(rule.model, c.provider, firstOfRule)) return { ...c, model: rule.model, effort: c.effort ?? c.agent?.effort };
+			const mapped = skill ? bySkill.find((m) => m.skill === skill && m.provider === c.provider) : undefined;
+			if (mapped) return { ...c, model: mapped.model, effort: c.effort ?? mapped.effort ?? c.agent?.effort };
+			return { ...c, model: c.agent?.model, effort: c.effort ?? c.agent?.effort };
+		};
+		candidates = candidates.map(filled);
 
 		const skipped: Skip[] = [];
 		const nameOf = (c: Candidate) => c.agent?.name ?? AGENT_CATALOG.find((a) => a.provider === c.provider)?.name ?? modAgentsHere.find((a) => a.provider === c.provider)?.label ?? c.provider;

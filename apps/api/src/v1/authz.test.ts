@@ -163,6 +163,7 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/workspaces/{ws}/crew": { policy: "ws.own", body: { agentTurnLimit: 3 } },
 	"POST /v1/workspaces/{ws}/crew/rules": { policy: "ws.own", skipAllowed: true, body: { name: "Code", agentIds: ["wag_nope"] } },
 	"PUT /v1/workspaces/{ws}/crew/rules/order": { policy: "ws.own", body: { ids: [] } },
+	"PUT /v1/workspaces/{ws}/crew/skill-models": { policy: "ws.own", body: { skillModels: [] } },
 	"PATCH /v1/crew-rules/{id}": { policy: "ws.own", body: { name: "Writing code" } },
 	"DELETE /v1/crew-rules/{id}": { policy: "ws.own", skipAllowed: true },
 	"GET /v1/containers/{id}/crew": { policy: "ws.view" },
