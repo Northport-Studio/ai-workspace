@@ -574,12 +574,14 @@ export class GitOps {
 	}
 
 	/**
-	 * Whether a primary clone finished: it has a remote branch, or something already works in it (a project's worktree,
-	 * a direct checkout). A clone that was stopped part way has neither; git writes the remote's branches last.
+	 * Whether a primary clone finished: it has any ref at all (a branch of its own or the remote's, a tag), or something
+	 * works in it (a project's worktree, a direct checkout). A clone stopped part way has none: git writes refs last.
+	 * Only that is taken for unfinished, since it is then removed: a clone with local branches and no remote ones (its
+	 * projects' worktrees gone, `.git/worktrees` with them) is a clone, and is fetched into.
 	 */
 	private async cloned(spec: BoxSpec, dir: string): Promise<boolean> {
 		if (this.directHolder(dir) || existsSync(join(dir, ".git", "worktrees"))) return true;
-		const refs = await this.git.run(spec, dir, ["for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes/origin/"], { allowFail: true });
+		const refs = await this.git.run(spec, dir, ["for-each-ref", "--count=1", "--format=%(refname)"], { allowFail: true });
 		// A repository git cannot read is not taken for an unfinished clone: it is left for a person to look at.
 		return refs.code !== 0 || refs.stdout.trim() !== "";
 	}

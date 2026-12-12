@@ -7,7 +7,7 @@
 	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, Select, SettingsSection, Spinner, Status, Tag } from "@yard/shared/ui";
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { repoChoice } from "#lib/code/repo-choice.ts";
+	import { cloneDetail, repoChoice } from "#lib/code/repo-choice.ts";
 	import { WorkspaceRepositories } from "./repositories.svelte.ts";
 
 	interface Props {
@@ -18,6 +18,7 @@
 
 	const list = untrack(() => new WorkspaceRepositories(session.workspace!.id, session.workspace!.orgId));
 	void list.load();
+	$effect(() => list.watch());
 	let picked = $state(""); // ui-state: the repository picked, before it is added
 	const options = $derived(list.others.map((repo) => ({ value: repo.id, label: repo.fullName })));
 
@@ -49,15 +50,23 @@
 		<ul class="m-0 flex list-none flex-col p-0" data-repositories>
 			{#each list.repos as entry (entry.repo.id)}
 				{@const choice = repoChoice(entry)}
+				{@const detail = cloneDetail(entry)}
 				<li class="flex min-h-11 flex-col justify-center gap-1 border-b border-line py-2 last:border-b-0" data-repository={entry.repo.fullName}>
 					<div class="flex min-w-0 items-center gap-3">
 						<span class="min-w-0 flex-1 truncate font-mono text-small text-fg">{entry.repo.fullName}</span>
 						<Tag>{entry.branch || entry.repo.defaultBranch}</Tag>
 						{#if choice.note && choice.tone}<Status variant="plain" label={choice.note} tone={choice.tone} title={choice.reason ?? undefined} />{/if}
+						{#if session.canEdit && detail.action}<span data-repository-retry={entry.repo.fullName}><Button variant="secondary" size="sm" loading={list.retrying === entry.repo.id} onclick={() => void list.retry(entry)}>{detail.action}</Button></span>{/if}
 						<span class="flex" data-repository-menu={entry.repo.fullName}><IconButton label={`Actions for ${entry.repo.fullName}`} size={28} active={menu?.id === entry.repo.id} onclick={(event: MouseEvent) => (menu = menu?.id === entry.repo.id ? null : { id: entry.repo.id, anchor: event.currentTarget as HTMLElement })}><Icon name="dots" size={16} /></IconButton></span>
 					</div>
 					{#if choice.reason && choice.tone !== "info"}
 						<p class="m-0 text-small break-words text-fg-muted" data-repository-reason>{choice.reason}</p>
+					{/if}
+					{#if detail.timing}
+						<p class="m-0 text-small text-fg-muted" data-repository-timing>{detail.timing}{#if detail.stuck}. It may be stuck: Restart clone starts it again.{/if}</p>
+					{/if}
+					{#if detail.lastError}
+						<p class="m-0 text-small break-words text-danger-text" data-repository-last-error>The last attempt failed: {detail.lastError}</p>
 					{/if}
 				</li>
 			{/each}

@@ -239,7 +239,10 @@ export class Git {
 			const limit = result.stalled && options.idleMs ? options.idleMs : (options.timeoutMs ?? 120_000);
 			const minutes = limit >= 60_000 ? `${Math.round(limit / 60_000)} minute${limit >= 120_000 ? "s" : ""}` : limit >= 1000 ? `${Math.round(limit / 1000)} seconds` : `${limit} ms`;
 			const said = result.stalled ? `made no progress for ${minutes}` : `took longer than ${minutes}`;
-			throw new RpcError("git_timeout", `git ${gitSubcommand(args)} ${said} and was stopped.`, { ...(await this.failureDetail(spec, cwd, argv, result, durationMs)) });
+			// Stuck: where it was (`Receiving objects:  45% (…)`), which is where it hung. A command stopped mid-way by the
+			// overall limit is not quoted: what a killed git (or its LFS filter) printed last misleads.
+			const at = result.stalled ? outputLines(result.stderr).at(-1)?.trim().slice(0, 160) : undefined;
+			throw new RpcError("git_timeout", `git ${gitSubcommand(args)} ${said} and was stopped.${at ? ` Its last output: ${at}` : ""}`, { ...(await this.failureDetail(spec, cwd, argv, result, durationMs)) });
 		}
 		if (result.code !== 0 && !options.allowFail) throw new GitError(args, result, await this.failureDetail(spec, cwd, argv, result, durationMs));
 		return result;

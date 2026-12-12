@@ -324,18 +324,30 @@ export class Repos {
 	 * has been the outcome. Each change is announced (`git.changed`), so the canvas follows without reloading. One at a
 	 * time per workspace and repo: a second call waits for the first.
 	 */
-	sync(ws: { id: string; orgId: string; runnerId: string | null }, given: RepoRow, userId: string | null, opts: { /** A box asked: the installation's token only (`boxReadToken`). */ fromBox?: boolean } = {}): Promise<void> {
+	sync(ws: { id: string; orgId: string; runnerId: string | null }, given: RepoRow, userId: string | null, opts: { /** A box asked: the installation's token only (`boxReadToken`). */ fromBox?: boolean; /** Called once the attempt is recorded as running (`syncingAt`). */ began?: () => void } = {}): Promise<void> {
 		// A follow-up's row carries its checkout's directory as its slug: the clone is the repository's.
 		const row = { ...given, slug: mainWorktreeSlug(given.slug) };
 		const key = `${ws.id}\n${row.id}`;
 		const running = this.#syncing.get(key);
 		if (running) return running;
-		const done = this.#runSync(ws, row, userId, opts.fromBox ?? false).finally(() => {
+		const done = this.#runSync(ws, row, userId, opts.fromBox ?? false, opts.began).finally(() => {
+			opts.began?.();
 			this.#syncing.delete(key);
 			this.#syncedAt.set(key, Date.now());
 		});
 		this.#syncing.set(key, done);
 		return done;
+	}
+
+	/**
+	 * "Try again" on a repository whose clone failed or looks stuck: starts a clone or fetch now, and answers once it is
+	 * recorded as running. False when this API is running one for it already (that one goes on; a git that stops making
+	 * progress is stopped by the runner by itself).
+	 */
+	async restart(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string): Promise<boolean> {
+		if (this.#syncing.has(`${ws.id}\n${row.id}`)) return false;
+		await new Promise<void>((began) => void this.sync(ws, row, userId, { began }).catch(() => {}));
+		return true;
 	}
 
 	/** Whether the workspace's copy of a repo is being fetched, or was in the last `ms`. */
@@ -344,13 +356,14 @@ export class Repos {
 		return this.#syncing.has(key) || (this.#syncedAt.get(key) ?? 0) > Date.now() - ms;
 	}
 
-	async #runSync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string | null, fromBox: boolean): Promise<void> {
+	async #runSync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string | null, fromBox: boolean, began?: () => void): Promise<void> {
 		const { db, links, broker } = this.deps;
 		const where = and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, row.id));
 		const announce = () => broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: row.slug });
 		const [before] = await db.select({ branch: workspaceRepo.branch, head: workspaceRepo.head }).from(workspaceRepo).where(where);
 		await db.update(workspaceRepo).set({ syncingAt: new Date(), ...(userId ? { syncedBy: userId } : {}) }).where(where);
 		announce();
+		began?.();
 		try {
 			if (!ws.runnerId) throw new Error("the workspace has no computer");
 			const token = fromBox ? await this.boxReadToken(ws.orgId, row.fullName) : await this.readToken(ws.orgId, userId, row.fullName);
@@ -401,8 +414,16 @@ export class Repos {
 			.from(workspaceRepo)
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.innerJoin(workspace, eq(workspace.id, workspaceRepo.workspaceId))
-			// A clone nobody is running any more (the API restarted under it) is still `cloning`, and would say so for good.
-			.where(and(inArray(workspaceRepo.status, ["error", "cloning"]), isNotNull(workspace.runnerId), runnerId ? eq(workspace.runnerId, runnerId) : undefined, or(isNull(workspaceRepo.syncingAt), lt(workspaceRepo.syncingAt, stale)), checkedBefore ? or(isNull(workspaceRepo.checkedAt), lt(workspaceRepo.checkedAt, checkedBefore)) : undefined));
+			// A clone nobody is running any more (the API restarted under it) is still `cloning`, and would say so for good:
+			// one whose attempt started and went stale. A `cloning` row no attempt started for is not this timer's.
+			.where(
+				and(
+					or(and(eq(workspaceRepo.status, "error"), or(isNull(workspaceRepo.syncingAt), lt(workspaceRepo.syncingAt, stale))), and(eq(workspaceRepo.status, "cloning"), lt(workspaceRepo.syncingAt, stale))),
+					isNotNull(workspace.runnerId),
+					runnerId ? eq(workspace.runnerId, runnerId) : undefined,
+					checkedBefore ? or(isNull(workspaceRepo.checkedAt), lt(workspaceRepo.checkedAt, checkedBefore)) : undefined,
+				),
+			);
 		let tried = 0;
 		for (const { mount, repo: row, ws } of rows) {
 			const who = mount.syncedBy ?? row.createdBy;
@@ -416,17 +437,17 @@ export class Repos {
 	#retryTimer: (() => void) | null = null;
 
 	/** The last progress each running clone reported (`repo.progress`), by workspace and repository slug. Memory only. */
-	readonly #progress = new Map<string, { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number }>();
+	readonly #progress = new Map<string, { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number; at: Date }>();
 
 	/** Keeps a clone's latest progress and tells the workspace's people. */
 	noteProgress(workspaceId: string, slug: string, p: { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number }): void {
-		this.#progress.set(`${workspaceId}\n${slug}`, p);
+		this.#progress.set(`${workspaceId}\n${slug}`, { ...p, at: new Date() });
 		this.deps.broker.publish(`ws:${workspaceId}`, "repo.progress", { workspaceId, repo: slug, ...p });
 		for (const hook of this.progressed) hook(workspaceId, slug);
 	}
 
-	/** How far a running clone is, as its runner last said; null when it has not said. */
-	progressOf(workspaceId: string, slug: string): { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number } | null {
+	/** How far a running clone is, as its runner last said, and when it said it; null when it has not said. */
+	progressOf(workspaceId: string, slug: string): { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number; at: Date } | null {
 		return this.#progress.get(`${workspaceId}\n${slug}`) ?? null;
 	}
 
