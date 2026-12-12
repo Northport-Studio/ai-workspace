@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-12-09
+updated: 2026-12-12
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -526,6 +526,17 @@ When an agent account hits its AI usage limit, its turns wait instead of
 failing, in every chat that uses it; other people's accounts carry on. They
 start again by themselves when the provider said the limit resets, or with
 **Resume** in the chat. See [chat](chat.md#sending-queue-and-stop).
+
+A turn stopped by the limit partway through its work is not started over.
+What it did is kept in the chat, and at the reset the agent carries on where
+it stopped, in the same session, rather than being sent your message again.
+A multi-agent run it had going (Claude Code's workflows) is resumed from its
+journal, which Yard keeps with the chat's transcripts: the agents that
+finished are not run again.
+
+When the account's last seen usage was 70% or more of a window, the agent is
+told how much is left and asks before starting a large run, such as a
+workflow of many agents, so it can wait for the reset instead.
 
 ## Plan limits
 
