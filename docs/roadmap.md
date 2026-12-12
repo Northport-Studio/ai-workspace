@@ -7,6 +7,13 @@ change; when it finds something new, add it.
 
 ## Open work
 
+### Split panes, the rest
+
+- Every screen is a tab now, and a plain link to one (a sidebar place, a view link) drops into a pane. Still out: an
+  agent chat (`chat` refs from a chat's tab strip or list) has no address of its own, so it cannot become a pane; a
+  mod page's tab is named after its address ("Health checks"), not its view's title; a link inside a doc is the doc's
+  text and does not drag to a pane.
+
 ### Get started (onboarding), the rest
 
 - Storage is no longer a step: the bucket and how long deleted things are kept are set later under Settings, Storage

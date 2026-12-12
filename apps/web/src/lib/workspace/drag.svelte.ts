@@ -21,6 +21,8 @@ import type { SidebarState } from "./sidebar.svelte.ts";
 const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-doc-body], [data-linked-drop], [data-pin-drop], [data-canvas]";
 /** What a tab dragged out of its strip says over a place that takes it as context: it is added, never moved or closed. */
 export const TAB_STAYS = "Add as context. The tab stays where it is.";
+/** Where references are typed or dropped as words and chips: a pane's rim does not take the drop from them. */
+const FIELDS = "[data-field='box'], [data-composer-text], [data-questions-note], input, textarea, [contenteditable='true']";
 const ATTACHABLE: readonly string[] = ["doc", "project", "research", "prototype", "canvas"];
 /** What is its words, not a thing a composer can list as a chip: it goes into the text. */
 const WORDS: readonly string[] = ["text", "message", "file-lines", "url"];
@@ -54,7 +56,7 @@ export interface DropVerdict {
 	row?: boolean;
 	run?: () => void | Promise<void>;
 	/** A split pane's drop (`layout.svelte.ts`): an edge or the line between two panes, drawn by `PaneDropZone`. */
-	pane?: { kind: "edge" | "between" | "middle" | "strip"; side?: "left" | "right" | "top" | "bottom"; axis?: "x" | "y" };
+	pane?: { kind: "edge" | "between" | "middle" | "strip"; side?: "left" | "right" | "top" | "bottom"; axis?: "x" | "y"; rim?: boolean };
 }
 
 /** What a split-pane layout is asked when nothing else on the page takes the drop. */
@@ -65,6 +67,10 @@ export interface PaneDropAsk {
 	y: number;
 	/** The key of the tab being dragged, when it comes from a tab strip. */
 	fromTab: string | null;
+	/** The address of a plain link being dragged (a place in the sidebar, a view link on a page), when nothing else is. */
+	link: string | null;
+	/** What that link says. */
+	linkLabel: string | null;
 }
 
 export interface SelectionOffer {
@@ -106,12 +112,25 @@ export class DragSystem {
 	/** The sidebar section a dragged row is listed in; null for a drag from anywhere else. */
 	#fromSection: string | null = null;
 	#fromTab: string | null = null;
+	#fromLink: { href: string; label: string } | null = null;
 	/** Split panes: a drop near a pane's edge, on the line between panes, in a pane or on its strip. */
 	panes: ((ask: PaneDropAsk) => DropVerdict | null) | null = null;
 
 	#paneVerdict(event: DragEvent): DropVerdict | null {
 		if (!this.items || !this.panes) return null;
-		return this.panes({ items: this.items, target: event.target as Element | null, x: event.clientX, y: event.clientY, fromTab: this.#fromTab });
+		return this.panes({ items: this.items, target: event.target as Element | null, x: event.clientX, y: event.clientY, fromTab: this.#fromTab, link: this.#fromLink?.href ?? null, linkLabel: this.#fromLink?.label ?? null });
+	}
+
+	/**
+	 * What a drop here does: the rim of a pane always splits it (a new column or row), also over a doc or a canvas with
+	 * drops of their own, but not over a field a reference is typed or dropped into; else the target under the pointer,
+	 * else the panes.
+	 */
+	#verdictAt(event: DragEvent): DropVerdict | null {
+		const target = event.target as Element | null;
+		const pane = this.#paneVerdict(event);
+		if (pane?.pane?.rim && !target?.closest?.(FIELDS)) return pane;
+		return (this.items?.length !== 0 ? this.verdictFor(target) : null) ?? pane;
 	}
 
 	/** What is being dragged; `files` when it comes from the computer. */
@@ -413,6 +432,7 @@ export class DragSystem {
 		this.closeAttach();
 		this.#fromStrip = !!target?.closest?.("[data-tab-strip]");
 		this.#fromTab = target?.closest?.("[data-tab-strip] [data-tab]")?.getAttribute("data-tab") ?? null;
+		this.#fromLink = null;
 		this.#fromSection = (target?.closest?.("[data-nav-doc]") && target.closest("[data-sidebar-section]")?.getAttribute("data-sidebar-section")) || null;
 		let items: DragItem[] = [];
 		const offer = this.selection;
@@ -438,6 +458,15 @@ export class DragSystem {
 		}
 		if (!items.length && this.#fromTab && this.panes) {
 			// A tab with no reference of its own (Inbox, Search…): it can still go to another pane, nowhere else.
+			document.documentElement.dataset.dragLayer = "";
+			this.items = [];
+			return;
+		}
+		// A plain link to a screen of the workspace (a place in the sidebar, a view link on any page): it opens in a pane.
+		const anchor = !items.length && this.panes ? target?.closest?.("a[href]") : null;
+		const here = location.pathname.split("/").slice(0, 4).join("/");
+		if (anchor instanceof HTMLAnchorElement && anchor.origin === location.origin && anchor.pathname.startsWith(`${here}/`) && !anchor.closest("[data-doc-body]")) {
+			this.#fromLink = { href: `${anchor.pathname}${anchor.search}`, label: anchor.textContent?.trim().split("\n")[0]?.trim().slice(0, 48) ?? "" };
 			document.documentElement.dataset.dragLayer = "";
 			this.items = [];
 			return;
@@ -486,7 +515,7 @@ export class DragSystem {
 		if (!this.items && !dragCarries(types)) return;
 		if (!this.items) this.files = true;
 		document.documentElement.dataset.dragLayer = "";
-		const verdict = (this.items?.length !== 0 ? this.verdictFor(event.target as Element | null) : null) ?? this.#paneVerdict(event);
+		const verdict = this.#verdictAt(event);
 		this.verdict = verdict;
 		if (!verdict?.mine) return;
 		event.preventDefault();
@@ -505,7 +534,7 @@ export class DragSystem {
 		}
 		// Not a drag this page started or saw come in (another window's): the target's own handler reads it.
 		if (!this.dragging) return;
-		const verdict = (this.items?.length !== 0 ? this.verdictFor(event.target as Element | null) : null) ?? this.#paneVerdict(event);
+		const verdict = this.#verdictAt(event);
 		if (verdict?.mine) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -533,6 +562,7 @@ export class DragSystem {
 		this.#fromStrip = false;
 		this.#fromSection = null;
 		this.#fromTab = null;
+		this.#fromLink = null;
 		this.#ghost?.remove();
 		this.#ghost = null;
 	};
