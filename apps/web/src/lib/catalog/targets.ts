@@ -124,6 +124,7 @@ const PAGES: [id: string, path: string, waitFor: string][] = [
 	["monitors-empty", "/:org/w/:workspace/monitors", "[data-view='monitors'] [data-monitors-list] [data-monitors-state='empty']"],
 	["workspace-files-repo", "/:org/w/:workspace/files?root=repo:atlas&path=README.md", "[data-repo-file='atlas/README.md'] [data-file-preview][data-preview-state='ready']"],
 	["search-results", "/:org/w/:workspace/search?q=asset", "[data-search-list] [data-search-result], [data-search-empty='']"],
+	["workspace-settings-agents", "/:org/w/:workspace?settings=agents", "[data-dialog='workspace-settings'] [data-skill-models] [data-skill-model]"],
 	["workspace-settings-runner", "/:org/w/:workspace?settings=runner", "[data-dialog='workspace-settings'] [data-settings-panel='runner'] [data-runner-card] [data-runner-item]"],
 	["workspace-settings-resources", "/:org/w/:workspace?settings=resources", "[data-dialog='workspace-settings'] [data-storage] [data-legend]"],
 	["workspace-settings-processes", "/:org/w/:workspace?settings=processes", "[data-dialog='workspace-settings'] :is([data-processes], [data-processes-unsupported], [data-processes-empty])"],

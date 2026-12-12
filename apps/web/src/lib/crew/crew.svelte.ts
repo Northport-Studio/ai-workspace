@@ -65,7 +65,7 @@ export class CrewState {
 		const providers = [...new Set(this.agents.map((agent) => agent.provider))].flatMap((provider) => {
 			const entry = AGENT_CATALOG.find((one) => one.provider === provider);
 			// The catalog holds the built-in CLIs only: a mod's agent is not in it.
-			return entry ? [{ provider: entry.provider as SkillModel["provider"], name: entry.name, options: [{ value: "", label: "The agent's own model" }, ...entry.models.map((model) => ({ value: model.id, label: model.name }))] }] : [];
+			return entry ? [{ provider: entry.provider as SkillModel["provider"], name: entry.name, options: [{ value: "", label: `${entry.name}'s own model` }, ...entry.models.map((model) => ({ value: model.id, label: model.name }))] }] : [];
 		});
 		return CREW_SKILLS.map((skill) => ({ ...skill, cells: providers.map((one) => ({ ...one, value: this.skillModels.find((m) => m.skill === skill.skill && m.provider === one.provider)?.model ?? "" })) }));
 	});

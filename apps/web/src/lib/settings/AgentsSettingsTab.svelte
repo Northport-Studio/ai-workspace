@@ -92,12 +92,12 @@
 	</div>
 </SettingsSection>
 
-<SettingsSection layout="field" title="Models by skill" description="Which model does which kind of work, per agent. Used when nobody picked a model; a model picked for a ticket, a project or a rule wins. Unset: each agent runs its own model.">
+<SettingsSection title="Models by skill" description="Which model does which kind of work, per agent. Used when nobody picked a model; a model picked for a ticket, a project or a rule wins. Unset: each agent runs its own model.">
 	<div class="flex flex-col gap-2" data-skill-models>
 		{#each crew.skillGrid as row (row.skill)}
-			<div class="grid grid-cols-[minmax(0,160px)_minmax(0,1fr)] items-start gap-2 max-sm:grid-cols-1" data-skill-model={row.skill}>
+			<div class="grid grid-cols-[minmax(0,180px)_minmax(0,1fr)] items-start gap-3 max-sm:grid-cols-1" data-skill-model={row.skill}>
 				<span class="flex flex-col pt-1"><span class="text-small font-medium text-fg">{row.label}</span><span class="text-small text-fg-muted">{row.hint}</span></span>
-				<div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
+				<div class="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
 					{#each row.cells as cell (cell.provider)}
 						<span class="flex min-w-0 items-center gap-2" data-skill-model-cell={cell.provider}>
 							<AgentLogo provider={cell.provider} size={16} />
