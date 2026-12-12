@@ -3,6 +3,7 @@ import { safeMkdir, safeReadText, safeWrite } from "../fs/safe.ts";
 import { basename, dirname, join } from "node:path";
 import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
+import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 import { parseLastCommit, parseLsTree } from "./blobs.ts";
 import { hunkPatch } from "./hunk.ts";
@@ -25,12 +26,15 @@ import {
 	lfsWarning,
 	misMappedPath,
 	parseRemoteBranches,
+	PRIMARY_SYNC_IDLE_MS,
+	PRIMARY_SYNC_TIMEOUT_MS,
 	RECORD,
 	type RemoteBranch,
 	removeEmptyParents,
 	samePath,
 	throttleProgress,
 	withLock,
+	withProgress,
 	YARD_AUTHOR,
 } from "./ops-util.ts";
 import type { Git, GitOptions } from "./run.ts";
@@ -569,6 +573,28 @@ export class GitOps {
 		return this.lockPrimary(spec, dir, false);
 	}
 
+	/**
+	 * Whether a primary clone finished: it has a remote branch, or something already works in it (a project's worktree,
+	 * a direct checkout). A clone that was stopped part way has neither; git writes the remote's branches last.
+	 */
+	private async cloned(spec: BoxSpec, dir: string): Promise<boolean> {
+		if (this.directHolder(dir) || existsSync(join(dir, ".git", "worktrees"))) return true;
+		const refs = await this.git.run(spec, dir, ["for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes/origin/"], { allowFail: true });
+		// A repository git cannot read is not taken for an unfinished clone: it is left for a person to look at.
+		return refs.code !== 0 || refs.stdout.trim() !== "";
+	}
+
+	/** Removes what an unfinished clone left (`rmSync` does not follow links). A file Windows still holds is left for the next try. */
+	private async discardClone(spec: BoxSpec, dir: string): Promise<void> {
+		if (!existsSync(dir)) return;
+		await this.lockPrimary(spec, dir, false).catch(() => {});
+		try {
+			rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+		} catch (err) {
+			log.warn("git_partial_clone_left", { dir, error: String(err) });
+		}
+	}
+
 	/** The project (slug) holding a primary clone directly (`checkout_mode = direct`), or null. */
 	directHolder(dir: string): string | null {
 		return safeReadText(join(dir, ".git"), DIRECT_MARK)?.trim() || null;
@@ -677,16 +703,27 @@ export class GitOps {
 
 	ensurePrimary(spec: BoxSpec, dir: string, url: string, options: Pick<GitOptions, "auth"> & { branch?: string; onProgress?: (p: CloneProgress) => void }): Promise<{ defaultBranch: string; head: string | null; warning: string | null }> {
 		const onStderr = options.onProgress ? throttleProgress(options.onProgress) : undefined;
+		// A large repository takes as long as it takes; one that prints no progress for a while is stuck.
+		const limits = { timeoutMs: PRIMARY_SYNC_TIMEOUT_MS, idleMs: PRIMARY_SYNC_IDLE_MS };
 		return withLock(dir, async () => {
+			// A clone stopped part way (time limit, the runner ended) leaves a `.git` with no branch and no files, which a
+			// fetch would only half mend (no `origin/HEAD`, nothing checked out): it is cloned again from the start.
+			if (existsSync(join(dir, ".git")) && !(await this.cloned(spec, dir))) await this.discardClone(spec, dir);
 			if (existsSync(join(dir, ".git"))) await this.lockPrimary(spec, dir, false);
 			if (!existsSync(join(dir, ".git"))) {
 				mkdirSync(join(dir, ".."), { recursive: true });
 				// --progress: git prints how far it is (on stderr) even when that is not a terminal; -q would hide it.
-				await this.git.run(spec, join(dir, ".."), ["clone", "--progress", "--", url, dir], { auth: options.auth, onStderr, timeoutMs: 15 * 60_000 });
+				try {
+					await this.git.run(spec, join(dir, ".."), ["clone", "--progress", "--", url, dir], { auth: options.auth, onStderr, ...limits });
+				} catch (err) {
+					// git removes what a clone it gave up on wrote, but not when it was stopped: the next try starts clean.
+					await this.discardClone(spec, dir);
+					throw err;
+				}
 				await this.git.run(spec, dir, ["config", "core.hooksPath", "/dev/null"]);
 			} else {
 				await this.git.run(spec, dir, ["remote", "set-url", "origin", url]);
-				await this.git.run(spec, dir, fetchArgs({ auth: options.auth ? { ...options.auth, url } : undefined }, url), { ...options, timeoutMs: 15 * 60_000 });
+				await this.git.run(spec, dir, withProgress(fetchArgs({ auth: options.auth ? { ...options.auth, url } : undefined }, url)), { auth: options.auth, onStderr, ...limits });
 			}
 			const symbolic = await this.git.run(spec, dir, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], { allowFail: true });
 			const defaultBranch = symbolic.code === 0 ? symbolic.stdout.trim().replace(/^origin\//, "") : ((await this.status(spec, dir)).branch ?? "main");
@@ -694,7 +731,8 @@ export class GitOps {
 			if (this.directHolder(dir)) return { defaultBranch, head: await this.head(spec, dir), warning: null };
 			// Keep the reference checkout at the remote's tip, on the branch this workspace reads it at; nobody edits it.
 			const wanted = options.branch && (await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${assertBranch(options.branch)}`], { allowFail: true })).code === 0 ? options.branch : defaultBranch;
-			await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", wanted, `origin/${wanted}`], { allowFail: true });
+			// A large tree takes minutes to write on Windows: the default 2 would stop it half done.
+			await this.git.run(spec, dir, ["checkout", "-q", "-f", "-B", wanted, `origin/${wanted}`], { allowFail: true, timeoutMs: CHECKOUT_TIMEOUT_MS });
 			const warning = await this.pullLfs(spec, dir, { auth: options.auth, onStderr });
 			await this.lockPrimary(spec, dir, true);
 			return { defaultBranch, head: await this.head(spec, dir), warning };

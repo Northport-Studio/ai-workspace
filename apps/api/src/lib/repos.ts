@@ -32,8 +32,13 @@ export const pullHead = (row: Pick<RepoRow, "fullName" | "parent" | "pullsToPare
 
 type MountRow = typeof workspaceRepo.$inferSelect;
 
+/**
+ * How long the API waits for a runner's `repo.ensure`: the runner's own limits (two hours for the clone or fetch,
+ * stopped sooner when it makes no progress, then the checkout and Git LFS files) with room to spare.
+ */
+export const SYNC_CALL_MS = 3 * 60 * 60_000;
 /** A clone or fetch that started longer ago than this did not end in a way anyone saw (the API restarted): it is over. */
-const SYNC_STALE_MS = 25 * 60_000;
+const SYNC_STALE_MS = SYNC_CALL_MS + 5 * 60_000;
 /** A repository whose last clone or fetch failed is tried again this often while its runner is online. */
 export const RETRY_FAILED_MS = 5 * 60_000;
 
@@ -349,7 +354,7 @@ export class Repos {
 		try {
 			if (!ws.runnerId) throw new Error("the workspace has no computer");
 			const token = fromBox ? await this.boxReadToken(ws.orgId, row.fullName) : await this.readToken(ws.orgId, userId, row.fullName);
-			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: before?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
+			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: before?.branch ?? undefined }, { timeoutMs: SYNC_CALL_MS });
 			// Usable but incomplete (its Git LFS files were not downloaded): ready, with the warning as its error text.
 			await db.update(workspaceRepo).set({ status: "ready", error: result.warning ?? null, errorAt: null, head: result.head, syncingAt: null, checkedAt: new Date() }).where(where);
 			// A computer that did not say its default branch leaves the one we know.
@@ -384,7 +389,7 @@ export class Repos {
 	}
 
 	/**
-	 * Tries again the repositories whose last clone or fetch failed, on the runners that are online (all of them, or
+	 * Tries again the repositories whose last clone or fetch failed, or whose clone nobody is running any more, on the runners that are online (all of them, or
 	 * one that just came back), as the person who last synced each. One already being tried is left alone, and with
 	 * `checkedBefore` one tried since then.
 	 */
@@ -396,7 +401,8 @@ export class Repos {
 			.from(workspaceRepo)
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.innerJoin(workspace, eq(workspace.id, workspaceRepo.workspaceId))
-			.where(and(eq(workspaceRepo.status, "error"), isNotNull(workspace.runnerId), runnerId ? eq(workspace.runnerId, runnerId) : undefined, or(isNull(workspaceRepo.syncingAt), lt(workspaceRepo.syncingAt, stale)), checkedBefore ? or(isNull(workspaceRepo.checkedAt), lt(workspaceRepo.checkedAt, checkedBefore)) : undefined));
+			// A clone nobody is running any more (the API restarted under it) is still `cloning`, and would say so for good.
+			.where(and(inArray(workspaceRepo.status, ["error", "cloning"]), isNotNull(workspace.runnerId), runnerId ? eq(workspace.runnerId, runnerId) : undefined, or(isNull(workspaceRepo.syncingAt), lt(workspaceRepo.syncingAt, stale)), checkedBefore ? or(isNull(workspaceRepo.checkedAt), lt(workspaceRepo.checkedAt, checkedBefore)) : undefined));
 		let tried = 0;
 		for (const { mount, repo: row, ws } of rows) {
 			const who = mount.syncedBy ?? row.createdBy;
