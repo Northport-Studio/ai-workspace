@@ -90,7 +90,7 @@ async function closedProject(title: string): Promise<Ctr> {
 
 /** Answers a request the page makes to the API in the API's place (with the headers a cross-origin answer needs). */
 function answer(route: Route, body: unknown) {
-	const cors = { "access-control-allow-origin": e2e.baseUrl, "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,OPTIONS" };
+	const cors = { "access-control-allow-origin": e2e.baseUrl, "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" };
 	if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
 	return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify(body) });
 }
@@ -395,6 +395,60 @@ describe("workspace settings", () => {
 			await closeDialog(alex);
 		}),
 		90_000,
+	);
+
+	test(
+		"Repositories: a repository still cloning is removed from its ⋯ menu, after a confirm that names it",
+		journey("settings-repositories-remove", pages, async () => {
+			const fullName = "acme/still-cloning";
+			const cloning = {
+				repo: { id: "rpo_cloning", slug: "still-cloning", fullName, description: null, private: true, defaultBranch: "main", parent: null, pullsTo: fullName, createdAt: new Date().toISOString() },
+				status: "cloning",
+				state: "cloning",
+				error: null,
+				progress: { phase: "receiving", percent: 45 },
+				errorAt: null,
+				checkedAt: null,
+				head: null,
+				branch: "main",
+				readOnly: false,
+			};
+			let mounted = [cloning];
+			const removed: string[] = [];
+			const list = `**/v1/workspaces/${workspaceId}/repos`;
+			const one = `**/v1/workspaces/${workspaceId}/repos/*`;
+			await alex.route(list, (route) => (["GET", "OPTIONS"].includes(route.request().method()) ? answer(route, { repos: mounted }) : route.fallback()));
+			await alex.route(one, (route) => {
+				if (route.request().method() === "DELETE") {
+					removed.push(new URL(route.request().url()).pathname.split("/").pop()!);
+					mounted = [];
+				}
+				return answer(route, { ok: true });
+			});
+			try {
+				const repositories = await openAt(alex, "repositories");
+				const row = repositories.locator(`[data-repository='${fullName}']`);
+				await row.waitFor(T);
+				expect(await row.innerText()).toContain("Cloning 45%");
+
+				await row.getByRole("button", { name: `Actions for ${fullName}` }).click();
+				await alex.locator(`[data-repository-menu-open='${fullName}']`).getByRole("menuitem", { name: "Remove from workspace…" }).click();
+				// The confirm names the repository: read after the menu closed, the entry was gone and the tab failed.
+				const confirm = alex.getByRole("dialog", { name: `Remove ${fullName}?` });
+				await confirm.waitFor(T);
+				expect(await dialog(alex).locator("[data-settings-error]").count()).toBe(0);
+				await confirm.getByRole("button", { name: "Remove" }).click();
+				await confirm.waitFor({ state: "detached", ...T });
+				await repositories.locator("[data-repositories-empty]").waitFor(T);
+				expect(removed).toEqual(["rpo_cloning"]);
+				expect(await dialog(alex).locator("[data-settings-error]").count()).toBe(0);
+			} finally {
+				await alex.unroute(one);
+				await alex.unroute(list);
+			}
+			await closeDialog(alex);
+		}),
+		60_000,
 	);
 
 	test(

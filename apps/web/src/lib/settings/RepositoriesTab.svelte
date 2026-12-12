@@ -8,7 +8,7 @@
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
-	import { WorkspaceRepositories } from "./repositories.svelte.ts";
+	import { WorkspaceRepositories, type WorkspaceRepo } from "./repositories.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -24,6 +24,16 @@
 	/** The repository whose ⋯ menu is open, and the button it hangs from. */
 	let menu = $state.raw<{ id: string; anchor: HTMLElement } | null>(null); // ui-state: the row menu that is open
 	const menuEntry = $derived(menu ? list.repos.find((entry) => entry.repo.id === menu!.id) : undefined);
+
+	/**
+	 * Closes the ⋯ menu and acts on its repository. The entry is read before the menu closes: `menuEntry` (and a
+	 * `{@const}` of it) is derived from `menu`, so read afterwards it is already undefined.
+	 */
+	function fromMenu(act: (entry: WorkspaceRepo) => void) {
+		const entry = menuEntry;
+		menu = null;
+		if (entry) act(entry);
+	}
 	const branchOptions = $derived((list.branching?.branches ?? []).map((branch) => ({ value: branch, label: branch })));
 
 	async function changed(done: Promise<boolean>) {
@@ -83,13 +93,13 @@
 	{@const entry = menuEntry}
 	<Menu anchor={menu.anchor} placement="bottom-end" label={`Actions for ${entry.repo.fullName}`} onclose={() => (menu = null)} data={{ "data-repository-menu-open": entry.repo.fullName }}>
 		{#if session.canEdit}
-			<MenuItem onselect={() => ((menu = null), void list.askBranch(entry))}>{#snippet leading()}<Icon name="branch" size={16} class="flex-none text-fg-muted" />{/snippet}Change branch…</MenuItem>
+			<MenuItem onselect={() => fromMenu((picked) => void list.askBranch(picked))}>{#snippet leading()}<Icon name="branch" size={16} class="flex-none text-fg-muted" />{/snippet}Change branch…</MenuItem>
 		{/if}
-		<MenuItem onselect={() => ((menu = null), window.open(`https://github.com/${entry.repo.fullName}`, "_blank", "noopener"))}>{#snippet leading()}<Icon name="github" size={16} class="flex-none text-fg-muted" />{/snippet}Open on GitHub</MenuItem>
+		<MenuItem onselect={() => fromMenu((picked) => window.open(`https://github.com/${picked.repo.fullName}`, "_blank", "noopener"))}>{#snippet leading()}<Icon name="github" size={16} class="flex-none text-fg-muted" />{/snippet}Open on GitHub</MenuItem>
 		{#if session.canEdit}
 			<MenuDivider />
 			<span class="contents" data-repository-remove>
-				<MenuItem tone="danger" onselect={() => ((menu = null), (list.removing = { entry, busy: false }))}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}Remove from workspace…</MenuItem>
+				<MenuItem tone="danger" onselect={() => fromMenu((picked) => (list.removing = { entry: picked, busy: false }))}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}Remove from workspace…</MenuItem>
 			</span>
 		{/if}
 	</Menu>

@@ -2,7 +2,7 @@ import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 
-type WorkspaceRepo = components["schemas"]["WorkspaceRepo"];
+export type WorkspaceRepo = components["schemas"]["WorkspaceRepo"];
 type Repo = components["schemas"]["Repo"];
 
 /** The repositories of a workspace, and the organization's other ones that can be added to it. */
