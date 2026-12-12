@@ -1,11 +1,11 @@
 ---
 title: Inbox and messages
 slug: features/inbox
-description: Direct messages and channels with the people in your workspace, unread counts in the sidebar, files pasted into a message, and one Inbox for messages, mentions and comments.
+description: Direct messages and channels with the people in your workspace, unread counts in the sidebar, files and references in a message, and one Inbox for messages, mentions and comments.
 section: How-to
 group: Plan in docs
 order: 14
-updated: 2026-12-07
+updated: 2026-12-11
 covers:
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/inbox/**
   - apps/web/src/lib/messages/**
@@ -33,10 +33,23 @@ workspace.
 
 ## Write
 
-Press **Enter** to send and **Shift Enter** for a new line. To attach a file, paste or drop it into the
-conversation. It is uploaded to `uploads/messages/<conversation>/` and sent with your next message, and pictures
-show inline. References such as `[[doc:…]](Brief)` and mentions of people become links, so the doc's Linked
-panel lists the message.
+Press **Enter** to send and **Shift Enter** for a new line. The toolbar under the field has **+** (attach), **@**
+(reference), code, list, link and emoji.
+
+**Attach.** Paste or drop a file anywhere on the conversation, press **⌘U** (Ctrl U), or pick **+**: Upload from
+computer, From workspace files, From a project, A canvas block, Screenshot of an app, or one of the pictures shared
+here recently. Each file waits above the field as a card with its size, its pages or rows, and its upload progress;
+**×** removes it. Files are uploaded to `uploads/messages/<conversation>/` and sent with your next message. Several
+pictures show as a 2×2 gallery with "+N"; other files as a card with **Preview**, **Use in…** and download.
+
+**Reference.** Type `@` to pick a person, doc, task, project, pull request, file or message. Tabs with counts narrow
+the list (**Tab** moves to the next kind), and a preview says who in the conversation can open it. **Enter** inserts
+it as a tag such as `@Brief` instead of `[[doc:…]](Brief)`, and Backspace removes the whole tag; **Shift Enter**
+inserts it as a card on its own line. What the draft references shows in a **Referencing** row.
+In the conversation, a task, pull request, doc section or message referenced on its own line shows as a live card.
+
+**Quote.** Paste or drop a copied message link alone into the field to quote that message above your reply.
+References and mentions of people become links, so the doc's Linked panel lists the message.
 
 Hover over one of your own messages to **Edit** or **Delete** it. A deleted message keeps its place as "Message
 deleted" and leaves search.

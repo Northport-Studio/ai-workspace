@@ -106,7 +106,7 @@
 			{#if view}
 				<footer class="flex-none border-t border-line p-2">
 					{#if view.error}<p class="mb-1 text-small text-danger-text" role="alert">{view.error}</p>{/if}
-					<MessageComposer value={view.draft} placeholder={`Message ${label}`} mentions={null} oninput={(value) => (view.draft = value)} onsend={() => void view.send()} />
+					<MessageComposer value={view.draft} placeholder={`Message ${label}`} mentions={null} oninput={(value) => (view.draft = value)} onsend={() => void view.send()} attachments={view.attachments} uploading={view.uploading} onfiles={(files) => void view.attach(files)} ondetach={(path) => view.detach(path)} />
 				</footer>
 			{/if}
 		</section>

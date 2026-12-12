@@ -13,6 +13,7 @@
 	import { onMount, untrack } from "svelte";
 	import { followAppearance } from "./code-editor-theme.svelte.ts";
 	import { Spinner } from "@yard/shared/ui";
+	import { freshLoad } from "#lib/stale-reload.ts";
 	import type { Monaco, MonacoTheme } from "./monaco.ts";
 	import type { SpecifierHit } from "./navigation.ts";
 
@@ -74,7 +75,7 @@
 	onMount(() => {
 		let disposed = false;
 		let created: Editor | null = null;
-		void import("./monaco.ts").then(
+		void freshLoad(() => import("./monaco.ts"))().then(
 			(module) => {
 				if (disposed || !host) return;
 				module.defineThemes();

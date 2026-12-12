@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { cardTargetsOf, docSectionOf, sectionLines } from "./message-cards.svelte.ts";
+import { cardTargetsOf, docSectionOf, messageRefOnly, plainExcerpt, quoteLabelOf, quoteOf, sectionLines, withQuote } from "./message-cards.svelte.ts";
 
 describe("cardTargetsOf", () => {
 	test("tasks, pull requests and doc sections, in the order the text names them, each once", () => {
@@ -38,5 +38,33 @@ describe("sectionLines", () => {
 	test("a missing heading has no lines; no heading reads from the top", () => {
 		expect(sectionLines(doc, "Nope")).toEqual([]);
 		expect(sectionLines("plain\n\ntext", null)).toEqual(["plain", "text"]);
+	});
+});
+
+describe("quotes", () => {
+	const quote = { id: "msg_1", label: "Mara Lind in #launch" };
+	test("a reply quoting a message: the quote line, then the reply", () => {
+		const body = withQuote("Agreed, ship it", quote);
+		expect(body).toBe("> [[conversation-message:msg_1]](Mara Lind in #launch)\n\nAgreed, ship it");
+		expect(quoteOf(body)).toEqual({ ...quote, rest: "Agreed, ship it" });
+		expect(withQuote("Hi", null)).toBe("Hi");
+		expect(quoteOf("> just a quote\n\nHi")).toBeNull();
+	});
+	test("the label names the author and the place", () => {
+		expect(quoteLabelOf("Mara Lind in #launch")).toEqual({ author: "Mara Lind", where: "#launch" });
+		expect(quoteLabelOf("Mara Lind")).toEqual({ author: "Mara Lind", where: null });
+	});
+	test("a copied message link alone starts a quote; with other text it does not", () => {
+		expect(messageRefOnly(" [[conversation-message:msg_1]](Mara Lind in #launch)\n")).toEqual(quote);
+		expect(messageRefOnly("see [[conversation-message:msg_1]](Mara Lind in #launch)")).toBeNull();
+	});
+	test("a message as one plain line: no quote, references by label, no marks", () => {
+		expect(plainExcerpt("> [[conversation-message:m]](A in #b)\n\n**Ship** [[task:t1]](T-4 Fix it) and [docs](https://x)\n- one")).toBe("Ship T-4 Fix it and docs one");
+	});
+});
+
+describe("message cards", () => {
+	test("a referenced message is a card; the quoted one is not repeated under the reply", () => {
+		expect(cardTargetsOf("see [[conversation-message:msg_2]](Jonas in #design)")).toEqual([{ kind: "message", key: "conversation-message:msg_2", id: "msg_2", label: "Jonas in #design" }]);
 	});
 });

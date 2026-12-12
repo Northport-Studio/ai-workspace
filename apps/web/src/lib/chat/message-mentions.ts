@@ -1,5 +1,6 @@
 /**
- * A person's message as the feed draws it: its text cut into words and mention chips (`@file`, `@Person`), and the
+ * A person's message as the feed draws it: its text cut into words and mention chips (`@file`, `@Person`, and each
+ * `[[kind:target]](label)` reference the composer wrote as an `@label` chip), and the
  * chip row of what it was sent with, grouped by kind. A file already drawn in the text is not repeated in the row.
  */
 import { fileMentionKey, groupMentions, mentionSegments, refOfFile, type MentionPerson } from "@yard/shared/chat";
@@ -7,6 +8,7 @@ import type { ChatContextRef } from "@yard/shared/contract";
 import type { EntityRef } from "@yard/shared/entity";
 import type { Reference } from "@yard/shared/doc";
 import type { ChatMessagePart, MentionChipGroup } from "@yard/shared/ui";
+import { showText } from "@yard/shared/ui/app/composer/tokens.ts";
 import { mentionChipOf, personChip, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
 
 export interface MessageMentionOptions {
@@ -17,6 +19,26 @@ export interface MessageMentionOptions {
 	chip?: (ref: EntityRef, extra?: Partial<MentionChipProps>) => MentionChipProps;
 	/** Entity keys the row leaves out: in a doc's chat, the doc itself. */
 	skip?: readonly string[];
+	/** The chip of a `[[kind:target]](label)` reference in the text; null leaves it as its label. */
+	reference?: (ref: Reference) => MentionChipProps | null;
+}
+
+/** Plain text with its references cut out as chips (or their labels, when there is no chip for one). */
+function referenceParts(text: string, options: MessageMentionOptions, inline: Set<string>): ChatMessagePart[] {
+	const { tokens } = showText(text);
+	if (!tokens.length) return [{ text }];
+	const chipOf = options.reference ?? ((ref: Reference) => referenceChipOf(ref, options));
+	const parts: ChatMessagePart[] = [];
+	let at = 0;
+	for (const token of tokens) {
+		if (token.from > at) parts.push({ text: text.slice(at, token.from) });
+		const chip = chipOf(token.ref);
+		if (chip) inline.add(`${token.ref.kind}:${token.ref.target}`);
+		parts.push(chip ? { chip } : { text: token.ref.title || token.ref.target });
+		at = token.to;
+	}
+	if (at < text.length) parts.push({ text: text.slice(at) });
+	return parts;
 }
 
 /** A file's chip: a link the file card shows when the chat can open it. */
@@ -30,18 +52,18 @@ function fileChip(path: string, written: string, options: MessageMentionOptions)
 export function messageMentions(message: { text: string; context: readonly ChatContextRef[]; attachments: readonly string[] }, options: MessageMentionOptions = {}): { parts?: ChatMessagePart[]; groups: MentionChipGroup[] } {
 	const segments = mentionSegments(message.text, { files: message.attachments, people: options.people });
 	const inline = new Set<string>();
-	const parts: ChatMessagePart[] = segments.map((segment) => {
-		if (segment.kind === "text") return { text: segment.text };
-		if (segment.kind === "person") return { chip: personChip(segment) };
+	const parts: ChatMessagePart[] = segments.flatMap((segment): ChatMessagePart[] => {
+		if (segment.kind === "text") return referenceParts(segment.text, options, inline);
+		if (segment.kind === "person") return [{ chip: personChip(segment) }];
 		inline.add(fileMentionKey(segment.path));
-		return { chip: fileChip(segment.path, segment.text.slice(1), options) };
+		return [{ chip: fileChip(segment.path, segment.text.slice(1), options) }];
 	});
 	const groups = groupMentions(message.context, message.attachments, { skip: [...inline, ...(options.skip ?? [])] }).map((group) => ({
 		id: group.id,
 		label: group.label,
 		chips: group.items.map((item) => (item.ref.kind === "file" ? fileChip(item.ref.id, item.ref.id, options) : (options.chip?.(item.ref) ?? mentionChipOf(item.ref, { ref: item.ref })))),
 	}));
-	return { parts: segments.some((segment) => segment.kind !== "text") ? parts : undefined, groups };
+	return { parts: parts.some((part) => "chip" in part) ? parts : undefined, groups };
 }
 
 /**

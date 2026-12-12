@@ -14,6 +14,7 @@
 		ChatHead,
 		CommandPalette,
 		ComposerSuggest,
+		TokenField,
 		DictationButton,
 		FilePeek,
 		GithubPeek,
@@ -73,6 +74,9 @@
 	} = $props();
 	/** The room switch's side once it was pressed. */
 	let roomSide = $state<"workspace" | "place" | null>(null);
+	/** TokenField: what is typed in the demo field, as markup. */
+	let tokenValue = $state<string | null>(null);
+	const tokenStart = "Spend less on [[doc:doc_y16q05qdb15v8y6x8rc0b8t7g4]](AI usage: spending less on Opus) — see [[prototype:proto_bulkbar01]](Bulk bar) too";
 
 	const now = Date.parse("2026-10-05T10:02:00Z");
 	// Mentions: a person's message with an @file and an @Person, what it was sent with, and an agent reply's references.
@@ -416,6 +420,17 @@
 		{:else}
 			<div class="relative mt-[150px] h-[1px]"><ComposerSuggest id="demo-commands" items={commands.map((command) => ({ kind: "command" as const, command }))} active={p.active ?? 1} onpick={() => {}} onhover={() => {}} /></div>
 		{/if}
+	</div>
+{:else if p.kind === "TokenField"}
+	<div class="flex w-full max-w-[420px] min-w-0 flex-col gap-[8px]">
+		<TokenField
+			value={tokenValue ?? (p.variant === "plain" ? "No references, just text" : tokenStart)}
+			rows={3}
+			aria-label="Message"
+			class="box-border block w-full resize-none rounded-control border border-line bg-surface px-3 py-2 text-body text-fg outline-none focus:border-accent"
+			oninput={(next) => (tokenValue = next)}
+		/>
+		<p class="text-small text-fg-muted break-words">Sent as: <code class="break-all">{tokenValue ?? (p.variant === "plain" ? "No references, just text" : tokenStart)}</code></p>
 	</div>
 {:else if p.kind === "DictationButton"}
 	<div class="flex items-center gap-[8px]">

@@ -145,7 +145,7 @@
 	});
 	/** A person's message: its mentions as chips, and what it was sent with as a grouped row. In a doc's chat the doc itself is left out of the row. */
 	const sentWith = (message: ChatMessageDto) =>
-		messageMentions(message, { people: roomPeople, fileHref, chip: mentions ? (r, extra) => mentions.chip(r, extra) : undefined, skip: docs ? message.context.filter((c) => c.type === "doc").map((c) => `doc:${c.id}`) : [] });
+		messageMentions(message, { people: roomPeople, fileHref, chip: mentions ? (r, extra) => mentions.chip(r, extra) : undefined, reference: referenceChip, skip: docs ? message.context.filter((c) => c.type === "doc").map((c) => `doc:${c.id}`) : [] });
 
 	/** How close to the end still counts as "at the bottom". */
 	const NEAR = 40;

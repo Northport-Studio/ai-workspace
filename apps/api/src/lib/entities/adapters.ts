@@ -124,7 +124,7 @@ function projectEntity(row: ContainerRow, workspaceId: string, repos: RepoRow[] 
 			Text: derived({ markdown: row.instructions }, row.createdBy, at),
 			Status: derived({ state, tone: state === "error" ? "danger" : state === "awaiting_input" ? "warning" : state === "done" ? "success" : "neutral" }, null, at),
 			Context: contextOf("project", at),
-			Preview: derived({ href: `/projects/${row.slug}`, inPlace: "project" }, null, at),
+			Preview: derived({ href: `/c/${row.slug}`, inPlace: "project" }, null, at),
 			Review: derived(reviewOf(row, repos), null, at),
 		},
 	};

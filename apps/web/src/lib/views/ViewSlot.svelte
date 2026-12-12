@@ -108,7 +108,7 @@
 				const me = context.me as ({ id: string; name: string; isAdmin?: boolean } | null | undefined);
 				return me ? { id: me.id, name: me.name, admin: me.isAdmin === true } : null;
 			},
-			// A mod names addresses under the workspace (`/projects/x`); the app's routes are under `/<org>/w/<workspace>`.
+			// A mod names addresses under the workspace (`/c/x`); the app's routes are under `/<org>/w/<workspace>`.
 			open: (href) => {
 				const to = inWorkspace(href, page.url.pathname);
 				if (to) void goto(to);

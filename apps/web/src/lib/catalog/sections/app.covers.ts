@@ -25,6 +25,7 @@ export const covers = [
 	"ChatHead",
 		"Composer",
 	"ComposerSuggest",
+	"TokenField",
 	"ModelPill",
 	"AgentMenu",
 	"ComposerPicker",

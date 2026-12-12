@@ -9,6 +9,7 @@ import { uploadFile } from "#lib/uploads.ts";
 import { captureScreen } from "./screen-capture.ts";
 import { attachmentKind, type AttachmentKind } from "@yard/shared/ui/app/composer/attachment-kind.ts";
 import { previewOf, releaseThumb } from "./attachment-preview.ts";
+import { factsOf } from "#lib/messages/file-facts.ts";
 
 /** One attachment of a prompt box, as `Composer` draws it: `path` once it is in the workspace. */
 export interface ComposerFile {
@@ -28,6 +29,11 @@ export interface ComposerFile {
 	size?: number;
 	/** A text file's first lines (`attachment-preview.ts`). */
 	excerpt?: string;
+	/** Pasted rather than picked: a message's tray says so. */
+	pasted?: boolean;
+	/** A PDF's pages, a table's rows, when read (`file-facts.ts`). */
+	pages?: number;
+	rows?: number;
 }
 
 /** Turns a path of `ComposerFile.path` (from the home) into an address the browser loads, or null when it cannot. */
@@ -51,10 +57,11 @@ export type UploadPatch = Pick<ComposerFile, "progress" | "error" | "path">;
  * Uploads one file as an attachment and reports on it: progress (held under 1 until the workspace has it), then
  * the path, or the reason it stopped. Resolves to the path, or null.
  */
-export async function uploadAttachment(workspaceId: string, file: File, set: (patch: UploadPatch) => void, options: { container?: string } = {}): Promise<string | null> {
+export async function uploadAttachment(workspaceId: string, file: File, set: (patch: UploadPatch) => void, options: { container?: string; conversation?: string } = {}): Promise<string | null> {
 	set({ progress: 0, error: undefined });
 	try {
-		const { path } = await uploadFile(workspaceId, file, { purpose: "attachments", container: options.container, onProgress: (fraction) => set({ progress: Math.min(fraction, 0.99) }) });
+		const where = options.conversation ? { conversation: options.conversation } : { purpose: "attachments" as const, container: options.container };
+		const { path } = await uploadFile(workspaceId, file, { ...where, onProgress: (fraction) => set({ progress: Math.min(fraction, 0.99) }) });
 		set({ path, progress: undefined });
 		return path;
 	} catch (err) {
@@ -71,11 +78,16 @@ export class ComposerAttachments {
 	readonly #files = new Map<string, File>();
 	readonly #workspaceId: () => string;
 	readonly #fileUrl: AttachmentFileUrl | undefined;
+	readonly #conversation: string | undefined;
 
-	/** `fileUrl` loads a workspace file attached by its path (`@`, Files): pictures then show their thumbnail. */
-	constructor(workspaceId: () => string, fileUrl?: AttachmentFileUrl) {
+	/**
+	 * `fileUrl` loads a workspace file attached by its path (`@`, Files): pictures then show their thumbnail. With
+	 * `conversation`, files go to `uploads/messages/<id>/` for its members, and a PDF's pages or a table's rows are read.
+	 */
+	constructor(workspaceId: () => string, fileUrl?: AttachmentFileUrl, options: { conversation?: string } = {}) {
 		this.#workspaceId = workspaceId;
 		this.#fileUrl = fileUrl;
+		this.#conversation = options.conversation;
 	}
 
 	/** Something is still on its way up. */
@@ -89,13 +101,14 @@ export class ComposerAttachments {
 	}
 
 	/** Files picked, pasted or dropped: each uploaded, a chip with its progress meanwhile. */
-	attach(files: Iterable<File>): void {
+	attach(files: Iterable<File>, options: { pasted?: boolean } = {}): void {
 		for (const file of files) {
 			const id = `att-${++seq}`;
 			// The preview is there with the chip, before the upload starts; a text's lines and a video's frame follow.
 			const { now, later } = previewOf(file);
-			this.items = [...this.items, { id, name: file.name || "pasted file", progress: 0, ...now }];
+			this.items = [...this.items, { id, name: file.name || "pasted file", progress: 0, ...now, ...(options.pasted ? { pasted: true } : {}) }];
 			void later?.then((patch) => this.#patch(id, patch));
+			if (this.#conversation) void factsOf(file.name, file).then(({ pages, rows }) => this.#patch(id, { pages, rows }), () => undefined);
 			this.#upload(id, file);
 		}
 	}
@@ -156,6 +169,6 @@ export class ComposerAttachments {
 
 	#upload(id: string, file: File): void {
 		this.#files.set(id, file);
-		void uploadAttachment(this.#workspaceId(), file, (patch) => this.#patch(id, patch)).then((path) => path && this.#files.delete(id));
+		void uploadAttachment(this.#workspaceId(), file, (patch) => this.#patch(id, patch), { conversation: this.#conversation }).then((path) => path && this.#files.delete(id));
 	}
 }
