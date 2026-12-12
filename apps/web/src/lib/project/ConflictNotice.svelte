@@ -13,6 +13,8 @@
 		resolving?: boolean;
 		/** A request is in flight. */
 		busy?: boolean;
+		/** "Resolve manually" is under way. */
+		manualBusy?: boolean;
 		/** Nothing can be started from here (a viewer). */
 		readonly?: boolean;
 		/** The file list and the hint show. Collapsed, only the headline, the file count and the button. */
@@ -20,9 +22,11 @@
 		/** Offers "Show files" / "Hide files"; without it the card has no toggle. */
 		ontoggle?: (expanded: boolean) => void;
 		onresolve: () => void;
+		/** Offers "Resolve manually": the conflicts are opened in the editor of the Changes tab. */
+		onmanual?: () => void;
 	}
 
-	let { title, files, loading = false, resolving = false, busy = false, readonly = false, expanded = true, ontoggle, onresolve }: Props = $props();
+	let { title, files, loading = false, resolving = false, busy = false, manualBusy = false, readonly = false, expanded = true, ontoggle, onresolve, onmanual }: Props = $props();
 
 	/** More than this many are folded into "and N more". */
 	const SHOWN = 8;
@@ -34,7 +38,8 @@
 		{#if resolving}
 			<span class="flex flex-none" role="status"><Status variant="plain" tone="info" label="Resolving conflicts…" /></span>
 		{:else if !readonly}
-			<Button variant="secondary" size="md" loading={busy} onclick={() => onresolve()}>Resolve with the agent</Button>
+			{#if onmanual}<Button variant="ghost" size="md" loading={manualBusy} disabled={busy} onclick={() => onmanual()}>Resolve manually</Button>{/if}
+			<Button variant="secondary" size="md" loading={busy} disabled={manualBusy} onclick={() => onresolve()}>Resolve with the agent</Button>
 		{/if}
 	{/snippet}
 	{#if loading}

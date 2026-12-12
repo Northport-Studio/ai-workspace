@@ -146,6 +146,12 @@
 				note = "resolve with the agent";
 				shown = false;
 			}}
+			onmanual={p.operation === "merge"
+				? () => {
+						note = "resolve manually";
+						shown = false;
+					}
+				: undefined}
 			onabort={() => {
 				note = `abort the ${p.operation}`;
 				shown = false;

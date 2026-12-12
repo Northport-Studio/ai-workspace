@@ -279,6 +279,10 @@ The workspace's reviewer and its Ask before list are on the Agents tab ([agents.
 
 ### Merge conflicts, the rest
 
+- Resolving conflicts by hand (Changes tab, "Resolve manually") settles text files only: a binary file is kept as this branch has it and a file deleted on one side stays deleted. Offer "Keep theirs" for those too (`git checkout --theirs`, `git rm`), as `ConflictFilePick` does for workspace conflicts.
+- The conflict editor reads only merges it started or found half done; a rebase, cherry-pick or revert left half done still goes to the agent or Abort.
+- No full-stack e2e test drives the conflict editor against a real runner merge: the runner's half (`updateFromBase` with `keep`, `finishMerge`) is covered in `apps/runner/src/git/worktree-git.test.ts`, the markers in `apps/web/src/lib/code/conflict-markers.test.ts`, the layout by the ConflictEditor catalog story.
+
 - Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.
 - `drizzle-kit generate` makes the moved migration again only when exactly one of ours moved and drizzle-kit is installed in the worktree; otherwise the journal is rewritten and our snapshot is chained after the base's, which leaves it without the base's tables until the next `db:generate`.
 - Check on a real GitHub App that "has conflicts" is said once per base commit: GitHub's `base.sha` on `/pulls/{n}` is what the notice is keyed on.
