@@ -450,7 +450,7 @@ describe("workspace settings", () => {
 			// Delete forever: one project, after the usual confirm.
 			await row(second).getByRole("button", { name: "Delete forever" }).click();
 			await alex.getByRole("dialog", { name: 'Delete project "Pricing survey"?' }).getByRole("button", { name: /^Delete (project|anyway)$/ }).click();
-			await toast(alex, 'Deleted project "Pricing survey"').waitFor(T);
+			await toast(alex, 'Deleting project "Pricing survey"').waitFor(T);
 			await until("two closed projects left", () => projects.locator("[data-closed-project]").count(), (n) => n === 2);
 			expect((await closedList()).map((c) => c.title).sort()).toEqual(["Launch checklist", "Onboarding copy"]);
 			expect(await row(third).count()).toBe(1);
