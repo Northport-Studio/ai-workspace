@@ -306,7 +306,9 @@ export async function createTask(db: Db, workspaceId: string, userId: string, bo
 }
 
 /** Change a task. Leaving a cycle leaves its goal too; `doneAt` follows the status. */
-export async function updateTask(db: Db, row: TaskRow, userId: string, body: TaskFields): Promise<TaskRow> {
+export async function updateTask(db: Db, row: TaskRow, userId: string, given: TaskFields): Promise<TaskRow> {
+	// Its first project starts it, as "Start now" does: a Todo task is In progress from then (the start box links it so).
+	const body = given.containerId && !row.containerId && given.status === undefined && row.status === "todo" ? { ...given, status: "doing" as const } : given;
 	await checkTaskFields(db, row.workspaceId, body, row);
 	const leavesGoal = body.cycleId !== undefined && body.cycleId !== row.cycleId && body.cycleGoalId === undefined;
 	const doneAt = body.status === undefined || body.status === row.status ? {} : { doneAt: body.status === "done" ? new Date() : null };

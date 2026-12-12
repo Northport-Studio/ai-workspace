@@ -45,14 +45,30 @@ export function keyOfWorkRef(ref: WorkRef): string | null {
 	return entity ? entityKey(entity) : null;
 }
 
-/** A key a frame gave, as a chip of the start box. The key's id stands for its name until the chip is read. */
-export function workRefOfKey(key: string): WorkRef | null {
+/**
+ * A key a frame gave, as a chip of the start box, named `named` when the app knows its name (the ticket's own record
+ * says it); otherwise the key's id stands for it.
+ */
+export function workRefOfKey(key: string, named?: string | null): WorkRef | null {
 	const ref = refOfEntityKey(key);
 	if (!ref) return null;
-	const label = ref.id.split("/").pop() || ref.id;
+	const label = named || ref.id.split("/").pop() || ref.id;
 	if (ref.kind === "file") return { kind: "file", id: ref.id, path: ref.id, label };
 	if (ref.kind === "doc" || ref.kind === "project" || ref.kind === "prototype" || ref.kind === "research" || ref.kind === "monitor") return { kind: ref.kind, id: ref.id, label };
 	return { kind: "entity", id: key, label };
+}
+
+/** The chip names a task entity gives: its title, "Description" for its doc, what is attached and its repositories. */
+export function ticketNames(task: string, components: Record<string, { data?: unknown } | undefined>): Map<string, string> {
+	const out = new Map<string, string>();
+	const data = <T>(name: string) => (components[name]?.data ?? null) as T | null;
+	const title = data<{ text?: string }>("Title")?.text;
+	if (title) out.set(`task:${task.replace(/^task:/, "")}`, title);
+	const doc = data<{ id?: string }>("Doc")?.id;
+	if (doc) out.set(`doc:${doc}`, "Description");
+	for (const item of data<{ items?: { ref?: string; label?: string }[] }>("Attached")?.items ?? []) if (item.ref && item.label) out.set(item.ref, item.label);
+	for (const repo of data<{ items?: { id?: string; name?: string }[] }>("Repos")?.items ?? []) if (repo.id && repo.name) out.set(`repo:${repo.id}`, repo.name);
+	return out;
 }
 
 export class FrameTicket {
@@ -99,12 +115,20 @@ export class FrameTicket {
 		return `file:${sent.path}`;
 	}
 
-	start(draft: FrameStart): Promise<{ id: string; slug: string } | null> {
+	async start(draft: FrameStart): Promise<{ id: string; slug: string } | null> {
 		const session = this.session();
-		if (!session?.work) return Promise.reject(new Error("Work starts only inside a workspace."));
-		const refs = draft.refs.flatMap((key) => workRefOfKey(key) ?? []);
+		if (!session?.work) throw new Error("Work starts only inside a workspace.");
+		// The chips are named from the ticket as the app reads it, not by the frame.
+		const names = draft.task ? await this.#names(draft.task) : new Map<string, string>();
+		const refs = draft.refs.flatMap((key) => workRefOfKey(key, names.get(key)) ?? []);
 		const agent = draft.agent?.provider ? { provider: draft.agent.provider, model: draft.agent.model } : null;
 		return session.work.startTask(draft.task, { text: draft.text, refs, specFirst: draft.flow === "spec", agent, runnerId: draft.agent?.runnerId ?? null });
+	}
+
+	/** The names of what a ticket names: itself, its description doc, what is attached and its repositories. Empty when it cannot be read. */
+	async #names(task: string): Promise<Map<string, string>> {
+		const entity = await unwrap(api.GET("/v1/workspaces/{ws}/entities/{entity}", { params: { path: { ws: this.workspaceId, entity: `task:${task}` } } })).catch(() => null);
+		return ticketNames(task, entity?.components ?? {});
 	}
 
 	/**
