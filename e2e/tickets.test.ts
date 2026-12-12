@@ -273,6 +273,63 @@ describe("Tickets", () => {
 	);
 
 	test(
+		"Sidebar peeks: resting on Feedback or Tickets opens its peek as a bar; a row opens on click and attaches when dragged onto a ticket; the card mode is kept per peek",
+		journey("tickets-peek", () => [alex], async () => {
+			const fb = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/feedback`, { json: { kind: "bug", title: "Peeked thumbnails are blurry" } });
+			const made = await e2e.api<TaskDto>("alex", `/v1/workspaces/${ws}/tasks`, { json: { title: "Sharpen the thumbnails" } });
+			await openTicket("Sharpen the thumbnails");
+			const navRow = (label: string) => alex.locator("[data-sidebar-nav]", { hasText: new RegExp(`^\\s*${label}`) }).first();
+			const peek = alex.locator("[data-nav-hover]");
+
+			// Resting on Feedback: its peek, a bar over the page by default, with its rows.
+			await navRow("Feedback").hover();
+			await peek.waitFor(T);
+			expect(await peek.getAttribute("data-peek-mode")).toBe("bar");
+			const row = peek.locator("[data-view-row]", { hasText: "Peeked thumbnails are blurry" }).first();
+			await row.hover();
+			await row.waitFor(T);
+			await keepShot(alex, "tickets-peek-bar");
+
+			// A row drags as the thing it is: let go on the open ticket, it is attached.
+			const raw = await row.evaluate((el) => {
+				const data = new DataTransfer();
+				el.dispatchEvent(new DragEvent("dragstart", { dataTransfer: data, bubbles: true, cancelable: true }));
+				el.dispatchEvent(new DragEvent("dragend", { dataTransfer: data, bubbles: true }));
+				return data.getData("application/x-yard-item");
+			});
+			expect(raw).toContain(`feedback:${fb.id}`);
+			await drop({ raw });
+			await until("the feedback is attached", () => attached(made.number), (r) => r.includes(`feedback:${fb.id}`), 20_000);
+			await rows().filter({ hasText: "Peeked thumbnails are blurry" }).waitFor(T);
+
+			// Card mode, picked in the peek's head, is kept for Feedback across a reload; Tickets' stays a bar.
+			await navRow("Feedback").hover();
+			await peek.waitFor(T);
+			await peek.locator("[data-peek-switch] [role='radio'][aria-label='Card']").click();
+			await alex.locator("[data-nav-hover][data-peek-mode='card']").waitFor(T);
+			await alex.reload();
+			await navRow("Feedback").hover();
+			await alex.locator("[data-nav-hover][data-peek-mode='card']").waitFor(T);
+			await keepShot(alex, "tickets-peek-card");
+			await navRow("Tickets").hover();
+			await until("Tickets' peek", () => peek.getAttribute("data-nav-hover").catch(() => null), (v) => !!v && v.startsWith("tickets"), 20_000);
+			expect(await peek.getAttribute("data-peek-mode")).toBe("bar");
+			await peek.getByRole("tab", { name: /Backlog/ }).click();
+			await peek.locator("[data-view-row]", { hasText: "Sharpen the thumbnails" }).first().waitFor(T);
+
+			// A click on a row opens what it is, and the peek closes.
+			await navRow("Feedback").hover();
+			await until("Feedback's peek", () => peek.getAttribute("data-nav-hover").catch(() => null), (v) => !!v && v.startsWith("feedback"), 20_000);
+			const fbRow = peek.locator("[data-view-row]", { hasText: "Peeked thumbnails are blurry" }).first();
+			await fbRow.hover();
+			await fbRow.click();
+			await until("the feedback opens", () => alex.url(), (u) => u.includes("/feedback"), 20_000);
+			await peek.waitFor({ state: "detached", ...T });
+		}),
+		120_000,
+	);
+
+	test(
 		"Repositories: none picked, Start work fills the ones the ticket names and offers the others; picked, they are what it starts with",
 		journey("tickets-repos", () => [alex], async () => {
 			// A second repository on the workspace, so there is one to offer.
