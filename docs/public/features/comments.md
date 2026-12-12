@@ -48,7 +48,8 @@ workspace are notified.
 
 The box has the same tools as a chat's, smaller: the paperclip, **@** and
 **/**. Where the box can attach the workspace's things, `@` offers them
-after the people, and picking one attaches it. `/` offers `/screenshot`
+after the people, and picking one attaches it: on a doc's comments, the
+workspace's other docs and its canvas blocks. `/` offers `/screenshot`
 (where your browser can share a screen) and, in a thread, `/resolve` or
 `/reopen`.
 

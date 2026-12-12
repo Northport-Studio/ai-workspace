@@ -394,6 +394,11 @@ Drag a row of the sidebar (a doc, prototype, project or research), a row of
 Everything, a chat tab or blocks of a canvas onto it: it gets an accent
 border and "Drop to add as context", and what you drop becomes a chip.
 
+Its tools are the chat's: the paperclip (a file, a screenshot or **Add
+context**), **@** to add a doc, block, prototype or project by name, and **/**
+for commands (`/attach`, and `/screenshot` where your browser can share a
+screen).
+
 ## Chats belong to a doc {#chats}
 
 The right column holds the open chats as tabs: a spinner while the agent works,
