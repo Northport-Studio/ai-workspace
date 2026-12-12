@@ -53,3 +53,16 @@ describe("what the context dialog holds", () => {
 		expect(CATEGORIES.find((c) => c.id === "projects")!.icon).toBe(kindOf("project")!.icon);
 	});
 });
+
+describe("feedback and links (a ticket's picker)", () => {
+	it("a pasted address is a link row; other text is none", async () => {
+		const { linkItem } = await import("./context-dialog.svelte.ts");
+		expect(linkItem(" https://example.com/a/b ")).toEqual({ category: "links", ref: { kind: "entity", id: "url:https://example.com/a/b", label: "example.com/a/b" } });
+		expect(linkItem("example.com")).toBeNull();
+		expect(linkItem("https://a b")).toBeNull();
+	});
+	it("feedback and links picked elsewhere land in their own categories", () => {
+		expect(categoryOf({ kind: "entity", id: "feedback:fbe_1", label: "Dark mode" })).toBe("feedback");
+		expect(categoryOf({ kind: "entity", id: "url:https://example.com/", label: "example.com" })).toBe("links");
+	});
+});

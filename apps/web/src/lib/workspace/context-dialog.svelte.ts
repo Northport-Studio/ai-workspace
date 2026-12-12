@@ -15,10 +15,13 @@ const refKey = (ref: Pick<WorkRef, "kind" | "id" | "ref">): string => `${ref.kin
 /** One key per chosen thing: a block is its id whether it was picked as a block or as a prototype. */
 export const choiceKey = (ref: Pick<WorkRef, "kind" | "id" | "ref">): string => (ref.kind === "block" || ref.kind === "prototype" ? ref.id : refKey(ref));
 
-export type CatalogCategory = "docs" | "prototypes" | "projects" | "research" | "repositories" | "blocks" | "files";
+export type CatalogCategory = "docs" | "prototypes" | "projects" | "research" | "repositories" | "blocks" | "files" | "feedback" | "links";
+
+/** Listed only where the dialog is asked for them (`more`): a ticket's context takes them, a project's does not. */
+export const MORE_CATEGORIES: readonly CatalogCategory[] = ["feedback", "links"];
 
 /** The kind each category lists: its label and icon are the kind's own, from the registry. */
-const CATEGORY_KIND: Record<CatalogCategory, Parameters<typeof kindOf>[0]> = { docs: "doc", prototypes: "prototype", projects: "project", research: "research", repositories: "repo", blocks: "block", files: "file" };
+const CATEGORY_KIND: Record<CatalogCategory, Parameters<typeof kindOf>[0]> = { docs: "doc", prototypes: "prototype", projects: "project", research: "research", repositories: "repo", blocks: "block", files: "file", feedback: "feedback", links: "url" };
 const CATEGORY_TEXT: Record<CatalogCategory, { label?: string; icon?: IconName; empty: string }> = {
 	docs: { label: "Docs", empty: "No docs yet." },
 	prototypes: { label: "Prototypes", empty: "No prototypes yet." },
@@ -27,7 +30,21 @@ const CATEGORY_TEXT: Record<CatalogCategory, { label?: string; icon?: IconName; 
 	repositories: { label: "Repositories", empty: "No repositories on this workspace yet." },
 	blocks: { label: "Blocks", icon: "layers", empty: "No blocks on a canvas yet." },
 	files: { label: "Files", empty: "No files found." },
+	feedback: { label: "Feedback", empty: "No open feedback." },
+	links: { label: "Links", icon: "link", empty: "Paste a link in the search to add it." },
 };
+
+/** A pasted address, as the row that adds it: `https://…` only, trimmed. */
+export function linkItem(query: string): CatalogItem | null {
+	const text = query.trim();
+	if (!/^https?:\/\/\S+$/i.test(text)) return null;
+	try {
+		const url = new URL(text);
+		return { category: "links", ref: { kind: "entity", id: `url:${url.href}`, label: url.host + (url.pathname === "/" ? "" : url.pathname) } };
+	} catch {
+		return null;
+	}
+}
 
 export const CATEGORIES: { id: CatalogCategory; label: string; icon: IconName; empty: string }[] = (Object.keys(CATEGORY_KIND) as CatalogCategory[]).map((id) => {
 	const kind = kindOf(CATEGORY_KIND[id]);
@@ -61,6 +78,9 @@ export function categoryOf(ref: WorkRef): CatalogCategory {
 			return "repositories";
 		case "file":
 			return "files";
+		// Feedback and links are picked as stored things, by key.
+		case "entity":
+			return ref.id.startsWith("feedback:") ? "feedback" : ref.id.startsWith("url:") ? "links" : "blocks";
 		default:
 			return "blocks";
 	}
