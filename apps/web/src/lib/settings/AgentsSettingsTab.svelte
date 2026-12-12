@@ -92,6 +92,24 @@
 	</div>
 </SettingsSection>
 
+<SettingsSection layout="field" title="Models by skill" description="Which model does which kind of work, per agent. Used when nobody picked a model; a model picked for a ticket, a project or a rule wins. Unset: each agent runs its own model.">
+	<div class="flex flex-col gap-2" data-skill-models>
+		{#each crew.skillGrid as row (row.skill)}
+			<div class="grid grid-cols-[minmax(0,160px)_minmax(0,1fr)] items-start gap-2 max-sm:grid-cols-1" data-skill-model={row.skill}>
+				<span class="flex flex-col pt-1"><span class="text-small font-medium text-fg">{row.label}</span><span class="text-small text-fg-muted">{row.hint}</span></span>
+				<div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
+					{#each row.cells as cell (cell.provider)}
+						<span class="flex min-w-0 items-center gap-2" data-skill-model-cell={cell.provider}>
+							<AgentLogo provider={cell.provider} size={16} />
+							<span class="min-w-0 flex-1"><Select label="{row.label} on {cell.name}" hideLabel full size="sm" value={cell.value} options={cell.options} disabled={!session.isOwner || crew.busy} onchange={(value) => void crew.setSkillModel(row.skill, cell.provider, value)} /></span>
+						</span>
+					{/each}
+				</div>
+			</div>
+		{/each}
+	</div>
+</SettingsSection>
+
 <SettingsSection layout="field" title="Accounts" description="Agents run on these accounts in this workspace.">
 	<div class="flex flex-col items-start gap-2" data-agent-accounts-summary>
 		{#each signedIn as account (account.id)}

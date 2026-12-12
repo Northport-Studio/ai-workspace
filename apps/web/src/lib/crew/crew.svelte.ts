@@ -3,6 +3,7 @@
  * and the caller's own accounts bound to it. The only place that calls the crew routes.
  */
 import type { components } from "@yard/shared/client";
+import { AGENT_CATALOG, CREW_SKILLS, type CrewSkill } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 
@@ -11,6 +12,7 @@ export type CrewRule = components["schemas"]["CrewRule"];
 export type CrewSettings = components["schemas"]["CrewSettings"];
 export type BoundAccount = components["schemas"]["BoundAccount"];
 export type ChatSummary = components["schemas"]["ChatSummary"];
+export type SkillModel = components["schemas"]["SkillModel"];
 
 /** Where a change to a rule goes: this project only, or the whole workspace. */
 export type RuleScope = "project" | "workspace";
@@ -36,6 +38,8 @@ export class CrewState {
 	rules = $state.raw<CrewRule[]>([]);
 	settings = $state.raw<CrewSettings | null>(null);
 	accounts = $state.raw<BoundAccount[]>([]);
+	/** "Models by skill": which model each CLI runs for each kind of work. Empty: every agent runs its own model. */
+	skillModels = $state.raw<SkillModel[]>([]);
 	/** What runs in the chat shown: its children, with their agents. */
 	running = $state.raw<ChatSummary[]>([]);
 	loaded = $state(false);
@@ -56,6 +60,24 @@ export class CrewState {
 	/** The rules as the list draws them: not those this project deleted (they are counted as changed, and Reset brings them back). */
 	readonly shown = $derived(this.rules.filter((rule) => !rule.removed));
 
+	/** The kinds of work, each with a model picker per CLI the workspace's agents use (built-in ones: a mod's agent has one model). */
+	readonly skillGrid = $derived.by(() => {
+		const providers = [...new Set(this.agents.map((agent) => agent.provider))].flatMap((provider) => {
+			const entry = AGENT_CATALOG.find((one) => one.provider === provider);
+			// The catalog holds the built-in CLIs only: a mod's agent is not in it.
+			return entry ? [{ provider: entry.provider as SkillModel["provider"], name: entry.name, options: [{ value: "", label: "The agent's own model" }, ...entry.models.map((model) => ({ value: model.id, label: model.name }))] }] : [];
+		});
+		return CREW_SKILLS.map((skill) => ({ ...skill, cells: providers.map((one) => ({ ...one, value: this.skillModels.find((m) => m.skill === skill.skill && m.provider === one.provider)?.model ?? "" })) }));
+	});
+
+	/** Sets (or, with "", clears) the model one CLI runs for one kind of work; the rest of the map stays. */
+	setSkillModel(skill: SkillModel["skill"], provider: SkillModel["provider"], model: string): Promise<boolean> {
+		const kept = this.skillModels.filter((m) => !(m.skill === skill && m.provider === provider));
+		const was = this.skillModels.find((m) => m.skill === skill && m.provider === provider);
+		const skillModels = model ? [...kept, { skill, provider, model, effort: was?.effort ?? null }] : kept;
+		return this.#run(() => unwrap(api.PUT("/v1/workspaces/{ws}/crew/skill-models", { params: this.#ws, body: { skillModels } })));
+	}
+
 	agentsOf(rule: Pick<CrewRule, "agentIds">): RuleAgent[] {
 		return rule.agentIds.flatMap((id) => {
 			const agent = this.agents.find((one) => one.id === id);
@@ -74,6 +96,7 @@ export class CrewState {
 			]);
 			this.rules = overview.rules;
 			this.settings = overview.settings;
+			this.skillModels = overview.skillModels;
 			this.agents = agents.agents;
 			this.accounts = accounts.accounts;
 			this.loaded = true;
@@ -140,7 +163,7 @@ export class CrewState {
 	}
 
 	/** In a project, changes it for that project unless `scope` is `workspace`; in the workspace, for everyone. */
-	updateRule(id: string, patch: { agentIds?: string[]; mode?: CrewRule["mode"]; instructions?: string | null; name?: string }, scope: RuleScope = "project"): Promise<boolean> {
+	updateRule(id: string, patch: { agentIds?: string[]; mode?: CrewRule["mode"]; instructions?: string | null; name?: string; model?: string | null; skill?: CrewSkill | null }, scope: RuleScope = "project"): Promise<boolean> {
 		const container = this.#container;
 		if (!container || scope === "workspace") {
 			// Saved for the workspace from a project that changed the rule: what was saved is what this project sees too.
@@ -150,7 +173,9 @@ export class CrewState {
 				if (changedHere) await unwrap(api.DELETE("/v1/containers/{id}/crew/{rule}", { params: { path: { id: container!, rule: id } } }));
 			});
 		}
-		return this.#run(() => unwrap(api.PUT("/v1/containers/{id}/crew/{rule}", { params: { path: { id: container, rule: id } }, body: patch })));
+		// A project's change holds no model or skill: those are the workspace's.
+		const { agentIds, mode, instructions, name } = patch;
+		return this.#run(() => unwrap(api.PUT("/v1/containers/{id}/crew/{rule}", { params: { path: { id: container, rule: id } }, body: { agentIds, mode, instructions, name } })));
 	}
 
 	/** The project's change to one rule, or to all it changed. */

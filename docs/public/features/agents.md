@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-12-09
+updated: 2026-12-12
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -132,6 +132,37 @@ the parent's turn. By default at most 5 children run at once per turn, one
 level deep; both are settings on the **Agents** tab. When the next turn runs on
 another agent or account, it is told what it has not seen, and the chat shows
 that as a line.
+
+### Models by skill {#models-by-skill}
+
+The **Models by skill** section of the **Agents** tab says which model does
+which kind of work, per agent: **Planning and specs**, **UI**, **Backend**,
+**Review** and **Quick fixes**, each with a model for every agent the
+workspace has (for example Claude Code runs Opus for planning and Haiku for
+quick fixes). Only a workspace owner changes it. Nothing is set in a new
+workspace, and then every agent runs its own model, as before.
+
+A turn's model is the first of these that names one:
+
+| Order | Where it comes from |
+| --- | --- |
+| 1 | A model someone picked: in the composer, a ticket's **Works on it**, the project, or the workspace's default under **Who builds** |
+| 2 | The rule's own **Model** (set in **Edit rule**, for the workspace), when it is a model of that agent's CLI |
+| 3 | **Models by skill**, for the turn's kind of work and that agent's CLI |
+| 4 | The agent's own model |
+
+The kind of work is the one the delegating agent named (`--skill`), else the
+rule's **Kind of work**, else the project's. Writing a spec counts as
+planning. A rule's model and kind of work belong to the workspace: a
+project's change to a rule keeps them.
+
+An agent hands work on with a kind of work with
+`yard crew run "<rule>" "<task>" --skill planning` (or `ui`, `backend`,
+`review`, `quick_fix`), and `yard agent call <agent> --task <file> --skill
+review`. The child runs on the model that kind of work maps to, and the
+parent's chat shows each child with its agent and model, for example
+**Claude Code · haiku**. Children stay inside the parent's turn: they are not
+sub-projects. `--skill` needs runner 0.68.0.
 
 ### Specs, tags, first tasks and the lead {#lead}
 
