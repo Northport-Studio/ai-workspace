@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
 import { asc, eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { agentAccount, agentUsageLimit, chat, chatMessage, container, crewRule, runner, workspace, workspaceAgent } from "../../db/schema/index.ts";
+import { agentAccount, agentUsageLimit, chat, chatMessage, container, crewRule, crewSkillModel, runner, workspace, workspaceAgent } from "../../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../../testing/harness.ts";
 import { BoxCli } from "../box-cli.ts";
 
@@ -24,7 +24,7 @@ let ruleId: string;
 const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
 /** What a turn is opened with; `session` is the remote session it works in (plan 20). */
-type Opened = { prompt: string; turnId: string; provider: string; resume?: string; session?: { id: string; sources: unknown[] } };
+type Opened = { prompt: string; turnId: string; provider: string; model?: string; resume?: string; session?: { id: string; sources: unknown[] } };
 interface Turn extends Opened {
 	/** The runner it was opened on. */
 	on: string;
@@ -341,6 +341,35 @@ describe("yard crew", () => {
 		await finish(parent, id);
 		await Bun.sleep(30);
 		expect(turns.length).toBe(from + 2);
+	});
+
+	test("--skill: the child runs on the model the skill maps to, and the parent's chat shows its agent and model", async () => {
+		await t.deps.db.insert(crewSkillModel).values({ workspaceId: wsId, skill: "planning", provider: "claude", model: "haiku", effort: null });
+		try {
+			const { id, from, turn: parent } = await start("Go");
+			expect(parent.prompt).toContain("--skill planning|ui|backend|review|quick_fix");
+			const started = await box(parent.turnId, { op: "crew.run", rule: "Writing code", task: "Plan the schema", skill: "planning" });
+			expect(started).toMatchObject({ ok: true });
+			const childId = (started as unknown as { data: { child: string } }).data.child;
+			const child = await nextTurn(from, 1);
+			expect(child.provider).toBe("claude");
+			expect(child.model).toBe("haiku");
+			const card = (await messages(id)).find((m) => (m.meta as { childChat?: { chatId: string } } | null)?.childChat?.chatId === childId);
+			expect(card?.meta).toMatchObject({ childChat: { chatId: childId, agent: "Claude Code", model: "haiku", skill: "planning" } });
+			await endAll(from, id, childId);
+
+			// Without a skill the child runs on the agent's own model, as before; an unknown skill is refused.
+			const later = turns.length;
+			await say(id, "Again");
+			const parent2 = await nextTurn(later);
+			expect(await box(parent2.turnId, { op: "crew.run", rule: "Writing code", task: "Fix a typo" })).toMatchObject({ ok: true });
+			const plain = await nextTurn(later, 1);
+			expect(plain.model ?? null).not.toBe("haiku");
+			expect(BoxCliOp.safeParse({ op: "crew.run", rule: "Writing code", task: "x", skill: "dancing" }).success).toBe(false);
+			await endAll(later, id);
+		} finally {
+			await t.deps.db.delete(crewSkillModel).where(eq(crewSkillModel.workspaceId, wsId));
+		}
 	});
 });
 
