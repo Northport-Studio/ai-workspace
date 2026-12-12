@@ -456,15 +456,25 @@
 			var shown = Math.min(level, 3);
 			return h("span", { className: "prio p" + shown, title: (PRIORITY[shown] || "high") + " priority", "aria-label": (PRIORITY[shown] || "high") + " priority" }, "▮▮▮".slice(0, shown) + "▯▯▯".slice(0, 3 - shown));
 		};
+		// A project's agent state (and its progress file's), in words.
+		var STATE_WORDS = { running: "The agent is working", working: "The agent is working", background: "The agent is working", awaiting_input: "Waits for you", idle: "Idle", done: "Done", error: "Stopped on an error", closed: "Closed", setting_up: "Setting up", creating: "Setting up", stopped: "Stopped" };
+		var stateWords = function (s) {
+			return STATE_WORDS[s] || (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ") : "");
+		};
 		// What a started ticket's project is doing, from `yard.project` (read for the cards In progress): steps and the
-		// last thing the agent did.
+		// last thing the agent did, or else the last thing it said, or else its state.
 		var liveLines = function (project) {
-			var entry = state.overview[rawId(project.id)];
-			var p = entry && entry.value && entry.value.progress;
-			if (!p) return null;
-			var out = h("div", { className: "card-live" });
-			if (p.total) out.appendChild(h("span", { className: "steps" }, h("span", { className: "bar" }, h("span", { style: "width:" + Math.round((100 * p.done) / p.total) + "%" })), p.done + "/" + p.total + " steps"));
-			if (p.lastAction) out.appendChild(h("span", { className: "last", title: p.lastAction }, p.lastAction));
+			var o = state.overview[rawId(project.id)];
+			o = o && o.value;
+			if (!o) return null;
+			var p = o.progress;
+			var said = (o.chat || []).filter(function (m) {
+				return m.role === "agent" && m.text.trim();
+			});
+			var last = (p && p.lastAction) || (said.length ? said[said.length - 1].text.trim().split("\n")[0] : null) || (o.state ? stateWords(o.state) : null);
+			var out = h("div", { className: "card-live", "data-card-live": true });
+			if (p && p.total) out.appendChild(h("span", { className: "steps" }, h("span", { className: "bar" }, h("span", { style: "width:" + Math.round((100 * p.done) / p.total) + "%" })), p.done + "/" + p.total + " steps"));
+			if (last) out.appendChild(h("span", { className: "last", title: last }, last));
 			return out.childNodes.length ? out : null;
 		};
 
@@ -830,7 +840,6 @@
 		};
 
 		var STEP_MARK = { done: "✓", in_progress: "●", blocked: "!", pending: "○" };
-		var STATE_WORDS = { working: "The agent is working", awaiting_input: "Waits for you", idle: "Idle", done: "Done", error: "Stopped on an error", closed: "Closed", setting_up: "Setting up", creating: "Setting up", stopped: "Stopped" };
 
 		var projectTab = function (item) {
 			var project = item.project;
@@ -857,7 +866,7 @@
 
 			// Where it stands: its state, its steps done, what it did last.
 			var head = h("section", { className: "overview-state" });
-			head.appendChild(h("div", { className: "overview-line" }, h("strong", null, STATE_WORDS[o.state] || o.state), o.progress && o.progress.total ? h("span", { className: "muted" }, o.progress.done + " of " + o.progress.total + " steps") : null));
+			head.appendChild(h("div", { className: "overview-line" }, h("strong", null, stateWords(o.state)), o.progress && o.progress.total ? h("span", { className: "muted" }, o.progress.done + " of " + o.progress.total + " steps") : null));
 			if (o.progress && o.progress.total) {
 				var pct = Math.round((100 * o.progress.done) / o.progress.total);
 				head.appendChild(h("div", { className: "progress", role: "progressbar", "aria-valuenow": pct, "aria-valuemin": 0, "aria-valuemax": 100 }, h("span", { style: "width:" + pct + "%" })));

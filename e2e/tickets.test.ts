@@ -339,6 +339,93 @@ describe("Tickets", () => {
 	);
 
 	test(
+		"Round 1's board: quick add, a live card In progress, a running ticket's overview with Open project first; Ask is gone from the start box, workspace chat has a composer",
+		journey("tickets-round1", () => [alex], async () => {
+			await alex.goto(tickets());
+			await alex.locator("[data-view-frame][data-frame-ready]").first().waitFor(T);
+			for (const col of ["backlog", "todo", "progress", "review", "done"]) await board().locator(`[data-column='${col}']`).waitFor(T);
+
+			// Quick add: one line with # a label and ! a priority is one ticket; nobody works on it, so it is in Backlog.
+			await board().locator("#quick-text").fill("Retry failed webhooks #api !high");
+			await until("the line is read", () => board().locator("#quick-parsed").innerText(), (t) => /api/.test(t) && /high/i.test(t), 10_000);
+			await board().locator("#quick-add").click();
+			const quick = await until("the ticket is made", () => e2e.api<{ tasks: TaskDto[] }>("alex", `/v1/workspaces/${ws}/tasks`).then((r) => r.tasks.find((t) => t.title === "Retry failed webhooks")), (t) => !!t, 20_000);
+			expect(quick!.agent ?? quick!.assignee ?? null).toBeNull();
+			await board().locator("[data-column='backlog'] [data-ticket]", { hasText: "Retry failed webhooks" }).waitFor(T);
+			expect(await board().locator("#quick-text").inputValue()).toBe("");
+
+			// Started with a scripted agent that keeps working: its card is In progress and live, its page is its project's overview.
+			await e2e.api<TaskDto>("alex", `/v1/workspaces/${ws}/tasks`, { json: { title: "Keep the sync running", body: "@@say Reading the sync code\n@@sleep 25000" } });
+			await openTicket("Keep the sync running");
+			await board().locator("[data-start-work]").click();
+			const box = alex.locator("[data-view='home'] [data-composer='start']").first();
+			await box.waitFor(T);
+			// Ask is not a mode any more: questions go to the workspace chat.
+			await box.locator("[data-composer-modes]").click();
+			await alex.locator("[data-composer-mode='work']").waitFor(T);
+			expect(await alex.locator("[data-composer-mode='ask']").count()).toBe(0);
+			await alex.keyboard.press("Escape");
+			await until("the draft is the ticket's", () => box.locator("[data-composer-text]").first().inputValue(), (v) => v.includes("@@sleep 25000"), 20_000);
+			await box.locator("[data-composer-submit]").click();
+			await until("the ticket's project is made", () => e2e.api<{ tasks: TaskDto[] }>("alex", `/v1/workspaces/${ws}/tasks`).then((r) => r.tasks.find((t) => t.title === "Keep the sync running")), (t) => !!t?.project, 60_000);
+			await alex.goto(tickets());
+			await alex.locator("[data-view-frame][data-frame-ready]").first().waitFor(T);
+			const card = board().locator("[data-column='progress'] [data-ticket]", { hasText: "Keep the sync running" }).first();
+			await card.waitFor({ timeout: 40_000 });
+			// Live: the card says what the agent is doing (its last step, or what it said, or its state).
+			await until("the card is live", () => card.locator("[data-card-live]").innerText().catch(() => ""), (t) => t.trim().length > 0, 40_000);
+			await keepShot(alex, "tickets-round1-board");
+			const open = board().getByRole("button", { name: "Open project" });
+			await until(
+				"the running ticket's overview",
+				async () => {
+					if (!(await open.isVisible())) await card.click({ timeout: 2_000 }).catch(() => undefined);
+					return open.isVisible();
+				},
+				(shown) => shown,
+				20_000,
+			);
+			await until("its state, in words", () => board().locator(".overview-state").innerText(), (t) => /The agent is working|Waits for you|Idle|Done/.test(t), 20_000);
+			const chat = board().locator("[data-chat]");
+			await chat.waitFor({ timeout: 40_000 });
+			// The agent's words are in its chat once its turn ends (it may be done by then, and the ticket with it); the
+			// overview is read again when the ticket is opened again.
+			const anyCard = board().locator("[data-ticket]", { hasText: "Keep the sync running" }).first();
+			await until(
+				"the chat shows the agent's words",
+				async () => {
+					const said = await chat.locator("li.msg.agent").allInnerTexts().catch(() => [] as string[]);
+					if (!said.some((t) => t.includes("Reading the sync code"))) {
+						await alex.goto(tickets());
+						await alex.locator("[data-view-frame][data-frame-ready]").first().waitFor(T);
+						await anyCard.waitFor(T);
+						await until("the overview again", async () => {
+							if (!(await open.isVisible())) await anyCard.click({ timeout: 2_000 }).catch(() => undefined);
+							return open.isVisible();
+						}, (shown) => shown, 20_000);
+						await chat.waitFor(T).catch(() => undefined);
+					}
+					return said;
+				},
+				(said) => said.some((t) => t.includes("Reading the sync code")),
+				60_000,
+			);
+			// Reply to the agent: the app's composer laid over the frame's slot, with its tools, saying who reads it.
+			const replyBox = alex.locator("[data-frame-reply]");
+			await replyBox.waitFor(T);
+			await replyBox.locator("[data-frame-reply-to]").waitFor(T);
+			for (const tool of ["data-comment-attach", "data-comment-mention", "data-comment-commands"]) expect(await replyBox.locator(`[${tool}]`).count()).toBeGreaterThan(0);
+			expect(await board().locator("[data-start-work]").count()).toBe(0);
+			await keepShot(alex, "tickets-round1-overview");
+
+			// The workspace chat is a page of its own, with the composer.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/chat`);
+			await alex.locator("[data-composer]").first().waitFor(T);
+		}),
+		180_000,
+	);
+
+	test(
 		"Repositories: none picked, Start work fills the ones the ticket names and offers the others; picked, they are what it starts with",
 		journey("tickets-repos", () => [alex], async () => {
 			// A second repository on the workspace, so there is one to offer.
