@@ -1,5 +1,5 @@
 import type { Component } from "svelte";
-import type { ComponentDef, FrameCompose, FrameComposed, FrameDrop, FrameKvScope, FrameMe, FramePick, FrameProject, FrameQuery, FrameRect, FrameStart, Scope, ViewAction } from "../../src/view/index.ts";
+import type { ComponentDef, FrameCompose, FrameComposed, FrameDrop, FrameKvScope, FrameMe, FramePick, FrameProject, FrameQuery, FrameRect, FrameReply, FrameStart, Scope, ViewAction } from "../../src/view/index.ts";
 
 /** One of Yard's own modules (`module: { src: "yard:plan" }`): how to load it, and what it is drawn with. */
 export interface ViewModuleRef {
@@ -20,12 +20,16 @@ export interface FrameDocAt {
 	clip: FrameRect;
 }
 
-/** A doc editor drawn over a frame's element: moved as the element moves, gone on `close`. */
-export interface FrameDocPlaced {
-	docId: string;
-	/** Where the element is now; null hides the editor (the element is out of the page). */
+/** What the app draws over a frame's element (a doc editor, a reply box): moved as the element moves, gone on `close`. */
+export interface FrameOverlay {
+	/** Where the element is now; null hides it (the element is out of the page). */
 	place: (at: FrameDocAt | null) => void;
 	close: () => void;
+}
+
+/** A doc editor drawn over a frame's element. */
+export interface FrameDocPlaced extends FrameOverlay {
+	docId: string;
 }
 
 /**
@@ -64,6 +68,8 @@ export interface FrameApi {
 	 * the task has none. `onheight` hears the editor's height, for the frame's element.
 	 */
 	doc?: (task: string, at: FrameDocAt, onheight: (height: number) => void) => Promise<FrameDocPlaced>;
+	/** The app's reply box to the project's agent, drawn at `at` (`yard.reply`); `onheight` hears its height. */
+	reply?: (project: string, opts: FrameReply, at: FrameDocAt, onheight: (height: number) => void) => Promise<FrameOverlay>;
 	/** Who looks at it. */
 	me: FrameMe | null;
 	/** The app's design tokens as they are now (`FRAME_TOKENS`), for the frame's CSS. */

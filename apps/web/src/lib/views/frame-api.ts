@@ -141,6 +141,8 @@ export function frameApi(input: FrameApiInput): FrameApi {
 		attachFile: (file, name) => ticket("core.task.attach", false).then((t) => t.attachFile(file, name)),
 		// Showing a doc the task has needs no click; making one (and linking it) does.
 		doc: (task, at, onheight) => ticket("core.task.set", false).then((t) => t.doc(task, at, onheight, clicked())),
+		// The box is the app's: what it sends, the person sends there themselves, so showing it needs no click.
+		reply: (project, opts, at, onheight) => ticket("core.project.reply", false).then((t) => t.reply(project, opts, at, onheight)),
 		async project(id) {
 			may("project");
 			const project = await unwrap(api.GET("/v1/containers/{id}", { params: { path: { id } } }));

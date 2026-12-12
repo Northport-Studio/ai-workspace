@@ -5,7 +5,7 @@ description: Show a list, a chart, stat boxes, a drawing, a laid-out dashboard, 
 section: Reference
 group: Mods
 order: 4
-updated: 2026-12-11
+updated: 2026-12-12
 covers:
   - apps/web/src/lib/chat/AgentReply.svelte
   - scripts/lib/stateless.ts
@@ -191,7 +191,7 @@ A button, a menu item, a row action or a form calls an action:
 
 `with` gives the action its arguments, read from the context: `$selection`, `$row`, `$project.id` or `"Fix {{ title }}"`. `needs: selection` keeps the button off until something is picked. A form sends the values of its fields by their `name`, with its submit's `with` added on top (where `$form.<name>` reads a field), so `with: { project: $project.id }` adds the project without losing what was typed. An action that changes data always asks before it runs. A view can't call another mod's action unless the mod lists it under `needs`.
 
-## Custom elements
+## Custom elements {#custom-elements}
 
 When the elements aren't enough, such as a 3D viewer, a map or a whole board, a mod can ship a script and show it with `frame: { src: elements/map.js }`, ship a page with `frame: { src: frames/board.html }`, or write the page in the view with `frame: { html: "…" }`. Give one of them, not both. An `.html` file's `<script src>` and `<link rel="stylesheet">` that name the mod's own files (relative to the page) are put inline; any other script or stylesheet is dropped. This works the same for a mod in Yard's folder and one imported at runtime: nothing is built. `fill: true` makes the frame fill a page's pane instead of fitting its content. The page runs in a sandboxed frame:
 
@@ -218,6 +218,14 @@ When the elements aren't enough, such as a 3D viewer, a map or a whole board, a 
 
   `fields` are a `select` (a list; an option's `group` heads a section), a `choice` (a row of buttons) or a `toggle`. Each has a `name`, a `label`, a `value` and, except toggles, `options` of `{ value, label }`. The promise resolves with the values once the sidebar closes, or `null` if it was cancelled. Without `onsubmit`, it closes on submit. `yard.version` is `3` or later where this is there.
 - A mod that lists `read: project` can show where a project stands. `await yard.project(id)` (an entity id such as `project:c_1`, or the bare id) resolves with its `title`, `state`, `href`, its progress file as `progress` (`{ state, lastAction, updated, done, total, phases: [{ title, steps: [{ text, status }] }] }`, or null), `criteria` (`{ done, total }`), the agent's `report` (`{ markdown, updatedAt }`, or null), the files people attached as `attachments` (`{ name, size, path, attachedAt }`) and the paths of its pictures in `.yard/screenshots/` and `uploads/` as `screenshots`, newest first. A frame cannot load the app's files itself, so `await yard.image(project, path)` resolves with one of those pictures as a `data:` URL to put in an `<img>` (up to 6 MB; SVG is refused). Both read as the person looking, and fail with the reason when they may not. `yard.version` is `4` where these are there.
+- A frame can use Yard's own tools for work, so a board doesn't build its own. `yard.version` is `5` or later where these are there:
+  - `await yard.start({ text, refs, agent, flow, task })` opens the start box on a draft: `text` prefilled, `refs` as chips (entity keys such as `doc:d_1`, `feedback:fb_2`, `file:uploads/a.png`), `agent` as `{ provider, model, runnerId }` (who works on it and the computer it runs on; none is the workspace's), `flow` `spec` or `direct`, and `task` the task the project made is linked to. The person edits and sends it; it resolves with the project made (`{ id, slug }`), or `null` if they closed it. Needs `core.task.start`.
+  - `await yard.pick({ title })` opens the app's context picker and resolves with what was picked, as `{ ref, kind, label }` (`ref` an entity key). `await yard.dropped(event.dataTransfer)` reads what was dragged from the app (a doc, a feedback entry, a block, a repository's file, a link) the same way.
+  - `await yard.attachFile(file)` uploads a file dropped in the frame and resolves with its `file:<path>` key, to attach with `core.task.attach`. Needs `core.task.attach`.
+  - `await yard.doc(task, element)` draws the task's description doc in the Docs editor over `element`, following it as the frame scrolls, and sizes the element to it. The first time it makes the doc from the task's details and links it, which needs a click. Resolves with `{ docId, close }`. Needs `core.task.set`.
+  - `await yard.reply(project, element, { to, placeholder })` draws Yard's reply box to the project's agent over `element` the same way: `@` to add the workspace's things, files (picked, pasted or dropped), a screenshot and `/` commands, with `to` (the agent that reads it, such as `Claude Code · Opus 5.5`) said above it. What is sent goes to the project's chat, with what it attaches as context. Resolves with `{ close }`; drawing it again for the same project keeps what was written. `yard.version` is `6` where this is there. Needs `core.project.reply`.
+
+  `yard.start` and `yard.pick` open only right after a click in the frame.
 - The app's colors, radii and fonts are CSS variables in the frame (`var(--surface)`, `var(--text-muted)`, `var(--accent)`, `var(--warn-bg)`, `var(--radius-control)`, `var(--font-ui)`…), and change with the theme, so a frame that uses them looks like the rest of Yard in light and dark. See [the Tickets board](../features/tickets.md) for a whole page made this way.
 - It keeps values in the mod's cache with `await yard.kv.get(key, scope)` and `await yard.kv.set(key, value, scope)`, as the person looking at it. `scope` is `member` (the default), `project` or `org`, with the same rights as `PUT …/mods/{mod}/kv/{key}`: a project value needs edit rights on the project, an org value an org admin. A value is plain JSON, up to 64 KB. Both return a promise that fails with the API's message.
 

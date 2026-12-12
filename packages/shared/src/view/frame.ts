@@ -25,9 +25,10 @@ export const FRAME_SANDBOX = "allow-scripts";
  * sidebar of the app's own to write in: a title, the Docs editor with files and references, and the frame's fields);
  * 4 added project and image (where a project stands, its report, attachments and screenshots, and a picture of it);
  * 5 added start (the start box on a draft of the frame's), pick (the app's context picker), attachFile (a file dropped
- * in the frame, uploaded) and doc (a task's description in the Docs editor, drawn by the app over an element).
+ * in the frame, uploaded) and doc (a task's description in the Docs editor, drawn by the app over an element);
+ * 6 added reply (the app's reply box to a project's agent, drawn over an element, with the composer's tools).
  */
-export const FRAME_SDK_VERSION = 5;
+export const FRAME_SDK_VERSION = 6;
 
 /** A host a frame may reach: `api.example.com` or `*.example.com`, https only. Anything else is dropped. */
 const HOST = /^(\*\.)?([a-z0-9-]+\.)+[a-z]{2,}$/i;
@@ -102,13 +103,16 @@ const scriptJson = (value: unknown): string =>
  * - `yard.doc(task, element)` draws the task's description doc in the Docs editor over `element`, following it as
  *   the frame scrolls and resizes, and sets the element's height to the editor's. The first time (no doc yet) it
  *   makes the doc, seeded with the task's details, and links it: that needs a click. Resolves with `{ docId, close }`;
+ * - `yard.reply(project, element, { to, placeholder })` draws the app's reply box to the project's agent over
+ *   `element` the same way: the composer's tools (`@`, files, a screenshot, `/`), and `to` (the agent it goes to)
+ *   said in it. What is sent goes to the project's chat. Resolves with `{ close }`;
  * - `yard.resize(height)`, and `yard.kv.get(key, scope)` / `yard.kv.set(key, value, scope)` (scope `member` unless
  *   named: `project`, `org`).
  */
 function bridge(me: FrameMe | null, theme: "light" | "dark"): string {
 	return `<script>
-(function(){var l={},last=null,n=0,w={},ws={},cs={},ds={};var ask=function(type,body){return new Promise(function(ok,no){var id=++n;w[id]={ok:ok,no:no};var m={yard:1,type:type,id:id};for(var k in body)m[k]=body[k];parent.postMessage(m,"*")})};var kv=function(op,k,v,s){return ask("kv",{op:op,key:String(k),value:v===undefined?null:v,scope:s||"member"})};
-window.yard={version:${FRAME_SDK_VERSION},me:${scriptJson(me)},theme:${scriptJson(theme)},on:function(t,f){(l[t]=l[t]||[]).push(f);if(t==="data"&&last!==null)try{f(last)}catch(x){console.error(x)}},call:function(a,v){return ask("call",{action:String(a),with:v||{}})},query:function(k,o){return ask("query",{kind:String(k),opts:o||{}})},watch:function(k,f){var id=++n;ws[id]=f;parent.postMessage({yard:1,type:"watch",id:id,kind:String(k)},"*");return function(){delete ws[id];parent.postMessage({yard:1,type:"unwatch",id:id},"*")}},open:function(h){parent.postMessage({yard:1,type:"open",href:String(h)},"*")},compose:function(s,f){return new Promise(function(ok,no){var id=++n;cs[id]=f;w[id]={ok:function(v){delete cs[id];ok(v)},no:function(x){delete cs[id];no(x)}};parent.postMessage({yard:1,type:"compose",id:id,spec:s||{}},"*")})},resize:function(h){parent.postMessage({yard:1,type:"resize",height:Number(h)||0},"*")},project:function(p){return ask("project",{project:String(p)})},image:function(p,f){return ask("image",{project:String(p),path:String(f)})},start:function(d){return ask("start",{draft:d||{}})},dropped:function(t){var g=function(k){try{return String(t&&t.getData(k)||"").slice(0,${FRAME_DROP_MAX})}catch(x){return""}};return ask("dropped",{drop:{items:g("application/x-yard-item"),uris:g("text/uri-list"),text:g("text/plain")}})},pick:function(o){return ask("pick",{opts:o||{}})},attachFile:function(f){return ask("attach",{file:f,name:String(f&&f.name||"file")})},doc:function(t,el){var task=String(t),at=function(){var r=el.getBoundingClientRect();return{x:r.left,y:r.top,w:r.width,h:r.height}};return ask("doc",{task:task,rect:at()}).then(function(v){var raf=0,send=function(){raf=0;parent.postMessage({yard:1,type:"docrect",task:task,rect:el.isConnected?at():null},"*")},queue=function(){if(!raf)raf=requestAnimationFrame(send)},ro=new ResizeObserver(queue);ro.observe(el);ro.observe(document.documentElement);addEventListener("scroll",queue,true);addEventListener("resize",queue);var mo=new MutationObserver(function(){if(!el.isConnected)stop()});mo.observe(document.body,{childList:true,subtree:true});var done=false,stop=function(){if(done)return;done=true;ro.disconnect();mo.disconnect();removeEventListener("scroll",queue,true);removeEventListener("resize",queue);if(ds[task]!==el)return;delete ds[task];parent.postMessage({yard:1,type:"docrect",task:task,rect:null},"*")};ds[task]=el;queue();return{docId:v&&v.docId||null,close:stop}})},kv:{get:function(k,s){return kv("get",k,null,s)},set:function(k,v,s){return kv("set",k,v,s)}}};
+(function(){var l={},last=null,n=0,w={},ws={},cs={},ds={};var ask=function(type,body){return new Promise(function(ok,no){var id=++n;w[id]={ok:ok,no:no};var m={yard:1,type:type,id:id};for(var k in body)m[k]=body[k];parent.postMessage(m,"*")})};var kv=function(op,k,v,s){return ask("kv",{op:op,key:String(k),value:v===undefined?null:v,scope:s||"member"})};var over=function(type,key,el,body){var at=function(){var r=el.getBoundingClientRect();return{x:r.left,y:r.top,w:r.width,h:r.height}};body.rect=at();return ask(type,body).then(function(v){var raf=0,send=function(){raf=0;parent.postMessage({yard:1,type:"docrect",task:key,rect:el.isConnected?at():null},"*")},queue=function(){if(!raf)raf=requestAnimationFrame(send)},ro=new ResizeObserver(queue);ro.observe(el);ro.observe(document.documentElement);addEventListener("scroll",queue,true);addEventListener("resize",queue);var mo=new MutationObserver(function(){if(!el.isConnected)stop()});mo.observe(document.body,{childList:true,subtree:true});var done=false,stop=function(){if(done)return;done=true;ro.disconnect();mo.disconnect();removeEventListener("scroll",queue,true);removeEventListener("resize",queue);if(ds[key]!==el)return;delete ds[key];parent.postMessage({yard:1,type:"docrect",task:key,rect:null},"*")};ds[key]=el;queue();return{v:v,close:stop}})};
+window.yard={version:${FRAME_SDK_VERSION},me:${scriptJson(me)},theme:${scriptJson(theme)},on:function(t,f){(l[t]=l[t]||[]).push(f);if(t==="data"&&last!==null)try{f(last)}catch(x){console.error(x)}},call:function(a,v){return ask("call",{action:String(a),with:v||{}})},query:function(k,o){return ask("query",{kind:String(k),opts:o||{}})},watch:function(k,f){var id=++n;ws[id]=f;parent.postMessage({yard:1,type:"watch",id:id,kind:String(k)},"*");return function(){delete ws[id];parent.postMessage({yard:1,type:"unwatch",id:id},"*")}},open:function(h){parent.postMessage({yard:1,type:"open",href:String(h)},"*")},compose:function(s,f){return new Promise(function(ok,no){var id=++n;cs[id]=f;w[id]={ok:function(v){delete cs[id];ok(v)},no:function(x){delete cs[id];no(x)}};parent.postMessage({yard:1,type:"compose",id:id,spec:s||{}},"*")})},resize:function(h){parent.postMessage({yard:1,type:"resize",height:Number(h)||0},"*")},project:function(p){return ask("project",{project:String(p)})},image:function(p,f){return ask("image",{project:String(p),path:String(f)})},start:function(d){return ask("start",{draft:d||{}})},dropped:function(t){var g=function(k){try{return String(t&&t.getData(k)||"").slice(0,${FRAME_DROP_MAX})}catch(x){return""}};return ask("dropped",{drop:{items:g("application/x-yard-item"),uris:g("text/uri-list"),text:g("text/plain")}})},pick:function(o){return ask("pick",{opts:o||{}})},attachFile:function(f){return ask("attach",{file:f,name:String(f&&f.name||"file")})},doc:function(t,el){var task=String(t);return over("doc",task,el,{task:task}).then(function(r){return{docId:r.v&&r.v.docId||null,close:r.close}})},reply:function(p,el,o){var key="reply:"+String(p).replace(/^project:/,"");return over("replybox",key,el,{project:String(p),opts:o||{}}).then(function(r){return{close:r.close}})},kv:{get:function(k,s){return kv("get",k,null,s)},set:function(k,v,s){return kv("set",k,v,s)}}};
 addEventListener("message",function(e){if(e.source!==parent||!e.data||e.data.yard!==1)return;var d=e.data;if(d.type==="reply"){var p=w[d.id];if(p){delete w[d.id];d.ok?p.ok(d.value):p.no(new Error(String(d.error||"failed")))}return}if(d.type==="docheight"){var de=ds[d.task];if(de)de.style.height=Math.max(0,Number(d.height)||0)+"px";return}if(d.type==="change"){var f=ws[d.id];if(f)try{f(d.payload)}catch(x){console.error(x)}return}if(d.type==="submit"){var g=cs[d.id],id=d.id,done=function(x){parent.postMessage({yard:1,type:"submitted",id:id,error:x?String(x&&x.message||x):null},"*")};Promise.resolve().then(function(){return g?g(d.payload):null}).then(function(r){done(typeof r==="string"&&r?r:null)},done);return}if(d.type==="theme"){window.yard.theme=d.payload&&d.payload.theme||window.yard.theme;document.documentElement.setAttribute("data-theme",window.yard.theme);var st=document.getElementById("yard-tokens");if(st&&d.payload&&typeof d.payload.css==="string")st.textContent=d.payload.css}if(d.type==="data")last=d.payload;(l[d.type]||[]).forEach(function(f){try{f(d.payload)}catch(x){console.error(x)}})});
 var fit=function(){parent.postMessage({yard:1,type:"resize",height:Math.ceil(document.documentElement.scrollHeight)},"*")};addEventListener("load",fit);if(window.ResizeObserver)new ResizeObserver(fit).observe(document.documentElement);parent.postMessage({yard:1,type:"ready"},"*");})();
 </script>`;
@@ -264,6 +268,11 @@ export const FRAME_DROP_MAX = 200_000;
 export const FRAME_FILE_MAX = 200 * 1024 * 1024;
 /** A task a frame names: its entity key (`task:<id>`) or its id. */
 const TASK_REF = /^(task:)?[A-Za-z0-9_-]{1,64}$/;
+/** What the app draws over a frame's element, as the rect and height messages name it: a task's doc, or `reply:<project>`. */
+const OVERLAY_KEY = /^(task:|reply:)?[A-Za-z0-9_-]{1,100}$/;
+
+/** The reply box a frame asks for (`yard.reply`): who reads what is sent (`Claude Code · Opus 5.5`), and its hint. */
+export type FrameReply = { to: string | null; placeholder: string | null };
 const ENTITY_KEY = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*:[^\s]/;
 const shortText = (value: unknown, max = 100): string | null => (typeof value === "string" && value.trim() && value.length <= max ? value.trim() : null);
 
@@ -399,6 +408,7 @@ export type FrameMessage =
 	| { type: "dropped"; id: number; drop: FrameDrop }
 	| { type: "doc"; id: number; task: string; rect: FrameRect }
 	| { type: "docrect"; task: string; rect: FrameRect | null }
+	| { type: "replybox"; id: number; project: string; key: string; opts: FrameReply; rect: FrameRect }
 	| { type: "ready" }
 	| { type: "kv"; id: number; op: "get" | "set"; key: string; scope: FrameKvScope; value: unknown };
 
@@ -453,11 +463,19 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
 	}
 	if (msg.type === "doc" || msg.type === "docrect") {
 		const { task, rect } = data as { task?: unknown; rect?: unknown };
-		if (typeof task !== "string" || !TASK_REF.test(task)) return null;
+		if (typeof task !== "string" || !OVERLAY_KEY.test(task)) return null;
 		const id = task.replace(/^task:/, "");
 		if (msg.type === "docrect") return { type: "docrect", task: id, rect: rect === null ? null : readRect(rect) };
 		const at = readRect(rect);
-		return isId(msg.id) && at ? { type: "doc", id: msg.id, task: id, rect: at } : null;
+		return isId(msg.id) && at && TASK_REF.test(task) ? { type: "doc", id: msg.id, task: id, rect: at } : null;
+	}
+	if (msg.type === "replybox" && isId(msg.id)) {
+		const { project, rect } = data as { project?: unknown; rect?: unknown };
+		const opts = plainObject(msg.opts ?? {});
+		const at = readRect(rect);
+		if (typeof project !== "string" || !PROJECT_REF.test(project) || !opts || !at) return null;
+		const id = project.replace(/^project:/, "");
+		return { type: "replybox", id: msg.id, project: id, key: `reply:${id}`, opts: { to: shortText(opts.to, 120), placeholder: shortText(opts.placeholder, 200) }, rect: at };
 	}
 	if (msg.type === "submitted" && isId(msg.id)) return { type: "submitted", id: msg.id, error: typeof msg.error === "string" && msg.error ? msg.error.slice(0, 300) : null };
 	if (msg.type === "call" && typeof msg.action === "string" && msg.action.length <= 200) {

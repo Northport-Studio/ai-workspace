@@ -9,7 +9,7 @@
 	 */
 	import { untrack } from "svelte";
 	import { FRAME_SANDBOX, FRAME_SHELL, frameChange, frameData, frameDocHeight, frameDocument, frameReply, frameShellMessage, frameSubmit, frameTheme, readFrameMessage, type FrameRect } from "../../src/view/index.ts";
-	import type { FrameApi, FrameDocAt, FrameDocPlaced, ViewKv } from "./host.ts";
+	import type { FrameApi, FrameDocAt, FrameOverlay, ViewKv } from "./host.ts";
 
 	interface Props {
 		/** The mod's script, by URL, with the origin its files come from. */
@@ -53,7 +53,20 @@
 		const submits = new Map<number, (error: string | null) => void>();
 		const gone = new AbortController();
 		// Doc editors drawn over the frame (`yard.doc`), by task: where the frame last said each element is.
-		const docs = new Map<string, { placed: FrameDocPlaced | null; rect: FrameRect | null; closed: boolean }>();
+		// …and reply boxes (`yard.reply`), under `reply:<project>`.
+		const docs = new Map<string, { placed: FrameOverlay | null; rect: FrameRect | null; closed: boolean }>();
+		/** Draws what `make` gives over the frame's element under `key`, in place of what was there; resolves when drawn. */
+		const overlay = <T extends FrameOverlay>(key: string, rect: FrameRect, make: (at: FrameDocAt, onheight: (height: number) => void) => Promise<T>): Promise<T> => {
+			closeDoc(key);
+			const entry: { placed: FrameOverlay | null; rect: FrameRect | null; closed: boolean } = { placed: null, rect, closed: false };
+			docs.set(key, entry);
+			return make(docAt(rect), (height) => post(frameDocHeight(key, height))).then((placed) => {
+				// The frame let go of it (or went) while it was being made: it goes at once.
+				if (entry.closed) placed.close();
+				else (entry.placed = placed), placed.place(entry.rect ? docAt(entry.rect) : null);
+				return placed;
+			});
+		};
 		const docAt = (rect: FrameRect): FrameDocAt => {
 			const box = el.getBoundingClientRect();
 			return { rect: { x: box.left + rect.x, y: box.top + rect.y, w: rect.w, h: rect.h }, clip: { x: box.left, y: box.top, w: box.width, h: box.height } };
@@ -136,19 +149,16 @@
 			else if (msg.type === "doc") {
 				if (!api?.doc) answer(msg.id, Promise.reject(new Error("This page cannot show docs here.")));
 				else {
-					closeDoc(msg.task);
+					const doc = api.doc;
 					const task = msg.task;
-					const entry: { placed: FrameDocPlaced | null; rect: FrameRect | null; closed: boolean } = { placed: null, rect: msg.rect, closed: false };
-					docs.set(task, entry);
-					answer(
-						msg.id,
-						api.doc(task, docAt(msg.rect), (height) => post(frameDocHeight(task, height))).then((placed) => {
-							// The frame let go of it (or went) while it was being made: it goes at once.
-							if (entry.closed) placed.close();
-							else (entry.placed = placed), placed.place(entry.rect ? docAt(entry.rect) : null);
-							return { docId: placed.docId };
-						}),
-					);
+					answer(msg.id, overlay(task, msg.rect, (at, onheight) => doc(task, at, onheight)).then((placed) => ({ docId: placed.docId })));
+				}
+			} else if (msg.type === "replybox") {
+				if (!api?.reply) answer(msg.id, Promise.reject(new Error("This page cannot answer projects here.")));
+				else {
+					const reply = api.reply;
+					const { project, opts } = msg;
+					answer(msg.id, overlay(msg.key, msg.rect, (at, onheight) => reply(project, opts, at, onheight)).then(() => ({})));
 				}
 			} else if (msg.type === "docrect") {
 				const doc = docs.get(msg.task);

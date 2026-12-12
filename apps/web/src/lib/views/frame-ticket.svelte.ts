@@ -4,8 +4,8 @@
  * Docs editor over the frame (`yard.doc`). One per view; `FrameTicketLayer` draws the picker and the editors.
  */
 import * as Y from "yjs";
-import type { FrameDocAt, FrameDocPlaced, WorkRef } from "@yard/shared/ui";
-import type { FramePick, FrameStart } from "@yard/shared/view";
+import type { FrameDocAt, FrameDocPlaced, FrameOverlay, WorkRef } from "@yard/shared/ui";
+import type { FramePick, FrameReply, FrameStart } from "@yard/shared/view";
 import { addDoc, docIds, getDoc, pageFragment } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import { entityKey, entityOfFlat, refOfEntityKey } from "@yard/shared/entity";
@@ -13,6 +13,8 @@ import { DocProvider } from "@yard/shared/realtime";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
+import { toasts } from "#lib/state/toasts.svelte.ts";
+import { FrameReplyShown } from "./frame-reply.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 /** One thing picked, as a frame gets it (`yard.pick`). */
@@ -57,6 +59,10 @@ export class FrameTicket {
 	/** The context picker open for a frame, and who waits for what was picked. */
 	picking = $state.raw<{ opts: FramePick; done: (picked: Picked[]) => void } | null>(null);
 	docs = $state.raw<FrameDocShown[]>([]);
+	/** Reply boxes to projects' agents drawn over the frame (`yard.reply`). */
+	replies = $state.raw<FrameReplyShown[]>([]);
+	/** Each project's box, kept when the frame draws it again (a board re-renders often): what was written stays. */
+	#kept = new Map<string, FrameReplyShown>();
 	#room: Room | null = null;
 
 	constructor(
@@ -140,6 +146,20 @@ export class FrameTicket {
 		}
 	}
 
+	/** A reply box to the project's agent, shown once placed. */
+	async reply(project: string, opts: FrameReply, at: FrameDocAt, onheight: (height: number) => void): Promise<FrameOverlay> {
+		if (!this.session()) throw new Error("The reply box opens only inside a workspace.");
+		const kept = this.#kept.get(project);
+		const shown = new FrameReplyShown(this.workspaceId, project, opts, onheight, (text) => toasts.show(text), kept);
+		this.#kept.set(project, shown);
+		shown.at = at;
+		this.replies = [...this.replies.filter((r) => r.project !== project), shown];
+		return {
+			place: (next) => (shown.at = next),
+			close: () => (this.replies = this.replies.filter((r) => r !== shown)),
+		};
+	}
+
 	#open(): Room {
 		if (!this.#room) {
 			const doc = new Y.Doc();
@@ -161,6 +181,9 @@ export class FrameTicket {
 		this.picking?.done([]);
 		this.picking = null;
 		this.docs = [];
+		for (const r of this.#kept.values()) r.files.clear();
+		this.#kept.clear();
+		this.replies = [];
 		if (this.#room) {
 			this.#room.users = 1;
 			this.#release();

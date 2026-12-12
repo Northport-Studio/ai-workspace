@@ -617,7 +617,27 @@
 			return "project:" + rawId(project.id);
 		};
 
-		var reply = function (project, label, placeholder, done) {
+		/**
+		 * A reply to the project's agent. Where the app draws its own box (`yard.reply`, SDK 6), that: the composer's
+		 * tools (`@` things, files, a screenshot, `/`) and who reads it (`to`). Else a plain box sent with
+		 * `core.project.reply`.
+		 */
+		var reply = function (project, label, placeholder, done, to) {
+			if (typeof yard.reply === "function") {
+				var slot = h("div", { className: "reply-slot", "data-reply-slot": true, style: "min-height:76px" });
+				// Drawn once the slot is in the page; the app follows it as it moves and goes when it does.
+				requestAnimationFrame(function () {
+					if (!slot.isConnected) return;
+					yard.reply(projectRef(project), slot, { to: to || null, placeholder: to ? null : placeholder }).catch(function () {
+						if (slot.isConnected) slot.replaceWith(plainReply(project, label, placeholder, done));
+					});
+				});
+				return slot;
+			}
+			return plainReply(project, label, placeholder, done);
+		};
+
+		var plainReply = function (project, label, placeholder, done) {
 			var box = h("textarea", { rows: 4, placeholder: placeholder });
 			var send = h("button", {
 				type: "button",
@@ -862,7 +882,11 @@
 				o.chat.forEach(function (m) {
 					talk.appendChild(h("li", { className: "msg " + m.role }, h("span", { className: "who" }, m.who), h("p", null, m.text)));
 				});
-				out.push(h("section", { className: "overview-part", "data-chat": true }, h("h3", null, "Chat"), talk, reply(project, "Send", "Reply to the agent: it reads it on its next step.", "Sent. The agent reads it on its next step.")));
+				var agentSaid = o.chat.filter(function (m) {
+					return m.role === "agent";
+				});
+				var to = agentSaid.length ? agentSaid[agentSaid.length - 1].who : null;
+				out.push(h("section", { className: "overview-part", "data-chat": true }, h("h3", null, "Chat"), talk, reply(project, "Send", "Reply to the agent: it reads it on its next step.", "Sent. The agent reads it on its next step.", to)));
 			}
 
 			if (o.screenshots.length) {

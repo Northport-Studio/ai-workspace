@@ -32,6 +32,8 @@ Above the columns, a chip for each agent and rule shows whether it is free (a fi
 
 A card shows the ticket's number and title, who it is handed to, what it waits for, how many of its project's criteria are met, and the size of its pull request (`+120 −14`).
 
+Open a running ticket to see its project: where it stands, the latest of its chat, its screenshots and the files it changed, with **Open project** to go there. Under the chat is the same reply box as everywhere in Yard: **@** to add a doc, block or project, the paperclip for files and a screenshot, and **/** for commands. It says which agent reads your reply, and what you attach goes to the agent as context.
+
 The board follows the app's light or dark theme and its colors.
 
 ## Add a ticket

@@ -170,6 +170,17 @@ describe("custom elements", () => {
 		expect(readFrameMessage({ yard: 1, type: "docrect", task: "t_1", rect: { x: 0, y: 0, w: 99_999, h: 10 } })).toEqual({ type: "docrect", task: "t_1", rect: { x: 0, y: 0, w: 20_000, h: 10 } });
 	});
 
+	test("a reply box over a frame's element names its project; its rect messages go under reply:<project>", () => {
+		const rect = { x: 0, y: 10, w: 400, h: 80 };
+		expect(readFrameMessage({ yard: 1, type: "replybox", id: 3, project: "project:c_1", opts: { to: "Claude Code · Opus 5.5" }, rect })).toEqual({ type: "replybox", id: 3, project: "c_1", key: "reply:c_1", opts: { to: "Claude Code · Opus 5.5", placeholder: null }, rect });
+		expect(readFrameMessage({ yard: 1, type: "replybox", id: 3, project: "c 1", opts: {}, rect })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "replybox", id: 3, project: "c_1", opts: "x", rect })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "replybox", id: 3, project: "c_1", opts: { to: "x".repeat(500) }, rect })).toEqual({ type: "replybox", id: 3, project: "c_1", key: "reply:c_1", opts: { to: null, placeholder: null }, rect });
+		expect(readFrameMessage({ yard: 1, type: "docrect", task: "reply:c_1", rect: null })).toEqual({ type: "docrect", task: "reply:c_1", rect: null });
+		// A doc is a task's only.
+		expect(readFrameMessage({ yard: 1, type: "doc", id: 4, task: "reply:c_1", rect })).toBeNull();
+	});
+
 	test("the bridge asks for a value by message and resolves with the parent's reply", async () => {
 		const doc = frameDocument({ html: "", assetOrigin: null, theme: "light" });
 		const script = /<script>([\s\S]*?)<\/script>/.exec(doc)?.[1] ?? "";
