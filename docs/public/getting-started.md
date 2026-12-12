@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-12-11
+updated: 2026-12-12
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -117,8 +117,10 @@ One sidebar and the open tabs above the work are the frame. A tab you only pass 
 italics, gives way to the next place you open. To keep it, click its row or tab again, double-click
 it, or write in it.
 
-The work can be split into up to four panes, each with its own tabs. Drag a tab to a pane's edge to split it. A
-pane's `⋯` menu can:
+The work can be split into up to four panes, each with its own tabs. Every screen of the workspace is a tab, a mod's
+page (Tickets, Studio, Running…) too. Drag a tab, a sidebar row, a chat, a project, a ticket or a link to a screen onto
+a pane: near its left or right edge it opens in a new column, near its top or bottom in a new row, in its middle as a
+tab of that pane, and on the line between two panes in a new pane there. A pane's `⋯` menu can:
 
 - split the pane right or down, or move the tab to a new pane
 - zoom in, zoom out, or go back to 100 % (`⌘+`, `⌘−`, `⌘0` act on the focused pane)
