@@ -5,7 +5,7 @@
  */
 import type { ComponentProps, Snippet } from "svelte";
 import type { Composer, WorkMode } from "@yard/shared/ui";
-import { dragKinds, refsOfDrop } from "@yard/shared/ui";
+import { dragKinds, refKey, refsOfDrop } from "@yard/shared/ui";
 import { workCommands } from "#lib/chat/composer-commands.ts";
 import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 import type { WorkDraft } from "./work-draft.svelte.ts";
@@ -155,6 +155,10 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 			return draft().chips;
 		},
 		onremovechip: (id: string) => draft().remove(id),
+		get suggestedChips() {
+			return draft().suggested.map((ref) => ({ id: refKey(ref), label: ref.label }));
+		},
+		onsuggestchip: (id: string) => draft().take(id),
 		onaddchip: () => (draft().picking = true),
 		addChipLabel: "Drag in docs, files, prototypes, projects",
 		onbranch: (id: string, anchor: HTMLElement) => draft().showBranch(id, anchor),

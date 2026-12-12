@@ -163,6 +163,9 @@ export interface ComposerProps extends Partial<Pick<CommentProps, "label" | "ari
 	addChipLabel?: string;
 	/** Said after the chips: "and 2 pinned". */
 	chipsNote?: string;
+	/** Chips offered, not added ("Suggested: atlas"): one clicked is added (`onsuggestchip`). */
+	suggestedChips?: { id: string; label: string }[];
+	onsuggestchip?: (id: string) => void;
 	/** How much of the model's context the chips take (`POST …/context/preview`): a slim bar under them. */
 	budget?: { used: number; limit: number; partial?: boolean } | null;
 	onbranch?: (chipId: string, anchor: HTMLElement) => void;

@@ -23,6 +23,7 @@ interface TaskDto {
 	project: { id: string } | null;
 	status: string;
 	assignee: { id: string; name: string } | null;
+	repoIds: string[];
 	agent: { agentId?: string; ruleId?: string; model?: string; runnerId?: string } | null;
 }
 const task = (n: number) => e2e.api<TaskDto>("alex", `/v1/workspaces/${ws}/tasks/${n}`);
@@ -204,9 +205,19 @@ describe("Tickets", () => {
 			expect(started.status).not.toBe("backlog");
 			await alex.goto(tickets());
 			await alex.locator("[data-view-frame][data-frame-ready]").first().waitFor(T);
-			await board().locator(":is([data-column='progress'], [data-column='review'], [data-column='done']) [data-ticket]", { hasText: "Rename assets in bulk" }).waitFor(T);
-			await board().locator(":is([data-column='progress'], [data-column='review'], [data-column='done']) [data-ticket]", { hasText: "Rename assets in bulk" }).first().click();
-			await board().getByRole("button", { name: "Open project" }).waitFor(T);
+			const card = board().locator(":is([data-column='progress'], [data-column='review'], [data-column='done']) [data-ticket]", { hasText: "Rename assets in bulk" }).first();
+			await card.waitFor(T);
+			// The board draws again as the project moves on: a click on a card drawn over is clicked again.
+			const open = board().getByRole("button", { name: "Open project" });
+			await until(
+				"the ticket's page, with Open project",
+				async () => {
+					if (!(await open.isVisible())) await card.click({ timeout: 2_000 }).catch(() => undefined);
+					return open.isVisible();
+				},
+				(shown) => shown,
+				20_000,
+			);
 			expect(await board().locator("[data-start-work]").count()).toBe(0);
 			await keepShot(alex, "tickets-started");
 		}),
@@ -257,6 +268,54 @@ describe("Tickets", () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/chat`);
 			await alex.locator("[data-composer-model]").first().waitFor(T);
 			await alex.locator("[data-composer-machine]").first().waitFor(T);
+		}),
+		120_000,
+	);
+
+	test(
+		"Repositories: none picked, Start work fills the ones the ticket names and offers the others; picked, they are what it starts with",
+		journey("tickets-repos", () => [alex], async () => {
+			// A second repository on the workspace, so there is one to offer.
+			const ds = e2e.seeded.repos!.designSystem!;
+			await e2e.api("alex", `/v1/workspaces/${ws}/repos`, { json: { repoId: ds.id } });
+			const { repos } = await e2e.api<{ repos: { repo: { id: string; slug: string; fullName: string } }[] }>("alex", `/v1/workspaces/${ws}/repos`);
+			expect(repos.length).toBeGreaterThan(1);
+			const named = repos.find((r) => r.repo.slug === "atlas")!.repo;
+			const others = repos.filter((r) => r.repo.id !== named.id).slice(0, 4).map((r) => r.repo);
+			const made = await e2e.api<TaskDto>("alex", `/v1/workspaces/${ws}/tasks`, { json: { title: "Speed up the asset grid", body: `The grid in ${named.fullName} scrolls slowly.` } });
+			await openTicket("Speed up the asset grid");
+			await board().locator("[data-repos] .auto-note").waitFor(T);
+
+			// None picked: the one the description names is a chip, the others are offered; one taken becomes a chip.
+			await board().locator("[data-start-work]").click();
+			const box = alex.locator("[data-view='home'] [data-composer='start']").first();
+			await box.waitFor(T);
+			await box.locator(`[data-composer-chip='repo:${named.id}']`).waitFor(T);
+			expect((await box.locator("[data-composer-suggest]").evaluateAll((els) => els.map((e) => e.getAttribute("data-composer-suggest")))).sort()).toEqual(others.map((r) => `repo:${r.id}`).sort());
+			await keepShot(alex, "tickets-repos-start");
+			if (others[0]) {
+				await box.locator(`[data-composer-suggest='repo:${others[0].id}']`).click();
+				await box.locator(`[data-composer-chip='repo:${others[0].id}']`).waitFor(T);
+				expect(await box.locator(`[data-composer-suggest='repo:${others[0].id}']`).count()).toBe(0);
+			}
+
+			// "+ Pick": the app's picker, its Repositories; the ticket keeps them.
+			await openTicket("Speed up the asset grid");
+			await board().locator("[data-repos]").getByRole("button", { name: "+ Pick" }).click();
+			const dialog = alex.locator("[data-dialog='context-selector']");
+			await dialog.waitFor(T);
+			await dialog.locator("[data-selector-category='repositories']").click();
+			await dialog.locator(`[data-selector-row='${named.id}']`).click();
+			await dialog.locator("[data-selector-confirm] button").click();
+			await until("the ticket has the repository", () => task(made.number), (t) => t.repoIds.includes(named.id), 20_000);
+			await board().locator("[data-repos]", { hasText: named.slug }).waitFor(T);
+			await keepShot(alex, "tickets-repos-picked");
+
+			// Picked: Start work starts with those, nothing offered.
+			await board().locator("[data-start-work]").click();
+			await box.waitFor(T);
+			await box.locator(`[data-composer-chip='repo:${named.id}']`).waitFor(T);
+			expect(await box.locator("[data-composer-suggest]").count()).toBe(0);
 		}),
 		120_000,
 	);

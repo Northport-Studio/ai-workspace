@@ -213,6 +213,8 @@ export class WorkDraft {
 	#taskWaiter: ((made: TaskStarted) => void) | null = null;
 	/** The feedback entries it was started from; null when none. */
 	feedback = $state.raw<WorkFeedback | null>(null);
+	/** Chips offered, not added: a ticket's likely repositories when it names none. One taken becomes a chip (`take`). */
+	suggested = $state.raw<WorkRef[]>([]);
 	/** Counts the projects and prototypes listed on feedback entries from here, so an open inbox loads them again. */
 	feedbackLinked = $state(0);
 	/** Prototype mode's "Specify": open, and the preferences of this run. */
@@ -363,10 +365,11 @@ export class WorkDraft {
 	 * "Start work" on a ticket: the composer opens on the ticket's words and context, and the project it makes is the
 	 * task's. Answers that project, or null once the draft is closed, discarded or started again for something else.
 	 */
-	startTask(task: string | null, opts: { text: string; refs: WorkRef[]; specFirst?: boolean; agent?: { provider: string; model: string | null } | null; runnerId?: string | null }): Promise<TaskStarted> {
+	startTask(task: string | null, opts: { text: string; refs: WorkRef[]; suggested?: WorkRef[]; specFirst?: boolean; agent?: { provider: string; model: string | null } | null; runnerId?: string | null }): Promise<TaskStarted> {
 		this.#taskDone(null);
 		this.reset();
 		this.origin = task ? { task } : null;
+		this.suggested = opts.suggested ?? [];
 		if (opts.agent && this.agent.agents.some((agent) => agent.id === opts.agent!.provider)) this.agent.select(opts.agent.provider, opts.agent.model ?? "");
 		// The ticket's "Runs on"; unset, the workspace's machine.
 		this.machine.pick(opts.runnerId ?? null);
@@ -752,6 +755,7 @@ export class WorkDraft {
 		this.text = "";
 		this.origin = null;
 		this.refs = [];
+		this.suggested = [];
 		this.feedback = null;
 		this.files.clear();
 		this.specifyOpen = false;
@@ -760,6 +764,14 @@ export class WorkDraft {
 		this.queued = false;
 
 		this.branchChoices.reset();
+	}
+
+	/** A suggested chip, added. */
+	take(key: string): void {
+		const ref = this.suggested.find((one) => refKey(one) === key);
+		if (!ref) return;
+		this.suggested = this.suggested.filter((one) => one !== ref);
+		this.add(ref);
 	}
 
 	/** `/discard`. */

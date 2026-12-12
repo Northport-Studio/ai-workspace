@@ -100,6 +100,8 @@
 		onaddchip,
 		addChipLabel,
 		chipsNote,
+		suggestedChips = [],
+		onsuggestchip,
 		budget = null,
 		onbranch,
 		accepts: acceptsProp,
@@ -480,7 +482,7 @@
 	const dragging = $derived(dragDepth > 0 || dropHint);
 	const tool = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-60";
 	const secondary = "flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 enabled:hover:bg-surface-hover disabled:opacity-60";
-	const showChips = $derived(chips.length > 0 || !!chipsNote || (!work && (!!onaddchip || (dragging && (dragRef || dropHint)))));
+	const showChips = $derived(chips.length > 0 || !!chipsNote || suggestedChips.length > 0 || (!work && (!!onaddchip || (dragging && (dragRef || dropHint)))));
 </script>
 
 {#snippet workBar()}
@@ -611,7 +613,7 @@
 		{#if showChips || roundChip}
 			<div class="flex flex-wrap items-center gap-2 px-3 pt-3">
 				{#if roundChip}<span class="inline-flex h-8 flex-none items-center gap-2 rounded-control border border-gray-9 bg-bg-subtle px-2 text-small text-fg" data-composer-round><Icon name="grid" size={16} />{roundChip}</span>{/if}
-				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onopen={onopenchip} onadd={work ? undefined : onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} dropping={!work && dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
+				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onopen={onopenchip} onadd={work ? undefined : onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} suggested={suggestedChips} onsuggest={onsuggestchip} dropping={!work && dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
 			</div>
 			{#if budget && chips.length > 0}<ContextBudgetBar used={budget.used} budget={budget.limit} partial={budget.partial} class="px-3 pt-2" />{/if}
 		{/if}

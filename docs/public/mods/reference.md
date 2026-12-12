@@ -368,7 +368,7 @@ The run log counts the tokens it used: **1,240 tokens (1,000 in, 240 out)**. A r
 | `oauth: provider` | A service a person signs in to. The provider is described under `oauth`. See [OAuth](#oauth). |
 | `cli: name` | A command-line tool its scripts run, such as `stripe` or `gcloud`. Only listed tools are on a script's `PATH`. See [script](#script). |
 | `network: setup key.input` | The host in a setup field's answer (`server.url`): the mod may call only the address an org admin gave there. |
-| `read: kind` | Read one of Yard's kinds: `task`, `project`, `agent`, `computer` and the others. Rules show as agents tagged `rule`; a computer is tagged `home` (the workspace's own) or `allowed` (added for every project). |
+| `read: kind` | Read one of Yard's kinds: `task`, `project`, `agent`, `computer`, `person` and the others. Rules show as agents tagged `rule`; a computer is tagged `home` (the workspace's own) or `allowed` (added for every project). |
 | `agent: name` | An agent it adds. See [Agents](#agents). |
 | `core.task.*`, `core.project.*` | Yard's actions on tasks (`create`, `set`, `start`, `attach`, `detach`) and projects (`approve`, `reply`). Each runs as the person who uses the mod, with their rights, and one that writes asks them first. A frame's `yard.start`, `yard.attachFile`, `yard.doc` and `yard.reply` need `core.task.start`, `core.task.attach`, `core.task.set` and `core.project.reply`. See [Views](views.md#custom-elements). |
 

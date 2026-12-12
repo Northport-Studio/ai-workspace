@@ -13,6 +13,7 @@ import { DocProvider } from "@yard/shared/realtime";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { FrameReplyShown } from "./frame-reply.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -20,6 +21,29 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 /** One thing picked, as a frame gets it (`yard.pick`). */
 export type { Picked } from "./frame-drop.ts";
 import type { Picked } from "./frame-drop.ts";
+
+/** A repository of the workspace, as a start reads it. */
+export interface StartRepo {
+	id: string;
+	slug: string;
+	fullName: string;
+}
+
+/** The most repositories offered besides the ones a start names. */
+const SUGGESTED_MAX = 4;
+
+/**
+ * The repositories of a start that names none: those its words name (`atlas`, `acme/atlas`, as a word) or that a
+ * file of it comes from (`repo:rp_1@src/a.ts`), as repository chips; and the workspace's others, offered.
+ */
+export function reposOfStart(text: string, keys: readonly string[], repos: readonly StartRepo[]): { named: WorkRef[]; others: WorkRef[] } {
+	const words = text.toLowerCase();
+	const said = (name: string) => !!name && new RegExp(`(^|[^\\w/-])${name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\w/-])`).test(words);
+	const fromFiles = new Set(keys.flatMap((key) => /^repo:([^@\s]+)@/.exec(key)?.[1] ?? []));
+	const chip = (repo: StartRepo): WorkRef => ({ kind: "repo", id: repo.id, repoId: repo.id, label: repo.slug });
+	const named = repos.filter((repo) => fromFiles.has(repo.id) || said(repo.slug) || said(repo.fullName));
+	return { named: named.map(chip), others: repos.filter((repo) => !named.includes(repo)).slice(0, SUGGESTED_MAX).map(chip) };
+}
 
 /** A task's description doc, drawn over the frame where its element is. */
 export class FrameDocShown {
@@ -54,6 +78,8 @@ export function workRefOfKey(key: string, named?: string | null): WorkRef | null
 	if (!ref) return null;
 	const label = named || ref.id.split("/").pop() || ref.id;
 	if (ref.kind === "file") return { kind: "file", id: ref.id, path: ref.id, label };
+	// A whole repository is a repository chip (a worktree of it); a file of one (`repo:rp_1@src/a.ts`) stays a thing read.
+	if (ref.kind === "repo" && !ref.id.includes("@")) return { kind: "repo", id: ref.id, repoId: ref.id, label };
 	if (ref.kind === "doc" || ref.kind === "project" || ref.kind === "prototype" || ref.kind === "research" || ref.kind === "monitor") return { kind: ref.kind, id: ref.id, label };
 	return { kind: "entity", id: key, label };
 }
@@ -121,8 +147,17 @@ export class FrameTicket {
 		// The chips are named from the ticket as the app reads it, not by the frame.
 		const names = draft.task ? await this.#names(draft.task) : new Map<string, string>();
 		const refs = draft.refs.flatMap((key) => workRefOfKey(key, names.get(key)) ?? []);
+		// No repository picked on the ticket: the ones its words and context name, and the others offered.
+		let suggested: WorkRef[] = [];
+		if (!refs.some((ref) => ref.kind === "repo")) {
+			const sources = sourcesOf(this.workspaceId);
+			if (!sources.loaded) await sources.load().catch(() => undefined);
+			const found = reposOfStart([draft.text, ...refs.map((ref) => ref.label)].join("\n"), draft.refs, sources.repos.map((mounted) => mounted.repo));
+			refs.push(...found.named);
+			suggested = found.others;
+		}
 		const agent = draft.agent?.provider ? { provider: draft.agent.provider, model: draft.agent.model } : null;
-		return session.work.startTask(draft.task, { text: draft.text, refs, specFirst: draft.flow === "spec", agent, runnerId: draft.agent?.runnerId ?? null });
+		return session.work.startTask(draft.task, { text: draft.text, refs, suggested, specFirst: draft.flow === "spec", agent, runnerId: draft.agent?.runnerId ?? null });
 	}
 
 	/** The names of what a ticket names: itself, its description doc, what is attached and its repositories. Empty when it cannot be read. */
