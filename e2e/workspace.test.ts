@@ -765,6 +765,31 @@ describe("the workspace frame", () => {
 		120_000,
 	);
 
+	// Before the rename and the archive below: it needs the workspace as it was seeded.
+	test(
+		"any screen goes in a pane: a place of the sidebar dropped on the work's right edge opens in a new column beside it",
+		journey("workspace-panes", () => [alex], async () => {
+			const page = await e2e.open("alex", "/:org/w/:workspace/projects", { width: 1600, height: 1000 }, { places: true });
+			await page.locator("[data-view='projects']").waitFor(T);
+			const place = page.locator("[data-sidebar-nav='inbox']").first();
+			await place.waitFor(T);
+			const frame = page.locator("[data-content-frame]").first();
+			const box = (await frame.boundingBox())!;
+			const from = (await place.boundingBox())!;
+			await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+			// The rim of the pane: a new column on the right, whatever the page under it takes.
+			await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2, { steps: 8 });
+			await until("the drop says what it does", () => page.locator("[data-pane-drop]").allInnerTexts().then((texts) => texts.join(" ")), (text) => text.includes("Inbox"), 10_000);
+			await page.mouse.up();
+			await until("a second pane opened", () => page.locator("[data-pane-body]").count(), (count) => count >= 2, 20_000);
+			await until("it shows the Inbox as its tab", () => page.locator("[data-tab-strip] [data-tab='page:inbox']").count(), (count) => count >= 1, 20_000);
+			await page.close();
+		}),
+		60_000,
+	);
+
 	test(
 		"Settings renames the workspace: the switcher and the address follow",
 		journey("workspace-rename", pages, async () => {
@@ -876,30 +901,6 @@ describe("the workspace frame", () => {
 			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal`, { waitUntil: "domcontentloaded" });
 			await alex.locator("[data-workspace-state='archived']").waitFor(T);
 			expect(await alex.locator("[data-canvas]").count()).toBe(0);
-		}),
-		60_000,
-	);
-
-	test(
-		"any screen goes in a pane: a place of the sidebar dropped on the work's right edge opens in a new column beside it",
-		journey("workspace-panes", () => [alex], async () => {
-			const page = await e2e.open("alex", "/:org/w/:workspace/projects", { width: 1600, height: 1000 }, { places: true });
-			await page.locator("[data-view='projects']").waitFor(T);
-			const place = page.locator("[data-sidebar-nav='inbox']").first();
-			await place.waitFor(T);
-			const frame = page.locator("[data-content-frame]").first();
-			const box = (await frame.boundingBox())!;
-			const from = (await place.boundingBox())!;
-			await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-			await page.mouse.down();
-			await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
-			// The rim of the pane: a new column on the right, whatever the page under it takes.
-			await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2, { steps: 8 });
-			await until("the drop says what it does", () => page.locator("[data-pane-drop]").allInnerTexts().then((texts) => texts.join(" ")), (text) => text.includes("Inbox"), 10_000);
-			await page.mouse.up();
-			await until("a second pane opened", () => page.locator("[data-pane-body]").count(), (count) => count >= 2, 20_000);
-			await until("it shows the Inbox as its tab", () => page.locator("[data-tab-strip] [data-tab='page:inbox']").count(), (count) => count >= 1, 20_000);
-			await page.close();
 		}),
 		60_000,
 	);

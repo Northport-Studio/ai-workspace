@@ -463,7 +463,8 @@ export class DragSystem {
 			return;
 		}
 		// A plain link to a screen of the workspace (a place in the sidebar, a view link on any page): it opens in a pane.
-		const anchor = !items.length && this.panes ? target?.closest?.("a[href]") : null;
+		// A page that cancelled the drag (the canvas moving a block) gets no dragend, so nothing is marked for it.
+		const anchor = !items.length && this.panes && !event.defaultPrevented ? target?.closest?.("a[href]") : null;
 		const here = location.pathname.split("/").slice(0, 4).join("/");
 		if (anchor instanceof HTMLAnchorElement && anchor.origin === location.origin && anchor.pathname.startsWith(`${here}/`) && !anchor.closest("[data-doc-body]")) {
 			this.#fromLink = { href: `${anchor.pathname}${anchor.search}`, label: anchor.textContent?.trim().split("\n")[0]?.trim().slice(0, 48) ?? "" };
