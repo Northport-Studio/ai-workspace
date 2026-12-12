@@ -391,6 +391,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/git/pull": { policy: "ws.edit", query: wt, body: {} },
 	"POST /v1/workspaces/{ws}/git/update": { policy: "ws.edit", query: wt, body: {} },
 	"POST /v1/workspaces/{ws}/git/abort": { policy: "ws.edit", query: wt, body: {} },
+	"POST /v1/workspaces/{ws}/git/merge/start": { policy: "ws.edit", query: wt, body: {} },
+	"POST /v1/workspaces/{ws}/git/merge/finish": { policy: "ws.edit", query: wt, body: {} },
 	"GET /v1/workspaces/{ws}/git/conflicts": { policy: "ws.view", query: wt },
 	"GET /v1/workspaces/{ws}/git/pr": { policy: "ws.view", query: wt },
 	"POST /v1/workspaces/{ws}/git/pr": { policy: "ws.edit", query: wt, body: { title: "Bulk select" } },

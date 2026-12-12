@@ -228,13 +228,19 @@ export function registerFileHandlers(this: Runner): void {
 	});
 	r.method("git.updateFromBase", async (p) => {
 		const { account, root, spec } = await this.rooted(p.root);
-		const result = await this.gitOps.updateFromBase(spec, root, p.base, p.author, { auth: this.gitAuth(p.auth) });
+		const result = await this.gitOps.updateFromBase(spec, root, p.base, p.author, { auth: this.gitAuth(p.auth), keep: p.keep });
 		this.gitMoved(account, p.root);
 		return result;
 	});
 	r.method("git.conflictPreview", async (p) => {
 		const { root, spec } = await this.rooted(p.root);
 		return this.gitOps.conflictPreview(spec, root, p.base);
+	});
+	r.method("git.finishMerge", async (p) => {
+		const { account, root, spec } = await this.rooted(p.root);
+		const sha = await this.gitOps.finishMerge(spec, root, p.author);
+		this.committed(account, p.root, sha);
+		return { sha };
 	});
 	r.method("git.abort", async (p) => {
 		const { account, root, spec } = await this.rooted(p.root);

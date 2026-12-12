@@ -37,6 +37,8 @@ const push = createRoute({ method: "post", path: "/workspaces/{ws}/git/push", ta
 const fetchRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/fetch", tags, summary: "Fetch origin for a worktree: its counts against the base are current afterwards", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitStatusDto), ...errorResponses } });
 const pullRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/pull", tags, summary: "Fetch, then fast-forward the branch to its upstream (a diverged branch is refused, unchanged)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitPullResult), ...errorResponses } });
 const updateRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/update", tags, summary: "Merge the base branch into the worktree's branch, as the caller (aborted on a conflict)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitUpdateResult), ...errorResponses } });
+const mergeStartRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/merge/start", tags, summary: "Merge the base branch into the worktree's branch, as the caller, leaving any conflicts in the files to resolve by hand", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitUpdateResult), ...errorResponses } });
+const mergeFinishRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/merge/finish", tags, summary: "Commit the merge left half done once its conflicts are resolved, as the caller", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(z.object({ sha: z.string() })), ...errorResponses } });
 const abortRoute = createRoute({ method: "post", path: "/workspaces/{ws}/git/abort", tags, summary: "Abort the merge or rebase left half done in a worktree", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitAbortResult), ...errorResponses } });
 const conflictsRoute = createRoute({ method: "get", path: "/workspaces/{ws}/git/conflicts", tags, summary: "What merging the base into the worktree's branch would conflict on (nothing is changed)", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(GitConflicts), ...errorResponses } });
 const getPr = createRoute({ method: "get", path: "/workspaces/{ws}/git/pr", tags, summary: "The pull request for this branch, if any", request: { params: WsParam, query: FsQuery }, responses: { 200: jsonRes(PullRequestState), ...errorResponses } });
@@ -318,6 +320,28 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		const { scope, runnerId, root, base, auth } = await movable(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
 		const author = await githubUsers.author(scope.auth.user);
 		return c.json({ ...(await links.call(runnerId, "git.updateFromBase", { root, base, author, ...auth }, { timeoutMs: 15 * 60_000 })), base }, 200);
+	});
+
+	/** A computer older than manual resolving would abort the merge (or not know the method): said, never pretended. */
+	const outdated = () => new RequestError(409, "runner_outdated", "This project's computer is too old to resolve conflicts by hand: update it (yard update on its machine).");
+
+	v1.openapi(mergeStartRoute, async (c) => {
+		const { scope, runnerId, root, base, auth } = await movable(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		const author = await githubUsers.author(scope.auth.user);
+		const result = await links.call(runnerId, "git.updateFromBase", { root, base, author, keep: true, ...auth }, { timeoutMs: 15 * 60_000 });
+		if (result.result === "conflict" && (await links.call(runnerId, "git.status", { root })).operation !== "merge") throw outdated();
+		return c.json({ ...result, base }, 200);
+	});
+
+	v1.openapi(mergeFinishRoute, async (c) => {
+		const { scope, runnerId, root } = await worktree(c, c.req.valid("param").ws, c.req.valid("query"), "edit");
+		const author = await githubUsers.author(scope.auth.user);
+		try {
+			return c.json(await links.call(runnerId, "git.finishMerge", { root, author }, { timeoutMs: 60_000 }), 200);
+		} catch (err) {
+			if ((err as { code?: string }).code === "unknown_method") throw outdated();
+			throw err;
+		}
 	});
 
 	v1.openapi(abortRoute, async (c) => {

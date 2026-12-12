@@ -253,11 +253,12 @@ export class GitOps {
 
 	/**
 	 * Fetch, then merge `base` into the branch. A merge and not a rebase: the branch may have an open pull request and
-	 * is never force-pushed. On a conflict the merge is aborted, so the tree is as it was, and the files are answered.
+	 * is never force-pushed. On a conflict the merge is aborted, so the tree is as it was, and the files are answered;
+	 * with `keep` it is left half done instead, its conflicts in the files, for someone to resolve by hand.
 	 * Drizzle migrations both sides numbered the same are renumbered (`renumbered`): when they are all that conflicts,
 	 * the merge is finished without anyone, and after a clean merge the renumbering is a commit of its own.
 	 */
-	updateFromBase(spec: BoxSpec, dir: string, base: string, author: GitAuthor, options: Pick<GitOptions, "auth"> = {}): Promise<{ result: "merged" | "up_to_date" | "conflict"; head: string | null; files: string[]; renumbered?: Renumbered[] }> {
+	updateFromBase(spec: BoxSpec, dir: string, base: string, author: GitAuthor, options: Pick<GitOptions, "auth"> & { keep?: boolean } = {}): Promise<{ result: "merged" | "up_to_date" | "conflict"; head: string | null; files: string[]; renumbered?: Renumbered[] }> {
 		return withLock(dir, async () => {
 			assertBranchOrSha(base);
 			await this.assertNoOperation(spec, dir);
@@ -278,6 +279,8 @@ export class GitOps {
 						return { result: "merged" as const, head: await this.head(spec, dir), files: [], renumbered };
 					}
 				}
+				const left = (await this.git.run(spec, dir, ["diff", "--name-only", "--diff-filter=U", "-z"], { allowFail: true })).stdout.split("\0").filter(Boolean);
+				if (options.keep) return { result: "conflict" as const, head: before.head, files: left };
 				await this.git.run(spec, dir, ["merge", "--abort"]);
 				return { result: "conflict" as const, head: before.head, files };
 			}
@@ -338,6 +341,25 @@ export class GitOps {
 		if (res.code !== 1) throw new RpcError("git_failed", `git merge-tree failed: ${(res.stderr || res.stdout).trim().slice(0, 300)}`);
 		const files = [...new Set(res.stdout.split("\0").slice(1).filter(Boolean))];
 		return { conflicts: true, files };
+	}
+
+	/**
+	 * Commits the merge left half done, once its conflicts are resolved: every file is staged as it is now. Refused while
+	 * a file git still has in conflict holds a conflict marker (`unresolved_conflicts`, its paths in the message).
+	 */
+	finishMerge(spec: BoxSpec, dir: string, author: GitAuthor): Promise<string> {
+		return withLock(dir, async () => {
+			if ((await this.operation(spec, dir)) !== "merge") throw new RpcError("nothing_to_finish", "No merge is in progress in this checkout.");
+			const unmerged = (await this.git.run(spec, dir, ["diff", "--name-only", "--diff-filter=U", "-z"], { allowFail: true })).stdout.split("\0").filter(Boolean);
+			if (unmerged.length) {
+				const marked = await this.git.run(spec, dir, ["grep", "-l", "-z", "-E", "-e", "^(<<<<<<<|>>>>>>>)( |$)", "--", ...unmerged], { allowFail: true });
+				const files = marked.stdout.split("\0").filter(Boolean);
+				if (files.length) throw new RpcError("unresolved_conflicts", `Still in conflict: ${files.slice(0, 5).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}.`);
+			}
+			await this.git.run(spec, dir, ["add", "-A"]);
+			await this.git.run(spec, dir, ["commit", "-q", "--no-edit"], { author });
+			return (await this.head(spec, dir)) ?? "";
+		});
 	}
 
 	/** Aborts whatever is half done; the tree goes back to where it was before the operation. */

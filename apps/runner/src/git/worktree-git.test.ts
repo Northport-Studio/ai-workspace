@@ -173,6 +173,24 @@ describe("git actions of a worktree", () => {
 		expect(await failure(() => t.call("git.abort", { root }))).toBe("nothing_to_abort");
 	});
 
+	test("an update with keep leaves the merge half done for resolving by hand; finishing refuses while a marker is left, then commits the merge", async () => {
+		const before = await status();
+		const update = await t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR, keep: true });
+		expect(update).toMatchObject({ result: "conflict", files: ["config.txt"], head: before.head });
+		expect(await status()).toMatchObject({ operation: "merge", conflicted: ["config.txt"] });
+		expect(readFileSync(join(tree, "config.txt"), "utf8")).toMatch(/^<<<<<<< /m);
+
+		expect(await failure(() => t.call("git.finishMerge", { root, author: AUTHOR }))).toBe("unresolved_conflicts");
+		writeFileSync(join(tree, "config.txt"), "colour = red and green\n");
+		const { sha } = await t.call("git.finishMerge", { root, author: AUTHOR });
+		expect(await status()).toMatchObject({ head: sha, dirty: 0, operation: null, conflicted: [] });
+		expect(await git(tree, "rev-parse", "HEAD^2")).toBe(await git(tree, "rev-parse", BASE));
+		expect(await failure(() => t.call("git.finishMerge", { root, author: AUTHOR }))).toBe("nothing_to_finish");
+
+		// Taken back out, so the agent's turn below finds the conflict again.
+		await git(tree, "reset", "-q", "--hard", before.head!);
+	});
+
 	test("the agent resolves the conflict: a merge commit of the base on the project's branch, a clean tree, and after the push nothing conflicts", async () => {
 		const prompt = `<!-- yard:mode=chat -->\n\nAlex says:\n\n<message>\n${buildConflictPrompt({ dir: "atlas", branch: `ctr/${SLUG}`, base: BASE, files: ["config.txt"] })}\n</message>`;
 		const chunks: AgentEvent[] = [];
