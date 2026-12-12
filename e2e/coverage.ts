@@ -160,6 +160,7 @@ export const RULES: readonly Rule[] = [
 
 	// --- inside a workspace ----------------------------------------------------------------------------------------
 	{ why: "the Docs mod's page and its code (a doc open at its address)", paths: ["mods/docs/**"], run: ["docs"] },
+	{ why: "the Tickets mod: its board, a ticket's page, its doc and context, and the frame layer that draws the doc", paths: ["mods/tickets/**", "apps/web/src/lib/views/{FrameTicketLayer.svelte,frame-ticket.svelte.ts}"], run: ["tickets", "mods"] },
 	{
 		why: "the Mods page, Make a mod, a mod's copy and its editor",
 		paths: ["apps/web/src/routes/(app)/*/w/*/mods/**", "apps/web/src/lib/mods/**", "packages/shared/src/mod/**", "mods/**", "apps/api/src/v1/{mods*,mod-*}.ts", "apps/api/src/lib/mods/**"],
