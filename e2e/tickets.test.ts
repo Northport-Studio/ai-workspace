@@ -19,6 +19,7 @@ const tickets = () => `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/tickets`;
 interface TaskDto {
 	id: string;
 	number: number;
+	title: string;
 	docId: string | null;
 	project: { id: string } | null;
 	status: string;
