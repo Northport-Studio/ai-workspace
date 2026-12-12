@@ -18,7 +18,7 @@
 
 	let { project }: Props = $props();
 	// svelte-ignore state_referenced_locally
-	const step = new NextStepSystem({ session: () => project.session, view: () => project.view, container: () => project.container!, ongit: (repo) => void project.showGit(repo), onanswer: () => project.showChat(), oncriteria: () => project.showCriteria() });
+	const step = new NextStepSystem({ session: () => project.session, view: () => project.view, container: () => project.container!, ongit: (repo) => void project.showGit(repo), onanswer: () => project.showChat(), oncriteria: () => project.showCriteria(), prototype: () => project.screens.proto });
 	const container = $derived(project.container!);
 	const bar = $derived(step.bar);
 	const changes = $derived(project.changes);
