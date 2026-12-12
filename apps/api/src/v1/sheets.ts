@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, ErrorBody, notFound, RequestError } from "@yard/shared";
-import { docIds, isKept, pageFragment, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
+import { docIds, isKept, listedDocs, pageFragment, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { DocNameSuggestions, DocNameSuggestionsBody, Library, MigrateDocsResult, Ok, Sheet, SheetList, UpdateSheetBody } from "@yard/shared/contract";
 import { eq, inArray } from "drizzle-orm";
@@ -124,7 +124,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 			for (const place of places) {
 				const items = await deps.rooms
 					.read(place.docId, runnerId, (doc) => ({
-						docs: readDocs(doc).map((meta) => {
+						docs: listedDocs(doc).map((meta) => {
 							const text = excerpt(fragmentToMarkdown(pageFragment(doc, meta.id)));
 							return { id: meta.id, title: meta.title || "Untitled", untitled: !meta.title || meta.naming !== "named", archived: !!meta.archived, excerpt: text.slice(0, 220), createdAt: meta.createdAt ?? null, sheetId: place.sheetId };
 						}),

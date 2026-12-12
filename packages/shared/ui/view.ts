@@ -6,4 +6,4 @@ export { default as ViewSvg } from "./view/ViewSvg.svelte";
 export { default as ViewCanvas } from "./view/ViewCanvas.svelte";
 export { default as ViewFrame } from "./view/ViewFrame.svelte";
 export { default as ViewCard } from "./view/ViewCard.svelte";
-export type { FrameApi, ViewHost, ViewKv, ViewModuleRef } from "./view/host.ts";
+export type { FrameApi, FrameDocAt, FrameDocPlaced, ViewHost, ViewKv, ViewModuleRef } from "./view/host.ts";

@@ -12,6 +12,9 @@
 	import { frameApi } from "./frame-api.ts";
 	import { FrameComposer } from "./frame-compose.svelte.ts";
 	import FrameComposeSheet from "./FrameComposeSheet.svelte";
+	import { FrameTicket } from "./frame-ticket.svelte.ts";
+	import FrameTicketLayer from "./FrameTicketLayer.svelte";
+	import { maybeSession } from "#lib/state/workspace.svelte.ts";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { inWorkspace, moduleRef, type ModContext } from "#lib/mods/modules.ts";
 	import { MODULES } from "#lib/mods/shipped.ts";
@@ -43,6 +46,8 @@
 	let { registry, workspaceId, slot, context = {}, only, fill = false, entries, showTitle = false, theme = "light", open, askAgent, frameScript }: Props = $props();
 
 	const views = $derived(entries ?? registry.forSlot(slot).filter((v) => !only || v.key === only));
+	// The workspace around the slot, for what frames open in the app (the picker, the start box); none in a slot alone.
+	const session = maybeSession();
 
 	/** The same view read again (the mods loaded again, a page's shipped view replaced by the one that is on): keep what is drawn. */
 	const sameView = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -56,6 +61,8 @@
 		frame: FrameApi;
 		/** The sidebar its frames write in (`yard.compose`). */
 		composer: FrameComposer;
+		/** The picker and task docs its frames open (`yard.pick`, `yard.doc`, …). */
+		ticket: FrameTicket;
 	}
 	const live = new Map<string, Live>();
 
@@ -63,6 +70,7 @@
 		let found = live.get(entry.key);
 		if (found && sameView(found.data.view, entry.view)) return found;
 		found?.data.destroy();
+		found?.ticket.destroy();
 		// What the mod lists in its manifest and what the view adds: a frame calls and reads under both. Read at each
 		// call, not kept: the view is kept across reloads of the mods, and its mod's needs are set again on each.
 		const needs = () => [...new Set([...registry.needs(entry.mod), ...(entry.view.needs ?? [])])];
@@ -98,6 +106,7 @@
 			run: (action, args = {}) => actions.run({ action }, args),
 		};
 		const composer = new FrameComposer(workspaceId);
+		const ticket = new FrameTicket(workspaceId, () => session);
 		const frame = frameApi({
 			workspaceId,
 			mod: entry.mod,
@@ -114,8 +123,9 @@
 				if (to) void goto(to);
 			},
 			compose: (spec, submit, signal) => composer.compose(spec, submit, signal),
+			ticket,
 		});
-		found = { data, actions, mod, frame, composer };
+		found = { data, actions, mod, frame, composer, ticket };
 		live.set(entry.key, found);
 		return found;
 	}
@@ -147,7 +157,7 @@
 	}
 
 	onDestroy(() => {
-		for (const it of live.values()) it.data.destroy();
+		for (const it of live.values()) it.data.destroy(), it.ticket.destroy();
 		live.clear();
 	});
 </script>
@@ -164,4 +174,5 @@
 	{#if it.composer.current}
 		<FrameComposeSheet draft={it.composer.current} files={it.composer.files} references={it.composer.references} />
 	{/if}
+	<FrameTicketLayer ticket={it.ticket} {session} />
 {/each}

@@ -147,6 +147,25 @@ describe("custom elements", () => {
 		expect(frameReply(8, { ok: false, error: "nope" })).toEqual({ yard: 1, type: "reply", id: 8, ok: false, error: "nope" });
 	});
 
+	test("start, pick, attach and doc messages: only the shapes the host knows, bounded", () => {
+		expect(readFrameMessage({ yard: 1, type: "start", id: 1, draft: { text: "Fix it", refs: ["doc:doc_1", "doc:doc_1", "no key", 4], agent: { model: "opus", runnerId: "claude" }, flow: "spec", task: "task:t_1" } })).toEqual({
+			type: "start",
+			id: 1,
+			draft: { text: "Fix it", refs: ["doc:doc_1"], agent: { model: "opus", runnerId: "claude" }, flow: "spec", task: "t_1" },
+		});
+		expect(readFrameMessage({ yard: 1, type: "start", id: 2, draft: { flow: "later", task: "../x" } })).toEqual({ type: "start", id: 2, draft: { text: "", refs: [], agent: null, flow: null, task: null } });
+		expect(readFrameMessage({ yard: 1, type: "start", draft: {} })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "pick", id: 3, opts: { title: "Context" } })).toEqual({ type: "pick", id: 3, opts: { title: "Context" } });
+		const file = new Blob(["hi"], { type: "text/plain" });
+		expect(readFrameMessage({ yard: 1, type: "attach", id: 4, file, name: "../a/b.txt" })).toEqual({ type: "attach", id: 4, file, name: "..ab.txt" });
+		expect(readFrameMessage({ yard: 1, type: "attach", id: 5, file: "not a file", name: "a" })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "doc", id: 6, task: "task:t_1", rect: { x: 1, y: 2, w: 300, h: 40 } })).toEqual({ type: "doc", id: 6, task: "t_1", rect: { x: 1, y: 2, w: 300, h: 40 } });
+		expect(readFrameMessage({ yard: 1, type: "doc", id: 7, task: "t 1", rect: { x: 1, y: 2, w: 3, h: 4 } })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "doc", id: 8, task: "t_1", rect: { x: "1", y: 2, w: 3, h: 4 } })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "docrect", task: "t_1", rect: null })).toEqual({ type: "docrect", task: "t_1", rect: null });
+		expect(readFrameMessage({ yard: 1, type: "docrect", task: "t_1", rect: { x: 0, y: 0, w: 99_999, h: 10 } })).toEqual({ type: "docrect", task: "t_1", rect: { x: 0, y: 0, w: 20_000, h: 10 } });
+	});
+
 	test("the bridge asks for a value by message and resolves with the parent's reply", async () => {
 		const doc = frameDocument({ html: "", assetOrigin: null, theme: "light" });
 		const script = /<script>([\s\S]*?)<\/script>/.exec(doc)?.[1] ?? "";
@@ -413,7 +432,7 @@ describe("frame project and image (SDK v4)", () => {
 		new Function("window", "parent", "addEventListener", "document", script)(win, parent, (t: string, f: (e: { source: unknown; data: unknown }) => void) => t === "message" && listeners.push(f), document);
 		const yard = win.yard!;
 		const deliver = (data: unknown) => listeners.forEach((f) => f({ source: parent, data }));
-		expect(yard.version).toBe(4);
+		expect(yard.version).toBe(FRAME_SDK_VERSION);
 
 		const reading = yard.project("project:c_1");
 		const ask = sent.find((m) => m.type === "project")!;

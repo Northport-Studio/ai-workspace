@@ -55,7 +55,7 @@ describe("Tickets and Local models, imported", () => {
 		const tickets = await json<ModSetupDto>(mia.get(`${base}/mods/tickets/setup`));
 		expect(tickets.steps[0]).toMatchObject({ type: "consent" });
 		expect(tickets.consent?.allowed).toEqual([]);
-		expect(tickets.consent?.needs).toEqual(["read: task", "read: project", "read: agent", "core.task.create", "core.task.set", "core.task.start", "core.project.approve", "core.project.reply"]);
+		expect(tickets.consent?.needs).toEqual(["read: task", "read: project", "read: agent", "core.task.create", "core.task.set", "core.task.start", "core.task.attach", "core.task.detach", "core.project.approve", "core.project.reply"]);
 		const local = await json<ModSetupDto>(mia.get(`${base}/mods/local-models/setup`));
 		expect(local.steps[0]).toMatchObject({ type: "consent" });
 		// Its address and key are asked by its own setup steps; consent is for the agent.

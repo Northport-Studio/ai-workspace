@@ -30,6 +30,11 @@ export function readDocs(doc: Y.Doc): DocMeta[] {
 	return out.sort((a, b) => a.position - b.position || (a.createdAt ?? "").localeCompare(b.createdAt ?? "") || a.id.localeCompare(b.id));
 }
 
+/** The docs listed as docs: not those a record owns (a ticket's description is edited in the ticket). */
+export function listedDocs(doc: Y.Doc): DocMeta[] {
+	return readDocs(doc).filter((meta) => !meta.owner);
+}
+
 export function getDoc(doc: Y.Doc, id: string): DocMeta | null {
 	const parsed = DocMeta.safeParse(docsMap(doc).get(id));
 	return parsed.success ? parsed.data : null;
@@ -39,7 +44,7 @@ export function getDoc(doc: Y.Doc, id: string): DocMeta | null {
 export const AUTO_NAME_MS = 5 * 60 * 1000;
 
 /** Adds a doc at the end of the list. Without a title it is "Untitled" and names itself (see `DocMeta`). */
-export function addDoc(doc: Y.Doc, input: { id?: string; title?: string; by?: string; byId?: string; sheet?: string; position?: number } = {}, origin?: unknown): DocMeta {
+export function addDoc(doc: Y.Doc, input: { id?: string; title?: string; by?: string; byId?: string; sheet?: string; position?: number; owner?: string } = {}, origin?: unknown): DocMeta {
 	const title = input.title?.trim() ?? "";
 	const last = readDocs(doc).at(-1);
 	const meta = DocMeta.parse({
@@ -51,6 +56,7 @@ export function addDoc(doc: Y.Doc, input: { id?: string; title?: string; by?: st
 		sheet: input.sheet,
 		createdAt: new Date().toISOString(),
 		position: input.position ?? (last ? last.position + 1 : 0),
+		owner: input.owner,
 	});
 	doc.transact(() => docsMap(doc).set(meta.id, meta), origin);
 	return meta;

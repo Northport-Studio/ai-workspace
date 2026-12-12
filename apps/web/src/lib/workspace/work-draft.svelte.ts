@@ -175,7 +175,12 @@ export interface WorkOrigin {
 	title?: string;
 	/** "New project from this" on a pull request: that repository's worktree works on the pull request's own branch. */
 	pull?: { repoId: string; number: number };
+	/** "Start work" on a ticket (`yard.start` in a frame): the project made is that task's (`containerId`). */
+	task?: string;
 }
+
+/** The project a draft started from a ticket made, or null when it was closed or replaced unsent. */
+export type TaskStarted = { id: string; slug: string } | null;
 
 export class WorkDraft {
 	text = $state("");
@@ -203,6 +208,8 @@ export class WorkDraft {
 	set attachments(items: ComposerFile[]) {
 		this.files.items = items;
 	}
+	/** Who waits for the project of a draft started from a ticket (`startTask`). */
+	#taskWaiter: ((made: TaskStarted) => void) | null = null;
 	/** The feedback entries it was started from; null when none. */
 	feedback = $state.raw<WorkFeedback | null>(null);
 	/** Counts the projects and prototypes listed on feedback entries from here, so an open inbox loads them again. */
@@ -348,12 +355,33 @@ export class WorkDraft {
 		this.open(opts.refs);
 	}
 
+	/**
+	 * "Start work" on a ticket: the composer opens on the ticket's words and context, and the project it makes is the
+	 * task's. Answers that project, or null once the draft is closed, discarded or started again for something else.
+	 */
+	startTask(task: string | null, opts: { text: string; refs: WorkRef[]; specFirst?: boolean; agent?: { provider: string; model: string } | null }): Promise<TaskStarted> {
+		this.#taskDone(null);
+		this.reset();
+		this.origin = task ? { task } : null;
+		if (opts.agent && this.agent.agents.some((agent) => agent.id === opts.agent!.provider)) this.agent.select(opts.agent.provider, opts.agent.model);
+		const made = new Promise<TaskStarted>((resolve) => (this.#taskWaiter = resolve));
+		this.start({ mode: "work", specFirst: opts.specFirst, text: opts.text, refs: opts.refs });
+		return made;
+	}
+
+	#taskDone(made: TaskStarted): void {
+		const waiter = this.#taskWaiter;
+		this.#taskWaiter = null;
+		waiter?.(made);
+	}
+
 	minimise(): void {
 		if (this.dock === "open") this.dock = "minimised";
 	}
 
 	close(): void {
 		this.dock = "closed";
+		this.#taskDone(null);
 	}
 
 	/** The dock or a composer on the page is there to take what is added ("Add to the open composer"). */
@@ -730,6 +758,7 @@ export class WorkDraft {
 	/** `/discard`. */
 	discard(): void {
 		this.reset();
+		this.#taskDone(null);
 	}
 
 	get #message(): WorkSend {
@@ -899,6 +928,13 @@ export class WorkDraft {
 		if (origin?.fromChat) session.specCreated(origin.fromChat, container);
 		// Awaited, so a page that reloads its entries once this resolves (the Feedback dialog) lists the project.
 		if (feedback) await this.#linkFeedback(feedback.ids, container.id);
+		// Started on a ticket: the project is the task's, and the ticket hears which one it is.
+		if (origin?.task) {
+			const linked = await api.PATCH("/v1/tasks/{id}", { params: { path: { id: origin.task } }, body: { containerId: container.id } }).catch(() => null);
+			if (!linked || linked.error) session.toast("The project was made, but the ticket could not be linked to it.", "error");
+		}
+		// A frame that started it (`yard.start`) hears which project it made.
+		this.#taskDone({ id: container.id, slug: container.slug });
 		if (this.place?.onproject) this.place.onproject(container);
 		else if (this.stay) {
 			session.toast(`Project "${container.title}" started.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
