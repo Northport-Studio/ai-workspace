@@ -3,7 +3,7 @@ import type { CreateTaskBody, CycleDto, CycleGoalDto, Milestone, TaskDto, Update
 import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { container, containerRepo, crewRule, cycle, cycleGoal, task, user, workspaceAgent } from "../db/schema/index.ts";
+import { container, containerRepo, crewRule, cycle, cycleGoal, task, user, workspace, workspaceAgent, workspaceRepo, workspaceRunner } from "../db/schema/index.ts";
 import type { z } from "zod";
 import { workspaceAccess } from "./workspace-scope.ts";
 import { entityChanged, entityRemoved } from "./entities/systems.ts";
@@ -110,6 +110,8 @@ export async function taskDtos(db: Db, rows: TaskRow[]): Promise<TaskDto[]> {
 				? { ...project, pulls: pulls.filter((pull) => pull.containerId === project.id && pull.number && pull.url && pull.state).map((pull) => ({ number: pull.number!, url: pull.url!, state: pull.state! })) }
 				: null,
 			agent: row.agent ?? null,
+			docId: row.docId,
+			repoIds: row.repoIds,
 			position: row.position,
 			createdBy: person(row.createdBy),
 			createdAt: row.createdAt.toISOString(),
@@ -249,6 +251,18 @@ export async function checkTaskFields(db: Db, workspaceId: string, body: TaskFie
 		const [row] = await db.select({ ws: crewRule.workspaceId }).from(crewRule).where(eq(crewRule.id, body.agent.ruleId));
 		if (row?.ws !== workspaceId) throw bad("No such crew rule in this workspace.");
 	}
+	// The description doc is linked once: another doc would orphan the text people wrote in the first.
+	if (body.docId && current?.docId && body.docId !== current.docId) throw new RequestError(409, "doc_linked", "This task's description already has its doc.");
+	if (body.agent?.runnerId) {
+		const runnerId = body.agent.runnerId;
+		const [own] = await db.select({ id: workspace.id }).from(workspace).where(and(eq(workspace.id, workspaceId), eq(workspace.runnerId, runnerId)));
+		const [added] = own ? [own] : await db.select({ id: workspaceRunner.workspaceId }).from(workspaceRunner).where(and(eq(workspaceRunner.workspaceId, workspaceId), eq(workspaceRunner.runnerId, runnerId)));
+		if (!added) throw bad("No such machine in this workspace.");
+	}
+	if (body.repoIds?.length) {
+		const known = await db.select({ id: workspaceRepo.repoId }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, workspaceId), inArray(workspaceRepo.repoId, body.repoIds)));
+		if (new Set(known.map((row) => row.id)).size !== new Set(body.repoIds).size) throw bad("No such repository in this workspace.");
+	}
 }
 
 /** Make a task: the workspace's next number, last in order. Checked first; its links and search entry written after. */
@@ -276,6 +290,8 @@ export async function createTask(db: Db, workspaceId: string, userId: string, bo
 					effort: body.effort ?? null,
 					impact: body.impact ?? null,
 					agent: body.agent ?? null,
+					docId: body.docId ?? null,
+					repoIds: body.repoIds ?? [],
 					position: (last?.n ?? -1) + 1,
 					createdBy: userId,
 					doneAt: body.status === "done" ? new Date() : null,

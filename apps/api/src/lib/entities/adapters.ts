@@ -13,6 +13,7 @@ import { and, asc, desc, eq, exists, ilike, inArray, isNull, lt, not, like, or, 
 import { shipState } from "@yard/shared/ui/app/container-status.ts";
 import type { Db } from "../../db/client.ts";
 import { chat, chatMessage, container, containerRepo, conversation, conversationMember, crewRule, cronMonitor, flow, runner, searchDocument, task, workspace, workspaceAgent, workspaceRunner } from "../../db/schema/index.ts";
+import { attachedItems, docTexts, type AttachedItem } from "../attached.ts";
 import { conversationDtos } from "../conversations.ts";
 import { likeContains } from "../search.ts";
 import type { ListInput, Viewer } from "./store.ts";
@@ -159,7 +160,12 @@ registerEntityAdapter({
 });
 
 type TaskRow = typeof task.$inferSelect;
-function taskEntity(row: TaskRow): StoredEntity {
+/** What a task's entity reads besides its row: its doc's text, and what is attached to it as the viewer may open it. */
+interface TaskExtras {
+	docText?: string;
+	attached?: AttachedItem[];
+}
+function taskEntity(row: TaskRow, extras: TaskExtras = {}): StoredEntity {
 	const at = row.doneAt ?? row.createdAt;
 	const components: Record<string, StoredComponent> = {
 		Title: derived({ text: row.title }, row.createdBy, at),
@@ -167,18 +173,32 @@ function taskEntity(row: TaskRow): StoredEntity {
 		Context: contextOf("task", at),
 		Preview: derived({ href: `/plan?task=${row.id}`, inPlace: null }, null, at),
 	};
-	if (row.body) components.Text = derived({ markdown: row.body }, row.createdBy, at);
+	// Once the description is a doc, the doc's text is the task's: search, `yard.query` and agents read the current one.
+	const text = row.docId && extras.docText !== undefined ? extras.docText : row.body;
+	if (text) components.Text = derived({ markdown: text }, row.createdBy, at);
+	if (row.docId) components.Doc = derived({ id: row.docId, href: `/docs/${encodeURIComponent(row.docId)}` }, null, at);
+	if (extras.attached?.length) components.Attached = derived({ items: extras.attached }, null, at);
 	if (row.assigneeId) components.Assignee = derived({ userIds: [row.assigneeId] }, null, at);
 	if (row.dueOn) components.Due = derived({ on: row.dueOn }, null, at);
 	if (row.containerId) components.Project = derived({ id: row.containerId }, null, at);
-	if (row.agent && (row.agent.agentId || row.agent.ruleId)) components.Agent = derived({ ...(row.agent.agentId ? { agentId: row.agent.agentId } : {}), ...(row.agent.ruleId ? { ruleId: row.agent.ruleId } : {}), whenFree: !!row.agent.whenFree }, null, at);
+	if (row.agent && (row.agent.agentId || row.agent.ruleId)) {
+		const { agentId, ruleId, model, runnerId } = row.agent;
+		components.Agent = derived({ ...(agentId ? { agentId } : {}), ...(ruleId ? { ruleId } : {}), whenFree: !!row.agent.whenFree, ...(model ? { model } : {}), ...(runnerId ? { runnerId } : {}) }, null, at);
+	}
 	return { id: `task:${row.id}`, kind: "task", workspaceId: row.workspaceId, ownerMod: "core", source: "task", createdBy: row.createdBy, createdAt: row.createdAt.toISOString(), components };
+}
+
+/** The doc texts of `rows`, and what is attached to them for a viewer (no viewer, as for search: nothing attached). */
+async function taskExtras(db: Db, workspaceId: string, rows: TaskRow[], viewer: Viewer | null): Promise<(row: TaskRow) => TaskExtras> {
+	const texts = await docTexts(db, workspaceId, rows.flatMap((row) => row.docId ?? []));
+	const attached = viewer ? await attachedItems(db, { workspaceId, userId: viewer.userId }, rows.map((row) => `task:${row.id}`)) : new Map<string, AttachedItem[]>();
+	return (row) => ({ docText: row.docId ? texts.get(row.docId) : undefined, attached: attached.get(`task:${row.id}`) });
 }
 
 registerEntityAdapter({
 	kind: "task",
-	provides: ["Title", "Text", "Status", "Context", "Preview", "Assignee", "Due", "Project", "Agent"],
-	async list(db, input) {
+	provides: ["Title", "Text", "Status", "Context", "Preview", "Assignee", "Due", "Project", "Agent", "Doc", "Attached"],
+	async list(db, input, viewer) {
 		const conditions = [eq(task.workspaceId, input.workspaceId)];
 		if (input.before) conditions.push(lt(task.createdAt, input.before));
 		const q = qOf(input, task.title);
@@ -189,14 +209,15 @@ registerEntityAdapter({
 			.where(and(...conditions))
 			.orderBy(desc(task.createdAt))
 			.limit(input.limit);
-		return rows.map(taskEntity).filter((e) => passes(e, input));
+		const extras = await taskExtras(db, input.workspaceId, rows, viewer);
+		return rows.map((row) => taskEntity(row, extras(row))).filter((e) => passes(e, input));
 	},
-	async get(db, workspaceId, rawId) {
+	async get(db, workspaceId, rawId, viewer) {
 		const [row] = await db
 			.select()
 			.from(task)
 			.where(and(eq(task.id, rawId), eq(task.workspaceId, workspaceId)));
-		return row ? taskEntity(row) : null;
+		return row ? taskEntity(row, (await taskExtras(db, workspaceId, [row], viewer))(row)) : null;
 	},
 });
 

@@ -5,7 +5,7 @@ description: A board of the workspace's tasks as tickets. Plan a ticket until it
 section: How-to
 group: Run a project
 order: 26
-updated: 2026-12-11
+updated: 2026-12-12
 covers:
   - mods/tickets/**
 ---
@@ -80,6 +80,7 @@ Tickets asks an org admin to allow, once:
 
 - reading tasks, projects and agents (`read: task`, `read: project`, `read: agent`); reading projects also lets the **Project** tab show a project's steps, report, files and screenshots;
 - adding, changing and starting tasks (`core.task.create`, `core.task.set`, `core.task.start`);
+- attaching context to a task and removing it (`core.task.attach`, `core.task.detach`); you can only attach things you can see yourself;
 - approving a plan and replying to an agent (`core.project.approve`, `core.project.reply`).
 
 Until then the board shows nothing and every call is refused. Each action runs with the rights of the person who uses it: someone who may not start projects cannot start one from the board.

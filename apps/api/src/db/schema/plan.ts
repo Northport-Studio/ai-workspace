@@ -85,6 +85,10 @@ export const task = pgTable(
 		containerId: text("container_id").references(() => container.id, { onDelete: "set null" }),
 		/** Who works it: a workspace agent or a crew rule, and whether to start it once one is free. Null: nobody yet. */
 		agent: jsonb("agent").$type<TaskAgent>(),
+		/** The doc its description is kept in (a doc of its workspace's document); null until the description is first edited. */
+		docId: text("doc_id"),
+		/** Repositories named on it; empty: worked out from its description and context when work starts. */
+		repoIds: text("repo_ids").array().notNull().default([]),
 		position: integer("position").notNull(),
 		createdBy: text("created_by")
 			.notNull()

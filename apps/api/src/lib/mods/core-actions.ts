@@ -1,5 +1,5 @@
 /**
- * Yard's own actions on tasks and projects, for mods: `core.task.create|set|start` and
+ * Yard's own actions on tasks and projects, for mods: `core.task.create|set|start|attach|detach` and
  * `core.project.create|approve|reply`. One registry, reached the way a mod's actions are: a view or frame (the
  * run route, with the caller mod named), a mod's `call` step, and `yard mod run` in a box. Each one that writes runs
  * only with an approval (a person's yes), so an agent asks first; whoever runs it acts with their own rights.
@@ -8,13 +8,14 @@
  * the caller's, done before the action runs.
  */
 import { RequestError } from "@yard/shared";
-import { CONTEXT_LIMIT, ContextEntity, CreateContainerBody, CreateTaskBody, TaskAgent, UpdateTaskBody, type AgentChoice } from "@yard/shared/contract";
+import { CONTEXT_LIMIT, ContextEntity, CreateContainerBody, EntityKeyString, CreateTaskBody, TaskAgent, UpdateTaskBody, type AgentChoice } from "@yard/shared/contract";
 import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { GUARDED_CORE_ACTIONS } from "@yard/shared/mod";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { container, repo, task, user, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
+import { attachedItems, attachThings, detachThing, docTexts } from "../attached.ts";
 import { createTask, taskDtos, taskRef, updateTask, type TaskRow } from "../plan.ts";
 import { activeMods, type ModPlace } from "./catalog.ts";
 
@@ -154,6 +155,10 @@ const choiceOf = (args: { agentId?: string; ruleId?: string }, fallback?: TaskAg
 };
 
 const TaskStart = z.object({ task: Ref, flow: z.enum(["spec", "direct"]).optional() }).extend(Choice.shape);
+/** What to attach: things as the composer and the `@` picker give them (`EntityRef`). */
+const TaskAttach = z.object({ task: Ref, items: z.array(ContextEntity).min(1).max(CONTEXT_LIMIT) });
+/** What to detach: the thing as attached (`EntityRef`) or its key (`feedback:fb_…`), as the `Attached` list names it. */
+const TaskDetach = z.object({ task: Ref, ref: z.union([EntityKeyString, ContextEntity]) });
 
 export const CORE_ACTIONS: Record<string, CoreAction> = {
 	"core.task.create": {
@@ -187,11 +192,40 @@ export const CORE_ACTIONS: Record<string, CoreAction> = {
 			const input = TaskStart.parse(args);
 			const row = await taskOf(ctx, input.task);
 			if (row.containerId) throw new RequestError(409, "task_started", `${taskRef(row.number)} is already being worked on.`);
-			const text = [`Work on [[task:${row.id}]](${taskRef(row.number)} ${row.title})`, row.body ?? ""].filter(Boolean).join("\n\n");
-			const made = await newProject(ctx, { title: row.title, text, context: row.body ?? "", flow: input.flow ?? row.agent?.flow ?? "direct", choice: choiceOf(input, row.agent) });
+			// Once the description is a doc, the doc's text is what is worked on; what is attached reaches the agent through the task.
+			const body = (row.docId ? (await docTexts(ctx.deps.db, row.workspaceId, [row.docId])).get(row.docId) : undefined) ?? row.body ?? "";
+			const text = [`Work on [[task:${row.id}]](${taskRef(row.number)} ${row.title})`, body].filter(Boolean).join("\n\n");
+			const made = await newProject(ctx, { title: row.title, text, context: body, flow: input.flow ?? row.agent?.flow ?? "direct", choice: choiceOf(input, row.agent) });
 			const next = await updateTask(ctx.deps.db, row, ctx.by, { containerId: made.id, status: row.status === "todo" ? "doing" : row.status });
 			changed(ctx, next);
 			return { task: await taskDto(ctx, next), project: { id: made.id, slug: made.slug } };
+		},
+	},
+	"core.task.attach": {
+		label: "Attach context to a task",
+		write: true,
+		args: TaskAttach as unknown as z.ZodType<Record<string, unknown>>,
+		async run(ctx, args) {
+			const input = TaskAttach.parse(args);
+			const row = await taskOf(ctx, input.task);
+			const at = { workspaceId: row.workspaceId, userId: (await person(ctx)).id };
+			await attachThings(ctx.deps.db, ctx.deps.broker, at, `task:${row.id}`, input.items.map((item) => entityKey(item)));
+			changed(ctx, row);
+			return { items: (await attachedItems(ctx.deps.db, at, [`task:${row.id}`])).get(`task:${row.id}`) ?? [] };
+		},
+	},
+	"core.task.detach": {
+		label: "Remove context from a task",
+		write: true,
+		args: TaskDetach as unknown as z.ZodType<Record<string, unknown>>,
+		async run(ctx, args) {
+			const input = TaskDetach.parse(args);
+			const row = await taskOf(ctx, input.task);
+			const at = { workspaceId: row.workspaceId, userId: (await person(ctx)).id };
+			const thing = typeof input.ref === "string" ? input.ref : entityKey(input.ref);
+			if (!(await detachThing(ctx.deps.db, ctx.deps.broker, at, `task:${row.id}`, thing))) throw new RequestError(404, "not_attached", "That is not attached to this task.");
+			changed(ctx, row);
+			return { items: (await attachedItems(ctx.deps.db, at, [`task:${row.id}`])).get(`task:${row.id}`) ?? [] };
 		},
 	},
 	"core.project.create": {
