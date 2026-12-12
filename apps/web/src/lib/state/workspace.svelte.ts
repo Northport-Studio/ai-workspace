@@ -9,6 +9,8 @@ import type { ChatController, ChatScope, ChatTabs } from "#lib/chat/chat.svelte.
 import { roomOf, type ChatRoom } from "#lib/chat/chat-room.ts";
 import { dropIntoChat } from "#lib/chat/drop-context.ts";
 import { sendContext, type SendContext } from "#lib/chat/send-context.ts";
+import type { AgentChoice } from "#lib/chat/chat-model.ts";
+import { WORKSPACE_CHAT, WorkspaceChats } from "#lib/workspace/workspace-chat.svelte.ts";
 import type { WorkRef } from "@yard/shared/ui";
 import { requestAgentTerminal } from "#lib/terminal/list.svelte.ts";
 import { workspaceFileHref } from "#lib/uploads.ts";
@@ -500,6 +502,36 @@ export class WorkspaceSession extends WorkspaceSessionCore {
 		void this.chats.controller(chatId, null).load();
 	}
 
+
+	/**
+	 * The workspace chat page is on screen with one of this person's workspace chats (`chatId`), or a new one (null: the
+	 * page's composer makes it with the first message, `askInWorkspaceChat`).
+	 */
+	openWorkspaceChat(chatId: string | null, title = "New chat"): void {
+		if (!chatId) return this.closeBlockLog();
+		if (this.blockLog?.blockId === WORKSPACE_CHAT && this.blockLog.chatId === chatId && this.blockLog.title === title) return;
+		this.blockLog = { blockId: WORKSPACE_CHAT, sheetId: null, title, kind: "chat", chatId, error: null };
+		this.chatFocus = { kind: "chat", title };
+		void this.chats.controller(chatId, null).load();
+	}
+
+	/**
+	 * Asks in a new workspace chat (Ask mode is gone: what was asked goes here): the chat is made, named from the message,
+	 * and the message starts it. Its id, or null (a toast says why).
+	 */
+	async askInWorkspaceChat(text: string, options: { context?: Partial<SendContext>; attachments?: string[]; choice?: AgentChoice } = {}): Promise<string | null> {
+		const made = new WorkspaceChats(this.workspace!.id, () => null);
+		const id = await made.create(text);
+		if (!id) {
+			this.toast(made.error ?? "The chat could not be made.", "error");
+			return null;
+		}
+		const chat = this.chats.controller(id, null);
+		if (options.attachments?.length) chat.attachments = options.attachments.map((path, i) => ({ id: `ask-${i}-${path}`, name: path.split("/").pop() ?? path, path }));
+		const sent = await chat.send(text, { ...options.choice, ...options.context });
+		if (!sent) this.toast(chat.problem?.message ?? "The agent could not be asked.", "error");
+		return id;
+	}
 
 	/** The log's tab was closed, or another chat was picked: the workspace's chats are back. The block keeps its chat. */
 	closeBlockLog(): void {

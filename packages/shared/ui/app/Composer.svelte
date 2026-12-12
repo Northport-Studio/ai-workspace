@@ -67,6 +67,7 @@
 		moreProviders = [],
 		modelOpen = false,
 		repository = null,
+		machine = null,
 		hint = null,
 		attachments: attachmentList = [],
 		queued = [],
@@ -512,6 +513,9 @@
 				{/snippet}
 			</ComposerPicker>
 		{/if}
+		{#if machine}
+			<ComposerPicker icon="server" label={machine.label} ariaLabel="Runs on: {machine.label}" tip="Runs on" open={!!machine.open} {disabled} data-composer-machine="" onpick={machine.onpick} />
+		{/if}
 		{#if repository}
 			<ComposerPicker icon="repo" label={repository.label} detail={repository.detail} ariaLabel="Repository: {repository.label}{repository.detail ? ` ${repository.detail}` : ''}" tip="Repository and branch" open={!!repository.open} {disabled} data-composer-repo="" onpick={repository.onpick} />
 		{/if}
@@ -696,6 +700,9 @@
 			{#if usage?.plan?.value != null}<UsageRing value={usage.plan.value} label="Your subscription" name={usage.plan.name} onclick={(event) => (usageAnchor = usageAnchor ? null : (event.currentTarget as HTMLElement))} data-usage-meter={usage.plan.level} data-usage-percent={usage.plan.value} />{/if}
 			{#if modelLabel !== undefined && onpickmodel}
 				<ModelPill label={modelLabel} provider={modelProvider} {disabled} onpick={onpickmodel} data-composer-model />
+			{/if}
+			{#if machine}
+				<ComposerPicker icon="server" label={machine.label} ariaLabel="Runs on: {machine.label}" tip="Runs on" open={!!machine.open} {disabled} data-composer-machine="" onpick={machine.onpick} />
 			{/if}
 			{#if working && editing}
 				<button type="button" disabled={!canSend} onclick={onsend} title="Save the queued message; it keeps its place" class={secondary} data-composer-save>Save</button>

@@ -111,6 +111,12 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 			return !!draft().agent.anchor;
 		},
 		onpickmodel: (anchor: HTMLElement) => draft().agent.toggle(anchor),
+		/** Runs on: only where a project is made. */
+		get machine() {
+			const current = draft();
+			if (current.mode !== "work") return null;
+			return { label: current.machine.label, open: !!current.machine.anchor, onpick: (anchor: HTMLElement) => current.machine.toggle(anchor) };
+		},
 		get repository() {
 			const current = draft();
 			const repoId = current.contextRepoIds[0];

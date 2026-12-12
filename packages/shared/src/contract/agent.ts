@@ -1675,6 +1675,11 @@ export const CreateContainerBody = z
 		y: z.number().optional(),
 		/** The chat message and the index of its spec action this project is created from: the card then says so. */
 		fromChat: z.object({ chatId: z.string().max(64), messageId: z.string().max(64), index: z.number().int().min(0).max(50) }).optional(),
+		/**
+		 * Runs on: a machine of the workspace (one it added, not for one project only) the project's builds and commands run
+		 * on, as its remote computer (`yard remote run`). Unset, or the workspace's own runner: the workspace machine.
+		 */
+		runnerId: z.string().max(64).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "CreateContainerBody" });

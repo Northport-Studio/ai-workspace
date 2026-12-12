@@ -27,6 +27,7 @@ import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type P
 import { api, unwrap } from "#lib/api.ts";
 import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 import { AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
+import { MachineChoice } from "./machine-choice.svelte.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import { contextFields, sendContext, type SendContext } from "#lib/chat/send-context.ts";
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
@@ -238,6 +239,8 @@ export class WorkDraft {
 	repoMenu = $state<HTMLElement | null>(null);
 
 	readonly agent: AgentChoiceState;
+	/** "Runs on": the machine a project made here runs its commands on. */
+	readonly machine: MachineChoice;
 	readonly dictation: Dictation;
 	/** Where a new project starts in each repository it gets a worktree of. */
 	readonly branchChoices: BranchChoices;
@@ -254,6 +257,7 @@ export class WorkDraft {
 		const workspace = session.workspace!;
 		this.agent = workspaceAgent(session);
 		void this.agent.load();
+		this.machine = new MachineChoice(() => session.workspace?.id);
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
 		// Ask and Investigate only read: the choice is which branch.
 		this.branchChoices = new BranchChoices(() => workspace.id, (repoId) => this.branchKinds(repoId), () => this.#reads);
@@ -359,11 +363,13 @@ export class WorkDraft {
 	 * "Start work" on a ticket: the composer opens on the ticket's words and context, and the project it makes is the
 	 * task's. Answers that project, or null once the draft is closed, discarded or started again for something else.
 	 */
-	startTask(task: string | null, opts: { text: string; refs: WorkRef[]; specFirst?: boolean; agent?: { provider: string; model: string | null } | null }): Promise<TaskStarted> {
+	startTask(task: string | null, opts: { text: string; refs: WorkRef[]; specFirst?: boolean; agent?: { provider: string; model: string | null } | null; runnerId?: string | null }): Promise<TaskStarted> {
 		this.#taskDone(null);
 		this.reset();
 		this.origin = task ? { task } : null;
 		if (opts.agent && this.agent.agents.some((agent) => agent.id === opts.agent!.provider)) this.agent.select(opts.agent.provider, opts.agent.model ?? "");
+		// The ticket's "Runs on"; unset, the workspace's machine.
+		this.machine.pick(opts.runnerId ?? null);
 		const made = new Promise<TaskStarted>((resolve) => (this.#taskWaiter = resolve));
 		this.start({ mode: "work", specFirst: opts.specFirst, text: opts.text, refs: opts.refs });
 		return made;
@@ -649,8 +655,9 @@ export class WorkDraft {
 	}
 
 	get modes(): WorkMode[] {
-		// Research is an Ask: the mode menu has no Research of its own, though `/investigate` still opens an investigation.
-		const all: WorkMode[] = this.#options.modes ?? (this.place?.refine ? ["ask", "work", "prototype", "investigate", "refine"] : ["ask", "work", "prototype", "investigate"]);
+		// Ask is gone from the menu: a question is written in the workspace chat (or a doc's chat column). The canvas's
+		// "Ask the agent" still sends as `ask`, which goes there.
+		const all: WorkMode[] = this.#options.modes ?? (this.place?.refine ? ["work", "prototype", "investigate", "refine"] : ["work", "prototype", "investigate"]);
 		// Prototype is the Prototypes mod's: with it off here, the menu and `/prototype` leave it out.
 		return this.session.featuresOff?.().has("prototypes") ? all.filter((mode) => mode !== "prototype") : all;
 	}
@@ -843,8 +850,8 @@ export class WorkDraft {
 		switch (this.mode) {
 			case "ask":
 				if (place?.ask) return place.ask(message);
-				// There is no workspace chat: a conversation with no place of its own is a project.
-				return this.#project(message, feedback);
+				// A question with no place of its own goes to a new workspace chat, which opens.
+				return this.#workspaceChat(message);
 			case "work":
 				return this.#project(message, feedback);
 
@@ -878,6 +885,14 @@ export class WorkDraft {
 		return named.length ? `${text}\n\nContext: ${named.map((ref) => `${ref.kind} "${ref.label}"`).join(", ")}` : text;
 	}
 
+	async #workspaceChat(message: WorkSend): Promise<boolean> {
+		if (!message.text && !this.context.length) return false;
+		const text = this.#withNames(message.text || "Look at what I added.").slice(0, WORK_TEXT_MAX);
+		const id = await this.session.askInWorkspaceChat(text, { context: contextFields(message.given), attachments: message.attachments, choice: message.choice });
+		if (id) await goto(`${this.#base}/chat?id=${encodeURIComponent(id)}`);
+		return !!id;
+	}
+
 	async #project(message: WorkSend, feedback: WorkFeedback | null = this.feedback): Promise<boolean> {
 		if (!message.text && !this.context.length && !this.empty) return false;
 		const session = this.session;
@@ -906,6 +921,7 @@ export class WorkDraft {
 			repos: projectRepos(this.repoList, (repoId) => (this.mode === "ask" ? { mode: "readonly" as const, ...(this.#readBranch(repoId) ? { branch: this.#readBranch(repoId) } : {}) } : this.branchChoices.body(repoId))),
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
+			...this.machine.body,
 		};
 		const origin = this.origin;
 		if (origin) {

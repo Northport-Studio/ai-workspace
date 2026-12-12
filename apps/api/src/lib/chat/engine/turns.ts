@@ -291,6 +291,7 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 				kvmElsewhere,
 				hosting: !!limit?.hostingEnabled,
 				need: ctr?.needs ? { label: needLabel(ctr.needs), metHere: !!caps && runnerMeets(caps, ctr.needs).ok, chosen: ctr.remoteRunnerId ? ((await db.select({ name: runner.name }).from(runner).where(eq(runner.id, ctr.remoteRunnerId)))[0]?.name ?? null) : null } : null,
+				runsOn: !ctr?.needs && ctr?.remoteRunnerId ? ((await db.select({ name: runner.name }).from(runner).where(eq(runner.id, ctr.remoteRunnerId)))[0]?.name ?? null) : null,
 			};
 
 			// Another agent or account worked here since this one last did: it is told what it has not seen.

@@ -244,9 +244,10 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const places = $derived<NavPlace[]>([
 		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
+		{ id: "chat", label: "Chat", icon: "chat", href: `${base}/chat`, current: place === "chat", data: { "data-sidebar-chat": "" } },
 		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
 		...navRows.filter((row) => row.where === "top").map((row): NavPlace => ({
-			id: ["search", "home", "inbox", "accounts"].includes(row.id) ? row.key : row.id,
+			id: ["search", "home", "chat", "inbox", "accounts"].includes(row.id) ? row.key : row.id,
 			label: row.label,
 			icon: row.icon,
 			href: row.href,

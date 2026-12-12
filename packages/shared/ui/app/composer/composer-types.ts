@@ -104,6 +104,8 @@ export interface ComposerProps extends Partial<Pick<CommentProps, "label" | "ari
 	modelOpen?: boolean;
 	/** The start composer's repository and branch, a picker in its bar: "atlas" and "main". */
 	repository?: { label: string; detail?: string; open?: boolean; onpick: (anchor: HTMLElement) => void } | null;
+	/** "Runs on", beside who works: the machine a project made from here runs its commands on ("The workspace's machine"). */
+	machine?: { label: string; open?: boolean; onpick: (anchor: HTMLElement) => void } | null;
 	/** The start composer's line under the box: what starting does ("Project: works on a new branch of atlas…"). */
 	hint?: string | null;
 	attachments?: ComposerAttachment[] | NonNullable<CommentProps["attachments"]>;

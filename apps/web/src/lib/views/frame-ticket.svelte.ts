@@ -98,7 +98,7 @@ export class FrameTicket {
 		if (!session?.work) return Promise.reject(new Error("Work starts only inside a workspace."));
 		const refs = draft.refs.flatMap((key) => workRefOfKey(key) ?? []);
 		const agent = draft.agent?.provider ? { provider: draft.agent.provider, model: draft.agent.model } : null;
-		return session.work.startTask(draft.task, { text: draft.text, refs, specFirst: draft.flow === "spec", agent });
+		return session.work.startTask(draft.task, { text: draft.text, refs, specFirst: draft.flow === "spec", agent, runnerId: draft.agent?.runnerId ?? null });
 	}
 
 	/**
