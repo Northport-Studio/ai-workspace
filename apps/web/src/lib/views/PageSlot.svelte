@@ -16,6 +16,7 @@
 	import { moduleRoutes, matchRoute, routeRank, workspacePath } from "#lib/mods/modules.ts";
 	import { MODULES } from "#lib/mods/shipped.ts";
 	import FeatureOff from "#lib/mods/FeatureOff.svelte";
+	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { ViewContext } from "./data.svelte.ts";
 	import type { RegisteredView, ViewRegistry } from "./registry.svelte.ts";
 	import ViewSlot from "./ViewSlot.svelte";
@@ -35,10 +36,12 @@
 		context?: ViewContext;
 		open: (ref: unknown) => void;
 		theme?: "light" | "dark";
+		/** The workspace, for what a page's frame opens in the app (the picker, the start box, a ticket's doc). */
+		session?: WorkspaceSession | null;
 		/** The route's page: the app's own, or the catch-all's "no page here". */
 		children: Snippet;
 	}
-	let { pathname, routed, loaded, base, registry, workspaceId, context = {}, open, theme = "light", children }: Props = $props();
+	let { pathname, routed, loaded, base, registry, workspaceId, context = {}, open, theme = "light", session = null, children }: Props = $props();
 
 	const path = $derived(routed ? null : workspacePath(pathname));
 	/** The page views of the mods on here, by the mods the registry holds. */
@@ -100,7 +103,7 @@
 
 {#if shown}
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-page-view={shown.key} data-mod={shown.mod}>
-		<ViewSlot {registry} {workspaceId} slot="pane.tab" entries={[shown]} fill {context} {open} {theme} />
+		<ViewSlot {registry} {workspaceId} slot="pane.tab" entries={[shown]} fill {context} {open} {theme} {session} />
 	</div>
 {:else if shipped}
 	<FeatureOff mod={shipped.mod} name={shippedName(shipped.mod)} {base} />

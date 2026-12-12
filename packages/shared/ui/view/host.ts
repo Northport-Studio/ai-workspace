@@ -1,5 +1,5 @@
 import type { Component } from "svelte";
-import type { ComponentDef, FrameCompose, FrameComposed, FrameKvScope, FrameMe, FramePick, FrameProject, FrameQuery, FrameRect, FrameStart, Scope, ViewAction } from "../../src/view/index.ts";
+import type { ComponentDef, FrameCompose, FrameComposed, FrameDrop, FrameKvScope, FrameMe, FramePick, FrameProject, FrameQuery, FrameRect, FrameStart, Scope, ViewAction } from "../../src/view/index.ts";
 
 /** One of Yard's own modules (`module: { src: "yard:plan" }`): how to load it, and what it is drawn with. */
 export interface ViewModuleRef {
@@ -53,8 +53,10 @@ export interface FrameApi {
 	image?: (project: string, path: string) => Promise<string>;
 	/** The start box on the frame's draft (`yard.start`): the project made, or null when it was closed unsent. */
 	start?: (draft: FrameStart) => Promise<{ id: string; slug: string } | null>;
-	/** The app's context picker (`yard.pick`): the entity keys picked, none when it was closed. */
-	pick?: (opts: FramePick) => Promise<string[]>;
+	/** The app's context picker (`yard.pick`): what was picked (entity key, kind, name), none when it was closed. */
+	pick?: (opts: FramePick) => Promise<{ ref: string; kind: string; label: string }[]>;
+	/** What was dropped on the frame from the app (`yard.dropped`), as `pick` answers it. */
+	dropped?: (drop: FrameDrop) => Promise<{ ref: string; kind: string; label: string }[]>;
 	/** Uploads a file dropped in the frame (`yard.attachFile`): its entity key, `file:<path>`. */
 	attachFile?: (file: Blob, name: string) => Promise<string>;
 	/**

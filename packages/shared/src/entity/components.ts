@@ -258,6 +258,12 @@ export const Agent = defineComponent({
 });
 /** The doc a task's description is kept in; the task's `Text` is that doc's text. */
 export const Doc = defineComponent({ type: "Doc", about: "The doc that holds its description", indexed: ["id"], schema: z.object({ id: z.string().min(1).max(64), href: z.string().max(500).optional() }) });
+/** The repositories named on it (workspace repository ids); none: worked out when work starts. */
+export const Repos = defineComponent({
+	type: "Repos",
+	about: "The repositories named on it",
+	schema: z.object({ items: z.array(z.object({ id: z.string().min(1).max(64), name: z.string().max(200) })).max(20) }),
+});
 /** What was attached to it by hand (the `attached` links from it), as the reader may open them; labels are read when it is read. */
 export const Attached = defineComponent({
 	type: "Attached",

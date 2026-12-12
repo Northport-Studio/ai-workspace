@@ -14,7 +14,7 @@
 	import FrameComposeSheet from "./FrameComposeSheet.svelte";
 	import { FrameTicket } from "./frame-ticket.svelte.ts";
 	import FrameTicketLayer from "./FrameTicketLayer.svelte";
-	import { maybeSession } from "#lib/state/workspace.svelte.ts";
+	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { inWorkspace, moduleRef, type ModContext } from "#lib/mods/modules.ts";
 	import { MODULES } from "#lib/mods/shipped.ts";
@@ -41,13 +41,14 @@
 		askAgent?: (name: string, args: Record<string, unknown>) => void;
 		/** A custom element's script URL from the mod's files (plan 3); without it, frames say the file is missing. */
 		frameScript?: (mod: string, src: string) => { url: string; origin: string | null } | null;
+		/** The workspace, for what frames open in the app (the picker, the start box, a ticket's doc); none in a slot alone. */
+		session?: WorkspaceSession | null;
 	}
 
-	let { registry, workspaceId, slot, context = {}, only, fill = false, entries, showTitle = false, theme = "light", open, askAgent, frameScript }: Props = $props();
+	let { registry, workspaceId, slot, context = {}, only, fill = false, entries, showTitle = false, theme = "light", open, askAgent, frameScript, session = null }: Props = $props();
 
 	const views = $derived(entries ?? registry.forSlot(slot).filter((v) => !only || v.key === only));
-	// The workspace around the slot, for what frames open in the app (the picker, the start box); none in a slot alone.
-	const session = maybeSession();
+
 
 	/** The same view read again (the mods loaded again, a page's shipped view replaced by the one that is on): keep what is drawn. */
 	const sameView = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);

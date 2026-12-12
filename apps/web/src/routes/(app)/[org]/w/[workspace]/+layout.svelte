@@ -805,7 +805,7 @@
 								<WorkspaceSetupState view={setup} retrying={session!.retrying} resetting={session!.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
 							{:else}
 								{#key panes?.reloads[paneId] ?? 0}
-									<PageSlot pathname={page.url.pathname} {routed} loaded={!!mods?.loaded} base={viewBase} registry={viewRegistry} workspaceId={workspace!.id} context={{ project: session!.openContainerDto, me: session!.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)}>
+									<PageSlot pathname={page.url.pathname} {routed} loaded={!!mods?.loaded} base={viewBase} registry={viewRegistry} workspaceId={workspace!.id} context={{ project: session!.openContainerDto, me: session!.user }} {session} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)}>
 										{@render children()}
 									</PageSlot>
 								{/key}

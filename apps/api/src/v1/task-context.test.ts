@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ModRunResult, StoredEntity, TaskDto } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
-import { conversation, conversationMember, entityLink, modSource, searchDocument } from "../db/schema/index.ts";
+import { conversation, conversationMember, entityLink, modSource, repo, searchDocument, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const FILES = { "mod.json": JSON.stringify({ id: "notes", name: "Notes", version: "1.0.0", needs: ["read: task", "core.task.create"] }) };
@@ -19,6 +19,7 @@ describe("a ticket's doc and context", () => {
 	let base: string;
 	let wsId: string;
 	let made: TaskDto;
+	let orgId: string;
 	const json = okJson;
 	const approved = async (who: TestUser, action: string, args: Record<string, unknown>, caller = "core") => {
 		const issued = await who.post(`${base}/mod-actions/${action}/approvals`, { with: args, caller });
@@ -31,7 +32,7 @@ describe("a ticket's doc and context", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = await t.createOrg(alex, "Northport");
+		orgId = await t.createOrg(alex, "Northport");
 		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
 		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
 		base = `/v1/workspaces/${wsId}`;
@@ -47,7 +48,8 @@ describe("a ticket's doc and context", () => {
 		const items = [{ kind: "doc", id: "doc_spec" }, { kind: "url", id: "https://example.com/brief" }];
 		const first = await json<ModRunResult>(approved(mia, "core.task.attach", { task: made.ref, items }));
 		expect(first.status).toBe("done");
-		const again = await json<ModRunResult>(approved(mia, "core.task.attach", { task: made.ref, items: [items[0]] }));
+		// A frame holds keys, not refs: the key of what is attached already is the same thing.
+		const again = await json<ModRunResult>(approved(mia, "core.task.attach", { task: made.ref, items: ["doc:doc_spec"] }));
 		expect((again.result as Attached).items.map((item) => item.ref)).toEqual(["doc:doc_spec", "url:https://example.com/brief"]);
 		expect(await attachedRows()).toHaveLength(2);
 		const attached = (await entity(mia)).components.Attached?.data as Attached;
@@ -86,5 +88,13 @@ describe("a ticket's doc and context", () => {
 		expect(read.components.Doc?.data).toEqual({ id: "doc_spec", href: "/docs/doc_spec" });
 		expect(read.components.Text?.data).toEqual({ markdown: "The doc's text" });
 		expect((await approved(mia, "core.task.set", { task: made.ref, repoIds: ["rpo_elsewhere"] })).status).toBe(400);
+	});
+
+	test("the repositories picked show on the entity by name", async () => {
+		const [rp] = await t.deps.db.insert(repo).values({ orgId, slug: "hearth", fullName: "northport/hearth", cloneUrl: "https://github.com/northport/hearth.git", defaultBranch: "main" }).returning();
+		await t.deps.db.insert(workspaceRepo).values({ workspaceId: wsId, repoId: rp!.id, status: "ready", head: "1111111" });
+		expect((await entity(mia)).components.Repos).toBeUndefined();
+		await json(approved(mia, "core.task.set", { task: made.ref, repoIds: [rp!.id] }));
+		expect((await entity(mia)).components.Repos?.data).toEqual({ items: [{ id: rp!.id, name: "hearth" }] });
 	});
 });

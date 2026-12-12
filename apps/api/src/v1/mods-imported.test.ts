@@ -80,6 +80,10 @@ describe("Tickets and Local models, imported", () => {
 		expect(html).toContain("ticketsBoard");
 		expect(html).toContain("var(--surface)");
 		expect(html).not.toContain('src="board.js"');
+		// The ticket page is a script of its own, inlined before the board's: it opens the description doc in place.
+		expect(html).not.toContain('src="ticket.js"');
+		expect(html.indexOf("ticketsPage")).toBeLessThan(html.indexOf("ticketsBoard"));
+		expect(html).toContain("yard.doc(");
 		// A frame cannot submit a form: a ticket is written in Yard's sidebar (`yard.compose`).
 		expect(html).not.toContain("<form");
 		expect(html).toContain("yard.compose");

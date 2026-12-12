@@ -94,8 +94,11 @@ const scriptJson = (value: unknown): string =>
  *   of its pictures as a `data:` URL; both only for a mod that may read projects;
  * - `yard.start({ text, refs, agent, flow, task })` opens the start box on a draft of its own (`FrameStart`) and
  *   resolves with the project made (`{ id, slug }`), or null when it was closed; `yard.pick({ title })` opens the
- *   app's context picker and resolves with the entity keys picked; `yard.attachFile(file)` uploads a file dropped in
- *   the frame and resolves with its `file:<path>` key. All three only right after a click in the frame;
+ *   app's context picker and resolves with what was picked (`{ ref, kind, label }`, `ref` an entity key); both only
+ *   right after a click in the frame. `yard.attachFile(file)` uploads a file dropped in the frame and resolves with
+ *   its `file:<path>` key (a drop is no click: what it is attached to is asked about with the call that attaches it);
+ *   `yard.dropped(dataTransfer)` reads what was dropped from the app (a doc, a feedback entry, a block, a file of a
+ *   repository, a link) and resolves with it as `yard.pick` does;
  * - `yard.doc(task, element)` draws the task's description doc in the Docs editor over `element`, following it as
  *   the frame scrolls and resizes, and sets the element's height to the editor's. The first time (no doc yet) it
  *   makes the doc, seeded with the task's details, and links it: that needs a click. Resolves with `{ docId, close }`;
@@ -105,7 +108,7 @@ const scriptJson = (value: unknown): string =>
 function bridge(me: FrameMe | null, theme: "light" | "dark"): string {
 	return `<script>
 (function(){var l={},last=null,n=0,w={},ws={},cs={},ds={};var ask=function(type,body){return new Promise(function(ok,no){var id=++n;w[id]={ok:ok,no:no};var m={yard:1,type:type,id:id};for(var k in body)m[k]=body[k];parent.postMessage(m,"*")})};var kv=function(op,k,v,s){return ask("kv",{op:op,key:String(k),value:v===undefined?null:v,scope:s||"member"})};
-window.yard={version:${FRAME_SDK_VERSION},me:${scriptJson(me)},theme:${scriptJson(theme)},on:function(t,f){(l[t]=l[t]||[]).push(f);if(t==="data"&&last!==null)try{f(last)}catch(x){console.error(x)}},call:function(a,v){return ask("call",{action:String(a),with:v||{}})},query:function(k,o){return ask("query",{kind:String(k),opts:o||{}})},watch:function(k,f){var id=++n;ws[id]=f;parent.postMessage({yard:1,type:"watch",id:id,kind:String(k)},"*");return function(){delete ws[id];parent.postMessage({yard:1,type:"unwatch",id:id},"*")}},open:function(h){parent.postMessage({yard:1,type:"open",href:String(h)},"*")},compose:function(s,f){return new Promise(function(ok,no){var id=++n;cs[id]=f;w[id]={ok:function(v){delete cs[id];ok(v)},no:function(x){delete cs[id];no(x)}};parent.postMessage({yard:1,type:"compose",id:id,spec:s||{}},"*")})},resize:function(h){parent.postMessage({yard:1,type:"resize",height:Number(h)||0},"*")},project:function(p){return ask("project",{project:String(p)})},image:function(p,f){return ask("image",{project:String(p),path:String(f)})},start:function(d){return ask("start",{draft:d||{}})},pick:function(o){return ask("pick",{opts:o||{}})},attachFile:function(f){return ask("attach",{file:f,name:String(f&&f.name||"file")})},doc:function(t,el){var task=String(t),at=function(){var r=el.getBoundingClientRect();return{x:r.left,y:r.top,w:r.width,h:r.height}};return ask("doc",{task:task,rect:at()}).then(function(v){var raf=0,send=function(){raf=0;parent.postMessage({yard:1,type:"docrect",task:task,rect:el.isConnected?at():null},"*")},queue=function(){if(!raf)raf=requestAnimationFrame(send)},ro=new ResizeObserver(queue);ro.observe(el);ro.observe(document.documentElement);addEventListener("scroll",queue,true);addEventListener("resize",queue);var mo=new MutationObserver(function(){if(!el.isConnected)stop()});mo.observe(document.body,{childList:true,subtree:true});var stop=function(){if(ds[task]!==el)return;ro.disconnect();mo.disconnect();removeEventListener("scroll",queue,true);removeEventListener("resize",queue);delete ds[task];parent.postMessage({yard:1,type:"docrect",task:task,rect:null},"*")};ds[task]=el;queue();return{docId:v&&v.docId||null,close:stop}})},kv:{get:function(k,s){return kv("get",k,null,s)},set:function(k,v,s){return kv("set",k,v,s)}}};
+window.yard={version:${FRAME_SDK_VERSION},me:${scriptJson(me)},theme:${scriptJson(theme)},on:function(t,f){(l[t]=l[t]||[]).push(f);if(t==="data"&&last!==null)try{f(last)}catch(x){console.error(x)}},call:function(a,v){return ask("call",{action:String(a),with:v||{}})},query:function(k,o){return ask("query",{kind:String(k),opts:o||{}})},watch:function(k,f){var id=++n;ws[id]=f;parent.postMessage({yard:1,type:"watch",id:id,kind:String(k)},"*");return function(){delete ws[id];parent.postMessage({yard:1,type:"unwatch",id:id},"*")}},open:function(h){parent.postMessage({yard:1,type:"open",href:String(h)},"*")},compose:function(s,f){return new Promise(function(ok,no){var id=++n;cs[id]=f;w[id]={ok:function(v){delete cs[id];ok(v)},no:function(x){delete cs[id];no(x)}};parent.postMessage({yard:1,type:"compose",id:id,spec:s||{}},"*")})},resize:function(h){parent.postMessage({yard:1,type:"resize",height:Number(h)||0},"*")},project:function(p){return ask("project",{project:String(p)})},image:function(p,f){return ask("image",{project:String(p),path:String(f)})},start:function(d){return ask("start",{draft:d||{}})},dropped:function(t){var g=function(k){try{return String(t&&t.getData(k)||"").slice(0,${FRAME_DROP_MAX})}catch(x){return""}};return ask("dropped",{drop:{items:g("application/x-yard-item"),uris:g("text/uri-list"),text:g("text/plain")}})},pick:function(o){return ask("pick",{opts:o||{}})},attachFile:function(f){return ask("attach",{file:f,name:String(f&&f.name||"file")})},doc:function(t,el){var task=String(t),at=function(){var r=el.getBoundingClientRect();return{x:r.left,y:r.top,w:r.width,h:r.height}};return ask("doc",{task:task,rect:at()}).then(function(v){var raf=0,send=function(){raf=0;parent.postMessage({yard:1,type:"docrect",task:task,rect:el.isConnected?at():null},"*")},queue=function(){if(!raf)raf=requestAnimationFrame(send)},ro=new ResizeObserver(queue);ro.observe(el);ro.observe(document.documentElement);addEventListener("scroll",queue,true);addEventListener("resize",queue);var mo=new MutationObserver(function(){if(!el.isConnected)stop()});mo.observe(document.body,{childList:true,subtree:true});var done=false,stop=function(){if(done)return;done=true;ro.disconnect();mo.disconnect();removeEventListener("scroll",queue,true);removeEventListener("resize",queue);if(ds[task]!==el)return;delete ds[task];parent.postMessage({yard:1,type:"docrect",task:task,rect:null},"*")};ds[task]=el;queue();return{docId:v&&v.docId||null,close:stop}})},kv:{get:function(k,s){return kv("get",k,null,s)},set:function(k,v,s){return kv("set",k,v,s)}}};
 addEventListener("message",function(e){if(e.source!==parent||!e.data||e.data.yard!==1)return;var d=e.data;if(d.type==="reply"){var p=w[d.id];if(p){delete w[d.id];d.ok?p.ok(d.value):p.no(new Error(String(d.error||"failed")))}return}if(d.type==="docheight"){var de=ds[d.task];if(de)de.style.height=Math.max(0,Number(d.height)||0)+"px";return}if(d.type==="change"){var f=ws[d.id];if(f)try{f(d.payload)}catch(x){console.error(x)}return}if(d.type==="submit"){var g=cs[d.id],id=d.id,done=function(x){parent.postMessage({yard:1,type:"submitted",id:id,error:x?String(x&&x.message||x):null},"*")};Promise.resolve().then(function(){return g?g(d.payload):null}).then(function(r){done(typeof r==="string"&&r?r:null)},done);return}if(d.type==="theme"){window.yard.theme=d.payload&&d.payload.theme||window.yard.theme;document.documentElement.setAttribute("data-theme",window.yard.theme);var st=document.getElementById("yard-tokens");if(st&&d.payload&&typeof d.payload.css==="string")st.textContent=d.payload.css}if(d.type==="data")last=d.payload;(l[d.type]||[]).forEach(function(f){try{f(d.payload)}catch(x){console.error(x)}})});
 var fit=function(){parent.postMessage({yard:1,type:"resize",height:Math.ceil(document.documentElement.scrollHeight)},"*")};addEventListener("load",fit);if(window.ResizeObserver)new ResizeObserver(fit).observe(document.documentElement);parent.postMessage({yard:1,type:"ready"},"*");})();
 </script>`;
@@ -230,7 +233,8 @@ export type FrameProject = {
 export type FrameStart = {
 	text: string;
 	refs: string[];
-	agent: { model: string | null; runnerId: string | null } | null;
+	/** Who works on it: the agent (`claude-code`, `codex`), its model and the machine it runs on (unset: the workspace's). */
+	agent: { provider: string | null; model: string | null; runnerId: string | null } | null;
 	flow: "spec" | "direct" | null;
 	task: string | null;
 };
@@ -243,6 +247,15 @@ export type FrameRect = { x: number; y: number; w: number; h: number };
 export const FRAME_START_TEXT_MAX = 40_000;
 /** At most this many chips on a start. */
 export const FRAME_START_REFS_MAX = 50;
+/** What a drop on a frame carried (`yard.dropped`): the app's own items, links and text, as the drag gave them. */
+export interface FrameDrop {
+	items: string;
+	uris: string;
+	text: string;
+}
+/** Each part of a drop is read up to this many characters. */
+export const FRAME_DROP_MAX = 200_000;
+
 /** A file a frame uploads (`yard.attachFile`) is at most this big, as any upload. */
 export const FRAME_FILE_MAX = 200 * 1024 * 1024;
 /** A task a frame names: its entity key (`task:<id>`) or its id. */
@@ -259,7 +272,7 @@ export function readFrameStart(raw: Record<string, unknown> | null): FrameStart 
 	return {
 		text: typeof raw.text === "string" ? raw.text.slice(0, FRAME_START_TEXT_MAX) : "",
 		refs: [...new Set(refs)].slice(0, FRAME_START_REFS_MAX),
-		agent: agent ? { model: shortText(agent.model), runnerId: shortText(agent.runnerId) } : null,
+		agent: agent ? { provider: shortText(agent.provider), model: shortText(agent.model), runnerId: shortText(agent.runnerId) } : null,
 		flow: raw.flow === "spec" || raw.flow === "direct" ? raw.flow : null,
 		task,
 	};
@@ -379,6 +392,7 @@ export type FrameMessage =
 	| { type: "start"; id: number; draft: FrameStart }
 	| { type: "pick"; id: number; opts: FramePick }
 	| { type: "attach"; id: number; file: Blob; name: string }
+	| { type: "dropped"; id: number; drop: FrameDrop }
 	| { type: "doc"; id: number; task: string; rect: FrameRect }
 	| { type: "docrect"; task: string; rect: FrameRect | null }
 	| { type: "ready" }
@@ -409,7 +423,7 @@ const plainObject = (value: unknown, max = FRAME_ARGS_MAX): Record<string, unkno
 /** Reads a message from a frame: only from that frame's window, only the shapes it may send. */
 export function readFrameMessage(data: unknown): FrameMessage | null {
 	if (!data || typeof data !== "object" || (data as { yard?: unknown }).yard !== 1) return null;
-	const msg = data as { type?: unknown; id?: unknown; action?: unknown; with?: unknown; height?: unknown; kind?: unknown; opts?: unknown; href?: unknown; spec?: unknown; error?: unknown };
+	const msg = data as { type?: unknown; id?: unknown; action?: unknown; with?: unknown; height?: unknown; kind?: unknown; opts?: unknown; href?: unknown; spec?: unknown; error?: unknown; drop?: unknown };
 	if (msg.type === "compose" && isId(msg.id)) {
 		const spec = readFrameCompose(plainObject(msg.spec ?? {}, FRAME_COMPOSE_MAX));
 		return spec ? { type: "compose", id: msg.id, spec } : null;
@@ -417,6 +431,11 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
 	if (msg.type === "start" && isId(msg.id)) {
 		const draft = readFrameStart(plainObject((data as { draft?: unknown }).draft ?? {}, FRAME_START_TEXT_MAX + 40_000));
 		return draft ? { type: "start", id: msg.id, draft } : null;
+	}
+	if (msg.type === "dropped" && isId(msg.id)) {
+		const drop = plainObject(msg.drop ?? {}, 3 * FRAME_DROP_MAX + 1_000);
+		const read = (key: string) => (drop && typeof drop[key] === "string" ? (drop[key] as string).slice(0, FRAME_DROP_MAX) : "");
+		return drop ? { type: "dropped", id: msg.id, drop: { items: read("items"), uris: read("uris"), text: read("text") } } : null;
 	}
 	if (msg.type === "pick" && isId(msg.id)) {
 		const opts = plainObject(msg.opts ?? {});

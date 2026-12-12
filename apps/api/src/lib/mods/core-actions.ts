@@ -155,8 +155,8 @@ const choiceOf = (args: { agentId?: string; ruleId?: string }, fallback?: TaskAg
 };
 
 const TaskStart = z.object({ task: Ref, flow: z.enum(["spec", "direct"]).optional() }).extend(Choice.shape);
-/** What to attach: things as the composer and the `@` picker give them (`EntityRef`). */
-const TaskAttach = z.object({ task: Ref, items: z.array(ContextEntity).min(1).max(CONTEXT_LIMIT) });
+/** What to attach: things as the composer and the `@` picker give them (`EntityRef`), or their keys (`doc:d_…`) as a frame holds them. */
+const TaskAttach = z.object({ task: Ref, items: z.array(z.union([EntityKeyString, ContextEntity])).min(1).max(CONTEXT_LIMIT) });
 /** What to detach: the thing as attached (`EntityRef`) or its key (`feedback:fb_…`), as the `Attached` list names it. */
 const TaskDetach = z.object({ task: Ref, ref: z.union([EntityKeyString, ContextEntity]) });
 
@@ -209,7 +209,7 @@ export const CORE_ACTIONS: Record<string, CoreAction> = {
 			const input = TaskAttach.parse(args);
 			const row = await taskOf(ctx, input.task);
 			const at = { workspaceId: row.workspaceId, userId: (await person(ctx)).id };
-			await attachThings(ctx.deps.db, ctx.deps.broker, at, `task:${row.id}`, input.items.map((item) => entityKey(item)));
+			await attachThings(ctx.deps.db, ctx.deps.broker, at, `task:${row.id}`, input.items.map((item) => (typeof item === "string" ? item : entityKey(item))));
 			changed(ctx, row);
 			return { items: (await attachedItems(ctx.deps.db, at, [`task:${row.id}`])).get(`task:${row.id}`) ?? [] };
 		},

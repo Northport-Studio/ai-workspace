@@ -130,6 +130,7 @@
 			else if (msg.type === "project") answer(msg.id, api?.project ? api.project(msg.project) : Promise.reject(new Error("This frame cannot read projects here.")));
 			else if (msg.type === "image") answer(msg.id, api?.image ? api.image(msg.project, msg.path) : Promise.reject(new Error("This frame cannot read projects here.")));
 			else if (msg.type === "start") answer(msg.id, api?.start ? api.start(msg.draft) : Promise.reject(new Error("This page cannot start work here.")));
+			else if (msg.type === "dropped") answer(msg.id, api?.dropped ? api.dropped(msg.drop) : Promise.reject(new Error("This page cannot read drops here.")));
 			else if (msg.type === "pick") answer(msg.id, api?.pick ? api.pick(msg.opts) : Promise.reject(new Error("This page cannot pick here.")));
 			else if (msg.type === "attach") answer(msg.id, api?.attachFile ? api.attachFile(msg.file, msg.name) : Promise.reject(new Error("This page cannot take files here.")));
 			else if (msg.type === "doc") {

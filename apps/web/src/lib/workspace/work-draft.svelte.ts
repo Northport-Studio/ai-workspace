@@ -359,11 +359,11 @@ export class WorkDraft {
 	 * "Start work" on a ticket: the composer opens on the ticket's words and context, and the project it makes is the
 	 * task's. Answers that project, or null once the draft is closed, discarded or started again for something else.
 	 */
-	startTask(task: string | null, opts: { text: string; refs: WorkRef[]; specFirst?: boolean; agent?: { provider: string; model: string } | null }): Promise<TaskStarted> {
+	startTask(task: string | null, opts: { text: string; refs: WorkRef[]; specFirst?: boolean; agent?: { provider: string; model: string | null } | null }): Promise<TaskStarted> {
 		this.#taskDone(null);
 		this.reset();
 		this.origin = task ? { task } : null;
-		if (opts.agent && this.agent.agents.some((agent) => agent.id === opts.agent!.provider)) this.agent.select(opts.agent.provider, opts.agent.model);
+		if (opts.agent && this.agent.agents.some((agent) => agent.id === opts.agent!.provider)) this.agent.select(opts.agent.provider, opts.agent.model ?? "");
 		const made = new Promise<TaskStarted>((resolve) => (this.#taskWaiter = resolve));
 		this.start({ mode: "work", specFirst: opts.specFirst, text: opts.text, refs: opts.refs });
 		return made;

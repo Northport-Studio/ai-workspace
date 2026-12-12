@@ -148,10 +148,10 @@ describe("custom elements", () => {
 	});
 
 	test("start, pick, attach and doc messages: only the shapes the host knows, bounded", () => {
-		expect(readFrameMessage({ yard: 1, type: "start", id: 1, draft: { text: "Fix it", refs: ["doc:doc_1", "doc:doc_1", "no key", 4], agent: { model: "opus", runnerId: "claude" }, flow: "spec", task: "task:t_1" } })).toEqual({
+		expect(readFrameMessage({ yard: 1, type: "start", id: 1, draft: { text: "Fix it", refs: ["doc:doc_1", "doc:doc_1", "no key", 4], agent: { provider: "claude-code", model: "opus", runnerId: "run_1" }, flow: "spec", task: "task:t_1" } })).toEqual({
 			type: "start",
 			id: 1,
-			draft: { text: "Fix it", refs: ["doc:doc_1"], agent: { model: "opus", runnerId: "claude" }, flow: "spec", task: "t_1" },
+			draft: { text: "Fix it", refs: ["doc:doc_1"], agent: { provider: "claude-code", model: "opus", runnerId: "run_1" }, flow: "spec", task: "t_1" },
 		});
 		expect(readFrameMessage({ yard: 1, type: "start", id: 2, draft: { flow: "later", task: "../x" } })).toEqual({ type: "start", id: 2, draft: { text: "", refs: [], agent: null, flow: null, task: null } });
 		expect(readFrameMessage({ yard: 1, type: "start", draft: {} })).toBeNull();
@@ -163,6 +163,10 @@ describe("custom elements", () => {
 		expect(readFrameMessage({ yard: 1, type: "doc", id: 7, task: "t 1", rect: { x: 1, y: 2, w: 3, h: 4 } })).toBeNull();
 		expect(readFrameMessage({ yard: 1, type: "doc", id: 8, task: "t_1", rect: { x: "1", y: 2, w: 3, h: 4 } })).toBeNull();
 		expect(readFrameMessage({ yard: 1, type: "docrect", task: "t_1", rect: null })).toEqual({ type: "docrect", task: "t_1", rect: null });
+		expect(readFrameMessage({ yard: 1, type: "dropped", id: 9, drop: { items: "[]", uris: 4, text: "x".repeat(200_000) } })).toEqual({ type: "dropped", id: 9, drop: { items: "[]", uris: "", text: "x".repeat(200_000) } });
+		expect(readFrameMessage({ yard: 1, type: "dropped", id: 9, drop: { items: "x".repeat(200_000), uris: "x".repeat(200_000), text: "x".repeat(200_000) } })).not.toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "dropped", id: 9, drop: { items: "x".repeat(700_000) } })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "dropped", id: 10, drop: "nope" })).toBeNull();
 		expect(readFrameMessage({ yard: 1, type: "docrect", task: "t_1", rect: { x: 0, y: 0, w: 99_999, h: 10 } })).toEqual({ type: "docrect", task: "t_1", rect: { x: 0, y: 0, w: 20_000, h: 10 } });
 	});
 

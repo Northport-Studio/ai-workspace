@@ -582,11 +582,6 @@ export function provideSession(current: () => WorkspaceSession | null): void {
 	setContext(SESSION, current);
 }
 
-/** The session of the surrounding workspace layout, or null outside one (a slot drawn on its own). */
-export function maybeSession(): WorkspaceSession | null {
-	return getContext<(() => WorkspaceSession | null) | undefined>(SESSION)?.() ?? null;
-}
-
 /**
  * The session of the surrounding workspace layout. Pages are rendered once
  * its workspace is loaded and are recreated when the workspace changes, so

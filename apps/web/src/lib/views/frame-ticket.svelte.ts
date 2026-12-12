@@ -15,6 +15,10 @@ import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
+/** One thing picked, as a frame gets it (`yard.pick`). */
+export type { Picked } from "./frame-drop.ts";
+import type { Picked } from "./frame-drop.ts";
+
 /** A task's description doc, drawn over the frame where its element is. */
 export class FrameDocShown {
 	at = $state.raw<FrameDocAt | null>(null);
@@ -51,7 +55,7 @@ export function workRefOfKey(key: string): WorkRef | null {
 
 export class FrameTicket {
 	/** The context picker open for a frame, and who waits for what was picked. */
-	picking = $state.raw<{ opts: FramePick; done: (keys: string[]) => void } | null>(null);
+	picking = $state.raw<{ opts: FramePick; done: (picked: Picked[]) => void } | null>(null);
 	docs = $state.raw<FrameDocShown[]>([]);
 	#room: Room | null = null;
 
@@ -64,7 +68,7 @@ export class FrameTicket {
 		return this.#room;
 	}
 
-	pick(opts: FramePick): Promise<string[]> {
+	pick(opts: FramePick): Promise<Picked[]> {
 		if (!this.session()) return Promise.reject(new Error("The picker opens only inside a workspace."));
 		this.picking?.done([]);
 		return new Promise((resolve) => (this.picking = { opts, done: resolve }));
@@ -73,7 +77,15 @@ export class FrameTicket {
 	picked(refs: WorkRef[]): void {
 		const picking = this.picking;
 		this.picking = null;
-		picking?.done([...new Set(refs.flatMap((ref) => keyOfWorkRef(ref) ?? []))]);
+		const seen = new Set<string>();
+		picking?.done(
+			refs.flatMap((ref) => {
+				const key = keyOfWorkRef(ref);
+				if (!key || seen.has(key)) return [];
+				seen.add(key);
+				return [{ ref: key, kind: key.slice(0, key.indexOf(":")), label: ref.label }];
+			}),
+		);
 	}
 
 	async attachFile(file: Blob, name: string): Promise<string> {
@@ -85,7 +97,7 @@ export class FrameTicket {
 		const session = this.session();
 		if (!session?.work) return Promise.reject(new Error("Work starts only inside a workspace."));
 		const refs = draft.refs.flatMap((key) => workRefOfKey(key) ?? []);
-		const agent = draft.agent?.runnerId && draft.agent.model ? { provider: draft.agent.runnerId, model: draft.agent.model } : null;
+		const agent = draft.agent?.provider ? { provider: draft.agent.provider, model: draft.agent.model } : null;
 		return session.work.startTask(draft.task, { text: draft.text, refs, specFirst: draft.flow === "spec", agent });
 	}
 

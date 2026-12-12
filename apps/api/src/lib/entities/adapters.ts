@@ -12,7 +12,7 @@ import { entityKindOf } from "@yard/shared/entity";
 import { and, asc, desc, eq, exists, ilike, inArray, isNull, lt, not, like, or, type SQL } from "drizzle-orm";
 import { shipState } from "@yard/shared/ui/app/container-status.ts";
 import type { Db } from "../../db/client.ts";
-import { chat, chatMessage, container, containerRepo, conversation, conversationMember, crewRule, cronMonitor, flow, runner, searchDocument, task, workspace, workspaceAgent, workspaceRunner } from "../../db/schema/index.ts";
+import { chat, chatMessage, container, containerRepo, conversation, conversationMember, crewRule, cronMonitor, flow, repo, runner, searchDocument, task, workspace, workspaceAgent, workspaceRunner } from "../../db/schema/index.ts";
 import { attachedItems, docTexts, type AttachedItem } from "../attached.ts";
 import { conversationDtos } from "../conversations.ts";
 import { likeContains } from "../search.ts";
@@ -164,6 +164,8 @@ type TaskRow = typeof task.$inferSelect;
 interface TaskExtras {
 	docText?: string;
 	attached?: AttachedItem[];
+	/** Repository names, by id. */
+	repoNames?: Map<string, string>;
 }
 function taskEntity(row: TaskRow, extras: TaskExtras = {}): StoredEntity {
 	const at = row.doneAt ?? row.createdAt;
@@ -178,6 +180,7 @@ function taskEntity(row: TaskRow, extras: TaskExtras = {}): StoredEntity {
 	if (text) components.Text = derived({ markdown: text }, row.createdBy, at);
 	if (row.docId) components.Doc = derived({ id: row.docId, href: `/docs/${encodeURIComponent(row.docId)}` }, null, at);
 	if (extras.attached?.length) components.Attached = derived({ items: extras.attached }, null, at);
+	if (row.repoIds.length) components.Repos = derived({ items: row.repoIds.map((id) => ({ id, name: extras.repoNames?.get(id) ?? id })) }, null, at);
 	if (row.assigneeId) components.Assignee = derived({ userIds: [row.assigneeId] }, null, at);
 	if (row.dueOn) components.Due = derived({ on: row.dueOn }, null, at);
 	if (row.containerId) components.Project = derived({ id: row.containerId }, null, at);
@@ -192,12 +195,14 @@ function taskEntity(row: TaskRow, extras: TaskExtras = {}): StoredEntity {
 async function taskExtras(db: Db, workspaceId: string, rows: TaskRow[], viewer: Viewer | null): Promise<(row: TaskRow) => TaskExtras> {
 	const texts = await docTexts(db, workspaceId, rows.flatMap((row) => row.docId ?? []));
 	const attached = viewer ? await attachedItems(db, { workspaceId, userId: viewer.userId }, rows.map((row) => `task:${row.id}`)) : new Map<string, AttachedItem[]>();
-	return (row) => ({ docText: row.docId ? texts.get(row.docId) : undefined, attached: attached.get(`task:${row.id}`) });
+	const repoIds = [...new Set(rows.flatMap((row) => row.repoIds))];
+	const repoNames = new Map(repoIds.length ? (await db.select({ id: repo.id, slug: repo.slug }).from(repo).where(inArray(repo.id, repoIds))).map((r) => [r.id, r.slug]) : []);
+	return (row) => ({ docText: row.docId ? texts.get(row.docId) : undefined, attached: attached.get(`task:${row.id}`), repoNames });
 }
 
 registerEntityAdapter({
 	kind: "task",
-	provides: ["Title", "Text", "Status", "Context", "Preview", "Assignee", "Due", "Project", "Agent", "Doc", "Attached"],
+	provides: ["Title", "Text", "Status", "Context", "Preview", "Assignee", "Due", "Project", "Agent", "Doc", "Attached", "Repos"],
 	async list(db, input, viewer) {
 		const conditions = [eq(task.workspaceId, input.workspaceId)];
 		if (input.before) conditions.push(lt(task.createdAt, input.before));

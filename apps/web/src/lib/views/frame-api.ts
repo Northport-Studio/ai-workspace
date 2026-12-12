@@ -14,6 +14,7 @@ import { workspaceFileHref } from "#lib/uploads.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import type { ViewActions } from "./actions.svelte.ts";
 import { frameProgress } from "./frame-progress.ts";
+import { droppedRefs } from "./frame-drop.ts";
 import type { FrameTicket } from "./frame-ticket.svelte.ts";
 
 export interface FrameRow {
@@ -133,6 +134,8 @@ export function frameApi(input: FrameApiInput): FrameApi {
 		},
 		start: (draft) => ticket("core.task.start", true).then((t) => t.start(draft)),
 		pick: (opts) => ticket(null, true).then((t) => t.pick(opts)),
+		// Only reads what the drop carried: attaching it is a call of its own.
+		dropped: async (drop) => droppedRefs(drop),
 		// A drop is no click: the upload changes nothing until the frame attaches it (`core.task.attach`, asked about).
 		attachFile: (file, name) => ticket("core.task.attach", false).then((t) => t.attachFile(file, name)),
 		// Showing a doc the task has needs no click; making one (and linking it) does.
