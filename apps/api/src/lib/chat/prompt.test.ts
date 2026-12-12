@@ -5,7 +5,7 @@ import { splitViewFences } from "@yard/shared/view";
 import * as Y from "yjs";
 import { givenOfSheet } from "./context.ts";
 import { contextOf, one, told } from "./context-testing.ts";
-import { actionToolsSection, BUILD_TO_VISUALS, buildPrompt, SPEC_VISUALS, VIEWS, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope, unmanagedLine } from "./prompt.ts";
+import { actionToolsSection, BUILD_TO_VISUALS, buildPrompt, SPEC_VISUALS, VIEWS, draftMonitorsInstructions, draftMonitorsMessage, projectMessage, repoScope, unmanagedLine, usageSection } from "./prompt.ts";
 
 function canvas() {
 	const doc = new Y.Doc();
@@ -401,4 +401,16 @@ describe("Unmanaged checkouts", () => {
 		expect(two).toContain("`a/` (atlas, detached), `b/` (atlas, branch `x`)");
 		expect(two).toContain("They were made");
 	});
+});
+
+test("usage left is told only for a window used past the warning mark", () => {
+	expect(usageSection(undefined)).toBe("");
+	expect(usageSection([{ kind: "five_hour", usedPercent: 40, resetsAt: null }])).toBe("");
+	const text = usageSection([
+		{ kind: "five_hour", usedPercent: 40, resetsAt: null },
+		{ kind: "seven_day_opus", usedPercent: 88.4, resetsAt: "2030-01-01T15:00:00.000Z" },
+	]);
+	expect(text).toContain("- weekly Opus window: 88% used, resets 2030-01-01 15:00 UTC");
+	expect(text).not.toContain("5-hour");
+	expect(text).toContain("ask whether to start it now or after the reset");
 });
