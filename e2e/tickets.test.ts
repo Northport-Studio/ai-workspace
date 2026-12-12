@@ -298,12 +298,16 @@ describe("Tickets", () => {
 				return data.getData("application/x-yard-item");
 			});
 			expect(raw).toContain(`feedback:${fb.id}`);
-			// The ticket page may redraw while the board settles; let go again until it lands.
+			// The board may draw again while it settles (back to its columns, the ticket closed): open the ticket again
+			// and let go again until it lands.
 			await until(
 				"the feedback is attached",
 				async () => {
 					const now = await attached(made.number);
-					if (!now.includes(`feedback:${fb.id}`)) await drop({ raw }).catch(() => {});
+					if (!now.includes(`feedback:${fb.id}`)) {
+						if (!(await board().locator("[data-start-work]").isVisible().catch(() => false))) await openTicket("Sharpen the thumbnails").catch(() => {});
+						await drop({ raw }).catch(() => {});
+					}
 					return now;
 				},
 				(r) => r.includes(`feedback:${fb.id}`),
@@ -357,6 +361,15 @@ describe("Tickets", () => {
 			// Started with a scripted agent that keeps working: its card is In progress and live, its page is its project's overview.
 			await e2e.api<TaskDto>("alex", `/v1/workspaces/${ws}/tasks`, { json: { title: "Keep the sync running", body: "@@say Reading the sync code\n@@sleep 25000" } });
 			await openTicket("Keep the sync running");
+			// The tests' scripted agent works on it (the start box would otherwise take the agent last used here).
+			const works = board().locator("select[name='works-on']");
+			const scripted = await works.locator("optgroup[label='Agents'] option").evaluateAll((os) => os.find((o) => /Scripted/i.test(o.textContent ?? ""))?.getAttribute("value") ?? null);
+			expect(scripted).toBeTruthy();
+			await works.selectOption(scripted!);
+			const scriptedId = scripted!.replace(/^agent:/, "");
+			await until("the ticket is the scripted agent's", () => e2e.api<{ tasks: TaskDto[] }>("alex", `/v1/workspaces/${ws}/tasks`).then((r) => r.tasks.find((t) => t.title === "Keep the sync running")), (t) => t?.agent?.agentId === scriptedId || t?.agent?.ruleId === scriptedId, 20_000);
+			// Saved and drawn again: the page now knows who works on it.
+			await until("the page has it", async () => (await board().locator("select[name='works-on']").isEnabled().catch(() => false)) && (await board().locator(".works-on .model").count()) > 0, (ok) => ok, 20_000);
 			await board().locator("[data-start-work]").click();
 			const box = alex.locator("[data-view='home'] [data-composer='start']").first();
 			await box.waitFor(T);
