@@ -298,8 +298,17 @@ describe("Tickets", () => {
 				return data.getData("application/x-yard-item");
 			});
 			expect(raw).toContain(`feedback:${fb.id}`);
-			await drop({ raw });
-			await until("the feedback is attached", () => attached(made.number), (r) => r.includes(`feedback:${fb.id}`), 20_000);
+			// The ticket page may redraw while the board settles; let go again until it lands.
+			await until(
+				"the feedback is attached",
+				async () => {
+					const now = await attached(made.number);
+					if (!now.includes(`feedback:${fb.id}`)) await drop({ raw }).catch(() => {});
+					return now;
+				},
+				(r) => r.includes(`feedback:${fb.id}`),
+				20_000,
+			);
 			await rows().filter({ hasText: "Peeked thumbnails are blurry" }).waitFor(T);
 
 			// Card mode, picked in the peek's head, is kept for Feedback across a reload; Tickets' stays a bar.
