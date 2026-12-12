@@ -535,7 +535,7 @@
 				root.appendChild(
 					h(
 						"section",
-						{ className: "column " + col.id, "data-column": col.id, "aria-label": col.label },
+						{ className: "column col-" + col.id, "data-column": col.id, "aria-label": col.label },
 						h("header", { className: "column-head" }, h("h3", null, col.label), h("span", { className: "count" }, items.length ? String(items.length) : "")),
 						list,
 					),
