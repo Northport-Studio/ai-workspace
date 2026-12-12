@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-12-11
+updated: 2026-12-12
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -43,6 +43,9 @@ covers:
   - packages/shared/ui/container/GitActionBar.svelte
   - apps/web/src/lib/project/ConflictNotice.svelte
   - packages/shared/ui/container/GitOperationDialog.svelte
+  - apps/web/src/lib/code/ConflictEditor.svelte
+  - apps/web/src/lib/code/manual-merge.svelte.ts
+  - apps/web/src/lib/code/conflict-markers.ts
   - apps/web/src/lib/container/git-ladder.ts
   - apps/api/src/v1/fs.ts
   - apps/api/src/lib/repos.ts
@@ -426,6 +429,33 @@ commit. Nothing is pushed: when the agent is done, **Push** sends the merge
 and GitHub looks at the pull request again. A merge that stopped half way
 can be handed to the agent the same way, or undone with **Abort the
 merge**, which puts the worktree back where it was.
+
+To resolve the conflicts yourself, pick **Resolve manually**: next to
+**Resolve with the agent** on the card, in the dropdown of **Resolve
+conflicts** in a finished project's next-step bar, or in the **Finish or abort
+the merge…** dialog. Yard fetches the base, merges it into the branch and
+keeps the conflicts in the files, then opens the Changes tab on that
+repository, where the conflict editor takes the place of the diff:
+
+- The files in conflict are listed on the left (a list box on a phone), each
+  with how many conflicts it has left.
+- Each conflict shows what this branch has (**Yours**) and what the base
+  brings (**Theirs**). Pick **Keep yours**, **Keep theirs**, **Keep both**,
+  or **Edit result** to write the lines yourself. A choice can be changed
+  until the file is saved. **Keep yours**, **Keep theirs** and **Keep both**
+  above the conflicts settle the whole file at once, and **Edit whole file**
+  opens it as text, conflict markers and all.
+- **Save file** writes the file to the worktree; **Start over** goes back
+  to what was saved.
+- **Commit merge** is offered once no conflict is left in any file. It saves
+  what is not saved yet and commits the merge. It is refused while a file
+  still has conflict markers. Nothing is pushed: **Push** sends the merge
+  and GitHub looks at the pull request again.
+- **Abort merge** puts the worktree back where it was before the merge.
+
+Files that are not text, or too large to edit there, are kept as this
+branch has them; a file deleted on one side stays deleted. To settle those
+differently, abort and ask the agent.
 
 To have Yard push, resolve conflicts and merge several finished projects
 one after the other, queue them for merge (see

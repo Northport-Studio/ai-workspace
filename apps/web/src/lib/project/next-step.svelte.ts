@@ -10,7 +10,7 @@ import { criteriaRanked, criteriaSentence, type QueueMergeOptions } from "@yard/
 import { baseName, operationName } from "#lib/container/git-ladder.ts";
 import { compareUrl } from "#lib/container/done-bar.ts";
 import { planCurrent, planLine, projectPlan } from "#lib/container/progress.ts";
-import { abortOperation, conflictingFiles, fetchBase, type Worktree } from "#lib/container/worktree-git.ts";
+import { abortOperation, conflictingFiles, fetchBase, startMerge, type Worktree } from "#lib/container/worktree-git.ts";
 import { filesToResolve } from "#lib/code/resolve-files.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
@@ -18,7 +18,8 @@ import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, pr
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ContainerView } from "#lib/container/view.svelte.ts";
 import { openAccount } from "#lib/account/tabs.ts";
-import { freshSuggestion, nextStep, signInTarget, SUGGESTED, type NextStepView } from "./next-step.ts";
+import type { PrototypePageState } from "#lib/prototypes/prototype-page.svelte.ts";
+import { freshSuggestion, nextStep, REFINE, signInTarget, SUGGESTED, type NextStepView } from "./next-step.ts";
 import { detailText } from "./setup-failure.ts";
 import { copyText } from "#lib/format/nav.ts";
 
@@ -32,6 +33,8 @@ export interface NextStepDeps {
 	onanswer: () => void;
 	/** "Review criteria": Plan, narrowed to what holds the merge. */
 	oncriteria: () => void;
+	/** The prototype the Screens tab shows (the first one unless another is picked), or null: its open comments are offered as Refine. */
+	prototype?: () => PrototypePageState | null;
 }
 
 export class NextStepSystem {
@@ -46,7 +49,7 @@ export class NextStepSystem {
 	setupDetailOpen = $state(true);
 	setupDetailCopied = $state(false);
 	finishing = $state<string | null>(null);
-	gitBusy = $state<"resolve" | "abort" | null>(null);
+	gitBusy = $state<"resolve" | "manual" | "abort" | null>(null);
 	now = $state(Date.now());
 	/** The person's accounts that were signed out when the bar first said so: one of them signed in again is what fixes it. */
 	refused = $state<{ id: string; provider: string }[] | null>(null);
@@ -196,6 +199,34 @@ export class NextStepSystem {
 		}
 	}
 
+	/**
+	 * "Resolve manually": the base is fetched and merged in with its conflicts left in the files, and the Changes tab
+	 * opens on the worktree, where they are resolved by hand.
+	 */
+	async resolveByHand(repo: WorktreeRepo): Promise<void> {
+		if (this.gitBusy) return;
+		this.gitBusy = "manual";
+		this.failure = null;
+		try {
+			const tree = this.#worktreeOf(repo);
+			await fetchBase(tree);
+			const result = await startMerge(tree);
+			if (result.result !== "conflict") this.session.toast(result.result === "merged" ? `Merged ${baseName(repo.base)} into ${repo.slug} without conflicts. Push the branch to update the pull request.` : `${repo.slug} is already up to date with ${baseName(repo.base)}`);
+			await this.containers.refresh(this.container.id);
+			this.deps.ongit(repo.slug);
+		} catch (err) {
+			this.failure = { text: `Could not merge ${baseName(repo.base)} into ${repo.slug}: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
+		} finally {
+			this.gitBusy = null;
+		}
+	}
+
+	/** "Resolve manually" for a merge already half done: its conflicts are in the files, the Changes tab has the editor. */
+	openManual(repo: WorktreeRepo): void {
+		this.finishing = null;
+		this.deps.ongit(repo.slug);
+	}
+
 	async abort(repo: WorktreeRepo): Promise<void> {
 		if (this.gitBusy) return;
 		this.gitBusy = "abort";
@@ -230,6 +261,12 @@ export class NextStepSystem {
 		else if (action === "accept") void this.act(() => containers.acceptCriteria(container.id), "Accepted as it is, merging is open");
 		else if (action === "finish") this.finishing = target ?? null;
 		else if (action === "resolve" && repo) void this.resolve(repo);
+		else if (action === "resolve-manual") {
+			// An option of "Resolve conflicts": its worktree is the one of that action.
+			const of = done.actions.find((item) => item.id === "resolve")?.repo;
+			const tree = of ? this.pr.worktrees.find((item) => item.slug === of) : undefined;
+			if (tree) void this.resolveByHand(tree);
+		}
 		else if (action === "git") this.deps.ongit(target);
 		else if (action === "push") void this.act(() => containers.push(container.id), "Pushed to GitHub");
 		else if (action === "prs" && this.openCount > 0) this.confirmPrs = true;
@@ -269,6 +306,8 @@ export class NextStepSystem {
 				return this.signInAgain();
 			case SUGGESTED:
 				return void this.askSuggested();
+			case REFINE:
+				return this.deps.prototype?.()?.refineNow();
 			default:
 				return this.#doneAction(id as DoneAction["id"]);
 		}
@@ -340,6 +379,14 @@ export class NextStepSystem {
 		return cloning?.repo.fullName ?? null;
 	});
 
+	/** The prototype's open comments while they can be sent: not while a round is in the making, nor read only. */
+	readonly #refine = $derived.by(() => {
+		const proto = this.deps.prototype?.();
+		if (!proto || !proto.canEdit || proto.making) return null;
+		const count = proto.refineCount;
+		return count > 0 ? { count, loading: proto.refining } : null;
+	});
+
 	// ── What the bar says ───────────────────────────────────────────────
 	readonly bar = $derived.by((): NextStepView => {
 		const container = this.container;
@@ -357,6 +404,7 @@ export class NextStepSystem {
 			waitingOn: this.#waitingOn,
 			resolving: this.gitBusy === "resolve" || !!this.resolvingRepo,
 			suggested: freshSuggestion(container.progress?.nextStep, container.progress?.updated, this.#lastSentAt),
+			refine: this.#refine,
 		});
 	});
 	/**

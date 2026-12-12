@@ -8,7 +8,7 @@ import type { AppDeps } from "../../../deps.ts";
 import type { ResolvedAgent } from "../../agents.ts";
 import type { RunnerStreamHandle } from "../../link-registry.ts";
 import { redact } from "@yard/shared/redact";
-import { type ChatRow, type MessageRow, type QueueRow, type UserRow, PAGE, steerableItem, CARRY_ON_MARK, type LiveTurn, type TurnEnd, isSheetChat, chatScopeOf, chatNotice } from "./helpers.ts";
+import { type ChatRow, type MessageRow, type QueueRow, type UserRow, PAGE, steerableItem, CARRY_ON_MARK, USAGE_CARRY_ON_MARK, type LiveTurn, type TurnEnd, isSheetChat, chatScopeOf, chatNotice } from "./helpers.ts";
 
 /** The chat engine's state, and what every part of it reads and publishes chats with (see `ChatEngine`). */
 export abstract class ChatEngineBase {
@@ -230,7 +230,7 @@ export abstract class ChatEngineBase {
 	async queue(chatId: string): Promise<ChatQueueItem[]> {
 		const rows = await this.deps.db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId)).orderBy(asc(chatQueue.createdAt), asc(chatQueue.id));
 		const names = await this.names(rows.map((r) => r.userId));
-		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? (r.text.startsWith(CARRY_ON_MARK) ? "Carry on with the open must-haves" : r.text ? "Pick up the background work's result" : "Carry on after the interruption") : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, steerable: steerableItem(r), editable: !r.resumesTurnId, createdAt: r.createdAt.toISOString() }));
+		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? (r.text.startsWith(USAGE_CARRY_ON_MARK) ? "Carry on after the usage limit" : r.text.startsWith(CARRY_ON_MARK) ? "Carry on with the open must-haves" : r.text ? "Pick up the background work's result" : "Carry on after the interruption") : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, steerable: steerableItem(r), editable: !r.resumesTurnId, createdAt: r.createdAt.toISOString() }));
 	}
 
 	/** Appends a message and tells everyone watching. */

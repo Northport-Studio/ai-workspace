@@ -416,9 +416,12 @@ export const runnerMethods = {
 	"git.fetch": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), OkResult),
 	/** Fetches, then fast-forwards the branch to its upstream. A diverged branch is left alone (`upstream_diverged`). */
 	"git.pull": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), z.object({ updated: z.boolean(), head: z.string().nullable() })),
-	/** Fetches, then merges the base into the branch, renumbering clashing drizzle migrations. On a conflict the merge is aborted and the conflicted files are answered. */
+	/**
+	 * Fetches, then merges the base into the branch, renumbering clashing drizzle migrations. On a conflict the merge is
+	 * aborted and the conflicted files are answered; with `keep` it is left half done, for resolving by hand.
+	 */
 	"git.updateFromBase": defineMethod(
-		z.object({ root: RootRef, base: z.string(), author: GitAuthor, auth: GitAuth.optional() }),
+		z.object({ root: RootRef, base: z.string(), author: GitAuthor, auth: GitAuth.optional(), keep: z.boolean().optional() }),
 		z.object({
 			result: z.enum(["merged", "up_to_date", "conflict"]),
 			head: z.string().nullable(),
@@ -429,6 +432,8 @@ export const runnerMethods = {
 	),
 	/** What merging the base would conflict on, without touching the tree. */
 	"git.conflictPreview": defineMethod(z.object({ root: RootRef, base: z.string() }), z.object({ conflicts: z.boolean(), files: z.array(z.string()) })),
+	/** Commits the merge that is half done, its conflicts resolved by hand. Refused with `unresolved_conflicts` while a conflict marker is left. */
+	"git.finishMerge": defineMethod(z.object({ root: RootRef, author: GitAuthor }), z.object({ sha: z.string() })),
 	/** Aborts the merge, rebase, cherry-pick or revert that is half done. */
 	"git.abort": defineMethod(z.object({ root: RootRef }), z.object({ aborted: GitOperation })),
 

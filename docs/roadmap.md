@@ -7,6 +7,13 @@ change; when it finds something new, add it.
 
 ## Open work
 
+### Split panes, the rest
+
+- Every screen is a tab now, and a plain link to one (a sidebar place, a view link) drops into a pane. Still out: an
+  agent chat (`chat` refs from a chat's tab strip or list) has no address of its own, so it cannot become a pane; a
+  mod page's tab is named after its address ("Health checks"), not its view's title; a link inside a doc is the doc's
+  text and does not drag to a pane.
+
 ### Get started (onboarding), the rest
 
 - Storage is no longer a step: the bucket and how long deleted things are kept are set later under Settings, Storage
@@ -271,6 +278,10 @@ The workspace's reviewer and its Ask before list are on the Agents tab ([agents.
 - The reviewer's comments notify nobody; the project's chat line is the only signal outside the Changes tab.
 
 ### Merge conflicts, the rest
+
+- Resolving conflicts by hand (Changes tab, "Resolve manually") settles text files only: a binary file is kept as this branch has it and a file deleted on one side stays deleted. Offer "Keep theirs" for those too (`git checkout --theirs`, `git rm`), as `ConflictFilePick` does for workspace conflicts.
+- The conflict editor reads only merges it started or found half done; a rebase, cherry-pick or revert left half done still goes to the agent or Abort.
+- No full-stack e2e test drives the conflict editor against a real runner merge: the runner's half (`updateFromBase` with `keep`, `finishMerge`) is covered in `apps/runner/src/git/worktree-git.test.ts`, the markers in `apps/web/src/lib/code/conflict-markers.test.ts`, the layout by the ConflictEditor catalog story.
 
 - Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.
 - `drizzle-kit generate` makes the moved migration again only when exactly one of ours moved and drizzle-kit is installed in the worktree; otherwise the journal is rewritten and our snapshot is chained after the base's, which leaves it without the base's tables until the next `db:generate`.

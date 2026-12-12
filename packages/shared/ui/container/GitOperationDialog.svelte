@@ -14,11 +14,13 @@
 		/** The action in flight: its button spins and the others wait. */
 		busy?: "resolve" | "abort" | null;
 		onresolve: () => void;
+		/** Offers "Resolve manually": the conflicts are settled by hand in the editor. */
+		onmanual?: () => void;
 		onabort: () => void;
 		onclose: () => void;
 	}
 
-	let { repo, operation, files, busy = null, onresolve, onabort, onclose }: Props = $props();
+	let { repo, operation, files, busy = null, onresolve, onmanual, onabort, onclose }: Props = $props();
 
 	const SHOWN = 10;
 	const title = $derived(`A ${operation} is half done in ${repo}`);
@@ -42,6 +44,7 @@
 	<DialogFooter>
 		<Button variant="secondary" size="md" disabled={!!busy} onclick={() => onclose()}>Cancel</Button>
 		<Button variant="danger" size="md" loading={busy === "abort"} disabled={busy === "resolve"} onclick={() => onabort()}>Abort the {operation}</Button>
+		{#if onmanual}<Button variant="secondary" size="md" disabled={!!busy} onclick={() => onmanual()}>Resolve manually</Button>{/if}
 		<Button variant="primary" size="md" loading={busy === "resolve"} disabled={busy === "abort"} onclick={() => onresolve()}>Resolve with the agent</Button>
 	</DialogFooter>
 </Modal>

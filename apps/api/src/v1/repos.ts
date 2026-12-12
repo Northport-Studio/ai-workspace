@@ -31,6 +31,7 @@ const disconnect = createRoute({ method: "delete", path: "/orgs/{org}/repos/{id}
 const mounted = createRoute({ method: "get", path: "/workspaces/{ws}/repos", tags, summary: "Repositories mounted in a workspace", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ repos: z.array(WorkspaceRepo) })), ...errorResponses } });
 const mount = createRoute({ method: "post", path: "/workspaces/{ws}/repos", tags, summary: "Mount a repository in a workspace", request: { params: WsParam, body: jsonBody(MountRepoBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const fetchRepo = createRoute({ method: "post", path: "/workspaces/{ws}/repos/{id}/fetch", tags, summary: "Fetch the latest commits", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
+const retryRepo = createRoute({ method: "post", path: "/workspaces/{ws}/repos/{id}/retry", tags, summary: "Clone or fetch again now: for a clone that failed or looks stuck. 409 `repo_sync_running` while this API is still running one", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const branches = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/branches", tags, summary: "Branches of a mounted repository, fetched from its remote first, each with its last commit (`details`, newest first)", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RepoBranches), ...errorResponses } });
 const pulls = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/pulls", tags, summary: "Open pull requests of a mounted repository", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RepoPulls), ...errorResponses } });
 const issues = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/issues", tags, summary: "Open issues of a mounted repository (pull requests left out), newest first; `unavailable` without a GitHub connection", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RepoIssues), ...errorResponses } });
@@ -53,18 +54,25 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 
 	const columns = { repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly, syncingAt: workspaceRepo.syncingAt, checkedAt: workspaceRepo.checkedAt, errorAt: workspaceRepo.errorAt };
 	type Row = { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null; branch: string | null; readOnly: boolean; syncingAt: Date | null; checkedAt: Date | null; errorAt: Date | null };
-	const describe = (row: Row, runnerId: string | null, workspaceId: string) => ({
-		repo: toRepo(row.repo),
-		status: row.status,
-		state: repoState(row, !!runnerId && links.isOnline(runnerId)),
-		error: row.error,
-		progress: row.syncingAt ? repos.progressOf(workspaceId, row.repo.slug) : null,
-		errorAt: row.errorAt?.toISOString() ?? null,
-		checkedAt: row.checkedAt?.toISOString() ?? null,
-		head: row.head,
-		branch: row.branch ?? row.repo.defaultBranch,
-		readOnly: row.readOnly,
-	});
+	const describe = (row: Row, runnerId: string | null, workspaceId: string) => {
+		const state = repoState(row, !!runnerId && links.isOnline(runnerId));
+		const running = state === "cloning" || state === "fetching";
+		const progress = running ? repos.progressOf(workspaceId, row.repo.slug) : null;
+		return {
+			repo: toRepo(row.repo),
+			status: row.status,
+			state,
+			error: row.error,
+			progress: progress ? { phase: progress.phase, percent: progress.percent } : null,
+			syncingAt: running ? (row.syncingAt?.toISOString() ?? null) : null,
+			progressAt: progress?.at.toISOString() ?? null,
+			errorAt: row.errorAt?.toISOString() ?? null,
+			checkedAt: row.checkedAt?.toISOString() ?? null,
+			head: row.head,
+			branch: row.branch ?? row.repo.defaultBranch,
+			readOnly: row.readOnly,
+		};
+	};
 
 	async function mountedRow(workspaceId: string, repoId: string) {
 		const [row] = await db
@@ -207,6 +215,21 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		// A copy still cloning, or fetched a moment ago, is answered as it is.
 		if (current.status === "cloning" || repos.syncedWithin(scope.workspace.id, id, FRESH_MS)) return c.json(describe(current, scope.workspace.runnerId, scope.workspace.id), 200);
 		await repos.sync(scope.workspace, current.repo, scope.auth.user.id);
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId, scope.workspace.id), 200);
+	});
+
+	v1.openapi(retryRepo, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		requireLive(scope, (rid) => links.isOnline(rid));
+		const current = await mountedRow(scope.workspace.id, id);
+		if (!current) throw new RequestError(404, "repo_not_found");
+		if (!(await repos.restart(scope.workspace, current.repo, scope.auth.user.id))) {
+			const progress = repos.progressOf(scope.workspace.id, current.repo.slug);
+			const minutes = progress ? Math.floor((Date.now() - progress.at.getTime()) / 60_000) : null;
+			const said = progress ? ` It was at ${progress.percent}% ${minutes ? `${minutes} min ago` : "just now"}.` : "";
+			throw new RequestError(409, "repo_sync_running", `${current.repo.fullName} is still being cloned or fetched.${said} A clone that makes no progress for 10 minutes is stopped by itself, with the reason, and can then be tried again.`);
+		}
 		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId, scope.workspace.id), 200);
 	});
 

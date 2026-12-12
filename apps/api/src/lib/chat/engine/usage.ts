@@ -5,7 +5,7 @@ import { agentLimitSnapshot, agentUsage, agentUsageLimit, chatMessage, chatQueue
 import type { ResolvedAgent } from "../../agents.ts";
 import { redact } from "@yard/shared/redact";
 import { ChatEngineQueue } from "./queue.ts";
-import { type ChatRow, type QueueRow, usageKey, ASK_PREFIX, askText, usageText, type LiveTurn, type TurnEnd, withStatsLine, ranModel, shownModel } from "./helpers.ts";
+import { type ChatRow, type QueueRow, usageKey, ASK_PREFIX, askText, usageText, usageCarryOn, type LiveTurn, type TurnEnd, withStatsLine, ranModel, shownModel } from "./helpers.ts";
 
 /** AI usage: messages held while an account is out of it, and what each turn used. */
 export abstract class ChatEngineUsage extends ChatEngineQueue {
@@ -26,7 +26,7 @@ export abstract class ChatEngineUsage extends ChatEngineQueue {
 	protected async holdItem(row: ChatRow, item: QueueRow, key: string, resetsAt: Date | null, ask = false): Promise<void> {
 		const { db } = this.deps;
 		const heldBy = ask ? `${ASK_PREFIX}${key}` : key;
-		await db.insert(chatQueue).values({ ...item, heldBy }).onConflictDoUpdate({ target: chatQueue.id, set: { heldBy } });
+		await db.insert(chatQueue).values({ ...item, heldBy }).onConflictDoUpdate({ target: chatQueue.id, set: { heldBy, text: item.text, resumesTurnId: item.resumesTurnId } });
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		const [last] = await db.select({ meta: chatMessage.meta }).from(chatMessage).where(eq(chatMessage.chatId, row.id)).orderBy(desc(chatMessage.seq)).limit(1);
 		if (!last?.meta?.usage?.held) await this.post(row, { role: "system", text: ask ? askText(resetsAt) : usageText(resetsAt), meta: { usage: { resetsAt: resetsAt?.toISOString() ?? null, held: true }, mode: item.mode } });
@@ -43,9 +43,11 @@ export abstract class ChatEngineUsage extends ChatEngineQueue {
 
 	/**
 	 * What a message put back by a usage limit does next. Someone else on its list is free: it goes back into the queue
-	 * unheld, and the next turn walks past this account. Nobody is: it is held as the workspace says.
+	 * unheld, and the next turn walks past this account. Nobody is: it is held as the workspace says. `carryOn`: the
+	 * turn got some of the work done, so what is held is a carry-on of that turn (its session has the message already),
+	 * not the message again; the next agent on the list is handed the message as it was.
 	 */
-	protected async requeueOrHold(row: ChatRow, turn: LiveTurn, item: QueueRow, key: string, resetsAt: Date | null): Promise<void> {
+	protected async requeueOrHold(row: ChatRow, turn: LiveTurn, item: QueueRow, key: string, resetsAt: Date | null, carryOn = false): Promise<void> {
 		const { agents, db } = this.deps;
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
@@ -55,7 +57,8 @@ export abstract class ChatEngineUsage extends ChatEngineQueue {
 			this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 			return;
 		}
-		await this.holdItem(row, item, key, resetsAt, next?.noOneLeft === "ask");
+		const held = carryOn ? { ...item, text: usageCarryOn(item.resumesTurnId && !item.text ? "" : item.text), resumesTurnId: turn.turnId } : item;
+		await this.holdItem(row, held, key, resetsAt, next?.noOneLeft === "ask");
 	}
 
 	protected async held(turn: LiveTurn, key: string): Promise<void> {
@@ -88,7 +91,8 @@ export abstract class ChatEngineUsage extends ChatEngineQueue {
 		if (text || turn.activity.length) await this.post(row, { role: "agent", text: withStatsLine(turn, text), workspaceAgentId: turn.agent?.agentId, ruleId: turn.agent?.ruleId, effort: turn.agent?.effort, meta: { activity: turn.activity, ...(turn.subagents.length ? { subagents: turn.subagents } : {}), questions: [], ...(turn.agent ? { agent: { provider: turn.agent.provider, model: shownModel(turn) }, turnUsage: { ...turn.usage } } : {}), mode: turn.mode, turnId: turn.turnId } });
 		this.live.delete(row.id);
 		await this.setStatus(row, "idle");
-		if (turn.item) await this.requeueOrHold(row, turn, turn.item, key, resetsAt);
+		// Work done before the limit: at the reset the agent carries on from there (and resumes a multi-agent run it had going) rather than starting the message over.
+		if (turn.item) await this.requeueOrHold(row, turn, turn.item, key, resetsAt, !!turn.error?.usageLimit && (!!text || turn.activity.length > 0));
 		if (turn.agent && turn.error?.usageLimit) await this.recordUsage(turn, "error").catch(() => {});
 		const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: false, cancelled: false, questions: [], error: null, todos: turn.todos, continues: false, held: true, ...this.turnRef(turn), background: [] };
 		for (const hook of this.turnEnded) await hook(end).catch((err) => console.error(JSON.stringify({ tag: "turn_end_hook_failed", chatId: row.id, error: String(err) })));
@@ -142,6 +146,12 @@ export abstract class ChatEngineUsage extends ChatEngineQueue {
 	}
 
 	// ---- usage and plan limits ---------------------------------------------------------
+
+	/** The account's plan-limit windows as last seen, those not reset since: what the turn's prompt says of usage left. */
+	protected async usageLeft(key: string, userId: string, now = Date.now()): Promise<{ kind: string; usedPercent: number; resetsAt: string | null }[]> {
+		const [snap] = await this.deps.db.select({ windows: agentLimitSnapshot.windows }).from(agentLimitSnapshot).where(and(eq(agentLimitSnapshot.key, key), eq(agentLimitSnapshot.userId, userId)));
+		return (snap?.windows ?? []).flatMap((w) => (w.usedPercent === null || (w.resetsAt && Date.parse(w.resetsAt) <= now) ? [] : [{ kind: w.kind, usedPercent: w.usedPercent, resetsAt: w.resetsAt }]));
+	}
 
 	/** The account's plan-limit windows the CLI just reported: kept on the turn and for the account, and told to its owner. */
 	protected async noteLimits(turn: LiveTurn, windows: AgentLimitWindow[]): Promise<void> {

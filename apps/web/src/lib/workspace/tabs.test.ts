@@ -18,6 +18,18 @@ describe("tabs", () => {
 		expect(tabOf("/everything?q=Revenue")?.key).toBe("page:everything");
 	});
 
+	test("every screen is a tab, a mod's page too, so any of them can go in a pane", () => {
+		expect(tabOf("/tickets")).toMatchObject({ key: "page:tickets", label: "Tickets", icon: "puzzle" });
+		expect(tabOf("/health-checks")?.label).toBe("Health checks");
+		expect(tabOf("/docs")).toMatchObject({ key: "page:docs", label: "Docs" });
+		expect(tabOf("/mods")?.key).toBe("page:mods");
+		expect(tabOf("/mods/studio?tab=settings")).toMatchObject({ key: "page:mods/studio", label: "Studio" });
+		expect(tabOf("/computers")?.key).toBe("page:computers");
+		expect(tabOf("/mods/add")?.key).toBe("page:mods");
+		// Old addresses that only send you on are not tabs.
+		for (const gone of ["/search?q=x", "/git", "/b/board/x", "/terminal", "/c"]) expect(tabOf(gone)).toBeNull();
+	});
+
 	test("a conversation is a tab of its own, apart from the Inbox", () => {
 		expect(tabOf("/inbox")?.key).toBe("page:inbox");
 		expect(tabOf("/inbox?c=cnv_1")).toMatchObject({ key: "conversation:cnv_1", ref: { kind: "conversation", id: "cnv_1" } });

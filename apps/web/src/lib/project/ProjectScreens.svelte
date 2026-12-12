@@ -10,6 +10,7 @@
 	import PrototypeReviewBody from "#lib/prototypes/PrototypeReviewBody.svelte";
 	import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import type { ProjectPage } from "./project.svelte.ts";
+	import { refineLabel } from "./next-step.ts";
 
 	interface Props {
 		project: ProjectPage;
@@ -65,7 +66,7 @@
 		{#if project.canImplement || proto.refineCount > 0}
 			<div class="flex min-h-[64px] flex-wrap items-center justify-end gap-2 border-b border-line px-5 py-2 max-sm:px-4" data-screens-bar>
 				{#if proto.refineCount > 0 && proto.canEdit && !proto.making}
-					<span data-refine><Button variant="secondary" loading={proto.refining} onclick={() => proto.refineNow()}>{proto.refineCount === 1 ? "Refine with 1 comment" : `Refine with ${proto.refineCount} comments`}</Button></span>
+					<span data-refine><Button variant="secondary" loading={proto.refining} onclick={() => proto.refineNow()}>{refineLabel(proto.refineCount)}</Button></span>
 				{/if}
 				{#if project.canImplement}<span data-implement><Button variant="primary" size="lg" onclick={() => (implementing = true)}>Implement</Button></span>{/if}
 			</div>

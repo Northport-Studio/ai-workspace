@@ -789,7 +789,7 @@
 							<span class="min-w-0 truncate">
 								{#each cloning as mounted, i (mounted.repo.id)}{i ? " · " : ""}<span class="font-mono text-fg">{mounted.repo.fullName}</span> {repoChoice(mounted).note}{/each}
 							</span>
-							<span class="ml-auto flex-none">Projects can use {cloning.length === 1 ? "it" : "them"} once cloned</span>
+							<span class="ml-auto flex-none">Projects can use {cloning.length === 1 ? "it" : "them"} once cloned · Details</span>
 						</button>
 					{/if}
 					{#if offline}
