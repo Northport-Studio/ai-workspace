@@ -97,6 +97,30 @@ describe("the next step", () => {
 		expect(primaries(nextStep(facts({ agentState: "awaiting_input", suggested: "Write the spec" })))).toEqual(["Merge"]);
 	});
 
+	test("a prototype's open comments: Refine leads where nothing else is waiting", () => {
+		const container = { status: "done", agentState: "idle", error: null, repos: [], mergeQueue: null } as never;
+		const bar = doneBar(container, { done: 0, total: 0 });
+		const view = nextStep(facts({ status: "done", container, done: bar, suggested: "Build round 2", refine: { count: 1 } }));
+		expect(primaries(view)).toEqual(["Refine with 1 comment"]);
+		expect(ids(view)).toEqual(["take-files", "close", "suggested", "refine"]);
+		expect(view.note).toBe("Comments to refine");
+		// A draft: Refine leads, Start work stays beside it.
+		const draft = nextStep(facts({ status: "draft", refine: { count: 3, loading: true } }));
+		expect(primaries(draft)).toEqual(["Refine with 3 comments"]);
+		expect(ids(draft)).toEqual(["discard", "start", "refine"]);
+		expect(draft.actions.find((action) => action.id === "refine")?.loading).toBe(true);
+		// No comments, no Refine.
+		expect(ids(nextStep(facts({ status: "draft", refine: { count: 0 } })))).toEqual(["discard", "start"]);
+	});
+
+	test("git's step keeps the lead over Refine, and working or waiting offers neither", () => {
+		const view = nextStep(facts({ status: "done", refine: { count: 2 } }));
+		expect(primaries(view)).toEqual(["Merge"]);
+		expect(ids(view)).toEqual(["refine", "merge", "close"]);
+		expect(ids(nextStep(facts({ working: true, refine: { count: 2 } })))).toEqual(["stop"]);
+		expect(ids(nextStep(facts({ agentState: "awaiting_input", refine: { count: 2 } })))).not.toContain("refine");
+	});
+
 	test("a message sent after the progress file was saved makes the suggestion stale", () => {
 		const saved = "2026-12-11T10:00:00Z";
 		expect(freshSuggestion(" Write the spec ", saved, null)).toBe("Write the spec");

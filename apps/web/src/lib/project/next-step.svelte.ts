@@ -18,7 +18,8 @@ import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, pr
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { ContainerView } from "#lib/container/view.svelte.ts";
 import { openAccount } from "#lib/account/tabs.ts";
-import { freshSuggestion, nextStep, signInTarget, SUGGESTED, type NextStepView } from "./next-step.ts";
+import type { PrototypePageState } from "#lib/prototypes/prototype-page.svelte.ts";
+import { freshSuggestion, nextStep, REFINE, signInTarget, SUGGESTED, type NextStepView } from "./next-step.ts";
 import { detailText } from "./setup-failure.ts";
 import { copyText } from "#lib/format/nav.ts";
 
@@ -32,6 +33,8 @@ export interface NextStepDeps {
 	onanswer: () => void;
 	/** "Review criteria": Plan, narrowed to what holds the merge. */
 	oncriteria: () => void;
+	/** The prototype the Screens tab shows (the first one unless another is picked), or null: its open comments are offered as Refine. */
+	prototype?: () => PrototypePageState | null;
 }
 
 export class NextStepSystem {
@@ -269,6 +272,8 @@ export class NextStepSystem {
 				return this.signInAgain();
 			case SUGGESTED:
 				return void this.askSuggested();
+			case REFINE:
+				return this.deps.prototype?.()?.refineNow();
 			default:
 				return this.#doneAction(id as DoneAction["id"]);
 		}
@@ -340,6 +345,14 @@ export class NextStepSystem {
 		return cloning?.repo.fullName ?? null;
 	});
 
+	/** The prototype's open comments while they can be sent: not while a round is in the making, nor read only. */
+	readonly #refine = $derived.by(() => {
+		const proto = this.deps.prototype?.();
+		if (!proto || !proto.canEdit || proto.making) return null;
+		const count = proto.refineCount;
+		return count > 0 ? { count, loading: proto.refining } : null;
+	});
+
 	// ── What the bar says ───────────────────────────────────────────────
 	readonly bar = $derived.by((): NextStepView => {
 		const container = this.container;
@@ -357,6 +370,7 @@ export class NextStepSystem {
 			waitingOn: this.#waitingOn,
 			resolving: this.gitBusy === "resolve" || !!this.resolvingRepo,
 			suggested: freshSuggestion(container.progress?.nextStep, container.progress?.updated, this.#lastSentAt),
+			refine: this.#refine,
 		});
 	});
 	/**

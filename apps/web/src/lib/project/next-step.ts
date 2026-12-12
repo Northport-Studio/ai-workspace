@@ -57,6 +57,8 @@ export interface NextStepFacts {
 	resolving?: boolean;
 	/** The step the agent suggests next (`next_step` of its progress file), or null. */
 	suggested?: string | null;
+	/** A prototype of the project has open comments for its next round: "Refine with N comments" is offered. */
+	refine?: { count: number; loading?: boolean } | null;
 }
 
 /**
@@ -67,6 +69,14 @@ const OPEN_ENDED: ReadonlySet<DoneBar["kind"]> = new Set(["no-repo", "no-commits
 
 /** The bar's id for the agent's suggested step: pressing it sends its words to the agent. */
 export const SUGGESTED = "suggested";
+
+/** The bar's id for "Refine with N comments": the prototype's open comments go to the agent for its next round. */
+export const REFINE = "refine";
+
+/** "Refine with 1 comment", "Refine with 3 comments": the words the Screens tab's button uses too. */
+export function refineLabel(count: number): string {
+	return count === 1 ? "Refine with 1 comment" : `Refine with ${count} comments`;
+}
 
 /**
  * The agent's suggested step while it still stands: none once a message went to the agent after the progress file was
@@ -90,6 +100,7 @@ export function whereLine(repos: Pick<Container["repos"][number], "mode" | "bran
 export function nextStep(facts: NextStepFacts): NextStepView {
 	const { container, canEdit, working, barText, failing, finished, signedOut, signedInAgain, starting, done } = facts;
 	const where = whereLine(container.repos);
+	const refine: NextStepAction | null = facts.refine && facts.refine.count > 0 ? { id: REFINE, label: refineLabel(facts.refine.count), primary: true, loading: facts.refine.loading } : null;
 	// Setup failed: why, for everyone, and the way on for whoever may act. Never "writing the spec".
 	if (container.status === "creating" && container.agentState === "error") {
 		return { state: "setup-failed", where, head: "Setup failed", text: container.error ?? "The project could not be set up.", tone: "danger", actions: canEdit ? [{ id: "close", label: "Close" }, { id: "retry-setup", label: "Retry setup", primary: true }] : [] };
@@ -97,7 +108,11 @@ export function nextStep(facts: NextStepFacts): NextStepView {
 	if (!canEdit) return working ? { state: "watching", where, head: "Agent working", text: barText, working: true, failing, actions: [] } : { state: "watching", where, actions: [] };
 	if (container.status === "creating") return { state: "creating", where, text: facts.waitingOn ? `Waiting for ${facts.waitingOn} to finish cloning.` : "The agent is writing the spec.", working: true, actions: [] };
 	if (working) return { state: "working", where, head: "Agent working", text: barText, working: true, failing, actions: [{ id: "stop", label: "Stop", danger: true }] };
-	if (container.status === "draft") return { state: "draft", text: startSentence(container.repos), actions: [{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", primary: true, loading: starting }] };
+	if (container.status === "draft") {
+		// Comments on a prototype wait for their round: refining leads, Start work stays beside it.
+		if (refine) return { state: "draft", head: "Comments to refine", text: `The prototype has open comments for its next round. ${startSentence(container.repos)}`, actions: [{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", loading: starting }, refine] };
+		return { state: "draft", text: startSentence(container.repos), actions: [{ id: "discard", label: "Discard" }, { id: "start", label: "Start work", primary: true, loading: starting }] };
+	}
 	if (container.agentState === "awaiting_input" && (container.status === "ready" || container.status === "done")) {
 		// Merge stays the step, locked with the reason beside it; answering is in the chat (or Answer the agent behind the chevron).
 		return { state: "needs-input", where, head: "Needs your input", text: "Answer the agent's questions in the chat.", tone: "warn", actions: [{ id: "merge", label: "Merge", primary: true, reason: "Answer the question to merge" }, { id: "answer", label: "Answer the agent" }, { id: "stop", label: "Stop", danger: true }] };
@@ -130,6 +145,15 @@ export function nextStep(facts: NextStepFacts): NextStepView {
 		return { id: action.id, label: action.label, primary: action.primary, reason: action.reason, pending: action.pending, more: action.more };
 	});
 	const suggested = facts.suggested?.trim();
+	if (refine) {
+		// Nothing left for git: the comments' round leads, before the agent's own suggestion. Otherwise git's step keeps
+		// the lead and Refine stands beside it.
+		if (OPEN_ENDED.has(done.kind)) {
+			const rest = [...actions.map((action) => ({ ...action, primary: false })), ...(suggested ? [{ id: SUGGESTED, label: suggested }] : [])];
+			return { state: "done", where, head: "Next step", text: `The prototype has open comments. Pressing it sends them to the agent for the next round. ${done.text}`, note: "Comments to refine", tone: "ok", actions: [...rest, refine] };
+		}
+		return { state: "done", where, head: done.head, text: done.text, note: doneNote(done), tone: "ok", actions: [{ ...refine, primary: false }, ...actions] };
+	}
 	if (suggested && OPEN_ENDED.has(done.kind)) {
 		// The agent's step leads; Close project and the rest stay as plain buttons beside it.
 		const rest = actions.map((action) => ({ ...action, primary: false }));

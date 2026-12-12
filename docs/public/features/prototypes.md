@@ -198,7 +198,13 @@ loading, dialogs). The agent is told them as one line with the request.
 
 **Refine with N comments** sends every open comment to the agent in one
 message, each with the screen and the page it is about. The agent makes the
-next round in `round-<n+1>/`:
+next round in `round-<n+1>/`. In a project, the same button is also the
+project's next step in its header whenever a prototype of it has open
+comments: it leads when nothing else waits (a draft, or a project with
+nothing to push), and stands beside a git step (push, merge) that leads.
+
+In the next round:
+
 
 - A screen with a comment is reworked.
 - A screen without a comment is copied unchanged, except where a comment on
