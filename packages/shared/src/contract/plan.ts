@@ -87,6 +87,10 @@ export const TaskAgent = z
 		ruleId: z.string().max(64).optional(),
 		whenFree: z.boolean().optional(),
 		flow: z.enum(["spec", "direct"]).optional(),
+		/** The model the agent works with (`opus-5.5`, `gpt-5-codex`, a local model's name); unset: the agent's own default. */
+		model: z.string().trim().min(1).max(80).optional(),
+		/** The machine it runs on (a workspace runner's id); unset: the workspace's own machine. */
+		runnerId: z.string().max(64).optional(),
 	})
 	.refine((a) => !(a.agentId && a.ruleId), { message: "An agent or a rule, not both." })
 	.meta({ id: "TaskAgent" });
@@ -113,6 +117,10 @@ export const TaskDto = z
 		project: TaskProject.nullable(),
 		/** The agent or rule it is handed to. */
 		agent: TaskAgent.nullable(),
+		/** The doc holding its description, once made; its text is then the task's text. */
+		docId: z.string().nullable(),
+		/** Repositories named on it; none: worked out from its description and context when work starts. */
+		repoIds: z.array(z.string()),
 		position: z.number().int(),
 		createdBy: PlanPerson,
 		createdAt: z.string(),
@@ -152,6 +160,9 @@ export const GoalBody = z
 	.meta({ id: "GoalBody" });
 export const ReorderBody = z.object({ ids: z.array(z.string()).min(1).max(500) }).meta({ id: "ReorderBody" });
 
+const TaskDocId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "not a doc id");
+const TaskRepoIds = z.array(z.string().min(1).max(64)).max(20);
+
 export const CreateTaskBody = z
 	.object({
 		title: z.string().trim().min(1).max(300),
@@ -166,6 +177,8 @@ export const CreateTaskBody = z
 		effort: Score.nullable().optional(),
 		impact: Score.nullable().optional(),
 		agent: TaskAgent.nullable().optional(),
+		docId: TaskDocId.nullable().optional(),
+		repoIds: TaskRepoIds.optional(),
 	})
 	.meta({ id: "CreateTaskBody" });
 export const UpdateTaskBody = z
@@ -184,6 +197,9 @@ export const UpdateTaskBody = z
 		/** The project started from this task: links them (`started_from`). */
 		containerId: z.string().nullable(),
 		agent: TaskAgent.nullable(),
+		/** Links the description doc: only while none is linked, or the same one again. */
+		docId: TaskDocId.nullable(),
+		repoIds: TaskRepoIds,
 		position: z.number().int(),
 	})
 	.partial()

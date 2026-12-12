@@ -30,6 +30,7 @@ import {
 	pageFragment,
 	type PlaceAt,
 	placeInDoc,
+	listedDocs,
 	readDocs,
 	readSettings,
 	renameDoc,
@@ -222,7 +223,7 @@ export class LibraryState {
 
 	#observe(doc: Y.Doc): () => void {
 		const docs = docsMap(doc);
-		const read = () => (this.docs = readDocs(doc));
+		const read = () => (this.docs = listedDocs(doc));
 		read();
 		docs.observe(read);
 		// Pages are fragments of the same document: any change to text or embeds is a page change.

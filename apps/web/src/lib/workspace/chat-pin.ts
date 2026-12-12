@@ -2,6 +2,8 @@ import type { Snippet } from "svelte";
 import type { StatusTone } from "@yard/shared/ui";
 import type { PaneStack } from "./pane.svelte.ts";
 import type { ChatPageRoom } from "#lib/chat/chat-room.ts";
+import type { AgentChoice } from "#lib/chat/chat-model.ts";
+import type { MachineChoice } from "./machine-choice.svelte.ts";
 
 /**
  * What a page that has its chat as part of it (`PageWithChat`: a spec, a project, an investigation's tab, Insights)
@@ -10,7 +12,7 @@ import type { ChatPageRoom } from "#lib/chat/chat-room.ts";
  */
 export interface ChatPin {
 	/** Where what is asked goes on a page with no chat of its own yet; left out, it starts a project. */
-	ask?: (text: string) => Promise<unknown>;
+	ask?: (text: string, choice?: AgentChoice) => Promise<unknown>;
 	/** The head's words instead of "Workspace agent": the investigation's question, "Ask about Insights". */
 	title?: string;
 	/** How the room reads instead of "New project · <workspace>", on a page whose questions start projects of its own agent: Studio. */
@@ -42,4 +44,6 @@ export interface ChatPin {
 	pane?: PaneStack;
 	/** The big chat of a wide window: its column is centred, wide enough to read. */
 	big?: boolean;
+	/** "Runs on" beside who works (the workspace chat): the machine the projects it proposes run on. */
+	machine?: MachineChoice;
 }

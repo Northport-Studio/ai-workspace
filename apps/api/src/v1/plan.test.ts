@@ -118,6 +118,23 @@ describe("plan: cycles, goals and tasks", () => {
 		expect((await alex.patch(`/v1/tasks/${made.id}`, { containerId: foreign!.id })).status).toBe(400);
 	});
 
+	test("a Todo task given its first project (the start box links it so) is In progress, as Start now makes it", async () => {
+		const todo = await addTask({ title: "Rename assets" });
+		const other = await addTask({ title: "Tag assets" });
+		const [first, second] = await t.deps.db
+			.insert(container)
+			.values([
+				{ workspaceId: wsId, slug: "rename-assets", title: "Rename assets", instructions: "", status: "ready", createdBy: alex.id },
+				{ workspaceId: wsId, slug: "tag-assets", title: "Tag assets", instructions: "", status: "ready", createdBy: alex.id },
+			])
+			.returning();
+		expect(todo.status).toBe("todo");
+		expect((await json<TaskDto>(alex.patch(`/v1/tasks/${todo.id}`, { containerId: first!.id }))).status).toBe("doing");
+		// A status given is kept.
+		await alex.patch(`/v1/tasks/${other.id}`, { status: "review" });
+		expect((await json<TaskDto>(alex.patch(`/v1/tasks/${other.id}`, { containerId: second!.id }))).status).toBe("review");
+	});
+
 	test("a pasted sprint sheet makes a cycle with its goals, people and dates", async () => {
 		const text = ["Area\tGoal\tDriver\tContributors\tInformed\tEffort\tImpact\tDemo day", "Frontend\tOne-page checkout\tMia Chen\talex@northport.dev, Nobody Known\t\t3\t5\t2027-02-19", "\tSaved carts\tAlex Kim\t\t\t2\t3\t", "Backend\tFaster payments\t\t\t\t\t\t"].join("\n");
 		const made = await json<CycleDto>(alex.post(`/v1/workspaces/${wsId}/cycles/import`, { name: "Cycle 14", startsOn: "2027-02-01", endsOn: "2027-02-26", text }));

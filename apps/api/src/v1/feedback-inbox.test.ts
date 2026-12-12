@@ -81,6 +81,28 @@ describe("entries", () => {
 		expect(listed.entries.find((e) => e.id === entry.id)!.made).toMatchObject([{ kind: "task", removed: true }]);
 		await alex.delete(`/v1/feedback-entries/${entry.id}`);
 	});
+
+	test("entries are entities a sidebar peek lists and a ticket attaches: newest first, archived left out, by status", async () => {
+		const older = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { kind: "feature", title: "Peek: dark mode" }));
+		const newer = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { kind: "bug", title: "Peek: export crash", body: "It crashes." }));
+		const archived = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "Peek: gone" }));
+		await alex.patch(`/v1/feedback-entries/${archived.id}`, { archived: true });
+		await alex.patch(`/v1/feedback-entries/${older.id}`, { status: "seen" });
+		await outsider.post(`/v1/workspaces/${elsewhereWs}/feedback`, { title: "Peek: not yours" });
+
+		type Listed = { entities: { id: string; components: Record<string, { data: Record<string, unknown> }> }[] };
+		const all = await json<Listed>(await alex.get(`/v1/workspaces/${wsId}/entities?kind=feedback`));
+		const peeked = all.entities.filter((e) => String(e.components.Title?.data.text).startsWith("Peek:"));
+		expect(peeked.map((e) => e.id)).toEqual([`feedback:${newer.id}`, `feedback:${older.id}`]);
+		expect(peeked[0]!.components).toMatchObject({ Title: { data: { text: "Peek: export crash" } }, Text: { data: { markdown: "It crashes." } }, Status: { data: { state: "new", label: "New" } }, Tags: { data: { tags: ["bug"] } }, Preview: { data: { href: `/feedback?entry=${newer.id}` } } });
+		const fresh = await json<Listed>(await alex.get(`/v1/workspaces/${wsId}/entities?kind=feedback&where=${encodeURIComponent("Status.state:new")}`));
+		expect(fresh.entities.map((e) => e.id)).toContain(`feedback:${newer.id}`);
+		expect(fresh.entities.map((e) => e.id)).not.toContain(`feedback:${older.id}`);
+
+		const ticket = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/tasks`, { title: "Fix the export crash" }));
+		expect((await alex.post(`/v1/workspaces/${wsId}/links`, { to: `task:${ticket.id}`, thing: `feedback:${newer.id}` })).status).toBe(200);
+		for (const id of [older.id, newer.id, archived.id]) await alex.delete(`/v1/feedback-entries/${id}`);
+	});
 });
 
 describe("several entries at once, and who marked them", () => {

@@ -6,6 +6,7 @@
 	import { repoChoice } from "#lib/code/repo-choice.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import ContextDialog from "./ContextDialog.svelte";
+	import MachineMenu from "./MachineMenu.svelte";
 	import type { WorkDraft } from "./work-draft.svelte.ts";
 
 	interface Props {
@@ -33,6 +34,10 @@
 		onconnect={() => void goto("/account#agents")}
 		onclose={() => (agent.anchor = null)}
 	/>
+{/if}
+
+{#if draft.machine.anchor}
+	<MachineMenu choice={draft.machine} />
 {/if}
 
 {#if draft.repoMenu}

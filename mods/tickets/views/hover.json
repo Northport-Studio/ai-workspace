@@ -3,23 +3,20 @@
   "title": "Tickets",
   "slot": "nav.hover",
   "data": {
-    "needs": { "query": { "kind": "project", "where": { "Review.state": ["plan", "work", "question"] }, "limit": 200 } },
-    "next": { "query": { "kind": "project", "where": { "Review.state": ["plan", "work", "question"] }, "limit": 1 } },
-    "working": { "query": { "kind": "project", "where": { "Review.state": "working" }, "limit": 200 } },
-    "handed": { "query": { "kind": "task", "has": ["Agent"], "where": { "Status.state": ["todo", "doing"] }, "limit": 200 } }
+    "needs": { "query": { "kind": "project", "where": { "Review.state": ["plan", "work", "question"] }, "limit": 50 } },
+    "working": { "query": { "kind": "project", "where": { "Review.state": "working" }, "limit": 50 } },
+    "backlog": { "query": { "kind": "task", "where": { "Status.state": "todo" }, "sort": "-Priority.level", "limit": 50 } }
   },
   "body": [
     {
-      "row": {
-        "gap": "md",
-        "children": [
-          { "stat": { "value": "{{ len(needs) }}", "label": "Need you" } },
-          { "stat": { "value": "{{ len(working) }}", "label": "Working" } },
-          { "stat": { "value": "{{ count(handed, 'Project') }}", "label": "Ready" } }
+      "tabs": {
+        "tabs": [
+          { "label": "Needs you · {{ len(needs) }}", "body": [{ "list": { "rows": "needs", "title": "Title.text", "status": "Review.state", "empty": "Nothing waits on you." } }] },
+          { "label": "In progress · {{ len(working) }}", "body": [{ "list": { "rows": "working", "title": "Title.text", "status": "Review.state", "empty": "No agent is working." } }] },
+          { "label": "Backlog · {{ len(backlog) }}", "body": [{ "list": { "rows": "backlog", "title": "Title.text", "subtitle": "Tags.tags", "empty": "No open tickets." } }] }
         ]
       }
     },
-    { "text": { "text": "Next for you", "style": "small", "tone": "muted" } },
-    { "list": { "rows": "next", "title": "Title.text", "status": "Review.state", "empty": "Nothing waits on you." } }
+    { "text": { "text": "Click to open · drag onto a ticket to attach", "style": "small", "tone": "muted" } }
   ]
 }

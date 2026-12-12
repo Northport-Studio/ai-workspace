@@ -17,7 +17,8 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import ContextBlocksPane from "./ContextBlocksPane.svelte";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
-	import { CATEGORIES, choiceKey, ContextChoice, countsOf, filterItems, withChosen, type CatalogCategory, type CatalogItem } from "./context-dialog.svelte.ts";
+	import { api, unwrap } from "#lib/api.ts";
+	import { CATEGORIES, choiceKey, ContextChoice, countsOf, filterItems, linkItem, MORE_CATEGORIES, withChosen, type CatalogCategory, type CatalogItem } from "./context-dialog.svelte.ts";
 
 	import { investigationOf } from "./investigations.ts";
 	import { prototypeRows } from "./nav-items.svelte.ts";
@@ -38,6 +39,8 @@
 		busy?: boolean;
 		/** Shown between the heading and the lists: what the context is picked for (the request a prototype is asked with). */
 		above?: Snippet;
+		/** Also feedback and links (a pasted address): what a ticket's "+ Add context" takes. */
+		more?: boolean;
 		onconfirm: (refs: WorkRef[]) => void;
 		onclose: () => void;
 	}
@@ -53,6 +56,7 @@
 		confirm = (count) => `Use ${count} ${count === 1 ? "item" : "items"}`,
 		busy = false,
 		above,
+		more = false,
 		onconfirm,
 		onclose,
 	}: Props = $props();
@@ -63,6 +67,26 @@
 	$effect(() => sources.use());
 	const files = $derived(chatFilesOf(workspace.id, null));
 	$effect(() => files.use());
+
+	/** The open feedback of the workspace, read once when the dialog is asked for it. */
+	let feedback = $state.raw<CatalogItem[]>([]); // server-cache: the workspace's open feedback, for `more`
+	$effect(() => {
+		if (!more) return;
+		const ws = workspace.id;
+		let gone = false;
+		unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws }, query: { kind: "feedback", where: "Status.state:new|seen|in_progress", limit: 200 } } }))
+			.then(({ entities }) => {
+				if (gone) return;
+				feedback = entities.map((entity): CatalogItem => {
+					const title = (entity.components.Title?.data as { text?: string } | undefined)?.text;
+					const id = entity.id.startsWith("feedback:") ? entity.id : `feedback:${entity.id}`;
+					return { category: "feedback", ref: { kind: "entity", id, label: title || "Feedback" } };
+				});
+			})
+			.catch(() => (feedback = []));
+		return () => (gone = true);
+	});
+	const categories = $derived(more ? CATEGORIES : CATEGORIES.filter((item) => !MORE_CATEGORIES.includes(item.id)));
 
 	const choice = untrack(() => new ContextChoice([...initial]));
 	const have = $derived(new Set(taken));
@@ -109,12 +133,15 @@
 		}
 		for (const entry of session.blockIndex.contextual) items.push({ category: "blocks", ref: { kind: "block", id: entry.block.id, label: entry.title, sheetId: entry.sheet.id, blockType: entry.block.type }, where: entry.tab, kind: entry.block.type });
 		for (const path of files.paths) items.push({ category: "files", ref: { kind: "file", id: path, path, label: path.split("/").pop() ?? path }, where: path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : undefined });
+		if (more) items.push(...feedback);
 		return withChosen(items, choice.chosen);
 	});
 
-	const matching = $derived(filterItems(catalog, query));
+	/** A pasted link is a row of its own, whatever the lists hold. */
+	const link = $derived(more ? linkItem(query) : null);
+	const matching = $derived(link ? withChosen([link, ...filterItems(catalog, query)], []) : filterItems(catalog, query));
 	const counts = $derived(countsOf(matching));
-	const visibleAll = $derived(matching.filter((item) => (category === "all" || item.category === category) && (!onlySelected || choice.has(item.ref))));
+	const visibleAll = $derived(matching.filter((item) => (category === "all" || item.category === category || item === link) && (!onlySelected || choice.has(item.ref))));
 	/** Files can be thousands: show the first rows and ask for a search. */
 	const LIMIT = 150;
 	const visible = $derived(visibleAll.slice(0, LIMIT));
@@ -164,7 +191,7 @@
 					<button type="button" class={[LEFT, category === "all" ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={category === "all" ? "true" : undefined} data-selector-category="all" onclick={() => (category = "all")}>
 						<Icon name="layers" size={16} class="flex-none text-fg-muted" /><span class="min-w-0 flex-1 truncate">Everything</span><span class="flex-none text-small font-normal text-fg-muted">{matching.length}</span>
 					</button>
-					{#each CATEGORIES as item (item.id)}
+					{#each categories as item (item.id)}
 						{@const picked = choice.chosen.filter((ref) => categoryOfRef(ref) === item.id).length}
 						<button type="button" class={[LEFT, category === item.id ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={category === item.id ? "true" : undefined} data-selector-category={item.id} onclick={() => (category = item.id)}>
 							<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />

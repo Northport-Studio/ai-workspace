@@ -90,8 +90,10 @@ export function mayRead(mod: string, needs: readonly string[], kind: string): bo
 /** Yard's own actions on tasks and projects, in words, for setup and Asks for new access. */
 const CORE_ACTION_WORDS: Record<string, string> = {
 	"core.task.create": "Adds tasks",
-	"core.task.set": "Changes tasks: status, assignee, agent, title, text",
+	"core.task.set": "Changes tasks: status, assignee, agent, title, text, description doc, repositories",
 	"core.task.start": "Starts projects from tasks",
+	"core.task.attach": "Attaches context to tasks (only what the person may open)",
+	"core.task.detach": "Removes context from tasks",
 	"core.project.create": "Starts projects",
 	"core.project.approve": "Approves plans (presses Work)",
 	"core.project.reply": "Writes in projects' chats",

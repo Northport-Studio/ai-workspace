@@ -55,7 +55,7 @@ describe("Tickets and Local models, imported", () => {
 		const tickets = await json<ModSetupDto>(mia.get(`${base}/mods/tickets/setup`));
 		expect(tickets.steps[0]).toMatchObject({ type: "consent" });
 		expect(tickets.consent?.allowed).toEqual([]);
-		expect(tickets.consent?.needs).toEqual(["read: task", "read: project", "read: agent", "core.task.create", "core.task.set", "core.task.start", "core.project.approve", "core.project.reply"]);
+		expect(tickets.consent?.needs).toEqual(["read: task", "read: project", "read: agent", "read: computer", "read: person", "core.task.create", "core.task.set", "core.task.start", "core.task.attach", "core.task.detach", "core.project.approve", "core.project.reply"]);
 		const local = await json<ModSetupDto>(mia.get(`${base}/mods/local-models/setup`));
 		expect(local.steps[0]).toMatchObject({ type: "consent" });
 		// Its address and key are asked by its own setup steps; consent is for the agent.
@@ -80,14 +80,18 @@ describe("Tickets and Local models, imported", () => {
 		expect(html).toContain("ticketsBoard");
 		expect(html).toContain("var(--surface)");
 		expect(html).not.toContain('src="board.js"');
+		// The ticket page is a script of its own, inlined before the board's: it opens the description doc in place.
+		expect(html).not.toContain('src="ticket.js"');
+		expect(html.indexOf("ticketsPage")).toBeLessThan(html.indexOf("ticketsBoard"));
+		expect(html).toContain("yard.doc(");
 		// A frame cannot submit a form: a ticket is written in Yard's sidebar (`yard.compose`).
 		expect(html).not.toContain("<form");
 		expect(html).toContain("yard.compose");
 		expect(mod.nav[0]).toMatchObject({ id: "tickets", page: "/tickets", badge: { tone: "warn" }, hover: "views/hover.json" });
 		expect(mod.views.some((v) => v.path === "views/hover.json")).toBe(true);
 		expect(active.mods.find((m) => m.id === "local-models")?.agents).toEqual([expect.objectContaining({ provider: "mod:local-models.local", label: "Local model" })]);
-		// Allowed now: the frame reads tasks, projects and agents as the person looking.
-		for (const kind of ["task", "project", "agent"]) expect((await mia.get(`${base}/entities?kind=${kind}&caller=tickets`)).status).toBe(200);
+		// Allowed now: the frame reads tasks, projects, agents and computers (Runs on) as the person looking.
+		for (const kind of ["task", "project", "agent", "computer"]) expect((await mia.get(`${base}/entities?kind=${kind}&caller=tickets`)).status).toBe(200);
 	});
 
 	test("tickets.add: to the Inbox, to a rule by name to start when free, and a name that is nobody is refused", async () => {
@@ -102,6 +106,13 @@ describe("Tickets and Local models, imported", () => {
 		expect(handed.status).toBe("done");
 		const [row] = await t.deps.db.select().from(task).where(eq(task.title, "Add dark mode"));
 		expect(row?.agent).toMatchObject({ ruleId: rule!.id, whenFree: true });
+
+		// A label and a priority from quick add (`# api ! high`) are the task's area and impact, on the entity as Tags and Priority.
+		expect((await approved(mia, "tickets.add", { title: "Retry webhooks", label: "api", priority: "high" })).status).toBe("done");
+		const [labelled] = await t.deps.db.select().from(task).where(eq(task.title, "Retry webhooks"));
+		expect(labelled).toMatchObject({ area: "api", impact: 3 });
+		const [entity] = (await json<StoredEntityList>(mia.get(`${base}/entities?kind=task&caller=tickets&q=Retry`))).entities;
+		expect(entity?.components).toMatchObject({ Tags: { data: { tags: ["api"] } }, Priority: { data: { level: 3 } } });
 
 		const nobody = await approved(mia, "tickets.add", { title: "Lost", agent: "Nobody" });
 		expect(nobody.status).toBe("failed");

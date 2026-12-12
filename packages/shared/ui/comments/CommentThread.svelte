@@ -3,6 +3,7 @@
 	import Status from "../Status.svelte";
 	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
 	import Composer from "../app/Composer.svelte";
+	import type { ComposerCommand } from "../app/composer-assist.ts";
 	import type { PasteTextRule } from "../app/composer/pasted-text.svelte.ts";
 	import CommentList from "./CommentList.svelte";
 	import type { CommentAttachmentChip, CommentItem, CommentMention } from "./comment-item.ts";
@@ -36,9 +37,13 @@
 		onremoveattachment?: (id: string) => void;
 		onretryattachment?: (id: string) => void;
 		attachFind?: ComposerAttachFind | null;
+		/** "A screenshot" in the paperclip's menu. */
+		onscreenshot?: () => void;
+		/** What `/` offers in the answer box. */
+		commands?: ComposerCommand[];
 	}
 
-	let { comments, quote, resolved = false, resolvedBy, canWrite = false, draft, busy = false, ondraft, onreply, onresolve, ondelete, oncancel, mentions = [], attachments = [], onfiles, pasteText = null, accepts, ondropdata, onremoveattachment, onretryattachment, attachFind = null }: Props = $props();
+	let { comments, quote, resolved = false, resolvedBy, canWrite = false, draft, busy = false, ondraft, onreply, onresolve, ondelete, oncancel, mentions = [], attachments = [], onfiles, pasteText = null, accepts, ondropdata, onremoveattachment, onretryattachment, attachFind = null, onscreenshot, commands = [] }: Props = $props();
 </script>
 
 <!-- One comment thread: what was said, in order, and an answer box. -->
@@ -62,6 +67,8 @@
 			{onremoveattachment}
 			{onretryattachment}
 			{attachFind}
+			{onscreenshot}
+			{commands}
 		>
 			{#snippet actions()}
 				<div class="flex items-center gap-1.5">

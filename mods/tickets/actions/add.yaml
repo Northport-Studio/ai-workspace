@@ -1,5 +1,6 @@
-# A ticket is a task of the workspace. Handed to an agent (agentId) or a rule (ruleId), it waits in Ready; with
+# A ticket is a task of the workspace. Handed to an agent (agentId) or a rule (ruleId), it waits in Todo; with
 # whenFree, systems/dispatch.yaml starts it once the agent, or one of the rule's, is free.
+# A label and a priority (low, medium, high) are the task's area and impact (1 to 3).
 # `$none` is a name nothing binds: a field bound to it is left out.
 steps:
   - type: fail
@@ -17,7 +18,11 @@ steps:
     id: inbox
     action: core.task.create
     if: "{{ !$pick }}"
-    with: { title: $title, body: $body }
+    with:
+      title: $title
+      body: $body
+      area: "{{ $label ? $label : $none }}"
+      impact: "{{ $priority == 'high' ? 3 : $priority == 'medium' ? 2 : $priority == 'low' ? 1 : $none }}"
   - type: call
     id: handed
     action: core.task.create
@@ -25,6 +30,8 @@ steps:
     with:
       title: $title
       body: $body
+      area: "{{ $label ? $label : $none }}"
+      impact: "{{ $priority == 'high' ? 3 : $priority == 'medium' ? 2 : $priority == 'low' ? 1 : $none }}"
       agent:
         ruleId: "{{ includes($pick.Tags.tags, 'rule') ? last(split($pick.id, ':')) : $none }}"
         agentId: "{{ includes($pick.Tags.tags, 'rule') ? $none : last(split($pick.id, ':')) }}"

@@ -53,6 +53,8 @@ export interface WorkCommandActions {
 	spec: () => void;
 	model: () => void;
 	attach: () => void;
+	/** `/screenshot`: where the browser can capture a screen. */
+	screenshot?: () => void;
 	discard: () => void;
 }
 
@@ -62,6 +64,7 @@ export function workCommands(actions: WorkCommandActions): ComposerCommand[] {
 		{ name: "spec", summary: "Work, with a spec written first", run: actions.spec },
 		{ name: "model", summary: "Choose the agent and model", run: actions.model },
 		{ name: "attach", summary: "Attach files from this device", run: actions.attach },
+		...(actions.screenshot ? [{ name: "screenshot", summary: "Attach a screenshot of a screen, window or tab", run: actions.screenshot }] : []),
 		{ name: "discard", summary: "Empty the message, its attachments and context", run: actions.discard },
 	];
 }

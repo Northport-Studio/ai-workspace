@@ -249,7 +249,7 @@
 			<ul class="flex min-w-0 flex-col">
 				{#each rows as row, i (rowId(row, i))}
 					{@const st = p.status ? statusOf(fieldOf(row, p.status)) : null}
-					<li class="flex min-w-0 items-center gap-2 rounded-control px-1.5 py-1 hover:bg-surface-hover">
+					<li class="flex min-w-0 items-center gap-2 rounded-control px-1.5 py-1 hover:bg-surface-hover" draggable={host.ondragrow ? "true" : undefined} ondragstart={host.ondragrow ? (event) => host.ondragrow?.(row, event.dataTransfer) : undefined} data-view-row>
 						{#if st?.label}<Status label={st.label} tone={st.tone} variant="icon" />{/if}
 						<button type="button" class="flex min-w-0 flex-1 flex-col text-left" onclick={() => host.onopen?.(row)}>
 							<span class="truncate text-small">{p.title ? cell(row, p.title, "text") : titleOf(row)}</span>

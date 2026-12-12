@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-12-11
+updated: 2026-12-12
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/everything/embed.ts
@@ -154,6 +154,22 @@ sheet over the page.
   band. Its
   send button reads **Ask**, and **Edit context** under the chips adds a
   repository or blocks to the question.
+
+## The workspace chat {#workspace-chat}
+
+**Chat** in the sidebar, under **Home**, is a page of its own for talking to
+the workspace agent. Just write: it answers, and when the work needs one it
+proposes a project, makes tickets, builds a mod or starts research. It reads
+the workspace's docs, tickets, projects and mods, and what you add to the
+message. This is where questions go that used to be the start box's **Ask**.
+
+- A chat exists from its first message, titled by its first line. **New
+  chat** in the band starts another one.
+- **History** lists your earlier workspace chats, newest first, with how many
+  messages each has and when it was last used. Pick one to go on in it.
+- Beside who works on it, **Runs on** picks the machine a project it proposes
+  runs its commands on: the workspace's machine, or another one the workspace
+  has added (see [work on another computer](../projects/another-computer.md#runs-on)).
 
 ## Project chat and chats beside things
 

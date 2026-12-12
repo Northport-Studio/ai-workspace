@@ -34,7 +34,7 @@ describe("plan weeks", () => {
 
 	test("a past week shows the tasks done in it and their merged pull requests", () => {
 		const [week] = weeksOf(cycle({}), "2026-12-01");
-		const task = (over: Partial<TaskDto>): TaskDto => ({ id: "t", number: 1, ref: "T-1", title: "", body: null, status: "done", assignee: null, cycleId: "cyc_1", cycleGoalId: null, area: null, plannedOn: null, dueOn: null, effort: null, impact: null, project: null, agent: null, position: 0, createdBy: { id: "u", name: "U" }, createdAt: "", doneAt: "2026-11-04T10:00:00.000Z", ...over });
+		const task = (over: Partial<TaskDto>): TaskDto => ({ id: "t", number: 1, ref: "T-1", title: "", body: null, status: "done", assignee: null, cycleId: "cyc_1", cycleGoalId: null, area: null, plannedOn: null, dueOn: null, effort: null, impact: null, project: null, agent: null, docId: null, repoIds: [], position: 0, createdBy: { id: "u", name: "U" }, createdAt: "", doneAt: "2026-11-04T10:00:00.000Z", ...over });
 		const pulls = [{ number: 7, url: "https://x/7", state: "merged" as const }, { number: 8, url: "https://x/8", state: "open" as const }];
 		const done = doneIn([task({ project: { id: "ctr", slug: "s", title: "S", status: "ready", agentState: "idle", pulls } }), task({ id: "later", doneAt: "2026-11-20T10:00:00.000Z" }), task({ id: "open", status: "doing", doneAt: null })], week!);
 		expect(done.tasks.map((t) => t.id)).toEqual(["t"]);

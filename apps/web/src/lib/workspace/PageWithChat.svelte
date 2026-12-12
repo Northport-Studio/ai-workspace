@@ -11,6 +11,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { ChatPin } from "./chat-pin.ts";
 	import type { ChatPageRoom } from "#lib/chat/chat-room.ts";
+	import type { AgentChoice } from "#lib/chat/chat-model.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -33,7 +34,7 @@
 		/** "Edit context" in the chat: the picker. */
 		oneditcontext?: () => void;
 		/** Where what is asked goes on a page with no chat of its own yet. */
-		ask?: (text: string) => Promise<unknown>;
+		ask?: (text: string, choice?: AgentChoice) => Promise<unknown>;
 		/** How many blocks the "Context N" tab lists; the tab shows when `context` is given. */
 		contextCount?: number;
 		context?: Snippet;
@@ -47,13 +48,15 @@
 		big?: boolean;
 		/** What is clicked in the chat opens over it. */
 		pane?: ChatPin["pane"];
+		/** "Runs on" in the chat's composer. */
+		machine?: ChatPin["machine"];
 		children: Snippet;
 	}
 
-	let { session, title, room, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, ask, contextCount = 0, context, project = false, inline = false, head, fill = false, big = false, pane, children }: Props = $props();
+	let { session, title, room, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, ask, contextCount = 0, context, project = false, inline = false, head, fill = false, big = false, pane, machine, children }: Props = $props();
 
 	$effect(() => {
-		const pin = { title, room, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, ask, context: context ? { count: contextCount, body: context } : undefined, project, inline, head, fill, big, pane };
+		const pin = { title, room, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, ask, context: context ? { count: contextCount, body: context } : undefined, project, inline, head, fill, big, pane, machine };
 		untrack(() => (session.chatPin = pin));
 	});
 	onDestroy(() => (session.chatPin = null));

@@ -337,6 +337,8 @@ export interface PromptEnvironment {
 	 * this box's runner meets it, and the runner a person picked for `yard remote run` (null: none yet).
 	 */
 	need?: { label: string; metHere: boolean; chosen: string | null } | null;
+	/** "Runs on" picked when the project was made, with no need declared: the machine its builds and commands run on. */
+	runsOn?: string | null;
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
@@ -391,7 +393,7 @@ export function needsLine(env: PromptEnvironment): string {
 	const how =
 		' When checking the work needs a machine this box is not (another operating system such as Windows or macOS, a real signed-in screen, a GPU or KVM this computer lacks), do not fake it and do not move the workspace: run `yard needs set desktop --os <windows|macos|linux> [--real-screen] [--gpu] [--kvm] --why "<what it is for>"`. A card in the chat then lets a person pick one of the organization\'s computers, and `yard remote run -- <command>` runs commands there against this project\'s worktrees as they are now; what the command writes to `$YARD_OUT` (screenshots above all) comes back under `.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`. A Linux desktop is not such a need: this box has a virtual display (`yard-display`).';
 	const need = env.need;
-	if (!need) return how;
+	if (!need) return env.runsOn ? `${how} This project runs on ${env.runsOn}: run its builds, tests and other commands there with \`yard remote run -- <command>\`, and edit the files here.` : how;
 	if (need.metHere) return `${how} This project needs a ${need.label}, and this box's computer has it: run its checks here.`;
 	if (need.chosen) return `${how} This project needs a ${need.label}; its remote runs go to ${need.chosen}: check the work there with \`yard remote run -- <command>\` (\`yard remote runners\` says where each computer stands).`;
 	return `${how} This project needs a ${need.label}, and no computer is picked for it yet: say so in one line and end your turn instead of waiting; the next turn is told which computer was picked. Verify what you can here meanwhile.`;

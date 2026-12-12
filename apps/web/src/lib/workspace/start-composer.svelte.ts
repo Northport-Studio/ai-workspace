@@ -5,8 +5,9 @@
  */
 import type { ComponentProps, Snippet } from "svelte";
 import type { Composer, WorkMode } from "@yard/shared/ui";
-import { dragKinds, refsOfDrop } from "@yard/shared/ui";
+import { dragKinds, refKey, refsOfDrop } from "@yard/shared/ui";
 import { workCommands } from "#lib/chat/composer-commands.ts";
+import { canCaptureScreen } from "#lib/chat/screen-capture.ts";
 import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 import type { WorkDraft } from "./work-draft.svelte.ts";
 import { startHint } from "./start-hint.ts";
@@ -96,8 +97,9 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 		onretryattachment: (id: string) => draft().retryAttachment(id),
 		get attachFrom() {
 			const current = draft();
-			// "Add context" opens the workspace picker; the repository has its own picker in the bar.
-			return [{ id: "screenshot", label: "A screenshot", icon: "image" as const, run: () => void current.screenshot() }];
+			// "Add context" opens the workspace picker; the repository has its own picker in the bar. A screenshot where the
+			// browser can capture a screen, as in a chat.
+			return canCaptureScreen() ? [{ id: "screenshot", label: "A screenshot", icon: "image" as const, run: () => void current.screenshot() }] : [];
 		},
 		get modelLabel() {
 			const agent = draft().agent;
@@ -111,6 +113,12 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 			return !!draft().agent.anchor;
 		},
 		onpickmodel: (anchor: HTMLElement) => draft().agent.toggle(anchor),
+		/** Runs on: only where a project is made. */
+		get machine() {
+			const current = draft();
+			if (current.mode !== "work") return null;
+			return { label: current.machine.label, open: !!current.machine.anchor, onpick: (anchor: HTMLElement) => current.machine.toggle(anchor) };
+		},
 		get repository() {
 			const current = draft();
 			const repoId = current.contextRepoIds[0];
@@ -134,6 +142,7 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 				spec: () => (current.choose("work"), (current.specFirst = true)),
 				model: () => (current.agent.anchor = inBox("model")),
 				attach: () => inBox("picker")?.click(),
+				...(canCaptureScreen() ? { screenshot: () => void current.screenshot() } : {}),
 				discard: () => current.discard(),
 			});
 		},
@@ -149,6 +158,10 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 			return draft().chips;
 		},
 		onremovechip: (id: string) => draft().remove(id),
+		get suggestedChips() {
+			return draft().suggested.map((ref) => ({ id: refKey(ref), label: ref.label }));
+		},
+		onsuggestchip: (id: string) => draft().take(id),
 		onaddchip: () => (draft().picking = true),
 		addChipLabel: "Drag in docs, files, prototypes, projects",
 		onbranch: (id: string, anchor: HTMLElement) => draft().showBranch(id, anchor),

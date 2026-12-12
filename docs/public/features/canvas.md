@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, projects and canvases dir
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-12-11
+updated: 2026-12-12
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -319,12 +319,10 @@ message can still be sent.
 
 Write what you want, then pick what it starts:
 
-- **Ask** answers in a new chat of your own, so the question does not land
-  in the middle of the conversation you have open: on a doc, a new tab of
-  its chat column; anywhere else, a new tab of the workspace chat. A chat
-  with nothing in it yet is used rather than another one made. To go on in
-  a chat, write in that chat. With something in the context it can go
-  without words.
+- **Ask** is offered where the page has a chat for it (a doc's chat column).
+  Anywhere else, questions go to the [workspace chat](chat.md#workspace-chat):
+  **Ask the agent** on a canvas sends the text there as the first message of a
+  new chat, with its context, and opens it.
 - **Work** starts a project with what is in the context. There is nothing
   to pick about where it goes: it is the workspace's. **Create a spec
   first** decides how it starts: off, the agent starts on the code right away
@@ -333,7 +331,11 @@ Write what you want, then pick what it starts:
   doc or the overview the project opens as a tab of the chat column;
   elsewhere you land on its page. A project started with a doc in the context keeps
   that doc ([linked work](#linked-work)), and the doc's text goes with its
-  instructions.
+  instructions. **Runs on**, beside who works on it, picks the machine its
+  builds, tests and other commands run on: the workspace's machine, or one
+  the workspace has added (see [work on another
+  computer](../projects/another-computer.md#runs-on)). Started from a ticket,
+  it is the ticket's **Runs on**.
 - **Prototype** makes a [prototype](prototypes.md), listed under
   **Prototypes**. On a doc it is placed at the end of the doc; anywhere else
   (Home, a canvas, the feedback inbox) you land on the Prototypes page with
@@ -348,7 +350,7 @@ Write what you want, then pick what it starts:
   an overall comment.
 
 The button follows the choice: **Ask**, **Start work** or **Start with a
-spec**, **Build prototype**, **Investigate** or **Refine**. `/ask`, `/work`,
+spec**, **Build prototype**, **Investigate** or **Refine**. `/ask` (where Ask is offered), `/work`,
 `/prototype`, `/investigate`, `/spec` (Work with a spec first), `/model`,
 `/attach` and `/discard` do the same from the text.
 
@@ -391,6 +393,11 @@ add here." **Add this doc** adds it, with the
 Drag a row of the sidebar (a doc, prototype, project or research), a row of
 Everything, a chat tab or blocks of a canvas onto it: it gets an accent
 border and "Drop to add as context", and what you drop becomes a chip.
+
+Its tools are the chat's: the paperclip (a file, a screenshot or **Add
+context**), **@** to add a doc, block, prototype or project by name, and **/**
+for commands (`/attach`, and `/screenshot` where your browser can share a
+screen).
 
 ## Chats belong to a doc {#chats}
 

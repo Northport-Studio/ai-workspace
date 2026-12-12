@@ -7,6 +7,7 @@
 	 */
 	import { auth, contextDefaults, getOrgState, preferences, viewport, type AgentProvider, type WorkspaceSession } from "./panel-env.ts";
 	import type { ChatPin } from "#lib/workspace/chat-pin.ts";
+	import MachineMenu from "#lib/workspace/MachineMenu.svelte";
 	import { selectionRefs } from "#lib/workspace/context-ref.ts";
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
@@ -586,7 +587,7 @@
 		// A page with no chat of its own (Insights): what is asked starts a project.
 		if (!doc && !chat && room.id === null) {
 			const text = unplaced.trim();
-			if (text && (pin?.ask ? await pin.ask(text) : await session.askNewProject(text))) unplaced = "";
+			if (text && (pin?.ask ? await pin.ask(text, agent.choice) : await session.askNewProject(text))) unplaced = "";
 			return;
 		}
 		const current = doc ? await doc.chats.ensureChat() : chat;
@@ -764,6 +765,7 @@
 			busyText={settingUp && chat?.live?.queuedReason !== "load" ? "Messages wait until its worktrees are ready, then go to the agent in order." : undefined}
 			modelLabel={agent.modelName ?? agent.label}
 			modelProvider={agent.provider}
+			machine={pin?.machine ? { label: pin.machine.label, open: !!pin.machine.anchor, onpick: (anchor) => pin.machine!.toggle(anchor) } : null}
 			oninput={setDraft}
 			onsend={() => void send()}
 			onstop={() => chat?.stop()}
@@ -811,3 +813,4 @@
 {/if}
 
 {#if pickerAnchor}<AgentPickerPopover {agent} anchor={pickerAnchor} onclose={() => (pickerAnchor = null)} />{/if}
+{#if pin?.machine?.anchor}<MachineMenu choice={pin.machine} />{/if}

@@ -10,7 +10,10 @@
 	 *   with `attachFind`). Something else dragged in (a sidebar row, a file from Files) goes to `ondropdata` when
 	 *   `accepts` takes its types, the same props `Composer` has.
 	 * - The attachments show as chips with their upload's progress, error and Retry.
-	 * - `@` offers `mentions`: picking one writes `@Name`, which tells that person.
+	 * - `@` offers `mentions`: picking one writes `@Name`, which tells that person. With `attachFind`, it offers the
+	 *   workspace's things too: picking one attaches it, as the paperclip's search does.
+	 * - With `onscreenshot`, the paperclip's menu has "A screenshot"; with `commands`, `/` offers them. Its tool row
+	 *   (paperclip, `@`, `/`) is the chat composer's, smaller.
 	 *
 	 * `field` is a bordered text field with the caller's buttons under it (`actions`); `inline` is one box with the
 	 * paperclip and a send button inside it, as in a popover; `row` is one line: `leading`, the field, then `actions`.
@@ -22,7 +25,7 @@
 	import TextArea from "../../TextArea.svelte";
 	import ComposerSuggest from "../ComposerSuggest.svelte";
 	import ComposerAttachMenu, { type ComposerAttachFind } from "./ComposerAttachMenu.svelte";
-	import { suggestionsFor, currentMention, type ComposerSuggestion } from "../composer-assist.ts";
+	import { suggestionsFor, currentMention, applySuggestion, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "../composer-assist.ts";
 	import { dragKinds } from "../../dnd/item.ts";
 	import { carriesItems } from "../../dnd/clipboard.ts";
 	import { cx } from "../../cx.ts";
@@ -68,6 +71,10 @@
 		attachFind?: ComposerAttachFind | null;
 		/** People `@` offers. */
 		mentions?: CommentMention[];
+		/** "A screenshot" in the paperclip's menu. */
+		onscreenshot?: () => void;
+		/** What `/` offers. */
+		commands?: ComposerCommand[];
 		/** Where `@`'s list opens. */
 		suggestPlacement?: "above" | "below";
 		/** The inline variant's send button. */
@@ -105,6 +112,8 @@
 		onretryattachment,
 		attachFind = null,
 		mentions = [],
+		onscreenshot,
+		commands = [],
 		suggestPlacement = "below",
 		sendLabel = "Send",
 		data = {},
@@ -123,7 +132,14 @@
 	let attachButton = $state<HTMLElement>();
 	let attachMenu = $state(false);
 	let dragDepth = $state(0);
-	const sources = $derived([{ id: "device", label: "This device", icon: "upload" as const, hint: "Drop or paste", run: () => picker?.click() }]);
+	const sources = $derived([
+		{ id: "device", label: "This device", icon: "upload" as const, hint: "Drop or paste", run: () => picker?.click() },
+		...(onscreenshot ? [{ id: "screenshot", label: "A screenshot", icon: "image" as const, run: () => onscreenshot() }] : []),
+	]);
+	/** The paperclip opens its menu when there is more than this device to attach from. */
+	const menu = $derived(!!attachFind || !!onscreenshot);
+	/** What `@` names a thing by: kept apart from people's ids. */
+	const THING = "thing:";
 
 	// ── @ ──────────────────────────────────────────────────────────────
 	const uid = $props.id();
@@ -131,8 +147,11 @@
 	let caret = $state(0);
 	let active = $state(0);
 	let dismissed = $state(true);
-	const refs = $derived(mentions.map((m) => ({ id: m.id, label: m.label, group: `@${m.handle}` })));
-	const items = $derived(dismissed || disabled || !refs.length ? [] : suggestionsFor(value, caret, [], [], refs));
+	const refs = $derived<ComposerRef[]>([
+		...mentions.map((m) => ({ id: m.id, label: m.label, group: `@${m.handle}` })),
+		...(attachFind?.items ?? []).map((item) => ({ id: THING + item.id, label: item.label, group: item.badge, icon: item.icon })),
+	]);
+	const items = $derived(dismissed || disabled || (!refs.length && !commands.length) ? [] : suggestionsFor(value, caret, commands, [], refs));
 	$effect(() => {
 		void items.length;
 		active = 0;
@@ -142,19 +161,49 @@
 		if (field) caret = field.selectionStart;
 	}
 
-	async function pick(item: ComposerSuggestion) {
-		if (item.kind !== "ref") return;
-		const person = mentions.find((m) => m.id === item.ref.id);
-		const at = currentMention(value, caret);
-		if (!person || !at) return;
-		const token = `@${person.handle} `;
-		const after = value.slice(caret).replace(/^\s+/, "");
-		oninput(value.slice(0, at.start) + token + after);
-		const next = at.start + token.length;
+	async function place(text: string, next: number) {
+		oninput(text);
 		await tick();
 		field?.focus();
 		field?.setSelectionRange(next, next);
 		caret = next;
+	}
+
+	async function pick(item: ComposerSuggestion) {
+		if (item.kind === "command") {
+			const applied = applySuggestion(value, caret, item);
+			await place(applied.value, applied.caret);
+			applied.run?.();
+			return;
+		}
+		if (item.kind !== "ref") return;
+		const at = currentMention(value, caret);
+		if (!at) return;
+		const after = value.slice(caret).replace(/^\s+/, "");
+		// A thing: the typed `@query` goes and the thing is attached.
+		if (item.ref.id.startsWith(THING)) {
+			await place(value.slice(0, at.start) + after, at.start);
+			attachFind?.onpick(item.ref.id.slice(THING.length));
+			return;
+		}
+		const person = mentions.find((m) => m.id === item.ref.id);
+		if (!person) return;
+		const token = `@${person.handle} `;
+		await place(value.slice(0, at.start) + token + after, at.start + token.length);
+	}
+
+	/** The `@` and `/` buttons: the character goes in at the caret, and its list opens. */
+	async function typeAt(char: "@" | "/") {
+		const at = field?.selectionStart ?? value.length;
+		const before = value.slice(0, at);
+		const lead = char === "/" ? "" : before && !/\s$/.test(before) ? " " : "";
+		if (char === "/") {
+			dismissed = false;
+			await place("/" + value, 1);
+			return;
+		}
+		dismissed = false;
+		await place(before + lead + "@" + value.slice(at), at + lead.length + 1);
 	}
 
 	function keydown(event: KeyboardEvent) {
@@ -327,7 +376,9 @@
 		{#if inline || onfiles}
 			<span class={cx("flex flex-none items-center gap-1", !inline && "-mb-0.5 -mr-1.5 justify-end")}>
 				{#if onfiles}
-					<span class="contents" data-comment-attach bind:this={attachButton}><IconButton label="Attach a file, doc or block" size={24} {disabled} onclick={() => (attachFind ? (attachMenu = !attachMenu) : picker?.click())}><Icon name="paperclip" size={12} /></IconButton></span>
+					<span class="contents" data-comment-attach bind:this={attachButton}><IconButton label="Attach a file, doc or block" size={24} {disabled} onclick={() => (menu ? (attachMenu = !attachMenu) : picker?.click())}><Icon name="paperclip" size={12} /></IconButton></span>
+					{#if refs.length}<span class="contents" data-comment-mention><IconButton label="Name a person or add a thing (@)" size={24} {disabled} onclick={() => void typeAt("@")}><Icon name="at" size={12} /></IconButton></span>{/if}
+					{#if commands.length}<span class="contents" data-comment-commands><IconButton label="Commands (/)" size={24} {disabled} onclick={() => void typeAt("/")}><span class="text-xs">/</span></IconButton></span>{/if}
 					<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-comment-picker onchange={picked} />
 					{#if attachMenu}<ComposerAttachMenu anchor={attachButton?.querySelector("button") ?? null} {sources} find={attachFind} onclose={() => (attachMenu = false)} />{/if}
 				{/if}
