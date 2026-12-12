@@ -72,7 +72,7 @@ The ticket starts as the person who turned Tickets on, so they need the right to
 
 ## The sidebar row
 
-The **Tickets** row in the sidebar counts the projects that need you: a plan to review, work to review or a question. Rest the pointer on it for its peek: how many need you, how many agents are working and how many tickets are in Todo, then what waits on you and the tickets waiting to start. Click one to open it. The peek is a bar beside the sidebar or a card by the row; switch in its head ([peeks](../mods/reference.md#peeks)). Esc or moving away closes it.
+The **Tickets** row in the sidebar counts the projects that need you: a plan to review, work to review or a question. Rest the pointer on it for its peek: tabs for what needs you, what is in progress and the backlog, each with its count. Click one to open it, or drag it onto a ticket to attach it. The peek is a bar beside the sidebar or a card by the row; switch in its head ([peeks](../mods/reference.md#peeks)). Esc or moving away closes it.
 
 ## Setup
 

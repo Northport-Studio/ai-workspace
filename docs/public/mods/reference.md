@@ -112,7 +112,7 @@ A peek opens after a moment on the row and stays while the pointer is on the row
 
 It shows as a **bar** the page's height just right of the sidebar, over the page (the default), or as a **card** beside the row. The switch is in the peek's head, next to its name, which opens the row's page; each person's pick is kept per peek on their device. Peeks are not shown on a phone.
 
-Tickets and Feedback ship one: what waits on you and the tickets waiting to start, and the latest open feedback.
+Tickets and Feedback ship one, each a `tabs` element of lists: Needs you, In progress and Backlog; New and Open feedback.
 
 ```json
 {

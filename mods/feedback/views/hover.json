@@ -3,21 +3,18 @@
   "title": "Feedback",
   "slot": "nav.hover",
   "data": {
-    "fresh": { "query": { "kind": "feedback", "where": { "Status.state": "new" }, "limit": 200 } },
-    "open": { "query": { "kind": "feedback", "where": { "Status.state": ["new", "seen", "in_progress"] }, "limit": 200 } },
-    "latest": { "query": { "kind": "feedback", "where": { "Status.state": ["new", "seen", "in_progress"] }, "limit": 8 } }
+    "fresh": { "query": { "kind": "feedback", "where": { "Status.state": "new" }, "limit": 50 } },
+    "open": { "query": { "kind": "feedback", "where": { "Status.state": ["new", "seen", "in_progress"] }, "limit": 50 } }
   },
   "body": [
     {
-      "row": {
-        "gap": "md",
-        "children": [
-          { "stat": { "value": "{{ len(fresh) }}", "label": "New" } },
-          { "stat": { "value": "{{ len(open) }}", "label": "Open" } }
+      "tabs": {
+        "tabs": [
+          { "label": "New · {{ len(fresh) }}", "body": [{ "list": { "rows": "fresh", "title": "Title.text", "subtitle": "Tags.tags", "status": "Status.state", "empty": "Nothing new came in." } }] },
+          { "label": "Open · {{ len(open) }}", "body": [{ "list": { "rows": "open", "title": "Title.text", "subtitle": "Tags.tags", "status": "Status.state", "empty": "No open feedback." } }] }
         ]
       }
     },
-    { "text": { "text": "Latest · drag one onto a ticket", "style": "small", "tone": "muted" } },
-    { "list": { "rows": "latest", "title": "Title.text", "subtitle": "Tags.tags", "status": "Status.state", "empty": "Nothing new came in." } }
+    { "text": { "text": "Click to open · drag onto a ticket to attach", "style": "small", "tone": "muted" } }
   ]
 }

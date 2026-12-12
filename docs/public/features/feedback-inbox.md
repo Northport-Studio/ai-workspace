@@ -39,8 +39,8 @@ many entries are new). Everyone who can open
 the workspace can read the entries. Marking, archiving, deleting, making
 something from an entry and the setup need edit access.
 
-Rest the pointer on **Feedback** in the sidebar for its peek: how many entries
-are new and open, and the latest ones. Click one to open it here, or drag it
+Rest the pointer on **Feedback** in the sidebar for its peek: the new and the
+open entries. Click one to open it here, or drag it
 onto a ticket to attach it ([peeks](../mods/reference.md#peeks)).
 
 The inbox is the **Feedback** [mod by Yard](../mods/by-yard.md). With it
