@@ -133,14 +133,14 @@ async function repoIds(ctx: CoreContext, orgId: string, markdown: string): Promi
  * A project made unstarted, then started with its first message (the way a project asked from the page is). What
  * `context` (markdown) attaches and references is given to it as context, so a ticket's files reach the agent.
  */
-async function newProject(ctx: CoreContext, input: { title: string; text: string; context?: string; flow: "spec" | "direct"; choice: AgentChoice }): Promise<typeof container.$inferSelect> {
+async function newProject(ctx: CoreContext, input: { title: string; text: string; context?: string; flow: "spec" | "direct"; choice: AgentChoice; runnerId?: string }): Promise<typeof container.$inferSelect> {
 	const containers = need(ctx, "containers");
 	const creator = await person(ctx);
 	const ws = await workspaceRow(ctx);
 	const markdown = input.context ?? "";
 	const slugs = await repoIds(ctx, ws.orgId, markdown);
 	const context = contextOfMarkdown(markdown, (slug) => slugs.get(slug));
-	const body = CreateContainerBody.parse({ instructions: "", title: input.title.slice(0, 80) || "New project", start: false, flow: input.flow, blockIds: [], repos: [], attachments: [], ...(context.length ? { context } : {}) });
+	const body = CreateContainerBody.parse({ instructions: "", title: input.title.slice(0, 80) || "New project", start: false, flow: input.flow, blockIds: [], repos: [], attachments: [], ...(context.length ? { context } : {}), ...(input.runnerId ? { runnerId: input.runnerId } : {}) });
 	const made = await containers.create(ws, creator, body);
 	await sendToProject(ctx, made, input.text, input.choice);
 	return made;
@@ -195,7 +195,8 @@ export const CORE_ACTIONS: Record<string, CoreAction> = {
 			// Once the description is a doc, the doc's text is what is worked on; what is attached reaches the agent through the task.
 			const body = (row.docId ? (await docTexts(ctx.deps.db, row.workspaceId, [row.docId])).get(row.docId) : undefined) ?? row.body ?? "";
 			const text = [`Work on [[task:${row.id}]](${taskRef(row.number)} ${row.title})`, body].filter(Boolean).join("\n\n");
-			const made = await newProject(ctx, { title: row.title, text, context: body, flow: input.flow ?? row.agent?.flow ?? "direct", choice: choiceOf(input, row.agent) });
+			// The ticket's "Runs on": the project runs its commands on that machine.
+			const made = await newProject(ctx, { title: row.title, text, context: body, flow: input.flow ?? row.agent?.flow ?? "direct", choice: choiceOf(input, row.agent), ...(row.agent?.runnerId ? { runnerId: row.agent.runnerId } : {}) });
 			const next = await updateTask(ctx.deps.db, row, ctx.by, { containerId: made.id, status: row.status === "todo" ? "doing" : row.status });
 			changed(ctx, next);
 			return { task: await taskDto(ctx, next), project: { id: made.id, slug: made.slug } };

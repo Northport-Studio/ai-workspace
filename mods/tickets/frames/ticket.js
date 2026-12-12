@@ -83,7 +83,34 @@
 		return m ? m[1] : null;
 	}
 
-	var logic = { STATUS: STATUS, startText: startText, startRefs: startRefs, repoIdsOf: repoIdsOf, takesDrag: takesDrag, hashTicket: hashTicket };
+	/**
+	 * Runs on's choices: the workspace's machine (id ""), then each computer the workspace allows for every project
+	 * (`computer` entities tagged `allowed`). A machine picked before and no longer allowed stays, named so.
+	 */
+	function machineOptions(computers, current) {
+		var out = [{ id: "", label: "The workspace's machine" }];
+		(computers || []).forEach(function (c) {
+			var tags = (c.components && c.components.Tags && c.components.Tags.tags) || [];
+			if (tags.indexOf("allowed") < 0) return;
+			var id = String(c.id).slice(String(c.id).indexOf(":") + 1);
+			var title = c.components && c.components.Title && c.components.Title.text;
+			out.push({ id: id, label: title || id });
+		});
+		if (current && !out.some(function (o) { return o.id === current; })) out.push({ id: current, label: "A machine not allowed here" });
+		return out;
+	}
+
+	/** The task's `agent` with Runs on set to `runnerId` ("" for the workspace's machine), who works on it kept; null when nothing is left. */
+	function withRunner(agent, runnerId) {
+		var next = {};
+		["agentId", "ruleId", "whenFree", "model", "flow"].forEach(function (k) {
+			if (agent && agent[k]) next[k] = agent[k];
+		});
+		if (runnerId) next.runnerId = runnerId;
+		return Object.keys(next).length ? next : null;
+	}
+
+	var logic = { STATUS: STATUS, startText: startText, startRefs: startRefs, repoIdsOf: repoIdsOf, takesDrag: takesDrag, hashTicket: hashTicket, machineOptions: machineOptions, withRunner: withRunner };
 
 	/**
 	 * The page. `ctx` is what the board shares: `yard`, `doc`, `h`, `$`, `data`, `rawId`, `call`, `tried`, `said`,
@@ -294,6 +321,8 @@
 			select.addEventListener("change", function () {
 				var choice = ctx.agentChoice(select.value, ctx.state.agents, !!agent.whenFree);
 				if (choice && agent.flow) choice.flow = agent.flow;
+				// Where it runs stays when who works on it changes.
+				if (agent.runnerId) choice = Object.assign(choice || {}, { runnerId: agent.runnerId });
 				select.disabled = true;
 				ctx.call("core.task.set", { task: task.id, agent: choice }).then(function (out) {
 					select.disabled = false;
@@ -304,6 +333,31 @@
 			var tags = (a && (data(a, "Tags") || {}).tags) || [];
 			var model = agent.model || (tags[0] !== "rule" ? tags[1] : null);
 			return h("span", { className: "works-on" }, select, model ? h("span", { className: "model" }, model) : null);
+		};
+
+		/**
+		 * Runs on: the workspace's machine, or another computer the workspace allows for every project (`computer`
+		 * entities tagged `allowed`). The project made from the ticket runs its commands there.
+		 */
+		var runsOn = function (task) {
+			var agent = data(task, "Agent") || {};
+			var select = h("select", {
+				name: "runs-on",
+				"aria-label": "Runs on",
+				onchange: function () {
+					select.disabled = true;
+					ctx.call("core.task.set", { task: task.id, agent: withRunner(agent, select.value) }).then(function (out) {
+						select.disabled = false;
+						if (out) ctx.reload();
+					});
+				},
+			});
+			machineOptions(ctx.state.computers, agent.runnerId || "").forEach(function (m) {
+				var o = h("option", { value: m.id }, m.label);
+				if (m.id === (agent.runnerId || "")) o.selected = true;
+				select.appendChild(o);
+			});
+			return select;
 		};
 
 		var repoList = function (task) {
@@ -382,7 +436,7 @@
 			root.appendChild(h("h3", null, "Ticket"));
 			root.appendChild(prop("Status", statusSelect(task)));
 			root.appendChild(prop("Works on it", worksOn(task)));
-			root.appendChild(prop("Runs on", h("span", { className: "pill" }, agent.runnerId ? "A runner · " + agent.runnerId : "The workspace's machine")));
+			root.appendChild(prop("Runs on", runsOn(task)));
 			if (!item.project && ctx.agentKey(task)) {
 				var queued = !!agent.whenFree;
 				var free = h("input", {
@@ -426,7 +480,7 @@
 				.start({
 					text: startText((data(task, "Title") || {}).text, (data(task, "Text") || {}).markdown, attached),
 					refs: startRefs(task.id, docId, attached, (data(task, "Repos") || {}).items),
-					agent: provider ? { provider: provider, model: agent.model || tags[1] || null, runnerId: agent.runnerId || null } : null,
+					agent: provider || agent.runnerId ? { provider: provider || null, model: provider ? agent.model || tags[1] || null : null, runnerId: agent.runnerId || null } : null,
 					flow: agent.flow || null,
 					task: task.id,
 				})

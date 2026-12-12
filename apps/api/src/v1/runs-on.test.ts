@@ -57,3 +57,18 @@ describe("Runs on", () => {
 		expect(needsLine({ runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false, project: true, runsOn: "studio-mac" })).toContain("This project runs on studio-mac");
 	});
 });
+
+describe("Runs on, on a ticket", () => {
+	test("the workspace's computers say which is its own and which every project may run on", async () => {
+		const out = await json<{ entities: { id: string; components: { Tags?: { data: { tags: string[] } } } }[] }>(alex.get(`/v1/workspaces/${wsId}/entities?kind=computer`));
+		const tagOf = (id: string) => out.entities.find((e) => e.id === `computer:${id}`)?.components.Tags?.data.tags ?? [];
+		expect([tagOf(home), tagOf(mac), tagOf(lent), tagOf(stranger)]).toEqual([["home"], ["allowed"], [], []]);
+	});
+
+	test("a ticket keeps the machine without anyone set to work on it", async () => {
+		const made = await json<{ id: string }>(alex.post(`/v1/workspaces/${wsId}/tasks`, { title: "Port to macOS" }));
+		await json(alex.patch(`/v1/tasks/${made.id}`, { agent: { runnerId: mac } }));
+		const entity = await json<{ components: { Agent?: { data: { runnerId?: string } } } }>(alex.get(`/v1/workspaces/${wsId}/entities/task:${made.id}`));
+		expect(entity.components.Agent?.data.runnerId).toBe(mac);
+	});
+});

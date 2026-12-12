@@ -55,7 +55,7 @@ describe("Tickets and Local models, imported", () => {
 		const tickets = await json<ModSetupDto>(mia.get(`${base}/mods/tickets/setup`));
 		expect(tickets.steps[0]).toMatchObject({ type: "consent" });
 		expect(tickets.consent?.allowed).toEqual([]);
-		expect(tickets.consent?.needs).toEqual(["read: task", "read: project", "read: agent", "core.task.create", "core.task.set", "core.task.start", "core.task.attach", "core.task.detach", "core.project.approve", "core.project.reply"]);
+		expect(tickets.consent?.needs).toEqual(["read: task", "read: project", "read: agent", "read: computer", "core.task.create", "core.task.set", "core.task.start", "core.task.attach", "core.task.detach", "core.project.approve", "core.project.reply"]);
 		const local = await json<ModSetupDto>(mia.get(`${base}/mods/local-models/setup`));
 		expect(local.steps[0]).toMatchObject({ type: "consent" });
 		// Its address and key are asked by its own setup steps; consent is for the agent.
@@ -90,8 +90,8 @@ describe("Tickets and Local models, imported", () => {
 		expect(mod.nav[0]).toMatchObject({ id: "tickets", page: "/tickets", badge: { tone: "warn" }, hover: "views/hover.json" });
 		expect(mod.views.some((v) => v.path === "views/hover.json")).toBe(true);
 		expect(active.mods.find((m) => m.id === "local-models")?.agents).toEqual([expect.objectContaining({ provider: "mod:local-models.local", label: "Local model" })]);
-		// Allowed now: the frame reads tasks, projects and agents as the person looking.
-		for (const kind of ["task", "project", "agent"]) expect((await mia.get(`${base}/entities?kind=${kind}&caller=tickets`)).status).toBe(200);
+		// Allowed now: the frame reads tasks, projects, agents and computers (Runs on) as the person looking.
+		for (const kind of ["task", "project", "agent", "computer"]) expect((await mia.get(`${base}/entities?kind=${kind}&caller=tickets`)).status).toBe(200);
 	});
 
 	test("tickets.add: to the Inbox, to a rule by name to start when free, and a name that is nobody is refused", async () => {

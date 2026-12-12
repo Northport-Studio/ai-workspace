@@ -78,6 +78,7 @@ These are shown as entities but kept where they always were. Each has:
 | `doc` | `Title`, `Context`, `Preview` | `get` includes the doc's text as of its last save. |
 | `conversation` | `Title`, `Status`, `Chat`, `Context`, `Preview`, `UsedIn` | A channel or DM is listed only for its members. `Status` is `unread`, `open` or `archived`. A project's chat is in its project (`UsedIn`). |
 | `monitor` | `Title`, `Status`, `Schedule`, `Owner`, `Context`, `Preview` | Flows and cron monitors. `Status` is `draft`, `paused`, `active` or `failing` for a flow, and the last check for a cron monitor. |
+| `computer` | `Title`, `Status`, `Capabilities`, `Owner`, `Tags`, `Context`, `Preview` | The computers the workspace's people see. `Tags` says what it is to this workspace: `home` holds its files and boxes, `allowed` every project may run commands on it (a ticket's **Runs on**). |
 | `feedback` | `Title`, `Text`, `Status`, `Tags`, `Context`, `Preview` | An entry of the [feedback inbox](feedback-inbox.md), newest first; archived ones are left out of a list. `Status` is `new`, `seen`, `in_progress` or `done`, and `Tags` has its kind (`feature`, `bug`, `other`). |
 
 When one is made, renamed or deleted, search, ⌘K and

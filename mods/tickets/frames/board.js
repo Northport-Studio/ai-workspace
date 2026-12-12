@@ -314,7 +314,7 @@
 		};
 		// `overview`: each project's Project tab as `yard.project` last gave it ({ value } or { error }), by raw id;
 		// `images`: pictures read so far as data URLs, by project and path.
-		var state = { tasks: [], projects: [], agents: [], filter: null, open: null, tab: null, loaded: false, overview: {}, images: {} };
+		var state = { tasks: [], projects: [], agents: [], computers: [], filter: null, open: null, tab: null, loaded: false, overview: {}, images: {} };
 
 		/** `h("div", { className: "x", onclick: f }, child, "text")`. */
 		var h = function (tag, props) {
@@ -381,11 +381,20 @@
 		var loading = null;
 		var load = function () {
 			if (loading) return loading;
-			loading = Promise.all([yard.query("task", { limit: 200 }), yard.query("project", { limit: 200 }), yard.query("agent", { limit: 200 })])
+			loading = Promise.all([
+				yard.query("task", { limit: 200 }),
+				yard.query("project", { limit: 200 }),
+				yard.query("agent", { limit: 200 }),
+				// Runs on: the computers the workspace allows. Older hosts may refuse the read; the ticket then offers the workspace's machine only.
+				yard.query("computer", { limit: 100 }).catch(function () {
+					return [];
+				}),
+			])
 				.then(function (r) {
 					state.tasks = r[0] || [];
 					state.projects = r[1] || [];
 					state.agents = r[2] || [];
+					state.computers = r[3] || [];
 					state.loaded = true;
 					$("notice").hidden = true;
 					if (!state.open) openFromHash();

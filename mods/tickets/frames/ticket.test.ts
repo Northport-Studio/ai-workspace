@@ -21,6 +21,15 @@ describe("the ticket page", () => {
 		expect(page.repoIdsOf!([{ ref: "repo:rp_1" }, { ref: "repo:rp_1@rp_1:branch:main" }, { ref: "doc:d_1" }, { ref: "repo:rp_2" }])).toEqual(["rp_1", "rp_2"]);
 	});
 
+	test("Runs on offers the workspace's machine and the computers allowed for every project; picking keeps who works", () => {
+		const computer = (id: string, name: string, tags: string[]) => ({ id: `computer:${id}`, components: { Title: { text: name }, Tags: { tags } } });
+		const computers = [computer("run_home", "northport-01", ["home"]), computer("run_mac", "studio-mac", ["allowed"]), computer("run_x", "elsewhere", [])];
+		expect(page.machineOptions!(computers, "")).toEqual([{ id: "", label: "The workspace's machine" }, { id: "run_mac", label: "studio-mac" }]);
+		expect((page.machineOptions!(computers, "run_gone") as { id: string; label: string }[]).at(-1)).toEqual({ id: "run_gone", label: "A machine not allowed here" });
+		expect(page.withRunner!({ agentId: "wag_1", model: "opus-5.5", runnerId: "run_old" }, "run_mac")).toEqual({ agentId: "wag_1", model: "opus-5.5", runnerId: "run_mac" });
+		expect(page.withRunner!({ runnerId: "run_mac" }, "")).toBeNull();
+	});
+
 	test("the page takes the app's items, files and links, and the address names a ticket", () => {
 		expect(page.takesDrag!(["application/x-yard-item", "text/plain"])).toBe(true);
 		expect(page.takesDrag!(["Files"])).toBe(true);
