@@ -4,6 +4,7 @@
  * draft being approved, sends `mods.changed` on the workspace channel and everything loads again. docs/public/mods/.
  */
 import type { ActiveMod } from "@yard/shared/contract";
+import { registerModKind } from "@yard/shared/entity";
 import { networkHosts, type FeatureKey } from "@yard/shared/mod";
 import { api, unwrap } from "#lib/api.ts";
 import { runModWithApproval } from "#lib/mods/run-action.ts";
@@ -26,6 +27,8 @@ export class ModLoader {
 	loaded = $state(false);
 	/** The mods whose views and actions this loader registered. */
 	#loaded = new Set<string>();
+	/** The undo of each on mod's kinds in the entity registry: chips, the `@` picker and drops read them there. */
+	#kinds = new Map<string, (() => void)[]>();
 	#off: (() => void) | null = null;
 	#reading = 0;
 
@@ -49,6 +52,22 @@ export class ModLoader {
 		this.#off = null;
 		for (const mod of this.#loaded) this.registry.unregister(mod);
 		this.#loaded.clear();
+		for (const mod of [...this.#kinds.keys()]) this.#unregisterKinds(mod);
+	}
+
+	#unregisterKinds(mod: string): void {
+		// Taken back newest first, so each undo leaves what was there before it.
+		for (const undo of (this.#kinds.get(mod) ?? []).reverse()) undo();
+		this.#kinds.delete(mod);
+	}
+
+	/** A mod's kinds as its manifest declares them (the API fills in the defaults), until it is turned off. */
+	#registerKinds(mod: ActiveMod): void {
+		this.#unregisterKinds(mod.id);
+		this.#kinds.set(
+			mod.id,
+			mod.kinds.map(({ components: _, ...kind }) => registerModKind(kind)),
+		);
 	}
 
 	async load(): Promise<void> {
@@ -73,8 +92,10 @@ export class ModLoader {
 	#apply(mods: ActiveMod[]): void {
 		const on = new Set(mods.map((m) => m.id));
 		for (const mod of this.#loaded) if (!on.has(mod)) this.registry.unregister(mod);
+		for (const mod of [...this.#kinds.keys()]) if (!on.has(mod)) this.#unregisterKinds(mod);
 		for (const mod of mods) {
 			this.registry.unregister(mod.id);
+			this.#registerKinds(mod);
 			this.registry.setNetwork(mod.id, networkHosts(mod.needs));
 			this.registry.setMod(mod.id, { frames: mod.frames ?? {}, needs: mod.needs });
 			for (const { name, component } of mod.ui ?? []) {

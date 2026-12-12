@@ -12,7 +12,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RequestError } from "@yard/shared";
-import { type ActiveMod, type ModFiles, type ModInstallDto, type ModLink, type ModSummary, modProvider } from "@yard/shared/contract";
+import { type ActiveMod, type ModFiles, type ModInstallDto, type ModLink, type ModSummary, modEntityKindDef, modProvider } from "@yard/shared/contract";
+import { modKindInput } from "@yard/shared/entity";
 import { agentNeeds, checkModFiles, rebaseModFiles, FEATURES, featureOfMod, grantedNeeds, guardedNeeds, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
 import { MODULE_PREFIX, modFrames } from "@yard/shared/view";
 import { and, eq, or } from "drizzle-orm";
@@ -352,10 +353,8 @@ export async function featuresOff(db: Db, place: ModPlace): Promise<FeatureKey[]
 	});
 }
 
-const humanize = (kind: string): string => {
-	const name = kind.split(".").pop() ?? kind;
-	return name.charAt(0).toUpperCase() + name.slice(1).replace(/-/g, " ");
-};
+/** A mod's kinds as the registry takes them: what `entities` declares, the defaults filled in (`modKindInput`). */
+const modKinds = (manifest: NonNullable<ModEntry["checked"]["manifest"]>) => Object.entries(manifest.entities).map(([kind, value]) => modKindInput(kind, modEntityKindDef(value), manifest.icon));
 
 export function activeDto(entry: ModEntry): ActiveMod {
 	const manifest = entry.checked.manifest!;
@@ -365,7 +364,7 @@ export function activeDto(entry: ModEntry): ActiveMod {
 		version: manifest.version,
 		feature: featureOfEntry(entry),
 		needs: manifest.needs,
-		kinds: Object.entries(manifest.entities).map(([kind, components]) => ({ kind, label: humanize(kind), components })),
+		kinds: modKinds(manifest).map(({ accepts, keptAs, ...kind }) => ({ ...kind, ...(accepts ? { accepts: [...accepts] } : {}), ...(keptAs ? { keptAs: [...keptAs] } : {}) })),
 		actions: Object.entries(manifest.actions).map(([name, action]) => ({ name, label: action.label ?? name, description: action.description ?? "", for: action.for ?? null, write: action.write, tool: action.tool, params: action.params })),
 		views: entry.checked.views.map(({ path, view }) => ({ path, view })),
 		ui: entry.checked.ui.map(({ name, component }) => ({ name, component })),
@@ -387,18 +386,27 @@ export function modAgents(entry: ModEntry): { provider: `mod:${string}.${string}
 	});
 }
 
-const registeredKinds = new Map<string, string>();
+/** Each registered mod kind: what it was registered as, and its undo. */
+const registeredKinds = new Map<string, { declared: string; undo: () => void }>();
 
 /**
  * A mod's kinds are registered once it is known, on or off: its data stays, and comes back when it is turned on.
- * What is off only stops showing (views, actions, tools, rules).
+ * What is off only stops showing (views, actions, tools, rules). A kind registers as its manifest declares it (label,
+ * icon, accepts, kept as, in place); a changed declaration (an approved draft) registers again.
  */
 export function ensureKinds(entry: ModEntry): void {
-	for (const kind of Object.keys(entry.checked.manifest?.entities ?? {})) {
-		if (registeredKinds.has(kind) || !kind.startsWith(`${entry.id}.`)) continue;
+	const manifest = entry.checked.manifest;
+	if (!manifest) return;
+	for (const { components: _, ...input } of modKinds(manifest)) {
+		if (!input.kind.startsWith(`${entry.id}.`)) continue;
+		const declared = JSON.stringify(input);
+		const known = registeredKinds.get(input.kind);
+		if (known?.declared === declared) continue;
+		known?.undo();
+		registeredKinds.delete(input.kind);
 		try {
-			registerStoreKind(kind, entry.id, { label: humanize(kind), icon: entry.checked.manifest?.icon });
-			registeredKinds.set(kind, entry.id);
+			const { kind, ...describe } = input;
+			registeredKinds.set(kind, { declared, undo: registerStoreKind(kind, entry.id, describe) });
 		} catch {
 			// A kind that does not fit the pattern was already a problem of the mod.
 		}

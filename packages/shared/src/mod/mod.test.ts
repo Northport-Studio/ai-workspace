@@ -173,3 +173,28 @@ describe("view components (ui)", () => {
 		expect(broken.problems[0]?.path).toBe("ui/x.json#body.0.stat.value");
 	});
 });
+
+describe("checkModFiles: entity kinds", () => {
+	const problems = (entities: unknown) => checkModFiles(minimal({ entities }), parse).problems;
+
+	test("the components array keeps working", () => {
+		expect(problems({ "demo.issue": ["Title", "Link", "Status"] })).toEqual([]);
+	});
+	test("a kind may be an object with its label, icon and how it is used", () => {
+		const epic = { components: ["Title", "Link", "Status"], label: "Epic", icon: "flag", contextual: true, keptAs: ["link", "copy"], accepts: ["doc", "file", "demo.issue"], inPlace: "doc" };
+		expect(problems({ "demo.issue": ["Title"], "demo.epic": epic })).toEqual([]);
+	});
+	test("an icon outside Yard's set is a problem at its path", () => {
+		const found = problems({ "demo.epic": { components: ["Title"], icon: "not-an-icon" } });
+		expect(found.map((p) => p.path)).toEqual(["mod.json#entities.demo.epic.icon"]);
+		expect(found[0]?.message).toContain("not an icon");
+	});
+	test("an unknown key is a problem at its path", () => {
+		const found = problems({ "demo.epic": { components: ["Title"], colour: "red" } });
+		expect(found).toEqual([{ path: "mod.json#entities.demo.epic.colour", message: "unknown key colour" }]);
+	});
+	test("keptAs, accepts and inPlace take only what Yard knows", () => {
+		const found = problems({ "demo.epic": { keptAs: ["fold"], accepts: ["nothing"], inPlace: "sideways" } }).map((p) => p.path);
+		expect(found).toEqual(expect.arrayContaining(["mod.json#entities.demo.epic.keptAs.0", "mod.json#entities.demo.epic.accepts.0", "mod.json#entities.demo.epic.inPlace"]));
+	});
+});

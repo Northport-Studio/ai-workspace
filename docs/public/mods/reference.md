@@ -5,7 +5,7 @@ description: Every field of mod.json, every kind of step in an action or a syste
 section: Reference
 group: Mods
 order: 3
-updated: 2026-12-11
+updated: 2026-12-12
 covers:
   - packages/shared/src/contract/mod.ts
   - packages/shared/src/mod/index.ts
@@ -57,7 +57,7 @@ Yard checks the files whenever they change. Anything wrong is listed as a proble
 | `by` | | Who made it. `you` when left out. |
 | `icon` | | An icon name, such as `ticket`. |
 | `yard` | | The mod format it is made for. This Yard runs format `2.0.0`. A mod for a newer format shows **Made for a newer Yard**. |
-| `entities` | | The kinds it adds, each with its components: `{ "jira.issue": ["Title", "Link", "Status"] }`. A kind is `<mod id>.<name>`. |
+| `entities` | | The kinds it adds. A kind is `<mod id>.<name>`, and its value is either its components (`{ "jira.issue": ["Title", "Link", "Status"] }`) or the kind in full: its `components`, `label`, `icon`, `contextual`, `keptAs`, `accepts` and `inPlace`. See [Entity kinds](#entity-kinds). |
 | `actions` | | What it can do. See [Actions](#actions). |
 | `systems` | | Steps that run on their own. See [Systems](#systems). |
 | `views` | | Up to 40 view files. See [View schema](views.md). |
@@ -78,6 +78,37 @@ Names of kinds, actions and systems must start with the mod's id and a dot: `jir
 
 > **Note**
 > `components` and `settings` are accepted, and Yard checks that the files they name exist. Nothing reads them yet. A mod cannot add its own component types; its kinds use the components Yard has.
+
+## Entity kinds {#entity-kinds}
+
+A kind written as its components gets Yard's defaults: its name as the label (`jira.epic-link` is **Epic link**), the mod's icon, given as context, kept as a link or a copy, taking nothing dropped on it, opened on its own page. Write it as an object to say otherwise:
+
+```json
+"entities": {
+  "jira.issue": ["Title", "Link", "Status"],
+  "jira.epic": {
+    "components": ["Title", "Link", "Status"],
+    "label": "Epic",
+    "icon": "flag",
+    "contextual": true,
+    "keptAs": ["link", "copy"],
+    "accepts": ["doc", "file", "jira.issue"],
+    "inPlace": "doc"
+  }
+}
+```
+
+| Field | What it is |
+| --- | --- |
+| `components` | Its components, as in the short form. Default none. |
+| `label` | What chips, the `@` picker and Everything call it. Default its name. |
+| `icon` | An icon of Yard's set, such as `flag` or `ticket`. Default the mod's icon. |
+| `contextual` | Whether it may be given as context. Default `true`; its `Context` component can still turn one off. |
+| `keptAs` | How it is kept when attached, the default first: some of `live`, `copy`, `link`, `commit`. Default `["link", "copy"]`. |
+| `accepts` | The kinds it takes when one is dropped on it: Yard's (`doc`, `file`, …) or a mod's (`jira.issue`). Default none. |
+| `inPlace` | How it opens over the pane it was clicked in: `doc`, `file`, `report`, `sheet`, `prototype`, `project`, `monitor`, `commit` or `goal`. Left out, on its own page. |
+
+Any other field is a problem, named by its path: `mod.json#entities.jira.epic.colour`. The kind is registered when the mod loads, and the web app drops it when the mod is turned off; stored entities of it stay.
 
 ## Sidebar rows {#nav}
 

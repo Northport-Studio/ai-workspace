@@ -44,7 +44,38 @@ export const stepSecrets = (step: ModStep): string[] => [...new Set([...JSON.str
 /** The steps an action with `asks: false` may run: they keep to the store and the mod's own kv. */
 const STORE_STEPS = new Set<ModStep["type"]>(["query", "create", "set", "kv", "fail", "return"]);
 
-const zodProblems = (path: string, issues: { path: PropertyKey[]; message: string }[]): ModProblem[] => issues.slice(0, 10).map((i) => ({ path: [path, ...i.path.map(String)].join(path.endsWith(".json") ? "#" : ".").replace(/#$/, ""), message: i.message }));
+/** Zod's issues as problems at their place: `mod.json#entities.jira.epic.icon`, an unknown key named in the path. */
+interface ZodIssueLike {
+	path: PropertyKey[];
+	message: string;
+	code?: string;
+	keys?: string[];
+	errors?: ZodIssueLike[][];
+}
+
+/**
+ * A union's issues as those of the one branch the value has the shape of (an `entities` kind written as an object is
+ * checked as the object form), so each problem keeps its own path. Left as one problem when no branch fits.
+ */
+const unionBranch = (issue: ZodIssueLike): ZodIssueLike[] | null => {
+	const fitting = (issue.errors ?? []).filter((branch) => !branch.some((i) => i.code === "invalid_type" && i.path.length === 0));
+	return fitting.length === 1 ? (fitting[0] ?? []).map((i) => ({ ...i, path: [...issue.path, ...i.path] })) : null;
+};
+
+const flatIssues = (issues: ZodIssueLike[]): ZodIssueLike[] =>
+	issues.flatMap((i) => {
+		const branch = i.code === "invalid_union" ? unionBranch(i) : null;
+		return branch ? flatIssues(branch) : [i];
+	});
+
+const zodProblems = (path: string, issues: ZodIssueLike[]): ModProblem[] =>
+	flatIssues(issues)
+		.slice(0, 10)
+		.flatMap((i) => {
+			const at = (keys: PropertyKey[]) => (keys.length ? `${path}${path.endsWith(".json") ? "#" : "."}${keys.map(String).join(".")}` : path);
+			if (i.code === "unrecognized_keys" && i.keys?.length) return i.keys.map((key) => ({ path: at([...i.path, key]), message: `unknown key ${key}` }));
+			return [{ path: at(i.path), message: i.message }];
+		});
 
 /** Reads a JSON or YAML file of the mod; a file that does not parse is a problem, not a throw. */
 function read(files: ModFiles, path: string, parse: ParseFile, problems: ModProblem[]): unknown {
