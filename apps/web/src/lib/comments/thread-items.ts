@@ -8,6 +8,8 @@ import { mentionHandle, type CommentItem, type CommentMention } from "@yard/shar
 import { relativeTime } from "#lib/workspace/time.ts";
 import { COMMENT_BODY_MAX } from "@yard/shared/contract";
 import { pasteTextRule } from "#lib/chat/paste-text.ts";
+import { canCaptureScreen, captureScreen } from "#lib/chat/screen-capture.ts";
+import { commentCommands } from "./comment-commands.ts";
 import { attachmentChips, attachmentName } from "./comment-attachments.svelte.ts";
 import type { CommentAnchor, CommentsState, CommentThread } from "./comments.svelte.ts";
 
@@ -59,7 +61,14 @@ export function commentMentions(members: readonly CommentMember[], me?: string):
 /** The answer box's attachments, kept under `key`: what it attaches, and files and drops to attach more. */
 function fieldFiles(state: CommentsState, key: string, self?: string) {
 	const files = state.filesOf(key, self);
+	const onscreenshot = canCaptureScreen()
+		? () =>
+				void captureScreen()
+					.catch(() => null)
+					.then((shot) => shot && files.addFiles([shot]))
+		: undefined;
 	return {
+		onscreenshot,
 		attachments: files.items,
 		onfiles: (list: File[]) => files.addFiles(list),
 		ondropdata: (data: DataTransfer) => files.drop(data),
@@ -79,8 +88,11 @@ interface ThreadOptions {
 
 /** The props of `CommentThread` for an existing thread: its comments, its answer box, Resolve and Delete. */
 export function threadProps(state: CommentsState, thread: CommentThread, opts: ThreadOptions & { canWrite: boolean }) {
+	const field = opts.canWrite ? fieldFiles(state, thread.id, opts.self) : null;
+	const onresolve = (resolved: boolean) => void state.setResolved(thread.id, resolved);
 	return {
-		...(opts.canWrite ? fieldFiles(state, thread.id, opts.self) : {}),
+		...field,
+		commands: field ? commentCommands({ screenshot: field.onscreenshot, resolved: thread.resolved, onresolve }) : [],
 		comments: threadItems(thread, opts.members, opts.me, opts.href),
 		resolved: thread.resolved,
 		resolvedBy: thread.resolvedBy?.name,
@@ -90,15 +102,17 @@ export function threadProps(state: CommentsState, thread: CommentThread, opts: T
 		busy: state.busy?.endsWith(thread.id) ?? false,
 		ondraft: (text: string) => (state.drafts = { ...state.drafts, [thread.id]: text }),
 		onreply: () => void state.reply(thread.id),
-		onresolve: (resolved: boolean) => void state.setResolved(thread.id, resolved),
+		onresolve,
 		ondelete: (id: string) => void state.remove(id),
 	};
 }
 
 /** The props of `CommentThread` for a thread being started at `anchor`; its draft is kept under `key`. */
 export function newThreadProps(state: CommentsState, key: string, anchor: () => CommentAnchor, opts: ThreadOptions & { quote?: string; onstarted?: () => void }) {
+	const field = fieldFiles(state, key, opts.self);
 	return {
-		...fieldFiles(state, key, opts.self),
+		...field,
+		commands: commentCommands({ screenshot: field.onscreenshot }),
 		comments: [],
 		quote: opts.quote,
 		canWrite: true,

@@ -11,7 +11,7 @@ describe("Runs on", () => {
 	test("the workspace's machine first, then the ones added for every project, once each", () => {
 		const home = runner("run_home", "northport-01");
 		const mac = runner("run_mac", "studio-mac", false);
-		const data = { home, allowed: [allowance(mac), allowance(runner("run_lent", "lent"), "ctr_1"), allowance(mac), allowance(home)], candidates: [], canEdit: true } as WorkspaceRunners;
+		const data = { home, allowed: [allowance(mac), allowance(runner("run_lent", "lent"), "ctr_1"), allowance(mac), allowance(home)], candidates: [], canEdit: true } as unknown as WorkspaceRunners;
 		expect(machinesOf(data)).toEqual([
 			{ id: null, name: HOME_MACHINE, online: true },
 			{ id: "run_mac", name: "studio-mac", online: false },
@@ -22,7 +22,7 @@ describe("Runs on", () => {
 	test("the project is made with the machine picked; the workspace's own sends nothing", () => {
 		const choice = new MachineChoice(() => null);
 		expect([choice.label, choice.body]).toEqual([HOME_MACHINE, {}]);
-		choice.runners.data = { home: null, allowed: [allowance(runner("run_mac", "studio-mac"))], candidates: [], canEdit: false } as WorkspaceRunners;
+		choice.runners.data = { home: null, allowed: [allowance(runner("run_mac", "studio-mac"))], candidates: [], canEdit: false } as unknown as WorkspaceRunners;
 		choice.pick("run_mac");
 		expect([choice.label, choice.body, choice.anchor]).toEqual(["studio-mac", { runnerId: "run_mac" }, null]);
 	});
