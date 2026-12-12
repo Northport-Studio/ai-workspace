@@ -32,7 +32,9 @@
         "body": { "type": "text", "description": "More about it: context, links, what done looks like" },
         "agent": { "type": "text", "description": "An agent or a rule, by its name (Claude Code, Writing code) or id; left out, the ticket waits in the inbox" },
         "whenFree": { "type": "bool", "description": "Start it by itself when the agent or rule has a free agent" },
-        "flow": { "type": "text", "description": "spec (a plan to approve first) or direct; the workspace's default when left out" }
+        "flow": { "type": "text", "description": "spec (a plan to approve first) or direct; the workspace's default when left out" },
+        "label": { "type": "text", "description": "A label to file it under: api, ui, bug" },
+        "priority": { "type": "choice", "options": ["low", "medium", "high"], "description": "How much it matters" }
       },
       "steps": "actions/add.yaml",
       "write": true

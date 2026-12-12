@@ -15,7 +15,7 @@
         "children": [
           { "stat": { "value": "{{ len(needs) }}", "label": "Need you" } },
           { "stat": { "value": "{{ len(working) }}", "label": "Working" } },
-          { "stat": { "value": "{{ count(handed, 'Project') }}", "label": "Ready" } }
+          { "stat": { "value": "{{ count(handed, 'Project') }}", "label": "Todo" } }
         ]
       }
     },

@@ -12,9 +12,16 @@
 					<h1>Tickets</h1>
 					<span class="muted" id="summary"></span>
 				</div>
-				<div class="chips" id="chips" role="toolbar" aria-label="Agents"></div>
+				<div class="chips" id="chips" role="toolbar" aria-label="Who works"></div>
+				<button type="button" class="btn ghost" id="plan-notes">Ask AI to plan…</button>
 				<button type="button" class="btn primary" id="new-ticket">New ticket</button>
 			</header>
+			<div class="quick" id="quick">
+				<span class="quick-plus" aria-hidden="true">+</span>
+				<textarea id="quick-text" rows="1" aria-label="Quick add" placeholder="Add a ticket… @ who works · # label · ! priority. Paste notes and AI splits them into tickets."></textarea>
+				<span class="quick-parsed" id="quick-parsed" aria-live="polite"></span>
+				<button type="button" class="btn" id="quick-add" disabled>Add</button>
+			</div>
 			<p class="notice" id="notice" hidden></p>
 			<main class="columns" id="columns" aria-busy="true"></main>
 		</div>

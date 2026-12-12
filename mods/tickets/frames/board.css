@@ -147,7 +147,7 @@ h3 {
 	text-align: center;
 	font-variant-numeric: tabular-nums;
 }
-.column.needs .column-head .count:not(:empty) {
+.column.review .column-head .count:not(:empty) {
 	background: var(--warn-bg);
 	color: var(--warn-text);
 }
@@ -874,4 +874,166 @@ textarea {
 	border: 1px solid var(--line);
 	border-radius: var(--radius-panel);
 	background: var(--bg-subtle);
+}
+
+/* Quick add: one line with @ # !, or notes that AI splits into tickets. */
+.quick {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin: 12px 16px 0;
+	padding: 6px 8px 6px 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-control);
+	background: var(--surface);
+}
+.quick:focus-within {
+	border-color: var(--accent);
+}
+.quick-plus {
+	padding-top: 4px;
+	color: var(--text-muted);
+}
+.quick textarea {
+	flex: 1;
+	min-width: 0;
+	min-height: 26px;
+	padding: 4px 0;
+	border: 0;
+	outline: none;
+	resize: none;
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+}
+.quick-parsed {
+	align-self: center;
+	color: var(--text-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+@media (max-width: 640px) {
+	.quick-parsed {
+		display: none;
+	}
+}
+
+/* Cards: priority, label, who works and, once started, the project's steps and last action. */
+.prio {
+	color: var(--text-muted);
+	font-size: 9px;
+	letter-spacing: 1px;
+}
+.prio.p3 {
+	color: var(--warn-text);
+}
+.label {
+	padding: 0 5px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-full);
+	font-size: 11px;
+}
+.card-meta .sp {
+	flex: 1;
+}
+.avatar {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: var(--radius-full);
+	background: var(--accent-subtle);
+	color: var(--accent-text);
+	font-size: 9px;
+	font-weight: 600;
+	flex: none;
+}
+.who {
+	position: relative;
+	display: inline-flex;
+}
+.who .dot,
+.chip .avatar .dot {
+	position: absolute;
+	right: -1px;
+	bottom: -1px;
+	border: 1px solid var(--surface);
+}
+.chip .avatar {
+	width: 18px;
+	height: 18px;
+	margin-left: -6px;
+}
+.card.needs {
+	border-left: 3px solid var(--warn);
+}
+.card-live {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	color: var(--text-muted);
+	font-size: 12px;
+}
+.card-live .steps {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.card-live .bar {
+	flex: 1;
+	height: 4px;
+	border-radius: var(--radius-full);
+	background: var(--bg-subtle);
+	overflow: hidden;
+}
+.card-live .bar span {
+	display: block;
+	height: 100%;
+	background: var(--info);
+}
+.card-live .last {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.card-ask {
+	margin: 0;
+	padding: 4px 8px;
+	border-radius: var(--radius-control);
+	background: var(--warn-bg);
+	color: var(--warn-text);
+	font-size: 12px;
+}
+
+/* A running ticket's chat: the latest messages and a reply. */
+.chat {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 0 0 8px;
+	padding: 0;
+	list-style: none;
+}
+.chat .msg {
+	padding: 8px 10px;
+	border-radius: var(--radius-control);
+	background: var(--bg-subtle);
+}
+.chat .msg.user {
+	background: var(--accent-subtle);
+}
+.chat .who {
+	color: var(--text-muted);
+	font-size: 11px;
+	font-weight: 600;
+}
+.chat p {
+	margin: 2px 0 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.changes .diff {
+	margin-left: auto;
 }

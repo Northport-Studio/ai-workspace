@@ -264,6 +264,8 @@ export const Repos = defineComponent({
 	about: "The repositories named on it",
 	schema: z.object({ items: z.array(z.object({ id: z.string().min(1).max(64), name: z.string().max(200) })).max(20) }),
 });
+/** How much it matters: 1 low, 2 medium, 3 high (a task's impact score, which can go to 5). */
+export const Priority = defineComponent({ type: "Priority", about: "How much it matters: 1 low to 3 high", indexed: ["level"], schema: z.object({ level: z.number().int().min(1).max(5) }) });
 /** What was attached to it by hand (the `attached` links from it), as the reader may open them; labels are read when it is read. */
 export const Attached = defineComponent({
 	type: "Attached",

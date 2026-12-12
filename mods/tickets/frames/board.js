@@ -9,16 +9,16 @@
 (function () {
 	"use strict";
 
-	/** The columns, in order. */
+	/** The columns, in order: a ticket moves by what happens to it (picked, started, waiting on review, done), never by dragging. */
 	var COLUMNS = [
-		{ id: "inbox", label: "Inbox", hint: "No agent yet", empty: "Nothing new. Add a ticket, or ask an agent to." },
-		{ id: "ready", label: "Ready", hint: "Has an agent, waits for you to start it", empty: "Hand a ticket to an agent and it waits here until you start it." },
-		{ id: "working", label: "Agents working", hint: "", empty: "No agent is on a ticket now." },
-		{ id: "needs", label: "Needs you", hint: "A plan, work or a question", empty: "Nothing waits on you." },
-		{ id: "done", label: "Done", hint: "", empty: "Finished tickets land here." },
+		{ id: "backlog", label: "Backlog", empty: "Nothing waiting. Add a ticket above, or paste notes for AI to split." },
+		{ id: "todo", label: "Todo", empty: "Pick who works on a ticket and it waits here until it starts." },
+		{ id: "progress", label: "In progress", empty: "Nothing is being worked on now." },
+		{ id: "review", label: "In review", empty: "No plan or work waits for review." },
+		{ id: "done", label: "Done", empty: "Finished tickets land here." },
 	];
 
-	/** What a project in Needs you waits on, by Review.state. */
+	/** What a project waits on you for, by Review.state. */
 	var NEEDS = { plan: "Plan to review", work: "Work to review", question: "Question" };
 
 	var data = function (row, type) {
@@ -35,28 +35,40 @@
 		return a.agentId ? "agent:" + a.agentId : a.ruleId ? "agent:" + a.ruleId : null;
 	}
 
-	/** The column of a ticket: from its project's Review.state when it has one, else from whether it has an agent. */
+	/**
+	 * The column of a ticket. Started: from its project's Review.state (a plan or work to review is In review; working
+	 * or a question is In progress). Not started: Todo once someone is picked to work on it, else Backlog.
+	 */
 	function columnOf(task, project) {
 		var status = (data(task, "Status") || {}).state;
 		if (status === "dropped") return null;
 		if (status === "done") return "done";
 		var review = project ? data(project, "Review") : null;
-		if (data(task, "Project")) {
-			var state = review && review.state;
-			if (state === "done") return "done";
-			if (state === "plan" || state === "work" || state === "question") return "needs";
-			return "working";
-		}
-		return agentKey(task) ? "ready" : "inbox";
+		var state = review && review.state;
+		if (state === "done") return "done";
+		if (state === "plan" || state === "work") return "review";
+		if (data(task, "Project")) return status === "review" && !state ? "review" : "progress";
+		if (status === "review") return "review";
+		if (status === "doing") return "progress";
+		return agentKey(task) ? "todo" : "backlog";
 	}
 
-	/** Tickets by column, each with its project (or null); oldest first in Inbox and Ready, newest first in Done. */
+	/** Whether an item waits on a person: a plan or work to review, or a question. */
+	function needsYou(item) {
+		var review = item.project ? data(item.project, "Review") : null;
+		return !!(review && NEEDS[review.state]);
+	}
+
+	/**
+	 * Tickets by column, each with its project (or null). Higher priority first, then oldest, in Backlog and Todo;
+	 * what waits on you first in progress; newest first in Done.
+	 */
 	function arrange(tasks, projects) {
 		var byId = {};
 		(projects || []).forEach(function (p) {
 			byId[rawId(p.id)] = p;
 		});
-		var out = { inbox: [], ready: [], working: [], needs: [], done: [] };
+		var out = { backlog: [], todo: [], progress: [], review: [], done: [] };
 		var ticketed = {};
 		(tasks || []).forEach(function (task) {
 			var link = data(task, "Project");
@@ -65,27 +77,89 @@
 			var column = columnOf(task, project);
 			if (column) out[column].push({ task: task, project: project });
 		});
-		// A project that waits on you but was not started from a ticket (from a selection, a chat) is under Needs you
-		// too, so the board says what the sidebar row counts.
+		// A project that waits on you but was not started from a ticket (from a selection, a chat) shows too, so the
+		// board says what the sidebar row counts.
 		(projects || []).forEach(function (project) {
 			var review = data(project, "Review") || {};
-			if (NEEDS[review.state] && !ticketed[rawId(project.id)]) out.needs.push({ task: null, project: project });
+			if (ticketed[rawId(project.id)]) return;
+			if (review.state === "plan" || review.state === "work") out.review.push({ task: null, project: project });
+			else if (review.state === "question") out.progress.push({ task: null, project: project });
 		});
 		var number = function (item) {
 			var label = (data(item.task, "Status") || {}).label || "";
 			return Number(label.replace(/\D/g, "")) || 0;
 		};
-		out.inbox.sort(function (a, b) {
-			return number(a) - number(b);
-		});
-		out.ready.sort(function (a, b) {
-			return number(a) - number(b);
+		var level = function (item) {
+			return (data(item.task, "Priority") || {}).level || 0;
+		};
+		var planned = function (a, b) {
+			return level(b) - level(a) || number(a) - number(b);
+		};
+		out.backlog.sort(planned);
+		out.todo.sort(planned);
+		out.progress.sort(function (a, b) {
+			return Number(needsYou(b)) - Number(needsYou(a)) || number(a) - number(b);
 		});
 		out.done.sort(function (a, b) {
 			return number(b) - number(a);
 		});
 		out.done = out.done.slice(0, 30);
 		return out;
+	}
+
+	/** Priority words, as `!` writes them and the ticket shows them: 1 low, 2 medium, 3 high. */
+	var PRIORITY = { 1: "low", 2: "medium", 3: "high" };
+
+	/**
+	 * One quick-add line: `Retry webhooks @Codex #api !high`. `@` names who works on it (the longest agent or rule
+	 * name the text after it starts with, else one word), `#` a label, `!` a priority (`!`, `!!`, `!!!`, or `!low`,
+	 * `!med`, `!high`, `!1`–`!3`). The rest is the title. `who` is what `@` named when no agent has that name.
+	 */
+	function parseQuick(line, agents) {
+		var text = " " + String(line || "").replace(/\s+/g, " ") + " ";
+		var out = { title: "", agent: null, who: null, label: null, priority: null };
+		var names = (agents || [])
+			.map(function (a) {
+				return { id: a.id, name: String((data(a, "Title") || {}).text || "") };
+			})
+			.filter(function (a) {
+				return a.name;
+			})
+			.sort(function (a, b) {
+				return b.name.length - a.name.length;
+			});
+		text = text.replace(/ @(\S[^@#!]*)/, function (whole, rest) {
+			var lower = rest.toLowerCase();
+			var found = names.filter(function (a) {
+				var n = a.name.toLowerCase();
+				return lower === n || lower.indexOf(n + " ") === 0 || lower.trim() === n;
+			})[0];
+			if (found) {
+				out.agent = found.id;
+				return " " + rest.slice(found.name.length);
+			}
+			var word = rest.split(" ")[0];
+			out.who = word;
+			return " " + rest.slice(word.length);
+		});
+		text = text.replace(/ #([^\s#@!]{1,60})(?= )/, function (_m, label) {
+			out.label = label.toLowerCase();
+			return " ";
+		});
+		text = text.replace(/ (!{1,3})(low|lo|med|medium|high|hi|urgent|[1-3])?(?= )/i, function (_m, bangs, word) {
+			var w = String(word || "").toLowerCase();
+			out.priority = w ? (/^(low|lo|1)$/.test(w) ? 1 : /^(med|medium|2)$/.test(w) ? 2 : 3) : bangs.length;
+			return " ";
+		});
+		out.title = text.replace(/\s+/g, " ").trim();
+		return out;
+	}
+
+	/** Several lines (notes, a list) are for AI to split into tickets; one line is one ticket. */
+	function isNotes(text) {
+		return String(text || "").trim().split(/\n/).filter(function (l) {
+			return l.trim();
+		}).length > 1;
 	}
 
 	/** The agent field of a task for a choice in the agents list (`agent:wag_…` or `agent:crw_…`), or null. */
@@ -232,7 +306,7 @@
 		return root;
 	}
 
-	var logic = { COLUMNS: COLUMNS, NEEDS: NEEDS, columnOf: columnOf, arrange: arrange, agentChoice: agentChoice, agentKey: agentKey, markdown: markdown, currentPhase: currentPhase, fileSize: fileSize };
+	var logic = { COLUMNS: COLUMNS, NEEDS: NEEDS, columnOf: columnOf, arrange: arrange, agentChoice: agentChoice, agentKey: agentKey, markdown: markdown, currentPhase: currentPhase, fileSize: fileSize, needsYou: needsYou, parseQuick: parseQuick, isNotes: isNotes, PRIORITY: PRIORITY };
 
 	function start(yard, doc) {
 		var $ = function (id) {
@@ -322,6 +396,7 @@
 						});
 					}
 					render();
+					if (!state.open) readLive(arrange(state.tasks, state.projects));
 				})
 				.catch(function (err) {
 					$("notice").textContent = "The board cannot read the workspace: " + String((err && err.message) || err);
@@ -343,45 +418,100 @@
 			return !state.filter || agentKey(item.task) === state.filter;
 		};
 
+		var diff = function (pr) {
+			return h("span", { className: "diff" }, h("span", { className: "add" }, "+" + pr.additions), " ", h("span", { className: "del" }, "−" + pr.deletions));
+		};
+		var initials = function (name) {
+			return String(name || "?")
+				.split(/\s+/)
+				.slice(0, 2)
+				.map(function (w) {
+					return w.charAt(0).toUpperCase();
+				})
+				.join("");
+		};
+		var bars = function (level) {
+			var shown = Math.min(level, 3);
+			return h("span", { className: "prio p" + shown, title: (PRIORITY[shown] || "high") + " priority", "aria-label": (PRIORITY[shown] || "high") + " priority" }, "▮▮▮".slice(0, shown) + "▯▯▯".slice(0, 3 - shown));
+		};
+		// What a started ticket's project is doing, from `yard.project` (read for the cards In progress): steps and the
+		// last thing the agent did.
+		var liveLines = function (project) {
+			var entry = state.overview[rawId(project.id)];
+			var p = entry && entry.value && entry.value.progress;
+			if (!p) return null;
+			var out = h("div", { className: "card-live" });
+			if (p.total) out.appendChild(h("span", { className: "steps" }, h("span", { className: "bar" }, h("span", { style: "width:" + Math.round((100 * p.done) / p.total) + "%" })), p.done + "/" + p.total + " steps"));
+			if (p.lastAction) out.appendChild(h("span", { className: "last", title: p.lastAction }, p.lastAction));
+			return out.childNodes.length ? out : null;
+		};
+
 		// A project with no ticket: its card says what it waits for and opens the project.
 		var projectCard = function (project) {
 			var review = data(project, "Review") || {};
 			var href = (data(project, "Preview") || {}).href;
 			var meta = h("div", { className: "card-meta" }, h("span", { className: "tag warn" }, NEEDS[review.state]));
 			if (review.criteriaTotal) meta.appendChild(h("span", null, review.criteriaDone + "/" + review.criteriaTotal + " criteria"));
-			if (review.pr) meta.appendChild(h("span", { className: "diff" }, h("span", { className: "add" }, "+" + review.pr.additions), " ", h("span", { className: "del" }, "−" + review.pr.deletions)));
+			if (review.pr) meta.appendChild(diff(review.pr));
 			return h(
 				"button",
 				{ type: "button", className: "card", "data-project": project.id, disabled: !href, onclick: function () { if (href) yard.open(href); } },
 				h("div", { className: "card-top" }, h("span", { className: "ref" }, "Project")),
 				h("div", { className: "card-title" }, (data(project, "Title") || {}).text || "Untitled"),
+				review.state === "question" && review.question ? h("p", { className: "card-ask" }, "Asks: " + review.question) : null,
 				meta,
 			);
 		};
 
-		var card = function (item) {
+		var card = function (item, column) {
 			if (!item.task) return projectCard(item.project);
 			var task = item.task;
 			var status = data(task, "Status") || {};
 			var review = item.project ? data(item.project, "Review") : null;
 			var key = agentKey(task);
 			var agent = data(task, "Agent") || {};
+			var level = (data(task, "Priority") || {}).level;
+			var tags = (data(task, "Tags") || {}).tags || [];
 			var meta = h("div", { className: "card-meta" });
-			if (key) meta.appendChild(h("span", { className: "tag" }, h("span", { className: "dot " + (((data(agentOf(key), "Status") || {}).state) || "") }), nameOf(key)));
-			if (!item.project && agent.whenFree) meta.appendChild(h("span", { className: "tag info" }, "Starts when free"));
+			tags.forEach(function (t) {
+				meta.appendChild(h("span", { className: "label" }, t));
+			});
+			if (column === "todo" && agent.whenFree) meta.appendChild(h("span", { className: "tag info" }, "Starts when free"));
+			if (column === "progress" && item.project && !review) meta.appendChild(h("span", { className: "tag" }, "Setting up"));
 			if (review && NEEDS[review.state]) meta.appendChild(h("span", { className: "tag warn" }, NEEDS[review.state]));
-			if (review && review.criteriaTotal) meta.appendChild(h("span", null, review.criteriaDone + "/" + review.criteriaTotal + " criteria"));
-			if (review && review.pr) meta.appendChild(h("span", { className: "diff" }, h("span", { className: "add" }, "+" + review.pr.additions), " ", h("span", { className: "del" }, "−" + review.pr.deletions)));
+			if (review && review.criteriaTotal && column !== "done") meta.appendChild(h("span", null, review.criteriaDone + "/" + review.criteriaTotal + " criteria"));
+			if (review && review.pr && column !== "done") meta.appendChild(diff(review.pr));
+			if (column === "done" && review && review.pr && review.pr.state === "merged") meta.appendChild(h("span", { className: "muted" }, "Merged #" + review.pr.number));
+			var sp = h("span", { className: "sp" });
+			meta.appendChild(sp);
+			if (key) meta.appendChild(h("span", { className: "who", title: nameOf(key) }, h("span", { className: "avatar" }, initials(nameOf(key))), h("span", { className: "dot " + ((data(agentOf(key), "Status") || {}).state || "") })));
+			else if (column === "backlog") meta.appendChild(h("span", { className: "muted" }, "Not picked"));
 			return h(
 				"button",
-				{ type: "button", className: "card" + (state.open === task.id ? " open" : ""), "data-ticket": task.id, onclick: function () { openTicket(task.id); } },
-				h("div", { className: "card-top" }, h("span", { className: "ref" }, status.label || ""), status.state === "review" ? h("span", { className: "tag" }, "In review") : null),
+				{ type: "button", className: "card" + (state.open === task.id ? " open" : "") + (needsYou(item) ? " needs" : ""), "data-ticket": task.id, onclick: function () { openTicket(task.id); } },
+				h("div", { className: "card-top" }, h("span", { className: "ref" }, status.label || ""), level ? bars(level) : null),
 				h("div", { className: "card-title" }, (data(task, "Title") || {}).text || "Untitled"),
-				meta.childNodes.length ? meta : null,
+				column === "progress" && item.project ? liveLines(item.project) : null,
+				review && review.state === "question" && review.question ? h("p", { className: "card-ask" }, "Asks: " + review.question) : null,
+				meta,
 			);
 		};
 
-		var render = function () {
+		// Cards In progress show their project's steps and last action: read when the board is read, each at most
+		// every 30 seconds (a project read also reads its chat and its changes).
+		var readLive = function (cols) {
+			var now = Date.now();
+			cols.progress.slice(0, 12).forEach(function (item) {
+				if (!item.task || !item.project) return;
+				var id = rawId(item.project.id);
+				var entry = state.overview[id];
+				if (entry && entry.readAt && now - entry.readAt < 30000) return;
+				(state.overview[id] = entry || {}).readAt = now;
+				fetchOverview(id);
+			});
+		};
+
+		var renderBoard = function () {
 			var cols = arrange(state.tasks, state.projects);
 			var root = $("columns");
 			root.textContent = "";
@@ -391,21 +521,26 @@
 				var list = h("div", { className: "cards" });
 				if (!items.length) list.appendChild(h("p", { className: "empty" }, col.empty));
 				items.forEach(function (item) {
-					list.appendChild(card(item));
+					list.appendChild(card(item, col.id));
 				});
 				root.appendChild(
 					h(
 						"section",
 						{ className: "column " + col.id, "data-column": col.id, "aria-label": col.label },
 						h("header", { className: "column-head" }, h("h3", null, col.label), h("span", { className: "count" }, items.length ? String(items.length) : "")),
-						col.hint ? h("p", { className: "column-hint" }, col.hint) : null,
 						list,
 					),
 				);
 			});
-			var needs = cols.needs.length;
-			$("summary").textContent = needs ? needs + (needs === 1 ? " needs you" : " need you") : "";
+			var open = cols.backlog.length + cols.todo.length + cols.progress.length + cols.review.length;
+			var needs = cols.progress.concat(cols.review).filter(needsYou).length;
+			$("summary").textContent = [open ? open + " open" : "", needs ? needs + (needs === 1 ? " needs you" : " need you") : ""].filter(Boolean).join(" · ");
 			renderChips(cols);
+			return cols;
+		};
+
+		var render = function () {
+			renderBoard();
 			renderPage();
 		};
 
@@ -413,7 +548,7 @@
 			var root = $("chips");
 			root.textContent = "";
 			var counts = {};
-			["ready", "working", "needs"].forEach(function (c) {
+			["todo", "progress", "review"].forEach(function (c) {
 				cols[c].forEach(function (item) {
 					var k = agentKey(item.task);
 					if (k) counts[k] = (counts[k] || 0) + 1;
@@ -422,13 +557,13 @@
 			var chip = function (key, label, dot) {
 				return h(
 					"button",
-					{ type: "button", className: "chip", "aria-pressed": state.filter === key ? "true" : "false", onclick: function () { state.filter = state.filter === key ? null : key; render(); } },
-					dot === undefined ? null : h("span", { className: "dot " + dot, title: dot === "free" ? "Free" : dot === "busy" ? "Working" : "Off" }),
+					{ type: "button", className: "chip", "aria-pressed": state.filter === key ? "true" : "false", onclick: function () { state.filter = state.filter === key ? null : key; renderBoard(); } },
+					dot === undefined ? null : h("span", { className: "avatar" }, initials(label), h("span", { className: "dot " + dot, title: dot === "free" ? "Free" : dot === "busy" ? "Working" : "Off" })),
 					label,
 					key && counts[key] ? h("span", { className: "count" }, String(counts[key])) : null,
 				);
 			};
-			root.appendChild(chip(null, "All"));
+			root.appendChild(chip(null, "Everyone"));
 			state.agents.forEach(function (a) {
 				root.appendChild(chip(a.id, (data(a, "Title") || {}).text || rawId(a.id), (data(a, "Status") || {}).state || "off"));
 			});
@@ -592,6 +727,10 @@
 		// ---- Project: where the ticket's project stands ---------------------------------------------------------------
 		// Read with `yard.project` when the tab is drawn and again whenever the board reloads; pictures with
 		// `yard.image`, one at a time as they are drawn, since the frame cannot load the app's files.
+		var typing = function () {
+			var a = doc.activeElement;
+			return !!(a && a.tagName === "TEXTAREA" && a.value.trim());
+		};
 		var fetchOverview = function (id) {
 			var entry = state.overview[id] || (state.overview[id] = {});
 			if (entry.loading) return;
@@ -605,8 +744,11 @@
 					entry.loading = false;
 					entry.value = value;
 					entry.error = null;
-					// Only the Project tab is drawn again: another tab may hold a reply being written.
-					if (state.open && state.shownTab === "project" && page) page.redraw();
+					// Only the Project tab is drawn again (another tab may hold a reply being written), and not while
+					// a reply is being written in it: the next read draws it.
+					if (state.open && state.shownTab === "project" && page && !typing()) page.redraw();
+					// The board's cards In progress show its steps and last action.
+					if (!state.open) renderBoard();
 				},
 				function (err) {
 					entry.loading = false;
@@ -692,6 +834,28 @@
 				out.push(h("section", { className: "overview-part" }, h("h3", null, phase.title || "Steps"), list));
 			}
 
+			// What it changed, by file; the diff itself is in the project.
+			if (o.changes && o.changes.length) {
+				var adds = 0;
+				var dels = 0;
+				var changed = h("ul", { className: "files changes" });
+				o.changes.forEach(function (c) {
+					adds += c.additions;
+					dels += c.deletions;
+					changed.appendChild(h("li", null, h("span", { className: "name", title: c.repo + "/" + c.path }, c.path), h("span", { className: "diff" }, h("span", { className: "add" }, "+" + c.additions), " ", h("span", { className: "del" }, "−" + c.deletions))));
+				});
+				out.push(h("section", { className: "overview-part", "data-changes": true }, h("h3", null, "Changes ", h("span", { className: "muted" }, o.changes.length + (o.changes.length === 1 ? " file" : " files") + " · +" + adds + " −" + dels)), changed));
+			}
+
+			// The latest of its chat, and a reply the agent reads on its next step.
+			if (o.chat && o.chat.length) {
+				var talk = h("ol", { className: "chat" });
+				o.chat.forEach(function (m) {
+					talk.appendChild(h("li", { className: "msg " + m.role }, h("span", { className: "who" }, m.who), h("p", null, m.text)));
+				});
+				out.push(h("section", { className: "overview-part", "data-chat": true }, h("h3", null, "Chat"), talk, reply(project, "Send", "Reply to the agent: it reads it on its next step.", "Sent. The agent reads it on its next step.")));
+			}
+
 			if (o.screenshots.length) {
 				var shots = h("div", { className: "shots" });
 				o.screenshots.slice(0, 8).forEach(function (path) {
@@ -710,7 +874,7 @@
 			}
 
 			if (o.report && o.report.markdown.trim()) out.push(h("section", { className: "overview-part", "data-report": true }, h("h3", null, "Report"), markdown(doc, o.report.markdown)));
-			else if (!phase && !o.screenshots.length && !o.attachments.length) out.push(h("p", { className: "muted" }, "No steps, screenshots, files or report yet. They show here as the agent writes them."));
+			else if (!phase && !o.screenshots.length && !o.attachments.length && !(o.chat && o.chat.length) && !(o.changes && o.changes.length)) out.push(h("p", { className: "muted" }, "No steps, chat, changes or screenshots yet. They show here as the agent works."));
 
 			out.push(h("div", { className: "actions" }, openProject(project)));
 			return out;
@@ -718,7 +882,7 @@
 
 		/** The agents and rules as options of a compose `select`: grouped, with "nobody yet" first. */
 		var agentOptions = function () {
-			var options = [{ value: "", label: "Nobody yet (Inbox)" }];
+			var options = [{ value: "", label: "Nobody yet (Backlog)" }];
 			state.agents.forEach(function (a) {
 				var tags = (data(a, "Tags") || {}).tags || [];
 				options.push({ value: a.id, label: (data(a, "Title") || {}).text || rawId(a.id), group: isRule(a) ? "Rules" : "Agents", hint: !isRule(a) && tags[1] ? tags[1] : undefined });
@@ -751,7 +915,7 @@
 
 		var agentSelect = function (selected, name) {
 			var select = h("select", { name: name || "agent" });
-			select.appendChild(h("option", { value: "" }, "No one yet (Inbox)"));
+			select.appendChild(h("option", { value: "" }, "No one yet (Backlog)"));
 			var agents = h("optgroup", { label: "Agents" });
 			var rules = h("optgroup", { label: "Rules" });
 			state.agents.forEach(function (a) {
@@ -797,7 +961,7 @@
 
 		// ---- New ticket ---------------------------------------------------------------------------------------------
 		// Written in Yard's sidebar (`yard.compose`), sent with core actions: no form, which the frame's sandbox refuses.
-		// Adding plans the work and nothing more: the ticket waits in Inbox or Ready until the person starts it.
+		// Adding plans the work and nothing more: the ticket waits in Backlog or Todo until the person starts it.
 		var newTicket = function () {
 			compose(
 				{
@@ -833,8 +997,94 @@
 			);
 		};
 
+		// ---- Quick add ----------------------------------------------------------------------------------------------
+		// One line is one ticket (`Retry webhooks @Codex #api !high`, Enter adds it to Backlog, or Todo with someone
+		// picked); several lines are notes that AI splits into tickets (`tickets.from-notes`).
+		var quickBusy = false;
+		var quickState = function () {
+			var text = $("quick-text").value;
+			var notes = isNotes(text);
+			var parsed = notes ? null : parseQuick(text, state.agents);
+			var bits = [];
+			if (parsed && parsed.agent) bits.push(nameOf(parsed.agent));
+			if (parsed && parsed.who) bits.push("@" + parsed.who + "? nobody by that name");
+			if (parsed && parsed.label) bits.push("#" + parsed.label);
+			if (parsed && parsed.priority) bits.push(PRIORITY[parsed.priority] + " priority");
+			$("quick-parsed").textContent = notes ? "Notes: AI splits them into tickets" : bits.join(" · ");
+			$("quick-add").textContent = notes ? "Split with AI" : "Add";
+			$("quick-add").disabled = quickBusy || !(notes ? text.trim() : parsed.title && !parsed.who);
+			var el = $("quick-text");
+			el.style.height = "";
+			el.style.height = Math.min(el.scrollHeight, 240) + "px";
+			return { text: text, notes: notes, parsed: parsed };
+		};
+		var fromNotes = function (notes) {
+			return tried("tickets.from-notes", { notes: notes }).then(function (out) {
+				var made = ((out && out.tickets) || []).length;
+				toast(made ? made + (made === 1 ? " ticket" : " tickets") + " added to Backlog." : "AI found nothing to do in those notes.");
+				reload();
+			});
+		};
+		var quickAdd = function () {
+			var q = quickState();
+			if ($("quick-add").disabled) return;
+			quickBusy = true;
+			quickState();
+			var done = function (ok) {
+				quickBusy = false;
+				if (ok) $("quick-text").value = "";
+				quickState();
+			};
+			if (q.notes) {
+				fromNotes(q.text).then(
+					function () {
+						done(true);
+					},
+					function (err) {
+						toast(said(err));
+						done(false);
+					},
+				);
+				return;
+			}
+			var p = q.parsed;
+			tried("core.task.create", { title: p.title, area: p.label || undefined, impact: p.priority || undefined, agent: agentChoice(p.agent, state.agents, false) || undefined }).then(
+				function (out) {
+					toast((out.ref || "The ticket") + " added to " + (p.agent ? "Todo" : "Backlog") + ".");
+					done(true);
+					reload();
+				},
+				function (err) {
+					toast(said(err));
+					done(false);
+				},
+			);
+		};
+		var planNotes = function () {
+			compose(
+				{
+					heading: "Ask AI to plan",
+					submit: "Split into tickets",
+					body: { label: "Notes", placeholder: "Paste a chat, meeting notes or a list. Each thing to do becomes a ticket in Backlog.", value: "" },
+				},
+				function (v) {
+					if (!String(v.body || "").trim()) return "Paste the notes to split.";
+					return fromNotes(v.body).then(null, said);
+				},
+			);
+		};
 		// ---- Wiring -------------------------------------------------------------------------------------------------
 		$("new-ticket").addEventListener("click", newTicket);
+		$("plan-notes").addEventListener("click", planNotes);
+		$("quick-add").addEventListener("click", quickAdd);
+		$("quick-text").addEventListener("input", quickState);
+		$("quick-text").addEventListener("keydown", function (e) {
+			// Enter adds a line; in notes (several lines) ⌘/Ctrl+Enter splits them, and Enter starts a new line.
+			if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+			if (isNotes($("quick-text").value) && !(e.metaKey || e.ctrlKey)) return;
+			e.preventDefault();
+			quickAdd();
+		});
 		page =
 			typeof window !== "undefined" && typeof window.ticketsPage === "function"
 				? window.ticketsPage({

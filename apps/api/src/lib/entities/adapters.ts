@@ -181,6 +181,8 @@ function taskEntity(row: TaskRow, extras: TaskExtras = {}): StoredEntity {
 	if (row.docId) components.Doc = derived({ id: row.docId, href: `/docs/${encodeURIComponent(row.docId)}` }, null, at);
 	if (extras.attached?.length) components.Attached = derived({ items: extras.attached }, null, at);
 	if (row.repoIds.length) components.Repos = derived({ items: row.repoIds.map((id) => ({ id, name: extras.repoNames?.get(id) ?? id })) }, null, at);
+	if (row.area) components.Tags = derived({ tags: [row.area] }, null, at);
+	if (row.impact) components.Priority = derived({ level: row.impact }, null, at);
 	if (row.assigneeId) components.Assignee = derived({ userIds: [row.assigneeId] }, null, at);
 	if (row.dueOn) components.Due = derived({ on: row.dueOn }, null, at);
 	if (row.containerId) components.Project = derived({ id: row.containerId }, null, at);
@@ -202,7 +204,7 @@ async function taskExtras(db: Db, workspaceId: string, rows: TaskRow[], viewer: 
 
 registerEntityAdapter({
 	kind: "task",
-	provides: ["Title", "Text", "Status", "Context", "Preview", "Assignee", "Due", "Project", "Agent", "Doc", "Attached", "Repos"],
+	provides: ["Title", "Text", "Status", "Context", "Preview", "Assignee", "Due", "Tags", "Priority", "Project", "Agent", "Doc", "Attached", "Repos"],
 	async list(db, input, viewer) {
 		const conditions = [eq(task.workspaceId, input.workspaceId)];
 		if (input.before) conditions.push(lt(task.createdAt, input.before));

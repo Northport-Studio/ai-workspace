@@ -13,7 +13,8 @@ import { previewKind } from "#lib/files/preview-kind.ts";
 import { workspaceFileHref } from "#lib/uploads.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import type { ViewActions } from "./actions.svelte.ts";
-import { frameProgress } from "./frame-progress.ts";
+import { AGENT_CATALOG } from "@yard/shared/contract";
+import { frameChanges, frameChat, frameProgress } from "./frame-progress.ts";
 import { droppedRefs } from "./frame-drop.ts";
 import type { FrameTicket } from "./frame-ticket.svelte.ts";
 
@@ -144,6 +145,18 @@ export function frameApi(input: FrameApiInput): FrameApi {
 			may("project");
 			const project = await unwrap(api.GET("/v1/containers/{id}", { params: { path: { id } } }));
 			if (project.workspaceId !== input.workspaceId) throw new Error("That project is not in this workspace.");
+			// What it said last and what it changed: either missing (no chat yet, a box away) leaves its part empty.
+			const agentName = (provider: string) => AGENT_CATALOG.find((a) => a.provider === provider)?.name ?? provider;
+			const chat = unwrap(api.GET("/v1/chats/{id}", { params: { path: { id: project.chatId } } }))
+				.then((c) => frameChat(c.messages, agentName))
+				.catch(() => []);
+			const changes = Promise.all(
+				project.repos.slice(0, 4).map((repo) =>
+					unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: { ws: input.workspaceId }, query: { scope: "worktree", container: project.slug, repo: repo.slug, target: `base:${repo.base}` } } }))
+						.then((r) => ({ repo: repo.slug, files: r.files }))
+						.catch(() => ({ repo: repo.slug, files: [] })),
+				),
+			).then(frameChanges);
 			const [report, files] = await Promise.all([
 				project.reportAt
 					? unwrap(api.GET("/v1/containers/{id}/report", { params: { path: { id } } })).catch((err: unknown) => {
@@ -166,6 +179,8 @@ export function frameApi(input: FrameApiInput): FrameApi {
 				report: report ? { markdown: report.text, updatedAt: report.updatedAt } : null,
 				attachments: project.attachments.map((a) => ({ name: a.name, size: a.size, path: a.path, attachedAt: a.attachedAt })),
 				screenshots: projectScreenshots(files?.files ?? []).slice(0, 40),
+				chat: await chat,
+				changes: await changes,
 			};
 		},
 		async image(id, path) {

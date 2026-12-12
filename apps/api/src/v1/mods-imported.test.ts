@@ -107,6 +107,13 @@ describe("Tickets and Local models, imported", () => {
 		const [row] = await t.deps.db.select().from(task).where(eq(task.title, "Add dark mode"));
 		expect(row?.agent).toMatchObject({ ruleId: rule!.id, whenFree: true });
 
+		// A label and a priority from quick add (`# api ! high`) are the task's area and impact, on the entity as Tags and Priority.
+		expect((await approved(mia, "tickets.add", { title: "Retry webhooks", label: "api", priority: "high" })).status).toBe("done");
+		const [labelled] = await t.deps.db.select().from(task).where(eq(task.title, "Retry webhooks"));
+		expect(labelled).toMatchObject({ area: "api", impact: 3 });
+		const [entity] = (await json<StoredEntityList>(mia.get(`${base}/entities?kind=task&caller=tickets&q=Retry`))).entities;
+		expect(entity?.components).toMatchObject({ Tags: { data: { tags: ["api"] } }, Priority: { data: { level: 3 } } });
+
 		const nobody = await approved(mia, "tickets.add", { title: "Lost", agent: "Nobody" });
 		expect(nobody.status).toBe("failed");
 		expect(await t.deps.db.select().from(task).where(eq(task.title, "Lost"))).toHaveLength(0);

@@ -222,6 +222,10 @@ export type FrameProject = {
 	report: { markdown: string; updatedAt: string | null } | null;
 	attachments: { name: string; size: number; path: string; attachedAt: string }[];
 	screenshots: string[];
+	/** The latest messages of its chat, oldest first (a few, each cut short). */
+	chat: { role: "user" | "agent"; who: string; text: string; at: string | null }[];
+	/** The files its branches changed from their bases, by repository (its directory name). */
+	changes: { repo: string; path: string; status: string; additions: number; deletions: number }[];
 };
 
 /**
