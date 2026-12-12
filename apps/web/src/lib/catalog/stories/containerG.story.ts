@@ -3,6 +3,7 @@ import ContainerGSpec from "./ContainerGSpec.svelte";
 import ContainerGGit from "./ContainerGGit.svelte";
 import ContainerGForm from "./ContainerGForm.svelte";
 import ContainerGConflict from "./ContainerGConflict.svelte";
+import ConflictEditorStory from "./ConflictEditorStory.svelte";
 import ContainerGBoard from "./ContainerGBoard.svelte";
 import ProjectDialogsStory from "./ProjectDialogsStory.svelte";
 import NeedsCardStory from "./NeedsCardStory.svelte";
@@ -233,7 +234,7 @@ export default [
 		component: "GitOperationDialog",
 		title: "GitOperationDialog",
 		section: container,
-		note: "a merge or rebase left half done: resolve with the agent, or abort",
+		note: "a merge or rebase left half done: resolve with the agent, by hand (a merge), or abort",
 		render: ContainerGGit,
 		argTypes: {
 			open: { control: "action", target: "open", label: "Open" },
@@ -459,6 +460,17 @@ export default [
 		},
 		args: { kind: "ConflictFilePick", file: "image", withBase: true, canResolve: false },
 		presets: { Image: {}, "Image, no base": { withBase: false }, Binary: { file: "binary" }, "Binary, can resolve": { file: "binary", canResolve: true } },
+	}),
+	defineStory({
+		component: "ConflictEditor",
+		title: "ConflictEditor (Changes tab)",
+		section: conflicts,
+		note: "a merge of the base half done, its conflicts resolved by hand in the Changes tab: a side, both or the result written for each, then Commit merge",
+		render: ConflictEditorStory,
+		surface: "deep",
+		argTypes: { files: { control: "select", options: ["several", "one", "resolved"], label: "Files" }, phone: { control: "boolean", label: "Phone" } },
+		args: { files: "several", phone: false },
+		presets: { "Several files": {}, "One file": { files: "one" }, Resolved: { files: "resolved" }, Phone: { phone: true } },
 	}),
 	defineStory({
 		component: "AddMenu",

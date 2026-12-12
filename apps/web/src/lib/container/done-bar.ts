@@ -13,7 +13,7 @@ type ContainerRepoDto = components["schemas"]["ContainerRepo"];
 
 /** One thing the bar under a finished project's spec offers. */
 export interface DoneAction {
-	id: "continue" | "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume" | "criteria" | "accept" | "ready" | "unready" | `compare:${string}`;
+	id: "continue" | "finish" | "git" | "push" | "resolve" | "resolve-manual" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume" | "criteria" | "accept" | "ready" | "unready" | `compare:${string}`;
 	label: string;
 	/** The step that comes next: drawn as the bar's main button. */
 	primary?: boolean;
@@ -274,7 +274,7 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 			kind: "conflict",
 			head: "PR conflicts",
 			text: `${where}, so GitHub cannot merge ${at.length === 1 ? "it" : "them"}. Resolve the conflicts, push, then merge.`,
-			actions: [{ id: "resolve", label: "Resolve conflicts", primary: true, repo: repo.slug, more: [QUEUE] }, { id: "merge", label: "Merge PRs", reason: `Merge PRs: ${where}.` }],
+			actions: [{ id: "resolve", label: "Resolve conflicts", primary: true, repo: repo.slug, more: [{ id: "resolve-manual", label: "Resolve manually" }, QUEUE] }, { id: "merge", label: "Merge PRs", reason: `Merge PRs: ${where}.` }],
 		};
 	}
 	if (step === "checking") {

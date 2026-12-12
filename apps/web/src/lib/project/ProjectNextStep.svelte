@@ -47,6 +47,8 @@
 					loading={step.conflictFiles[step.conflictKey(repo)] == null}
 					resolving={step.resolvingRepo === repo.slug}
 					busy={step.gitBusy === "resolve"}
+					manualBusy={step.gitBusy === "manual"}
+					onmanual={() => void step.resolveByHand(repo)}
 					expanded={step.cardExpanded(`conflict:${repo.slug}`)}
 					ontoggle={step.cardToggle(`conflict:${repo.slug}`)}
 					onresolve={() => void step.resolve(repo)}
@@ -119,7 +121,7 @@
 
 {#if step.finishingRepo}
 	{@const repo = step.finishingRepo}
-	<GitOperationDialog repo={repo.slug} operation={step.operationName(repo.operation)} files={repo.conflicted} busy={step.gitBusy} onresolve={() => void step.resolve(repo)} onabort={() => void step.abort(repo)} onclose={() => (step.finishing = null)} />
+	<GitOperationDialog repo={repo.slug} operation={step.operationName(repo.operation)} files={repo.conflicted} busy={step.gitBusy === "manual" ? null : step.gitBusy} onresolve={() => void step.resolve(repo)} onmanual={repo.operation === "merge" && repo.conflicted.length ? () => step.openManual(repo) : undefined} onabort={() => void step.abort(repo)} onclose={() => (step.finishing = null)} />
 {/if}
 
 {#if step.confirmQueue}

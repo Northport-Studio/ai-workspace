@@ -3,6 +3,7 @@
  * commits since the base, the diff on screen, and the commit / push / pull
  * request actions.
  */
+import { plural } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import type { CommitPickerItem, DiffLine } from "@yard/shared/ui";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
@@ -11,6 +12,7 @@ import { hub } from "#lib/realtime/hub.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { baseName, gitStep, operationName, type GitStep } from "#lib/container/git-ladder.ts";
 import { countChanges, highlightDiff, hunkTexts, parseDiff, splitDiff, startsClosed } from "./diff.ts";
+import { ManualMerge } from "./manual-merge.svelte.ts";
 import { eventTouches, relativeTime, type CodeRoot } from "./roots.ts";
 
 type GitStatus = components["schemas"]["GitStatus"];
@@ -66,7 +68,7 @@ function failure(err: unknown, what: string): string {
 	// The browser lost the response (the connection dropped, or a proxy in front answered without letting it through).
 	if (e.code === "network") return `${what} The connection to Yard dropped (it may have taken too long). Try again.`;
 	// What git refuses on purpose says itself what is in the way.
-	if (e.code === "upstream_diverged" || e.code === "git_operation_in_progress" || e.code === "uncommitted_changes" || e.code === "no_upstream" || e.code === "pr_conflicts" || e.code === "pr_checking" || e.code === "hunk_stale" || e.code === "runner_outdated") return e.message ?? what;
+	if (e.code === "upstream_diverged" || e.code === "git_operation_in_progress" || e.code === "uncommitted_changes" || e.code === "no_upstream" || e.code === "pr_conflicts" || e.code === "pr_checking" || e.code === "hunk_stale" || e.code === "runner_outdated" || e.code === "unresolved_conflicts") return e.message ?? what;
 	if (e.status === 403) return "You have view access to this workspace.";
 	return `${what} ${e.message ?? ""}`.trim();
 }
@@ -100,7 +102,9 @@ export class WorktreeGit {
 	readonly full = new SvelteSet<string>();
 
 	message = $state("");
-	busy = $state<GitAction | "discard" | "revert" | "revert-hunk" | "fetch" | "pull" | "update" | "abort" | null>(null);
+	busy = $state<GitAction | "discard" | "revert" | "revert-hunk" | "fetch" | "pull" | "update" | "abort" | "manual" | null>(null);
+	/** The conflicts of a merge half done, resolved by hand. */
+	readonly manual: ManualMerge;
 	/** The hunk "Revert this change" is taking out, as `<path>:<n>`. */
 	revertingHunk = $state<string | null>(null);
 
@@ -114,6 +118,43 @@ export class WorktreeGit {
 	constructor(private readonly options: WorktreeOptions) {
 		this.pushed = options.repo.pushed;
 		this.mergeable = options.repo.pr?.state === "open" ? options.repo.pr.mergeable : null;
+		this.manual = new ManualMerge({
+			workspaceId: options.workspaceId,
+			container: options.container.slug,
+			repo: options.repo.slug,
+			toast: (text, tone) => this.#toast(text, tone),
+			onfinished: async () => {
+				this.#reset();
+				await this.load();
+			},
+		});
+	}
+
+	/** A merge is half done with files in conflict: the editor that resolves them by hand can be shown. */
+	get canResolveByHand(): boolean {
+		return this.operation === "merge" && this.conflicted.length > 0;
+	}
+
+	/**
+	 * "Resolve manually": fetches the base, so it is what is on GitHub now, merges it in and leaves its conflicts in the
+	 * files for the editor. A merge already half done is resolved as it is.
+	 */
+	async resolveByHand(): Promise<void> {
+		if (this.busy) return;
+		if (this.operation === "merge") return;
+		this.busy = "manual";
+		try {
+			await unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: this.#params }));
+			const result = await unwrap(api.POST("/v1/workspaces/{ws}/git/merge/start", { params: this.#params }));
+			if (result.result === "conflict") this.#toast(`${plural(result.files.length, "file")} conflict with ${this.baseLabel}. Pick what to keep for each conflict, then commit the merge.`);
+			else this.#toast(result.result === "merged" ? `Merged ${this.baseLabel} into the branch without conflicts` : `Already up to date with ${this.baseLabel}`);
+			this.#reset();
+			await this.load();
+		} catch (err) {
+			this.#toast(failure(err, `Could not merge ${this.baseLabel}.`), "error");
+		} finally {
+			this.busy = null;
+		}
 	}
 
 	#toast(text: string, tone: "default" | "error" = "default"): void {
