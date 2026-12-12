@@ -56,6 +56,13 @@ describe("a ticket's doc and context", () => {
 		expect(attached.items[0]).toMatchObject({ ref: "doc:doc_spec", kind: "doc", label: "Checkout spec", addedBy: mia.id });
 	});
 
+	test("feedback shows with its title and an upload with the name it had, though neither is searched", async () => {
+		const other = await json<TaskDto>(mia.post(`${base}/tasks`, { title: "Labels" }));
+		const entry = await json<{ id: string }>(mia.post(`${base}/feedback`, { kind: "feature", title: "Tags on many assets" }));
+		const out = await json<ModRunResult>(approved(mia, "core.task.attach", { task: other.ref, items: [`feedback:${entry.id}`, "file:uploads/sj69szg7-tags.csv", "file:src/app.ts"] }));
+		expect((out.result as Attached).items.map((item) => item.label)).toEqual(["Tags on many assets", "tags.csv", "app.ts"]);
+	});
+
 	test("attach refuses a thing the person may not open, and attaches nothing of the batch", async () => {
 		const [dm] = await t.deps.db.insert(conversation).values({ workspaceId: wsId, kind: "dm", createdBy: alex.id }).returning();
 		await t.deps.db.insert(conversationMember).values({ conversationId: dm!.id, userId: alex.id });

@@ -7,7 +7,7 @@ import { notFound, RequestError } from "@yard/shared";
 import { kindOfKey } from "@yard/shared/contract";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { entityLink, searchDocument } from "../db/schema/index.ts";
+import { entityLink, feedbackEntry, searchDocument } from "../db/schema/index.ts";
 import type { Broker } from "../ws/broker.ts";
 import { visibleKeys } from "./links.ts";
 
@@ -25,6 +25,17 @@ export interface AttachedItem {
 interface At {
 	workspaceId: string;
 	userId: string;
+}
+
+/** Where uploads are kept with a short id in front of the name (`uploads/sj69szg7-tags.csv`). */
+const UPLOAD_NAME = /^(?:uploads|\.yard\/attachments)\/(?:.*\/)?[0-9a-z]{8}-(.+)$/;
+
+/** The name of a thing nothing else names: a file's name as it was uploaded, else what follows the key's kind. */
+export function fallbackLabel(key: string): string {
+	const id = key.slice(key.indexOf(":") + 1);
+	const kind = key.slice(0, key.indexOf(":"));
+	if (kind !== "file" && kind !== "upload") return id;
+	return UPLOAD_NAME.exec(id)?.[1] ?? id.split("/").pop() ?? id;
 }
 
 /**
@@ -82,8 +93,17 @@ export async function attachedItems(db: Db, at: At, keys: string[]): Promise<Map
 				.where(and(eq(searchDocument.workspaceId, at.workspaceId), inArray(searchDocument.entityKey, [...new Set(shown.map((row) => row.toKey))])))
 		: [];
 	const titles = new Map(titled.filter((row) => row.title).map((row) => [row.key, row.title]));
+	// Feedback is not searched: its entries' own titles.
+	const feedback = [...new Set(shown.map((row) => row.toKey))].filter((key) => key.startsWith("feedback:") && !titles.has(key)).map((key) => key.slice("feedback:".length));
+	if (feedback.length) {
+		const entries = await db
+			.select({ id: feedbackEntry.id, title: feedbackEntry.title })
+			.from(feedbackEntry)
+			.where(and(eq(feedbackEntry.workspaceId, at.workspaceId), inArray(feedbackEntry.id, feedback)));
+		for (const entry of entries) if (entry.title) titles.set(`feedback:${entry.id}`, entry.title);
+	}
 	for (const row of shown) {
-		const label = (titles.get(row.toKey) ?? row.toKey.slice(row.toKey.indexOf(":") + 1)).slice(0, 300);
+		const label = (titles.get(row.toKey) ?? fallbackLabel(row.toKey)).slice(0, 300);
 		out.set(row.fromKey, [...(out.get(row.fromKey) ?? []), { ref: row.toKey, kind: row.toKind, label, addedBy: row.createdBy, addedAt: row.createdAt.toISOString() }]);
 	}
 	return out;

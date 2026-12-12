@@ -927,7 +927,7 @@ textarea {
 .prio.p3 {
 	color: var(--warn-text);
 }
-.label {
+.card-meta .label {
 	padding: 0 5px;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-full);
