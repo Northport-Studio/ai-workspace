@@ -5,7 +5,7 @@ description: Every field of mod.json, every kind of step in an action or a syste
 section: Reference
 group: Mods
 order: 3
-updated: 2026-12-11
+updated: 2026-12-12
 covers:
   - packages/shared/src/contract/mod.ts
   - packages/shared/src/mod/index.ts
@@ -102,9 +102,27 @@ Names of kinds, actions and systems must start with the mod's id and a dot: `jir
 | `icon`, `keywords` | Its icon, and other words ⌘K finds it by. |
 | `where`, `group`, `order` | Where it shows by default: `top`, among the sidebar's places under Search, or `more` (the default), a row of **More in workspace** (`⋯`), in `group` 1 (planning) or 2 (the workspace's). Each person can move it either way: right-click the row, or **Customize sidebar**. |
 | `badge` | A count beside it. `query` counts what a view's query would find, of a kind the mod may read (its own, or one it lists as `read: <kind>`); a list in `where` matches any of its values. Or `kind` and `where` (`Status.state:new`) count entities of one of its own kinds. `tone: warn` marks a count that waits on the person. |
-| `hover` | A view file shown when the pointer rests on the row: its slot is `nav.hover`, and it is drawn like any view, with its own `data`. |
+| `hover` | The row's peek: a view file (slot `nav.hover`) shown when the pointer rests on the row, drawn like any view with its own `data`. See [Peeks](#peeks). |
 
 A row's count and hover follow the mod's rights: a kind it may not read counts nothing.
+
+### Peeks {#peeks}
+
+A peek opens after a moment on the row and stays while the pointer is on the row or on the peek, so it can be used: a click on a `list` row opens what the row is (its `Preview.href`, the page a search result opens) and closes the peek, and a row that is an entity can be dragged onto a ticket, a chat or a project, which attaches it. It closes a moment after the pointer leaves both, or on Esc.
+
+It shows as a **bar** the page's height just right of the sidebar, over the page (the default), or as a **card** beside the row. The switch is in the peek's head, next to its name, which opens the row's page; each person's pick is kept per peek on their device. Peeks are not shown on a phone.
+
+Tickets and Feedback ship one: what waits on you and the tickets waiting to start, and the latest open feedback.
+
+```json
+{
+  "id": "hover",
+  "title": "Feedback",
+  "slot": "nav.hover",
+  "data": { "latest": { "query": { "kind": "feedback", "where": { "Status.state": ["new", "seen", "in_progress"] }, "limit": 8 } } },
+  "body": [{ "list": { "rows": "latest", "title": "Title.text", "status": "Status.state", "empty": "Nothing new came in." } }]
+}
+```
 
 ## Agents {#agents}
 

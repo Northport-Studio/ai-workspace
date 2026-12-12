@@ -79,6 +79,8 @@ export interface ViewHost {
 	onaction: (action: ViewAction, args: Record<string, unknown>) => void;
 	/** A row or an entity link clicked: open it (a pane, its page). */
 	onopen?: (row: unknown) => void;
+	/** A row dragged out of a list (onto a ticket, a chat): puts it on the drag. Without it, rows do not drag. */
+	ondragrow?: (row: unknown, data: DataTransfer | null) => void;
 	/** Ids of selected rows, by the data name they come from. */
 	selection?: Record<string, string[]>;
 	onselect?: (source: string, ids: string[]) => void;

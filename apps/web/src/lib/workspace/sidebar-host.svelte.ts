@@ -38,6 +38,7 @@ import { RepoData } from "#lib/repos/repo-data.svelte.ts";
 import { relativeTime } from "./time.ts";
 import { usageBadge } from "#lib/accounts/usage-badge.svelte.ts";
 import { badgeText, placeRows, withPlacement, type NavRow } from "./mod-nav.ts";
+import { NavPeek } from "./nav-peek.svelte.ts";
 
 export interface SidebarHostProps {
 	session: WorkspaceSession;
@@ -165,14 +166,8 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	// Plan, Actions, Monitors, Apps…) in their group, Yard's own (Pinned, repositories, history), people, settings, and
 	// making a doc or a prototype.
 	let moreAnchor = $state<HTMLElement | null>(null);
-	// ── A mod's row's card (`hover` in `mod.json`): after a moment on the row, gone as soon as the pointer leaves ──
-	let navHover = $state<{ view: string; anchor: HTMLElement } | null>(null);
-	let hoverTimer: ReturnType<typeof setTimeout> | undefined;
-	function hoverNav(view: string, anchor: HTMLElement | null): void {
-		clearTimeout(hoverTimer);
-		if (!anchor) navHover = null;
-		else if (!phone) hoverTimer = setTimeout(() => (navHover = { view, anchor }), 350);
-	}
+	// ── A mod's row's peek (`hover` in `mod.json`): after a moment on the row, kept while the pointer is on it ──
+	const peek = new NavPeek(() => phone);
 	/** `key`: a mod's row (`<mod>/<row>`), which a right-click moves to the sidebar. */
 	type MoreRow = { id: string; key?: string; label: string; icon: IconName; href?: string; run?: () => void; aside?: string; current?: boolean; order?: number };
 	/** A mod's rows of More's group `group`, among Yard's own there (each at its `order`). */
@@ -207,8 +202,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	function openPlaceMenu(key: string, anchor: HTMLElement, point?: MenuPoint): void {
 		const row = navRows.find((one) => one.key === key);
 		if (!row) return;
-		clearTimeout(hoverTimer);
-		navHover = null;
+		peek.close();
 		placeMenu = { row, anchor, point };
 	}
 	function placeNav(key: string, where: NavRow["where"]): void {
@@ -258,7 +252,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 			href: row.href,
 			count: row.badge?.count || undefined,
 			...(row.badge?.count && row.badge.tone && row.badge.tone !== "neutral" ? { dot: { tone: row.badge.tone, label: `${row.badge.count} in ${row.label}` } } : {}),
-			...(row.hover ? { onhover: (anchor: HTMLElement | null) => hoverNav(row.hover!, anchor) } : {}),
+			...(row.hover ? { onhover: (anchor: HTMLElement | null) => peek.hover({ view: row.hover!, label: row.label, href: row.href }, anchor) } : {}),
 			...(phone ? {} : { oncontextmenu: (anchor: HTMLElement, point?: MenuPoint) => openPlaceMenu(row.key, anchor, point) }),
 			menu: placeMenu?.row.key === row.key ? { open: true } : undefined,
 			current: row.current,
@@ -325,7 +319,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get accountLinks() { return accountLinks; },
 		get accountOpen() { return accountOpen; },
 		set accountOpen(value) { accountOpen = value; },
-		get navHover() { return navHover; },
+		peek,
 		get moreAnchor() { return moreAnchor; },
 		set moreAnchor(value) { moreAnchor = value; },
 		get moreRows() { return moreRows; },

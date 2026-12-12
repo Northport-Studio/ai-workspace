@@ -19,6 +19,7 @@
 	import { inWorkspace, moduleRef, type ModContext } from "#lib/mods/modules.ts";
 	import { MODULES } from "#lib/mods/shipped.ts";
 	import { ViewActions } from "./actions.svelte.ts";
+	import { dragRow } from "./row-drag.ts";
 	import { ViewData, type ViewContext } from "./data.svelte.ts";
 	import { readModKv, readModPrefs, writeModKv, writeModPrefs } from "./mods.svelte.ts";
 	import type { RegisteredView, ViewRegistry } from "./registry.svelte.ts";
@@ -43,9 +44,11 @@
 		frameScript?: (mod: string, src: string) => { url: string; origin: string | null } | null;
 		/** The workspace, for what frames open in the app (the picker, the start box, a ticket's doc); none in a slot alone. */
 		session?: WorkspaceSession | null;
+		/** List rows drag out as their entities (a sidebar peek's, onto a ticket). */
+		dragRows?: boolean;
 	}
 
-	let { registry, workspaceId, slot, context = {}, only, fill = false, entries, showTitle = false, theme = "light", open, askAgent, frameScript, session = null }: Props = $props();
+	let { registry, workspaceId, slot, context = {}, only, fill = false, entries, showTitle = false, theme = "light", open, askAgent, frameScript, session = null, dragRows = false }: Props = $props();
 
 	const views = $derived(entries ?? registry.forSlot(slot).filter((v) => !only || v.key === only));
 
@@ -135,6 +138,7 @@
 		return {
 			onaction: (action, args) => void it.actions.run(action, args),
 			onopen: (row) => open(row),
+			ondragrow: dragRows ? dragRow : undefined,
 			get selection() {
 				return it.data.selection;
 			},

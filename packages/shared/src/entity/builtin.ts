@@ -78,6 +78,8 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	// An agent of the workspace's crew: free or busy now, as the crew lists it.
 	{ kind: "agent", label: "Agent", icon: "users", accepts: NOTHING, openable: false, becomes: linked },
 	{ kind: "date", label: "Date", icon: "clock", accepts: NOTHING, openable: false, href: keyed("calendar", "day"), becomes: linked },
+	// An entry of the workspace's feedback inbox: dragged from its sidebar peek onto a ticket, it opens in the inbox.
+	{ kind: "feedback", label: "Feedback", icon: "feedback", accepts: NOTHING, keptAs: ["link", "copy"], href: keyed("feedback", "entry"), becomes: linked },
 ];
 
 /**

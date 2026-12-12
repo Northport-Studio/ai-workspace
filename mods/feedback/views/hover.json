@@ -1,0 +1,23 @@
+{
+  "id": "hover",
+  "title": "Feedback",
+  "slot": "nav.hover",
+  "data": {
+    "fresh": { "query": { "kind": "feedback", "where": { "Status.state": "new" }, "limit": 200 } },
+    "open": { "query": { "kind": "feedback", "where": { "Status.state": ["new", "seen", "in_progress"] }, "limit": 200 } },
+    "latest": { "query": { "kind": "feedback", "where": { "Status.state": ["new", "seen", "in_progress"] }, "limit": 8 } }
+  },
+  "body": [
+    {
+      "row": {
+        "gap": "md",
+        "children": [
+          { "stat": { "value": "{{ len(fresh) }}", "label": "New" } },
+          { "stat": { "value": "{{ len(open) }}", "label": "Open" } }
+        ]
+      }
+    },
+    { "text": { "text": "Latest · drag one onto a ticket", "style": "small", "tone": "muted" } },
+    { "list": { "rows": "latest", "title": "Title.text", "subtitle": "Tags.tags", "status": "Status.state", "empty": "Nothing new came in." } }
+  ]
+}

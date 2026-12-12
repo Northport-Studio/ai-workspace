@@ -12,7 +12,7 @@ import { entityKindOf } from "@yard/shared/entity";
 import { and, asc, desc, eq, exists, ilike, inArray, isNull, lt, not, like, or, type SQL } from "drizzle-orm";
 import { shipState } from "@yard/shared/ui/app/container-status.ts";
 import type { Db } from "../../db/client.ts";
-import { chat, chatMessage, container, containerRepo, conversation, conversationMember, crewRule, cronMonitor, flow, repo, runner, searchDocument, task, workspace, workspaceAgent, workspaceRunner } from "../../db/schema/index.ts";
+import { chat, chatMessage, container, containerRepo, conversation, conversationMember, crewRule, cronMonitor, feedbackEntry, flow, repo, runner, searchDocument, task, workspace, workspaceAgent, workspaceRunner } from "../../db/schema/index.ts";
 import { attachedItems, docTexts, type AttachedItem } from "../attached.ts";
 import { conversationDtos } from "../conversations.ts";
 import { likeContains } from "../search.ts";
@@ -570,5 +570,55 @@ registerEntityAdapter({
 			.from(searchDocument)
 			.where(and(...docRows(workspaceId), eq(searchDocument.entityKey, `doc:${rawId}`)));
 		return row ? docEntity(row) : null;
+	},
+});
+
+type FeedbackRow = typeof feedbackEntry.$inferSelect;
+const FEEDBACK_STATUS: Record<FeedbackRow["status"], { label: string; tone: "neutral" | "info" | "success" | "warning" }> = {
+	new: { label: "New", tone: "info" },
+	seen: { label: "Seen", tone: "neutral" },
+	in_progress: { label: "In progress", tone: "warning" },
+	done: { label: "Done", tone: "success" },
+};
+
+/**
+ * An entry of the workspace's feedback inbox (`feedback_entry`), as its sidebar peek lists it and a ticket attaches
+ * it. Archived entries are left out of a list; `GET /entities/feedback:<id>` still has one.
+ */
+function feedbackEntity(row: FeedbackRow): StoredEntity {
+	const at = row.statusAt ?? row.createdAt;
+	const status = FEEDBACK_STATUS[row.status];
+	const state = row.archivedAt ? "archived" : row.status;
+	const components: Record<string, StoredComponent> = {
+		Title: derived({ text: row.title || "Untitled" }, null, row.createdAt),
+		Text: derived({ markdown: row.body }, null, row.createdAt),
+		Status: derived({ state, label: row.archivedAt ? "Archived" : status.label, tone: row.archivedAt ? "neutral" : status.tone }, row.statusById, at),
+		Tags: derived({ tags: [row.kind] }, null, row.createdAt),
+		Context: contextOf("feedback", at),
+		Preview: derived({ href: `/feedback?entry=${row.id}`, inPlace: null }, null, at),
+	};
+	return { id: `feedback:${row.id}`, kind: "feedback", workspaceId: row.workspaceId, ownerMod: "core", source: "feedback", createdBy: null, createdAt: row.createdAt.toISOString(), components };
+}
+
+registerEntityAdapter({
+	kind: "feedback",
+	provides: ["Title", "Text", "Status", "Tags", "Context", "Preview"],
+	async list(db, input) {
+		const conditions = [eq(feedbackEntry.workspaceId, input.workspaceId), isNull(feedbackEntry.archivedAt)];
+		if (input.before) conditions.push(lt(feedbackEntry.createdAt, input.before));
+		const q = qOf(input, feedbackEntry.title);
+		if (q) conditions.push(q);
+		const filtered = !!input.where?.length || !!input.has?.length;
+		const rows = await db
+			.select()
+			.from(feedbackEntry)
+			.where(and(...conditions))
+			.orderBy(desc(feedbackEntry.createdAt))
+			.limit(filtered ? Math.max(input.limit, 500) : input.limit);
+		return rows.map(feedbackEntity).filter((e) => passes(e, input)).slice(0, input.limit);
+	},
+	async get(db, workspaceId, rawId) {
+		const [row] = await db.select().from(feedbackEntry).where(and(eq(feedbackEntry.id, rawId), eq(feedbackEntry.workspaceId, workspaceId)));
+		return row ? feedbackEntity(row) : null;
 	},
 });

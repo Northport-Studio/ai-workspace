@@ -15,6 +15,11 @@
 	import { withDocs } from "./docs-section.ts";
 	import { HoldSheet } from "./hold-sheet.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
+	import { rowHref } from "#lib/views/row-drag.ts";
+	import { inWorkspace } from "#lib/mods/modules.ts";
+	import { page } from "$app/state";
+	import { IconButton, Segmented, type SegmentedItem } from "@yard/shared/ui";
+	import type { PeekMode, PeekShown } from "./nav-peek.svelte.ts";
 	import { contextMenuAt, portal } from "@yard/shared/ui";
 	import { floating } from "@yard/shared/ui/controls/floating.ts";
 
@@ -34,6 +39,20 @@
 		navigate: (href) => props.onnavigate(href),
 		select: (item, section) => (selectableHere(item.kind, section) ? () => props.sidebar.select(item, "pick", section as never) : null),
 	});
+	// ── A mod's peek: a bar the page's height just right of the sidebar, or a card by the row ──
+	const PEEK_MODES: SegmentedItem[] = [
+		{ value: "bar", label: "Bar", icon: "panel-left", title: "Show as a bar beside the sidebar" },
+		{ value: "card", label: "Card", icon: "columns", title: "Show as a card by the row" },
+	];
+	/** Where the bar starts: the sidebar's right edge (the row's sidebar), over the page. */
+	const barLeft = (anchor: HTMLElement): number => Math.round((anchor.closest("aside") ?? anchor).getBoundingClientRect().right);
+	/** A row of the peek clicked: its page, and the peek goes. */
+	function openPeekRow(row: unknown): void {
+		const href = rowHref(row);
+		if (!href) return;
+		host.peek.close();
+		onnavigate(inWorkspace(href, page.url.pathname) ?? href);
+	}
 	const FOOT_ROW = "mx-2 flex items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover";
 	/** Each view a mod adds to `sidebar.section` is a section of its own, folded, moved and hidden like Yard's. */
 	const modSections = $derived<NavKindSection[]>(registry.forSlot("sidebar.section").map((entry) => ({ id: viewSectionId(entry.key), label: entry.view.title || entry.key, items: [], folded: sidebar.tree.folded(viewSectionId(entry.key)), body: modSection })));
@@ -49,6 +68,9 @@
 		{ id: "computers", label: "Computers", icon: "monitor" as const, href: `${props.base}/computers`, current: props.place === "computers" },
 	]);
 </script>
+
+<!-- Esc closes a peek, wherever focus is. -->
+<svelte:window onkeydown={(event) => { if (event.key === "Escape" && host.peek.shown) { event.preventDefault(); host.peek.close(); } }} />
 
 {#snippet switcher()}
 	<ContextSwitcher
@@ -220,12 +242,35 @@
 
 <ProjectBulkDialogs bulk={sidebar.bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => host.openSettings("general")} />
 
-{#if host.navHover}
-	<!-- A mod's row's card (`hover` in its `mod.json`): its `nav.hover` view, drawn beside the row. -->
-	<div use:portal use:floating={{ anchor: host.navHover.anchor, placement: "right-start", gap: 6 }} role="tooltip" class="pointer-events-none z-[80] flex w-72 max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-control border border-line-strong bg-surface p-3 text-small text-fg shadow-overlay" data-nav-hover={host.navHover.view}>
-		<ViewSlot {registry} workspaceId={workspace.id} slot="nav.hover" only={host.navHover.view} context={{ me: session.user }} open={() => {}} />
-	</div>
+{#if host.peek.shown}
+	{@const shown = host.peek.shown}
+	{@const mode = host.peek.mode(shown.view)}
+	<!-- A mod's row's peek (`hover` in its `mod.json`): its `nav.hover` view, as a bar beside the sidebar or a card by the row. -->
+	{#if mode === "bar"}
+		<div use:portal role="dialog" aria-label={shown.label} tabindex="-1" class="fixed inset-y-0 z-[80] flex w-80 max-w-[calc(100vw-16px)] flex-col overflow-hidden border-r border-line-strong bg-surface text-small text-fg shadow-overlay" style={`left:${barLeft(shown.anchor)}px`} onpointerenter={() => host.peek.hold(true)} onpointerleave={() => host.peek.hold(false)} ondragstart={() => host.peek.drag(true)} ondragend={() => host.peek.drag(false)} data-nav-hover={shown.view} data-peek-mode="bar">
+			{@render peekBody(shown, mode)}
+		</div>
+	{:else}
+		<div use:portal use:floating={{ anchor: shown.anchor, placement: "right-start", gap: 6, onoutside: () => host.peek.close() }} role="dialog" aria-label={shown.label} tabindex="-1" class="z-[80] flex max-h-[min(560px,calc(100vh-16px))] w-80 max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-control border border-line-strong bg-surface text-small text-fg shadow-overlay" onpointerenter={() => host.peek.hold(true)} onpointerleave={() => host.peek.hold(false)} ondragstart={() => host.peek.drag(true)} ondragend={() => host.peek.drag(false)} data-nav-hover={shown.view} data-peek-mode="card">
+			{@render peekBody(shown, mode)}
+		</div>
+	{/if}
 {/if}
+
+{#snippet peekBody(shown: PeekShown, mode: PeekMode)}
+	<header class="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
+		{#if shown.href}
+			<a class="min-w-0 flex-1 truncate font-medium text-fg no-underline hover:underline" href={shown.href} onclick={() => host.peek.close()}>{shown.label}</a>
+		{:else}
+			<span class="min-w-0 flex-1 truncate font-medium">{shown.label}</span>
+		{/if}
+		<Segmented size="sm" compact label="Show as" role="radio" value={mode} items={PEEK_MODES} onchange={(value) => host.peek.setMode(shown.view, value as PeekMode)} data-peek-switch />
+		<IconButton label="Close" size={24} onclick={() => host.peek.close()}><Icon name="close" size={14} /></IconButton>
+	</header>
+	<div class="min-h-0 flex-1 overflow-y-auto p-3">
+		<ViewSlot {registry} workspaceId={workspace.id} slot="nav.hover" only={shown.view} context={{ me: session.user }} dragRows open={openPeekRow} />
+	</div>
+{/snippet}
 
 {#if moreAnchor}
 	<Menu anchor={moreAnchor} placement="top-start" width={248} label="More" onclose={() => (host.moreAnchor = null)}>

@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-12-11
+updated: 2026-12-12
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -38,6 +38,10 @@ In a workspace, choose **Feedback** in the sidebar, under Studio (it shows how
 many entries are new). Everyone who can open
 the workspace can read the entries. Marking, archiving, deleting, making
 something from an entry and the setup need edit access.
+
+Rest the pointer on **Feedback** in the sidebar for its peek: how many entries
+are new and open, and the latest ones. Click one to open it here, or drag it
+onto a ticket to attach it ([peeks](../mods/reference.md#peeks)).
 
 The inbox is the **Feedback** [mod by Yard](../mods/by-yard.md). With it
 turned off, the page says so, `yard feedback` stops, and the API routes, the
