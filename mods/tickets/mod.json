@@ -5,7 +5,7 @@
   "by": "yard",
   "icon": "ticket",
   "description": "A board of the workspace's tasks as tickets: hand one to an agent, a rule or a local model, start it now or when an agent is free, and review its plan, its work and its questions in one place.",
-  "needs": ["read: task", "read: project", "read: agent", "read: computer", "core.task.create", "core.task.set", "core.task.start", "core.task.attach", "core.task.detach", "core.project.approve", "core.project.reply"],
+  "needs": ["read: task", "read: project", "read: agent", "read: computer", "read: person", "core.task.create", "core.task.set", "core.task.start", "core.task.attach", "core.task.detach", "core.project.approve", "core.project.reply"],
   "views": ["views/page.json", "views/hover.json"],
   "nav": [
     {

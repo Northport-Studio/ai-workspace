@@ -34,6 +34,14 @@ describe("the board's columns", () => {
 		expect(col(ticket(11, { Status: { state: "review", label: "T-11" } }))).toBe("review");
 	});
 
+	test("Works on it is an agent, or else the person the ticket is handed to; either one picks it (Todo)", () => {
+		expect(board.agentKey!(ticket(1, { Agent: { agentId: "wag_cc", model: "opus-5.5" }, Assignee: { userIds: ["u_mia"] } }))).toBe("agent:wag_cc");
+		expect(board.agentKey!(ticket(2, { Agent: { ruleId: "crw_1" } }))).toBe("agent:crw_1");
+		expect(board.agentKey!(ticket(3, { Agent: { runnerId: "cmp_1" }, Assignee: { userIds: ["u_mia"] } }))).toBe("person:u_mia");
+		expect(board.agentKey!(ticket(4, { Agent: { runnerId: "cmp_1" } }))).toBeNull();
+		expect(board.columnOf!(ticket(5, { Assignee: { userIds: ["u_mia"] } }), null)).toBe("todo");
+	});
+
 	test("Backlog is by priority, then oldest; a question comes first In progress; a project without a ticket still shows", () => {
 		const tasks = [ticket(3), ticket(1), ticket(2, { Priority: { level: 3 } }), ticket(4, { Project: { id: "p1" } }), ticket(5, { Project: { id: "p2" } })];
 		const projects = [project("p1", "working"), project("p2", "question"), project("p3", "plan"), project("p4", "question")];

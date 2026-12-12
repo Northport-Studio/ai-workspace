@@ -104,4 +104,23 @@ describe("a ticket's doc and context", () => {
 		await json(approved(mia, "core.task.set", { task: made.ref, repoIds: [rp!.id] }));
 		expect((await entity(mia)).components.Repos?.data).toEqual({ items: [{ id: rp!.id, name: "hearth" }] });
 	});
+
+	test("Works on it: the workspace's people are listed by name, and a ticket handed to one has them, not an agent", async () => {
+		const stranger = await t.signUp("sam@elsewhere.dev", "Sam Other");
+		await t.createOrg(stranger, "Elsewhere");
+		const people = await json<{ entities: StoredEntity[] }>(alex.get(`${base}/entities?kind=person`));
+		expect(people.entities.map((e) => [e.id, (e.components.Title?.data as { text: string }).text]).sort((a, b) => a[1]!.localeCompare(b[1]!))).toEqual([
+			[`person:${alex.id}`, "Alex Kim"],
+			[`person:${mia.id}`, "Mia Chen"],
+		]);
+		expect((await json<StoredEntity>(mia.get(`${base}/entities/person:${alex.id}`))).kind).toBe("person");
+		expect((await mia.get(`${base}/entities/person:${stranger.id}`)).status).toBe(404);
+		// Someone outside the workspace reads no one.
+		expect((await stranger.get(`${base}/entities?kind=person`)).ok).toBe(false);
+
+		await json(approved(mia, "core.task.set", { task: made.ref, assigneeId: alex.id, agent: null }));
+		const handed = await entity(mia);
+		expect(handed.components.Assignee?.data).toEqual({ userIds: [alex.id] });
+		expect(handed.components.Agent).toBeUndefined();
+	});
 });

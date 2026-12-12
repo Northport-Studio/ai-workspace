@@ -149,9 +149,11 @@ async function newProject(ctx: CoreContext, input: { title: string; text: string
 const choiceOf = (args: { agentId?: string; ruleId?: string }, fallback?: TaskAgent | null): AgentChoice => {
 	if (args.agentId) return { agentId: args.agentId };
 	if (args.ruleId) return { ruleId: args.ruleId };
-	if (fallback?.agentId) return { agentId: fallback.agentId };
-	if (fallback?.ruleId) return { ruleId: fallback.ruleId };
-	return {};
+	// The ticket's "Works on it": the agent with the model picked for it.
+	const model = fallback?.model ? { model: fallback.model } : {};
+	if (fallback?.agentId) return { agentId: fallback.agentId, ...model };
+	if (fallback?.ruleId) return { ruleId: fallback.ruleId, ...model };
+	return model;
 };
 
 const TaskStart = z.object({ task: Ref, flow: z.enum(["spec", "direct"]).optional() }).extend(Choice.shape);

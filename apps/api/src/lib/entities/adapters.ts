@@ -12,10 +12,11 @@ import { entityKindOf } from "@yard/shared/entity";
 import { and, asc, desc, eq, exists, ilike, inArray, isNull, lt, not, like, or, type SQL } from "drizzle-orm";
 import { shipState } from "@yard/shared/ui/app/container-status.ts";
 import type { Db } from "../../db/client.ts";
-import { chat, chatMessage, container, containerRepo, conversation, conversationMember, crewRule, cronMonitor, feedbackEntry, flow, repo, runner, searchDocument, task, workspace, workspaceAgent, workspaceRunner } from "../../db/schema/index.ts";
+import { chat, chatMessage, container, containerRepo, conversation, conversationMember, crewRule, cronMonitor, feedbackEntry, flow, orgMember, repo, runner, searchDocument, task, user, workspace, workspaceAgent, workspaceRunner } from "../../db/schema/index.ts";
 import { attachedItems, docTexts, type AttachedItem } from "../attached.ts";
 import { conversationDtos } from "../conversations.ts";
 import { likeContains } from "../search.ts";
+import { workspaceAccess } from "../workspace-scope.ts";
 import type { ListInput, Viewer } from "./store.ts";
 
 export interface EntityAdapter {
@@ -393,6 +394,50 @@ registerEntityAdapter({
 	async get(db, workspaceId, rawId, viewer) {
 		const found = (await computersOf(db, workspaceId, viewer)).find(({ row }) => row.id === rawId);
 		return found ? computerEntity(found.row, workspaceId, found.here) : null;
+	},
+});
+
+/** A person who may open the workspace, as a ticket's "Works on it" names them: their name, nothing else. */
+type PersonRow = { id: string; name: string; createdAt: Date };
+function personEntity(row: PersonRow, workspaceId: string): StoredEntity {
+	const components: Record<string, StoredComponent> = {
+		Title: derived({ text: row.name }, null, row.createdAt),
+		Context: contextOf("person", row.createdAt),
+	};
+	return { id: `person:${row.id}`, kind: "person", workspaceId, ownerMod: "core", source: "person", createdBy: null, createdAt: row.createdAt.toISOString(), components };
+}
+
+/** The people of the workspace's organization who may open it (and are not disabled), by name. Only for someone who may open it too. */
+async function peopleOf(db: Db, workspaceId: string, viewer: Viewer | null): Promise<PersonRow[]> {
+	if (!viewer || !(await workspaceAccess(db, viewer.userId, workspaceId))) return [];
+	const [ws] = await db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, workspaceId));
+	if (!ws) return [];
+	const rows = await db
+		.select({ id: user.id, name: user.name, createdAt: user.createdAt })
+		.from(orgMember)
+		.innerJoin(user, and(eq(user.id, orgMember.userId), isNull(user.disabledAt)))
+		.where(eq(orgMember.orgId, ws.orgId))
+		.orderBy(asc(user.name))
+		.limit(500);
+	const out: PersonRow[] = [];
+	for (const row of rows) if (await workspaceAccess(db, row.id, workspaceId)) out.push(row);
+	return out;
+}
+
+registerEntityAdapter({
+	kind: "person",
+	provides: ["Title", "Context"],
+	async list(db, input, viewer) {
+		const rows = await peopleOf(db, input.workspaceId, viewer);
+		return rows
+			.filter((row) => !input.before || row.createdAt < input.before)
+			.map((row) => personEntity(row, input.workspaceId))
+			.filter((e) => passes(e, input))
+			.slice(0, input.limit);
+	},
+	async get(db, workspaceId, rawId, viewer) {
+		const found = (await peopleOf(db, workspaceId, viewer)).find((row) => row.id === rawId);
+		return found ? personEntity(found, workspaceId) : null;
 	},
 });
 

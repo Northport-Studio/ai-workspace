@@ -29,10 +29,12 @@
 	};
 
 	/** The ticket's agent or rule: its key in the agents list (`agent:<id>`), or null. */
+	/** Who works on a ticket: `agent:<id>` for an agent or a rule, else `person:<userId>` for the person it is handed to, else null. */
 	function agentKey(task) {
 		var a = data(task, "Agent");
-		if (!a) return null;
-		return a.agentId ? "agent:" + a.agentId : a.ruleId ? "agent:" + a.ruleId : null;
+		if (a && (a.agentId || a.ruleId)) return "agent:" + (a.agentId || a.ruleId);
+		var people = (data(task, "Assignee") || {}).userIds || [];
+		return people[0] ? "person:" + people[0] : null;
 	}
 
 	/**
@@ -314,7 +316,7 @@
 		};
 		// `overview`: each project's Project tab as `yard.project` last gave it ({ value } or { error }), by raw id;
 		// `images`: pictures read so far as data URLs, by project and path.
-		var state = { tasks: [], projects: [], agents: [], computers: [], filter: null, open: null, tab: null, loaded: false, overview: {}, images: {} };
+		var state = { tasks: [], projects: [], agents: [], computers: [], people: [], filter: null, open: null, tab: null, loaded: false, overview: {}, images: {} };
 
 		/** `h("div", { className: "x", onclick: f }, child, "text")`. */
 		var h = function (tag, props) {
@@ -370,6 +372,12 @@
 			);
 		};
 		var nameOf = function (key) {
+			if (String(key).indexOf("person:") === 0) {
+				var p = state.people.filter(function (x) {
+					return x.id === key;
+				})[0];
+				return p ? (data(p, "Title") || {}).text || "Someone" : "Someone who left";
+			}
 			var a = agentOf(key);
 			return a ? (data(a, "Title") || {}).text || rawId(key) : "An agent that is gone";
 		};
@@ -389,12 +397,17 @@
 				yard.query("computer", { limit: 100 }).catch(function () {
 					return [];
 				}),
+				// Works on it: the workspace's people. Older hosts have no such kind; the ticket then offers agents only.
+				yard.query("person", { limit: 200 }).catch(function () {
+					return [];
+				}),
 			])
 				.then(function (r) {
 					state.tasks = r[0] || [];
 					state.projects = r[1] || [];
 					state.agents = r[2] || [];
 					state.computers = r[3] || [];
+					state.people = r[4] || [];
 					state.loaded = true;
 					$("notice").hidden = true;
 					if (!state.open) openFromHash();
@@ -949,6 +962,12 @@
 		var agentSelect = function (selected, name) {
 			var select = h("select", { name: name || "agent" });
 			select.appendChild(h("option", { value: "" }, "No one yet (Backlog)"));
+			var people = h("optgroup", { label: "People" });
+			state.people.forEach(function (p) {
+				var option = h("option", { value: p.id }, (data(p, "Title") || {}).text || "Someone");
+				if (p.id === selected) option.selected = true;
+				people.appendChild(option);
+			});
 			var agents = h("optgroup", { label: "Agents" });
 			var rules = h("optgroup", { label: "Rules" });
 			state.agents.forEach(function (a) {
@@ -958,6 +977,7 @@
 				if (a.id === selected) option.selected = true;
 				(isRule(a) ? rules : agents).appendChild(option);
 			});
+			if (people.childNodes.length) select.appendChild(people);
 			if (agents.childNodes.length) select.appendChild(agents);
 			if (rules.childNodes.length) select.appendChild(rules);
 			return select;

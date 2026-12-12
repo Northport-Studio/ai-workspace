@@ -312,26 +312,28 @@
 			return select;
 		};
 
-		/** Who works on it: an agent or a rule (with the agent's model), saved as soon as it is picked. */
+		/** Who works on it: a person, or an agent or a rule (with the agent's model), saved as soon as it is picked. */
 		var worksOn = function (task) {
 			var agent = data(task, "Agent") || {};
 			var key = ctx.agentKey(task);
 			var select = ctx.agentSelect(key, "works-on");
 			select.setAttribute("aria-label", "Works on it");
 			select.addEventListener("change", function () {
-				var choice = ctx.agentChoice(select.value, ctx.state.agents, !!agent.whenFree);
+				// A person (`person:<userId>`) is who the ticket is handed to; an agent or a rule replaces them.
+				var person = select.value.indexOf("person:") === 0 ? select.value.slice(7) : null;
+				var choice = person ? null : ctx.agentChoice(select.value, ctx.state.agents, !!agent.whenFree);
 				if (choice && agent.flow) choice.flow = agent.flow;
 				// Where it runs stays when who works on it changes.
 				if (agent.runnerId) choice = Object.assign(choice || {}, { runnerId: agent.runnerId });
 				select.disabled = true;
-				ctx.call("core.task.set", { task: task.id, agent: choice }).then(function (out) {
+				ctx.call("core.task.set", { task: task.id, agent: choice, assigneeId: person }).then(function (out) {
 					select.disabled = false;
 					if (out) ctx.reload();
 				});
 			});
 			var a = key ? ctx.agentOf(key) : null;
 			var tags = (a && (data(a, "Tags") || {}).tags) || [];
-			var model = agent.model || (tags[0] !== "rule" ? tags[1] : null);
+			var model = a ? agent.model || (tags[0] !== "rule" ? tags[1] : null) : null;
 			return h("span", { className: "works-on" }, select, model ? h("span", { className: "model" }, model) : null);
 		};
 

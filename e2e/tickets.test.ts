@@ -22,6 +22,8 @@ interface TaskDto {
 	docId: string | null;
 	project: { id: string } | null;
 	status: string;
+	assignee: { id: string; name: string } | null;
+	agent: { agentId?: string; ruleId?: string; model?: string; runnerId?: string } | null;
 }
 const task = (n: number) => e2e.api<TaskDto>("alex", `/v1/workspaces/${ws}/tasks/${n}`);
 const attached = async (n: number) => {
@@ -207,6 +209,54 @@ describe("Tickets", () => {
 			await board().getByRole("button", { name: "Open project" }).waitFor(T);
 			expect(await board().locator("[data-start-work]").count()).toBe(0);
 			await keepShot(alex, "tickets-started");
+		}),
+		120_000,
+	);
+
+	test(
+		"Works on it is a person or an agent with its model, from one menu beside Runs on; the start box gets both",
+		journey("tickets-works-on", () => [alex], async () => {
+			const made = await e2e.api<TaskDto>("alex", `/v1/workspaces/${ws}/tasks`, { json: { title: "Sort the asset tags" } });
+			await openTicket("Sort the asset tags");
+			const works = board().locator("select[name='works-on']");
+			const groups = await works.locator("optgroup").evaluateAll((gs) => gs.map((g) => [g.getAttribute("label"), Array.from(g.querySelectorAll("option")).map((o) => [o.value, o.textContent])]));
+			const people = groups.find((g) => g[0] === "People")?.[1] as string[][] | undefined;
+			const agents = groups.find((g) => g[0] === "Agents")?.[1] as string[][] | undefined;
+			expect(people?.length ?? 0).toBeGreaterThan(0);
+			const [personKey, personName] = people![0]! as [string, string];
+			expect(agents?.length ?? 0).toBeGreaterThan(0);
+			expect(await board().locator("select[name='runs-on'] option").first().innerText()).toBe("The workspace's machine");
+
+			// A person: the ticket is handed to them, not to an agent, and it is picked (Todo).
+			await works.selectOption(personKey);
+			const handed = await until("the ticket is the person's", () => task(made.number), (t) => `person:${t.assignee?.id}` === personKey, 20_000);
+			expect(handed.assignee?.name).toBe(personName);
+			expect(handed.agent?.agentId).toBeUndefined();
+			await alex.goto(tickets());
+			await alex.locator("[data-view-frame][data-frame-ready]").first().waitFor(T);
+			await board().locator("[data-column='todo'] [data-ticket]", { hasText: "Sort the asset tags" }).locator(`.who[title='${personName}']`).waitFor(T);
+
+			// An agent: it replaces the person, and its model shows beside it.
+			await openTicket("Sort the asset tags");
+			await works.selectOption(agents![0]![0]!);
+			const agentId = agents![0]![0]!.replace(/^agent:/, "");
+			const picked = await until("the ticket is the agent's", () => task(made.number), (t) => !t.assignee && (t.agent?.agentId === agentId || t.agent?.ruleId === agentId), 20_000);
+			expect(picked.assignee).toBeNull();
+			await board().locator("select[name='works-on']").waitFor(T);
+			expect(await board().locator("select[name='works-on']").inputValue()).toBe(agents![0]![0]!);
+			await keepShot(alex, "tickets-works-on");
+
+			// Start work: the start box has who works and where it runs.
+			await board().locator("[data-start-work]").click();
+			const box = alex.locator("[data-view='home'] [data-composer='start']").first();
+			await box.waitFor(T);
+			await box.locator("[data-composer-model]").first().waitFor(T);
+			await box.locator("[data-composer-machine]").first().waitFor(T);
+
+			// The workspace chat's composer has the same two pickers.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/chat`);
+			await alex.locator("[data-composer-model]").first().waitFor(T);
+			await alex.locator("[data-composer-machine]").first().waitFor(T);
 		}),
 		120_000,
 	);
