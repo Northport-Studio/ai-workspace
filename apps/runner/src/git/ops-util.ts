@@ -102,6 +102,19 @@ export function throttleProgress(report: (p: CloneProgress) => void, everyMs = 2
  * through their filter, which for a repository of large assets on Windows takes minutes, not the 2 of other commands.
  */
 export const CHECKOUT_TIMEOUT_MS = 30 * 60_000;
+
+/**
+ * How long the clone (or fetch) of a workspace's own copy of a repository may take. A large repository on a slow
+ * connection, or on Windows with its virus scanner reading every file, takes well over the quarter of an hour it once
+ * had: stopped there, it failed every time it was tried again and showed "Cloning…" for good. What stops a clone that is
+ * stuck is `PRIMARY_SYNC_IDLE_MS`; this only bounds the rest. The API waits longer than this (`repo.ensure`'s call).
+ */
+export const PRIMARY_SYNC_TIMEOUT_MS = 2 * 60 * 60_000;
+/** A clone or fetch run with `--progress` that has printed nothing for this long is stuck: stopped, and said so. */
+export const PRIMARY_SYNC_IDLE_MS = 10 * 60_000;
+
+/** `fetchArgs` with git's progress on stderr in place of `-q`: a fetch that stands in for a clone says how far it is. */
+export const withProgress = (args: string[]): string[] => args.map((arg) => (arg === "-q" ? "--progress" : arg));
 /** In a primary clone's `.git`: the slug of the project that holds the clone as its own checkout (direct mode). */
 export const DIRECT_MARK = "yard-direct";
 

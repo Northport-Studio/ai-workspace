@@ -8,8 +8,8 @@
 	 * and `data-frame-ready` once its document is up.
 	 */
 	import { untrack } from "svelte";
-	import { FRAME_SANDBOX, FRAME_SHELL, frameChange, frameData, frameDocument, frameReply, frameShellMessage, frameSubmit, frameTheme, readFrameMessage } from "../../src/view/index.ts";
-	import type { FrameApi, ViewKv } from "./host.ts";
+	import { FRAME_SANDBOX, FRAME_SHELL, frameChange, frameData, frameDocHeight, frameDocument, frameReply, frameShellMessage, frameSubmit, frameTheme, readFrameMessage, type FrameRect } from "../../src/view/index.ts";
+	import type { FrameApi, FrameDocAt, FrameOverlay, ViewKv } from "./host.ts";
 
 	interface Props {
 		/** The mod's script, by URL, with the origin its files come from. */
@@ -52,6 +52,35 @@
 		// A compose sidebar waits for the frame's `onsubmit` (`submitted`, by id); it goes when the frame does.
 		const submits = new Map<number, (error: string | null) => void>();
 		const gone = new AbortController();
+		// Doc editors drawn over the frame (`yard.doc`), by task: where the frame last said each element is.
+		// …and reply boxes (`yard.reply`), under `reply:<project>`.
+		const docs = new Map<string, { placed: FrameOverlay | null; rect: FrameRect | null; closed: boolean }>();
+		/** Draws what `make` gives over the frame's element under `key`, in place of what was there; resolves when drawn. */
+		const overlay = <T extends FrameOverlay>(key: string, rect: FrameRect, make: (at: FrameDocAt, onheight: (height: number) => void) => Promise<T>): Promise<T> => {
+			closeDoc(key);
+			const entry: { placed: FrameOverlay | null; rect: FrameRect | null; closed: boolean } = { placed: null, rect, closed: false };
+			docs.set(key, entry);
+			return make(docAt(rect), (height) => post(frameDocHeight(key, height))).then((placed) => {
+				// The frame let go of it (or went) while it was being made: it goes at once.
+				if (entry.closed) placed.close();
+				else (entry.placed = placed), placed.place(entry.rect ? docAt(entry.rect) : null);
+				return placed;
+			});
+		};
+		const docAt = (rect: FrameRect): FrameDocAt => {
+			const box = el.getBoundingClientRect();
+			return { rect: { x: box.left + rect.x, y: box.top + rect.y, w: rect.w, h: rect.h }, clip: { x: box.left, y: box.top, w: box.width, h: box.height } };
+		};
+		const placeDocs = () => {
+			for (const doc of docs.values()) doc.placed?.place(doc.rect ? docAt(doc.rect) : null);
+		};
+		const closeDoc = (task: string) => {
+			const doc = docs.get(task);
+			if (!doc) return;
+			doc.closed = true;
+			doc.placed?.close();
+			docs.delete(task);
+		};
 		const submitTo = (id: number) => (values: Parameters<typeof frameSubmit>[1]) =>
 			new Promise<string | null>((resolve) => {
 				const timer = setTimeout(() => settle("The page did not answer. Try again."), 60_000);
@@ -113,12 +142,38 @@
 			} else if (msg.type === "submitted") submits.get(msg.id)?.(msg.error);
 			else if (msg.type === "project") answer(msg.id, api?.project ? api.project(msg.project) : Promise.reject(new Error("This frame cannot read projects here.")));
 			else if (msg.type === "image") answer(msg.id, api?.image ? api.image(msg.project, msg.path) : Promise.reject(new Error("This frame cannot read projects here.")));
-			else if (msg.type === "kv") {
+			else if (msg.type === "start") answer(msg.id, api?.start ? api.start(msg.draft) : Promise.reject(new Error("This page cannot start work here.")));
+			else if (msg.type === "dropped") answer(msg.id, api?.dropped ? api.dropped(msg.drop) : Promise.reject(new Error("This page cannot read drops here.")));
+			else if (msg.type === "pick") answer(msg.id, api?.pick ? api.pick(msg.opts) : Promise.reject(new Error("This page cannot pick here.")));
+			else if (msg.type === "attach") answer(msg.id, api?.attachFile ? api.attachFile(msg.file, msg.name) : Promise.reject(new Error("This page cannot take files here.")));
+			else if (msg.type === "doc") {
+				if (!api?.doc) answer(msg.id, Promise.reject(new Error("This page cannot show docs here.")));
+				else {
+					const doc = api.doc;
+					const task = msg.task;
+					answer(msg.id, overlay(task, msg.rect, (at, onheight) => doc(task, at, onheight)).then((placed) => ({ docId: placed.docId })));
+				}
+			} else if (msg.type === "replybox") {
+				if (!api?.reply) answer(msg.id, Promise.reject(new Error("This page cannot answer projects here.")));
+				else {
+					const reply = api.reply;
+					const { project, opts } = msg;
+					answer(msg.id, overlay(msg.key, msg.rect, (at, onheight) => reply(project, opts, at, onheight)).then(() => ({})));
+				}
+			} else if (msg.type === "docrect") {
+				const doc = docs.get(msg.task);
+				if (!doc) return;
+				if (!msg.rect) closeDoc(msg.task);
+				else (doc.rect = msg.rect), doc.placed?.place(docAt(msg.rect));
+			} else if (msg.type === "kv") {
 				if (!kv) answer(msg.id, Promise.reject(new Error("This frame has no key–value cache here.")));
 				else answer(msg.id, msg.op === "get" ? kv.get(msg.key, msg.scope) : kv.set(msg.key, msg.value, msg.scope).then(() => msg.value));
 			}
 		};
 		addEventListener("message", listen);
+		// The frame itself moves when the app's page scrolls or resizes: its doc editors move with it.
+		addEventListener("scroll", placeDocs, true);
+		addEventListener("resize", placeDocs);
 		return {
 			update(next: { doc: string; data: unknown; theme: "light" | "dark" }) {
 				current = next.data;
@@ -127,6 +182,9 @@
 			},
 			destroy: () => {
 				removeEventListener("message", listen);
+				removeEventListener("scroll", placeDocs, true);
+				removeEventListener("resize", placeDocs);
+				for (const task of [...docs.keys()]) closeDoc(task);
 				for (const stop of watches.values()) stop();
 				watches.clear();
 				for (const settle of submits.values()) settle("The page closed.");

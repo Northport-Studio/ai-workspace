@@ -18,5 +18,8 @@ export async function conflictingFiles(tree: Worktree): Promise<string[]> {
 /** Fetches the worktree's base from GitHub. */
 export const fetchBase = (tree: Worktree) => unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: params(tree) }));
 
+/** Merges the worktree's base in and leaves its conflicts in the files, to resolve by hand in the Changes tab. */
+export const startMerge = (tree: Worktree) => unwrap(api.POST("/v1/workspaces/{ws}/git/merge/start", { params: params(tree) }));
+
 /** Aborts the merge or rebase half done in the worktree; fails with `nothing_to_abort` when there is none. */
 export const abortOperation = (tree: Worktree) => unwrap(api.POST("/v1/workspaces/{ws}/git/abort", { params: params(tree) }));

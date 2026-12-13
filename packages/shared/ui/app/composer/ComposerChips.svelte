@@ -51,6 +51,9 @@
 		onbranch?: (id: string, anchor: HTMLElement) => void;
 		/** Said after the chips: "and 3 more". */
 		note?: string;
+		/** Offered, not added: a dashed "+ name" each, added when clicked (`onsuggest`). */
+		suggested?: { id: string; label: string }[];
+		onsuggest?: (id: string) => void;
 		/** Something is dragged over the composer that it takes as context. */
 		dropping?: boolean;
 		/** What the hint says while something is dragged over. */
@@ -58,7 +61,7 @@
 		disabled?: boolean;
 	}
 
-	let { chips, onremove, onopen, onadd, addLabel, onbranch, note, dropping = false, dropLabel = "Drop to add as context", disabled = false }: Props = $props();
+	let { chips, onremove, onopen, onadd, addLabel, onbranch, note, suggested = [], onsuggest, dropping = false, dropLabel = "Drop to add as context", disabled = false }: Props = $props();
 
 	/** A chip's id is its reference's key (`doc:<id>`), so it drags as that; one that is not (a page's own) stays put. */
 	function chipRef(chip: ComposerChip): EntityRef | undefined {
@@ -122,6 +125,18 @@
 		</ResourceChip>
 	{/each}
 	{#if note}<span class="text-small text-fg-muted" data-composer-chips-note>{note}</span>{/if}
+	{#if suggested.length && onsuggest && !disabled}
+		<span class="text-small text-fg-muted">Suggested:</span>
+		{#each suggested as chip (chip.id)}
+			<button
+				type="button"
+				title="Add {chip.label}"
+				class="inline-flex h-7 min-w-0 flex-none items-center gap-1 rounded-control border border-dashed border-line-strong bg-transparent px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg"
+				data-composer-suggest={chip.id}
+				onclick={() => onsuggest(chip.id)}><Icon name="plus" size={12} class="flex-none" /><span class="max-w-[160px] truncate">{chip.label}</span></button
+			>
+		{/each}
+	{/if}
 	{#if dropping}
 		<span class="[:root[data-drag-layer]_&]:hidden inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-2 py-1 text-small font-medium text-accent-text" data-composer-drop-hint><Icon name="plus" size={12} class="flex-none" /><span class="min-w-0">{dropLabel}</span></span>
 	{:else if onadd && !disabled}

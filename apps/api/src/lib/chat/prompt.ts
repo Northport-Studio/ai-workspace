@@ -92,6 +92,8 @@ export interface PromptInput {
 	verification?: { depth: "quick" | "standard" | "thorough"; from: "workspace" | "project" };
 	/** Commands an earlier turn of this chat left running in the box, which Yard still follows. */
 	background?: { command: string; startedAt: string }[];
+	/** The account's plan-limit windows as last seen, when one was far used: the agent sizes its work to what is left. */
+	usage?: { kind: string; usedPercent: number; resetsAt: string | null }[];
 	/** The project's test runs as Yard reads them: those going, and the last ones that ended. */
 	testRuns?: TestRun[];
 	/** A project turn: the blocks and repositories linked from its chat since the last message, named as newly added. */
@@ -335,6 +337,8 @@ export interface PromptEnvironment {
 	 * this box's runner meets it, and the runner a person picked for `yard remote run` (null: none yet).
 	 */
 	need?: { label: string; metHere: boolean; chosen: string | null } | null;
+	/** "Runs on" picked when the project was made, with no need declared: the machine its builds and commands run on. */
+	runsOn?: string | null;
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
@@ -389,7 +393,7 @@ export function needsLine(env: PromptEnvironment): string {
 	const how =
 		' When checking the work needs a machine this box is not (another operating system such as Windows or macOS, a real signed-in screen, a GPU or KVM this computer lacks), do not fake it and do not move the workspace: run `yard needs set desktop --os <windows|macos|linux> [--real-screen] [--gpu] [--kvm] --why "<what it is for>"`. A card in the chat then lets a person pick one of the organization\'s computers, and `yard remote run -- <command>` runs commands there against this project\'s worktrees as they are now; what the command writes to `$YARD_OUT` (screenshots above all) comes back under `.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`. A Linux desktop is not such a need: this box has a virtual display (`yard-display`).';
 	const need = env.need;
-	if (!need) return how;
+	if (!need) return env.runsOn ? `${how} This project runs on ${env.runsOn}: run its builds, tests and other commands there with \`yard remote run -- <command>\`, and edit the files here.` : how;
 	if (need.metHere) return `${how} This project needs a ${need.label}, and this box's computer has it: run its checks here.`;
 	if (need.chosen) return `${how} This project needs a ${need.label}; its remote runs go to ${need.chosen}: check the work there with \`yard remote run -- <command>\` (\`yard remote runners\` says where each computer stands).`;
 	return `${how} This project needs a ${need.label}, and no computer is picked for it yet: say so in one line and end your turn instead of waiting; the next turn is told which computer was picked. Verify what you can here meanwhile.`;
@@ -1115,6 +1119,19 @@ export function crewSection(crew: PromptCrew): string {
 	return lines.join("\n");
 }
 
+/** Used this far (percent), a plan-limit window is told to the agent before it starts something large. */
+export const USAGE_WARN_PERCENT = 70;
+
+/** Readable names of the windows Claude Code reports (`rate_limit_event`); others are shown as they come. */
+const WINDOW_NAMES: Record<string, string> = { five_hour: "5-hour", seven_day: "weekly", seven_day_opus: "weekly Opus", seven_day_sonnet: "weekly Sonnet" };
+
+export function usageSection(usage: PromptInput["usage"]): string {
+	const windows = (usage ?? []).filter((w) => w.usedPercent >= USAGE_WARN_PERCENT);
+	if (!windows.length) return "";
+	const lines = windows.map((w) => `- ${WINDOW_NAMES[w.kind] ?? w.kind.replaceAll("_", " ")} window: ${Math.round(w.usedPercent)}% used${w.resetsAt ? `, resets ${w.resetsAt.slice(0, 16).replace("T", " ")} UTC` : ""}`);
+	return `# AI usage left\n\nWhen your account was last seen, little of its usage was left:\n\n${lines.join("\n")}\n\nBefore you start a large run (a workflow or many subagents at once), say how much is left and ask whether to start it now or after the reset, unless the person already said to go ahead. Work in steps that save their results as they go (commits, the progress file, files in the task directory), so a stop at the limit loses little. When the limit is reached, the turn stops and Yard carries it on by itself once usage resets.`;
+}
+
 function backgroundSection(background: PromptInput["background"], now = Date.now()): string {
 	if (!background?.length) return "";
 	const minutes = (iso: string) => Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
@@ -1593,7 +1610,7 @@ export function buildPrompt(input: PromptInput): string {
 		: !input.container && input.sheet ? `Nothing was selected, so no block of tab “${input.sheet.name}” is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : "", linksSection(input.links)].filter(Boolean).join("\n\n");
 	const handoff = input.handoff?.trim() ? `# What happened here while you were away\n\nAnother agent or account worked in this chat since you last did. This is what you have not seen; Yard's chat is the source of truth:\n\n${input.handoff.trim()}` : "";
-	const history = [handoff, familySection(input.family), madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
+	const history = [handoff, familySection(input.family), madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns), usageSection(input.usage)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	// A feature turned off (its mod is off here) is not described: the agent's `yard` commands for it are refused.

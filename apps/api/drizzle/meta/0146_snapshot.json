@@ -1,5 +1,5 @@
 {
-  "id": "4b11f01c-7b67-4bb3-ac1c-ecdd0dfb2706",
+  "id": "454c6f80-3813-46b5-bcf6-2faca4a0f25f",
   "prevId": "efd6277a-a356-4d88-b40d-6f875d694e92",
   "version": "7",
   "dialect": "postgresql",
@@ -4494,12 +4494,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "skill": {
-          "name": "skill",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "resumes_turn_id": {
           "name": "resumes_turn_id",
           "type": "text",
@@ -4965,12 +4959,6 @@
         },
         "effort": {
           "name": "effort",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "skill": {
-          "name": "skill",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -5862,18 +5850,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "skill": {
-          "name": "skill",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -6003,72 +5979,6 @@
           "columns": [
             "container_id",
             "rule_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.crew_skill_model": {
-      "name": "crew_skill_model",
-      "schema": "",
-      "columns": {
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "skill": {
-          "name": "skill",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "effort": {
-          "name": "effort",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "crew_skill_model_workspace_id_workspace_id_fk": {
-          "name": "crew_skill_model_workspace_id_workspace_id_fk",
-          "tableFrom": "crew_skill_model",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "crew_skill_model_workspace_id_skill_provider_pk": {
-          "name": "crew_skill_model_workspace_id_skill_provider_pk",
-          "columns": [
-            "workspace_id",
-            "skill",
-            "provider"
           ]
         }
       },
@@ -19846,6 +19756,19 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "doc_id": {
+          "name": "doc_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "repo_ids": {
+          "name": "repo_ids",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
         },
         "position": {
           "name": "position",

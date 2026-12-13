@@ -16,6 +16,8 @@ export interface GitOptions {
 	author?: GitAuthor;
 	stdin?: string;
 	timeoutMs?: number;
+	/** Stops it once it has printed nothing on stderr for this long (`runInBox`'s `idleMs`): with `--progress`, it is stuck. */
+	idleMs?: number;
 	maxBytes?: number;
 	/** Do not throw on a non-zero exit. */
 	allowFail?: boolean;
@@ -227,16 +229,20 @@ export class Git {
 		if (trace) Object.assign(env, { GIT_TRACE: "1", GIT_TRACE_SETUP: "1", GIT_TRACE_PERFORMANCE: "1" });
 		const started = Date.now();
 		// With a token, git runs as a job of its own (`isolated`): nothing in the box can read the token from `/proc`.
-		const result = await runInBox(this.driver, spec, argv, { cwd, env, stdin: options.stdin, timeoutMs: options.timeoutMs ?? 120_000, maxBytes: options.maxBytes, isolated: !!options.auth, onStderr: options.onStderr });
+		const result = await runInBox(this.driver, spec, argv, { cwd, env, stdin: options.stdin, timeoutMs: options.timeoutMs ?? 120_000, idleMs: options.idleMs, maxBytes: options.maxBytes, isolated: !!options.auth, onStderr: options.onStderr });
 		const durationMs = Date.now() - started;
 		if (trace) log.info("git", { args: gitArgs(argv), cwd, code: result.code, durationMs, ...(result.timedOut ? { timedOut: true } : {}), stderr: gitOutput({ stdout: "", stderr: result.stderr }) });
 		const refused = options.auth ? authRefusal(result) : null;
 		if (refused) throw refused;
 		// Stopped by the time limit: said as that, not as whatever a killed git (or its LFS filter) printed last.
 		if (result.timedOut && !options.allowFail) {
-			const limit = options.timeoutMs ?? 120_000;
+			const limit = result.stalled && options.idleMs ? options.idleMs : (options.timeoutMs ?? 120_000);
 			const minutes = limit >= 60_000 ? `${Math.round(limit / 60_000)} minute${limit >= 120_000 ? "s" : ""}` : limit >= 1000 ? `${Math.round(limit / 1000)} seconds` : `${limit} ms`;
-			throw new RpcError("git_timeout", `git ${gitSubcommand(args)} took longer than ${minutes} and was stopped.`, { ...(await this.failureDetail(spec, cwd, argv, result, durationMs)) });
+			const said = result.stalled ? `made no progress for ${minutes}` : `took longer than ${minutes}`;
+			// Stuck: where it was (`Receiving objects:  45% (…)`), which is where it hung. A command stopped mid-way by the
+			// overall limit is not quoted: what a killed git (or its LFS filter) printed last misleads.
+			const at = result.stalled ? outputLines(result.stderr).at(-1)?.trim().slice(0, 160) : undefined;
+			throw new RpcError("git_timeout", `git ${gitSubcommand(args)} ${said} and was stopped.${at ? ` Its last output: ${at}` : ""}`, { ...(await this.failureDetail(spec, cwd, argv, result, durationMs)) });
 		}
 		if (result.code !== 0 && !options.allowFail) throw new GitError(args, result, await this.failureDetail(spec, cwd, argv, result, durationMs));
 		return result;

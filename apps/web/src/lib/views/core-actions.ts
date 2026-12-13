@@ -11,6 +11,8 @@ const SERVER_ACTIONS: [string, string][] = [
 	["core.task.create", "Create task"],
 	["core.task.set", "Save task"],
 	["core.task.start", "Start task"],
+	["core.task.attach", "Attach context"],
+	["core.task.detach", "Remove context"],
 	["core.project.create", "Start project"],
 	["core.project.approve", "Approve plan"],
 	["core.project.reply", "Reply"],

@@ -621,6 +621,8 @@ export const DocMeta = z.object({
 	archived: z.boolean().optional().catch(undefined),
 	/** How agents' edits to it land: `ask` waits for Accept, `direct` applies those asked for at once. Unset: as the workspace says. */
 	agentEdits: z.enum(["ask", "direct"]).optional().catch(undefined),
+	/** The record it belongs to (`task:<id>`, a ticket's description): edited there, never listed with the docs. */
+	owner: z.string().max(80).optional().catch(undefined),
 });
 export type DocMeta = z.infer<typeof DocMeta>;
 export const pageFragmentName = (docId: string) => `page:${docId}`;

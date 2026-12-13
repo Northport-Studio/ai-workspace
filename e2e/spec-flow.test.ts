@@ -833,7 +833,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await confirm.innerText()).toContain("This cannot be undone");
 			expect(await confirm.innerText()).toContain("To keep it, close it instead");
 			await confirm.getByRole("button", { name: "Delete project" }).click();
-			await toast(listOf(alex), `Deleted project "${TITLE_A}"`).waitFor(T);
+			await toast(listOf(alex), `Deleting project "${TITLE_A}"`).waitFor(T);
 			for (const page of pages()) {
 				await until("the row goes", () => row(page, slugA).count(), (n) => n === 0);
 				expect(await projectFrames(page).count()).toBe(0);

@@ -125,7 +125,7 @@ type ApiHandler<M extends ApiMethod> = (
 type EventHandler<E extends RunnerEvent> = (runnerId: string, payload: z.output<(typeof runnerEvents)[E]>) => void | Promise<void>;
 
 /** What git on the runner refuses on purpose: the state of the checkout is in the way, nothing is broken. */
-const GIT_REFUSALS = new Set(["upstream_diverged", "git_operation_in_progress", "uncommitted_changes", "no_upstream", "nothing_to_abort", "detached_head"]);
+const GIT_REFUSALS = new Set(["upstream_diverged", "git_operation_in_progress", "uncommitted_changes", "no_upstream", "nothing_to_abort", "nothing_to_finish", "unresolved_conflicts", "detached_head"]);
 
 /** What hosting on a runner refuses on purpose (docs/hosting.md): the app or the runner is not in a state to do it. */
 const HOSTING_REFUSALS = new Set(["no_docker", "proxy_down", "not_on_branch", "hosting_off", "edge_runs_no_apps", "source_unavailable", "not_the_edge", "network_in_use"]);

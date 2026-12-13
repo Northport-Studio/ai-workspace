@@ -66,8 +66,23 @@ const PAGES: Record<string, { label: string; icon: IconName }> = {
 	files: { label: "Files", icon: "folder" },
 	everything: { label: "Everything", icon: "folder" },
 	inbox: { label: "Inbox", icon: "inbox" },
+	chat: { label: "Chat", icon: "chat" },
 	plan: { label: "Plan", icon: "sliders" },
 	calendar: { label: "Calendar", icon: "calendar" },
+	docs: { label: "Docs", icon: "file-text" },
+	mods: { label: "Mods", icon: "puzzle" },
+	computers: { label: "Computers", icon: "server" },
+	pinned: { label: "Pinned", icon: "pin" },
+	accounts: { label: "Accounts", icon: "users" },
+};
+
+/** Addresses that only send you on elsewhere (old links) or are no place to look at: never a tab. */
+const NO_TAB = new Set(["b", "git", "search", "terminal"]);
+
+/** "health-checks" reads "Health checks". */
+const wordsOf = (slug: string): string => {
+	const words = slug.replace(/[-_]+/g, " ").trim();
+	return words ? words[0]!.toUpperCase() + words.slice(1) : slug;
 };
 
 /** Tabs from before the terminal became a panel under the work. */
@@ -83,8 +98,8 @@ export function tabOf(href: string): Omit<OpenTab, "href"> | null {
 		const name = path.split("/").pop() || path;
 		return { key: `repo-file:${second}:${path}`, ref: { kind: "file", id: `${second}:${path}`, label: name }, label: name };
 	}
-	if (first === "c" && second) return { key: `project:${second}`, ref: { kind: "project", id: second, label: second }, label: second };
-	if (first === "docs") return second && second !== "new" ? { key: `doc:${second}`, ref: { kind: "doc", id: second, label: "Doc" }, label: "Doc" } : null;
+	if (first === "c") return second ? { key: `project:${second}`, ref: { kind: "project", id: second, label: second }, label: second } : null;
+	if (first === "docs" && second) return second !== "new" ? { key: `doc:${second}`, ref: { kind: "doc", id: second, label: "Doc" }, label: "Doc" } : null;
 	if (first === "canvases" && second) return { key: `canvas:${second}`, ref: { kind: "canvas", id: second, label: "Canvas" }, label: "Canvas" };
 
 	if (first === "prototypes" && second) return { key: `prototype:${second}`, ref: { kind: "prototype", id: second, label: "Prototype" }, label: "Prototype" };
@@ -97,8 +112,11 @@ export function tabOf(href: string): Omit<OpenTab, "href"> | null {
 		const id = url.searchParams.get("c")!;
 		return { key: `conversation:${id}`, ref: { kind: "conversation", id, label: "Conversation" }, icon: "chat", label: "Conversation" };
 	}
+	// A mod's own page (Tickets, Studio, Running…) is a tab like any other, so every screen can go in a pane.
+	if (first === "mods" && second && second !== "add") return { key: `page:mods/${second}`, icon: "puzzle", label: wordsOf(second) };
 	const page = PAGES[first];
-	return page ? { key: `page:${first}`, icon: page.icon, label: page.label } : null;
+	if (page) return { key: `page:${first}`, icon: page.icon, label: page.label };
+	return NO_TAB.has(first) ? null : { key: `page:${first}`, icon: "puzzle", label: wordsOf(first) };
 }
 
 /** Stored tabs as far as they can be trusted: anything else in the key is ignored. */

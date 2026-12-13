@@ -14,6 +14,7 @@
 	import { tick } from "svelte";
 	import { BranchesPanel, Button, CommitBox, CommitPicker, ConfirmDialog, DiffLines, DiffThread, GitActionBar, GitOperationDialog, Icon, ProofChecks, RepoCards, ReviewerStatus, Segmented, Select, Spinner, ViewState } from "@yard/shared/ui";
 	import ChangedFilesTree from "#lib/code/ChangedFilesTree.svelte";
+	import ConflictEditor from "#lib/code/ConflictEditor.svelte";
 	import { hunkOf } from "#lib/code/diff.ts";
 	import type { DiffAnchor } from "./diff-review.svelte.ts";
 	import type { CommentThread as Thread } from "#lib/comments/comments.svelte.ts";
@@ -41,6 +42,17 @@
 	const uncommitted = $derived(git?.selected === "uncommitted");
 	const readOnly = $derived(!project.canEdit || project.offline);
 	const statusOf = (file: GitFileChange): DiffFileStatus => (file.status === "U" ? "A" : file.status);
+	/** A merge half done with conflicts: the editor that resolves them by hand takes the place of the diff. */
+	const byHand = $derived(!!git && !readOnly && git.canResolveByHand);
+	$effect(() => {
+		if (git && byHand) git.manual.sync(git.conflicted);
+	});
+	/** "Resolve manually": the base is merged in with its conflicts kept, and the editor opens on them. */
+	async function resolveByHand() {
+		if (!git) return;
+		finishing = false;
+		await git.resolveByHand();
+	}
 
 	const commitOptions = $derived(
 		git
@@ -254,9 +266,12 @@
 					{/if}
 					{#if git.conflicts && (git.conflicts.loading || git.conflicts.files.length > 0 || git.mergeable === "conflicting") && !git.operation && container.status !== "done"}
 						<div class="border-b border-line bg-bg-subtle px-5 py-2 max-sm:px-4">
-							<ConflictNotice title={git.pr?.state === "open" && git.mergeable === "conflicting" ? `#${git.pr.number} conflicts with ${git.baseLabel}` : `${git.baseLabel} conflicts with this branch`} files={git.conflicts.files} loading={git.conflicts.loading} {resolving} busy={sending} readonly={readOnly} onresolve={() => void resolve()} />
+							<ConflictNotice title={git.pr?.state === "open" && git.mergeable === "conflicting" ? `#${git.pr.number} conflicts with ${git.baseLabel}` : `${git.baseLabel} conflicts with this branch`} files={git.conflicts.files} loading={git.conflicts.loading} {resolving} busy={sending} manualBusy={git.busy === "manual"} readonly={readOnly} onresolve={() => void resolve()} onmanual={() => void resolveByHand()} />
 						</div>
 					{/if}
+					{#if byHand}
+						<ConflictEditor merge={git.manual} branch={repo.branch} base={git.baseLabel} aborting={git.busy === "abort"} onabort={() => void git.abort()} />
+					{:else}
 					<div bind:this={body} class={["grid min-w-0", changes.listOpen && !project.phone ? "grid-cols-[256px_minmax(0,1fr)]" : "grid-cols-1"]}>
 						{#if project.phone && changes.listOpen}
 							<div class="flex flex-col gap-2 border-b border-line p-3" data-git-pickers>
@@ -322,6 +337,7 @@
 								<!-- A done project's header carries its next step (Push branch, Open PRs, Merge): it is not offered twice. -->
 								{#if !readOnly && !resolving && (git.action === "finish" || git.action === "resolve" || ((git.action === "push" || git.action === "pr" || git.action === "merge") && container.status !== "done"))}
 									<span class="flex" data-git-action={git.action}><Button size="sm" variant="secondary" loading={git.busy === git.action || (git.action === "resolve" && sending)} disabled={git.busy !== null || sending} onclick={() => void act()}>{git.action === "resolve" && sending ? "Resolving…" : git.actionLabel}</Button></span>
+									{#if git.action === "resolve" && !git.operation}<span class="flex" data-git-resolve-manual><Button size="sm" variant="ghost" loading={git.busy === "manual"} disabled={git.busy !== null || sending} onclick={() => void resolveByHand()}>Resolve manually</Button></span>{/if}
 								{/if}
 								<span class="flex-1"></span>
 								<span class="flex" data-changes-list-toggle><Button variant="ghost" size="sm" expanded={changes.listOpen} haspopup="listbox" onclick={() => (changes.listOpen = !changes.listOpen)}>{changes.listOpen ? "Hide" : "Show"} commits and files</Button></span>
@@ -387,6 +403,7 @@
 							{/each}
 						</div>
 					</div>
+					{/if}
 				</div>
 			{/if}
 		{/snippet}
@@ -440,7 +457,7 @@
 {/snippet}
 
 {#if finishing && git?.operation}
-	<GitOperationDialog repo={repo?.slug ?? ""} operation={operationName(git.operation)} files={git.conflicted} busy={sending ? "resolve" : git.busy === "abort" ? "abort" : null} onresolve={() => void resolve()} onabort={() => void git.abort().then((ok) => { if (ok) finishing = false; })} onclose={() => (finishing = false)} />
+	<GitOperationDialog repo={repo?.slug ?? ""} operation={operationName(git.operation)} files={git.conflicted} busy={sending ? "resolve" : git.busy === "abort" ? "abort" : null} onresolve={() => void resolve()} onmanual={git.canResolveByHand ? () => (finishing = false) : undefined} onabort={() => void git.abort().then((ok) => { if (ok) finishing = false; })} onclose={() => (finishing = false)} />
 {/if}
 {#if confirming?.kind === "merge"}
 	<ConfirmDialog title={`Merge pull request #${git?.pr?.number ?? ""}?`} body={`Squashes ${repo?.branch} into ${repo?.base.replace(/^origin\//, "")} on ${repo?.fullName}, as you.`} confirmLabel="Merge pull request" onconfirm={confirm} oncancel={() => (confirming = null)} />

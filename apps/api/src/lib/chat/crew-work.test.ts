@@ -7,9 +7,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
 import { asc, eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { agentAccount, agentUsageLimit, chat, chatMessage, container, crewRule, crewSkillModel, runner, workspace, workspaceAgent } from "../../db/schema/index.ts";
+import { agentAccount, agentUsageLimit, chat, chatMessage, chatQueue, container, crewRule, crewSkillModel, runner, workspace, workspaceAgent } from "../../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../../testing/harness.ts";
 import { BoxCli } from "../box-cli.ts";
+import { USAGE_CARRY_ON_MARK, USAGE_RESUME_LINE } from "./engine/helpers.ts";
 
 let t: TestApp;
 let alex: TestUser;
@@ -585,5 +586,41 @@ describe("yard agent (plan 10)", () => {
 			await t.deps.db.update(workspaceAgent).set({ lead: false }).where(eq(workspaceAgent.workspaceId, wsId));
 			await t.deps.db.delete(crewRule).where(eq(crewRule.id, rule!.id));
 		}
+	});
+});
+
+describe("out of usage partway through the work", () => {
+	test("at the reset the agent carries on where it stopped, told to resume its run and how little usage is left", async () => {
+		const { db, chats } = t.deps;
+		const id = await newChat();
+		const from = turns.length;
+		// Pinned to Claude: nobody else takes the message, so it waits for the reset.
+		await say(id, "Now the runner", { agentId: claudeAgent });
+		const working = await nextTurn(from);
+		working.emit({ type: "text.delta", text: "Started workflow wf_1234abcd-5ef; 12 of 90 reviewers done." });
+		working.emit({ type: "limits", windows: [{ kind: "five_hour", usedPercent: 100, resetsAt: new Date(Date.now() + 3600_000).toISOString(), status: "rejected" }, { kind: "seven_day", usedPercent: 81, resetsAt: new Date(Date.now() + 5 * 86400_000).toISOString() }] });
+		working.emit({ type: "error", message: "You've hit your 5-hour limit · resets 4:20am (UTC)", auth: false, usageLimit: true, resetsAt: new Date(Date.now() + 3600_000).toISOString() });
+		working.emit({ type: "done", code: 1 });
+		await until(async () => (await chats.queue(id)).some((q) => q.held), "the message to be held");
+		expect((await chats.queue(id))[0]).toMatchObject({ held: true, text: "Carry on after the usage limit", editable: false });
+		const [row] = await db.select().from(chatQueue).where(eq(chatQueue.chatId, id));
+		expect(row!.text.startsWith(USAGE_CARRY_ON_MARK)).toBe(true);
+		expect(row!.text).toContain("Now the runner");
+		// Usage is back, and Alex picks Claude's account back up (this workspace asks when nobody is left).
+		await db.delete(agentUsageLimit);
+		expect((await alex.post(`/v1/chats/${id}/held/choose`, { agentId: claudeAgent })).status).toBe(200);
+		const next = await nextTurn(from, 1);
+		expect(next.provider).toBe("claude");
+		expect(next.prompt).toContain("resumeFromRunId");
+		expect(next.prompt).toContain("Carry on where you stopped");
+		// Resumed before the reset: both windows are told as last seen.
+		expect(next.prompt).toContain("# AI usage left");
+		expect(next.prompt).toContain("- 5-hour window: 100% used, resets ");
+		expect(next.prompt).toContain("- weekly window: 81% used");
+		await finish(next, id);
+		const said = await messages(id);
+		expect(said.filter((m) => m.role === "user" && m.text === "Now the runner")).toHaveLength(1);
+		expect(said.some((m) => m.role === "system" && m.text === USAGE_RESUME_LINE)).toBe(true);
+		await db.delete(agentUsageLimit);
 	});
 });

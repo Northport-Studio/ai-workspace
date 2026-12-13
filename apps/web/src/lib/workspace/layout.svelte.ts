@@ -48,6 +48,9 @@ const KIND_HREF: Record<string, (id: string) => string> = {
 	file: (id) => `/files?path=${encodeURIComponent(id)}`,
 };
 
+/** The outer band of a pane where a drop always splits it, even over a doc or a canvas that takes drops of its own. */
+const RIM = { share: 0, min: 40, max: 40 };
+
 const rectOf = (el: Element) => {
 	const box = el.getBoundingClientRect();
 	return { left: box.left, top: box.top, width: box.width, height: box.height };
@@ -347,14 +350,14 @@ export class PaneLayout {
 
 	// ── Drops ───────────────────────────────────────────────────────────
 	/** The tab address a dragged item opens; null when it has none. */
-	#hrefOfItem(item: DragItem | undefined, fromTab: string | null): string | null {
+	#hrefOfItem(item: DragItem | undefined, fromTab: string | null, link: string | null = null): string | null {
 		if (fromTab) return this.#hrefOf(fromTab);
-		if (!item) return null;
-		const base = this.#deps.base();
+		// A link to any screen of the workspace (a place in the sidebar, a view link on a page, a link in a message).
+		if (!item) return link ? this.#tabAddress(link) : null;
 		const linked = item.data?.href;
 		if (typeof linked === "string") {
-			const path = linked.startsWith(location.origin) ? linked.slice(location.origin.length) : linked;
-			if (path.startsWith(`${base}/`) && tabOf(path.slice(base.length))) return path.slice(base.length);
+			const address = this.#tabAddress(linked);
+			if (address) return address;
 		}
 		const ref = refsOfItem(item)[0];
 		if (!ref) return null;
@@ -362,10 +365,22 @@ export class PaneLayout {
 			const slug = this.#deps.projectSlug(ref.id);
 			return slug ? `/c/${encodeURIComponent(slug)}` : null;
 		}
-		// A store entity (a task, a chart, a mod's kind) has no page of its own: Everything, searched to it, in that pane.
+		// A task (a ticket of the board too) opens on the Plan, as its own links do.
+		if (ref.kind === "entity" && ref.id.startsWith("task:")) return `/plan?task=${encodeURIComponent(ref.id.slice("task:".length))}`;
+
+		// Another store entity (a chart, a mod's kind) has no page of its own: Everything, searched to it, in that pane.
 		if (ref.kind === "entity") return `/everything?q=${encodeURIComponent(ref.label || ref.id)}`;
 		const href = KIND_HREF[ref.kind]?.(ref.id) ?? null;
 		return href && tabOf(href) ? href : null;
+	}
+
+	/** An address (absolute, or from the site's root) as the tab address under the workspace it is; null for any other. */
+	#tabAddress(href: string): string | null {
+		const base = this.#deps.base();
+		const path = href.startsWith(location.origin) ? href.slice(location.origin.length) : href;
+		if (!path.startsWith(`${base}/`)) return null;
+		const address = path.slice(base.length).split("#")[0]!;
+		return tabOf(address) ? address : null;
 	}
 
 	/**
@@ -374,10 +389,10 @@ export class PaneLayout {
 	 */
 	drop(ask: PaneDropAsk): DropVerdict | null {
 		if (this.#deps.phone() || ask.items.length > 1 || !ask.target) return null;
-		const href = this.#hrefOfItem(ask.items[0], ask.fromTab);
+		const href = this.#hrefOfItem(ask.items[0], ask.fromTab, ask.link);
 		if (!href) return null;
 		const key = tabOf(href)?.key ?? null;
-		const name = (ask.fromTab ? this.#deps.tabs.tabs.find((tab) => tab.key === ask.fromTab)?.label : ask.items[0]?.label) || "it";
+		const name = (ask.fromTab ? this.#deps.tabs.tabs.find((tab) => tab.key === ask.fromTab)?.label : (ask.items[0]?.label ?? (ask.linkLabel || tabOf(href)?.label))) || "it";
 		const full = this.panes.length >= MAX_PANES ? `There are ${MAX_PANES} panes already; close one first` : null;
 
 		const strip = ask.target.closest("[data-pane] [data-tab-strip]");
@@ -417,7 +432,8 @@ export class PaneLayout {
 		if (there && pane!.tabs.length === 1) return null;
 		const half = zone === "left" || zone === "right" ? { width: box.width / 2, height: box.height } : { width: box.width, height: box.height / 2 };
 		const rect = { left: zone === "right" ? box.left + box.width / 2 : box.left, top: zone === "bottom" ? box.top + box.height / 2 : box.top, ...half };
-		return { rect, label: `Open ${name} in ${sideWords(zone)}`, refusal: full, mine: true, pane: { kind: "edge", side: zone }, run: () => this.splitWith(paneId, zone, ask.fromTab ? { key: ask.fromTab } : { href }) };
+		const rim = zoneAt(box, ask.x, ask.y, RIM) === zone;
+		return { rect, label: `Open ${name} in ${sideWords(zone)}`, refusal: full, mine: true, pane: { kind: "edge", side: zone, rim }, run: () => this.splitWith(paneId, zone, ask.fromTab ? { key: ask.fromTab } : { href }) };
 	}
 }
 

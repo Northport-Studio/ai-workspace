@@ -6,12 +6,12 @@
  * `/prototypes…` (`/uploads` redirects to the `uploads/` folder of Files). `<base>/projects` lists the projects (closed ones with `?closed=1`).
  */
 
-export type WorkspacePlace = "home" | "actions" | "sheet" | "prototype" | "files" | "search" | "inbox" | "plan" | "calendar" | "prototypes" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "mods" | "computers" | "project" | "history" | "terminal" | "conflicts" | "running" | "studio" | "accounts" | "other";
+export type WorkspacePlace = "home" | "actions" | "sheet" | "prototype" | "files" | "search" | "inbox" | "plan" | "calendar" | "prototypes" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "mods" | "computers" | "project" | "history" | "terminal" | "conflicts" | "running" | "studio" | "accounts" | "chat" | "other";
 
 /** The workspace's own document in a canvas's address. */
 export const MAIN_SHEET = "main";
 
-const NAMED = ["actions", "files", "search", "inbox", "plan", "calendar", "prototypes", "repos", "projects", "monitors", "insights", "apps", "feedback", "mods", "computers", "history", "terminal", "conflicts", "running", "studio", "accounts"] as const;
+const NAMED = ["actions", "files", "search", "inbox", "plan", "calendar", "prototypes", "repos", "projects", "monitors", "insights", "apps", "feedback", "mods", "computers", "history", "terminal", "conflicts", "running", "studio", "accounts", "chat"] as const;
 
 /** The place an address is, in the workspace at `base` (`/<org>/w/<workspace>`). Everything under Monitors is Monitors. */
 export function placeOf(pathname: string, base: string): WorkspacePlace {

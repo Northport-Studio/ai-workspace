@@ -5,7 +5,7 @@ description: A board of the workspace's tasks as tickets. Plan a ticket until it
 section: How-to
 group: Run a project
 order: 26
-updated: 2026-12-11
+updated: 2026-12-12
 covers:
   - mods/tickets/**
 ---
@@ -30,7 +30,9 @@ The board has five columns. A ticket moves between them on its own: you never dr
 
 Above the columns, a chip for each agent and rule shows whether it is free (a filled dot) or working, and how many open tickets it has. Click a chip to see only its tickets; click it again, or **All**, to see every ticket.
 
-A card shows the ticket's number and title, who it is handed to, what it waits for, how many of its project's criteria are met, and the size of its pull request (`+120 −14`).
+A card shows the ticket's number and title, who it is handed to, what it waits for, how many of its project's criteria are met, and the size of its pull request (`+120 −14`). In progress, it also says what the agent is doing: its steps done and the last thing it did, or else the last thing it said, or else its state ("The agent is working").
+
+Open a running ticket to see its project: where it stands, the latest of its chat, its screenshots and the files it changed, with **Open project** to go there. Under the chat is the same reply box as everywhere in Yard: **@** to add a doc, block or project, the paperclip for files and a screenshot, and **/** for commands. It says which agent reads your reply, and what you attach goes to the agent as context. The boxes to ask for changes to a plan or the work, and to answer a question, are the same box and say the same.
 
 The board follows the app's light or dark theme and its colors.
 
@@ -59,10 +61,15 @@ Click a card to open its drawer. It opens on the tab that needs you: **Plan** or
 
 A ticket starts only when you say so, from the **Start** part of its **Ticket** tab:
 
-- **Start now** starts it at once, with the agent or rule it is handed to (nobody: the workspace's default agent).
+- **Start now** starts it at once, with the agent or rule it is handed to and the model picked for it (nobody, or a person: the workspace's default agent).
+- **Start work…** opens the start box on Home with the ticket as a draft: its title and description as the text, its context and repositories as chips, and who works on it and where it runs in the two pickers. Change what you like and send it; closing the box starts nothing.
 - **Start when free** queues it: it starts on its own once its agent is free (see below). The card says **Starts when free**. **Don't start yet** takes it out of the queue again.
 
 An agent's `tickets.add` can ask to start when free too, and you approve that before it is written.
+
+On the ticket's page, **Works on it** is one menu of the workspace's people and its agents and rules; an agent shows the model it works with beside it. A ticket handed to someone or to an agent waits in **Todo**. **Runs on** picks the machine its project runs on (the workspace's own machine unless you pick another computer the workspace allows).
+
+**Repositories** lists the repositories the ticket's project works in; **+ Pick** adds them. With none picked, **Start work…** adds the repositories the title, description and context name (by name, `atlas`, or full name, `northport/atlas`, or a file of one that is attached) and offers the workspace's others under **Suggested** in the start box; click one to add it.
 
 ## Start when free {#start-when-free}
 
@@ -72,14 +79,16 @@ The ticket starts as the person who turned Tickets on, so they need the right to
 
 ## The sidebar row
 
-The **Tickets** row in the sidebar counts the projects that need you: a plan to review, work to review or a question. Hover over it to see how many need you, how many agents are working and how many tickets are ready, and the next one that needs you.
+The **Tickets** row in the sidebar counts the projects that need you: a plan to review, work to review or a question. Rest the pointer on it for its peek: tabs for what needs you, what is in progress and the backlog, each with its count. Click one to open it, or drag it onto a ticket to attach it. The peek is a bar beside the sidebar or a card by the row; switch in its head ([peeks](../mods/reference.md#peeks)). Esc or moving away closes it.
 
 ## Setup
 
 Tickets asks an org admin to allow, once:
 
 - reading tasks, projects and agents (`read: task`, `read: project`, `read: agent`); reading projects also lets the **Project** tab show a project's steps, report, files and screenshots;
+- reading the workspace's computers and people (`read: computer`, `read: person`), for **Runs on** and **Works on it**;
 - adding, changing and starting tasks (`core.task.create`, `core.task.set`, `core.task.start`);
+- attaching context to a task and removing it (`core.task.attach`, `core.task.detach`); you can only attach things you can see yourself;
 - approving a plan and replying to an agent (`core.project.approve`, `core.project.reply`).
 
 Until then the board shows nothing and every call is refused. Each action runs with the rights of the person who uses it: someone who may not start projects cannot start one from the board.

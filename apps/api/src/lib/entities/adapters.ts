@@ -12,9 +12,11 @@ import { entityKindOf } from "@yard/shared/entity";
 import { and, asc, desc, eq, exists, ilike, inArray, isNull, lt, not, like, or, type SQL } from "drizzle-orm";
 import { shipState } from "@yard/shared/ui/app/container-status.ts";
 import type { Db } from "../../db/client.ts";
-import { chat, chatMessage, container, containerRepo, conversation, conversationMember, crewRule, cronMonitor, flow, runner, searchDocument, task, workspace, workspaceAgent, workspaceRunner } from "../../db/schema/index.ts";
+import { chat, chatMessage, container, containerRepo, conversation, conversationMember, crewRule, cronMonitor, feedbackEntry, flow, orgMember, repo, runner, searchDocument, task, user, workspace, workspaceAgent, workspaceRunner } from "../../db/schema/index.ts";
+import { attachedItems, docTexts, type AttachedItem } from "../attached.ts";
 import { conversationDtos } from "../conversations.ts";
 import { likeContains } from "../search.ts";
+import { workspaceAccess } from "../workspace-scope.ts";
 import type { ListInput, Viewer } from "./store.ts";
 
 export interface EntityAdapter {
@@ -159,7 +161,14 @@ registerEntityAdapter({
 });
 
 type TaskRow = typeof task.$inferSelect;
-function taskEntity(row: TaskRow): StoredEntity {
+/** What a task's entity reads besides its row: its doc's text, and what is attached to it as the viewer may open it. */
+interface TaskExtras {
+	docText?: string;
+	attached?: AttachedItem[];
+	/** Repository names, by id. */
+	repoNames?: Map<string, string>;
+}
+function taskEntity(row: TaskRow, extras: TaskExtras = {}): StoredEntity {
 	const at = row.doneAt ?? row.createdAt;
 	const components: Record<string, StoredComponent> = {
 		Title: derived({ text: row.title }, row.createdBy, at),
@@ -167,18 +176,37 @@ function taskEntity(row: TaskRow): StoredEntity {
 		Context: contextOf("task", at),
 		Preview: derived({ href: `/plan?task=${row.id}`, inPlace: null }, null, at),
 	};
-	if (row.body) components.Text = derived({ markdown: row.body }, row.createdBy, at);
+	// Once the description is a doc, the doc's text is the task's: search, `yard.query` and agents read the current one.
+	const text = row.docId && extras.docText !== undefined ? extras.docText : row.body;
+	if (text) components.Text = derived({ markdown: text }, row.createdBy, at);
+	if (row.docId) components.Doc = derived({ id: row.docId, href: `/docs/${encodeURIComponent(row.docId)}` }, null, at);
+	if (extras.attached?.length) components.Attached = derived({ items: extras.attached }, null, at);
+	if (row.repoIds.length) components.Repos = derived({ items: row.repoIds.map((id) => ({ id, name: extras.repoNames?.get(id) ?? id })) }, null, at);
+	if (row.area) components.Tags = derived({ tags: [row.area] }, null, at);
+	if (row.impact) components.Priority = derived({ level: row.impact }, null, at);
 	if (row.assigneeId) components.Assignee = derived({ userIds: [row.assigneeId] }, null, at);
 	if (row.dueOn) components.Due = derived({ on: row.dueOn }, null, at);
 	if (row.containerId) components.Project = derived({ id: row.containerId }, null, at);
-	if (row.agent && (row.agent.agentId || row.agent.ruleId)) components.Agent = derived({ ...(row.agent.agentId ? { agentId: row.agent.agentId } : {}), ...(row.agent.ruleId ? { ruleId: row.agent.ruleId } : {}), whenFree: !!row.agent.whenFree }, null, at);
+	if (row.agent && (row.agent.agentId || row.agent.ruleId || row.agent.runnerId)) {
+		const { agentId, ruleId, model, runnerId } = row.agent;
+		components.Agent = derived({ ...(agentId ? { agentId } : {}), ...(ruleId ? { ruleId } : {}), whenFree: !!row.agent.whenFree, ...(model ? { model } : {}), ...(runnerId ? { runnerId } : {}) }, null, at);
+	}
 	return { id: `task:${row.id}`, kind: "task", workspaceId: row.workspaceId, ownerMod: "core", source: "task", createdBy: row.createdBy, createdAt: row.createdAt.toISOString(), components };
+}
+
+/** The doc texts of `rows`, and what is attached to them for a viewer (no viewer, as for search: nothing attached). */
+async function taskExtras(db: Db, workspaceId: string, rows: TaskRow[], viewer: Viewer | null): Promise<(row: TaskRow) => TaskExtras> {
+	const texts = await docTexts(db, workspaceId, rows.flatMap((row) => row.docId ?? []));
+	const attached = viewer ? await attachedItems(db, { workspaceId, userId: viewer.userId }, rows.map((row) => `task:${row.id}`)) : new Map<string, AttachedItem[]>();
+	const repoIds = [...new Set(rows.flatMap((row) => row.repoIds))];
+	const repoNames = new Map(repoIds.length ? (await db.select({ id: repo.id, slug: repo.slug }).from(repo).where(inArray(repo.id, repoIds))).map((r) => [r.id, r.slug]) : []);
+	return (row) => ({ docText: row.docId ? texts.get(row.docId) : undefined, attached: attached.get(`task:${row.id}`), repoNames });
 }
 
 registerEntityAdapter({
 	kind: "task",
-	provides: ["Title", "Text", "Status", "Context", "Preview", "Assignee", "Due", "Project", "Agent"],
-	async list(db, input) {
+	provides: ["Title", "Text", "Status", "Context", "Preview", "Assignee", "Due", "Tags", "Priority", "Project", "Agent", "Doc", "Attached", "Repos"],
+	async list(db, input, viewer) {
 		const conditions = [eq(task.workspaceId, input.workspaceId)];
 		if (input.before) conditions.push(lt(task.createdAt, input.before));
 		const q = qOf(input, task.title);
@@ -189,14 +217,15 @@ registerEntityAdapter({
 			.where(and(...conditions))
 			.orderBy(desc(task.createdAt))
 			.limit(input.limit);
-		return rows.map(taskEntity).filter((e) => passes(e, input));
+		const extras = await taskExtras(db, input.workspaceId, rows, viewer);
+		return rows.map((row) => taskEntity(row, extras(row))).filter((e) => passes(e, input));
 	},
-	async get(db, workspaceId, rawId) {
+	async get(db, workspaceId, rawId, viewer) {
 		const [row] = await db
 			.select()
 			.from(task)
 			.where(and(eq(task.id, rawId), eq(task.workspaceId, workspaceId)));
-		return row ? taskEntity(row) : null;
+		return row ? taskEntity(row, (await taskExtras(db, workspaceId, [row], viewer))(row)) : null;
 	},
 });
 
@@ -313,7 +342,7 @@ type RunnerRow = typeof runner.$inferSelect;
  * finds it and an agent's spec can ask for `os: windows`. The Computers page has its live state; this has what it
  * reported last.
  */
-export function computerEntity(row: RunnerRow, workspaceId: string): StoredEntity {
+export function computerEntity(row: RunnerRow, workspaceId: string, here: "home" | "allowed" | null = null): StoredEntity {
 	const at = row.lastSeenAt ?? row.createdAt;
 	const caps = row.capabilities;
 	const labels = [row.scope === "personal" ? "personal" : row.scope === "official" ? "by-yard" : "org", ...(row.hostingEnabled ? ["hosting"] : []), ...(row.acceptsWorkspaces ? ["workspaces"] : [])];
@@ -325,6 +354,8 @@ export function computerEntity(row: RunnerRow, workspaceId: string): StoredEntit
 	};
 	if (caps) components.Capabilities = derived({ os: runnerOs(caps), cpus: caps.cpus, memGb: Math.round(caps.memBytes / 2 ** 30), gpu: caps.gpu, kvm: !!caps.kvm, docker: caps.driver === "docker" || !!caps.docker, labels }, null, at);
 	if (row.ownerId) components.Owner = derived({ userId: row.ownerId }, null, at);
+	// What it is to this workspace: `home` holds its files and boxes, `allowed` every project may run commands on it ("Runs on").
+	if (here) components.Tags = derived({ tags: [here] }, null, at);
 	return { id: `computer:${row.id}`, kind: "computer", workspaceId, ownerMod: "core", source: "runner", createdBy: row.ownerId, createdAt: row.createdAt.toISOString(), components };
 }
 
@@ -332,33 +363,81 @@ export function computerEntity(row: RunnerRow, workspaceId: string): StoredEntit
  * The computers a workspace's people see: its organization's, its own and the ones it allows, and the viewer's own
  * laptop; a person's laptop is theirs alone unless they allowed it here.
  */
-async function computersOf(db: Db, workspaceId: string, viewer: Viewer | null): Promise<RunnerRow[]> {
+async function computersOf(db: Db, workspaceId: string, viewer: Viewer | null): Promise<{ row: RunnerRow; here: "home" | "allowed" | null }[]> {
 	const [ws] = await db.select({ orgId: workspace.orgId, runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, workspaceId));
 	if (!ws) return [];
-	const allowed = (await db.select({ id: workspaceRunner.runnerId }).from(workspaceRunner).where(eq(workspaceRunner.workspaceId, workspaceId))).map((r) => r.id);
+	const allowances = await db.select({ id: workspaceRunner.runnerId, containerId: workspaceRunner.containerId }).from(workspaceRunner).where(eq(workspaceRunner.workspaceId, workspaceId));
+	const allowed = allowances.map((r) => r.id);
+	const everyProject = new Set(allowances.filter((r) => !r.containerId).map((r) => r.id));
 	const named = [...allowed, ...(ws.runnerId ? [ws.runnerId] : [])];
 	const rows = await db
 		.select()
 		.from(runner)
 		.where(or(eq(runner.orgId, ws.orgId), ...(viewer ? [and(eq(runner.scope, "personal"), eq(runner.ownerId, viewer.userId))] : []), ...(named.length ? [inArray(runner.id, named)] : [])))
 		.orderBy(desc(runner.createdAt));
-	return rows.filter((row) => row.scope !== "personal" || row.ownerId === viewer?.userId || named.includes(row.id));
+	return rows
+		.filter((row) => row.scope !== "personal" || row.ownerId === viewer?.userId || named.includes(row.id))
+		.map((row) => ({ row, here: row.id === ws.runnerId ? "home" : everyProject.has(row.id) ? "allowed" : null }));
 }
 
 registerEntityAdapter({
 	kind: "computer",
-	provides: ["Title", "Status", "Context", "Preview", "Capabilities", "Owner"],
+	provides: ["Title", "Status", "Context", "Preview", "Capabilities", "Owner", "Tags"],
 	async list(db, input, viewer) {
 		const rows = await computersOf(db, input.workspaceId, viewer);
 		return rows
-			.filter((row) => !input.before || row.createdAt < input.before)
-			.map((row) => computerEntity(row, input.workspaceId))
+			.filter(({ row }) => !input.before || row.createdAt < input.before)
+			.map(({ row, here }) => computerEntity(row, input.workspaceId, here))
 			.filter((e) => passes(e, input))
 			.slice(0, input.limit);
 	},
 	async get(db, workspaceId, rawId, viewer) {
-		const row = (await computersOf(db, workspaceId, viewer)).find((r) => r.id === rawId);
-		return row ? computerEntity(row, workspaceId) : null;
+		const found = (await computersOf(db, workspaceId, viewer)).find(({ row }) => row.id === rawId);
+		return found ? computerEntity(found.row, workspaceId, found.here) : null;
+	},
+});
+
+/** A person who may open the workspace, as a ticket's "Works on it" names them: their name, nothing else. */
+type PersonRow = { id: string; name: string; createdAt: Date };
+function personEntity(row: PersonRow, workspaceId: string): StoredEntity {
+	const components: Record<string, StoredComponent> = {
+		Title: derived({ text: row.name }, null, row.createdAt),
+		Context: contextOf("person", row.createdAt),
+	};
+	return { id: `person:${row.id}`, kind: "person", workspaceId, ownerMod: "core", source: "person", createdBy: null, createdAt: row.createdAt.toISOString(), components };
+}
+
+/** The people of the workspace's organization who may open it (and are not disabled), by name. Only for someone who may open it too. */
+async function peopleOf(db: Db, workspaceId: string, viewer: Viewer | null): Promise<PersonRow[]> {
+	if (!viewer || !(await workspaceAccess(db, viewer.userId, workspaceId))) return [];
+	const [ws] = await db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, workspaceId));
+	if (!ws) return [];
+	const rows = await db
+		.select({ id: user.id, name: user.name, createdAt: user.createdAt })
+		.from(orgMember)
+		.innerJoin(user, and(eq(user.id, orgMember.userId), isNull(user.disabledAt)))
+		.where(eq(orgMember.orgId, ws.orgId))
+		.orderBy(asc(user.name))
+		.limit(500);
+	const out: PersonRow[] = [];
+	for (const row of rows) if (await workspaceAccess(db, row.id, workspaceId)) out.push(row);
+	return out;
+}
+
+registerEntityAdapter({
+	kind: "person",
+	provides: ["Title", "Context"],
+	async list(db, input, viewer) {
+		const rows = await peopleOf(db, input.workspaceId, viewer);
+		return rows
+			.filter((row) => !input.before || row.createdAt < input.before)
+			.map((row) => personEntity(row, input.workspaceId))
+			.filter((e) => passes(e, input))
+			.slice(0, input.limit);
+	},
+	async get(db, workspaceId, rawId, viewer) {
+		const found = (await peopleOf(db, workspaceId, viewer)).find((row) => row.id === rawId);
+		return found ? personEntity(found, workspaceId) : null;
 	},
 });
 
@@ -542,5 +621,55 @@ registerEntityAdapter({
 			.from(searchDocument)
 			.where(and(...docRows(workspaceId), eq(searchDocument.entityKey, `doc:${rawId}`)));
 		return row ? docEntity(row) : null;
+	},
+});
+
+type FeedbackRow = typeof feedbackEntry.$inferSelect;
+const FEEDBACK_STATUS: Record<FeedbackRow["status"], { label: string; tone: "neutral" | "info" | "success" | "warning" }> = {
+	new: { label: "New", tone: "info" },
+	seen: { label: "Seen", tone: "neutral" },
+	in_progress: { label: "In progress", tone: "warning" },
+	done: { label: "Done", tone: "success" },
+};
+
+/**
+ * An entry of the workspace's feedback inbox (`feedback_entry`), as its sidebar peek lists it and a ticket attaches
+ * it. Archived entries are left out of a list; `GET /entities/feedback:<id>` still has one.
+ */
+function feedbackEntity(row: FeedbackRow): StoredEntity {
+	const at = row.statusAt ?? row.createdAt;
+	const status = FEEDBACK_STATUS[row.status];
+	const state = row.archivedAt ? "archived" : row.status;
+	const components: Record<string, StoredComponent> = {
+		Title: derived({ text: row.title || "Untitled" }, null, row.createdAt),
+		Text: derived({ markdown: row.body }, null, row.createdAt),
+		Status: derived({ state, label: row.archivedAt ? "Archived" : status.label, tone: row.archivedAt ? "neutral" : status.tone }, row.statusById, at),
+		Tags: derived({ tags: [row.kind] }, null, row.createdAt),
+		Context: contextOf("feedback", at),
+		Preview: derived({ href: `/feedback?entry=${row.id}`, inPlace: null }, null, at),
+	};
+	return { id: `feedback:${row.id}`, kind: "feedback", workspaceId: row.workspaceId, ownerMod: "core", source: "feedback", createdBy: null, createdAt: row.createdAt.toISOString(), components };
+}
+
+registerEntityAdapter({
+	kind: "feedback",
+	provides: ["Title", "Text", "Status", "Tags", "Context", "Preview"],
+	async list(db, input) {
+		const conditions = [eq(feedbackEntry.workspaceId, input.workspaceId), isNull(feedbackEntry.archivedAt)];
+		if (input.before) conditions.push(lt(feedbackEntry.createdAt, input.before));
+		const q = qOf(input, feedbackEntry.title);
+		if (q) conditions.push(q);
+		const filtered = !!input.where?.length || !!input.has?.length;
+		const rows = await db
+			.select()
+			.from(feedbackEntry)
+			.where(and(...conditions))
+			.orderBy(desc(feedbackEntry.createdAt))
+			.limit(filtered ? Math.max(input.limit, 500) : input.limit);
+		return rows.map(feedbackEntity).filter((e) => passes(e, input)).slice(0, input.limit);
+	},
+	async get(db, workspaceId, rawId) {
+		const [row] = await db.select().from(feedbackEntry).where(and(eq(feedbackEntry.id, rawId), eq(feedbackEntry.workspaceId, workspaceId)));
+		return row ? feedbackEntity(row) : null;
 	},
 });

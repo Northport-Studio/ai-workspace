@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { entityLink } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { attachThings } from "../lib/attached.ts";
 import { docTextListeners, registerDocLinkWriter } from "../lib/doc-links.ts";
 import { linksOf, visibleKeys } from "../lib/links.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -33,16 +34,7 @@ export function registerLinkRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(attach, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const { to, thing } = c.req.valid("json");
-		if (to === thing) throw new RequestError(400, "same_thing", "A thing cannot be attached to itself.");
-		const visible = await visibleKeys(db, scope.workspace.id, scope.auth.user.id, [to, thing]);
-		if (!visible.has(to) || !visible.has(thing)) throw notFound("not_found");
-		// Attach is its own origin (the target): detaching never touches what a doc or a message links.
-		const [row] = await db
-			.insert(entityLink)
-			.values({ workspaceId: scope.workspace.id, fromKey: to, fromKind: to.slice(0, to.indexOf(":")), toKey: thing, toKind: thing.slice(0, thing.indexOf(":")), relation: "attached", originKey: to, createdBy: scope.auth.user.id })
-			.onConflictDoUpdate({ target: [entityLink.workspaceId, entityLink.fromKey, entityLink.toKey, entityLink.relation, entityLink.originKey], set: { createdBy: scope.auth.user.id } })
-			.returning();
-		broker.publish(`ws:${scope.workspace.id}`, "link.changed", { keys: [to, thing] });
+		const [row] = await attachThings(db, broker, { workspaceId: scope.workspace.id, userId: scope.auth.user.id }, to, [thing]);
 		const links = await linksOf(db, scope.workspace.id, scope.auth.user.id, to);
 		return c.json(links.attached.find((link) => link.id === row!.id)!, 200);
 	});

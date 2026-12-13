@@ -114,6 +114,10 @@ export const WorkspaceRepo = z
 		error: z.string().nullable(),
 		/** How far a running clone is: git's phase and percent, as the runner last said (absent when nothing runs or it has not said). */
 		progress: z.object({ phase: z.enum(["receiving", "resolving", "checkout", "lfs"]), percent: z.number().int().min(0).max(100) }).nullable().optional(),
+		/** Since when the clone or fetch that is running now runs (ISO time); null when none runs. */
+		syncingAt: z.string().nullable().optional(),
+		/** When the running clone last reported progress (ISO time): long ago, and it may be stuck. Null before it has. */
+		progressAt: z.string().nullable().optional(),
 		/** Since when `error` has been the outcome (ISO time). */
 		errorAt: z.string().nullable(),
 		/** When the last clone or fetch ended (ISO time). */

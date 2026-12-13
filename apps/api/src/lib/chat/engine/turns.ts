@@ -28,7 +28,7 @@ import { requestedBy } from "../../requested-by.ts";
 import { agentSlug } from "../../crew.ts";
 import { relationOf } from "../../sub-projects.ts";
 import { ChatEngineEvents } from "./events.ts";
-import { type ChatRow, type QueueRow, HISTORY_MESSAGES, HISTORY_CHARS, TURN_TERMINAL_SIZE, loadPolicyOf, usageKey, runningBackground, CARRY_ON_MARK, RESUME_LINES, RESUME_MESSAGE, type LiveTurn, filedFolders, docsLibrary, isSheetChat, agentKey, handoffText, cliSessionParams } from "./helpers.ts";
+import { type ChatRow, type QueueRow, HISTORY_MESSAGES, HISTORY_CHARS, TURN_TERMINAL_SIZE, loadPolicyOf, usageKey, runningBackground, CARRY_ON_MARK, RESUME_LINES, RESUME_MESSAGE, USAGE_CARRY_ON_MARK, USAGE_RESUME_LINE, type LiveTurn, filedFolders, docsLibrary, isSheetChat, agentKey, handoffText, cliSessionParams } from "./helpers.ts";
 
 /** Starting a turn: where it runs, on which agent, and the prompt it is given. */
 export abstract class ChatEngineTurns extends ChatEngineEvents {
@@ -54,6 +54,7 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 			if (posted) return;
 			posted = true;
 			if (item.resumesTurnId && item.text.startsWith(CARRY_ON_MARK)) await this.post(row, { role: "system", text: "The agent carries on with what is still open.", meta: { mode: item.mode, resume: true } });
+			else if (item.resumesTurnId && item.text.startsWith(USAGE_CARRY_ON_MARK)) await this.post(row, { role: "system", text: USAGE_RESUME_LINE, meta: { mode: item.mode, resume: true } });
 			else if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: RESUME_LINES[1]!, meta: { mode: item.mode, resume: true } });
 			else if (item.resumesTurnId) await this.post(row, { role: "system", text: RESUME_LINES[0]!, meta: { mode: item.mode, resume: true } });
 			// The workspace's reviewer asked to read the diff: one line, not the request it carries.
@@ -291,6 +292,7 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 				kvmElsewhere,
 				hosting: !!limit?.hostingEnabled,
 				need: ctr?.needs ? { label: needLabel(ctr.needs), metHere: !!caps && runnerMeets(caps, ctr.needs).ok, chosen: ctr.remoteRunnerId ? ((await db.select({ name: runner.name }).from(runner).where(eq(runner.id, ctr.remoteRunnerId)))[0]?.name ?? null) : null } : null,
+				runsOn: !ctr?.needs && ctr?.remoteRunnerId ? ((await db.select({ name: runner.name }).from(runner).where(eq(runner.id, ctr.remoteRunnerId)))[0]?.name ?? null) : null,
 			};
 
 			// Another agent or account worked here since this one last did: it is told what it has not seen.
@@ -326,6 +328,7 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 				// How far it verifies its work: the project's own depth, else the workspace's.
 				verification: { depth: ctr?.verificationDepth ?? ws.verificationDepth, from: ctr?.verificationDepth ? "project" : "workspace" },
 				background: runningBackground(row.background).map((p) => ({ command: p.command, startedAt: p.startedAt })),
+				usage: await this.usageLeft(usageKey(sender.id, turn.agent), sender.id),
 				...(ctr ? { testRuns: await this.deps.testRuns.forContainer(ws.id, ctr.id) } : {}),
 				...(ctr && item.added && (addedBlocks.length || item.added.repos.length) ? { added: { blocks: addedBlocks, repos: item.added.repos } } : {}),
 				...(item.contextLinks?.length ? { links: await this.linksOf(ws.id, item.contextLinks) } : {}),

@@ -15,7 +15,7 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { z } from "zod";
 import { CreateContainerBody } from "@yard/shared/contract";
 import { syncLinks } from "../links.ts";
-import { container, containerRepo, repo, user, workspaceRepo } from "../../db/schema/index.ts";
+import { container, containerRepo, repo, user, workspaceRepo, workspaceRunner } from "../../db/schema/index.ts";
 import { readOnlyError } from "../repos.ts";
 import type { TurnMode } from "../../db/schema/index.ts";
 import { getPull } from "../github/pulls.ts";
@@ -137,10 +137,14 @@ export abstract class ContainersSetup extends ContainersCriteria {
 		const title = body.title ?? (spec?.title.slice(0, 80) || titleFromInstructions(body.instructions?.trim() || prototypeTitle || instructions));
 		// A sub-project: its parent is checked against this workspace before anything is made.
 		const parentId = body.parentId ? (await checkParent(db, ws.id, body.parentId)).id : null;
+		// Runs on: another machine the workspace added becomes the project's remote computer; its own is the default.
+		const remoteRunnerId = body.runnerId && body.runnerId !== ws.runnerId ? body.runnerId : null;
+		if (remoteRunnerId && !(await db.select({ id: workspaceRunner.runnerId }).from(workspaceRunner).where(and(eq(workspaceRunner.workspaceId, ws.id), eq(workspaceRunner.runnerId, remoteRunnerId), isNull(workspaceRunner.containerId))))[0])
+			throw new RequestError(400, "invalid_body", "No such machine in this workspace.");
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db
 			.insert(container)
-			.values({ workspaceId: ws.id, slug, title, instructions, parentId, flow: body.flow, checkoutMode, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, skill: body.skill ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null })
+			.values({ workspaceId: ws.id, slug, title, instructions, parentId, flow: body.flow, checkoutMode, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, skill: body.skill ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null, remoteRunnerId })
 			.returning();
 		// Each repository's new branch: `<slug>`, else `<slug>-2`, … when another project has used that one there.
 		const newBranches = new Map<string, string>();

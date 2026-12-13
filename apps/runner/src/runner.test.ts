@@ -149,6 +149,37 @@ describe("files over RPC", () => {
 });
 
 describe("repositories and worktrees", () => {
+	test("a clone stopped part way (a .git with no branches) is cloned again, not fetched into", async () => {
+		const remote = await gitRepo({ bare: true, files: { "README.md": "# atlas\n" }, dir: join(tempDir("yard-remote-"), "partial.git") });
+		const account = t.runner.account(WS);
+		const spec = await t.runner.boxes.ensure(t.runner.boxes.spec(account, null));
+		const primary = repoDir(account, "partial-clone");
+		// What a killed `git clone` leaves: the repository and its origin, no refs, no files.
+		mkdirSync(primary, { recursive: true });
+		await git(primary, "init", "-q", "-b", "trunk");
+		await git(primary, "remote", "add", "origin", `file://${remote}`);
+		const cloned = await t.runner.gitOps.ensurePrimary(spec, primary, `file://${remote}`, {});
+		expect(cloned.defaultBranch).toBe("main");
+		expect(cloned.head).toMatch(/^[0-9a-f]{40}$/);
+		expect(readFileSync(join(primary, "README.md"), "utf8")).toBe("# atlas\n");
+	});
+
+	test("a clone with branches of its own and no remote ones (its projects gone) is kept, not cloned again", async () => {
+		const remote = await gitRepo({ bare: true, files: { "README.md": "# atlas\n" }, dir: join(tempDir("yard-remote-"), "kept.git") });
+		const account = t.runner.account(WS);
+		const spec = await t.runner.boxes.ensure(t.runner.boxes.spec(account, null));
+		const primary = repoDir(account, "kept-clone");
+		mkdirSync(primary, { recursive: true });
+		await git(primary, "init", "-q", "-b", "main");
+		await git(primary, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "--allow-empty", "-m", "local");
+		await git(primary, "remote", "add", "origin", `file://${remote}`);
+		// Something only this copy has: it must still be there afterwards.
+		writeFileSync(join(primary, ".git", "yard-kept"), "x");
+		await t.runner.gitOps.ensurePrimary(spec, primary, `file://${remote}`, {});
+		expect(existsSync(join(primary, ".git", "yard-kept"))).toBe(true);
+	});
+
+
 	test("clone a primary, add a worktree on ctr/<slug>, commit there, push to the remote", async () => {
 		const remote = await gitRepo({ bare: true, files: { "README.md": "# atlas\n" }, dir: join(tempDir("yard-remote-"), "atlas.git") });
 

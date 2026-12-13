@@ -1,5 +1,5 @@
 import type { Component } from "svelte";
-import type { ComponentDef, FrameCompose, FrameComposed, FrameKvScope, FrameMe, FrameProject, FrameQuery, Scope, ViewAction } from "../../src/view/index.ts";
+import type { ComponentDef, FrameCompose, FrameComposed, FrameDrop, FrameKvScope, FrameMe, FramePick, FrameProject, FrameQuery, FrameRect, FrameReply, FrameStart, Scope, ViewAction } from "../../src/view/index.ts";
 
 /** One of Yard's own modules (`module: { src: "yard:plan" }`): how to load it, and what it is drawn with. */
 export interface ViewModuleRef {
@@ -12,6 +12,24 @@ export interface ViewModuleRef {
 export interface ViewKv {
 	get: (key: string, scope: FrameKvScope) => Promise<unknown>;
 	set: (key: string, value: unknown, scope: FrameKvScope) => Promise<void>;
+}
+
+/** Where a frame's doc editor goes (`yard.doc`), in the app's viewport, and the frame's box it is clipped to. */
+export interface FrameDocAt {
+	rect: FrameRect;
+	clip: FrameRect;
+}
+
+/** What the app draws over a frame's element (a doc editor, a reply box): moved as the element moves, gone on `close`. */
+export interface FrameOverlay {
+	/** Where the element is now; null hides it (the element is out of the page). */
+	place: (at: FrameDocAt | null) => void;
+	close: () => void;
+}
+
+/** A doc editor drawn over a frame's element. */
+export interface FrameDocPlaced extends FrameOverlay {
+	docId: string;
 }
 
 /**
@@ -37,6 +55,21 @@ export interface FrameApi {
 	project?: (id: string) => Promise<FrameProject>;
 	/** One of a project's pictures as a `data:` URL (`yard.image`); a frame cannot load the app's files itself. */
 	image?: (project: string, path: string) => Promise<string>;
+	/** The start box on the frame's draft (`yard.start`): the project made, or null when it was closed unsent. */
+	start?: (draft: FrameStart) => Promise<{ id: string; slug: string } | null>;
+	/** The app's context picker (`yard.pick`): what was picked (entity key, kind, name), none when it was closed. */
+	pick?: (opts: FramePick) => Promise<{ ref: string; kind: string; label: string }[]>;
+	/** What was dropped on the frame from the app (`yard.dropped`), as `pick` answers it. */
+	dropped?: (drop: FrameDrop) => Promise<{ ref: string; kind: string; label: string }[]>;
+	/** Uploads a file dropped in the frame (`yard.attachFile`): its entity key, `file:<path>`. */
+	attachFile?: (file: Blob, name: string) => Promise<string>;
+	/**
+	 * The task's description doc in the Docs editor, drawn by the app at `at` (`yard.doc`); made and linked first when
+	 * the task has none. `onheight` hears the editor's height, for the frame's element.
+	 */
+	doc?: (task: string, at: FrameDocAt, onheight: (height: number) => void) => Promise<FrameDocPlaced>;
+	/** The app's reply box to the project's agent, drawn at `at` (`yard.reply`); `onheight` hears its height. */
+	reply?: (project: string, opts: FrameReply, at: FrameDocAt, onheight: (height: number) => void) => Promise<FrameOverlay>;
 	/** Who looks at it. */
 	me: FrameMe | null;
 	/** The app's design tokens as they are now (`FRAME_TOKENS`), for the frame's CSS. */
@@ -52,6 +85,8 @@ export interface ViewHost {
 	onaction: (action: ViewAction, args: Record<string, unknown>) => void;
 	/** A row or an entity link clicked: open it (a pane, its page). */
 	onopen?: (row: unknown) => void;
+	/** A row dragged out of a list (onto a ticket, a chat): puts it on the drag. Without it, rows do not drag. */
+	ondragrow?: (row: unknown, data: DataTransfer | null) => void;
 	/** Ids of selected rows, by the data name they come from. */
 	selection?: Record<string, string[]>;
 	onselect?: (source: string, ids: string[]) => void;

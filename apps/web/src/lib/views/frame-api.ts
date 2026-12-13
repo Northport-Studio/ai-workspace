@@ -13,7 +13,10 @@ import { previewKind } from "#lib/files/preview-kind.ts";
 import { workspaceFileHref } from "#lib/uploads.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import type { ViewActions } from "./actions.svelte.ts";
-import { frameProgress } from "./frame-progress.ts";
+import { AGENT_CATALOG } from "@yard/shared/contract";
+import { frameChanges, frameChat, frameProgress } from "./frame-progress.ts";
+import { droppedRefs } from "./frame-drop.ts";
+import type { FrameTicket } from "./frame-ticket.svelte.ts";
 
 export interface FrameRow {
 	id: string;
@@ -31,6 +34,8 @@ export interface FrameApiInput {
 	open: (href: string) => void;
 	/** Opens the app's compose sidebar; without it, a frame's `yard.compose` is refused. */
 	compose?: NonNullable<FrameApi["compose"]>;
+	/** The picker, uploads, the start box and task docs (`yard.pick`, `attachFile`, `start`, `doc`); refused without it. */
+	ticket?: FrameTicket;
 }
 
 /** `{ "Review.state": ["plan", "work"] }` → `Review.state:plan|work` (the list route's `where`). */
@@ -95,6 +100,13 @@ export function frameApi(input: FrameApiInput): FrameApi {
 	const may = (kind: string) => {
 		if (!mayRead(input.mod, input.needs(), kind)) throw new Error(`This mod may not read ${kind}: it does not list read: ${kind} under needs.`);
 	};
+	/** The ticket host, for a mod that lists `action` under needs (none needed: `null`), and after a click when `click`. */
+	const ticket = (action: string | null, click: boolean): Promise<FrameTicket> => {
+		if (!input.ticket) return Promise.reject(new Error("This page cannot do that here."));
+		if (action && !input.needs().includes(action)) return Promise.reject(new Error(`This mod may not do that: it does not list ${action} under needs.`));
+		if (click && !clicked()) return Promise.reject(new Error("That opens only from a click in the frame."));
+		return Promise.resolve(input.ticket);
+	};
 	return {
 		call: (action, args) => input.actions.frameCall(action, args, clicked()),
 		async query(kind, opts) {
@@ -121,10 +133,32 @@ export function frameApi(input: FrameApiInput): FrameApi {
 			if (!clicked()) return Promise.reject(new Error("A sidebar opens only from a click in the frame."));
 			return input.compose(spec, submit, signal);
 		},
+		start: (draft) => ticket("core.task.start", true).then((t) => t.start(draft)),
+		pick: (opts) => ticket(null, true).then((t) => t.pick(opts)),
+		// Only reads what the drop carried: attaching it is a call of its own.
+		dropped: async (drop) => droppedRefs(drop),
+		// A drop is no click: the upload changes nothing until the frame attaches it (`core.task.attach`, asked about).
+		attachFile: (file, name) => ticket("core.task.attach", false).then((t) => t.attachFile(file, name)),
+		// Showing a doc the task has needs no click; making one (and linking it) does.
+		doc: (task, at, onheight) => ticket("core.task.set", false).then((t) => t.doc(task, at, onheight, clicked())),
+		// The box is the app's: what it sends, the person sends there themselves, so showing it needs no click.
+		reply: (project, opts, at, onheight) => ticket("core.project.reply", false).then((t) => t.reply(project, opts, at, onheight)),
 		async project(id) {
 			may("project");
 			const project = await unwrap(api.GET("/v1/containers/{id}", { params: { path: { id } } }));
 			if (project.workspaceId !== input.workspaceId) throw new Error("That project is not in this workspace.");
+			// What it said last and what it changed: either missing (no chat yet, a box away) leaves its part empty.
+			const agentName = (provider: string) => AGENT_CATALOG.find((a) => a.provider === provider)?.name ?? provider;
+			const chat = unwrap(api.GET("/v1/chats/{id}", { params: { path: { id: project.chatId } } }))
+				.then((c) => frameChat(c.messages, agentName))
+				.catch(() => []);
+			const changes = Promise.all(
+				project.repos.slice(0, 4).map((repo) =>
+					unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: { ws: input.workspaceId }, query: { scope: "worktree", container: project.slug, repo: repo.slug, target: `base:${repo.base}` } } }))
+						.then((r) => ({ repo: repo.slug, files: r.files }))
+						.catch(() => ({ repo: repo.slug, files: [] })),
+				),
+			).then(frameChanges);
 			const [report, files] = await Promise.all([
 				project.reportAt
 					? unwrap(api.GET("/v1/containers/{id}/report", { params: { path: { id } } })).catch((err: unknown) => {
@@ -147,6 +181,8 @@ export function frameApi(input: FrameApiInput): FrameApi {
 				report: report ? { markdown: report.text, updatedAt: report.updatedAt } : null,
 				attachments: project.attachments.map((a) => ({ name: a.name, size: a.size, path: a.path, attachedAt: a.attachedAt })),
 				screenshots: projectScreenshots(files?.files ?? []).slice(0, 40),
+				chat: await chat,
+				changes: await changes,
 			};
 		},
 		async image(id, path) {

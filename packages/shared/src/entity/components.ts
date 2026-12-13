@@ -246,7 +246,35 @@ export const Agent = defineComponent({
 	type: "Agent",
 	about: "The rule or agent it is handed to",
 	indexed: ["agentId", "ruleId", "whenFree"],
-	schema: z.object({ agentId: z.string().max(64).optional(), ruleId: z.string().max(64).optional(), whenFree: z.boolean().optional(), label: z.string().max(120).optional() }),
+	schema: z.object({
+		agentId: z.string().max(64).optional(),
+		ruleId: z.string().max(64).optional(),
+		whenFree: z.boolean().optional(),
+		label: z.string().max(120).optional(),
+		/** The model it works with, and the machine it runs on (unset: the workspace's own). */
+		model: z.string().max(80).optional(),
+		runnerId: z.string().max(64).optional(),
+	}),
+});
+/** The doc a task's description is kept in; the task's `Text` is that doc's text. */
+export const Doc = defineComponent({ type: "Doc", about: "The doc that holds its description", indexed: ["id"], schema: z.object({ id: z.string().min(1).max(64), href: z.string().max(500).optional() }) });
+/** The repositories named on it (workspace repository ids); none: worked out when work starts. */
+export const Repos = defineComponent({
+	type: "Repos",
+	about: "The repositories named on it",
+	schema: z.object({ items: z.array(z.object({ id: z.string().min(1).max(64), name: z.string().max(200) })).max(20) }),
+});
+/** How much it matters: 1 low, 2 medium, 3 high (a task's impact score, which can go to 5). */
+export const Priority = defineComponent({ type: "Priority", about: "How much it matters: 1 low to 3 high", indexed: ["level"], schema: z.object({ level: z.number().int().min(1).max(5) }) });
+/** What was attached to it by hand (the `attached` links from it), as the reader may open them; labels are read when it is read. */
+export const Attached = defineComponent({
+	type: "Attached",
+	about: "What was attached to it as context: feedback, docs, files, blocks, links",
+	schema: z.object({
+		items: z
+			.array(z.object({ ref: z.string().min(1).max(700), kind: z.string().max(64), label: z.string().max(300), addedBy: z.string().max(64).nullable(), addedAt: z.iso.datetime() }))
+			.max(200),
+	}),
 });
 /**
  * Where a project stands for whoever reviews it: `plan` (a spec waits for Work), `working`, `question` (the agent waits

@@ -9,9 +9,20 @@ import { redact, setDebug } from "../log.ts";
 import { Git, GitError, gitOutput, lastGitLine } from "./run.ts";
 
 const stream = (text: string) => new Response(text).body as ReadableStream<Uint8Array>;
+/** A stream that stays open after its text until `close` is called: a stuck git's stderr, closed when it is killed. */
+function openStream(text: string): { stream: ReadableStream<Uint8Array>; close: () => void } {
+	let close = () => {};
+	const stream = new ReadableStream<Uint8Array>({
+		start: (c) => {
+			c.enqueue(new TextEncoder().encode(text));
+			close = () => c.close();
+		},
+	});
+	return { stream, close: () => close() };
+}
 
 /** A driver whose every command ends with `code` and prints `stderr`; `git lfs version` answers `lfs`. */
-function fakeDriver(reply: (argv: string[]) => { code: number; stdout?: string; stderr?: string; hang?: boolean }, env?: { path: string; home: string; git: string | null }): BoxDriver {
+function fakeDriver(reply: (argv: string[]) => { code: number; stdout?: string; stderr?: string; hang?: boolean; /** stderr stays open after its text, as a stuck git's does. */ open?: boolean }, env?: { path: string; home: string; git: string | null }): BoxDriver {
 	return {
 		name: "process",
 		toolsDir: "/tools",
@@ -20,8 +31,9 @@ function fakeDriver(reply: (argv: string[]) => { code: number; stdout?: string; 
 		exec: (_spec: BoxSpec, argv: string[]): ExecHandle => {
 			const r = reply(argv);
 			let kill: () => void = () => {};
-			const exited = r.hang ? new Promise<number>((resolve) => (kill = () => resolve(143))) : Promise.resolve(r.code);
-			return { stdout: stream(r.stdout ?? ""), stderr: stream(r.stderr ?? ""), exited, kill: () => kill() };
+			const open = r.open ? openStream(r.stderr ?? "") : null;
+			const exited = r.hang ? new Promise<number>((resolve) => (kill = () => (open?.close(), resolve(143)))) : Promise.resolve(r.code);
+			return { stdout: stream(r.stdout ?? ""), stderr: open ? open.stream : stream(r.stderr ?? ""), exited, kill: () => kill() };
 		},
 	} as unknown as BoxDriver;
 }
@@ -99,6 +111,13 @@ describe("time limits", () => {
 		expect(err.message).not.toContain("lfs");
 		expect((err.detail as { timedOut: boolean; code: number | null }).timedOut).toBe(true);
 		expect((err.detail as { code: number | null }).code).toBeNull();
+	});
+
+	test("a command stopped for making no progress says where it was", async () => {
+		const driver = fakeDriver((argv) => (argv.includes("version") ? { code: 0, stdout: "git-lfs/3.8.1" } : { code: 0, hang: true, open: true, stderr: "Cloning into 'game'...\nReceiving objects:  10% (1/10)\rReceiving objects:  45% (5/10), 1.20 GiB | 2.00 MiB/s" }), { path: "/usr/bin", home: "/h", git: "/usr/bin/git" });
+		const err = (await new Git(driver).run(SPEC, "/x", ["clone", "--progress", "u", "game"], { timeoutMs: 60_000, idleMs: 50 }).catch((e: unknown) => e)) as GitError;
+		expect(err.code).toBe("git_timeout");
+		expect(err.message).toBe("git clone made no progress for 50 ms and was stopped. Its last output: Receiving objects:  45% (5/10), 1.20 GiB | 2.00 MiB/s");
 	});
 
 	test("a worktree checkout gets 30 minutes, not the 2 of other commands", async () => {

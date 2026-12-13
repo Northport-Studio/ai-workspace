@@ -27,6 +27,7 @@ import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type P
 import { api, unwrap } from "#lib/api.ts";
 import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 import { AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
+import { MachineChoice } from "./machine-choice.svelte.ts";
 import type { AgentChoice } from "#lib/chat/chat.svelte.ts";
 import { contextFields, sendContext, type SendContext } from "#lib/chat/send-context.ts";
 import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
@@ -175,7 +176,12 @@ export interface WorkOrigin {
 	title?: string;
 	/** "New project from this" on a pull request: that repository's worktree works on the pull request's own branch. */
 	pull?: { repoId: string; number: number };
+	/** "Start work" on a ticket (`yard.start` in a frame): the project made is that task's (`containerId`). */
+	task?: string;
 }
+
+/** The project a draft started from a ticket made, or null when it was closed or replaced unsent. */
+export type TaskStarted = { id: string; slug: string } | null;
 
 export class WorkDraft {
 	text = $state("");
@@ -203,8 +209,12 @@ export class WorkDraft {
 	set attachments(items: ComposerFile[]) {
 		this.files.items = items;
 	}
+	/** Who waits for the project of a draft started from a ticket (`startTask`). */
+	#taskWaiter: ((made: TaskStarted) => void) | null = null;
 	/** The feedback entries it was started from; null when none. */
 	feedback = $state.raw<WorkFeedback | null>(null);
+	/** Chips offered, not added: a ticket's likely repositories when it names none. One taken becomes a chip (`take`). */
+	suggested = $state.raw<WorkRef[]>([]);
 	/** Counts the projects and prototypes listed on feedback entries from here, so an open inbox loads them again. */
 	feedbackLinked = $state(0);
 	/** Prototype mode's "Specify": open, and the preferences of this run. */
@@ -231,6 +241,8 @@ export class WorkDraft {
 	repoMenu = $state<HTMLElement | null>(null);
 
 	readonly agent: AgentChoiceState;
+	/** "Runs on": the machine a project made here runs its commands on. */
+	readonly machine: MachineChoice;
 	readonly dictation: Dictation;
 	/** Where a new project starts in each repository it gets a worktree of. */
 	readonly branchChoices: BranchChoices;
@@ -247,6 +259,7 @@ export class WorkDraft {
 		const workspace = session.workspace!;
 		this.agent = workspaceAgent(session);
 		void this.agent.load();
+		this.machine = new MachineChoice(() => session.workspace?.id);
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
 		// Ask and Investigate only read: the choice is which branch.
 		this.branchChoices = new BranchChoices(() => workspace.id, (repoId) => this.branchKinds(repoId), () => this.#reads);
@@ -348,12 +361,36 @@ export class WorkDraft {
 		this.open(opts.refs);
 	}
 
+	/**
+	 * "Start work" on a ticket: the composer opens on the ticket's words and context, and the project it makes is the
+	 * task's. Answers that project, or null once the draft is closed, discarded or started again for something else.
+	 */
+	startTask(task: string | null, opts: { text: string; refs: WorkRef[]; suggested?: WorkRef[]; specFirst?: boolean; agent?: { provider: string; model: string | null } | null; runnerId?: string | null }): Promise<TaskStarted> {
+		this.#taskDone(null);
+		this.reset();
+		this.origin = task ? { task } : null;
+		this.suggested = opts.suggested ?? [];
+		if (opts.agent && this.agent.agents.some((agent) => agent.id === opts.agent!.provider)) this.agent.select(opts.agent.provider, opts.agent.model ?? "");
+		// The ticket's "Runs on"; unset, the workspace's machine.
+		this.machine.pick(opts.runnerId ?? null);
+		const made = new Promise<TaskStarted>((resolve) => (this.#taskWaiter = resolve));
+		this.start({ mode: "work", specFirst: opts.specFirst, text: opts.text, refs: opts.refs });
+		return made;
+	}
+
+	#taskDone(made: TaskStarted): void {
+		const waiter = this.#taskWaiter;
+		this.#taskWaiter = null;
+		waiter?.(made);
+	}
+
 	minimise(): void {
 		if (this.dock === "open") this.dock = "minimised";
 	}
 
 	close(): void {
 		this.dock = "closed";
+		this.#taskDone(null);
 	}
 
 	/** The dock or a composer on the page is there to take what is added ("Add to the open composer"). */
@@ -621,8 +658,9 @@ export class WorkDraft {
 	}
 
 	get modes(): WorkMode[] {
-		// Research is an Ask: the mode menu has no Research of its own, though `/investigate` still opens an investigation.
-		const all: WorkMode[] = this.#options.modes ?? (this.place?.refine ? ["ask", "work", "prototype", "investigate", "refine"] : ["ask", "work", "prototype", "investigate"]);
+		// Ask is gone from the menu: a question is written in the workspace chat (or a doc's chat column). The canvas's
+		// "Ask the agent" still sends as `ask`, which goes there.
+		const all: WorkMode[] = this.#options.modes ?? (this.place?.refine ? ["work", "prototype", "investigate", "refine"] : ["work", "prototype", "investigate"]);
 		// Prototype is the Prototypes mod's: with it off here, the menu and `/prototype` leave it out.
 		return this.session.featuresOff?.().has("prototypes") ? all.filter((mode) => mode !== "prototype") : all;
 	}
@@ -717,6 +755,7 @@ export class WorkDraft {
 		this.text = "";
 		this.origin = null;
 		this.refs = [];
+		this.suggested = [];
 		this.feedback = null;
 		this.files.clear();
 		this.specifyOpen = false;
@@ -727,9 +766,18 @@ export class WorkDraft {
 		this.branchChoices.reset();
 	}
 
+	/** A suggested chip, added. */
+	take(key: string): void {
+		const ref = this.suggested.find((one) => refKey(one) === key);
+		if (!ref) return;
+		this.suggested = this.suggested.filter((one) => one !== ref);
+		this.add(ref);
+	}
+
 	/** `/discard`. */
 	discard(): void {
 		this.reset();
+		this.#taskDone(null);
 	}
 
 	get #message(): WorkSend {
@@ -814,8 +862,8 @@ export class WorkDraft {
 		switch (this.mode) {
 			case "ask":
 				if (place?.ask) return place.ask(message);
-				// There is no workspace chat: a conversation with no place of its own is a project.
-				return this.#project(message, feedback);
+				// A question with no place of its own goes to a new workspace chat, which opens.
+				return this.#workspaceChat(message);
 			case "work":
 				return this.#project(message, feedback);
 
@@ -849,6 +897,14 @@ export class WorkDraft {
 		return named.length ? `${text}\n\nContext: ${named.map((ref) => `${ref.kind} "${ref.label}"`).join(", ")}` : text;
 	}
 
+	async #workspaceChat(message: WorkSend): Promise<boolean> {
+		if (!message.text && !this.context.length) return false;
+		const text = this.#withNames(message.text || "Look at what I added.").slice(0, WORK_TEXT_MAX);
+		const id = await this.session.askInWorkspaceChat(text, { context: contextFields(message.given), attachments: message.attachments, choice: message.choice });
+		if (id) await goto(`${this.#base}/chat?id=${encodeURIComponent(id)}`);
+		return !!id;
+	}
+
 	async #project(message: WorkSend, feedback: WorkFeedback | null = this.feedback): Promise<boolean> {
 		if (!message.text && !this.context.length && !this.empty) return false;
 		const session = this.session;
@@ -877,6 +933,7 @@ export class WorkDraft {
 			repos: projectRepos(this.repoList, (repoId) => (this.mode === "ask" ? { mode: "readonly" as const, ...(this.#readBranch(repoId) ? { branch: this.#readBranch(repoId) } : {}) } : this.branchChoices.body(repoId))),
 			attachments: message.attachments,
 			...(this.agent.body as Pick<CreateContainerInput, "provider" | "model" | "effort">),
+			...this.machine.body,
 		};
 		const origin = this.origin;
 		if (origin) {
@@ -899,6 +956,13 @@ export class WorkDraft {
 		if (origin?.fromChat) session.specCreated(origin.fromChat, container);
 		// Awaited, so a page that reloads its entries once this resolves (the Feedback dialog) lists the project.
 		if (feedback) await this.#linkFeedback(feedback.ids, container.id);
+		// Started on a ticket: the project is the task's, and the ticket hears which one it is.
+		if (origin?.task) {
+			const linked = await api.PATCH("/v1/tasks/{id}", { params: { path: { id: origin.task } }, body: { containerId: container.id } }).catch(() => null);
+			if (!linked || linked.error) session.toast("The project was made, but the ticket could not be linked to it.", "error");
+		}
+		// A frame that started it (`yard.start`) hears which project it made.
+		this.#taskDone({ id: container.id, slug: container.slug });
 		if (this.place?.onproject) this.place.onproject(container);
 		else if (this.stay) {
 			session.toast(`Project "${container.title}" started.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });

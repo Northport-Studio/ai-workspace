@@ -12,33 +12,52 @@
 					<h1>Tickets</h1>
 					<span class="muted" id="summary"></span>
 				</div>
-				<div class="chips" id="chips" role="toolbar" aria-label="Agents"></div>
+				<div class="chips" id="chips" role="toolbar" aria-label="Who works"></div>
+				<button type="button" class="btn ghost" id="plan-notes">Ask AI to plan…</button>
 				<button type="button" class="btn primary" id="new-ticket">New ticket</button>
 			</header>
+			<div class="quick" id="quick">
+				<span class="quick-plus" aria-hidden="true">+</span>
+				<textarea id="quick-text" rows="1" aria-label="Quick add" placeholder="Add a ticket… @ who works · # label · ! priority. Paste notes and AI splits them into tickets."></textarea>
+				<span class="quick-parsed" id="quick-parsed" aria-live="polite"></span>
+				<button type="button" class="btn" id="quick-add" disabled>Add</button>
+			</div>
 			<p class="notice" id="notice" hidden></p>
 			<main class="columns" id="columns" aria-busy="true"></main>
 		</div>
 
-		<aside class="drawer" id="drawer" hidden aria-labelledby="drawer-title">
-			<header class="drawer-head">
-				<div>
-					<span class="ref" id="drawer-ref"></span>
-					<h2 id="drawer-title"></h2>
-					<span class="state" id="drawer-state"></span>
-				</div>
-				<button type="button" class="btn ghost icon" id="drawer-close" aria-label="Close">×</button>
+		<section class="ticket-page" id="ticket" hidden aria-labelledby="ticket-title">
+			<header class="crumbs">
+				<button type="button" class="link" id="ticket-back">Tickets</button>
+				<span class="muted">/</span>
+				<b id="ticket-ref"></b>
+				<span class="tag" id="ticket-owned" hidden title="The description is a doc kept with the ticket">Not listed under Docs</span>
+				<span class="sp"></span>
+				<span class="actions" id="ticket-actions"></span>
 			</header>
-			<nav class="tabs" role="tablist">
-				<button type="button" role="tab" data-tab="project">Project</button>
-				<button type="button" role="tab" data-tab="plan">Plan</button>
-				<button type="button" role="tab" data-tab="review">Review</button>
-				<button type="button" role="tab" data-tab="ticket">Ticket</button>
-			</nav>
-			<section class="drawer-body" id="drawer-body" role="tabpanel"></section>
-		</aside>
-
+			<div class="tpage">
+				<article class="tdoc">
+					<div class="muted ticket-meta" id="ticket-meta"></div>
+					<h1 class="ticket-title" id="ticket-title" contenteditable="plaintext-only" spellcheck="true" aria-label="Title"></h1>
+					<nav class="tabs" id="ticket-tabs" role="tablist" hidden>
+						<button type="button" role="tab" data-tab="ticket">Ticket</button>
+						<button type="button" role="tab" data-tab="project">Project</button>
+						<button type="button" role="tab" data-tab="plan">Plan</button>
+						<button type="button" role="tab" data-tab="review">Review</button>
+					</nav>
+					<div id="ticket-main">
+						<!-- Yard draws the description doc over this slot and sets its height. -->
+						<div class="doc-slot" id="ticket-doc" hidden></div>
+						<div id="ticket-desc"></div>
+					</div>
+					<section class="ticket-tab" id="ticket-tab" role="tabpanel" hidden></section>
+				</article>
+				<aside class="props" id="ticket-props" aria-label="Ticket fields"></aside>
+			</div>
+		</section>
 
 		<div class="toast" id="toast" role="status" hidden></div>
+		<script src="ticket.js"></script>
 		<script src="board.js"></script>
 	</body>
 </html>

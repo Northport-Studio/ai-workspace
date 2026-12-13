@@ -67,6 +67,7 @@
 		moreProviders = [],
 		modelOpen = false,
 		repository = null,
+		machine = null,
 		hint = null,
 		attachments: attachmentList = [],
 		queued = [],
@@ -99,6 +100,8 @@
 		onaddchip,
 		addChipLabel,
 		chipsNote,
+		suggestedChips = [],
+		onsuggestchip,
 		budget = null,
 		onbranch,
 		accepts: acceptsProp,
@@ -479,8 +482,18 @@
 	const dragging = $derived(dragDepth > 0 || dropHint);
 	const tool = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-60";
 	const secondary = "flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 enabled:hover:bg-surface-hover disabled:opacity-60";
-	const showChips = $derived(chips.length > 0 || !!chipsNote || (!work && (!!onaddchip || (dragging && (dragRef || dropHint)))));
+	const showChips = $derived(chips.length > 0 || !!chipsNote || suggestedChips.length > 0 || (!work && (!!onaddchip || (dragging && (dragRef || dropHint)))));
 </script>
+
+{#snippet assistButtons(cls: string)}
+	<!-- @ and /: the same two in every composer's bar (the chat's and the start box's); a comment's field has its own row. -->
+	{#if canMention}
+		<button type="button" {disabled} class={cls} aria-label="Add with @" title="Add a doc, a block, a repository or a file (@)" data-composer-mention onclick={() => void startMention()}><Icon name="at" size={16} /></button>
+	{/if}
+	{#if commands.length > 0}
+		<button type="button" {disabled} class={cls} aria-label="Commands" title="Commands (/)" data-composer-slash onclick={() => void startCommand()}>/</button>
+	{/if}
+{/snippet}
 
 {#snippet workBar()}
 	<!-- The start composer's bar: + (context and actions), what it starts, who works on it, where, then Start and its options. -->
@@ -500,6 +513,7 @@
 			<Icon name="plus" size={16} />
 		</button>
 		<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
+		{@render assistButtons("inline-grid size-9 flex-none place-items-center rounded-control border-none bg-transparent text-fg transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50 max-sm:hidden")}
 		<!-- What, who and where stay on one row; on a narrow composer each gives up width and a long name wraps. -->
 		<span class="flex min-w-0 flex-wrap items-center gap-2 @max-sm:flex-1 @max-sm:flex-nowrap @max-sm:gap-0.5">
 		{#if onmode && modeItems.length > 1}
@@ -511,6 +525,9 @@
 					{#each [modelProvider, ...moreProviders].filter((p): p is string => !!p) as provider (provider)}<AgentLogo {provider} size={16} />{/each}
 				{/snippet}
 			</ComposerPicker>
+		{/if}
+		{#if machine}
+			<ComposerPicker icon="server" label={machine.label} ariaLabel="Runs on: {machine.label}" tip="Runs on" open={!!machine.open} {disabled} data-composer-machine="" onpick={machine.onpick} />
 		{/if}
 		{#if repository}
 			<ComposerPicker icon="repo" label={repository.label} detail={repository.detail} ariaLabel="Repository: {repository.label}{repository.detail ? ` ${repository.detail}` : ''}" tip="Repository and branch" open={!!repository.open} {disabled} data-composer-repo="" onpick={repository.onpick} />
@@ -607,7 +624,7 @@
 		{#if showChips || roundChip}
 			<div class="flex flex-wrap items-center gap-2 px-3 pt-3">
 				{#if roundChip}<span class="inline-flex h-8 flex-none items-center gap-2 rounded-control border border-gray-9 bg-bg-subtle px-2 text-small text-fg" data-composer-round><Icon name="grid" size={16} />{roundChip}</span>{/if}
-				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onopen={onopenchip} onadd={work ? undefined : onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} dropping={!work && dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
+				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onopen={onopenchip} onadd={work ? undefined : onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} suggested={suggestedChips} onsuggest={onsuggestchip} dropping={!work && dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
 			</div>
 			{#if budget && chips.length > 0}<ContextBudgetBar used={budget.used} budget={budget.limit} partial={budget.partial} class="px-3 pt-2" />{/if}
 		{/if}
@@ -683,12 +700,7 @@
 			</button>
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-composer-picker onchange={picked} />
 
-			{#if canMention}
-				<button type="button" {disabled} class={cx(tool, "w-8 justify-center px-0")} aria-label="Add with @" title="Add a doc, a block, a repository or a file (@)" data-composer-mention onclick={() => void startMention()}><Icon name="at" size={16} /></button>
-			{/if}
-			{#if commands.length > 0}
-				<button type="button" {disabled} class={cx(tool, "w-8 justify-center px-0")} aria-label="Commands" title="Commands (/)" data-composer-slash onclick={() => void startCommand()}>/</button>
-			{/if}
+			{@render assistButtons(cx(tool, "w-8 justify-center px-0"))}
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
 
@@ -696,6 +708,9 @@
 			{#if usage?.plan?.value != null}<UsageRing value={usage.plan.value} label="Your subscription" name={usage.plan.name} onclick={(event) => (usageAnchor = usageAnchor ? null : (event.currentTarget as HTMLElement))} data-usage-meter={usage.plan.level} data-usage-percent={usage.plan.value} />{/if}
 			{#if modelLabel !== undefined && onpickmodel}
 				<ModelPill label={modelLabel} provider={modelProvider} {disabled} onpick={onpickmodel} data-composer-model />
+			{/if}
+			{#if machine}
+				<ComposerPicker icon="server" label={machine.label} ariaLabel="Runs on: {machine.label}" tip="Runs on" open={!!machine.open} {disabled} data-composer-machine="" onpick={machine.onpick} />
 			{/if}
 			{#if working && editing}
 				<button type="button" disabled={!canSend} onclick={onsend} title="Save the queued message; it keeps its place" class={secondary} data-composer-save>Save</button>
@@ -743,7 +758,7 @@
 
 {#if small}
 	<div data-composer={variant} class="contents">
-		<CommentField {value} {placeholder} {label} {ariaLabel} {layout} {leading} {rows} {maxRows} {autofocus} {disabled} {enterSends} canSend={canSendProp} {oninput} {onsend} {oncancel} attachments={attachmentList as CommentProps["attachments"]} {onfiles} {pasteText} accepts={acceptsProp} ondropdata={ondropdataProp} {onremoveattachment} {onretryattachment} attachFind={attachFindProp} mentions={people} {suggestPlacement} {sendLabel} {data} {onfield} {actions} />
+		<CommentField {value} {placeholder} {label} {ariaLabel} {layout} {leading} {rows} {maxRows} {autofocus} {disabled} {enterSends} canSend={canSendProp} {oninput} {onsend} {oncancel} attachments={attachmentList as CommentProps["attachments"]} {onfiles} {pasteText} accepts={acceptsProp} ondropdata={ondropdataProp} {onremoveattachment} {onretryattachment} attachFind={attachFindProp} mentions={people} {onscreenshot} {commands} {suggestPlacement} {sendLabel} {data} {onfield} {actions} />
 	</div>
 {:else if room}
 	<div class="flex min-w-0 flex-col gap-1.5" data-chat-drop data-place-composer={room.kind} use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => droppable && onrefs?.(refs) }}>

@@ -64,6 +64,9 @@ export interface ChatPageRoom {
 
 const tail = (name: string) => name.trim() || "Untitled";
 
+/** The workspace chat's first line: who answers there and what it does with what is written. */
+export const WORKSPACE_CHAT_INTRO = "The workspace agent. Just write: it answers, and makes tickets, projects, mods or research when the work needs one.";
+
 /** The room the chat panel shows, from what the session knows. */
 export function roomOf(input: ChatRoomInput): ChatRoom {
 	const ws = input.workspace.name;
@@ -71,6 +74,7 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 	if (log) {
 		const name = tail(log.title);
 
+		if (log.kind === "chat") return { kind: "canvas", tag: "Workspace chat", id: log.blockId, name, path: [{ label: ws }, { label: "Chat" }, { label: name }], reads: { what: "the workspace", after: ": its docs, tickets, projects and mods, and what you add." }, placeholder: "Write anything. Plan work, ask a question, add tickets…", back: false, intro: WORKSPACE_CHAT_INTRO };
 		if (log.kind === "action") return { kind: "canvas", tag: "Action", id: log.blockId, name, path: [{ label: ws }, { label: "Actions" }, { label: name }], reads: { what: "this action", after: ": its files in actions/, its runs and the toolbox." }, placeholder: "Ask the agent to change this action…", back: false, intro: "This action's agent. It changes the action's files, tries them, and posts the change for you to apply. Nothing changes until you apply it." };
 		if (log.kind === "investigation") return { kind: "canvas", tag: "Research project", id: log.blockId, name, path: [{ label: ws }, { label: "Projects" }, { label: name }], reads: { what: "this project", after: ": the repositories it reads, and what you select." }, placeholder: "Ask a follow-up…", back: false, intro: "This project's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here." };
 		const stat = log.kind === "stat";

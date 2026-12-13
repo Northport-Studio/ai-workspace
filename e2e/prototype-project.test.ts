@@ -150,6 +150,27 @@ describe("the project a prototype is in", () => {
 	);
 
 	test(
+		"a prototype in a project is picked as context from the start box's Add context, under Prototypes",
+		journey("prototype-project-pick", () => [alex], async () => {
+			await alex.goto(base, { waitUntil: "domcontentloaded" });
+			const composer = alex.locator("[data-view='home'] [data-composer='start']").first();
+			await composer.waitFor(T);
+			await composer.locator("[data-composer-attach]").first().click();
+			await alex.locator("[data-attach-from='context']").click();
+			const dialog = alex.locator("[data-dialog='context-selector']");
+			await dialog.waitFor(T);
+			await dialog.locator("[data-selector-category='prototypes']").click();
+			const row = dialog.locator(`[data-selector-row='${prototypeId}']`);
+			await row.waitFor(T);
+			await keepShot(alex, "prototype-project-pick");
+			await row.click();
+			await dialog.locator("[data-selector-confirm] button").click();
+			await composer.locator(`[data-composer-chip='prototype:${prototypeId}']`).waitFor(T);
+		}),
+		60_000,
+	);
+
+	test(
 		"Work's rows keep their hover card, ⋯ menu with Pin, and Ctrl-click selecting with the bar under them",
 		journey("prototype-project-work-rows", () => [alex], async () => {
 			const project = e2e.seeded.container!;

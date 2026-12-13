@@ -150,8 +150,28 @@ export const RESUME_LINES = ["The agent was interrupted and carries on where it 
 
 /** What the chat says of a turn cut off when nothing more is known of why. */
 export const LOST_CONNECTION = "The computer lost its connection";
+/**
+ * A multi-agent run cut off with its turn keeps its journal in the chat's transcript folder (`linkSessions` on the
+ * runner), and the next turn resumes the same CLI session: the agent resumes the run rather than starting it over.
+ */
+export const WORKFLOW_RESUME = "If you had started a multi-agent run that had not finished (Claude Code's Workflow tool, a run id `wf_…`), do not start it again: call Workflow with `resumeFromRunId` set to that run id (it is in your earlier tool results), so the agents that finished come back from its journal and only the rest run.";
+
 /** What the agent is told when it carries on a turn that was cut off. */
-export const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the computer lost its connection, or the workspace moved to another computer). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
+export const RESUME_MESSAGE = `Your previous turn was cut off before it finished (the computer lost its connection, or the workspace moved to another computer). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work. ${WORKFLOW_RESUME}`;
+
+/** How the message that carries on a turn stopped by the account's AI usage limit starts. */
+export const USAGE_CARRY_ON_MARK = "Your previous turn stopped at the AI usage limit of your account, partway through the work.";
+/** What the chat says when a turn stopped by the usage limit carries on. */
+export const USAGE_RESUME_LINE = "Usage is available again: the agent carries on where it stopped.";
+
+/**
+ * The turn that carries on a turn stopped by the usage limit: the agent is told to pick up where it stopped, with the
+ * message it was working on quoted (the next account may be another one, without that session), not sent it afresh.
+ */
+export function usageCarryOn(original: string): string {
+	const quoted = original.trim() && !original.startsWith(USAGE_CARRY_ON_MARK) ? `\n\nThe message you were working on:\n\n<message>\n${original.trim()}\n</message>` : "";
+	return `${USAGE_CARRY_ON_MARK} Usage is available again. Carry on where you stopped: check git status in the worktrees, your progress and todo list, finish what is left, and do not redo finished work. ${WORKFLOW_RESUME}${quoted}`;
+}
 
 export interface LiveTurn {
 	/** The plan's phase when the turn started (`ProjectProgress.currentPhase`), kept with the CLI session it runs in. */

@@ -2,7 +2,7 @@ import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 
-type WorkspaceRepo = components["schemas"]["WorkspaceRepo"];
+export type WorkspaceRepo = components["schemas"]["WorkspaceRepo"];
 type Repo = components["schemas"]["Repo"];
 
 /** The repositories of a workspace, and the organization's other ones that can be added to it. */
@@ -50,6 +50,31 @@ export class WorkspaceRepositories {
 		} finally {
 			this.adding = null;
 		}
+	}
+
+	/** The repository being tried again (`retry`). */
+	retrying = $state<string | null>(null);
+
+	/** "Try again" / "Restart clone": clones or fetches it again now. A refusal (one is still running) says why. */
+	async retry(entry: WorkspaceRepo): Promise<void> {
+		this.retrying = entry.repo.id;
+		try {
+			await unwrap(api.POST("/v1/workspaces/{ws}/repos/{id}/retry", { params: { path: { ws: this.workspaceId, id: entry.repo.id } } }));
+			this.error = null;
+		} catch (err) {
+			this.error = errorText(err);
+		} finally {
+			this.retrying = null;
+		}
+		await this.load();
+	}
+
+	/** While a clone runs, reads the list again every few seconds so its progress and timing stay current. Returns the stop. */
+	watch(everyMs = 5000): () => void {
+		const timer = setInterval(() => {
+			if (this.repos.some((entry) => entry.state === "cloning" || entry.state === "fetching")) void this.load();
+		}, everyMs);
+		return () => clearInterval(timer);
 	}
 
 	/** The repository whose branches are offered, its branches (null while listed) and the one chosen. */

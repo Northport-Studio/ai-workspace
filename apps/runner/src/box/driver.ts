@@ -149,6 +149,8 @@ export interface RunResult {
 	truncated: boolean;
 	/** Stopped by `runInBox`'s `timeoutMs`, not ended by itself. */
 	timedOut?: boolean;
+	/** Stopped by `runInBox`'s `idleMs`: it printed nothing on stderr for that long. Set with `timedOut`. */
+	stalled?: boolean;
 }
 
 async function drain(stream: ReadableStream<Uint8Array>, cap: number): Promise<{ text: string; truncated: boolean }> {
@@ -210,20 +212,42 @@ export const boxCliEnv = (driver: Pick<BoxDriver, "runPath" | "memberDir">, spec
 export const withSharedUmask = (argv: string[]): string[] => ["sh", "-c", 'umask 002; exec "$@"', "sh", ...argv];
 
 /** Runs a command to completion and collects its output (capped). */
-export async function runInBox(driver: BoxDriver, spec: BoxSpec, argv: string[], options: ExecOptions & { maxBytes?: number; timeoutMs?: number; onStderr?: (text: string) => void } = {}): Promise<RunResult> {
+export async function runInBox(
+	driver: BoxDriver,
+	spec: BoxSpec,
+	argv: string[],
+	options: ExecOptions & {
+		maxBytes?: number;
+		timeoutMs?: number;
+		/** Stops the command once it has printed nothing on stderr for this long (git's `--progress` lines): stuck, not slow. */
+		idleMs?: number;
+		onStderr?: (text: string) => void;
+	} = {},
+): Promise<RunResult> {
 	const cap = options.maxBytes ?? 8 * 1024 * 1024;
 	const handle = driver.exec(spec, argv, options);
 	let timedOut = false;
+	let stalled = false;
 	const timer = options.timeoutMs
 		? setTimeout(() => {
 				timedOut = true;
 				handle.kill();
 			}, options.timeoutMs)
 		: null;
+	let idle: ReturnType<typeof setTimeout> | null = null;
+	const stillGoing = () => {
+		if (!options.idleMs) return;
+		if (idle) clearTimeout(idle);
+		idle = setTimeout(() => {
+			timedOut = stalled = true;
+			handle.kill();
+		}, options.idleMs);
+	};
+	stillGoing();
 	// `onStderr` sees stderr as it comes (git's progress lines), while it is collected as usual.
 	let stderr = handle.stderr;
 	let watching: Promise<void> = Promise.resolve();
-	if (options.onStderr) {
+	if (options.onStderr || options.idleMs) {
 		const [kept, watched] = handle.stderr.tee();
 		stderr = kept;
 		const listener = options.onStderr;
@@ -232,9 +256,14 @@ export async function runInBox(driver: BoxDriver, spec: BoxSpec, argv: string[],
 			const reader = watched.getReader();
 			for (;;) {
 				const { done, value } = await reader.read();
-				if (done) break;
+				if (done) {
+					// stderr closed: it is ending, not stuck.
+					if (idle) clearTimeout(idle);
+					break;
+				}
+				stillGoing();
 				try {
-					listener(decoder.decode(value, { stream: true }));
+					listener?.(decoder.decode(value, { stream: true }));
 				} catch {
 					// A listener's failure never fails the command.
 				}
@@ -243,5 +272,6 @@ export async function runInBox(driver: BoxDriver, spec: BoxSpec, argv: string[],
 	}
 	const [out, err, code] = await Promise.all([drain(handle.stdout, cap), drain(stderr, cap), handle.exited, watching]);
 	if (timer) clearTimeout(timer);
-	return { code, stdout: out.text, stderr: err.text, truncated: out.truncated || err.truncated, ...(timedOut ? { timedOut } : {}) };
+	if (idle) clearTimeout(idle);
+	return { code, stdout: out.text, stderr: err.text, truncated: out.truncated || err.truncated, ...(timedOut ? { timedOut } : {}), ...(stalled ? { stalled } : {}) };
 }

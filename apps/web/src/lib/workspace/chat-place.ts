@@ -49,6 +49,7 @@ const PLACE: Record<WorkspacePlace, string> = {
 	running: "the log you look at",
 	studio: "the Studio, and what you select",
 	accounts: "what you select",
+	chat: "the workspace",
 
 	history: "what you select",
 	terminal: "what you select",

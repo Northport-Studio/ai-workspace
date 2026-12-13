@@ -7,6 +7,7 @@ import { refOfEntityKey, type EntityRef } from "@yard/shared/entity";
 import { and, asc, eq } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { entityLink, task } from "../db/schema/index.ts";
+import { docTexts } from "./attached.ts";
 import { visibleKeys } from "./links.ts";
 import { taskRef, type TaskRow } from "./plan.ts";
 
@@ -16,10 +17,12 @@ export function taskText(row: Pick<TaskRow, "number" | "title" | "status" | "bod
 	return `# ${taskRef(row.number)} ${row.title}\n\nStatus: ${row.status}\n${body ? `\n${body}\n` : ""}`;
 }
 
-/** The task's file for a turn, `task/T-<n>.md`; null for a task that is not this workspace's. */
+/** The task's file for a turn, `task/T-<n>.md`, with its doc's text once it has one; null for a task that is not this workspace's. */
 export async function taskContextFile(db: Db, workspaceId: string, taskId: string): Promise<{ path: string; text: string } | null> {
 	const [row] = await db.select().from(task).where(and(eq(task.id, taskId), eq(task.workspaceId, workspaceId)));
-	return row ? { path: `task/${taskRef(row.number)}.md`, text: taskText(row) } : null;
+	if (!row) return null;
+	const docText = row.docId ? (await docTexts(db, workspaceId, [row.docId])).get(row.docId) : undefined;
+	return { path: `task/${taskRef(row.number)}.md`, text: taskText({ ...row, body: docText ?? row.body }) };
 }
 
 /** What is attached to a thing, in the order it was attached, as `userId` may open it. Only `attached` links. */

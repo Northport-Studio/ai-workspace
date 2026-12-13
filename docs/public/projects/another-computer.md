@@ -5,7 +5,7 @@ description: Run a project's commands on another of your organization's computer
 section: How-to
 group: Run a project
 order: 13
-updated: 2026-12-07
+updated: 2026-12-12
 covers:
   - docker/box/yard.ts
   - packages/shared/ui/container/NeedsCard.svelte
@@ -25,6 +25,18 @@ For what a computer is, see [What a computer is](../computers/what-a-computer-is
 ## Allow computers in the workspace
 
 Open workspace settings, **Computers**. **Also allowed** lists the computers agents here may send commands to. Press **Allow a computer**, pick one, and press **Allow**. **Remove** takes one off the list. With none, agents only use the home computer.
+
+## Pick the computer when you start {#runs-on}
+
+**Runs on**, beside who works on it in the start box and the
+[workspace chat](../features/chat.md#workspace-chat), offers the workspace's
+machine and every computer allowed for all its projects. Pick another one and
+the project runs its builds, tests and other commands there: its agent stays
+on the workspace machine, edits the files there, and runs commands with
+`yard remote run` (below). **Add a machine…** opens the workspace's
+**Computers**. Through the API it is `runnerId` when creating a project; a
+computer the workspace has not allowed, or one allowed for another project
+only, is refused.
 
 ## Pick the computer for a project
 

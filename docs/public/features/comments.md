@@ -5,7 +5,7 @@ description: Discuss blocks and passages of a spec in comment threads, attach fi
 section: How-to
 group: Plan in docs
 order: 13
-updated: 2026-12-06
+updated: 2026-12-12
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -46,6 +46,13 @@ To bring someone in, write `@` followed by their name or email address, for
 example `@sam`. They get a notification. Only people who can still see the
 workspace are notified.
 
+The box has the same tools as a chat's, smaller: the paperclip, **@** and
+**/**. Where the box can attach the workspace's things, `@` offers them
+after the people, and picking one attaches it: on a doc's comments, the
+workspace's other docs and its canvas blocks. `/` offers `/screenshot`
+(where your browser can share a screen) and, in a thread, `/resolve` or
+`/reopen`.
+
 Mentions and answers are also emailed to people who turned on **Mentions and
 replies** under **Account settings**, **Email** (it is off until they do). Every such email
 has a link to turn it off again, no sign-in needed.
@@ -53,7 +60,8 @@ has a link to turn it off again, no sign-in needed.
 ## Attaching files, docs and blocks {#attachments}
 
 A comment or an answer can carry attachments, as a prototype's comments do.
-Press the paperclip beside the box for **This device**, paste or drop a file
+Press the paperclip beside the box for **This device** or **A screenshot**
+(a picture of a screen, window or tab you share), paste or drop a file
 on the box, or drag a doc, a block, a prototype or a workspace file from the
 sidebar, Files or the canvas onto it. Up to ten per comment; an uploaded file
 is saved with the comment once its upload is in, and one that failed says why
