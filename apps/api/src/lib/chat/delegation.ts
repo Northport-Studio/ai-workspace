@@ -84,8 +84,12 @@ export class Delegation {
 		return row;
 	}
 
-	/** `yard crew run`: a child doing `task`, or the one a retry with the same key already made. */
-	async run(ws: WorkspaceRow, role: Parameters<typeof canEditWorkspace>[0], me: UserRow, ref: string, kind: "turn" | "terminal", request: { rule: string; task: string; agent?: string; role?: string; skill?: CrewSkill; key?: string }) {
+	/**
+	 * `yard crew run`: a child doing `task`, or the one a retry with the same key already made. With a rule, the rule picks
+	 * who does it and `skill` only supplies the model; with `skill` and no rule, the kind's list picks (`Crew.pick`). An
+	 * unknown kind is a 400 that lists the workspace's.
+	 */
+	async run(ws: WorkspaceRow, role: Parameters<typeof canEditWorkspace>[0], me: UserRow, ref: string, kind: "turn" | "terminal", request: { rule?: string; task: string; agent?: string; role?: string; skill?: CrewSkill; key?: string }) {
 		const { db, crew } = this.deps;
 		if (!canEditWorkspace(role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot start work in it.");
 		const parent = await this.turnChat(ref, kind);
@@ -93,22 +97,24 @@ export class Delegation {
 			const [existing] = await db.select().from(chat).where(and(eq(chat.parentChatId, parent.id), eq(chat.requestKey, request.key)));
 			if (existing) return { ...(await this.report(existing)), existing: true };
 		}
-		const rule = await crew.rule(ws.id, request.rule, parent.containerId);
-		if (!rule) throw new RequestError(404, "crew_rule_not_found", `There is no rule “${request.rule}” here. Your prompt lists the rules.`);
+		if (!request.rule && !request.skill) throw new RequestError(400, "crew_rule_required", "Name a rule, or a kind of work with --skill. Your prompt lists both.");
+		if (request.skill) await crew.kind(ws.id, request.skill);
+		const rule = request.rule ? await crew.rule(ws.id, request.rule, parent.containerId) : null;
+		if (request.rule && !rule) throw new RequestError(404, "crew_rule_not_found", `There is no rule “${request.rule}” here. Your prompt lists the rules.`);
 		let agentId: string | undefined;
 		if (request.agent) {
 			const wanted = agentSlug(request.agent);
-			const agent = (await crew.agents(ws.id)).find((a) => rule.agentIds.includes(a.id) && (a.id === request.agent || agentSlug(a.name) === wanted));
-			if (!agent) throw new RequestError(400, "agent_not_in_rule", `“${request.agent}” is not on the rule “${rule.name}”: choose from its list.`);
+			const agent = (await crew.agents(ws.id)).find((a) => (!rule || rule.agentIds.includes(a.id)) && (a.id === request.agent || agentSlug(a.name) === wanted));
+			if (!agent) throw new RequestError(400, "agent_not_in_rule", rule ? `“${request.agent}” is not on the rule “${rule.name}”: choose from its list.` : `There is no agent “${request.agent}” here: yard agent list shows them.`);
 			agentId = agent.id;
 		}
-		const choice = { ruleId: rule.id, ...(agentId ? { agentId } : {}), ...(request.skill ? { skill: request.skill } : {}) };
+		const choice = { ...(rule ? { ruleId: rule.id } : {}), ...(agentId ? { agentId } : {}), ...(request.skill ? { skill: request.skill } : {}) };
 		const text = request.role ? `You are working as: ${request.role}.\n\n${request.task}` : request.task;
 		const title = (request.role ? `${request.role}: ${request.task}` : request.task).split("\n")[0]!.slice(0, 120);
 		const made = await this.startChild(ws, parent, me, { choice, text, title, key: request.key });
 		if ("existing" in made) return made;
-		console.log(JSON.stringify({ tag: "crew_child_started", parent: parent.id, child: made.id, rule: rule.id, key: request.key ?? null }));
-		return { ...(await this.report(made)), rule: rule.name, existing: false };
+		console.log(JSON.stringify({ tag: "crew_child_started", parent: parent.id, child: made.id, rule: rule?.id ?? null, skill: request.skill ?? null, key: request.key ?? null }));
+		return { ...(await this.report(made)), rule: rule?.name ?? null, ...(request.skill ? { skill: request.skill } : {}), existing: false };
 	}
 
 	/**

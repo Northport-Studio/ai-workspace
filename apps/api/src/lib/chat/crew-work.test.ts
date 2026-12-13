@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
 import { asc, eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { agentAccount, agentUsageLimit, chat, chatMessage, chatQueue, container, crewRule, crewSkillModel, runner, workspace, workspaceAgent } from "../../db/schema/index.ts";
+import { agentAccount, agentUsageLimit, chat, chatMessage, chatQueue, container, crewRule, crewSkill, crewSkillAgent, runner, workspace, workspaceAgent } from "../../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../../testing/harness.ts";
 import { BoxCli } from "../box-cli.ts";
 import { USAGE_CARRY_ON_MARK, USAGE_RESUME_LINE } from "./engine/helpers.ts";
@@ -344,32 +344,48 @@ describe("yard crew", () => {
 		expect(turns.length).toBe(from + 2);
 	});
 
-	test("--skill: the child runs on the model the skill maps to, and the parent's chat shows its agent and model", async () => {
-		await t.deps.db.insert(crewSkillModel).values({ workspaceId: wsId, skill: "planning", provider: "claude", model: "haiku", effort: null });
+	test("--skill: a kind's list hands the sub-task to its agent on its model, with no rule; with a rule the kind gives the model only", async () => {
+		const { db } = t.deps;
+		await db.insert(crewSkill).values([
+			{ workspaceId: wsId, key: "3d_models", label: "3D models", hint: "Meshes and Blender scenes", position: 0 },
+			{ workspaceId: wsId, key: "planning", label: "Planning", hint: null, position: -5 },
+		]);
+		await db.insert(crewSkillAgent).values([
+			{ workspaceId: wsId, skill: "3d_models", position: 0, agentId: codexAgent, model: "gpt-5.5", effort: null },
+			{ workspaceId: wsId, skill: "3d_models", position: 1, agentId: claudeAgent, model: null, effort: null },
+			{ workspaceId: wsId, skill: "planning", position: 0, agentId: claudeAgent, model: "haiku", effort: null },
+		]);
 		try {
 			const { id, from, turn: parent } = await start("Go");
-			expect(parent.prompt).toContain("--skill planning|ui|backend|review|quick_fix");
-			const started = await box(parent.turnId, { op: "crew.run", rule: "Writing code", task: "Plan the schema", skill: "planning" });
+			expect(parent.provider).toBe("claude");
+			expect(parent.prompt).toContain("- 3d_models (3D models): Meshes and Blender scenes. codex · gpt-5.5, then claude-code");
+			expect(parent.prompt).toContain('yard crew run --skill <kind> "<task>"');
+			expect(parent.prompt).not.toContain("- ui (");
+			const started = await box(parent.turnId, { op: "crew.run", task: "Model the chair", skill: "3d_models" });
 			expect(started).toMatchObject({ ok: true });
 			const childId = (started as unknown as { data: { child: string } }).data.child;
 			const child = await nextTurn(from, 1);
-			expect(child.provider).toBe("claude");
-			expect(child.model).toBe("haiku");
+			expect(child.provider).toBe("codex");
+			expect(child.model).toBe("gpt-5.5");
 			const card = (await messages(id)).find((m) => (m.meta as { childChat?: { chatId: string } } | null)?.childChat?.chatId === childId);
-			expect(card?.meta).toMatchObject({ childChat: { chatId: childId, agent: "Claude Code", model: "haiku", skill: "planning" } });
+			expect(card?.meta).toMatchObject({ childChat: { chatId: childId, agent: "Codex", model: "gpt-5.5", skill: "3d_models" } });
 			await endAll(from, id, childId);
 
-			// Without a skill the child runs on the agent's own model, as before; an unknown skill is refused.
+			// With a rule, the rule picks the agent and the kind its model; without either, it is refused, as is an unknown kind.
 			const later = turns.length;
 			await say(id, "Again");
 			const parent2 = await nextTurn(later);
-			expect(await box(parent2.turnId, { op: "crew.run", rule: "Writing code", task: "Fix a typo" })).toMatchObject({ ok: true });
-			const plain = await nextTurn(later, 1);
-			expect(plain.model ?? null).not.toBe("haiku");
-			expect(BoxCliOp.safeParse({ op: "crew.run", rule: "Writing code", task: "x", skill: "dancing" }).success).toBe(false);
+			expect(await box(parent2.turnId, { op: "crew.run", rule: "Writing code", task: "Plan the schema", skill: "planning" })).toMatchObject({ ok: true });
+			const planned = await nextTurn(later, 1);
+			expect(planned.provider).toBe("claude");
+			expect(planned.model).toBe("haiku");
+			expect(await box(parent2.turnId, { op: "crew.run", task: "x" })).toMatchObject({ ok: false, code: "crew_rule_required" });
+			expect(await box(parent2.turnId, { op: "crew.run", task: "x", skill: "dancing" })).toMatchObject({ ok: false, code: "unknown_skill" });
+			expect(BoxCliOp.safeParse({ op: "crew.run", task: "x", skill: "Not a kind!" }).success).toBe(false);
 			await endAll(later, id);
 		} finally {
-			await t.deps.db.delete(crewSkillModel).where(eq(crewSkillModel.workspaceId, wsId));
+			await db.delete(crewSkillAgent).where(eq(crewSkillAgent.workspaceId, wsId));
+			await db.delete(crewSkill).where(eq(crewSkill.workspaceId, wsId));
 		}
 	});
 });

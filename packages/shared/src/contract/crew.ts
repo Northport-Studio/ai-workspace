@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { AgentProvider, BuiltinProvider } from "./agent-events.ts";
-import { AgentChoice, Chat, ChatStepRun, ChatSummary, CrewSkill } from "./agent.ts";
+import { AgentChoice, Chat, ChatStepRun, ChatSummary, CREW_SKILL_PATTERN, CrewSkill } from "./agent.ts";
+
+import { AskBefore } from "./ask-before.ts";
 
 /** A rule's kind of work, or none. Inline rather than a reference: the generated client drops `null` from a nullable reference. */
-const RuleSkill = z.enum(CrewSkill.options).nullable();
-import { AskBefore } from "./ask-before.ts";
+const RuleSkill = z.string().regex(CREW_SKILL_PATTERN).nullable();
 
 /** An agent as a workspace defines it. Every member reads these, so instructions must not hold secrets. */
 export const WorkspaceAgent = z
@@ -124,16 +125,28 @@ export type CrewSettings = z.infer<typeof CrewSettings>;
 /** Owners change every setting; editors change `askBefore` and `reviewerAgentId`. */
 export const UpdateCrewSettingsBody = CrewSettings.partial().meta({ id: "UpdateCrewSettingsBody" });
 
-/** "Models by skill": this kind of work runs this model when the agent doing it is of this CLI and no model was picked. */
-export const SkillModel = z
-	.object({ skill: CrewSkill, provider: BuiltinProvider, model: z.string().trim().min(1).max(80), effort: z.string().max(20).nullable() })
-	.meta({ id: "SkillModel" });
-export type SkillModel = z.infer<typeof SkillModel>;
-/** `PUT /v1/workspaces/{ws}/crew/skill-models`: the whole map; what is not listed falls back to each agent's own model. */
-export const SkillModelsBody = z.object({ skillModels: z.array(SkillModel).max(60) }).meta({ id: "SkillModelsBody" });
+/** One entry of a kind of work's list: this agent, on this model (null: the agent's own). */
+export const CrewKindAgent = z
+	.object({ agentId: z.string().max(60), model: z.string().trim().min(1).max(80).nullable(), effort: z.string().max(20).nullable() })
+	.meta({ id: "CrewKindAgent" });
+export type CrewKindAgent = z.infer<typeof CrewKindAgent>;
+/**
+ * A kind of work of the workspace: a built-in one (`builtin`, which can be renamed and re-hinted, not removed) or one it
+ * added. `agents`: who does it, in order; the first free one runs a sub-task given this kind with no rule or agent
+ * named. Empty: whoever the rule picks, on their own model.
+ */
+export const CrewKind = z
+	.object({ key: CrewSkill, label: z.string(), hint: z.string().nullable(), builtin: z.boolean(), agents: z.array(CrewKindAgent) })
+	.meta({ id: "CrewKind" });
+export type CrewKind = z.infer<typeof CrewKind>;
+/** `PUT /v1/workspaces/{ws}/crew/kinds/{key}`: adds a kind or replaces one, with its whole list. */
+export const PutCrewKindBody = z
+	.object({ label: z.string().trim().min(1).max(60), hint: z.string().trim().max(200).nullable(), agents: z.array(CrewKindAgent).max(10) })
+	.meta({ id: "PutCrewKindBody" });
+export type PutCrewKindBody = z.infer<typeof PutCrewKindBody>;
 
-/** `GET /v1/workspaces/{ws}/crew` and `GET /v1/containers/{id}/crew`: the rules (a project's: with its changes), the settings, and the models by skill (empty: each agent runs its own model). */
-export const CrewOverview = z.object({ rules: z.array(CrewRule), settings: CrewSettings, skillModels: z.array(SkillModel) }).meta({ id: "CrewOverview" });
+/** `GET /v1/workspaces/{ws}/crew` and `GET /v1/containers/{id}/crew`: the rules (a project's: with its changes), the settings, and the kinds of work (the built-in ones first, then the workspace's). */
+export const CrewOverview = z.object({ rules: z.array(CrewRule), settings: CrewSettings, kinds: z.array(CrewKind) }).meta({ id: "CrewOverview" });
 export type CrewOverview = z.infer<typeof CrewOverview>;
 
 /** `POST /v1/chats/{id}/second-opinions`: ask another agent, in a child chat the first agent does not see. `sourceSeq`: the message it branches from (default: the latest). */

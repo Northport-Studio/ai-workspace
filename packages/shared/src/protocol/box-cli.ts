@@ -173,10 +173,11 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 */
 	z.object({ op: z.literal("chat.message"), to: z.string().trim().min(1).max(200), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional(), attachments: z.array(ChatMessagePath).max(20).optional() }),
 	/**
-	 * `yard crew run <rule> "<task>"`: a child chat that does `task`, and only that, through the workspace's rule. A running
-	 * turn's only. `key` makes a retry return the same child; `agent` picks one from the rule's list.
+	 * `yard crew run [<rule>] "<task>" [--skill <kind>]`: a child chat that does `task`, and only that, through the workspace's
+	 * rule, or with `skill` alone through that kind of work's agents. A running turn's only. `key` makes a retry return the same
+	 * child; `agent` picks one from the rule's list.
 	 */
-	z.object({ op: z.literal("crew.run"), rule: z.string().trim().min(1).max(100), task: z.string().trim().min(1).max(20_000), agent: z.string().trim().min(1).max(80).optional(), role: z.string().trim().min(1).max(80).optional(), skill: CrewSkill.optional(), key: z.string().trim().min(1).max(120).optional() }),
+	z.object({ op: z.literal("crew.run"), rule: z.string().trim().min(1).max(100).optional(), task: z.string().trim().min(1).max(20_000), agent: z.string().trim().min(1).max(80).optional(), role: z.string().trim().min(1).max(80).optional(), skill: CrewSkill.optional(), key: z.string().trim().min(1).max(120).optional() }),
 	/** `yard crew status [<child>]`: this chat's children. `waiting`: `--wait` is asking, and reads the answer it gets. */
 	z.object({ op: z.literal("crew.status"), child: z.string().trim().min(1).max(60).optional(), waiting: z.boolean().optional() }),
 	/** `yard crew cancel <child>`: stops one of this chat's children. */

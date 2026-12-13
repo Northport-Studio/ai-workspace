@@ -1,5 +1,5 @@
 {
-  "id": "330b04d6-68ec-4624-ab0e-6b9bddbe829e",
+  "id": "9d1a6b1b-47d2-43dd-9be4-6839198900a5",
   "prevId": "454c6f80-3813-46b5-bcf6-2faca4a0f25f",
   "version": "7",
   "dialect": "postgresql",
@@ -6011,8 +6011,73 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.crew_skill_model": {
-      "name": "crew_skill_model",
+    "public.crew_skill": {
+      "name": "crew_skill",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hint": {
+          "name": "hint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "crew_skill_workspace_id_workspace_id_fk": {
+          "name": "crew_skill_workspace_id_workspace_id_fk",
+          "tableFrom": "crew_skill",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "crew_skill_workspace_id_key_pk": {
+          "name": "crew_skill_workspace_id_key_pk",
+          "columns": [
+            "workspace_id",
+            "key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.crew_skill_agent": {
+      "name": "crew_skill_agent",
       "schema": "",
       "columns": {
         "workspace_id": {
@@ -6027,8 +6092,14 @@
           "primaryKey": false,
           "notNull": true
         },
-        "provider": {
-          "name": "provider",
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -6037,7 +6108,7 @@
           "name": "model",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "effort": {
           "name": "effort",
@@ -6048,9 +6119,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "crew_skill_model_workspace_id_workspace_id_fk": {
-          "name": "crew_skill_model_workspace_id_workspace_id_fk",
-          "tableFrom": "crew_skill_model",
+        "crew_skill_agent_workspace_id_workspace_id_fk": {
+          "name": "crew_skill_agent_workspace_id_workspace_id_fk",
+          "tableFrom": "crew_skill_agent",
           "tableTo": "workspace",
           "columnsFrom": [
             "workspace_id"
@@ -6060,15 +6131,28 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "crew_skill_agent_agent_id_workspace_agent_id_fk": {
+          "name": "crew_skill_agent_agent_id_workspace_agent_id_fk",
+          "tableFrom": "crew_skill_agent",
+          "tableTo": "workspace_agent",
+          "columnsFrom": [
+            "agent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
-        "crew_skill_model_workspace_id_skill_provider_pk": {
-          "name": "crew_skill_model_workspace_id_skill_provider_pk",
+        "crew_skill_agent_workspace_id_skill_position_pk": {
+          "name": "crew_skill_agent_workspace_id_skill_position_pk",
           "columns": [
             "workspace_id",
             "skill",
-            "provider"
+            "position"
           ]
         }
       },

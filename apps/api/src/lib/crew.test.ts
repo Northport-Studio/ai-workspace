@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { agentAccount, agentAccountWorkspace, agentUsageLimit, chatMessage, chatQueue, crewRule, crewRuleOverride, crewSkillModel, workspace, workspaceAgent, workspaceMember, container } from "../db/schema/index.ts";
+import { agentAccount, agentAccountWorkspace, agentUsageLimit, chatMessage, chatQueue, crewRule, crewRuleOverride, crewSkill, crewSkillAgent, workspace, workspaceAgent, workspaceMember, container } from "../db/schema/index.ts";
 import { fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -48,7 +48,8 @@ beforeEach(async () => {
 	await db.delete(agentUsageLimit);
 	await db.delete(agentAccount);
 	await db.delete(chatQueue);
-	await db.delete(crewSkillModel).where(eq(crewSkillModel.workspaceId, wsId));
+	await db.delete(crewSkillAgent).where(eq(crewSkillAgent.workspaceId, wsId));
+	await db.delete(crewSkill).where(eq(crewSkill.workspaceId, wsId));
 	await db.delete(crewRule).where(eq(crewRule.workspaceId, wsId));
 	await db.delete(workspaceAgent).where(eq(workspaceAgent.workspaceId, wsId));
 	const [a] = await db.insert(workspaceAgent).values({ workspaceId: wsId, provider: "claude", name: "Claude Code", model: "sonnet", position: 0, instructions: "Keep it small." }).returning();
@@ -140,65 +141,110 @@ describe("walking a rule", () => {
 	});
 });
 
-describe("models by skill", () => {
-	const map = (skillModels: { skill: string; provider: string; model: string; effort?: string | null }[]) => alex.put(`/v1/workspaces/${wsId}/crew/skill-models`, { skillModels: skillModels.map((m) => ({ effort: null, ...m })) });
+describe("kinds of work", () => {
+	type Entry = { agentId: string; model?: string | null; effort?: string | null };
+	const kind = (key: string, agents: Entry[], label = key, hint: string | null = null) => alex.put(`/v1/workspaces/${wsId}/crew/kinds/${key}`, { label, hint, agents: agents.map((a) => ({ model: null, effort: null, ...a })) });
+	type Kind = { key: string; label: string; hint: string | null; builtin: boolean; agents: Entry[] };
+	const kinds = async () => ((await (await alex.get(`/v1/workspaces/${wsId}/crew`)).json()) as { kinds: Kind[] }).kinds;
 
-	test("with nothing set, a skill changes nothing: each agent runs on its own model", async () => {
+	test("with nothing set, a kind changes nothing: each agent runs on its own model, and the built-in kinds have empty lists", async () => {
 		await account(alex, "claude", "Personal");
-		const plain = await t.deps.agents.resolve(alex.id, {}, fallback());
-		const ui = await t.deps.agents.resolve(alex.id, { skill: "ui" }, fallback());
-		expect(plain).toMatchObject({ provider: "claude", model: "sonnet", ruleId });
-		expect(ui).toMatchObject({ provider: "claude", model: "sonnet", ruleId });
-		expect(((await (await alex.get(`/v1/workspaces/${wsId}/crew`)).json()) as { skillModels: unknown[] }).skillModels).toEqual([]);
+		expect(await t.deps.agents.resolve(alex.id, {}, fallback())).toMatchObject({ provider: "claude", model: "sonnet", ruleId });
+		expect(await t.deps.agents.resolve(alex.id, { skill: "ui" }, fallback())).toMatchObject({ provider: "claude", model: "sonnet", ruleId });
+		const all = await kinds();
+		expect(all.map((k) => k.key)).toEqual(["planning", "ui", "backend", "review", "quick_fix"]);
+		expect(all.every((k) => k.builtin && k.agents.length === 0)).toBe(true);
 	});
 
-	test("with no model picked, the work's skill chooses it for the agent's provider; other providers keep their own", async () => {
+	test("a kind's list chooses the agent and its model: the first one free, in order", async () => {
 		await account(alex, "claude", "Claude");
 		await account(alex, "codex", "Codex");
-		const saved = await map([{ skill: "planning", provider: "claude", model: "opus", effort: "high" }, { skill: "quick_fix", provider: "claude", model: "haiku" }]);
+		const saved = await kind("3d_models", [{ agentId: codexAgent, model: "gpt-5.5" }, { agentId: claudeAgent }], "3D models", "Meshes and Blender scenes");
 		expect(saved.status).toBe(200);
-		expect(((await saved.json()) as { skillModels: unknown[] }).skillModels).toHaveLength(2);
-		expect(await t.deps.agents.resolve(alex.id, { skill: "planning" }, fallback())).toMatchObject({ provider: "claude", model: "opus", effort: "high" });
-		expect(await t.deps.agents.resolve(alex.id, { skill: "quick_fix" }, fallback())).toMatchObject({ provider: "claude", model: "haiku" });
-		expect(await t.deps.agents.resolve(alex.id, { skill: "backend" }, fallback())).toMatchObject({ provider: "claude", model: "sonnet" });
+		expect((await kinds()).at(-1)).toEqual({ key: "3d_models", label: "3D models", hint: "Meshes and Blender scenes", builtin: false, agents: [{ agentId: codexAgent, model: "gpt-5.5", effort: null }, { agentId: claudeAgent, model: null, effort: null }] });
+		expect(await t.deps.agents.resolve(alex.id, { skill: "3d_models" }, fallback())).toMatchObject({ provider: "codex", model: "gpt-5.5", agentId: codexAgent, noOneLeft: null });
+		// Without the kind, the default rule still starts with Claude.
 		expect(await t.deps.agents.resolve(alex.id, {}, fallback())).toMatchObject({ provider: "claude", model: "sonnet" });
-		expect((await t.deps.agents.resolve(alex.id, { agentId: codexAgent, skill: "planning" }, fallback())).provider).toBe("codex");
-		expect((await t.deps.agents.resolve(alex.id, { agentId: codexAgent, skill: "planning" }, fallback())).model).not.toBe("opus");
 	});
 
-	test("a picked model wins over the skill and the rule's model", async () => {
+	test("when the first on the list is out of usage or off the next one does it; when none is free, the first one does", async () => {
+		const claude = await account(alex, "claude", "Claude");
+		const codex = await account(alex, "codex", "Codex");
+		await kind("3d_models", [{ agentId: codexAgent, model: "gpt-5.5" }, { agentId: claudeAgent, model: "opus" }]);
+		await outOfUsage(codex.id, alex, "codex");
+		expect(await t.deps.agents.resolve(alex.id, { skill: "3d_models" }, fallback())).toMatchObject({ provider: "claude", model: "opus", skipped: [{ name: "Codex", why: "out_of_usage" }] });
+		await outOfUsage(claude.id, alex, "claude");
+		expect(await t.deps.agents.resolve(alex.id, { skill: "3d_models" }, fallback())).toMatchObject({ provider: "codex", model: "gpt-5.5", accountId: codex.id, noOneLeft: "ask" });
+		await t.deps.db.delete(agentUsageLimit);
+		await t.deps.db.update(workspaceAgent).set({ enabled: false }).where(eq(workspaceAgent.id, codexAgent));
+		expect(await t.deps.agents.resolve(alex.id, { skill: "3d_models" }, fallback())).toMatchObject({ provider: "claude", model: "opus", skipped: [{ name: "Codex", why: "disabled" }] });
+	});
+
+	test("a named agent or rule keeps choosing the agent, and the kind only gives that agent's model; a picked model wins", async () => {
 		await account(alex, "claude", "Claude");
-		await map([{ skill: "ui", provider: "claude", model: "opus" }]);
+		await account(alex, "codex", "Codex");
+		await kind("3d_models", [{ agentId: codexAgent, model: "gpt-5.5" }, { agentId: claudeAgent, model: "opus", effort: "high" }]);
+		expect(await t.deps.agents.resolve(alex.id, { agentId: claudeAgent, skill: "3d_models" }, fallback())).toMatchObject({ provider: "claude", model: "opus", effort: "high" });
+		expect(await t.deps.agents.resolve(alex.id, { ruleId, skill: "3d_models" }, fallback())).toMatchObject({ provider: "claude", model: "opus", ruleId });
+		expect(await t.deps.agents.resolve(alex.id, { agentId: claudeAgent, skill: "3d_models", model: "haiku" }, fallback())).toMatchObject({ provider: "claude", model: "haiku" });
 		await t.deps.db.update(crewRule).set({ model: "fable" }).where(eq(crewRule.id, ruleId));
-		expect(await t.deps.agents.resolve(alex.id, { skill: "ui", model: "haiku" }, fallback())).toMatchObject({ provider: "claude", model: "haiku" });
-		expect(await t.deps.agents.resolve(alex.id, { agentId: claudeAgent, skill: "ui", model: "haiku" }, fallback())).toMatchObject({ model: "haiku" });
+		expect(await t.deps.agents.resolve(alex.id, { ruleId, skill: "3d_models", model: "haiku" }, fallback())).toMatchObject({ model: "haiku" });
 	});
 
-	test("a rule names a model for its agents of that provider, and its skill when the work names none", async () => {
+	test("a rule names a model for its agents, and its kind when the work names none", async () => {
 		await account(alex, "claude", "Claude");
-		await map([{ skill: "review", provider: "claude", model: "opus" }]);
+		await kind("review", [{ agentId: claudeAgent, model: "opus" }], "Review");
 		const patched = await alex.patch(`/v1/crew-rules/${ruleId}`, { model: "fable" });
 		expect(patched.status).toBe(200);
 		expect(await patched.json()).toMatchObject({ model: "fable", skill: null });
-		expect(await t.deps.agents.resolve(alex.id, { skill: "review" }, fallback())).toMatchObject({ model: "fable" });
+		expect(await t.deps.agents.resolve(alex.id, { ruleId, skill: "review" }, fallback())).toMatchObject({ model: "fable" });
 		await alex.patch(`/v1/crew-rules/${ruleId}`, { model: null, skill: "review" });
 		expect(await t.deps.agents.resolve(alex.id, {}, fallback())).toMatchObject({ model: "opus" });
 	});
 
-	test("a project's skill picks the model when it starts with none picked; its own model wins", async () => {
+	test("a project's kind picks the model when it starts with none picked; its own model wins", async () => {
 		await account(alex, "claude", "Claude");
-		await map([{ skill: "ui", provider: "claude", model: "opus" }]);
+		await kind("ui", [{ agentId: claudeAgent, model: "opus" }], "UI");
 		const ws = (await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId)))[0]!;
 		const project = { id: ctrId, provider: "claude", model: null, effort: null, skill: "ui" as const };
 		expect(await t.deps.agents.resolve(alex.id, {}, await t.deps.agents.defaultsFor(ws, project))).toMatchObject({ provider: "claude", model: "opus" });
 		expect(await t.deps.agents.resolve(alex.id, {}, await t.deps.agents.defaultsFor(ws, { ...project, model: "haiku" }))).toMatchObject({ model: "haiku" });
 	});
 
-	test("saving the map replaces it; one entry per skill and provider", async () => {
-		await map([{ skill: "ui", provider: "claude", model: "opus" }, { skill: "ui", provider: "claude", model: "haiku" }]);
-		const after = await map([{ skill: "backend", provider: "codex", model: "gpt-5" }]);
-		expect(((await after.json()) as { skillModels: unknown[] }).skillModels).toEqual([{ skill: "backend", provider: "codex", model: "gpt-5", effort: null }]);
-		expect((await map([{ skill: "nope", provider: "claude", model: "opus" }])).status).toBe(400);
+	test("an unknown kind is refused with the workspace's kinds listed", async () => {
+		await account(alex, "claude", "Claude");
+		await kind("3d_models", [], "3D models");
+		const refused = await t.deps.agents.resolve(alex.id, { skill: "nope" }, fallback()).catch((err: unknown) => err);
+		expect(refused).toMatchObject({ status: 400, code: "unknown_skill" });
+		expect(String((refused as Error).message)).toContain("planning, ui, backend, review, quick_fix, 3d_models");
+		expect((await alex.patch(`/v1/crew-rules/${ruleId}`, { skill: "nope" })).status).toBe(400);
+		expect((await kind("Not A Key", [])).status).toBe(400);
+		expect((await alex.delete(`/v1/workspaces/${wsId}/crew/kinds/nope`)).status).toBe(404);
+	});
+
+	test("kinds are added, renamed, reordered and deleted; a built-in one deleted comes back as it was", async () => {
+		await kind("3d_models", [{ agentId: codexAgent }, { agentId: codexAgent, model: "gpt-5.5" }, { agentId: claudeAgent }], "3D models");
+		await kind("planning", [{ agentId: claudeAgent, model: "opus" }], "Plans", "Specs first");
+		let all = await kinds();
+		expect(all.find((k) => k.key === "3d_models")!.agents.map((a) => a.agentId)).toEqual([codexAgent, claudeAgent]);
+		expect(all.map((k) => k.key)).toEqual(["planning", "ui", "backend", "review", "quick_fix", "3d_models"]);
+		expect(all[0]).toMatchObject({ label: "Plans", hint: "Specs first", builtin: true });
+		expect((await alex.put(`/v1/workspaces/${wsId}/crew/kind-order`, { ids: ["3d_models", "review"] })).status).toBe(200);
+		expect((await kinds()).map((k) => k.key)).toEqual(["3d_models", "review", "planning", "ui", "backend", "quick_fix"]);
+		await kind("ui", [{ agentId: claudeAgent }], "Screens");
+		expect((await kinds()).map((k) => k.key)).toEqual(["3d_models", "review", "planning", "ui", "backend", "quick_fix"]);
+		expect((await alex.delete(`/v1/workspaces/${wsId}/crew/kinds/planning`)).status).toBe(200);
+		expect((await alex.delete(`/v1/workspaces/${wsId}/crew/kinds/3d_models`)).status).toBe(200);
+		all = await kinds();
+		expect(all.some((k) => k.key === "3d_models")).toBe(false);
+		expect(all.find((k) => k.key === "planning")).toMatchObject({ label: "Planning and specs", builtin: true, agents: [] });
+		expect((await kind("ui", [{ agentId: "wag_elsewhere" }])).status).toBe(404);
+	});
+
+	test("deleting an agent takes it off every kind's list", async () => {
+		await kind("3d_models", [{ agentId: codexAgent, model: "gpt-5.5" }, { agentId: claudeAgent }]);
+		expect((await alex.delete(`/v1/workspace-agents/${codexAgent}`)).status).toBe(200);
+		expect((await kinds()).find((k) => k.key === "3d_models")!.agents).toEqual([{ agentId: claudeAgent, model: null, effort: null }]);
 	});
 });
 

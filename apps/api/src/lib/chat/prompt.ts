@@ -208,6 +208,8 @@ export interface PromptCrew {
 	rules: { name: string; mode: "in_order" | "agent_picks"; isDefault: boolean; agents: string[] }[];
 	/** The workspace's agents that are on, with what the lead reads when it hands work on. */
 	agents?: PromptAgent[];
+	/** The workspace's kinds of work, with who does each in order ("codex · gpt-5"): `--skill` hands a sub-task to them. */
+	kinds?: { key: string; label: string; hint: string | null; agents: string[] }[];
 }
 
 /** An agent as the prompt lists it: never its notes, which are for people. */
@@ -1112,10 +1114,19 @@ export function crewSection(crew: PromptCrew): string {
 	if (crew.rule?.instructions?.trim()) lines.push(`That rule's instructions:\n\n<rule-instructions>\n${crew.rule.instructions.trim()}\n</rule-instructions>`, "");
 	if (crew.agents && crew.agents.length > 1) {
 		lines.push("The workspace's agents. What each is given first is where it is best, not all it may do: pick by the task, not by habit.", ...agentsTable(crew.agents), "");
-		lines.push("To have one of them do a task, write the task to a file and run `yard agent call <agent> --task <file>`: it works in a child chat of this one, under its own name, and its end wakes you, so carry on with the rest meanwhile or add `--wait`. An agent that runs on a computer (Windows, a GPU) does its work there; when none is online the call says so, and you tell the person rather than doing it yourself. `--computer any` keeps it here. `--skill <skill>` runs it on the model the workspace gives that kind of work. `yard agent list` shows them with their specs. Status and cancel are `yard crew status` and `yard crew cancel <child>`.", "");
+		lines.push("To have one of them do a task, write the task to a file and run `yard agent call <agent> --task <file>`: it works in a child chat of this one, under its own name, and its end wakes you, so carry on with the rest meanwhile or add `--wait`. An agent that runs on a computer (Windows, a GPU) does its work there; when none is online the call says so, and you tell the person rather than doing it yourself. `--computer any` keeps it here. `--skill <kind>` runs it on the model the workspace gives that agent for that kind of work. `yard agent list` shows them with their specs. Status and cancel are `yard crew status` and `yard crew cancel <child>`.", "");
 	}
 	if (crew.rules.length) lines.push("The workspace's rules for who does what:", ...crew.rules.map((r) => `- ${r.name}${r.isDefault ? " (the default)" : ""}: ${r.agents.join(", ") || "no agent"}${r.mode === "agent_picks" ? " (you choose one of them with --agent)" : " (the first one free does it)"}`));
-	lines.push("", 'To hand part of the work to a rule, run `yard crew run "<rule>" "<task>"`. Never guess who should do it: name the rule. The child gets only the task you write, so write everything it needs in it. Flags: `--agent <name>` (only from that rule\'s list), `--role <role>`, `--skill planning|ui|backend|review|quick_fix` (the kind of work: the child runs on the model the workspace gives it), `--wait` (wait for it; a time-out does not stop it, and its question ends the wait), `--key <key>` (a retry with the same key returns the same child). `yard crew status` lists your children, `yard crew cancel <child>` stops one. A child finishing wakes you, or starts a turn when yours has ended. You cannot change the rules. To ask another agent in this chat, `yard chat message agent:<name> (--file <path> | -) [--attach <path>]…`: its reply wakes you. To propose a plan for a person to edit and start, end your reply with a fenced block \`\`\`json chat-steps holding [{ "id", "title", "task", "rule" or "agent", "after": [ids of earlier steps] }]; steps with nothing to wait for run side by side. To report findings, a block \`\`\`json chat-findings holding [{ "finding", "by", "verdict": "confirmed" | "rejected" | "unsure", "path", "line" }].');
+	if (crew.kinds?.length) {
+		lines.push(
+			"",
+			"The workspace's kinds of work, with who does each (the first one free, in this order):",
+			...crew.kinds.map((k) => `- ${k.key} (${k.label})${k.hint ? `: ${k.hint}` : ""}. ${k.agents.join(", then ")}`),
+			"",
+			'When a part of the work matches one of these kinds, hand it on with `yard crew run --skill <kind> "<task>"` (no rule needed): it goes to that kind\'s agents, on their models, even when that is another agent than you. Pick the kind from what the task is, not from who you are. With a rule as well, the rule picks the agent and the kind only gives its model.',
+		);
+	}
+	lines.push("", 'To hand part of the work to a rule, run `yard crew run "<rule>" "<task>"`. Never guess who should do it: name the rule. The child gets only the task you write, so write everything it needs in it. Flags: `--agent <name>` (only from that rule\'s list), `--role <role>`, `--skill <kind>` (one of the kinds of work above), `--wait` (wait for it; a time-out does not stop it, and its question ends the wait), `--key <key>` (a retry with the same key returns the same child). `yard crew status` lists your children, `yard crew cancel <child>` stops one. A child finishing wakes you, or starts a turn when yours has ended. You cannot change the rules. To ask another agent in this chat, `yard chat message agent:<name> (--file <path> | -) [--attach <path>]…`: its reply wakes you. To propose a plan for a person to edit and start, end your reply with a fenced block \`\`\`json chat-steps holding [{ "id", "title", "task", "rule" or "agent", "after": [ids of earlier steps] }]; steps with nothing to wait for run side by side. To report findings, a block \`\`\`json chat-findings holding [{ "finding", "by", "verdict": "confirmed" | "rejected" | "unsure", "path", "line" }].');
 	return lines.join("\n");
 }
 

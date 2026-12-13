@@ -4,7 +4,6 @@
 	 * instructions the agents read), its agents in order with how they pick, and, for the workspace, the model its agents
 	 * run and the kind of work it is for. Save hands the whole rule back.
 	 */
-	import { CREW_SKILLS, type CrewSkill } from "@yard/shared/contract";
 	import { Button, RuleCard, Segmented, Select, TextArea, TextField, type RuleCardAgent, type RuleCardMode } from "@yard/shared/ui";
 	import type { RuleScope } from "./crew.svelte.ts";
 
@@ -16,13 +15,15 @@
 		/** The model its agents run (for the CLI it belongs to); "" for none. Workspace only. */
 		model: string;
 		/** The kind of work it is for; "" for none. Workspace only. */
-		skill: CrewSkill | "";
+		skill: string;
 	}
 
 	interface Props {
 		rule: RuleDraft;
 		/** Every agent of the workspace that is on: those on the rule are drawn from here, in the rule's order. */
 		available: RuleCardAgent[];
+		/** The workspace's kinds of work, as Settings → Agents lists them. */
+		kinds?: { key: string; label: string }[];
 		/** In a project, whether it changes for the project or the workspace; null in the workspace's own settings. */
 		scope: RuleScope | null;
 		/** The workspace cannot be chosen (the person may not change the workspace's rules): why. */
@@ -34,7 +35,7 @@
 		oncancel: () => void;
 	}
 
-	let { rule, available, scope, workspaceRefusal = null, focusName = false, busy = false, onsave, oncancel }: Props = $props();
+	let { rule, available, kinds = [], scope, workspaceRefusal = null, focusName = false, busy = false, onsave, oncancel }: Props = $props();
 
 	// The draft starts from the rule and is the editor's own until Save.
 	// svelte-ignore state_referenced_locally
@@ -43,7 +44,7 @@
 	let where = $state<RuleScope>(scope ?? "workspace"); // ui-state: where the edited rule goes, picked in the editor until Save
 	const agents = $derived(draft.agentIds.flatMap((id) => available.filter((agent) => agent.id === id)));
 	const refusal = $derived(!draft.name.trim() ? "Name the rule." : !draft.agentIds.length ? "Put at least one agent on it." : where === "workspace" && workspaceRefusal ? workspaceRefusal : null);
-	const SKILLS = [{ value: "", label: "Any kind of work" }, ...CREW_SKILLS.map((one) => ({ value: one.skill, label: one.label }))];
+	const skills = $derived([{ value: "", label: "Any kind of work" }, ...kinds.map((one) => ({ value: one.key, label: one.label }))]);
 	const SCOPES = [
 		{ value: "project", label: "This project" },
 		{ value: "workspace", label: "The workspace" },
@@ -71,7 +72,7 @@
 	{#if where === "workspace"}
 		<div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1" data-rule-model-skill>
 			<TextField label="Model" size="sm" placeholder="By skill, else each agent's own" value={draft.model} data={{ "data-rule-model": "" }} oninput={(value) => (draft.model = value)} />
-			<span data-rule-skill><Select label="Kind of work" full size="sm" value={draft.skill} options={SKILLS} onchange={(value) => (draft.skill = value as CrewSkill | "")} /></span>
+			<span data-rule-skill><Select label="Kind of work" full size="sm" value={draft.skill} options={skills} onchange={(value) => (draft.skill = value)} /></span>
 		</div>
 	{/if}
 	<div class="flex flex-wrap items-center justify-end gap-2">

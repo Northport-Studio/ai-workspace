@@ -51,7 +51,7 @@ export abstract class ChatEngineUsage extends ChatEngineQueue {
 		const { agents, db } = this.deps;
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
-		const next = ws ? await agents.resolve(turn.userId, this.choiceOf(item), await agents.defaultsFor(ws, ctr)).catch(() => null) : null;
+		const next = ws ? await agents.resolve(turn.userId, this.choiceOf(item), await this.defaultsOf(item, ws, ctr)).catch(() => null) : null;
 		if (next && !next.noOneLeft && usageKey(turn.userId, next) !== key) {
 			await db.insert(chatQueue).values({ ...item, heldBy: null }).onConflictDoUpdate({ target: chatQueue.id, set: { heldBy: null } });
 			this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });

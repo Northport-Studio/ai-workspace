@@ -124,7 +124,7 @@ const PAGES: [id: string, path: string, waitFor: string][] = [
 	["monitors-empty", "/:org/w/:workspace/monitors", "[data-view='monitors'] [data-monitors-list] [data-monitors-state='empty']"],
 	["workspace-files-repo", "/:org/w/:workspace/files?root=repo:atlas&path=README.md", "[data-repo-file='atlas/README.md'] [data-file-preview][data-preview-state='ready']"],
 	["search-results", "/:org/w/:workspace/search?q=asset", "[data-search-list] [data-search-result], [data-search-empty='']"],
-	["workspace-settings-agents", "/:org/w/:workspace?settings=agents", "[data-dialog='workspace-settings'] [data-skill-models] [data-skill-model]"],
+	["workspace-settings-agents", "/:org/w/:workspace?settings=agents", "[data-dialog='workspace-settings'] [data-kinds-of-work] [data-kind]"],
 	["workspace-settings-runner", "/:org/w/:workspace?settings=runner", "[data-dialog='workspace-settings'] [data-settings-panel='runner'] [data-runner-card] [data-runner-item]"],
 	["workspace-settings-resources", "/:org/w/:workspace?settings=resources", "[data-dialog='workspace-settings'] [data-storage] [data-legend]"],
 	["workspace-settings-processes", "/:org/w/:workspace?settings=processes", "[data-dialog='workspace-settings'] :is([data-processes], [data-processes-unsupported], [data-processes-empty])"],
@@ -195,6 +195,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "admin-claim", path: "/admin", waitFor: "[data-page='admin-claim']", needsStack: true, as: "sam" },
 	...PAGES.map(([id, path, waitFor]): CaptureTarget => ({ id, path, waitFor, needsStack: true, as: "alex", ...(id === "workspace-home" ? { home: true } : {}), ...(id === "container-git" ? { only: "desktop" as const } : {}) })),
 	{ id: "studio-video", path: "/:org/w/:workspace/studio?tab=videos", waitFor: "[data-studio-outputs] [data-needs-look]", steps: [{ click: "[data-studio-video-row]:has-text('Devlog #12')" }], needsStack: true, as: "alex" },
+	// Kinds of work: a kind the workspace added, with its agents in order, each on a model (the demo seeds "3D models").
+	{ id: "workspace-settings-kinds", path: "/:org/w/:workspace?settings=agents", waitFor: "[data-dialog='workspace-settings'] [data-kind='3d_models'] [data-kind-agent]", steps: [{ hover: "[data-kind='3d_models'] [data-kind-add-agent], [data-add-kind]" }], needsStack: true, as: "alex" },
 	{ id: "studio-uses", path: "/:org/w/:workspace/c/:container?tab=mod:studio/uses", waitFor: "table >> text=Bulk select and Undo", needsStack: true, as: "alex", only: "desktop" },
 	{ id: "studio-music", path: "/:org/w/:workspace/studio?tab=library", waitFor: "[data-view='studio'] [data-studio-clip-panel]", steps: [{ click: "[data-studio-filter='music']" }, { waitFor: "[data-studio-clip-panel]" }], needsStack: true, as: "alex", only: "desktop" },
 	{ id: "studio-make", path: "/:org/w/:workspace/studio?tab=templates", waitFor: "[data-view='studio'] [data-studio-plan]", steps: [{ click: "[data-studio-make]" }], needsStack: true, as: "alex", only: "desktop" },

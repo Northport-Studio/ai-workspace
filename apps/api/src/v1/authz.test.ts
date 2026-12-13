@@ -163,7 +163,9 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/workspaces/{ws}/crew": { policy: "ws.own", body: { agentTurnLimit: 3 } },
 	"POST /v1/workspaces/{ws}/crew/rules": { policy: "ws.own", skipAllowed: true, body: { name: "Code", agentIds: ["wag_nope"] } },
 	"PUT /v1/workspaces/{ws}/crew/rules/order": { policy: "ws.own", body: { ids: [] } },
-	"PUT /v1/workspaces/{ws}/crew/skill-models": { policy: "ws.own", body: { skillModels: [] } },
+	"PUT /v1/workspaces/{ws}/crew/kinds/{key}": { policy: "ws.own", body: { label: "Planning", hint: null, agents: [] } },
+	"DELETE /v1/workspaces/{ws}/crew/kinds/{key}": { policy: "ws.own" },
+	"PUT /v1/workspaces/{ws}/crew/kind-order": { policy: "ws.own", body: { ids: [] } },
 	"PATCH /v1/crew-rules/{id}": { policy: "ws.own", body: { name: "Writing code" } },
 	"DELETE /v1/crew-rules/{id}": { policy: "ws.own", skipAllowed: true },
 	"GET /v1/containers/{id}/crew": { policy: "ws.view" },
@@ -1014,6 +1016,7 @@ beforeAll(async () => {
 	const rp = await add(repo, { orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" });
 	await db.insert(workspaceRepo).values({ workspaceId: ws, repoId: rp, status: "ready" });
 	const wag = await add(workspaceAgent, { workspaceId: ws, provider: "claude", name: "Claude Code", position: 0 });
+	ids["key@kinds"] = "planning";
 	ids["id@crew-rules"] = ids["rule@crew"] = await add(crewRule, { workspaceId: ws, name: "Default", agentIds: [wag], isDefault: true, position: 0 });
 	const ctr = await add(container, { workspaceId: ws, slug: "bulk-select", title: "Bulk select", instructions: "Add bulk select.", status: "draft" });
 	// The member's own chat of the project: its summary is theirs alone to share (everyone else: 404).

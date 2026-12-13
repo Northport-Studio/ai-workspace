@@ -69,7 +69,7 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 			if (row.containerId && (!ctr || ctr.deletedAt)) throw new RequestError(404, "container_not_found", "This project no longer exists.");
 			if (ctr?.deletingAt) throw new RequestError(409, "container_deleting", "This project is being deleted.");
 			if (ctr?.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it to keep working.");
-			turn.agent = await agents.resolve(sender.id, this.choiceOf(item), await agents.defaultsFor(ws, ctr));
+			turn.agent = await agents.resolve(sender.id, this.choiceOf(item), await this.defaultsOf(item, ws, ctr));
 			// Out of AI usage: it waits for the account rather than failing (and the runner never sees it).
 			if (await this.holdIfLimited(row, item, usageKey(sender.id, turn.agent), turn.agent.noOneLeft)) return;
 			// A checkout removed when its pull request merged comes back for a follow-up turn, as it does on Start.
@@ -485,7 +485,7 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 
 	protected async crewPrompt(workspaceId: string, containerId: string | null, agent: ResolvedAgent): Promise<PromptCrew | undefined> {
 		const { crew } = this.deps;
-		const [agents, rules] = await Promise.all([crew.agents(workspaceId), crew.rules(workspaceId, containerId)]);
+		const [agents, rules, kinds] = await Promise.all([crew.agents(workspaceId), crew.rules(workspaceId, containerId), crew.kinds(workspaceId)]);
 		const enabled = agents.filter((a) => a.enabled);
 		// One agent and no rules: nobody to hand work to, and nothing to say.
 		if (!rules.length && enabled.length < 2) return undefined;
@@ -497,6 +497,14 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 			...(rule ? { rule: { name: rule.name, instructions: rule.instructions } } : {}),
 			rules: rules.map((r) => ({ name: r.name, mode: r.mode, isDefault: r.isDefault, agents: r.agentIds.flatMap((id) => nameOf(id) ?? []) })),
 			agents: enabled.map((a) => ({ name: agentSlug(a.name), cli: a.provider, lead: a.lead, tags: a.tags, firstFor: a.firstFor, computer: a.computer, self: a.id === agent.agentId })),
+			// Only the kinds someone is set for: the rest change nothing when named.
+			kinds: kinds.flatMap((k) => {
+				const who = k.agents.flatMap((e) => {
+					const a = enabled.find((x) => x.id === e.agentId);
+					return a ? [e.model ? `${agentSlug(a.name)} · ${e.model}` : agentSlug(a.name)] : [];
+				});
+				return who.length ? [{ key: k.key, label: k.label, hint: k.hint, agents: who }] : [];
+			}),
 		};
 	}
 

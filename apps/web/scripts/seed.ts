@@ -250,6 +250,11 @@ export async function seedAgents(seeded: Seeded, origin: string): Promise<void> 
 	await wait("the agent account", async () => (await get<{ accounts: { status: string }[] }>("/v1/agent-accounts")).accounts[0]?.status === "active");
 
 	if (!workspace) return;
+	// A kind of work of the workspace's own, as Settings → Agents → Kinds of work shows it: Codex first, then Claude Code.
+	const { agents } = await get<{ agents: { id: string; provider: string }[] }>(`/v1/workspaces/${workspace.id}/agents`);
+	const order = ["codex", "claude"].flatMap((provider) => agents.filter((agent) => agent.provider === provider).slice(0, 1));
+	await call(apiUrl, origin, `/v1/workspaces/${workspace.id}/crew/kinds/3d_models`, { method: "PUT", json: { label: "3D models", hint: "Meshes, textures and Blender scenes", agents: order.map((agent, i) => ({ agentId: agent.id, model: i === 0 && agent.provider === "codex" ? "gpt-5.5" : null, effort: null })) }, cookie: cookies.alex });
+
 	const created = (await (
 		await call(apiUrl, origin, `/v1/workspaces/${workspace.id}/containers`, {
 			json: {

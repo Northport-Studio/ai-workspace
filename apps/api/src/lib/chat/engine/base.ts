@@ -5,7 +5,8 @@ import { type AgentChoice, capabilitiesOf, type AgentEvent, type AgentTodo, type
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { chat, chatMessage, type ChatMessageMeta, chatQueue, type TurnMode, user } from "../../../db/schema/index.ts";
 import type { AppDeps } from "../../../deps.ts";
-import type { ResolvedAgent } from "../../agents.ts";
+import type { Agents, ResolvedAgent } from "../../agents.ts";
+import type { CrewFallback } from "../../crew.ts";
 import type { RunnerStreamHandle } from "../../link-registry.ts";
 import { redact } from "@yard/shared/redact";
 import { type ChatRow, type MessageRow, type QueueRow, type UserRow, PAGE, steerableItem, CARRY_ON_MARK, USAGE_CARRY_ON_MARK, type LiveTurn, type TurnEnd, isSheetChat, chatScopeOf, chatNotice } from "./helpers.ts";
@@ -305,10 +306,15 @@ export abstract class ChatEngineBase {
 		return null;
 	}
 
-	/** What a queued message asked for, for the resolver. Writing a spec is planning work, so its model comes from the skill map. */
+	/** What a queued message asked for, for the resolver. A kind of work named on it (a child's `--skill`) may choose the agent. */
 	protected choiceOf(item: QueueRow): AgentChoice {
-		const skill = item.skill ?? (item.mode === "spec-draft" ? "planning" : undefined);
-		return { provider: item.provider ?? undefined, model: item.model ?? undefined, effort: item.effort ?? undefined, agentId: item.workspaceAgentId ?? undefined, accountId: item.accountId ?? undefined, ruleId: item.ruleId ?? undefined, ...(skill ? { skill } : {}) };
+		return { provider: item.provider ?? undefined, model: item.model ?? undefined, effort: item.effort ?? undefined, agentId: item.workspaceAgentId ?? undefined, accountId: item.accountId ?? undefined, ruleId: item.ruleId ?? undefined, ...(item.skill ? { skill: item.skill } : {}) };
+	}
+
+	/** What the resolver falls back on. Writing a spec is planning work: its model comes from that kind's list, without changing who writes it. */
+	protected async defaultsOf(item: QueueRow, ws: Parameters<Agents["defaultsFor"]>[0], ctr: Parameters<Agents["defaultsFor"]>[1]): Promise<CrewFallback> {
+		const defaults = await this.deps.agents.defaultsFor(ws, ctr);
+		return item.mode === "spec-draft" && !item.skill ? { ...defaults, skill: "planning" } : defaults;
 	}
 
 

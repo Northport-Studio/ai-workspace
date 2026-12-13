@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a computer and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-12-12
+updated: 2026-12-13
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -394,8 +394,8 @@ everything it can do needs edit access to the workspace anyway.
 | `yard chat list` | The chats you may write to: id, what each is about, status. |
 | `yard chat message <chat\|canvas:<id>\|doc:<id>\|project:<slug>> (--file <path>\|-) [--no-wake]` | Send a message to another chat of the workspace (a doc's, a canvas's or a project's). It is shown there as from this chat and starts that chat's agent on it; `--no-wake` only delivers it. |
 | `yard goal …` | Removed: every `yard goal` command answers "Goals were removed from Yard". |
-| `yard crew run <rule> "<task>" [--agent <name>] [--role <role>] [--skill <skill>] [--wait] [--key <key>]`, `yard crew status`, `yard crew cancel` | Hand part of the work to a crew rule: a child chat that gets only its task, within the workspace's limits. `--skill planning\|ui\|backend\|review\|quick_fix` runs it on the model the workspace gives that kind of work ([Models by skill](../features/agents.md#models-by-skill), runner 0.68.0). |
-| `yard agent call <agent> --task <file>\|- [--computer <name>\|any] [--skill <skill>] [--wait [--timeout <s>]] [--key <key>]`, `yard agent list` | Have one of the workspace's agents do a task, by name: a child chat of this one under its name, whose end wakes the caller. An agent that runs on another computer works there through `yard remote run`; `no_computer` when none that fits is online. Needs runner 0.59.0. See [Agents](../features/agents.md#lead) and [Agents calling agents](../projects/agents-calling-agents.md). |
+| `yard crew run [<rule>] "<task>" [--agent <name>] [--role <role>] [--skill <kind>] [--wait] [--key <key>]`, `yard crew status`, `yard crew cancel` | Hand part of the work to a crew rule: a child chat that gets only its task, within the workspace's limits. `--skill <kind>` hands it to that kind of work's agents, on their models, and needs no rule; with a rule, the rule picks the agent and the kind its model ([Kinds of work](../features/agents.md#kinds-of-work), runner 0.69.0). |
+| `yard agent call <agent> --task <file>\|- [--computer <name>\|any] [--skill <kind>] [--wait [--timeout <s>]] [--key <key>]`, `yard agent list` | Have one of the workspace's agents do a task, by name: a child chat of this one under its name, whose end wakes the caller. An agent that runs on another computer works there through `yard remote run`; `no_computer` when none that fits is online. Needs runner 0.59.0. See [Agents](../features/agents.md#lead) and [Agents calling agents](../projects/agents-calling-agents.md). |
 | `yard context [show]`, `yard context add <path>…` | From a project's box: `yard context` (or `show`) lists what the project was given as context, each thing with its files here and what pulled it in. `add` links files of the workspace home into the project as the things they are, with what they depend on: `docs/<slug>.md`, `canvas/<note>.md`, `prototypes/<slug>/…`, `uploads/…` (a leading `./`, `~/workspace/` or `~/` is dropped; other paths are refused). It prints what was added, or "Nothing new" when it is there already. `add` needs edit access. See [Drag in context](../context/drag-in.md#from-a-terminal). |
 | `yard mod list` | The mods on here, their kinds and the actions you may call; an action that writes is marked as asking first. |
 | `yard mod show <mod>` | A mod's files and problems. |

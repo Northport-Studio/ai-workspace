@@ -102,7 +102,7 @@
 						onmode={canEdit ? (mode) => void crew.updateRule(rule.id, { mode }) : undefined}
 					>
 						{#snippet editor()}
-							<RuleEditor rule={{ name: rule.name, instructions: rule.instructions ?? "", agentIds: rule.agentIds, mode: rule.mode, model: rule.model ?? "", skill: rule.skill ?? "" }} {available} scope="project" {workspaceRefusal} focusName={editing?.rename} busy={crew.busy} onsave={(draft, scope) => void save(rule, draft, scope)} oncancel={() => (editing = null)} />
+							<RuleEditor rule={{ name: rule.name, instructions: rule.instructions ?? "", agentIds: rule.agentIds, mode: rule.mode, model: rule.model ?? "", skill: rule.skill ?? "" }} {available} kinds={crew.kinds} scope="project" {workspaceRefusal} focusName={editing?.rename} busy={crew.busy} onsave={(draft, scope) => void save(rule, draft, scope)} oncancel={() => (editing = null)} />
 						{/snippet}
 						{#snippet actions()}
 							{#if rule.changed && canEdit}<button type="button" class="h-7 flex-none rounded-control border-none bg-transparent px-2 text-small font-medium text-fg-muted hover:bg-surface-hover hover:text-fg" data-rule-reset onclick={() => void crew.reset(rule.id)}>Reset</button>{/if}
