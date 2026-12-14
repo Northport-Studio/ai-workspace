@@ -8,17 +8,17 @@ import { readOwner, releaseOwner } from "../data-dir-owner.ts";
 import { yes } from "../docker-install.ts";
 import { hostExec } from "../exec.ts";
 import { heldByOtherRunner, otherInstance, readRuntimeStatus, runningInstance } from "../instance-lock.ts";
-import { addOrg, PRIMARY_ORG } from "../orgs.ts";
+import { PRIMARY_ORG } from "../orgs.ts";
 import { currentToken, loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { currentTarget, ensureUserSession, findInstance, installedServices, serviceFile, serviceManager, serviceName, serviceState } from "../service.ts";
 import { commandChain, detailLine, emitSetup, headerLine, nextLine, preflight, prompt, resumeSkips, stepLine, tildePath, yesNoPrompt } from "../setup-steps.ts";
 import { checkForUpdate, shadowWarning, updateNotice } from "../update.ts";
 import { RUNNER_VERSION } from "../version.ts";
-import { connectRunner, localIdFor, saveConnections } from "./connect.ts";
+import { connectRunner, saveConnections } from "./connect.ts";
 import { loadConfig as loadCliConfig } from "./credentials.ts";
 import { checkToken, enroll } from "./enroll.ts";
 import { openBrowser, type SavedKey, saveCliKey, storeText } from "./login.ts";
-import { addOrgCommand } from "./orgs.ts";
+import { addConnectedOrgs, addOrgCommand } from "./orgs.ts";
 import { accountName, ask, askSecret, cliState, dataDirFlag, fail, failStep, fromInstaller, hasTerminal, jsonMode, say } from "./runner-shared.ts";
 import { service, serviceControlCommand } from "./service-cmd.ts";
 import { accountDockerGroup, chooseHomeRoot, chooseMode, leaveUnenterableCwd, setup } from "./setup.ts";
@@ -88,13 +88,19 @@ export async function connectCommand(): Promise<number> {
 	const at = new Date().toISOString();
 	// The other organizations first: a runner that keeps running in this terminal (`up` without a service) does not return.
 	mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
-	for (const r of extra) {
-		const local = localIdFor(r);
-		addOrg(config.dataDir, local, r.token);
+	let notAdded = 0;
+	for (const { reg: r, local, updated, error } of await addConnectedOrgs(config.dataDir, api, extra)) {
+		const name = r.scope === "personal" ? "your own workspaces" : (r.orgName ?? r.name);
+		if (error) {
+			notAdded++;
+			fail(`! Not added ${name}: ${error}`);
+			continue;
+		}
 		saveConnections(config.dataDir, [{ runnerId: r.runnerId, name: r.name, scope: r.scope, orgId: r.orgId, orgSlug: r.orgSlug, orgName: r.orgName, local, at }]);
-		say(`  Added ${r.orgName ?? r.name}: this computer serves it ${otherInstance(config.dataDir) !== null ? "within a few seconds" : "once it starts"}.`);
+		const soon = otherInstance(config.dataDir) !== null ? "within a few seconds" : "once it starts";
+		say(updated ? `  Updated ${name}: served here already, now with this computer's new token; its data under orgs/${local} stays. It reconnects ${soon}.` : `  Added ${name}: this computer serves it ${soon}.`);
 	}
-	if (!main) return 0;
+	if (!main) return notAdded ? 1 : 0;
 	saveConnections(config.dataDir, [{ runnerId: main.runnerId, name: main.name, scope: main.scope, orgId: main.orgId, orgSlug: main.orgSlug, orgName: main.orgName, local: PRIMARY_ORG, at }]);
 	if (has("no-start")) {
 		const enrolled = await enroll(config, api, currentToken(config.dataDir, main.token));

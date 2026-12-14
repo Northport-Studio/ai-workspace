@@ -81,7 +81,8 @@ async function overviewCommand(config: RunnerConfig): Promise<number> {
 	say(`${"Server".padEnd(9)}${serverLabel(server)} (${official ? "official" : "self-hosted"})`);
 	say(`${"You".padEnd(9)}${user ? `${user.name} <${user.email}>` : signedOut}`);
 	say(`${"Computer".padEnd(9)}${runnerLine}`);
-	for (const o of runner.orgs) say(`${"".padEnd(9)}+ org ${o.id}: ${o.state}`);
+	for (const o of runner.orgs) say(`${"".padEnd(9)}+ org ${o.id}: ${o.state}${"reason" in o && o.reason ? ` (${o.reason})` : ""}`);
+	if (runner.orgs.some((o) => "reason" in o)) say(`${"".padEnd(9)}A failed org gets a new token with yard connect (choose that organization); its data under orgs/<id> stays.`);
 	return 0;
 }
 

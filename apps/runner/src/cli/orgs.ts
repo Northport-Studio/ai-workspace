@@ -4,10 +4,10 @@ import type { TokenCheck } from "../config-command.ts";
 import { readOwner, releaseOwner } from "../data-dir-owner.ts";
 import { yes } from "../docker-install.ts";
 import { otherInstance, runningInstance } from "../instance-lock.ts";
-import { applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "../orgs.ts";
+import { addOrg, applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "../orgs.ts";
 import { loadPersistedConfig } from "../persist.ts";
 import { yesNoPrompt } from "../setup-steps.ts";
-import { forgetConnection } from "./connect.ts";
+import { forgetConnection, localIdFor, type Registration } from "./connect.ts";
 import { checkOrgToken } from "./enroll.ts";
 import { ask, dataDirFlag, fail, hasTerminal, say } from "./runner-shared.ts";
 import { arg, has, serverFor } from "./util.ts";
@@ -19,15 +19,15 @@ const toOrgCheck = (check: TokenCheck): OrgTokenCheck => (check.ok ? { ok: true,
  * token, and the saved one when the org is listed already, then adds, updates or refuses (`planAddOrg`). A live runner
  * is replaced only with `replace` or a yes on the terminal. Throws with what to do when nothing was changed.
  */
-export async function addOrgCommand(dataDir: string, apiUrl: string, id: string, token: string, replace: boolean): Promise<string> {
+export async function addOrgCommand(dataDir: string, apiUrl: string, id: string, token: string, replace: boolean, check: typeof checkOrgToken = checkOrgToken): Promise<string> {
 	const saved = loadPersistedConfig(dataDir);
 	const dir = orgNamespace(dataDir, id).dir;
 	const existing = saved?.orgs?.find((o) => o.id === id);
 	const quick = planAddOrg(saved, id, token);
 	if (quick.action === "unchanged") return `Org ${id} is already added with this token; nothing changed.`;
 	if (quick.action === "refuse" && !/already added/.test(quick.reason)) throw new Error(quick.reason);
-	const next = await checkOrgToken(apiUrl, token, dir);
-	const previous = existing && next.ok ? await checkOrgToken(apiUrl, existing.token, dir) : undefined;
+	const next = await check(apiUrl, token, dir);
+	const previous = existing && next.ok ? await check(apiUrl, existing.token, dir) : undefined;
 	if (next.ok && previous?.ok && next.org && previous.org && next.org !== previous.org) throw new Error(`this token belongs to org ${next.org}, but ${id} is served with a token of org ${previous.org}; nothing was changed`);
 	const checks = { next: toOrgCheck(next), previous: previous && toOrgCheck(previous), owner: readOwner(dir)?.runnerId ?? null, replace };
 	let plan = planAddOrg(saved, id, token, checks);
@@ -43,6 +43,31 @@ export async function addOrgCommand(dataDir: string, apiUrl: string, id: string,
 	const released = "release" in plan && plan.release ? ` orgs/${id} belonged to computer ${plan.release}; it is released, so this token's computer claims it.` : "";
 	if (plan.action === "update") return `Org ${id} updated with the new token${plan.replaces ? ` (it replaces computer ${plan.replaces})` : ""}.${released} ${session}`;
 	return `Org ${id} added (${listOrgs(dataDir).length} extra).${released} ${session}`;
+}
+
+/** What `yard connect` did with one organization that came back: `error` when nothing was changed for it. */
+export type ConnectedOrg = { reg: Registration; local: string; updated: boolean; error?: string };
+
+/**
+ * `yard connect` on a machine that runs already: every runner that came back is served as an organization. One this
+ * computer serves already (its old runner removed in Yard, a session that failed) gets the new token the way
+ * `yard runner add-org` gives it, keeping `orgs/<id>/` and what is in it. One that cannot be added is reported and
+ * the others are still added.
+ */
+export async function addConnectedOrgs(dataDir: string, apiUrl: string, regs: Registration[], check: typeof checkOrgToken = checkOrgToken): Promise<ConnectedOrg[]> {
+	const done: ConnectedOrg[] = [];
+	for (const reg of regs) {
+		const local = localIdFor(reg);
+		const listed = listOrgs(dataDir).some((o) => o.id === local);
+		try {
+			if (listed) await addOrgCommand(dataDir, apiUrl, local, reg.token, false, check);
+			else addOrg(dataDir, local, reg.token);
+			done.push({ reg, local, updated: listed });
+		} catch (error) {
+			done.push({ reg, local, updated: false, error: error instanceof Error ? error.message : String(error) });
+		}
+	}
+	return done;
 }
 
 /** `yard runner add-org <org-id> <token> [--replace]` and `yard runner remove-org <org-id>`. */

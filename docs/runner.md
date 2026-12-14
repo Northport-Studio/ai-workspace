@@ -2027,6 +2027,10 @@ POSIX accounts, boxes and hosted apps. `default` is the first org's own name.
   `orgs/<id>/state/owner.json` is released when another runner claimed it.
   Saved token still working for another runner → only with `--replace` (or a
   yes on the terminal). A refused new token, or no answer, changes nothing.
+  `yard connect` on a machine that runs already does the same for every org
+  that comes back (`addConnectedOrgs` in `cli/orgs.ts`): one listed already is
+  updated through `addOrgCommand`, and one it cannot add is reported while the
+  others are still added.
 - **Failed sessions.** A session refused for good (`onFatal`: token rejected,
   device refused, directory owned by another runner) is saved on its entry as
   `failed: { reason, at, token, owner }` (token hash, owner runner id then).
