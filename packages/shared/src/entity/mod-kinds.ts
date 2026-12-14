@@ -3,9 +3,10 @@
  * gives it every part a surface reads: found by search through its `Title`, listed in Everything, dragged as
  * context, where it becomes a Markdown file written from its components (`entityContextMarkdown`).
  */
+import type { ModEntityKindDef } from "../contract/mod.ts";
 import { linked } from "./becomes.ts";
 import { componentType } from "./components.ts";
-import { registerEntityKind, type KindKey } from "./kinds.ts";
+import { registerEntityKind, type InPlaceView, type KeptAs, type KindKey } from "./kinds.ts";
 import type { EntityKind } from "./ref.ts";
 export { MOD_KIND_PATTERN } from "./ref.ts";
 
@@ -15,6 +16,35 @@ export interface ModKindInput {
 	icon?: string;
 	/** May be given as context: true unless the mod says so (its `Context` component can still turn one off). */
 	contextual?: boolean;
+	/** How it is kept when attached, the default first: link or copy unless the mod says so. */
+	keptAs?: readonly KeptAs[];
+	/** The kinds it takes when one is dropped on it: none unless the mod says so. */
+	accepts?: readonly string[];
+	/** How it opens over the pane it was clicked in; left out, on its own page. */
+	inPlace?: InPlaceView;
+}
+
+/** A kind's name as a label when the mod gives none: `jira.epic-link` is "Epic link". */
+export const humanizeKind = (kind: string): string => {
+	const name = kind.split(".").pop() ?? kind;
+	return name.charAt(0).toUpperCase() + name.slice(1).replace(/-/g, " ");
+};
+
+/**
+ * A kind as a mod's manifest declares it (`entities`, in full: `modEntityKindDef`), as the registry takes it. What it
+ * leaves out: its name as the label, the mod's own icon. The API and the web app both register from this.
+ */
+export function modKindInput(kind: string, def: ModEntityKindDef, modIcon?: string | null): ModKindInput & { components: string[] } {
+	return {
+		kind,
+		components: def.components,
+		label: def.label ?? humanizeKind(kind),
+		icon: def.icon ?? modIcon ?? undefined,
+		contextual: def.contextual,
+		...(def.keptAs ? { keptAs: def.keptAs } : {}),
+		...(def.accepts.length ? { accepts: def.accepts } : {}),
+		...(def.inPlace ? { inPlace: def.inPlace } : {}),
+	};
 }
 
 /** Registers a store kind with the registry. Returns the undo. */
@@ -23,9 +53,10 @@ export function registerModKind(input: ModKindInput): () => void {
 		kind: input.kind as KindKey,
 		label: input.label,
 		icon: input.icon ?? "box",
-		accepts: [] as EntityKind[],
+		accepts: (input.accepts ?? []) as EntityKind[],
 		contextual: input.contextual ?? true,
-		keptAs: ["link", "copy"],
+		keptAs: input.keptAs ?? ["link", "copy"],
+		...(input.inPlace ? { inPlace: input.inPlace } : {}),
 		files: () => [],
 		children: () => [],
 		// The host reads the store as the person asking (`visible_to`), and writes the file.

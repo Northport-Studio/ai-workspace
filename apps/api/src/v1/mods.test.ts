@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ActiveMod, ModDetail, ModDraftDto, ModKvList, ModRunList, ModRunResult, ModSummary, SearchResults, StoredEntityList } from "@yard/shared/contract";
-import { refOfEntityKey, resolveContext } from "@yard/shared/entity";
+import { entityKindOf, refOfEntityKey, resolveContext } from "@yard/shared/entity";
 import { eq } from "drizzle-orm";
 import { container, modInstall, workspace } from "../db/schema/index.ts";
 import { loadEnv } from "../env.ts";
@@ -176,6 +176,36 @@ describe("mods", () => {
 		expect((await alex.put(`${base}/mods/checklist/enabled`, { scope: "org", enabled: true })).status).toBe(200);
 		expect((await mia.put(`${base}/mods/checklist/enabled`, { scope: "org", enabled: true })).status).toBe(403);
 		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: true }));
+	});
+
+	test("a kind a mod declares in full is registered and listed with its label, icon and what it accepts", async () => {
+		const epic = { components: ["Title", "Status"], label: "Epic", icon: "flag", keptAs: ["link", "copy"], accepts: ["doc", "file"], inPlace: "doc" };
+		const manifest = (kind: unknown) => JSON.stringify({ id: "epics", name: "Epics", version: "0.1.0", entities: { "epics.epic": kind, "epics.story": ["Title"] } });
+		const decide = (id: string) => mia.post(`${base}/mods/epics/drafts/${id}/decision`, { decision: "approve" });
+
+		const badManifest = JSON.stringify({ id: "bad-epics", name: "Bad epics", version: "0.1.0", entities: { "bad-epics.epic": { ...epic, icon: "dragon", colour: "red" } } });
+		const wrong = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "bad-epics", name: "Bad epics", files: { "mod.json": badManifest }, summary: "Bad epics" }));
+		expect(wrong.problems.map((p) => p.path).sort()).toEqual(["mod.json#entities.bad-epics.epic.colour", "mod.json#entities.bad-epics.epic.icon"]);
+
+		const draft = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "epics", name: "Epics", files: { "mod.json": manifest(epic) }, summary: "Epics" }));
+		expect(draft.problems).toEqual([]);
+		expect((await json<ModDraftDto>(decide(draft.id))).status).toBe("approved");
+
+		const kinds = (await active(mia)).find((m) => m.id === "epics")!.kinds;
+		expect(kinds).toEqual([
+			{ kind: "epics.epic", label: "Epic", components: ["Title", "Status"], icon: "flag", contextual: true, keptAs: ["link", "copy"], accepts: ["doc", "file"], inPlace: "doc" },
+			{ kind: "epics.story", label: "Story", components: ["Title"], contextual: true },
+		]);
+		expect(entityKindOf("epics.epic")).toMatchObject({ label: "Epic", icon: "flag", accepts: ["doc", "file"], inPlace: "doc" });
+		// Stored entities of it are listed under its label.
+		expect((await mia.post(`${base}/entities`, { kind: "epics.epic", components: { Title: { text: "Checkout v2" } } })).status).toBeLessThan(300);
+		expect((await json<StoredEntityList>(mia.get(`${base}/entities?kind=epics.epic`))).entities.map((e) => e.components.Title?.data)).toEqual([{ text: "Checkout v2" }]);
+
+		// A changed declaration takes the place of the old one once approved.
+		const relabel = await json<ModDraftDto>(mia.post(`${base}/mods/epics/drafts`, { summary: "Rename", files: { "mod.json": manifest({ ...epic, label: "Initiative" }) } }));
+		expect((await json<ModDraftDto>(decide(relabel.id))).status).toBe("approved");
+		expect((await active(mia)).find((m) => m.id === "epics")!.kinds[0]!.label).toBe("Initiative");
+		expect(entityKindOf("epics.epic")?.label).toBe("Initiative");
 	});
 
 	test("a new mod is a draft until approved; refine and reject keep it off; history restores", async () => {

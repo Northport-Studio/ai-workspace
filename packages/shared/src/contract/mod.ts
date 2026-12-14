@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { ICON_NAMES } from "../../ui/icons.ts";
+import { IN_PLACE_VIEWS, KEPT_AS } from "../entity/kinds.ts";
+import { CORE_STORE_KINDS, ENTITY_KINDS, MOD_KIND_PATTERN } from "../entity/ref.ts";
 import { FEATURES } from "../mod/features.ts";
 import { ViewQuery } from "../view/schema.ts";
 import { SealedSecret } from "./vault.ts";
@@ -10,6 +13,45 @@ import { SealedSecret } from "./vault.ts";
  */
 
 export const MOD_ID = /^[a-z][a-z0-9-]{1,39}$/;
+
+const ICONS = new Set<string>(ICON_NAMES);
+const TAKEN_KINDS = new Set<string>([...ENTITY_KINDS, ...CORE_STORE_KINDS]);
+
+/**
+ * A kind a mod adds, in full (`entities.<mod>.<name>` as an object): its components, and how the registry shows and
+ * treats it (`registerModKind`), so a new kind of context or block needs no code of Yard's. What it leaves out is the
+ * registry's default for a store kind: its name as the label, the mod's icon, contextual, kept as link or copy.
+ */
+export const ModEntityKindDef = z
+	.strictObject({
+		components: z.array(z.string().max(120)).default([]),
+		label: z.string().min(1).max(60).optional(),
+		/** An icon of the shared set (`ui/icons.ts`). */
+		icon: z
+			.string()
+			.max(40)
+			.refine((name) => ICONS.has(name), "not an icon of Yard's set (ui/icons.ts)")
+			.optional(),
+		/** May be given as context (its `Context` component can still turn one off). */
+		contextual: z.boolean().default(true),
+		/** How it is kept when attached, the default first. */
+		keptAs: z.array(z.enum(KEPT_AS)).min(1).optional(),
+		/** The kinds it takes as context when one is dropped on it: Yard's kinds, or a mod's (`jira.issue`). */
+		accepts: z
+			.array(z.string().refine((kind) => TAKEN_KINDS.has(kind) || MOD_KIND_PATTERN.test(kind), "not a kind: one of Yard's (doc, file, …) or a mod's (<mod>.<name>)"))
+			.default([]),
+		/** How it opens over the pane it was clicked in; left out, on its own page. */
+		inPlace: z.enum(IN_PLACE_VIEWS).optional(),
+	})
+	.meta({ id: "ModEntityKindDef" });
+export type ModEntityKindDef = z.infer<typeof ModEntityKindDef>;
+
+/** A kind's value under `entities`: its components (`["Title", "Link"]`), or the kind in full (`ModEntityKindDef`). */
+export const ModEntityKind = z.union([z.array(z.string().max(120)), ModEntityKindDef]);
+export type ModEntityKind = z.infer<typeof ModEntityKind>;
+
+/** A kind's value, in full: the array form is its components with every default. */
+export const modEntityKindDef = (value: ModEntityKind): ModEntityKindDef => (Array.isArray(value) ? { components: value, contextual: true, accepts: [] } : value);
 const ModId = z.string().regex(MOD_ID, "a mod id: lowercase letters, digits and dashes, 2–40 long");
 /** A path inside the mod's folder: relative, no `..`, no hidden files but `.yard`-free. */
 const ModPath = z
@@ -336,8 +378,8 @@ export const ModManifest = z
 		by: z.string().max(60).default("you"),
 		icon: z.string().max(40).optional(),
 		yard: z.string().max(20).optional(),
-		/** Kinds it adds, with the components each has. */
-		entities: z.record(z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/, "a mod kind: <mod>.<name>"), z.array(z.string().max(120))).default({}),
+		/** Kinds it adds: the components each has, or the kind in full (`ModEntityKindDef`). */
+		entities: z.record(z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/, "a mod kind: <mod>.<name>"), ModEntityKind).default({}),
 		components: z.record(z.string(), ModPath).default({}),
 		systems: z.record(z.string(), ModSystemDef).default({}),
 		actions: z.record(z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-.]*$/, "an action: <mod>.<name>"), ModActionDef).default({}),
@@ -496,7 +538,19 @@ export const ActiveMod = z
 		/** The feature of Yard this mod is (its `feature`), whatever the mod is called. */
 		feature: z.enum(FEATURES).nullable().default(null),
 		needs: z.array(z.string()),
-		kinds: z.array(z.object({ kind: z.string(), label: z.string(), components: z.array(z.string()) })),
+		/** Its kinds as the registry knows them (`registerModKind`): what the manifest declares, with the defaults filled in. */
+		kinds: z.array(
+			z.object({
+				kind: z.string(),
+				label: z.string(),
+				components: z.array(z.string()),
+				icon: z.string().optional(),
+				contextual: z.boolean().optional(),
+				keptAs: z.array(z.enum(KEPT_AS)).optional(),
+				accepts: z.array(z.string()).optional(),
+				inPlace: z.enum(IN_PLACE_VIEWS).optional(),
+			}),
+		),
 		actions: z.array(z.object({ name: z.string(), label: z.string(), description: z.string(), for: z.string().nullable(), write: z.boolean(), tool: z.boolean(), params: z.record(z.string(), z.unknown()) })),
 		/** Views as parsed from their files, checked again by the page (`normalizeView`). */
 		views: z.array(z.object({ path: z.string(), view: z.unknown() })),
