@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { cpus, hostname, totalmem } from "node:os";
 import { join } from "node:path";
 import { createApiClient, unwrap } from "@yard/shared/client";
+import { PRIMARY_ORG } from "../layout.ts";
 import type { RunnerConnectRegistration } from "@yard/shared/contract";
 import type { Connection } from "@yard/shared/desktop";
 import { writeFileAtomic } from "../persist.ts";
@@ -29,9 +30,9 @@ export function loadConnections(dataDir: string): Connection[] {
 	}
 }
 
-/** Adds (or replaces, by runner id) what was connected; tokens never go into this file. */
+/** Adds (or replaces, by runner id or by where it is kept here) what was connected; tokens never go into this file. */
 export function saveConnections(dataDir: string, added: Connection[]): void {
-	const kept = loadConnections(dataDir).filter((c) => !added.some((a) => a.runnerId === c.runnerId));
+	const kept = loadConnections(dataDir).filter((c) => !added.some((a) => a.runnerId === c.runnerId || a.local === c.local));
 	writeFileAtomic(join(dataDir, CONNECTIONS_FILE), `${JSON.stringify([...kept, ...added], null, 2)}\n`, 0o600);
 }
 
@@ -40,8 +41,27 @@ export function forgetConnection(dataDir: string, local: string): void {
 	writeFileAtomic(join(dataDir, CONNECTIONS_FILE), `${JSON.stringify(left, null, 2)}\n`, 0o600);
 }
 
-/** The namespace an organization's runner gets on this machine: its org id, which `add-org` accepts. */
-export const localIdFor = (r: Pick<Registration, "orgId" | "runnerId">) => r.orgId ?? r.runnerId;
+/** What this computer serves already: what `yard connect` saved, the orgs it lists, and whether it runs a primary runner. */
+interface ServedHere {
+	connections?: Connection[];
+	orgs?: string[];
+	primary?: boolean;
+}
+
+/**
+ * The namespace a runner gets on this machine. An organization's: its org id, which `add-org` accepts. The personal
+ * runner has no org id, and `yard connect` makes a new one every time: it takes the place of the personal runner that
+ * is here already (the namespace a saved personal connection names, or the primary), so connecting again does not add
+ * another `rnr_…` org. Only a computer that serves no personal runner yet gets a namespace named after the runner.
+ */
+export function localIdFor(r: Pick<Registration, "orgId" | "runnerId">, here: ServedHere = {}): string {
+	if (r.orgId) return r.orgId;
+	const orgs = here.orgs ?? [];
+	const served = (local: string) => (local === PRIMARY_ORG ? !!here.primary : orgs.includes(local));
+	const saved = (here.connections ?? []).filter((c) => c.scope === "personal" && served(c.local)).at(-1);
+	// Machines that piled up before: the personal runner's namespaces are the only ones named `rnr_…`.
+	return saved?.local ?? orgs.find((id) => id.startsWith("rnr_")) ?? r.runnerId;
+}
 
 export function thisMachine(mode: "docker" | "direct") {
 	return {
