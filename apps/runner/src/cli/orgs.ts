@@ -4,10 +4,10 @@ import type { TokenCheck } from "../config-command.ts";
 import { readOwner, releaseOwner } from "../data-dir-owner.ts";
 import { yes } from "../docker-install.ts";
 import { otherInstance, runningInstance } from "../instance-lock.ts";
-import { addOrg, applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "../orgs.ts";
-import { loadPersistedConfig } from "../persist.ts";
+import { addOrg, applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, PRIMARY_ORG, planAddOrg, removeOrg, rollbackOrgLayout } from "../orgs.ts";
+import { loadPersistedConfig, saveRotatedToken, tokenHash } from "../persist.ts";
 import { yesNoPrompt } from "../setup-steps.ts";
-import { forgetConnection, localIdFor, type Registration } from "./connect.ts";
+import { forgetConnection, loadConnections, localIdFor, type Registration } from "./connect.ts";
 import { checkOrgToken } from "./enroll.ts";
 import { ask, dataDirFlag, fail, hasTerminal, say } from "./runner-shared.ts";
 import { arg, has, serverFor } from "./util.ts";
@@ -45,6 +45,28 @@ export async function addOrgCommand(dataDir: string, apiUrl: string, id: string,
 	return `Org ${id} added (${listOrgs(dataDir).length} extra).${released} ${session}`;
 }
 
+/**
+ * `yard connect` again with the personal runner as this computer's primary: the new runner's token takes the primary's
+ * place when it is a newer token of the same runner, or when the primary's runner is gone (removed in Yard). A primary
+ * that still works is only replaced with a yes on the terminal. Throws with what to do when nothing was changed.
+ */
+async function renewPrimary(dataDir: string, apiUrl: string, token: string, check: typeof checkOrgToken = checkOrgToken): Promise<boolean> {
+	const saved = loadPersistedConfig(dataDir);
+	if (!saved?.token) throw new Error("this computer has no runner of its own yet; nothing was changed");
+	if (saved.token === token || saved.replacedTokens?.includes(tokenHash(token))) return false;
+	const next = await check(apiUrl, token, dataDir);
+	if (!next.ok) throw new Error(next.refused ? `the API refused the new token: ${next.reason}` : `could not check the new token (${next.reason}); nothing was changed`);
+	const previous = await check(apiUrl, saved.token, dataDir);
+	if (!previous.ok && !previous.refused) throw new Error(`could not check the saved token (${previous.reason}); nothing was changed`);
+	if (previous.ok && previous.runnerId !== next.runnerId) {
+		const question = `Your own workspaces are served here by computer ${previous.runnerId}, which still works. Replace it with the new computer (${next.runnerId})?`;
+		const answer = hasTerminal() ? ask(yesNoPrompt(question)) : null;
+		if (answer === null || !yes(answer)) throw new Error(`${question.replace(/ Replace it.*$/, "")} Nothing was changed; remove the new computer in Yard, or run yard connect in a terminal to replace it.`);
+	}
+	saveRotatedToken(dataDir, saved.token, token);
+	return true;
+}
+
 /** What `yard connect` did with one organization that came back: `error` when nothing was changed for it. */
 export type ConnectedOrg = { reg: Registration; local: string; updated: boolean; error?: string };
 
@@ -52,14 +74,21 @@ export type ConnectedOrg = { reg: Registration; local: string; updated: boolean;
  * `yard connect` on a machine that runs already: every runner that came back is served as an organization. One this
  * computer serves already (its old runner removed in Yard, a session that failed) gets the new token the way
  * `yard runner add-org` gives it, keeping `orgs/<id>/` and what is in it. One that cannot be added is reported and
- * the others are still added.
+ * the others are still added. The personal runner, made anew by every `yard connect`, takes the place of the one
+ * served here already (`localIdFor`): its org entry, or the primary (`renewPrimary`), never another `rnr_…` org.
  */
-export async function addConnectedOrgs(dataDir: string, apiUrl: string, regs: Registration[], check: typeof checkOrgToken = checkOrgToken): Promise<ConnectedOrg[]> {
+export async function addConnectedOrgs(dataDir: string, apiUrl: string, regs: Registration[], check: typeof checkOrgToken = checkOrgToken, primary = !!loadPersistedConfig(dataDir)?.token): Promise<ConnectedOrg[]> {
 	const done: ConnectedOrg[] = [];
 	for (const reg of regs) {
-		const local = localIdFor(reg);
-		const listed = listOrgs(dataDir).some((o) => o.id === local);
+		const orgs = listOrgs(dataDir).map((o) => o.id);
+		const local = localIdFor(reg, { connections: loadConnections(dataDir), orgs, primary });
+		const listed = orgs.includes(local);
 		try {
+			if (local === PRIMARY_ORG) {
+				await renewPrimary(dataDir, apiUrl, reg.token, check);
+				done.push({ reg, local, updated: true });
+				continue;
+			}
 			if (listed) await addOrgCommand(dataDir, apiUrl, local, reg.token, false, check);
 			else addOrg(dataDir, local, reg.token);
 			done.push({ reg, local, updated: listed });
