@@ -12,10 +12,10 @@
  *   yard chat list
  *   yard chat message <chat|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
  *   yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
- *   yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
+ *   yard crew run [<rule>] "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--skill <kind>] [--wait [--timeout <seconds>]] [--key <key>]
  *   yard crew status [<child>] | cancel <child>
  *   yard agent list
- *   yard agent call <agent> --task <file>|- [--computer <name>|any] [--wait [--timeout <seconds>]] [--key <key>]
+ *   yard agent call <agent> --task <file>|- [--computer <name>|any] [--skill <kind>] [--wait [--timeout <seconds>]] [--key <key>]
  *   yard project note <project> --title "<title>" (--file <path> | -)
  *   yard worktree list [--project <name>]
  *   yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]
@@ -118,10 +118,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  this chat, with files of where the chat works. It runs when this turn
                                                  ends, and its reply wakes you, up to the workspace's limit of messages
                                                  between agents since a person last wrote
-  yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
+  yard crew run [<rule>] "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--skill <kind>] [--wait [--timeout <seconds>]] [--key <key>]
                                                  from an agent's turn: a child chat that does the task through the
                                                  workspace's rule. It gets only the task, not this chat's history. --agent
-                                                 picks one from the rule's list. --key makes a retry return the same
+                                                 picks one from the rule's list. --skill names the kind of work: without
+                                                 a rule, the first free agent on that kind's list does it, on its model;
+                                                 with a rule, the kind only gives the model. --key makes a retry return the same
                                                  child. --wait waits for it (10 minutes, or --timeout): a time-out does
                                                  not stop it, and its question ends the wait and is printed. Without
                                                  --wait, its end wakes you, or starts a turn when yours has ended.
@@ -129,7 +131,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard crew status [<child>]                     this chat's children: state and last reply
   yard crew cancel <child>                       stop one of them
   yard agent list                                the workspace's agents: CLI, tags, tasks they get first, computer
-  yard agent call <agent> --task <file>|- [--computer <name>|any] [--wait [--timeout <seconds>]] [--key <key>]
+  yard agent call <agent> --task <file>|- [--computer <name>|any] [--skill <kind>] [--wait [--timeout <seconds>]] [--key <key>]
                                                  from an agent's turn: that agent does the task in a child chat of this
                                                  one, under its name. An agent that needs a computer (Windows, a GPU)
                                                  runs its commands there with yard remote run; when none is online the
@@ -352,7 +354,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer", "--rule", "--body"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer", "--rule", "--body", "--skill"]);
 
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
@@ -1316,7 +1318,7 @@ if (group === "chat" || group === "chats") {
 }
 
 if (group === "crew") {
-	const usage = 'usage: yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>] | status [<child>] | cancel <child>';
+	const usage = 'usage: yard crew run [<rule>] "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--skill <kind>] [--wait [--timeout <seconds>]] [--key <key>] | status [<child>] | cancel <child>  (a rule, or --skill, or both)';
 	const showChild = (c) => {
 		console.log(`${c.child}  ${c.state}  ${c.title}`);
 		for (const q of c.questions ?? []) console.log(`  asks: ${q.question}`);
@@ -1333,9 +1335,13 @@ if (group === "crew") {
 		if (!target) fail(usage);
 		done(await ask({ op: "crew.cancel", child: target }), (d) => console.log(`Stopped ${d.child}.`));
 	}
-	if (command !== "run" || !target) fail(usage);
+	const skill = flag("--skill");
 	const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
-	let task = positional[3];
+	// With --skill the rule may be left out: `yard crew run --skill 3d_models "<task>"`.
+	const ruleLess = !!skill && (from ? !target : positional[3] === undefined);
+	const rule = ruleLess ? undefined : target;
+	let task = ruleLess ? target : positional[3];
+	if (command !== "run" || (!rule && !skill)) fail(usage);
 	if (from) {
 		try {
 			task = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
@@ -1344,7 +1350,7 @@ if (group === "crew") {
 		}
 	}
 	if (!task?.trim()) fail(usage);
-	const started = await ask({ op: "crew.run", rule: target, task, ...(flag("--agent") ? { agent: flag("--agent") } : {}), ...(flag("--role") ? { role: flag("--role") } : {}), ...(flag("--key") ? { key: flag("--key") } : {}) });
+	const started = await ask({ op: "crew.run", ...(rule ? { rule } : {}), task, ...(flag("--agent") ? { agent: flag("--agent") } : {}), ...(flag("--role") ? { role: flag("--role") } : {}), ...(skill ? { skill } : {}), ...(flag("--key") ? { key: flag("--key") } : {}) });
 	await waitForChild(started);
 }
 
@@ -1375,7 +1381,7 @@ async function waitForChild(started) {
 }
 
 if (group === "agent" || group === "agents") {
-	const usage = "usage: yard agent list | call <agent> --task <file>|- [--computer <name>|any] [--wait [--timeout <seconds>]] [--key <key>]";
+	const usage = "usage: yard agent list | call <agent> --task <file>|- [--computer <name>|any] [--skill <kind>] [--wait [--timeout <seconds>]] [--key <key>]";
 	if (command === "list") {
 		done(await ask({ op: "agent.list" }), (d) => {
 			for (const a of d.agents) {
@@ -1397,7 +1403,7 @@ if (group === "agent" || group === "agents") {
 		fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
 	}
 	if (!task.trim()) fail(usage);
-	const started = await ask({ op: "agent.call", agent: target, task, ...(flag("--computer") ? { computer: flag("--computer") } : {}), ...(flag("--key") ? { key: flag("--key") } : {}) });
+	const started = await ask({ op: "agent.call", agent: target, task, ...(flag("--computer") ? { computer: flag("--computer") } : {}), ...(flag("--skill") ? { skill: flag("--skill") } : {}), ...(flag("--key") ? { key: flag("--key") } : {}) });
 	await waitForChild(started);
 }
 

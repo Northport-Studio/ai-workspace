@@ -1,6 +1,6 @@
 import { canEditWorkspace, RequestError } from "@yard/shared";
 import type { ChatQuestion } from "@yard/shared/chat";
-import type { AskSecondOpinionBody, ChatStepRun } from "@yard/shared/contract";
+import type { AskSecondOpinionBody, ChatStepRun, CrewSkill } from "@yard/shared/contract";
 import type { z } from "zod";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { chat, chatMessage, container, user, workspace } from "../../db/schema/index.ts";
@@ -84,8 +84,12 @@ export class Delegation {
 		return row;
 	}
 
-	/** `yard crew run`: a child doing `task`, or the one a retry with the same key already made. */
-	async run(ws: WorkspaceRow, role: Parameters<typeof canEditWorkspace>[0], me: UserRow, ref: string, kind: "turn" | "terminal", request: { rule: string; task: string; agent?: string; role?: string; key?: string }) {
+	/**
+	 * `yard crew run`: a child doing `task`, or the one a retry with the same key already made. With a rule, the rule picks
+	 * who does it and `skill` only supplies the model; with `skill` and no rule, the kind's list picks (`Crew.pick`). An
+	 * unknown kind is a 400 that lists the workspace's.
+	 */
+	async run(ws: WorkspaceRow, role: Parameters<typeof canEditWorkspace>[0], me: UserRow, ref: string, kind: "turn" | "terminal", request: { rule?: string; task: string; agent?: string; role?: string; skill?: CrewSkill; key?: string }) {
 		const { db, crew } = this.deps;
 		if (!canEditWorkspace(role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot start work in it.");
 		const parent = await this.turnChat(ref, kind);
@@ -93,22 +97,24 @@ export class Delegation {
 			const [existing] = await db.select().from(chat).where(and(eq(chat.parentChatId, parent.id), eq(chat.requestKey, request.key)));
 			if (existing) return { ...(await this.report(existing)), existing: true };
 		}
-		const rule = await crew.rule(ws.id, request.rule, parent.containerId);
-		if (!rule) throw new RequestError(404, "crew_rule_not_found", `There is no rule “${request.rule}” here. Your prompt lists the rules.`);
+		if (!request.rule && !request.skill) throw new RequestError(400, "crew_rule_required", "Name a rule, or a kind of work with --skill. Your prompt lists both.");
+		if (request.skill) await crew.kind(ws.id, request.skill);
+		const rule = request.rule ? await crew.rule(ws.id, request.rule, parent.containerId) : null;
+		if (request.rule && !rule) throw new RequestError(404, "crew_rule_not_found", `There is no rule “${request.rule}” here. Your prompt lists the rules.`);
 		let agentId: string | undefined;
 		if (request.agent) {
 			const wanted = agentSlug(request.agent);
-			const agent = (await crew.agents(ws.id)).find((a) => rule.agentIds.includes(a.id) && (a.id === request.agent || agentSlug(a.name) === wanted));
-			if (!agent) throw new RequestError(400, "agent_not_in_rule", `“${request.agent}” is not on the rule “${rule.name}”: choose from its list.`);
+			const agent = (await crew.agents(ws.id)).find((a) => (!rule || rule.agentIds.includes(a.id)) && (a.id === request.agent || agentSlug(a.name) === wanted));
+			if (!agent) throw new RequestError(400, "agent_not_in_rule", rule ? `“${request.agent}” is not on the rule “${rule.name}”: choose from its list.` : `There is no agent “${request.agent}” here: yard agent list shows them.`);
 			agentId = agent.id;
 		}
-		const choice = { ruleId: rule.id, ...(agentId ? { agentId } : {}) };
+		const choice = { ...(rule ? { ruleId: rule.id } : {}), ...(agentId ? { agentId } : {}), ...(request.skill ? { skill: request.skill } : {}) };
 		const text = request.role ? `You are working as: ${request.role}.\n\n${request.task}` : request.task;
 		const title = (request.role ? `${request.role}: ${request.task}` : request.task).split("\n")[0]!.slice(0, 120);
 		const made = await this.startChild(ws, parent, me, { choice, text, title, key: request.key });
 		if ("existing" in made) return made;
-		console.log(JSON.stringify({ tag: "crew_child_started", parent: parent.id, child: made.id, rule: rule.id, key: request.key ?? null }));
-		return { ...(await this.report(made)), rule: rule.name, existing: false };
+		console.log(JSON.stringify({ tag: "crew_child_started", parent: parent.id, child: made.id, rule: rule?.id ?? null, skill: request.skill ?? null, key: request.key ?? null }));
+		return { ...(await this.report(made)), rule: rule?.name ?? null, ...(request.skill ? { skill: request.skill } : {}), existing: false };
 	}
 
 	/**
@@ -117,7 +123,7 @@ export class Delegation {
 	 * the project's remote computer set to one that fits and is online, and is told to run there with `yard remote run`;
 	 * when none is, 409 `no_computer` says so, for the lead to offer waiting or `--computer any`.
 	 */
-	async call(ws: WorkspaceRow, role: Parameters<typeof canEditWorkspace>[0], me: UserRow, ref: string, kind: "turn" | "terminal", request: { agent: string; task: string; computer?: string; key?: string }) {
+	async call(ws: WorkspaceRow, role: Parameters<typeof canEditWorkspace>[0], me: UserRow, ref: string, kind: "turn" | "terminal", request: { agent: string; task: string; computer?: string; skill?: CrewSkill; key?: string }) {
 		const { db, crew } = this.deps;
 		if (!canEditWorkspace(role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot start work in it.");
 		const parent = await this.turnChat(ref, kind);
@@ -148,7 +154,7 @@ export class Delegation {
 			}
 		}
 		const title = `${agent.name}: ${request.task.split("\n")[0]!}`.slice(0, 120);
-		const made = await this.startChild(ws, parent, me, { choice: { agentId: agent.id }, text, title, key: request.key, remote });
+		const made = await this.startChild(ws, parent, me, { choice: { agentId: agent.id, ...(request.skill ? { skill: request.skill } : {}) }, text, title, key: request.key, remote });
 		if ("existing" in made) return made;
 		console.log(JSON.stringify({ tag: "agent_called", parent: parent.id, child: made.id, agent: agent.id, computer, session: !!remote }));
 		return { ...(await this.report(made)), agent: agent.name, computer, existing: false };
@@ -180,15 +186,19 @@ export class Delegation {
 		return { id: usable.id, name: usable.name };
 	}
 
-	/** A child chat of `parent` that is sent `text` with `choice`; or the one a retry with the same key already made. */
-	private async startChild(ws: WorkspaceRow, parent: ChatRow, me: UserRow, input: { choice: { ruleId?: string; agentId?: string }; text: string; title: string; key?: string; remote?: ChatRemoteSession | null }): Promise<ChatRow | (ChildReport & { existing: true })> {
+	/**
+	 * A child chat of `parent` that is sent `text` with `choice`; or the one a retry with the same key already made. Its
+	 * card in the parent names the agent and the model it resolved to (the skill's, when the choice names one).
+	 */
+	private async startChild(ws: WorkspaceRow, parent: ChatRow, me: UserRow, input: { choice: { ruleId?: string; agentId?: string; skill?: CrewSkill }; text: string; title: string; key?: string; remote?: ChatRemoteSession | null }): Promise<ChatRow | (ChildReport & { existing: true })> {
 		const { db, chats, agents } = this.deps;
 		if ((await this.depthOf(parent)) + 1 > ws.delegateMaxDepth) throw new RequestError(409, "delegate_depth", `This workspace lets work be handed on ${ws.delegateMaxDepth} level${ws.delegateMaxDepth === 1 ? "" : "s"} deep: do this yourself.`);
 		if ((await this.workingChildren(parent)) >= ws.delegateMaxChildren) throw new RequestError(429, "delegate_limit", `This workspace runs at most ${ws.delegateMaxChildren} children at once: wait for one (yard crew status), or do this yourself.`);
 		await this.refuseRunaway(parent, ws);
 		const { choice, text, title } = input;
 		// Told now, rather than as a child that fails a moment later.
-		await agents.resolve(me.id, choice, { workspaceId: ws.id, containerId: parent.containerId });
+		const resolved = await agents.resolve(me.id, choice, { workspaceId: ws.id, containerId: parent.containerId });
+		const childChat = { chatId: "", title, agent: resolved.agentName ?? resolved.provider, model: resolved.model, ...(choice.skill ? { skill: choice.skill } : {}) };
 		const request = { key: input.key };
 		const [made] = await db
 			.insert(chat)
@@ -205,12 +215,12 @@ export class Delegation {
 		if (remote) {
 			// Its card first, so the session's first events have somewhere to go.
 			const card = newCard({ chatId: made.id, title, agent: remote.agent, computer: remote.runnerName });
-			const posted = await chats.post(parent, { role: "system", text: `${remote.agent} works on ${remote.runnerName}: ${title}`, meta: { childChat: { chatId: made.id, title }, remoteSession: card } });
+			const posted = await chats.post(parent, { role: "system", text: `${remote.agent} works on ${remote.runnerName}: ${title}`, meta: { childChat: { ...childChat, chatId: made.id }, remoteSession: card } });
 			made.remoteSession = { ...remote, cardMessageId: posted.id };
 			await db.update(chat).set({ remoteSession: made.remoteSession }).where(eq(chat.id, made.id));
 		}
 		await chats.send(made, me, { text, ...choice, fromChat: await this.leadOf(parent) }, "chat");
-		if (!remote) await chats.post(parent, { role: "system", text: `Started a child: ${title}`, meta: { childChat: { chatId: made.id, title } } });
+		if (!remote) await chats.post(parent, { role: "system", text: `Started a child: ${title}`, meta: { childChat: { ...childChat, chatId: made.id } } });
 		return made;
 	}
 

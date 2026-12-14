@@ -1,4 +1,4 @@
-import type { AgentProvider, BuiltinProvider, RemoteSessionCard } from "@yard/shared/contract";
+import type { AgentProvider, BuiltinProvider, CrewSkill, RemoteSessionCard } from "@yard/shared/contract";
 import type { ChatStepRun, ChatAction, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SetupFailureDetail, SkippedCriterion, UnmanagedWorktree } from "@yard/shared/contract";
 import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
@@ -130,8 +130,56 @@ export const crewRule = pgTable(
 		mode: text("mode", { enum: ["in_order", "agent_picks"] }).notNull().default("in_order"),
 		isDefault: boolean("is_default").notNull().default(false),
 		position: integer("position").notNull(),
+		/** The model its agents run, for the CLI it belongs to; null: by skill, else each agent's own. */
+		model: text("model"),
+		/** The kind of work it is for: its turns take its agent's model from that kind's list (`crew_skill_agent`) when none is picked. */
+		skill: text("skill").$type<CrewSkill>(),
 	},
 	(t) => [index("crew_rule_workspace_idx").on(t.workspaceId, t.position)],
+);
+
+/**
+ * A workspace's kind of work, kept with the crew's rules. The built-in kinds (`CREW_SKILLS`) need a row only once
+ * renamed or re-hinted; any other key is one the workspace added ("3d_models").
+ */
+export const crewSkill = pgTable(
+	"crew_skill",
+	{
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		key: text("key").$type<CrewSkill>().notNull(),
+		label: text("label").notNull(),
+		/** What it is for, told to agents so they pick it for a sub-task: "Meshes, Blender scripts, glTF scenes". */
+		hint: text("hint"),
+		/** Order in the settings and in the prompt, after the built-in kinds. */
+		position: integer("position").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.workspaceId, t.key] })],
+);
+
+/**
+ * Who does a kind of work, in order of preference: a sub-task of that kind with no rule or agent named runs on the first
+ * free one, with its model. A workspace without rows runs each agent's own model, as before.
+ */
+export const crewSkillAgent = pgTable(
+	"crew_skill_agent",
+	{
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		/** A built-in key or a `crew_skill` key. */
+		skill: text("skill").$type<CrewSkill>().notNull(),
+		/** 0 is tried first. */
+		position: integer("position").notNull(),
+		agentId: text("agent_id")
+			.notNull()
+			.references(() => workspaceAgent.id, { onDelete: "cascade" }),
+		/** Null: the agent's own model. */
+		model: text("model"),
+		effort: text("effort"),
+	},
+	(t) => [primaryKey({ columns: [t.workspaceId, t.skill, t.position] })],
 );
 
 /** A rule changed for one project. A null field keeps the workspace's. */
@@ -215,6 +263,8 @@ export const container = pgTable(
 		provider: agentProvider(),
 		model: text("model"),
 		effort: text("effort"),
+		/** The kind of work the project is: with no model picked, its turns run that skill's model. Null: by turn (a spec is planning). */
+		skill: text("skill").$type<CrewSkill>(),
 		additions: integer("additions").notNull().default(0),
 		deletions: integer("deletions").notNull().default(0),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
@@ -777,6 +827,8 @@ export const chatQueue = pgTable(
 		provider: agentProvider(),
 		model: text("model"),
 		effort: text("effort"),
+		/** The kind of work asked for (a child's `--skill`): with no model picked, that skill's model runs. */
+		skill: text("skill").$type<CrewSkill>(),
 		/** Set on an item Yard queued itself to carry on a turn that was cut off: the turn it continues. */
 		resumesTurnId: text("resumes_turn_id"),
 		/** Held while its agent account is out of AI usage: the `agent_usage_limit` key. Nothing after it in its chat runs meanwhile. */

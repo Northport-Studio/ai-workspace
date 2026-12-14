@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { AgentProvider, BuiltinProvider } from "./agent-events.ts";
-import { AgentChoice, Chat, ChatStepRun, ChatSummary } from "./agent.ts";
+import { AgentChoice, Chat, ChatStepRun, ChatSummary, CREW_SKILL_PATTERN, CrewSkill } from "./agent.ts";
+
 import { AskBefore } from "./ask-before.ts";
+
+/** A rule's kind of work, or none. Inline rather than a reference: the generated client drops `null` from a nullable reference. */
+const RuleSkill = z.string().regex(CREW_SKILL_PATTERN).nullable();
 
 /** An agent as a workspace defines it. Every member reads these, so instructions must not hold secrets. */
 export const WorkspaceAgent = z
@@ -72,6 +76,10 @@ export const CrewRule = z
 		mode: CrewRuleMode,
 		isDefault: z.boolean(),
 		position: z.number().int(),
+		/** The model its agents run, for the CLI it belongs to (`modelFits`); null: by skill, else each agent's own. */
+		model: z.string().nullable(),
+		/** The kind of work it is for: its turns take that skill's model when no model is picked. Null: none. */
+		skill: RuleSkill,
 		/** In a project's list: this project changed the rule (shown as "Changed for this project"). */
 		changed: z.boolean().optional(),
 		/** In a project's list: deleted in this project only. Its work goes to the default rule; Reset brings it back. */
@@ -81,11 +89,12 @@ export const CrewRule = z
 export type CrewRule = z.infer<typeof CrewRule>;
 
 const AgentIds = z.array(z.string().max(60)).min(1).max(20);
+const RuleModel = z.string().trim().min(1).max(80).nullable();
 export const CreateCrewRuleBody = z
-	.object({ name: AgentName, instructions: Instructions.optional(), agentIds: AgentIds, mode: CrewRuleMode.optional(), isDefault: z.boolean().optional() })
+	.object({ name: AgentName, instructions: Instructions.optional(), agentIds: AgentIds, mode: CrewRuleMode.optional(), isDefault: z.boolean().optional(), model: RuleModel.optional(), skill: RuleSkill.optional() })
 	.meta({ id: "CreateCrewRuleBody" });
 export const UpdateCrewRuleBody = z
-	.object({ name: AgentName, instructions: Instructions, agentIds: AgentIds, mode: CrewRuleMode, isDefault: z.boolean() })
+	.object({ name: AgentName, instructions: Instructions, agentIds: AgentIds, mode: CrewRuleMode, isDefault: z.boolean(), model: RuleModel, skill: RuleSkill })
 	.partial()
 	.meta({ id: "UpdateCrewRuleBody" });
 /** A project's change to a rule. A null field goes back to the workspace's; an absent one keeps what the project set. `removed` deletes it in this project only. */
@@ -116,8 +125,28 @@ export type CrewSettings = z.infer<typeof CrewSettings>;
 /** Owners change every setting; editors change `askBefore` and `reviewerAgentId`. */
 export const UpdateCrewSettingsBody = CrewSettings.partial().meta({ id: "UpdateCrewSettingsBody" });
 
-/** `GET /v1/workspaces/{ws}/crew` and `GET /v1/containers/{id}/crew`: the rules (a project's: with its changes), and the settings. */
-export const CrewOverview = z.object({ rules: z.array(CrewRule), settings: CrewSettings }).meta({ id: "CrewOverview" });
+/** One entry of a kind of work's list: this agent, on this model (null: the agent's own). */
+export const CrewKindAgent = z
+	.object({ agentId: z.string().max(60), model: z.string().trim().min(1).max(80).nullable(), effort: z.string().max(20).nullable() })
+	.meta({ id: "CrewKindAgent" });
+export type CrewKindAgent = z.infer<typeof CrewKindAgent>;
+/**
+ * A kind of work of the workspace: a built-in one (`builtin`, which can be renamed and re-hinted, not removed) or one it
+ * added. `agents`: who does it, in order; the first free one runs a sub-task given this kind with no rule or agent
+ * named. Empty: whoever the rule picks, on their own model.
+ */
+export const CrewKind = z
+	.object({ key: CrewSkill, label: z.string(), hint: z.string().nullable(), builtin: z.boolean(), agents: z.array(CrewKindAgent) })
+	.meta({ id: "CrewKind" });
+export type CrewKind = z.infer<typeof CrewKind>;
+/** `PUT /v1/workspaces/{ws}/crew/kinds/{key}`: adds a kind or replaces one, with its whole list. */
+export const PutCrewKindBody = z
+	.object({ label: z.string().trim().min(1).max(60), hint: z.string().trim().max(200).nullable(), agents: z.array(CrewKindAgent).max(10) })
+	.meta({ id: "PutCrewKindBody" });
+export type PutCrewKindBody = z.infer<typeof PutCrewKindBody>;
+
+/** `GET /v1/workspaces/{ws}/crew` and `GET /v1/containers/{id}/crew`: the rules (a project's: with its changes), the settings, and the kinds of work (the built-in ones first, then the workspace's). */
+export const CrewOverview = z.object({ rules: z.array(CrewRule), settings: CrewSettings, kinds: z.array(CrewKind) }).meta({ id: "CrewOverview" });
 export type CrewOverview = z.infer<typeof CrewOverview>;
 
 /** `POST /v1/chats/{id}/second-opinions`: ask another agent, in a child chat the first agent does not see. `sourceSeq`: the message it branches from (default: the latest). */

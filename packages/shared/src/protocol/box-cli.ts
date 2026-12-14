@@ -10,6 +10,7 @@ import { AppName, AppSpec } from "./hosting.ts";
 import { TestConfigBody } from "../contract/tests.ts";
 import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
 import { SealedSecret } from "../contract/vault.ts";
+import { CrewSkill } from "../contract/agent.ts";
 import { Need } from "../needs.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
@@ -172,10 +173,11 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 */
 	z.object({ op: z.literal("chat.message"), to: z.string().trim().min(1).max(200), text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional(), attachments: z.array(ChatMessagePath).max(20).optional() }),
 	/**
-	 * `yard crew run <rule> "<task>"`: a child chat that does `task`, and only that, through the workspace's rule. A running
-	 * turn's only. `key` makes a retry return the same child; `agent` picks one from the rule's list.
+	 * `yard crew run [<rule>] "<task>" [--skill <kind>]`: a child chat that does `task`, and only that, through the workspace's
+	 * rule, or with `skill` alone through that kind of work's agents. A running turn's only. `key` makes a retry return the same
+	 * child; `agent` picks one from the rule's list.
 	 */
-	z.object({ op: z.literal("crew.run"), rule: z.string().trim().min(1).max(100), task: z.string().trim().min(1).max(20_000), agent: z.string().trim().min(1).max(80).optional(), role: z.string().trim().min(1).max(80).optional(), key: z.string().trim().min(1).max(120).optional() }),
+	z.object({ op: z.literal("crew.run"), rule: z.string().trim().min(1).max(100).optional(), task: z.string().trim().min(1).max(20_000), agent: z.string().trim().min(1).max(80).optional(), role: z.string().trim().min(1).max(80).optional(), skill: CrewSkill.optional(), key: z.string().trim().min(1).max(120).optional() }),
 	/** `yard crew status [<child>]`: this chat's children. `waiting`: `--wait` is asking, and reads the answer it gets. */
 	z.object({ op: z.literal("crew.status"), child: z.string().trim().min(1).max(60).optional(), waiting: z.boolean().optional() }),
 	/** `yard crew cancel <child>`: stops one of this chat's children. */
@@ -185,7 +187,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * under its name; `--wait` reads `crew.status`. `computer`: one's name, what it needs (`windows`, `gpu`), or `any` for
 	 * the workspace's own. 409 `no_computer` when none that fits is online.
 	 */
-	z.object({ op: z.literal("agent.call"), agent: z.string().trim().min(1).max(80), task: z.string().trim().min(1).max(20_000), computer: z.string().trim().min(1).max(80).optional(), key: z.string().trim().min(1).max(120).optional() }),
+	z.object({ op: z.literal("agent.call"), agent: z.string().trim().min(1).max(80), task: z.string().trim().min(1).max(20_000), computer: z.string().trim().min(1).max(80).optional(), skill: CrewSkill.optional(), key: z.string().trim().min(1).max(120).optional() }),
 	/** `yard agent list`: the workspace's agents with their tags, first tasks and computers. */
 	z.object({ op: z.literal("agent.list") }),
 	/**

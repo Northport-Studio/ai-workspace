@@ -1,7 +1,7 @@
 import { fullSlug, RequestError } from "@yard/shared";
-import { AGENT_CATALOG, type AgentChoice, type AgentProvider, capabilitiesOf, isModProvider, type CrewOverview, type CrewRule as CrewRuleDto, type WorkspaceAgent as WorkspaceAgentDto } from "@yard/shared/contract";
+import { AGENT_CATALOG, type AgentChoice, type AgentProvider, capabilitiesOf, CREW_SKILLS, isModProvider, type CrewKind, type CrewOverview, type CrewRule as CrewRuleDto, type CrewSkill, type PutCrewKindBody, type WorkspaceAgent as WorkspaceAgentDto } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { agentAccount, agentAccountWorkspace, agentUsageLimit, crewRule, crewRuleOverride, org, workspace, workspaceAgent } from "../db/schema/index.ts";
+import { agentAccount, agentAccountWorkspace, agentUsageLimit, crewRule, crewRuleOverride, crewSkill, crewSkillAgent, org, workspace, workspaceAgent } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { workspaceModAgents } from "./mods/agents.ts";
 
@@ -45,6 +45,17 @@ export interface CrewFallback {
 	workspaceId?: string | null;
 	containerId?: string | null;
 	fromProject?: boolean;
+	/** The project's kind of work (`container.skill`): its model runs when nothing picked one and the turn names no skill. */
+	skill?: CrewSkill | null;
+}
+
+/**
+ * Whether a rule's model is for this CLI: the CLI whose catalog lists it, else (a model the catalog does not know, such
+ * as one a CLI discovered) the CLI of the rule's first agent.
+ */
+export function modelFits(model: string, provider: string, firstAgentProvider: string | null | undefined): boolean {
+	const listed = AGENT_CATALOG.filter((a) => a.models.some((m) => m.id === model)).map((a) => a.provider as string);
+	return listed.length ? listed.includes(provider) : firstAgentProvider === provider;
 }
 
 /** A name as `--agent` and a mention say it: "Claude Code" is `claude-code`. */
@@ -126,13 +137,84 @@ export class Crew {
 		return found ?? null;
 	}
 
+	/**
+	 * The workspace's kinds of work: the built-in ones (as it renamed them), then those it added, each with who does it in
+	 * order. A workspace that set nothing has the built-in kinds with empty lists, and runs each agent's own model.
+	 */
+	async kinds(workspaceId: string): Promise<CrewKind[]> {
+		const { db } = this.deps;
+		const rows = await db.select().from(crewSkill).where(eq(crewSkill.workspaceId, workspaceId)).orderBy(asc(crewSkill.position), asc(crewSkill.key));
+		const entries = await db.select().from(crewSkillAgent).where(eq(crewSkillAgent.workspaceId, workspaceId)).orderBy(asc(crewSkillAgent.position));
+		const agentsOf = (key: string) => entries.filter((e) => e.skill === key).map(({ agentId, model, effort }) => ({ agentId, model, effort }));
+		// A built-in kind the workspace never touched sits where the catalog puts it, before every saved one.
+		const builtins = CREW_SKILLS.map((b, i) => {
+			const own = rows.find((r) => r.key === b.skill);
+			return { at: own?.position ?? i - CREW_SKILLS.length, kind: { key: b.skill, label: own?.label ?? b.label, hint: own ? own.hint : b.hint, builtin: true, agents: agentsOf(b.skill) } };
+		});
+		const added = rows.filter((r) => !CREW_SKILLS.some((b) => b.skill === r.key)).map((r) => ({ at: r.position, kind: { key: r.key, label: r.label, hint: r.hint, builtin: false, agents: agentsOf(r.key) } }));
+		return [...builtins, ...added].sort((a, b) => a.at - b.at).map((one) => one.kind);
+	}
+
+	/** Puts the kinds of work in this order (the order the prompt and settings show them); keys left out keep their place after. */
+	async orderKinds(workspaceId: string, keys: string[]): Promise<void> {
+		const all = await this.kinds(workspaceId);
+		const unknown = keys.find((key) => !all.some((k) => k.key === key));
+		if (unknown) await this.kind(workspaceId, unknown);
+		const order = [...new Set(keys)];
+		const ordered = [...order.map((key) => all.find((k) => k.key === key)!), ...all.filter((k) => !order.includes(k.key))];
+		await this.deps.db.transaction(async (tx) => {
+			for (const [position, kind] of ordered.entries()) {
+				await tx
+					.insert(crewSkill)
+					.values({ workspaceId, key: kind.key, label: kind.label, hint: kind.hint, position })
+					.onConflictDoUpdate({ target: [crewSkill.workspaceId, crewSkill.key], set: { position } });
+			}
+		});
+	}
+
+	/** The kind of work `key` names, or 400 `unknown_skill` that lists the workspace's kinds. */
+	async kind(workspaceId: string, key: string): Promise<CrewKind> {
+		const all = await this.kinds(workspaceId);
+		const found = all.find((k) => k.key === key);
+		if (!found) throw new RequestError(400, "unknown_skill", `“${key}” is not a kind of work of this workspace. Its kinds: ${all.map((k) => k.key).join(", ")}.`);
+		return found;
+	}
+
+	/** Adds a kind of work or replaces one, with its whole list. Agents must be the workspace's; the same agent twice keeps the first. */
+	async putKind(workspaceId: string, key: CrewSkill, body: PutCrewKindBody): Promise<void> {
+		await this.requireAgents(workspaceId, body.agents.map((a) => a.agentId));
+		const list = body.agents.filter((a, i) => body.agents.findIndex((b) => b.agentId === a.agentId) === i);
+		// A built-in kind keeps its place among the others; a new one goes last.
+		const builtin = CREW_SKILLS.findIndex((b) => b.skill === key);
+		await this.deps.db.transaction(async (tx) => {
+			const [last] = await tx.select({ position: crewSkill.position }).from(crewSkill).where(eq(crewSkill.workspaceId, workspaceId)).orderBy(desc(crewSkill.position)).limit(1);
+			await tx
+				.insert(crewSkill)
+				.values({ workspaceId, key, label: body.label, hint: body.hint || null, position: builtin >= 0 ? builtin - CREW_SKILLS.length : Math.max(last?.position ?? -1, -1) + 1 })
+				.onConflictDoUpdate({ target: [crewSkill.workspaceId, crewSkill.key], set: { label: body.label, hint: body.hint || null } });
+			await tx.delete(crewSkillAgent).where(and(eq(crewSkillAgent.workspaceId, workspaceId), eq(crewSkillAgent.skill, key)));
+			if (list.length) await tx.insert(crewSkillAgent).values(list.map((a, position) => ({ workspaceId, skill: key, position, agentId: a.agentId, model: a.model, effort: a.effort })));
+		});
+	}
+
+	/** Removes a kind the workspace added; a built-in one goes back to its name, hint and an empty list. 404 for an unknown key. */
+	async deleteKind(workspaceId: string, key: string): Promise<void> {
+		await this.kind(workspaceId, key).catch(() => {
+			throw new RequestError(404, "crew_skill_not_found", "That kind of work is not in this workspace.");
+		});
+		await this.deps.db.transaction(async (tx) => {
+			await tx.delete(crewSkillAgent).where(and(eq(crewSkillAgent.workspaceId, workspaceId), eq(crewSkillAgent.skill, key)));
+			await tx.delete(crewSkill).where(and(eq(crewSkill.workspaceId, workspaceId), eq(crewSkill.key, key)));
+		});
+	}
+
 	async overview(workspaceId: string, containerId?: string | null): Promise<CrewOverview> {
 		const [ws] = await this.deps.db.select().from(workspace).where(eq(workspace.id, workspaceId));
 		if (!ws) throw new RequestError(404, "workspace_not_found");
 		const { crewNoOneLeft, agentsMayMessage, askBeforeAgentDocEdits, agentTurnLimit, delegateMaxChildren, delegateMaxDepth, askBefore, reviewerAgentId } = ws;
 		// A project's list keeps the rules it deleted, marked, so they are counted and Reset brings them back.
 		const rules = await this.rules(workspaceId, containerId, { withRemoved: true });
-		return { rules: rules.map((r) => ruleDto(containerId ? r : { ...r, changed: undefined, removed: undefined })), settings: { crewNoOneLeft, agentsMayMessage, askBeforeAgentDocEdits, agentTurnLimit, delegateMaxChildren, delegateMaxDepth, askBefore, reviewerAgentId } };
+		return { rules: rules.map((r) => ruleDto(containerId ? r : { ...r, changed: undefined, removed: undefined })), settings: { crewNoOneLeft, agentsMayMessage, askBeforeAgentDocEdits, agentTurnLimit, delegateMaxChildren, delegateMaxDepth, askBefore, reviewerAgentId }, kinds: await this.kinds(workspaceId) };
 	}
 
 	/** That these ids are agents of the workspace: a rule cannot name another workspace's. */
@@ -176,6 +258,14 @@ export class Crew {
 	/**
 	 * Resolves a turn for `userId`. Throws 412 `agent_not_connected` when they have nobody to run it with, and 404s for
 	 * an agent, a rule or an account that is not this workspace's or theirs. `except`: accounts just found unusable.
+	 *
+	 * A kind of work asked for (`choice.skill`) with no agent, provider, account or rule named chooses who does it: the
+	 * kind's list in order, the first free one, else (everyone out of usage) the first. A named rule or agent keeps
+	 * choosing, and the kind only supplies the model.
+	 *
+	 * The model, for whichever agent it lands on: `a picked model (the message's, the project's) > the rule's model (for
+	 * its CLI) > that agent's entry on the kind's list (kind: the message's, else the rule's, else the project's) > the
+	 * agent's own`. With no rule model and no lists, that is the agent's own, as before.
 	 */
 	async pick(userId: string, choice: AgentChoice, fallback: CrewFallback = {}, except: ReadonlySet<string> = new Set()): Promise<CrewPick> {
 		const { db, env } = this.deps;
@@ -192,6 +282,10 @@ export class Crew {
 		const modAgentsHere = ws && workspaceId ? await workspaceModAgents(this.deps, { orgId: ws.orgId, workspaceId, userId }) : [];
 		const agents = workspaceId ? await this.agents(workspaceId) : [];
 		const rules = workspaceId ? await this.rules(workspaceId, fallback.containerId) : [];
+		const kinds = workspaceId ? await this.kinds(workspaceId) : [];
+		// A kind asked for by name must be one of the workspace's; a rule's or a project's that was removed since is ignored.
+		if (choice.skill && workspaceId && !kinds.some((k) => k.key === choice.skill)) throw new RequestError(400, "unknown_skill", `“${choice.skill}” is not a kind of work of this workspace. Its kinds: ${kinds.map((k) => k.key).join(", ")}.`);
+		const askedKind = choice.skill ? kinds.find((k) => k.key === choice.skill) : undefined;
 
 		/** The person's accounts for a provider here, in the order they are tried. Bound ones run only where they are bound. */
 		const accountsFor = (provider: string, rule: CrewRuleRow | null): { list: AccountRow[]; bound: boolean } => {
@@ -216,6 +310,7 @@ export class Crew {
 		if (choice.ruleId && !asked && workspaceId) throw new RequestError(404, "crew_rule_not_found", "That rule is not in this workspace.");
 		const defaultRule = rules.find((r) => r.isDefault && r.agentIds.length);
 
+		/** `model` and `effort`: what was picked; the rest is filled in by `filled`. */
 		interface Candidate {
 			provider: AgentProvider;
 			agent: WorkspaceAgentRow | null;
@@ -226,22 +321,28 @@ export class Crew {
 		let candidates: Candidate[];
 		const ofProvider = (provider: AgentProvider, model: string | null | undefined, effort: string | null | undefined): Candidate => {
 			const agent = agents.find((a) => a.provider === provider && a.enabled) ?? null;
-			return { provider, agent, model: model ?? agent?.model, effort: effort ?? agent?.effort };
+			return { provider, agent, model, effort };
 		};
 		const projectProvider = fallback.fromProject ? (fallback.provider as AgentProvider | null | undefined) : null;
 		if (choice.agentId) {
 			const agent = agents.find((a) => a.id === choice.agentId);
 			if (!agent) throw new RequestError(404, "workspace_agent_not_found", "That agent is not in this workspace.");
-			candidates = [{ provider: agent.provider, agent, model: choice.model ?? agent.model, effort: choice.effort ?? agent.effort }];
+			candidates = [{ provider: agent.provider, agent, model: choice.model, effort: choice.effort }];
 		} else if (choice.provider || chosenAccount) {
 			candidates = [ofProvider((choice.provider ?? chosenAccount!.provider) as AgentProvider, choice.model, choice.effort)];
+		} else if (askedKind?.agents.length && !asked) {
+			// A kind of work with no rule named: its list in order, each on its entry's model (filled below).
+			candidates = askedKind.agents.flatMap((entry) => {
+				const agent = agents.find((a) => a.id === entry.agentId);
+				return agent ? [{ provider: agent.provider, agent, model: choice.model, effort: choice.effort }] : [];
+			});
 		} else if (projectProvider) {
 			candidates = [ofProvider(projectProvider, choice.model ?? fallback.model, choice.effort ?? fallback.effort)];
 		} else if (asked ?? defaultRule) {
 			rule = (asked ?? defaultRule)!;
 			candidates = rule.agentIds.flatMap((id) => {
 				const agent = agents.find((a) => a.id === id);
-				return agent ? [{ provider: agent.provider, agent, model: choice.model ?? agent.model, effort: choice.effort ?? agent.effort }] : [];
+				return agent ? [{ provider: agent.provider, agent, model: choice.model, effort: choice.effort }] : [];
 			});
 		} else {
 			// A workspace with no rule (none was seeded for it): the default, else whichever account the person used last.
@@ -251,6 +352,20 @@ export class Crew {
 			// An account bound here and signed out is not stepped over: usage would land on one the person did not choose.
 			if (wanted && here.some((l) => l.provider === wanted)) candidates = candidates.slice(0, 1);
 		}
+
+		// Nothing picked a model: the rule's (for its CLI), else this agent's entry on the kind's list, else the agent's own.
+		const skill = choice.skill ?? rule?.skill ?? fallback.skill ?? null;
+		const kindList = (skill ? kinds.find((k) => k.key === skill)?.agents : undefined) ?? [];
+		const firstOfRule = rule ? agents.find((a) => a.id === rule!.agentIds[0])?.provider : undefined;
+		const entryFor = (c: Candidate) => (c.agent ? kindList.find((e) => e.agentId === c.agent!.id) : kindList.find((e) => agents.find((a) => a.id === e.agentId)?.provider === c.provider));
+		const filled = (c: Candidate): Candidate => {
+			if (c.model) return { ...c, effort: c.effort ?? c.agent?.effort };
+			if (rule?.model && modelFits(rule.model, c.provider, firstOfRule)) return { ...c, model: rule.model, effort: c.effort ?? c.agent?.effort };
+			const entry = entryFor(c);
+			if (entry?.model) return { ...c, model: entry.model, effort: c.effort ?? entry.effort ?? c.agent?.effort };
+			return { ...c, model: c.agent?.model, effort: c.effort ?? entry?.effort ?? c.agent?.effort };
+		};
+		candidates = candidates.map(filled);
 
 		const skipped: Skip[] = [];
 		const nameOf = (c: Candidate) => c.agent?.name ?? AGENT_CATALOG.find((a) => a.provider === c.provider)?.name ?? modAgentsHere.find((a) => a.provider === c.provider)?.label ?? c.provider;

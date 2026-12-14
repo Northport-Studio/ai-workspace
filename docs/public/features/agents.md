@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-12-12
+updated: 2026-12-13
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -132,6 +132,55 @@ the parent's turn. By default at most 5 children run at once per turn, one
 level deep; both are settings on the **Agents** tab. When the next turn runs on
 another agent or account, it is told what it has not seen, and the chat shows
 that as a line.
+
+### Kinds of work {#kinds-of-work}
+
+The **Kinds of work** section of the **Agents** tab says who does each kind of
+work, and on which model. It starts with **Planning and specs**, **UI**,
+**Backend**, **Review** and **Quick fixes**, and a workspace owner adds its
+own, such as **3D models** with the hint "Meshes, textures and Blender
+scenes". Each kind has a list of agents in order, each with a model (or its
+own): for example **3D models**: Codex on gpt-5.5, then Claude Code. Kinds and
+the agents on a list can be renamed, moved up and down and removed; deleting a
+built-in kind puts it back as it was. Nothing is set in a new workspace, and
+then every agent runs its own model, as before.
+
+Agents read the kinds with their hints and lists in their prompt, pick the one
+that matches a part of the work, and hand it on:
+
+```sh
+yard crew run --skill 3d_models "Model the chair from sketch.png"
+```
+
+With no rule named, the first agent on the kind's list that is free does it,
+on the model the list gives it: the next one when the first is off, signed out
+or out of usage, and the first one when none is free (then the end-of-list
+setting applies). So a Claude Code turn can hand 3D work to Codex. A kind with
+nobody on its list goes through the rules as usual.
+
+With a rule or an agent named (`yard crew run "<rule>" "<task>" --skill
+planning`, `yard agent call <agent> --task <file> --skill review`), the rule or
+the agent decides who does it, and the kind only gives that agent's model, if
+the agent is on its list. An unknown kind is refused with the workspace's
+kinds listed.
+
+A turn's model is the first of these that names one:
+
+| Order | Where it comes from |
+| --- | --- |
+| 1 | A model someone picked: in the composer, a ticket's **Works on it**, the project, or the workspace's default under **Who builds** |
+| 2 | The rule's own **Model** (set in **Edit rule**, for the workspace), when it is a model of that agent's CLI |
+| 3 | The agent's model on the list of the turn's kind of work |
+| 4 | The agent's own model |
+
+The kind of work is the one the delegating agent named (`--skill`), else the
+rule's **Kind of work**, else the project's. Writing a spec counts as
+planning, for its model only. A rule's model and kind of work belong to the
+workspace: a project's change to a rule keeps them.
+
+The parent's chat shows each child with its agent and model, for example
+**Codex · gpt-5.5**. Children stay inside the parent's turn: they are not
+sub-projects. `--skill` needs runner 0.69.0.
 
 ### Specs, tags, first tasks and the lead {#lead}
 

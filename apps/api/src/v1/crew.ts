@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { AskSecondOpinionBody, ChatChildren, ChooseHeldBody, CreateCrewRuleBody, CrewOverview, SecondOpinionFollowUpBody, SecondOpinionResult, SendSecondOpinionBody, StartStepsBody, StartStepsResult, CrewRule, CrewRuleOverrideBody, Ok, OrderBody, UpdateCrewRuleBody, UpdateCrewSettingsBody } from "@yard/shared/contract";
+import { AskSecondOpinionBody, ChatChildren, ChooseHeldBody, CreateCrewRuleBody, CrewOverview, SecondOpinionFollowUpBody, SecondOpinionResult, SendSecondOpinionBody, StartStepsBody, StartStepsResult, CrewRule, CrewRuleOverrideBody, Ok, OrderBody, PutCrewKindBody, UpdateCrewRuleBody, CrewSkill, UpdateCrewSettingsBody } from "@yard/shared/contract";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { positionsOf } from "../db/positions.ts";
@@ -20,6 +20,10 @@ const overview = createRoute({ method: "get", path: "/workspaces/{ws}/crew", tag
 const settings = createRoute({ method: "patch", path: "/workspaces/{ws}/crew", tags, summary: "Change the crew settings: what happens when nobody is left, whether agents may message each other, the turn limit and the delegation limits", request: { params: WsParam, body: jsonBody(UpdateCrewSettingsBody) }, responses: { 200: jsonRes(CrewOverview), ...errorResponses } });
 const createRule = createRoute({ method: "post", path: "/workspaces/{ws}/crew/rules", tags, summary: "Add a rule", request: { params: WsParam, body: jsonBody(CreateCrewRuleBody) }, responses: { 200: jsonRes(CrewRule), ...errorResponses } });
 const orderRules = createRoute({ method: "put", path: "/workspaces/{ws}/crew/rules/order", tags, summary: "Put the rules in this order", request: { params: WsParam, body: jsonBody(OrderBody) }, responses: { 200: jsonRes(CrewOverview), ...errorResponses } });
+const KindParam = z.object({ ws: z.string(), key: CrewSkill });
+const putKind = createRoute({ method: "put", path: "/workspaces/{ws}/crew/kinds/{key}", tags, summary: "Add a kind of work or change one: its name, what it is for, and who does it in order, each on a model", request: { params: KindParam, body: jsonBody(PutCrewKindBody) }, responses: { 200: jsonRes(CrewOverview), ...errorResponses } });
+const orderKinds = createRoute({ method: "put", path: "/workspaces/{ws}/crew/kind-order", tags, summary: "Put the kinds of work in this order (`ids` are their keys)", request: { params: WsParam, body: jsonBody(OrderBody) }, responses: { 200: jsonRes(CrewOverview), ...errorResponses } });
+const deleteKind = createRoute({ method: "delete", path: "/workspaces/{ws}/crew/kinds/{key}", tags, summary: "Remove a kind of work the workspace added. A built-in one goes back to its name, hint and an empty list", request: { params: KindParam }, responses: { 200: jsonRes(CrewOverview), ...errorResponses } });
 const updateRule = createRoute({ method: "patch", path: "/crew-rules/{id}", tags, summary: "Change a rule. Making it the default takes that from the rule that was", request: { params: IdParam, body: jsonBody(UpdateCrewRuleBody) }, responses: { 200: jsonRes(CrewRule), ...errorResponses } });
 const removeRule = createRoute({ method: "delete", path: "/crew-rules/{id}", tags, summary: "Remove a rule. 409 `crew_rule_default` for the default one", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const projectCrew = createRoute({ method: "get", path: "/containers/{id}/crew", tags, summary: "A project's rules: the workspace's, with what the project changed (`changed`)", request: { params: IdParam }, responses: { 200: jsonRes(CrewOverview), ...errorResponses } });
@@ -142,6 +146,7 @@ export function registerCrewRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
 		const body = c.req.valid("json");
 		await crew.requireAgents(scope.workspace.id, body.agentIds);
+		if (body.skill) await crew.kind(scope.workspace.id, body.skill);
 		const [{ next } = { next: 0 }] = await db.select({ next: sql<number>`coalesce(max(${crewRule.position}) + 1, 0)::int` }).from(crewRule).where(eq(crewRule.workspaceId, scope.workspace.id));
 		const [row] = await db.insert(crewRule).values({ ...body, workspaceId: scope.workspace.id, position: next }).returning();
 		if (row!.isDefault) await dropOtherDefaults(scope.workspace.id, row!.id);
@@ -155,10 +160,31 @@ export function registerCrewRoutes(v1: App, deps: AppDeps): void {
 		return c.json(await crew.overview(scope.workspace.id), 200);
 	});
 
+	v1.openapi(putKind, async (c) => {
+		const { ws, key } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "own");
+		await crew.putKind(scope.workspace.id, key, c.req.valid("json"));
+		return c.json(await crew.overview(scope.workspace.id), 200);
+	});
+
+	v1.openapi(orderKinds, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
+		await crew.orderKinds(scope.workspace.id, c.req.valid("json").ids);
+		return c.json(await crew.overview(scope.workspace.id), 200);
+	});
+
+	v1.openapi(deleteKind, async (c) => {
+		const { ws, key } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "own");
+		await crew.deleteKind(scope.workspace.id, key);
+		return c.json(await crew.overview(scope.workspace.id), 200);
+	});
+
 	v1.openapi(updateRule, async (c) => {
 		const row = await ruleOf(c, c.req.valid("param").id);
 		const body = c.req.valid("json");
 		if (body.agentIds) await crew.requireAgents(row.workspaceId, body.agentIds);
+		if (body.skill) await crew.kind(row.workspaceId, body.skill);
 		if (body.isDefault === false && row.isDefault) throw new RequestError(409, "crew_rule_default", "Make another rule the default instead.");
 		const [updated] = Object.keys(body).length ? await db.update(crewRule).set(body).where(eq(crewRule.id, row.id)).returning() : [row];
 		if (body.isDefault) await dropOtherDefaults(row.workspaceId, row.id);

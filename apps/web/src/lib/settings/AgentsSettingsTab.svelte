@@ -69,6 +69,21 @@
 		void crew.orderAgents(ids);
 	}
 
+	/** A kind's key from its name: "3D models" → "3d_models". */
+	const kindKey = (label: string) => label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32);
+	let newKind = $state(""); // ui-state: the name typed, before Add a kind
+	function addKind() {
+		const label = newKind.trim();
+		if (!kindKey(label)) return;
+		void crew.putKind(kindKey(label), { label, hint: null, agents: [] }, `Added ${label}`).then((ok) => ok && (newKind = ""));
+	}
+	/** A kind's list with entry `i` moved one place. */
+	function swap<T>(list: T[], i: number, by: -1 | 1): T[] {
+		const next = [...list];
+		[next[i], next[i + by]] = [next[i + by]!, next[i]!];
+		return next;
+	}
+
 	function toggleRule(account: { accountId: string; allowedRules: string[] | null }, rule: string, on: boolean) {
 		const all = crew.rules.map((one) => one.id);
 		const now = account.allowedRules ?? all;
@@ -90,6 +105,50 @@
 	<div class="flex max-w-[320px] flex-col gap-[8px]" data-reviewer-agent>
 		<Select label="Who reviews" hideLabel full size="sm" value={crew.settings?.reviewerAgentId ?? ""} options={reviewerChoices(crew.agents)} disabled={!canEdit || !crew.settings || crew.busy} onchange={(value) => void crew.updateSettings({ reviewerAgentId: value || null })} />
 	</div>
+</SettingsSection>
+
+<SettingsSection title="Kinds of work" description="Who does each kind of work, in order: the first one free does it, on the model set here. Agents pick the kind from the task and hand it on with yard crew run --skill. A model picked for a ticket, a project or a rule wins; a kind with nobody on it changes nothing.">
+	<ul class="m-0 flex list-none flex-col gap-3 p-0" data-kinds-of-work>
+		{#each crew.kindRows as kind, at (kind.key)}
+			<li class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-3" data-kind={kind.key}>
+				<div class="flex items-center gap-2">
+					<span class="min-w-0 flex-1"><TextField size="sm" ariaLabel="Name of {kind.label}" value={edits[`kind:${kind.key}`] ?? kind.label} disabled={!session.isOwner} oninput={(value) => (edits[`kind:${kind.key}`] = value)} onblur={() => commit(`kind:${kind.key}`, (value) => value.trim() && value.trim() !== kind.label && void crew.putKind(kind.key, { label: value.trim(), hint: kind.hint, agents: kind.agents }))} /></span>
+					<span class="flex-none font-mono text-small text-fg-muted max-sm:hidden">--skill {kind.key}</span>
+					{#if session.isOwner}
+						<IconButton label="Move {kind.label} up" size={28} disabled={at === 0 || crew.busy} onclick={() => void crew.moveKind(kind, -1)}><Icon name="chevron-up" size={14} /></IconButton>
+						<IconButton label="Move {kind.label} down" size={28} disabled={at === crew.kindRows.length - 1 || crew.busy} onclick={() => void crew.moveKind(kind, 1)}><Icon name="chevron-down" size={14} /></IconButton>
+						<IconButton label={kind.builtin ? `Reset ${kind.label}` : `Delete ${kind.label}`} size={28} disabled={crew.busy} onclick={() => void crew.deleteKind(kind)}><Icon name={kind.builtin ? "refresh" : "trash"} size={14} /></IconButton>
+					{/if}
+				</div>
+				<span data-kind-hint><TextField size="sm" ariaLabel="What {kind.label} is" placeholder="What it is, so agents know when to use it: meshes, textures, Blender scenes" value={edits[`hint:${kind.key}`] ?? kind.hint ?? ""} disabled={!session.isOwner} oninput={(value) => (edits[`hint:${kind.key}`] = value)} onblur={() => commit(`hint:${kind.key}`, (value) => value.trim() !== (kind.hint ?? "") && void crew.putKind(kind.key, { label: kind.label, hint: value.trim() || null, agents: kind.agents }))} /></span>
+				<ol class="m-0 flex list-none flex-col gap-1.5 p-0" data-kind-agents>
+					{#each kind.rows as row, i (row.agentId)}
+						<li class="flex items-center gap-2" data-kind-agent={row.name}>
+							<span class="w-4 flex-none text-small text-fg-muted">{i + 1}</span>
+							<span class="min-w-[64px] flex-1 truncate text-small text-fg">{row.name}</span>
+							<span class="w-[220px] flex-none max-sm:w-[112px]"><Select label="Model of {row.name} for {kind.label}" hideLabel full size="sm" value={row.model ?? ""} options={row.options} disabled={!session.isOwner || crew.busy} onchange={(value) => void crew.setKindAgents(kind, kind.agents.map((one) => (one.agentId === row.agentId ? { ...one, model: value || null } : one)))} /></span>
+							{#if session.isOwner}
+								<IconButton label="Try {row.name} sooner" size={24} disabled={i === 0 || crew.busy} onclick={() => void crew.setKindAgents(kind, swap(kind.agents, i, -1))}><Icon name="chevron-up" size={12} /></IconButton>
+								<IconButton label="Try {row.name} later" size={24} disabled={i === kind.rows.length - 1 || crew.busy} onclick={() => void crew.setKindAgents(kind, swap(kind.agents, i, 1))}><Icon name="chevron-down" size={12} /></IconButton>
+								<IconButton label="Take {row.name} off {kind.label}" size={24} disabled={crew.busy} onclick={() => void crew.setKindAgents(kind, kind.agents.filter((one) => one.agentId !== row.agentId))}><Icon name="close" size={12} /></IconButton>
+							{/if}
+						</li>
+					{:else}
+						<li class="text-small text-fg-muted">Nobody: whoever the rule picks does it, on their own model.</li>
+					{/each}
+				</ol>
+				{#if session.isOwner && crew.agents.some((agent) => !kind.agents.some((one) => one.agentId === agent.id))}
+					<span class="max-w-[320px]" data-kind-add-agent><Select label="Add an agent to {kind.label}" hideLabel full size="sm" value="" placeholder="Add an agent" options={crew.agents.filter((agent) => !kind.agents.some((one) => one.agentId === agent.id)).map((agent) => ({ value: agent.id, label: agent.name }))} disabled={crew.busy} onchange={(value) => value && void crew.setKindAgents(kind, [...kind.agents, { agentId: value, model: null, effort: null }])} /></span>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+	{#if session.isOwner}
+		<div class="mt-3 flex max-w-[480px] items-center gap-2" data-add-kind>
+			<span class="min-w-0 flex-1"><TextField size="sm" ariaLabel="Name of the new kind of work" placeholder="A new kind, such as 3D models" value={newKind} oninput={(value) => (newKind = value)} /></span>
+			<Button variant="secondary" size="sm" disabled={!kindKey(newKind) || crew.busy || crew.kinds.some((one) => one.key === kindKey(newKind))} onclick={addKind}>Add a kind</Button>
+		</div>
+	{/if}
 </SettingsSection>
 
 <SettingsSection layout="field" title="Accounts" description="Agents run on these accounts in this workspace.">

@@ -145,10 +145,29 @@ export const AgentLoginTerminal = z.object({ terminalId: z.string() }).meta({ id
 export type AgentLoginTerminal = z.infer<typeof AgentLoginTerminal>;
 
 /**
- * What a sender asks for, all of it optional: `lib/crew.ts` resolves the rest. `agentId` picks a workspace's agent,
- * `ruleId` one of its rules, `accountId` one of the sender's own accounts (anyone else's is a 404).
+ * A kind of work's key: one of the built-in kinds (`CREW_SKILLS`) or one the workspace added ("3d_models"). Each kind
+ * lists who does it, in order, with a model (`crew_skill_agent`, `lib/crew.ts`). Checked against the workspace's kinds
+ * where it is used, not here.
  */
-export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional(), accountId: z.string().max(60).optional(), agentId: z.string().max(60).optional(), ruleId: z.string().max(60).optional() });
+export const CREW_SKILL_PATTERN = /^[a-z0-9_]{1,32}$/;
+export const CrewSkill = z.string().regex(CREW_SKILL_PATTERN, "A kind of work's key is 1-32 lowercase letters, digits or _").meta({ id: "CrewSkill" });
+export type CrewSkill = z.infer<typeof CrewSkill>;
+/** The kinds every workspace has. A workspace may rename them or change their hints, not remove them. */
+export const CREW_SKILLS: { skill: CrewSkill; label: string; hint: string }[] = [
+	{ skill: "planning", label: "Planning and specs", hint: "Writing a spec or a plan" },
+	{ skill: "ui", label: "UI", hint: "Pages, components, styles" },
+	{ skill: "backend", label: "Backend", hint: "APIs, data, services" },
+	{ skill: "review", label: "Review", hint: "Reading a diff and commenting" },
+	{ skill: "quick_fix", label: "Quick fixes", hint: "Small, well-understood changes" },
+];
+
+/**
+ * What a sender asks for, all of it optional: `lib/crew.ts` resolves the rest. `agentId` picks a workspace's agent,
+ * `ruleId` one of its rules, `accountId` one of the sender's own accounts (anyone else's is a 404). `skill`: the kind of
+ * work: with no agent, rule or provider named, the first free agent on its list does it; it also supplies the model
+ * when none is picked.
+ */
+export const AgentChoice = z.object({ provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional(), accountId: z.string().max(60).optional(), agentId: z.string().max(60).optional(), ruleId: z.string().max(60).optional(), skill: CrewSkill.optional() });
 export type AgentChoice = z.infer<typeof AgentChoice>;
 
 // ---- chat ----------------------------------------------------------------------------
@@ -664,8 +683,8 @@ export const ChatMessage = z
 		handoff: z.object({ to: z.string(), messages: z.number().int() }).optional(),
 		/** A system line for "Ask another agent", with its child chat. Not told to the first agent until sent. */
 		secondOpinion: z.object({ chatId: z.string(), state: z.enum(["asked", "answered", "sent", "dismissed"]) }).optional(),
-		/** A system line about a child this chat started. */
-		childChat: z.object({ chatId: z.string(), title: z.string() }).optional(),
+		/** A system line about a child this chat started: with the agent and model it runs on (absent on older lines). */
+		childChat: z.object({ chatId: z.string(), title: z.string(), agent: z.string().optional(), model: z.string().nullable().optional(), skill: CrewSkill.optional() }).optional(),
 		/** A system line about an agent working on another computer, followed live: its session card. */
 		remoteSession: RemoteSessionCard.optional(),
 		/** A system line: the agent proposed a change to an action (`yard action propose|create`). Its card has Apply and View diff. */

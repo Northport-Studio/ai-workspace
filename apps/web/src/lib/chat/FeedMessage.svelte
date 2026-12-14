@@ -168,7 +168,7 @@
 		{#if message.crewFallthrough}<span class="hidden" data-chat-fallthrough={message.crewFallthrough.to}></span>{/if}
 		{#if message.turnLimit !== undefined}<span class="hidden" data-chat-turn-limit={message.turnLimit}></span>{/if}
 		{#if (message.actionVersion || message.actionRun) && actionCards}<div class="flex w-full min-w-0 max-w-[560px] flex-col">{@render actionCards(message)}</div>{/if}
-		{#if message.childChat && together}<button type="button" class="min-h-6 border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg" data-chat-child={message.childChat.chatId} onclick={() => together.onopen(message.childChat!.chatId)}>Open {message.childChat.title}</button>{/if}
+		{#if message.childChat && together}<button type="button" class="min-h-6 border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg" data-chat-child={message.childChat.chatId} onclick={() => together.onopen(message.childChat!.chatId)}>Open {message.childChat.title}</button>{#if message.childChat.agent}<span class="text-small text-fg-muted" data-chat-child-agent>{[message.childChat.agent, message.childChat.model].filter(Boolean).join(" · ")}</span>{/if}{/if}
 		{#if message.usage?.held && chat.mine && together?.crew.settings?.crewNoOneLeft === "ask"}
 			<span class="flex flex-wrap items-center gap-1.5" data-chat-held-choose>
 				<span class="text-small text-fg-muted">Nobody is left on the list. Give it to:</span>
