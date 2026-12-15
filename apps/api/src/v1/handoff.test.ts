@@ -12,6 +12,7 @@ beforeAll(async () => {
 });
 afterAll(() => t.close());
 
+type Status = { status: string };
 type Start = { code: string; secret: string; verifyUrl: string; interval: number; expiresAt: string };
 const start = async (ip = "10.7.0.1"): Promise<Start> => body(await t.request("/v1/auth/handoff/start", { method: "POST", json: {}, ip }));
 const redeem = (secret: string) => t.request("/v1/auth/handoff", { method: "POST", json: { secret } });
@@ -25,7 +26,7 @@ describe("sign-in hand-off (Yard for desktop through the system browser)", () =>
 
 		// Before the browser confirms: pending, no cookie.
 		const early = await redeem(h.secret);
-		expect(await body(early)).toEqual({ status: "pending" });
+		expect(await body<Status>(early)).toEqual({ status: "pending" });
 		expect(early.headers.get("set-cookie")).toBeNull();
 
 		// The browser shows and confirms it, signed in. A lowercase code typed by hand still matches.
@@ -40,7 +41,7 @@ describe("sign-in hand-off (Yard for desktop through the system browser)", () =>
 
 		// Once only, and the browser's own session is unchanged.
 		const again = await redeem(h.secret);
-		expect(await body(again)).toEqual({ status: "expired" });
+		expect(await body<Status>(again)).toEqual({ status: "expired" });
 		expect(again.headers.get("set-cookie")).toBeNull();
 		expect((await ana.get("/v1/auth/me")).status).toBe(200);
 		// Only hashes are kept.
@@ -54,7 +55,7 @@ describe("sign-in hand-off (Yard for desktop through the system browser)", () =>
 		expect((await ana.post(`/v1/auth/handoff/${h.code}/approve`)).status).toBe(200);
 		await t.deps.db.update(signInHandoff).set({ approvedAt: new Date(Date.now() - 61_000) }).where(eq(signInHandoff.userId, ana.id));
 		const res = await redeem(h.secret);
-		expect(await body(res)).toEqual({ status: "expired" });
+		expect(await body<Status>(res)).toEqual({ status: "expired" });
 		expect(res.headers.get("set-cookie")).toBeNull();
 	});
 
@@ -66,7 +67,7 @@ describe("sign-in hand-off (Yard for desktop through the system browser)", () =>
 		expect((await redeem("not-a-real-secret-at-all")).status).toBe(404);
 
 		expect((await ana.post(`/v1/auth/handoff/${h.code}/deny`)).status).toBe(200);
-		expect(await body(redeem(h.secret))).toEqual({ status: "denied" });
+		expect(await body<Status>(redeem(h.secret))).toEqual({ status: "denied" });
 		const late = await ana.post(`/v1/auth/handoff/${h.code}/approve`);
 		expect([late.status, (await body(late)).code]).toEqual([409, "handoff_closed"]);
 
@@ -86,7 +87,7 @@ describe("sign-in hand-off (Yard for desktop through the system browser)", () =>
 		expect((await bo.post(`/v1/auth/handoff/${h2.code}/approve`)).status).toBe(200);
 		await t.deps.db.update(user).set({ disabledAt: new Date() }).where(eq(user.id, bo.id));
 		const out = await redeem(h2.secret);
-		expect(await body(out)).toEqual({ status: "expired" });
+		expect(await body<Status>(out)).toEqual({ status: "expired" });
 		expect(out.headers.get("set-cookie")).toBeNull();
 	});
 });
