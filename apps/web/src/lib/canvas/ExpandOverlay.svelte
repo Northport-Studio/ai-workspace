@@ -2,6 +2,7 @@
 	import { noteFragmentName, type Block } from "@yard/shared/canvas";
 	import { Button, ExpandShell, Icon, ImageViewer, Status, Tag, WebFrame, ZoomButtons } from "@yard/shared/ui";
 	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
+	import { localImageSrc } from "#lib/files/local-image.svelte.ts";
 	import type { default as RichEditor, AppendKind } from "#lib/editor/RichEditor.svelte";
 	import { richEditor } from "#lib/editor/load.svelte.ts";
 	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
@@ -92,7 +93,7 @@
 				</div>
 			</div>
 		{:else if block.type === "image"}
-			<ImageViewer src={block.file && !block.uploading ? canvas.host.fileUrl(block.file) : undefined} name={block.title} zoom={canvas.expandZoom} />
+			<ImageViewer src={block.file && !block.uploading ? localImageSrc(canvas.host.fileUrl(block.file)) : undefined} name={block.title} zoom={canvas.expandZoom} />
 		{:else if block.type === "link" && block.view === "web"}
 			{@const frame = canvas.frameOf(block)}
 			<!-- The page, larger: its address in a bar above it, to open in a tab of its own or load again. -->

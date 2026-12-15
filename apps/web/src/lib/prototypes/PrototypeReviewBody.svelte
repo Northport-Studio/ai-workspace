@@ -21,7 +21,9 @@
 	 * the comments a sheet.
 	 */
 	import { EmptyState, Icon, Menu, MenuItem, PrototypeChangeLog, PrototypeHeader, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ProjectContextBar, ScreenComments, Spinner } from "@yard/shared/ui";
+	import { localImageSrc } from "#lib/files/local-image.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
 
 	interface Props {
@@ -45,6 +47,8 @@
 
 	const block = $derived(proto.block);
 	const screen = $derived(proto.screen);
+	/** In Yard for desktop the screen's picture is read from this computer's runner first; undefined until it is known. */
+	const shot = $derived(screen ? localImageSrc(proto.canvas.host.fileUrl(screen.image)) : undefined);
 
 	/** "Link to a project": a menu of the open projects it is not in, hung from the strip's button. */
 	let linking = $state<HTMLElement | null>(null); // ui-state: the link menu is open, hanging from this element
@@ -100,9 +104,12 @@
 {:else}
 	<div class={["flex flex-col gap-4", phone ? "px-3 pt-3" : "px-6 pt-5"]} style="padding-bottom:{padBottom + 40}px">
 		{#if screen}
+			{#if !shot}
+				<div class="grid place-items-center p-6"><Spinner size={14} /></div>
+			{:else}
 			<PrototypeScreenView
 				name={screen.name}
-				src={proto.canvas.host.fileUrl(screen.image)}
+				src={shot}
 				thumbs={proto.thumbs}
 				currentId={screen.id}
 				pins={proto.pins(screen.id)}
@@ -137,6 +144,7 @@
 				comparing={proto.comparing}
 				oncompare={() => proto.toggleCompare()}
 			/>
+			{/if}
 			{#snippet popover(style: string)}{@render comments(screen.id, style)}{/snippet}
 		{:else}
 			{#if embedded}

@@ -6,6 +6,7 @@
 	 * then says so with its size and Download.
 	 */
 	import type { Block } from "@yard/shared/canvas";
+	import { localImageSrc } from "#lib/files/local-image.svelte.ts";
 	import { fragmentToMarkdown } from "@yard/shared/doc";
 	import { Button, ExportMenu, FilePreview, ZoomImage } from "@yard/shared/ui";
 	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
@@ -68,7 +69,9 @@
 	{:else}
 		<div class="min-h-0 flex-1 overflow-auto bg-bg p-3" data-file-preview-body>
 			{#if block.type === "image" && block.file}
-				<ZoomImage src={fileUrl(block.file)} alt={block.title} canvas frame="w-full" controls="start" />
+				<!-- In Yard for desktop the picture is read from this computer's runner first: shown once its address is known. -->
+				{@const src = localImageSrc(fileUrl(block.file))}
+				{#if src}<ZoomImage {src} alt={block.title} canvas frame="w-full" controls="start" />{/if}
 			{:else if block.type === "file"}
 				{#if shownKind === "other"}
 					<div class="grid h-full place-items-center p-6 text-center text-small text-fg-muted">There is no preview for this kind of file.</div>

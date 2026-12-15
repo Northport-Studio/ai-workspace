@@ -6,6 +6,7 @@
 	 */
 	import { untrack } from "svelte";
 	import { copyText } from "#lib/format/nav.ts";
+	import { localImageSrc } from "#lib/files/local-image.svelte.ts";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
@@ -430,7 +431,7 @@
 			{#each message.attachments as path (path)}
 				{#if isPicture(path)}
 					<div class="group/file relative mt-2 w-fit max-w-full" data-message-file={path} draggable="true" ondragstart={(event) => dragFile(event, path)} role="group" aria-label={fileName(path)}>
-						<img class="max-h-72 max-w-full rounded border border-line" src={fileUrl(path)} alt={fileName(path)} />
+						<img class="max-h-72 max-w-full rounded border border-line" src={localImageSrc(fileUrl(path))} alt={fileName(path)} />
 						<span class="absolute right-1.5 top-1.5 rounded-control bg-surface opacity-0 shadow-overlay transition-opacity group-focus-within/file:opacity-100 group-hover/file:opacity-100 max-sm:opacity-100">
 							<UseInMenu compact {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
 						</span>
@@ -471,7 +472,7 @@
 
 {#snippet fileThumb(file: ConversationFile)}
 	{#if file.kind === "image"}
-		<img class="h-full w-full object-cover" src={fileUrl(file.path)} alt="" loading="lazy" />
+		<img class="h-full w-full object-cover" src={localImageSrc(fileUrl(file.path))} alt="" loading="lazy" />
 	{:else}
 		<Icon name={file.kind === "link" ? "link" : file.kind === "video" ? "play" : "paperclip"} size={18} />
 	{/if}
@@ -535,7 +536,7 @@
 					<span class="min-w-0 flex-1 truncate text-body font-medium">{preview.name}</span>
 					{#if preview.kind === "link"}<a class="text-small text-accent-text hover:underline" href={preview.path} target="_blank" rel="noopener">Open</a>{:else}<a class="text-small text-accent-text hover:underline" href={`${base}/everything?path=${encodeURIComponent(preview.path)}`}>Open in Files</a>{/if}
 				</header>
-				{#if preview.kind === "image"}<img class="max-h-56 w-full object-contain" src={fileUrl(preview.path)} alt={preview.name} />{/if}
+				{#if preview.kind === "image"}<img class="max-h-56 w-full object-contain" src={localImageSrc(fileUrl(preview.path))} alt={preview.name} />{/if}
 				<p class="px-3 pt-2 text-small text-fg-muted" data-file-shared>Shared by {preview.by.name} in {where} · {relativeTime(preview.at)} · <button type="button" class="text-accent-text hover:underline" onclick={() => side("m", preview.messageId)}>Show message</button></p>
 				{#if preview.kind !== "link" && previewLinks}
 					<div data-file-used><EntityLinkedPanel state={previewLinks} title={preview.name} canEdit={session.canEdit} me={me} onopen={openLinked} /></div>

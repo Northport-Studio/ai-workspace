@@ -51,7 +51,7 @@ function clickSave(href: string, name: string): void {
  * Yard for desktop: the file at `url` (the API's `/file` route) straight from this computer's runner, with a `file`
  * ticket. Null when it should come the usual way: not a file route, no listener, or not answered with the file.
  */
-async function fetchLocal(url: string, maxBytes = Number.POSITIVE_INFINITY): Promise<Response | null> {
+export async function fetchLocal(url: string, maxBytes = Number.POSITIVE_INFINITY): Promise<Response | null> {
 	const route = fileRouteOf(url);
 	if (!route) return null;
 	const target = await directTicket(route.workspaceId, { purpose: "file", ...(route.container ? { container: route.container } : {}) });

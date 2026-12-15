@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { FileAttachmentBlock, ImageBlock } from "@yard/shared/ui";
+	import { localImageSrc } from "#lib/files/local-image.svelte.ts";
 	import { fileKind, type CanvasState } from "../canvas.svelte.ts";
 
 	interface Props {
@@ -10,7 +11,7 @@
 
 	let { canvas, block }: Props = $props();
 
-	const src = $derived(block.file && !block.uploading && block.preview !== false ? canvas.host.fileUrl(block.file) : undefined);
+	const src = $derived(block.file && !block.uploading && block.preview !== false ? localImageSrc(canvas.host.fileUrl(block.file)) : undefined);
 </script>
 
 <!-- A resized image block has a height: the picture takes what the frame leaves and is scaled to fit. -->
