@@ -212,6 +212,15 @@ integration keys or app and monitor secrets.
   polling with a device token, receives a personal key once. The key waits
   sealed until it is picked up, and the row is marked before the key is read,
   so two polls cannot both receive it.
+- Yard for desktop's "Sign in with your browser" works the same way, for a
+  session instead of a key: the window keeps a secret, the browser shows a
+  code and confirms it (audited), and the window's next poll within a minute
+  of that gets a session of its own, once. The browser's session is never
+  copied, a disabled account is refused at redemption, only hashes of the
+  code and the secret are stored, and API keys cannot use the routes. As
+  with any device flow, a person talked into confirming a code someone else
+  started gives that someone a session; the code on both screens and the
+  warning beside it are what guards against that.
 
 ## Direct runner domains
 
@@ -260,6 +269,26 @@ are those of direct runner domains, plus:
   size check and the write beside the target apply as for a relayed upload.
   An upload ticket opens nothing else, and a file ticket cannot write.
   Completing the upload only reads the file back for the search index.
+- App logs stream from the runner that hosts the app with a `logs` ticket
+  (local only) that names one app instance; the API issues it to anyone who
+  can read that app's log through the relay.
+- Project previews are served on the listener at
+  `<port>-<project id>.localhost:<listener port>`, the only hosts besides
+  loopback it answers, and with no `Origin` check (a page loads its own
+  scripts). A `preview` ticket names one project and one port; the API
+  issues it to anyone who can see the workspace, as for the preview domain.
+  It is the one ticket that travels in a URL (`/__yard/auth?ticket=…`),
+  because a frame or a tab sends no header: it is good once, for a minute,
+  for that host only, and the answer is a redirect with
+  `Referrer-Policy: no-referrer` to a path on the same host. The listener
+  then sets a random host-only cookie (`HttpOnly; Secure; SameSite=None;
+  Partitioned`, twelve hours, kept in memory) and asks the API
+  (`direct.recheck`) at most every 30 s whether the ticket's person still
+  has the workspace on this runner. `__yard_local_preview`, `yard_session`
+  and `__yard_preview` never reach the box, and the box cannot set them.
+  All `*.localhost` previews on one computer are one site, the same
+  exposure as previews sharing the preview domain. Only the sign-in counts
+  against the 120 requests a minute.
 - The shell does not grant WebView2's local network access prompt itself:
   where an engine blocks the loopback request, terminals and files use the
   relay. A failed local upload goes through the relay with the same upload.

@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your compu
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-12-10
+updated: 2026-12-15
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -190,7 +190,8 @@ link to open each:
   not started when one of them fails. **Stop all** stops them; their data
   stays.
 - Each app has **Start** or **Stop**, **Restart** (rebuilt only when the
-  files changed), **Logs** (build and run, live) and, for a database,
+  files changed), **Logs** (build and run, live; in [Yard for desktop](../install/desktop.md#window)
+  read straight from the computer that runs the app when that is yours) and, for a database,
   **Browse data**: its tables, their rows page by page, and a query box.
   Queries are read only: a query that writes is refused.
 - **Reset…** removes an app's container, image and logs. Without **Keep

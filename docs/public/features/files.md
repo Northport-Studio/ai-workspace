@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse and edit the workspa
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-12-11
+updated: 2026-12-15
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -243,9 +243,11 @@ from the workspace's stored copy when your organization has
 
 When the workspace is on the computer you are using, Yard for desktop moves
 files between the window and the workspace on that computer directly.
-Uploads of up to 50 MB, downloads of up to 200 MB and the file previews you
-read do not travel through Yard's servers, so they are as fast as your
-disk. Nothing changes for you: if the direct path does not answer, the
+Uploads of up to 50 MB, downloads of up to 200 MB, the file previews you
+read and the pictures on canvases, in the inbox and on prototype screens
+do not travel through Yard's servers, so they are as fast as your disk.
+A picture you replace under the same name shows the new one after you
+reload the page. Nothing changes for you: if the direct path does not answer, the
 file takes the usual way through Yard.
 
 ## Exporting Markdown as .md or PDF {#export}

@@ -5,7 +5,7 @@ description: Open what the agent or a terminal runs in a project's box, a dev se
 section: How-to
 group: Run a project
 order: 17
-updated: 2026-12-10
+updated: 2026-12-15
 covers:
   - apps/api/src/lib/previews.ts
   - mods/hosting/api/previews.ts
@@ -46,6 +46,13 @@ the project's box listens on, with the process that holds it. Each row has:
 
 A server that listens on `127.0.0.1` only (Vite's default) opens too; the
 row says "this box only" for it. The list follows the box every few seconds.
+
+In [Yard for desktop](../install/desktop.md#window), when the workspace runs
+on the computer you are using, Show here and Open in tab load the server
+straight from that computer, at an address like
+`http://5173-….localhost:…`. It works even where previews are not set up,
+and you stay signed in to it for twelve hours. If it does not open there,
+Yard uses the usual preview address.
 
 ## Publish a port
 

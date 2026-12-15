@@ -113,6 +113,20 @@ The rule is the one of a `team` app: anyone who can see the project
   `yard preview <port>` prints one; the project prompt says so, and says
   never to open a public tunnel.
 
+### In Yard for desktop, on the computer that runs the workspace
+
+When the window's own computer runs the workspace's runner, Show here and
+Open in tab load the port from that runner's loopback listener instead, at
+`http://<port>-<project id>.localhost:<listener port>/`: no API and no
+preview domain in between, and it works with no `PREVIEW_URL` set. The page
+asks `POST /v1/workspaces/{ws}/direct` for a `preview` ticket (one project,
+one port, anyone who can see the workspace), the listener exchanges it at
+`/__yard/auth` for a cookie of that host, and asks the API again every
+30 s while the cookie lasts (twelve hours). Anything that does not work
+(another computer, no listener, a refused ticket) opens the preview domain
+as above. Decision 029 and [security.md](security.md#local-direct) have
+the details.
+
 ## Publishing a port
 
 From the box: `yard preview publish <port>` and `yard preview unpublish <port>` (box CLI ops `previews.publish`, `previews.unpublish` in `apps/api/src/lib/box-cli.ts`). They go through `PublishedPorts.publish` and `unpublish`, so the rules below hold; they default to the address the dialog would propose and to `team`.

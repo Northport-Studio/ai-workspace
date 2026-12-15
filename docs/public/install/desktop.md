@@ -4,7 +4,7 @@ slug: install/desktop
 description: Use your own Mac or Windows PC as your Yard computer, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-12-11
+updated: 2026-12-15
 covers:
   - apps/runner/src/cli/connect.ts
   - apps/desktop/src/**
@@ -108,7 +108,16 @@ window, opens in your usual browser. So do app previews.
 
 Passkeys can be used in the window on Windows (Windows Hello). On a Mac and on
 Linux the window does not offer them yet; sign in with your email and
-password, a code or GitHub, or use passkeys in your browser.
+password, a code or GitHub, or press **Sign in with your browser**: your
+browser opens, you sign in there as usual (passkeys too), check that the
+code it shows is the one in the window, and press **Confirm**. The window
+is signed in a moment later. Confirm only a code your own window shows.
+
+When a workspace runs on this computer, the window reaches it here
+directly: terminals, files and images, an app's live log, and a project's
+servers (**Show here** and **Open in tab** on the Ports view). They do not
+travel through Yard's servers. If the direct way does not answer, each
+takes the usual way.
 
 If your own Yard server does not say where its web app is, the window shows
 only **This computer**, and Yard opens in your browser as before.

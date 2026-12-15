@@ -4,7 +4,7 @@
 in a second webview next to the local `yard desktop` UI, with a slim rail to switch between **Yard** and **This
 computer**. People sign in inside that webview, not in the system browser. The web page talks to the shell only
 through a small bridge scoped to its origin. Workspace traffic that the runner can serve itself (terminals, files,
-logs) goes straight to a loopback listener on this computer ("local direct"), with the same Ed25519 tickets as direct
+images, app logs, project previews) goes straight to a loopback listener on this computer ("local direct"), with the same Ed25519 tickets as direct
 runner domains, and falls back to the relay.
 
 ## Why a second webview on the real origin
@@ -83,7 +83,24 @@ Windows (`apps/web/src/lib/desktop.ts`, `passkeysSupported()`). Email and passwo
    `useyard.app` and that the RP ID stays `useyard.app`.
 
 Not run yet: this was built on Linux, and step 3 needs a Mac with the signed app. Until it is done passkeys stay
-hidden on a Mac. A system-browser hand-off for passkeys is the other way out (spec phase 5).
+hidden on a Mac.
+
+**Sign in with your browser.** Where passkeys are hidden, and for anyone who would rather, the window's sign-in page
+offers "Sign in with your browser" (`apps/api/src/v1/handoff.ts`, `apps/web/src/lib/state/desktop-handoff.svelte.ts`).
+It works like `yard login`'s device flow:
+
+1. The window asks `POST /v1/auth/handoff/start` (no session, 20 an hour per address) for a short code, a secret that
+   only the window keeps, and `<web>/desktop/signin?code=…`, which it opens in the system browser. It lasts ten
+   minutes.
+2. In the browser, signed in there with anything the browser supports (passkeys included), the person sees the code
+   and the warning to confirm only a code their own Yard window shows, and confirms or denies it. Confirming is
+   audited (`desktop_signin.approved`).
+3. The window polls `POST /v1/auth/handoff` with the secret. Within a minute of the confirmation it gets a session of
+   its own, once; the browser's session is never copied. A disabled account is refused at that point.
+
+Only hashes of the code and the secret are stored (`sign_in_handoff`). API keys cannot use these routes. As with any
+device flow, someone who gets a person to confirm a code they did not start gets a session: the code shown on both
+sides and the warning are the defence.
 
 ## Local direct
 
@@ -102,11 +119,32 @@ hidden on a Mac. A system-browser hand-off for passkeys is the other way out (sp
   a `file` ticket for the API's `/file` address and read `GET /files` on the listener, else the API. Uploads ask
   `POST /uploads` with `local: true`; the API answers `mode: "local"` with an `upload` ticket (a new purpose, not
   `file` as the plan said: a ticket that writes names its one path and size, and a read ticket stays read-only) and
-  the relay URL as the fallback. Images shown with `<img src>` still load from the API.
-- **Logs.** Not moved, and no `logs` purpose yet. App logs are a backlog of at most 500 lines read once as JSON, and
-  live lines already arrive pushed on the realtime channel: a ticket per read would cost an API round trip for less
-  than it saves. A runner-side log stream (backlog, then lines as they are written) would be worth a `logs` ticket.
+  the relay URL as the fallback.
+- **Images.** Workspace images shown with `<img src>` (canvas image blocks and their expanded view, the inbox, the
+  library's preview, prototype screens) go through `localImageSrc` (`apps/web/src/lib/files/local-image.svelte.ts`):
+  the file is read from the listener with a `file` ticket into a blob URL, at most four at a time, up to 30 MB, and
+  the 200 latest are kept. Anything else, or a failure, uses the API address. A blob is kept per address for the
+  page's life, so an image rewritten under the same name shows its old content until the page reloads. Images inside
+  rendered markdown (chat, reports, section overviews) still load from the API.
+- **Logs.** An app's log drawer streams from the runner that hosts the app with a `logs` ticket (local only; it names
+  the app instance, and may be issued for a hosting runner that is not the workspace's). `GET /logs` answers
+  newline-delimited JSON: the backlog (at most 500 lines), then lines as they are written, with a heartbeat every
+  25 s, until the page stops reading (`apps/web/src/lib/apps/local-logs.ts`). Live lines still also arrive on the
+  realtime channel; the drawer drops a line it has seen. When the app is on another computer the backlog comes from
+  the API as before.
+- **Previews.** A port of a project's box opens at `http://<port>-<project id>.localhost:<listener port>/`
+  (`apps/runner/src/direct/local-preview.ts`) when the workspace runs on this computer. The page asks for a `preview`
+  ticket (one project, one port, anyone who can see the workspace) and opens `/__yard/auth?ticket=…&next=…` on that
+  host in the frame or a tab. The listener checks the ticket, uses it once, sets a host-only cookie (`HttpOnly`,
+  `Secure`, `SameSite=None`, `Partitioned`, twelve hours) and redirects with no Referer. After that it asks the API
+  again (`direct.recheck`) at most every 30 s, so someone removed from the workspace loses the preview as on the
+  preview domain. Requests and WebSockets go to the box as published ports do; Yard's cookies are stripped both ways.
+  The ticket is in the URL here, the one exception to "never in a URL": a frame or a tab cannot send a header. Any
+  failure (another computer, no listener, a refused ticket) falls back to the API's preview domain.
 - **Engines.** Not yet run: the WKWebView and WebKitGTK mixed-content spikes, and granting WebView2's local network
   access permission from the shell. Where an engine blocks the request, the proof fails and terminals use the relay.
+  For previews, also unchecked on real systems: that `*.localhost` resolves to loopback in each engine and in the
+  system browser a tab opens in (Safari on older macOS may not), and that the engines keep a `Secure`, `Partitioned`
+  cookie on `http://*.localhost` inside the frame. Where they do not, the frame shows "Open this preview in a tab".
 
 See [security.md](../security.md#local-direct) and [architecture.md](../architecture.md).
