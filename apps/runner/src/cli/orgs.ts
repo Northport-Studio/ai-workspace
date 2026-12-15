@@ -5,7 +5,7 @@ import { readOwner, releaseOwner } from "../data-dir-owner.ts";
 import { yes } from "../docker-install.ts";
 import { otherInstance, runningInstance } from "../instance-lock.ts";
 import { addOrg, applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "../orgs.ts";
-import { loadPersistedConfig } from "../persist.ts";
+import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { yesNoPrompt } from "../setup-steps.ts";
 import { forgetConnection, localIdFor, type Registration } from "./connect.ts";
 import { checkOrgToken } from "./enroll.ts";
@@ -20,17 +20,32 @@ const toOrgCheck = (check: TokenCheck): OrgTokenCheck => (check.ok ? { ok: true,
  * is replaced only with `replace` or a yes on the terminal. Throws with what to do when nothing was changed.
  */
 export async function addOrgCommand(dataDir: string, apiUrl: string, id: string, token: string, replace: boolean, check: typeof checkOrgToken = checkOrgToken): Promise<string> {
+	return (await addOrUpdateOrg(dataDir, apiUrl, id, token, replace, check, false)).message;
+}
+
+/**
+ * What `addOrgCommand` does. With `keepWorking` (`yard connect`), an org whose saved token still works keeps its
+ * computer and is only opened again (its `failed` cleared) instead of asking: that computer is the home of the org's
+ * workspaces and may hold its vault key, so a new computer in its place leaves them on one that never comes back.
+ * `kept` is then the runner id that stays.
+ */
+async function addOrUpdateOrg(dataDir: string, apiUrl: string, id: string, token: string, replace: boolean, check: typeof checkOrgToken, keepWorking: boolean): Promise<{ message: string; kept: string | null }> {
 	const saved = loadPersistedConfig(dataDir);
 	const dir = orgNamespace(dataDir, id).dir;
 	const existing = saved?.orgs?.find((o) => o.id === id);
 	const quick = planAddOrg(saved, id, token);
-	if (quick.action === "unchanged") return `Org ${id} is already added with this token; nothing changed.`;
+	if (quick.action === "unchanged") return { message: `Org ${id} is already added with this token; nothing changed.`, kept: null };
 	if (quick.action === "refuse" && !/already added/.test(quick.reason)) throw new Error(quick.reason);
 	const next = await check(apiUrl, token, dir);
 	const previous = existing && next.ok ? await check(apiUrl, existing.token, dir) : undefined;
 	if (next.ok && previous?.ok && next.org && previous.org && next.org !== previous.org) throw new Error(`this token belongs to org ${next.org}, but ${id} is served with a token of org ${previous.org}; nothing was changed`);
 	const checks = { next: toOrgCheck(next), previous: previous && toOrgCheck(previous), owner: readOwner(dir)?.runnerId ?? null, replace };
 	let plan = planAddOrg(saved, id, token, checks);
+	if (plan.action === "confirm" && keepWorking && existing && previous?.ok) {
+		const orgs = listOrgs(dataDir);
+		updatePersistedConfig(dataDir, { orgs: orgs.map((o) => (o.id === id ? { ...o, failed: undefined } : o)) });
+		return { message: `Org ${id} stays on computer ${plan.runnerId}, whose token still works.`, kept: plan.runnerId };
+	}
 	if (plan.action === "confirm") {
 		const answer = hasTerminal() ? ask(yesNoPrompt(plan.question)) : null;
 		if (answer === null) throw new Error(`${plan.question} Nothing was changed. To replace it: yard runner add-org ${id} <token> --replace${dataDirFlag(dataDir)}`);
@@ -41,12 +56,15 @@ export async function addOrgCommand(dataDir: string, apiUrl: string, id: string,
 	const running = otherInstance(dataDir);
 	const session = running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when Yard starts.";
 	const released = "release" in plan && plan.release ? ` orgs/${id} belonged to computer ${plan.release}; it is released, so this token's computer claims it.` : "";
-	if (plan.action === "update") return `Org ${id} updated with the new token${plan.replaces ? ` (it replaces computer ${plan.replaces})` : ""}.${released} ${session}`;
-	return `Org ${id} added (${listOrgs(dataDir).length} extra).${released} ${session}`;
+	if (plan.action === "update") return { message: `Org ${id} updated with the new token${plan.replaces ? ` (it replaces computer ${plan.replaces})` : ""}.${released} ${session}`, kept: null };
+	return { message: `Org ${id} added (${listOrgs(dataDir).length} extra).${released} ${session}`, kept: null };
 }
 
-/** What `yard connect` did with one organization that came back: `error` when nothing was changed for it. */
-export type ConnectedOrg = { reg: Registration; local: string; updated: boolean; error?: string };
+/**
+ * What `yard connect` did with one organization that came back: `error` when nothing was changed for it, `kept` (the
+ * runner id) when the computer that serves it here still works and stays, so the new registration goes unused.
+ */
+export type ConnectedOrg = { reg: Registration; local: string; updated: boolean; kept?: string; error?: string };
 
 /**
  * `yard connect` on a machine that runs already: every runner that came back is served as an organization. One this
@@ -60,9 +78,13 @@ export async function addConnectedOrgs(dataDir: string, apiUrl: string, regs: Re
 		const local = localIdFor(reg);
 		const listed = listOrgs(dataDir).some((o) => o.id === local);
 		try {
-			if (listed) await addOrgCommand(dataDir, apiUrl, local, reg.token, false, check);
-			else addOrg(dataDir, local, reg.token);
-			done.push({ reg, local, updated: listed });
+			if (listed) {
+				const { kept } = await addOrUpdateOrg(dataDir, apiUrl, local, reg.token, false, check, true);
+				done.push(kept ? { reg, local, updated: false, kept } : { reg, local, updated: true });
+				continue;
+			}
+			addOrg(dataDir, local, reg.token);
+			done.push({ reg, local, updated: false });
 		} catch (error) {
 			done.push({ reg, local, updated: false, error: error instanceof Error ? error.message : String(error) });
 		}

@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own machine into a computer that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-12-14
+updated: 2026-12-15
 covers:
   - apps/runner/src/tool-path.ts
   - apps/runner/src/log.ts
@@ -145,8 +145,11 @@ fine; `YARD_SERVER` does the same). On a machine that already runs, the new
 organizations are added to the Yard process there. An organization it serves
 already (one `yard status` lists as `failed`, say, because its computer was
 removed in Yard) gets the new token instead, and its data under
-`orgs/<id>/` stays; one that cannot be added is reported and the others are
-still added. `yard connect --add` asks only to run workspaces. `yard login` and `yard runner connect` are other
+`orgs/<id>/` stays. One whose computer here still works keeps that computer
+and only reconnects: it is the home of the organization's workspaces and may
+hold its vault key. The computer `yard connect` made for it is then unused;
+remove it under Computers. One that cannot be added is reported and the
+others are still added. `yard connect --add` asks only to run workspaces. `yard login` and `yard runner connect` are other
 names for `yard connect`.
 
 ## Register a computer {#register-a-runner}

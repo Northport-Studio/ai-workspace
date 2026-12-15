@@ -82,7 +82,8 @@ async function overviewCommand(config: RunnerConfig): Promise<number> {
 	say(`${"You".padEnd(9)}${user ? `${user.name} <${user.email}>` : signedOut}`);
 	say(`${"Computer".padEnd(9)}${runnerLine}`);
 	for (const o of runner.orgs) say(`${"".padEnd(9)}+ org ${o.id}: ${o.state}${"reason" in o && o.reason ? ` (${o.reason})` : ""}`);
-	if (runner.orgs.some((o) => "reason" in o)) say(`${"".padEnd(9)}A failed org gets a new token with yard connect (choose that organization); its data under orgs/<id> stays.`);
+	// Only a refused token needs a new one: a new computer in place of one that works leaves the org's workspaces and vault key on it.
+	if (runner.orgs.some((o) => "reason" in o)) say(`${"".padEnd(9)}An org whose token was rejected gets a new token with yard connect (choose that organization); its data under orgs/<id> stays. Any other failure: update and restart Yard.`);
 	return 0;
 }
 

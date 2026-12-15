@@ -211,7 +211,10 @@ export class Link implements ApiChannel {
 			this.teardown();
 			this.options.onDisconnected?.();
 			if (this.stopped) return;
-			if (code === LinkCloseCode.tokenRejected || code === LinkCloseCode.helloInvalid || code === LinkCloseCode.versionMismatch || code === LinkCloseCode.deviceRejected) {
+			// helloInvalid is not among them: it says the handshake went wrong on this connection (an API older than
+			// this runner closed for a ping that came before the proof), not that this runner may never connect. It
+			// is retried with backoff; a fatal stop is saved as failed and kept the org closed until a new token.
+			if (code === LinkCloseCode.tokenRejected || code === LinkCloseCode.versionMismatch || code === LinkCloseCode.deviceRejected) {
 				this.fatal =
 					code === LinkCloseCode.tokenRejected
 						? "the API rejected this runner's token"
@@ -284,11 +287,14 @@ export class Link implements ApiChannel {
 				// suspended. The silence since then says nothing about the link, so ask, and give the API a moment.
 				const slept = now - lastTick > watchdogEveryMs * 4;
 				lastTick = now;
+				// No ping before the welcome: the API wants the proof after its challenge and closes the link for anything
+				// else (4001, which stops this runner for good). An API holding the link for an admin answers pings.
+				const mayPing = this.runnerId !== null || this.pendingApproval;
 				if (slept) {
 					log.info("link_woke", { pausedMs: now - this.lastFrameAt });
 					this.lastFrameAt = now - silenceMs + Math.min(WAKE_GRACE_MS, silenceMs / 2);
 					lastPing = now;
-					this.send({ type: "ping", t: now });
+					if (mayPing) this.send({ type: "ping", t: now });
 					return;
 				}
 				if (now - this.lastFrameAt > silenceMs) {
@@ -297,7 +303,7 @@ export class Link implements ApiChannel {
 					this.backoff = this.options.backoffMinMs ?? BACKOFF_MIN_MS;
 					return drop("silence");
 				}
-				if (now - lastPing >= pingEveryMs) {
+				if (mayPing && now - lastPing >= pingEveryMs) {
 					lastPing = now;
 					this.send({ type: "ping", t: now });
 				}

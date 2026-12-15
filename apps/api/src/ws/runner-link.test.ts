@@ -1,7 +1,7 @@
 /** The oldest runner the link accepts: an older one is refused at hello, with a reason that says how to update. */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { sha256Hex } from "@yard/shared";
-import { LINK_PROTOCOL_VERSION, LinkCloseCode, type RunnerCapabilities } from "@yard/shared/protocol";
+import { deviceProofMessage, LINK_PROTOCOL_VERSION, LinkCloseCode, type RunnerCapabilities } from "@yard/shared/protocol";
 import type { ServerWebSocket } from "bun";
 import { runner } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
@@ -60,5 +60,39 @@ describe(`the minimum runner version (${MIN_RUNNER_VERSION})`, () => {
 	test("a version that does not parse is refused too", () => {
 		expect(runnerOutdated("dev")).toStartWith("runner_outdated: ");
 		expect(runnerOutdated("0.66.1")).toBeNull();
+	});
+});
+
+describe("a ping before the welcome", () => {
+	test("is answered, and the device proof that follows still welcomes the runner", async () => {
+		const token = "rt_pinger";
+		await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "pinger-01", tokenHash: await sha256Hex(token), capabilities: caps });
+		const keys = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as unknown as CryptoKeyPair;
+		const publicKey = Buffer.from(await crypto.subtle.exportKey("raw", keys.publicKey)).toString("base64");
+		const device = { publicKey, machineIdHash: "a".repeat(64), hostname: "box-01", os: "linux", arch: "x64" };
+		const route = runnerLinkRoute(t.deps);
+		const data = await route.upgrade(new Request("http://localhost/ws/runner", { headers: { authorization: `Bearer ${token}` } }), {});
+		if (data instanceof Response) throw new Error(`upgrade refused: ${data.status}`);
+		const sent: { type: string; nonce?: string }[] = [];
+		let closed: { code: number; reason: string } | null = null;
+		const ws = {
+			send: (frame: string) => void sent.push(JSON.parse(frame)),
+			close: (code: number, reason: string) => {
+				closed = { code, reason };
+			},
+		} as unknown as ServerWebSocket<WsData>;
+		route.open?.(ws, data);
+		await route.message?.(ws, data, JSON.stringify({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: MIN_RUNNER_VERSION, capabilities: caps, instance: "pinger", device }));
+		const nonce = sent.find((m) => m.type === "challenge")?.nonce;
+		expect(nonce).toBeString();
+		// The runner's watchdog fires while it signs: this closed the link with 4001 "expected proof", for good.
+		await route.message?.(ws, data, JSON.stringify({ type: "ping", t: 1 }));
+		expect(closed).toBeNull();
+		expect(sent.some((m) => m.type === "pong")).toBe(true);
+		const signature = Buffer.from(await crypto.subtle.sign({ name: "Ed25519" }, keys.privateKey, new TextEncoder().encode(deviceProofMessage(nonce!)))).toString("base64");
+		await route.message?.(ws, data, JSON.stringify({ type: "proof", signature }));
+		expect(closed).toBeNull();
+		expect(sent.some((m) => m.type === "welcome")).toBe(true);
+		route.close?.(ws, data, 1000, "done");
 	});
 });

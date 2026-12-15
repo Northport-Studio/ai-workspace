@@ -10,6 +10,7 @@
  * token or its directory's owner changes (`add-org` again, or `adopt-data-dir --org`), so it never loops.
  */
 import { mkdirSync } from "node:fs";
+import { LinkCloseCode } from "@yard/shared/protocol";
 import { join } from "node:path";
 import type { RunnerConfig } from "./config.ts";
 import { log } from "./log.ts";
@@ -62,8 +63,11 @@ export interface OrgSessionStatus {
 /** The runner id that claimed the org's directory, null while unclaimed. */
 const dirOwner = (dataDir: string, id: string) => readOwner(orgNamespace(dataDir, id).dir)?.runnerId ?? null;
 
+/** Saved by runners up to 0.68.0 for a ping that came before the device proof: the token was fine, so it is opened again. */
+const handshakeHiccup = (reason: string) => reason.startsWith(`the API refused the connection (${LinkCloseCode.helloInvalid} `);
+
 /** Saved as failed with this token and this directory owner: opening it again would only be refused again. */
-export const stillFailed = (dataDir: string, entry: OrgEntry) => !!entry.failed && entry.failed.token === tokenHash(entry.token) && entry.failed.owner === dirOwner(dataDir, entry.id);
+export const stillFailed = (dataDir: string, entry: OrgEntry) => !!entry.failed && !handshakeHiccup(entry.failed.reason) && entry.failed.token === tokenHash(entry.token) && entry.failed.owner === dirOwner(dataDir, entry.id);
 
 export class OrgSessions {
 	readonly sessions = new Map<string, Runner>();

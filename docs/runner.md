@@ -2030,13 +2030,21 @@ POSIX accounts, boxes and hosted apps. `default` is the first org's own name.
   `yard connect` on a machine that runs already does the same for every org
   that comes back (`addConnectedOrgs` in `cli/orgs.ts`): one listed already is
   updated through `addOrgCommand`, and one it cannot add is reported while the
-  others are still added.
+  others are still added. It never replaces a saved token that still works
+  (`keepWorking`): that org keeps its runner, its `failed` is cleared so it
+  reopens, and the new registration is reported as unused. Replacing it would
+  leave the org's workspaces (homed on the old runner) and the vault key it
+  holds on a runner that never connects again.
 - **Failed sessions.** A session refused for good (`onFatal`: token rejected,
   device refused, directory owned by another runner) is saved on its entry as
   `failed: { reason, at, token, owner }` (token hash, owner runner id then).
   `sync()` does not open it again while both are unchanged, so it never
   loops; a new token or `yard runner adopt-data-dir --org <id> --yes` lets it
-  open again, and a connection clears `failed`. The open sessions' links are
+  open again, and a connection clears `failed`. A `4001` (the handshake broke:
+  an API before this fix closed for a ping sent before the device proof) is
+  not fatal any more; one saved by an older runner is opened again
+  (`stillFailed`). The API answers a ping at any point before the welcome,
+  and the runner sends none before it. The open sessions' links are
   in `runner.status.json` (`orgs`), and `yard runner status` lists every org.
 - **Owner refusal.** For an added org the refusal names `yard runner add-org
   <id> <token>` and `adopt-data-dir --org <id>`, not `RUNNER_DATA_DIR`.

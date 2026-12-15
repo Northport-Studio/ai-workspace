@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@yard/shared/testing";
 import { loadConfig } from "./config.ts";
-import { OrgSessions, sessionConfig } from "./org-sessions.ts";
+import { OrgSessions, sessionConfig, stillFailed } from "./org-sessions.ts";
 import { addOrg, applyAddOrg, listOrgs, planAddOrg, removeOrg } from "./orgs.ts";
 import { loadPersistedConfig, tokenHash, updatePersistedConfig } from "./persist.ts";
 import { Runner } from "./runner.ts";
@@ -78,5 +78,16 @@ describe("org sessions", () => {
 			await sessions.stop();
 			await primary.stop();
 		}
+	});
+});
+
+describe("an org saved as failed (stillFailed)", () => {
+	it("stays closed for a refused token, and opens again after a handshake that broke (4001)", () => {
+		const dir = tempDir("org-failed-");
+		updatePersistedConfig(dir, { token: "tok-primary" });
+		addOrg(dir, "org_a", "tok-a");
+		const failed = (reason: string) => ({ ...listOrgs(dir)[0]!, failed: { reason, at: "2026-12-15T00:05:37Z", token: tokenHash("tok-a"), owner: null } });
+		expect(stillFailed(dir, failed("the API rejected this runner's token"))).toBe(true);
+		expect(stillFailed(dir, failed("the API refused the connection (4001 expected proof)"))).toBe(false);
 	});
 });

@@ -89,15 +89,20 @@ export async function connectCommand(): Promise<number> {
 	// The other organizations first: a runner that keeps running in this terminal (`up` without a service) does not return.
 	mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
 	let notAdded = 0;
-	for (const { reg: r, local, updated, error } of await addConnectedOrgs(config.dataDir, api, extra)) {
+	for (const { reg: r, local, updated, kept, error } of await addConnectedOrgs(config.dataDir, api, extra)) {
 		const name = r.scope === "personal" ? "your own workspaces" : (r.orgName ?? r.name);
 		if (error) {
 			notAdded++;
 			fail(`! Not added ${name}: ${error}`);
 			continue;
 		}
-		saveConnections(config.dataDir, [{ runnerId: r.runnerId, name: r.name, scope: r.scope, orgId: r.orgId, orgSlug: r.orgSlug, orgName: r.orgName, local, at }]);
 		const soon = otherInstance(config.dataDir) !== null ? "within a few seconds" : "once it starts";
+		if (kept) {
+			// Its workspaces and vault key stay with the computer that serves it: the new one would leave them offline.
+			say(`  Kept ${name}: served here by computer ${kept}, whose token still works; it reconnects ${soon}. The computer "${r.name}" (${r.runnerId}) made for it now is not used: remove it in Yard → Computers.`);
+			continue;
+		}
+		saveConnections(config.dataDir, [{ runnerId: r.runnerId, name: r.name, scope: r.scope, orgId: r.orgId, orgSlug: r.orgSlug, orgName: r.orgName, local, at }]);
 		say(updated ? `  Updated ${name}: served here already, now with this computer's new token; its data under orgs/${local} stays. It reconnects ${soon}.` : `  Added ${name}: this computer serves it ${soon}.`);
 	}
 	if (!main) return notAdded ? 1 : 0;
