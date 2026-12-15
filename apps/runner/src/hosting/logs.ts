@@ -38,6 +38,7 @@ export function redactor(secrets: string[]): (text: string) => string {
 
 export class AppLogs {
 	private readonly logs = new Map<string, InstanceLog>();
+	private readonly watchers = new Map<string, Set<(lines: AppLogLine[]) => void>>();
 	private timer: ReturnType<typeof setInterval> | null = null;
 
 	constructor(
@@ -98,6 +99,31 @@ export class AppLogs {
 			// A full disk loses the file copy, not the live lines.
 		}
 		this.emit(instanceId, lines);
+		for (const watcher of this.watchers.get(instanceId) ?? []) watcher(lines);
+	}
+
+	/**
+	 * A log stream (local direct): the backlog after `since` (at most `tail` lines) at once, then each batch as it is
+	 * flushed. Returns the function that stops it.
+	 */
+	watch(instanceId: string, since: number, tail: number, onLines: (lines: AppLogLine[]) => void): () => void {
+		const backlog = this.lines(instanceId, since, tail);
+		if (backlog.length) onLines(backlog);
+		// The ring holds lines not flushed yet: the backlog has them already, so the flush only sends what came after.
+		let last = backlog.at(-1)?.seq ?? since;
+		const watcher = (lines: AppLogLine[]) => {
+			const fresh = lines.filter((l) => l.seq > last);
+			if (!fresh.length) return;
+			last = fresh.at(-1)!.seq;
+			onLines(fresh);
+		};
+		const set = this.watchers.get(instanceId) ?? new Set();
+		set.add(watcher);
+		this.watchers.set(instanceId, set);
+		return () => {
+			set.delete(watcher);
+			if (set.size === 0 && this.watchers.get(instanceId) === set) this.watchers.delete(instanceId);
+		};
 	}
 
 	flushAll(): void {

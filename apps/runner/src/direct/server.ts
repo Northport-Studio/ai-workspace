@@ -12,7 +12,7 @@
  * refused. Tickets come in a header or a WebSocket subprotocol, never in a
  * URL, and are never logged.
  */
-import { DirectTicketPayload, directProofMessage, FILE_CHUNK_BYTES, FILE_STREAM_WINDOW, type FileStreamOut, PtyClientChunk, type RootRef } from "@yard/shared/protocol";
+import { type AppLogLine, DirectTicketPayload, directProofMessage, FILE_CHUNK_BYTES, FILE_STREAM_WINDOW, type FileStreamOut, PtyClientChunk, type RootRef } from "@yard/shared/protocol";
 import { mimeFor, safeFileName } from "@yard/shared";
 import type { Server, ServerWebSocket } from "bun";
 import { readFileSync } from "node:fs";
@@ -28,7 +28,12 @@ export interface DirectContext {
 	api: () => ApiChannel;
 	registry: RpcRegistry;
 	version: string;
+	/** Local direct: hosted apps' logs, when this runner hosts apps (`GET /logs`). */
+	appLogs?: () => { watchLogs(instanceId: string, since: number, tail: number, onLines: (lines: AppLogLine[]) => void): () => void } | null;
 }
+
+/** A log stream says it is alive this often, so a proxy or the page notices one that died. */
+const LOG_HEARTBEAT_MS = 25_000;
 
 export interface DirectOptions {
 	/** `host:port`, e.g. `127.0.0.1:7443` behind a proxy or `0.0.0.0:443` with certificate files. */
@@ -205,6 +210,23 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				}
 			}
 
+			// An app's log on loopback (Yard for desktop): newline-delimited JSON, `{"lines":[…]}` per batch (the backlog
+			// first), `{}` as a heartbeat, until the page stops reading.
+			if (local && url.pathname === "/logs" && req.method === "GET") {
+				const raw = req.headers.get("authorization")?.match(/^Yard-Ticket\s+(\S+)$/)?.[1];
+				const ticket = raw ? await readTicket(raw, ctx, "logs") : null;
+				const instanceId = url.searchParams.get("instance") ?? "";
+				const since = Math.max(0, Math.floor(Number(url.searchParams.get("since") ?? 0)) || 0);
+				const logs = ctx.appLogs?.() ?? null;
+				if (!ticket || !ticket.instanceId || ticket.instanceId !== instanceId) return new Response("ticket refused", { status: 403, headers: cors(origin) });
+				if (!logs) return new Response("no_hosting", { status: 404, headers: cors(origin) });
+				if (!(await authorize(ticket))) return new Response("ticket refused", { status: 403, headers: cors(origin) });
+				log.info("direct_opened", { purpose: "logs", workspaceId: ticket.ws, local: true });
+				return new Response(logStreamBody(logs, instanceId, since), {
+					headers: { ...cors(origin), "content-type": "application/x-ndjson", "cache-control": "no-store", "x-content-type-options": "nosniff" },
+				});
+			}
+
 			return new Response("not found", { status: 404 });
 		},
 
@@ -247,6 +269,33 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 	});
 	log.info("direct_listening", { listen: local ? `127.0.0.1:${server.port}` : options.listen, tls: !!(options.cert && options.key), ...(local ? { local: true } : {}) });
 	return server;
+}
+
+/** The body of a `/logs` response: each batch of lines as one JSON line, a heartbeat now and then, stopped when the page goes. */
+export function logStreamBody(logs: NonNullable<ReturnType<NonNullable<DirectContext["appLogs"]>>>, instanceId: string, since: number, heartbeatMs = LOG_HEARTBEAT_MS): ReadableStream<Uint8Array> {
+	const encoder = new TextEncoder();
+	let stop: (() => void) | null = null;
+	let beat: ReturnType<typeof setInterval> | null = null;
+	const close = () => {
+		stop?.();
+		stop = null;
+		if (beat) clearInterval(beat);
+		beat = null;
+	};
+	return new ReadableStream<Uint8Array>({
+		start(controller) {
+			const send = (value: object) => {
+				try {
+					controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`));
+				} catch {
+					close();
+				}
+			};
+			stop = logs.watchLogs(instanceId, since, 500, (lines) => send({ lines }));
+			beat = setInterval(() => send({}), heartbeatMs);
+		},
+		cancel: close,
+	});
 }
 
 let fileStreams = 0;

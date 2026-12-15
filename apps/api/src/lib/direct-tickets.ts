@@ -64,7 +64,7 @@ export class DirectTickets {
 	}
 
 	/** A ticket for one connection, valid for a minute. */
-	async issue(input: { runnerId: string; userId: string; workspaceId: string; container: string | null; purpose: "terminal" | "file" | "upload"; terminalId?: string; path?: string; size?: number }): Promise<{ ticket: string; expiresAt: Date }> {
+	async issue(input: { runnerId: string; userId: string; workspaceId: string; container: string | null; purpose: "terminal" | "file" | "upload" | "logs"; terminalId?: string; instanceId?: string; path?: string; size?: number }): Promise<{ ticket: string; expiresAt: Date }> {
 		const key = await this.loadKey();
 		const expiresAt = new Date(Date.now() + TICKET_TTL_MS);
 		const [row] = await this.deps.db.insert(directTicket).values({ runnerId: input.runnerId, userId: input.userId, workspaceId: input.workspaceId, purpose: input.purpose, expiresAt }).returning({ id: directTicket.id });
@@ -77,6 +77,7 @@ export class DirectTickets {
 			ctr: input.container,
 			purpose: input.purpose,
 			...(input.terminalId ? { terminalId: input.terminalId } : {}),
+			...(input.instanceId ? { instanceId: input.instanceId } : {}),
 			...(input.path !== undefined ? { path: input.path } : {}),
 			...(input.size !== undefined ? { size: input.size } : {}),
 			exp: Math.floor(expiresAt.getTime() / 1000),
@@ -119,7 +120,8 @@ export class DirectTickets {
 		if (!claimed) throw new RequestError(403, "ticket_refused", "This ticket was already used or is not for this computer.");
 		if (claimed.expiresAt < new Date()) throw new RequestError(403, "ticket_expired", "This ticket has expired.");
 		const access = await workspaceAccess(db, claimed.userId, claimed.workspaceId);
-		if (!access || access.workspace.runnerId !== runnerId) throw new RequestError(403, "ticket_refused", "This person no longer has access to that workspace here.");
+		// An app's log is on the runner that hosts the app, which need not be the workspace's (the ticket names it).
+		if (!access || (claimed.purpose !== "logs" && access.workspace.runnerId !== runnerId)) throw new RequestError(403, "ticket_refused", "This person no longer has access to that workspace here.");
 		if (claimed.purpose === "terminal" && !canEditWorkspace(access.role)) throw new RequestError(403, "ticket_refused", "Viewers do not get a terminal.");
 		// An upload writes, as the relayed upload route does: editors only (the path is signed into the ticket).
 		if (claimed.purpose === "upload" && !canEditWorkspace(access.role)) throw new RequestError(403, "ticket_refused", "Viewers cannot upload files.");

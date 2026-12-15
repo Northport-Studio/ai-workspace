@@ -19,6 +19,7 @@ import { DeviceLinks } from "./device-links.svelte.ts";
 import { AppEnvState } from "./app-env.svelte.ts";
 import { ConfigEditor, type ConfigLayer } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
+import { streamLocalLogs } from "./local-logs.ts";
 
 export type AppRef = { repo: string; name: string };
 export type AppsDrawer = { kind: "logs" | "data"; repo: string; name: string } | { kind: "env" } | null;
@@ -396,6 +397,7 @@ export class AppsView {
 
 	toggleData(ref: AppRef): void {
 		if (this.isOpen(ref, "data")) return this.close();
+		this.#localLog?.abort();
 		this.drawer = { kind: "data", ...ref };
 		this.tables = [];
 		this.table = null;
@@ -407,6 +409,7 @@ export class AppsView {
 
 	toggleEnv(): void {
 		if (this.drawer?.kind === "env") return this.close();
+		this.#localLog?.abort();
 		this.drawer = { kind: "env" };
 		this.projectEnv.ensure();
 		this.workspaceEnv.ensure();
@@ -414,6 +417,8 @@ export class AppsView {
 
 	close(): void {
 		this.drawer = null;
+		this.#localLog?.abort();
+		this.#localLog = null;
 	}
 
 	// ── Logs ──────────────────────────────────────────────────────────
@@ -435,9 +440,26 @@ export class AppsView {
 		this.logLines = next;
 	}
 
+	/** The open log stream from this computer's runner (Yard for desktop), if any. */
+	#localLog: AbortController | null = null;
+
 	async #loadLogs(ref: AppRef): Promise<void> {
 		this.logsLoading = true;
+		this.#localLog?.abort();
+		const local = new AbortController();
+		this.#localLog = local;
 		try {
+			// Yard for desktop: backlog and live lines straight from this computer's runner when it hosts the app.
+			const streaming = await streamLocalLogs({
+				workspaceId: this.options.workspaceId,
+				containerId: this.options.containerId,
+				app: ref,
+				signal: local.signal,
+				onLines: (lines) => {
+					if (this.isOpen(ref, "logs")) this.#append(lines);
+				},
+			});
+			if (streaming) return;
 			const { lines } = await appsApi.logs(this.options.containerId, ref.repo, ref.name, 0);
 			if (this.isOpen(ref, "logs")) this.#append(lines);
 		} catch (err) {

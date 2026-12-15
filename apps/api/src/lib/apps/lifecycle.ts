@@ -168,6 +168,12 @@ export class Apps extends AppsRun {
 		return this.deps.links.call(inst.runnerId, "app.logs", { instanceId: inst.id, since, tail });
 	}
 
+	/** The instance whose log a `logs` ticket streams, and the runner that hosts it (online). */
+	async logInstance(row: AppsOwner, target: AppTarget): Promise<{ runnerId: string; instanceId: string }> {
+		const { inst } = await this.instanceOf(row, target);
+		return { runnerId: inst.runnerId, instanceId: inst.id };
+	}
+
 	/** Where a shell in this app's container runs: its runner and instance. The app must be running. */
 	async terminalTarget(row: AppsOwner, target: AppTarget): Promise<{ runnerId: string; instanceId: string; workspaceId: string }> {
 		const { ctx, inst } = await this.instanceOf(row, target);

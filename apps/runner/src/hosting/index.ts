@@ -41,6 +41,7 @@ import {
 	fillSealed,
 	type HostedAppRequest,
 	type SealedValue,
+	type AppLogLine,
 } from "@yard/shared/protocol";
 import { escapeHtml } from "@yard/shared";
 import { timingSafeEqual } from "node:crypto";
@@ -885,6 +886,11 @@ export class Hosting {
 	}
 
 	/** A box of this runner stopped: ports published until it (or their process) stops go. */
+	/** An app's log, backlog then live lines, for the loopback listener (local direct). Returns the function that stops it. */
+	watchLogs(instanceId: string, since: number, tail: number, onLines: (lines: AppLogLine[]) => void): () => void {
+		return this.logs.watch(instanceId, since, tail, onLines);
+	}
+
 	boxStopped(workspaceId: string, container: string | null): void {
 		this.published.boxStopped(workspaceId, container);
 	}

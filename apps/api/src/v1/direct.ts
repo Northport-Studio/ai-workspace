@@ -7,6 +7,7 @@ import type { App } from "../app.ts";
 import { runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { requireProject } from "../lib/apps/scope.ts";
 import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 
 const issue = createRoute({
@@ -30,6 +31,18 @@ export function registerDirectRoutes(v1: App, deps: AppDeps): void {
 			const record = body.terminalId ? deps.terminals.get(body.terminalId) : null;
 			// The direct path carries input: it is for the terminal's opener only (others watch through the relay).
 			if (!record || record.workspaceId !== scope.workspace.id || record.userId !== scope.auth.user.id) throw new RequestError(404, "not_found", "No such terminal in this workspace.");
+		}
+		if (body.purpose === "logs") {
+			// An app's log, as the relayed logs route reads it (viewers too), on the runner that hosts the app. Local only: the
+			// stream is served by the loopback listener of Yard for desktop, nothing else.
+			if (!body.local || !body.project || !body.app) throw new RequestError(400, "invalid_request", "A logs ticket is local and names a project and an app.");
+			const { row: project } = await requireProject(c, body.project, "view");
+			if (project.workspaceId !== scope.workspace.id) throw new RequestError(404, "container_not_found");
+			const target = await deps.apps.logInstance(project, body.app);
+			const [host] = await db.select({ localDirect: runner.localDirect, deviceKey: runner.devicePublicKey }).from(runner).where(eq(runner.id, target.runnerId));
+			if (!host?.localDirect || !host.deviceKey) throw new RequestError(409, "direct_unavailable", "The computer this app runs on has no local listener; use the relay.");
+			const { ticket, expiresAt } = await deps.direct.issue({ runnerId: target.runnerId, userId: scope.auth.user.id, workspaceId: scope.workspace.id, container: null, purpose: "logs", instanceId: target.instanceId });
+			return c.json({ url: null, ticket, expiresAt: expiresAt.toISOString(), deviceKey: host.deviceKey, instanceId: target.instanceId }, 200);
 		}
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const [row] = await db.select({ url: runner.directUrl, status: runner.directStatus, localDirect: runner.localDirect, deviceKey: runner.devicePublicKey }).from(runner).where(eq(runner.id, runnerId));

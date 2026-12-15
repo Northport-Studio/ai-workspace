@@ -23,9 +23,18 @@ const lastLocal = new Map<string, boolean>();
 export interface DirectTarget {
 	url: string;
 	ticket: string;
+	/** `logs` tickets: the app instance to stream. */
+	instanceId?: string;
 }
 
-type DirectBody = { purpose: "terminal" | "file"; terminalId?: string; container?: string };
+type DirectBody = { purpose: "terminal" | "file"; terminalId?: string; container?: string } | { purpose: "logs"; project: string; app: { repo: string; name: string } };
+
+/** A ticket for this computer's loopback listener only (Yard for desktop), or null. `logs` tickets exist only there. */
+export async function localDirectTicket(workspaceId: string, body: DirectBody): Promise<DirectTarget | null> {
+	const local = await localTicket(workspaceId, body);
+	lastLocal.set(workspaceId, !!local);
+	return local;
+}
 
 async function localTicket(workspaceId: string, body: DirectBody): Promise<DirectTarget | null> {
 	if ((localUntil.get(workspaceId) ?? 0) > Date.now()) return null;
@@ -34,11 +43,12 @@ async function localTicket(workspaceId: string, body: DirectBody): Promise<Direc
 	try {
 		const res = await unwrap(api.POST("/v1/workspaces/{ws}/direct", { params: { path: { ws: workspaceId } }, body: { ...body, local: true } }));
 		// The ticket goes nowhere until the listener proves it is the runner Yard issued it for.
-		if (res.deviceKey && (await localRunnerProven(base, res.deviceKey))) return { url: base, ticket: res.ticket };
+		if (res.deviceKey && (await localRunnerProven(base, res.deviceKey))) return { url: base, ticket: res.ticket, ...(res.instanceId ? { instanceId: res.instanceId } : {}) };
 	} catch {
 		// 409: the workspace's runner is not this computer's, or has no listener. 403/404 are answered again below.
 	}
-	localUntil.set(workspaceId, Date.now() + RETRY_DIRECT_AFTER_MS);
+	// An app's log may be hosted on another computer: that says nothing about this workspace's own runner.
+	if (body.purpose !== "logs") localUntil.set(workspaceId, Date.now() + RETRY_DIRECT_AFTER_MS);
 	return null;
 }
 

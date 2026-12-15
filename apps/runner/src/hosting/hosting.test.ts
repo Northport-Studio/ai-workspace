@@ -23,6 +23,7 @@ import { appIsolationArgs } from "./apps.ts";
 import { Hosting, type HostingOptions } from "./index.ts";
 import { ForwardAuth } from "./auth.ts";
 import { readRunnerId } from "./identity.ts";
+import { logStreamBody } from "../direct/server.ts";
 import { AppLogs, RING_LINES } from "./logs.ts";
 import { migrateOldHostingConfig } from "./migrate.ts";
 import { missingPaths, readTar, storeSource } from "./preflight.ts";
@@ -838,6 +839,47 @@ describe("logs", () => {
 		again.begin("i1", []);
 		again.stop();
 		expect(readFileSync(join(dir, "i1.log"), "utf8")).toBe("");
+	});
+
+	test("watch: the backlog once, then only lines flushed after it, until stopped", () => {
+		const logs = new AppLogs(tempDir("yard-logs-"), () => {}, 5);
+		logs.push("i1", "run", "one");
+		logs.flushAll();
+		logs.push("i1", "run", "two");
+		const got: string[][] = [];
+		const stop = logs.watch("i1", 0, 500, (lines) => got.push(lines.map((l) => l.text)));
+		// "two" is in the backlog already though not flushed yet: the flush does not send it again.
+		logs.push("i1", "run", "three");
+		logs.flushAll();
+		stop();
+		logs.push("i1", "run", "four");
+		logs.flushAll();
+		expect(got).toEqual([["one", "two"], ["three"]]);
+		logs.stop();
+	});
+
+	test("the loopback log stream: newline-delimited batches and heartbeats; cancelling stops the watch", async () => {
+		let stopped = false;
+		let push: ((lines: { seq: number; t: number; stream: "run"; text: string }[]) => void) | null = null;
+		const body = logStreamBody(
+			{
+				watchLogs: (_id, since, _tail, onLines) => {
+					onLines([{ seq: since + 1, t: 1, stream: "run", text: "backlog" }]);
+					push = onLines;
+					return () => (stopped = true);
+				},
+			},
+			"i1",
+			4,
+			20,
+		);
+		const reader = body.pipeThrough(new TextDecoderStream() as unknown as ReadableWritablePair<string, Uint8Array>).getReader();
+		expect((await reader.read()).value).toBe(`${JSON.stringify({ lines: [{ seq: 5, t: 1, stream: "run", text: "backlog" }] })}\n`);
+		push!([{ seq: 6, t: 2, stream: "run", text: "live" }]);
+		expect(JSON.parse((await reader.read()).value!).lines[0].text).toBe("live");
+		expect((await reader.read()).value).toBe("{}\n");
+		await reader.cancel();
+		expect(stopped).toBe(true);
 	});
 });
 

@@ -269,6 +269,13 @@ describe("apps in projects", () => {
 		const instanceId = (await app(projectA, "web"))!.instance!.id;
 		hosting.emit("app.log", { instanceId, lines: [{ seq: 3, t: Date.now(), stream: "run", text: "GET /" }] });
 		await until(() => events.some((e) => e.name === "app.log" && e.payload.lines[0]?.text === "GET /" && e.payload.name === "web"), 3000, "the live line");
+		// A log stream ticket (Yard for desktop) is local only, names the project and app, and needs a hosting runner with a
+		// loopback listener: this one has none, so the page reads the backlog from the API as above.
+		const logsTicket = (body: Record<string, unknown>, who = alex) => who.request(`/v1/workspaces/${wsId}/direct`, { json: { purpose: "logs", ...body } });
+		expect((await logsTicket({ local: true, project: projectA.id, app: { repo: "atlas", name: "web" } })).status).toBe(409);
+		expect((await logsTicket({ project: projectA.id, app: { repo: "atlas", name: "web" } })).status).toBe(400);
+		expect((await logsTicket({ local: true, project: projectA.id })).status).toBe(400);
+		expect((await logsTicket({ local: true, project: projectA.id, app: { repo: "atlas", name: "web" } }, mallory)).status).toBe(404);
 		await until(async () => (await app(projectA, "db"))?.instance?.state === "running", 3000, "db running");
 		expect((await alex.json(`/v1/containers/${projectA.id}/apps/atlas/db/db/tables`)).tables).toEqual([{ schema: "public", name: "users", rows: 2 }]);
 		expect(hosting.last("app.db.tables").db.user).toBe("app");

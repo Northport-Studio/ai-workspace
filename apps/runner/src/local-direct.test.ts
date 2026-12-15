@@ -134,7 +134,7 @@ describe("local direct", () => {
 		expect(await sent.json()).toEqual({ path: up.path, size: bytes.length });
 		// Once only.
 		expect((await put(up.path, bytes)).status).toBe(403);
-		expect(await alex.json(`/v1/workspaces/${wsId}/uploads/${up.id}/complete`, { method: "POST" })).toEqual({ path: up.path, size: bytes.length });
+		expect(await alex.json<{ path: string; size: number }>(`/v1/workspaces/${wsId}/uploads/${up.id}/complete`, { method: "POST" })).toEqual({ path: up.path, size: bytes.length });
 		const read = await fetch(`${base}/files?path=${encodeURIComponent(up.path)}`, { headers: { authorization: `Yard-Ticket ${await ticket(alex, { purpose: "file" })}`, origin: ORIGIN } });
 		expect(read.status).toBe(200);
 		expect(await read.text()).toBe("Shot list, day two\n");
@@ -147,6 +147,16 @@ describe("local direct", () => {
 		expect((await hannah.request(`/v1/workspaces/${wsId}/uploads`, { json: { name: "x.txt", size: 3, local: true } })).status).toBe(403);
 		const big = await alex.json<{ mode: string }>(`/v1/workspaces/${wsId}/uploads`, { json: { name: "film.mov", size: 60 * 1024 * 1024, local: true } }).catch(() => ({ mode: "refused" }));
 		expect(big.mode).not.toBe("local");
+	});
+
+	test("the log stream: only a logs ticket for its instance, only from the web app, and a file ticket opens nothing", async () => {
+		const logs = (instance: string, ticketText: string, origin: string | null = ORIGIN) =>
+			fetch(`${base}/logs?instance=${instance}`, { headers: { authorization: `Yard-Ticket ${ticketText}`, ...(origin ? { origin } : {}) } });
+		expect((await logs("inst_1", await ticket(alex, { purpose: "file" }))).status).toBe(403);
+		expect((await logs("inst_1", "not.a-ticket")).status).toBe(403);
+		expect((await logs("inst_1", await ticket(alex, { purpose: "file" }), null)).status).toBe(403);
+		// The workspace has no project app here: the API refuses the ticket itself.
+		expect((await ticketFor(alex, { purpose: "logs", project: "ctr_missing", app: { repo: "atlas", name: "web" } })).status).toBe(404);
 	});
 
 	test("a runner without the listener: local tickets are refused with 409", async () => {

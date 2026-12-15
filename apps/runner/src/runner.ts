@@ -721,7 +721,7 @@ export class Runner {
 		if (!this.config.localDirect || this.localDirect) return;
 		try {
 			this.localDirect = startDirectServer(
-				{ runnerId: () => this.link?.runnerId ?? null, keys: () => this.link?.directKeys ?? [], webOrigins: () => this.link?.webOrigins ?? [], device: () => this.link?.deviceIdentity ?? null, api: () => this.api, registry: this.registry, version: RUNNER_VERSION },
+				{ runnerId: () => this.link?.runnerId ?? null, keys: () => this.link?.directKeys ?? [], webOrigins: () => this.link?.webOrigins ?? [], device: () => this.link?.deviceIdentity ?? null, api: () => this.api, registry: this.registry, version: RUNNER_VERSION, appLogs: () => this.hosting ?? null },
 				{ listen: "127.0.0.1:0", local: true },
 			);
 		} catch (err) {
