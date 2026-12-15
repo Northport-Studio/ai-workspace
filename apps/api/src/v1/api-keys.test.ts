@@ -58,7 +58,7 @@ describe("API keys", () => {
 		expect((await withKey(secret, "/v1/auth/me")).status).toBe(200);
 		const write = await withKey(secret, `/v1/orgs/${orgId}`, { method: "PATCH", json: { name: "Renamed" } });
 		expect([write.status, (await json(write)).code]).toEqual([403, "key_scope"]);
-		for (const [method, path] of [["GET", "/v1/me/api-keys"], ["POST", "/v1/me/api-keys"], ["PUT", "/v1/auth/password"], ["GET", "/v1/auth/passkeys"], ["POST", `/v1/cli/login/ABCD-EFGH/approve`]] as const) {
+		for (const [method, path] of [["GET", "/v1/me/api-keys"], ["POST", "/v1/me/api-keys"], ["PUT", "/v1/auth/password"], ["GET", "/v1/auth/passkeys"], ["POST", `/v1/cli/login/ABCD-EFGH/approve`], ["POST", `/v1/auth/handoff/ABCD-EFGH/approve`], ["GET", `/v1/auth/handoff/ABCD-EFGH`]] as const) {
 			const res = await withKey(secret, path, { method, json: method === "GET" ? undefined : { name: "x", scopes: ["read"] } });
 			expect([path, res.status, (await json(res)).code]).toEqual([path, 403, "key_not_allowed"]);
 		}

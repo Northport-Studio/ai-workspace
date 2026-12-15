@@ -60,3 +60,21 @@ export const cliLogin = pgTable("cli_login", {
 	expiresAt: ts("expires_at").notNull(),
 	createdAt: createdAt(),
 });
+
+/**
+ * Signing Yard for desktop's window in through the system browser (decision 029, phase 5): passkeys and GitHub work
+ * there when the window's engine cannot use them. The window holds the secret; the browser, signed in, confirms the
+ * code; then the window may redeem the secret once, within 60 seconds of the confirmation, for a session of its own.
+ * Only hashes are stored.
+ */
+export const signInHandoff = pgTable("sign_in_handoff", {
+	id: id("hnd"),
+	codeHash: text("code_hash").notNull().unique(),
+	secretHash: text("secret_hash").notNull().unique(),
+	userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+	approvedAt: ts("approved_at"),
+	deniedAt: ts("denied_at"),
+	redeemedAt: ts("redeemed_at"),
+	expiresAt: ts("expires_at").notNull(),
+	createdAt: createdAt(),
+});

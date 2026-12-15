@@ -22,6 +22,7 @@ import { registerConversationRoutes } from "./conversations.ts";
 
 import { registerApiKeyRoutes } from "./api-keys.ts";
 import { registerCliLoginRoutes } from "./cli-login.ts";
+import { registerHandoffRoutes } from "./handoff.ts";
 import { registerDirectRoutes } from "./direct.ts";
 import { registerAuthRoutes } from "./auth.ts";
 import { registerChatRoutes } from "./chats.ts";
@@ -75,6 +76,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerOrgRoutes(v1, deps);
 	registerApiKeyRoutes(v1, deps);
 	registerCliLoginRoutes(v1, deps);
+	registerHandoffRoutes(v1, deps);
 	registerRunnerConnectRoutes(v1, deps);
 	registerInviteRoutes(v1, deps);
 

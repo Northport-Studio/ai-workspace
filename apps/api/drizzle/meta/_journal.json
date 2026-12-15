@@ -1009,6 +1009,13 @@
       "when": 1797031985737,
       "tag": "0143_premium_sharon_ventura",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1797302017863,
+      "tag": "0144_parallel_microchip",
+      "breakpoints": true
     }
   ]
 }

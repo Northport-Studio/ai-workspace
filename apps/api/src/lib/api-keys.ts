@@ -125,6 +125,8 @@ const NEVER: Rule[] = [
 	// Connecting a mod's OAuth account stores a person's or the org's token (plan 16).
 	{ path: "/v1/workspaces/*/mods/*/oauth" },
 	{ path: "/v1/cli/login" },
+	// Yard for desktop's sign-in through the browser hands a session to the window: a key may not confirm one.
+	{ path: "/v1/auth/handoff" },
 	// Connecting a runner mints its tokens: confirmed by a person in the app, never with a key.
 	{ path: "/v1/runners/connect" },
 	{ path: "/v1/admin/claim" },

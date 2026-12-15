@@ -247,3 +247,29 @@ export const UpdateEmailPreferencesBody = EmailPreferences.partial().meta({ id: 
 /** The link in an optional email: who, which category, and the HMAC that proves the instance made it. */
 export const EmailUnsubscribeQuery = z.object({ u: z.string().min(1).max(64), c: EmailCategory, t: z.string().min(1).max(128) });
 export const EmailUnsubscribed = z.object({ category: EmailCategory }).meta({ id: "EmailUnsubscribed" });
+
+/** Yard for desktop's window starts signing in through the system browser (decision 029). */
+export const HandoffStart = z
+	.object({
+		/** Shown in the window and on the browser's page: `XXXX-XXXX`. */
+		code: z.string(),
+		/** Kept by the window to redeem with. Never shown, never in a URL. */
+		secret: z.string(),
+		/** The page to open in the system browser. */
+		verifyUrl: z.string(),
+		/** Seconds between redeem attempts. */
+		interval: z.number().int(),
+		expiresAt: z.string(),
+	})
+	.meta({ id: "HandoffStart" });
+
+export const HandoffRedeemBody = z.object({ secret: z.string().min(10) }).meta({ id: "HandoffRedeemBody" });
+
+/** `approved` comes once, with the session cookie and the user; later attempts say `expired`. */
+export const HandoffRedeem = z
+	.object({ status: z.enum(["pending", "approved", "denied", "expired"]), user: User.optional() })
+	.meta({ id: "HandoffRedeem" });
+
+export const HandoffRequest = z
+	.object({ code: z.string(), status: z.enum(["pending", "approved", "denied", "expired"]), expiresAt: z.string() })
+	.meta({ id: "HandoffRequest" });

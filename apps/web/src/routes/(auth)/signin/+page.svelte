@@ -1,11 +1,13 @@
 <script lang="ts">
-	import { onMount, tick } from "svelte";
+	import { onDestroy, onMount, tick } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Button, CodeInput, Icon, TextField } from "@yard/shared/ui";
 	import { auth, type PrimaryFactor, type SecondFactor, type TwoFactorChallenge } from "#lib/state/auth.svelte.ts";
 	import { safeNext, withEmail, withNext } from "#lib/format/nav.ts";
 	import { passkeysSupported } from "#lib/state/webauthn.ts";
+	import { inDesktop } from "#lib/desktop.ts";
+	import { BrowserSignIn } from "#lib/state/desktop-handoff.svelte.ts";
 
 	/** The address an invite was sent to, when the sign-in came from one. */
 	const invited = page.url.searchParams.get("email")?.trim() || null;
@@ -21,6 +23,13 @@
 	let pending = $state<"password" | "code" | "passkey" | "email" | "github" | null>(null);
 	let supported = $state(false);
 	let codeForm = $state<HTMLFormElement>();
+	/** In Yard for desktop's window: signing in through the system browser, where passkeys and GitHub always work. */
+	let desktop = $state(false);
+	const viaBrowser = new BrowserSignIn(async () => {
+		await auth.load();
+		await done();
+	});
+	onDestroy(() => viaBrowser.stop());
 
 	const next = $derived(safeNext(page.url.searchParams.get("next")));
 	const challenge = $derived(auth.challenge);
@@ -54,6 +63,7 @@
 	auth.cancelChallenge();
 	onMount(() => {
 		supported = passkeysSupported();
+		desktop = inDesktop();
 		void auth.loadProviders();
 		// GitHub comes back here when the account also needs its second step, or when the sign-in failed.
 		const params = page.url.searchParams;
@@ -215,6 +225,21 @@
 	{/if}
 	{#if supported}
 		<Button size="lg" full variant="secondary" loading={pending === "passkey"} disabled={auth.busy} onclick={passkey}>Sign in with a passkey</Button>
+	{/if}
+
+	{#if desktop}
+		<div class="flex flex-col gap-[8px]" data-browser-signin>
+			{#if viaBrowser.status === "waiting" && viaBrowser.code}
+				<p class="m-0 text-small text-fg-muted">Finish in your browser: confirm the code <span class="font-mono text-fg" data-handoff-code>{viaBrowser.code}</span> there. This window signs in by itself.</p>
+				<Button size="lg" full variant="ghost" onclick={() => viaBrowser.stop()}>Cancel</Button>
+			{:else}
+				<Button size="lg" full variant="secondary" loading={viaBrowser.status === "starting" || viaBrowser.status === "done"} disabled={auth.busy} onclick={() => void viaBrowser.start()}>Sign in with your browser</Button>
+				<p class="m-0 text-small text-fg-muted">For a passkey or GitHub: you sign in in your usual browser and this window follows.</p>
+				{#if viaBrowser.status === "denied"}<p class="m-0 text-small text-danger-text" role="alert">The sign-in was refused in the browser.</p>{/if}
+				{#if viaBrowser.status === "expired"}<p class="m-0 text-small text-danger-text" role="alert">The code expired. Try again.</p>{/if}
+				{#if viaBrowser.error}<p class="m-0 text-small text-danger-text" role="alert">{viaBrowser.error}</p>{/if}
+			{/if}
+		</div>
 	{/if}
 
 	<p class="m-0 text-center text-small text-fg-muted">New here? <a href={withEmail(withNext("/signup", next), invited)}>Create an account</a></p>
