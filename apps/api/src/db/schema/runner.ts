@@ -181,7 +181,7 @@ export const directTicket = pgTable(
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 		workspaceId: text("workspace_id").notNull(),
-		purpose: text("purpose", { enum: ["terminal", "file", "upload", "logs"] }).notNull(),
+		purpose: text("purpose", { enum: ["terminal", "file", "upload", "logs", "preview"] }).notNull(),
 		expiresAt: ts("expires_at").notNull(),
 		usedAt: ts("used_at"),
 		createdAt: createdAt(),

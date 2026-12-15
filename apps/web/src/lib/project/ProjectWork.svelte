@@ -136,7 +136,7 @@
 			</div>
 			<div id="ports" class={["flex min-w-0 flex-col", fills ? "min-h-[200px] flex-[2] overflow-auto" : ""]} data-project-ports-panel>
 				{#key container.id}
-					<PortsPanel previews={projectPreviews(container.id)} runnerOnline={!project.offline} publishHrefs={project.publishHrefs} />
+					<PortsPanel previews={projectPreviews(container.id, container.workspaceId)} runnerOnline={!project.offline} publishHrefs={project.publishHrefs} />
 				{/key}
 			</div>
 		{:else if tab === "talk"}

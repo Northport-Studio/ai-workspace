@@ -202,10 +202,14 @@ export const DirectTicketPayload = z.object({
 	/**
 	 * `upload`: one file written on the runner's loopback listener (local direct), at `path`, at most `size` bytes.
 	 * `logs`: one hosted app instance's log stream (`instanceId`) on the loopback listener.
+	 * `preview`: one port (`port`) of one project's box (`project`, its container id; `ctr` is its slug), served on the
+	 * loopback listener at `<port>-<project id>.localhost`; exchanged there for a cookie (decision 029).
 	 */
-	purpose: z.enum(["terminal", "file", "upload", "logs"]),
+	purpose: z.enum(["terminal", "file", "upload", "logs", "preview"]),
 	terminalId: z.string().optional(),
 	instanceId: z.string().optional(),
+	project: z.string().optional(),
+	port: z.number().int().min(1).max(65535).optional(),
 	path: z.string().optional(),
 	size: z.number().int().nonnegative().optional(),
 	/** Seconds since the epoch; a ticket opens a connection only before this. */

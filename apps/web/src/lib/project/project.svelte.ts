@@ -621,7 +621,7 @@ export class ProjectPage {
 	 * badge and panel blinked.
 	 */
 	readonly #appsKey = $derived(this.container ? `${this.container.workspaceId}/${this.container.id}` : null);
-	readonly previews = $derived(this.container && this.started && this.container.repos.every((repo) => repo.checkedOut !== false) ? projectPreviews(this.container.id) : null);
+	readonly previews = $derived(this.container && this.started && this.container.repos.every((repo) => repo.checkedOut !== false) ? projectPreviews(this.container.id, this.container.workspaceId) : null);
 	/** What the Context tab holds. Linked docs are counted with the links; the project's own source doc is listed there too. */
 	readonly contextCount = $derived(this.attachedCount + this.outputCount + (this.sourceDocExtra ? 1 : 0));
 	/** The one badge on the Apps tab: Live, Partial, Offline or Failed; null when nothing can run on this branch. */

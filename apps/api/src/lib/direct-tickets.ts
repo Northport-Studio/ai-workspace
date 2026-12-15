@@ -1,11 +1,13 @@
 import { canEditWorkspace, RequestError } from "@yard/shared";
 import { directProofMessage, type DirectTicketPayload } from "@yard/shared/protocol";
-import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { directTicket, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireSheetPath, workspaceAccess } from "./workspace-scope.ts";
 
 const TICKET_TTL_MS = 60_000;
+/** How long a local preview's cookie, opened with one `preview` ticket, may be rechecked (as the relayed preview's cookie). */
+export const PREVIEW_SESSION_MS = 12 * 3600_000;
 const SECRET = { scope: "instance" as const, owner: "direct", name: "ticket-key" };
 const b64url = (bytes: Uint8Array | ArrayBuffer) => Buffer.from(bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes).toString("base64url");
 
@@ -35,8 +37,16 @@ export class DirectTickets {
 			await this.authorize(runnerId, params.ticketId, params.path);
 			return { ok: true as const };
 		});
-		// Used tickets and expired ones are of no further use.
-		this.deps.scheduler.every("direct-tickets-sweep", 10 * 60_000, () => this.deps.db.delete(directTicket).where(lt(directTicket.expiresAt, new Date(Date.now() - 3600_000))));
+		this.deps.links.handle("direct.recheck", async (runnerId, params) => {
+			await this.recheck(runnerId, params.ticketId);
+			return { ok: true as const };
+		});
+		// Used tickets and expired ones are of no further use; a preview's ticket is asked again while its cookie lasts.
+		this.deps.scheduler.every("direct-tickets-sweep", 10 * 60_000, () =>
+			this.deps.db
+				.delete(directTicket)
+				.where(or(and(ne(directTicket.purpose, "preview"), lt(directTicket.expiresAt, new Date(Date.now() - 3600_000))), lt(directTicket.expiresAt, new Date(Date.now() - PREVIEW_SESSION_MS - 3600_000)))),
+		);
 	}
 
 	private loadKey(): Promise<TicketKey> {
@@ -64,7 +74,7 @@ export class DirectTickets {
 	}
 
 	/** A ticket for one connection, valid for a minute. */
-	async issue(input: { runnerId: string; userId: string; workspaceId: string; container: string | null; purpose: "terminal" | "file" | "upload" | "logs"; terminalId?: string; instanceId?: string; path?: string; size?: number }): Promise<{ ticket: string; expiresAt: Date }> {
+	async issue(input: { runnerId: string; userId: string; workspaceId: string; container: string | null; purpose: "terminal" | "file" | "upload" | "logs" | "preview"; terminalId?: string; instanceId?: string; project?: string; port?: number; path?: string; size?: number }): Promise<{ ticket: string; expiresAt: Date }> {
 		const key = await this.loadKey();
 		const expiresAt = new Date(Date.now() + TICKET_TTL_MS);
 		const [row] = await this.deps.db.insert(directTicket).values({ runnerId: input.runnerId, userId: input.userId, workspaceId: input.workspaceId, purpose: input.purpose, expiresAt }).returning({ id: directTicket.id });
@@ -78,6 +88,8 @@ export class DirectTickets {
 			purpose: input.purpose,
 			...(input.terminalId ? { terminalId: input.terminalId } : {}),
 			...(input.instanceId ? { instanceId: input.instanceId } : {}),
+			...(input.project ? { project: input.project } : {}),
+			...(input.port !== undefined ? { port: input.port } : {}),
 			...(input.path !== undefined ? { path: input.path } : {}),
 			...(input.size !== undefined ? { size: input.size } : {}),
 			exp: Math.floor(expiresAt.getTime() / 1000),
@@ -131,6 +143,21 @@ export class DirectTickets {
 				throw new RequestError(403, "ticket_refused", "This person may not open that file.");
 			});
 		}
+	}
+
+	/**
+	 * A local preview's cookie, again: its `preview` ticket was used once (`authorize`) and is asked about while the cookie
+	 * lasts, so a person removed from the workspace loses the preview within half a minute, as through the relay.
+	 */
+	async recheck(runnerId: string, ticketId: string): Promise<void> {
+		const { db } = this.deps;
+		const [row] = await db
+			.select()
+			.from(directTicket)
+			.where(and(eq(directTicket.id, ticketId), eq(directTicket.runnerId, runnerId), eq(directTicket.purpose, "preview"), isNotNull(directTicket.usedAt)));
+		if (!row || row.createdAt.getTime() + PREVIEW_SESSION_MS < Date.now()) throw new RequestError(403, "ticket_refused", "Open the preview again from Yard.");
+		const access = await workspaceAccess(db, row.userId, row.workspaceId);
+		if (!access || access.workspace.runnerId !== runnerId) throw new RequestError(403, "ticket_refused", "This person no longer has access to that workspace here.");
 	}
 
 	/**

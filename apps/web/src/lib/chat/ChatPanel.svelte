@@ -292,7 +292,7 @@
 	// The whole app as mods: Composer off reads the chat only (with the way to turn it on); Preview off drops its cards.
 	const shell = useShell();
 	const composerOff = $derived(!!shell?.featuresOff?.has("composer"));
-	const previews = $derived(scope && !shell?.featuresOff?.has("preview") ? projectPreviews(scope.containerId) : null);
+	const previews = $derived(scope && !shell?.featuresOff?.has("preview") ? projectPreviews(scope.containerId, workspace.id) : null);
 	const backgroundRunning = $derived(!!chat?.background.some((p) => p.state === "running"));
 	/** Where the publish dialog sends someone: the runner's hosting settings, and the project's apps. */
 	const publishHrefs = $derived({

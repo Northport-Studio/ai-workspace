@@ -10,13 +10,16 @@
  * minute; the runner checks the signature itself and then asks the API
  * (`direct.authorize`) once, so a removed member or a replayed ticket is
  * refused. Tickets come in a header or a WebSocket subprotocol, never in a
- * URL, and are never logged.
+ * URL, and are never logged. The one exception is a local preview's sign-in
+ * (`local-preview.ts`): a tab or a frame sends no header, so its one-use
+ * ticket is in the query and is answered with a redirect that drops it.
  */
 import { type AppLogLine, DirectTicketPayload, directProofMessage, FILE_CHUNK_BYTES, FILE_STREAM_WINDOW, type FileStreamOut, PtyClientChunk, type RootRef } from "@yard/shared/protocol";
 import { mimeFor, safeFileName } from "@yard/shared";
 import type { Server, ServerWebSocket } from "bun";
 import { readFileSync } from "node:fs";
 import type { DeviceIdentity } from "../device.ts";
+import { LOCAL_PREVIEW_AUTH_PATH, type LocalPreviewDeps, LocalPreviews, type PreviewSocket, previewHost } from "./local-preview.ts";
 import { log } from "../log.ts";
 import type { ApiChannel, RpcRegistry, StreamContext } from "../rpc.ts";
 
@@ -30,6 +33,8 @@ export interface DirectContext {
 	version: string;
 	/** Local direct: hosted apps' logs, when this runner hosts apps (`GET /logs`). */
 	appLogs?: () => { watchLogs(instanceId: string, since: number, tail: number, onLines: (lines: AppLogLine[]) => void): () => void } | null;
+	/** Local direct: a port of a running project box, for local previews (`local-preview.ts`). */
+	previewBox?: LocalPreviewDeps["open"];
 }
 
 /** A log stream says it is alive this often, so a proxy or the page notices one that died. */
@@ -50,7 +55,10 @@ export interface DirectOptions {
 	local?: boolean;
 }
 
-interface SocketData {
+type SocketData = TerminalSocket | PreviewSocket;
+
+interface TerminalSocket {
+	kind: "terminal";
 	ticket: DirectTicketPayload;
 	stream: { data: ((chunk: unknown) => void)[]; end: ((info: { dropped: boolean }) => void)[] } | null;
 	closed: boolean;
@@ -116,6 +124,18 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 		}
 	};
 
+	/** Local previews: `<port>-<project>.localhost` on this listener, behind a preview ticket and then a cookie. */
+	const previewBox = ctx.previewBox;
+	const previews = local && previewBox ? new LocalPreviews({ readTicket: (raw) => readTicket(raw, ctx, "preview"), authorize: (ticket) => authorize(ticket), recheck: async (ticketId) => {
+		try {
+			await ctx.api().call("direct.recheck", { ticketId });
+			return true;
+		} catch (err) {
+			log.warn("direct_refused", { purpose: "preview", reason: err instanceof Error ? err.message : String(err) });
+			return false;
+		}
+	}, open: previewBox }) : null;
+
 	const server = Bun.serve<SocketData, never>({
 		hostname: local ? "127.0.0.1" : host || "0.0.0.0",
 		port: Number(portText),
@@ -128,6 +148,12 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 			const loopback = peer === "127.0.0.1" || peer === "::1" || peer === "::ffff:127.0.0.1";
 			const ip = (!local && loopback && req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()) || peer;
 			const origin = req.headers.get("origin");
+			// A preview is a whole site (scripts, images, a dev server's hot reload): only its sign-in counts against the limit.
+			const preview = previews ? previewHost(req.headers.get("host"), srv.port ?? 0) : null;
+			if (preview && previews) {
+				if (url.pathname === LOCAL_PREVIEW_AUTH_PATH && limited(ip)) return new Response("slow down", { status: 429 });
+				return previews.fetch(req, preview, srv as unknown as Server<PreviewSocket>);
+			}
 			if (limited(ip)) return new Response("slow down", { status: 429 });
 			// A name that resolves to 127.0.0.1 (DNS rebinding) brings its own Host: only the loopback address itself is served.
 			if (local && !loopbackHost(req.headers.get("host"), srv.port ?? 0)) return new Response("host not allowed", { status: 421 });
@@ -158,7 +184,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				const raw = offered.find((p) => p.startsWith(TICKET_PROTOCOL))?.slice(TICKET_PROTOCOL.length);
 				const ticket = raw ? await readTicket(raw, ctx, "terminal") : null;
 				if (!ticket || ticket.terminalId !== terminal[1] || !(await authorize(ticket))) return new Response("ticket refused", { status: 403 });
-				const upgraded = srv.upgrade(req, { data: { ticket, stream: null, closed: false }, headers: { "sec-websocket-protocol": `${TICKET_PROTOCOL}${raw}` } });
+				const upgraded = srv.upgrade(req, { data: { kind: "terminal", ticket, stream: null, closed: false }, headers: { "sec-websocket-protocol": `${TICKET_PROTOCOL}${raw}` } });
 				return upgraded ? undefined : new Response("expected a WebSocket", { status: 400 });
 			}
 
@@ -232,6 +258,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 
 		websocket: {
 			async open(ws: ServerWebSocket<SocketData>) {
+				if (ws.data.kind === "preview") return previews?.websocket.open(ws as ServerWebSocket<PreviewSocket>);
 				const { ticket } = ws.data;
 				const listeners = { data: [] as ((chunk: unknown) => void)[], end: [] as ((info: { dropped: boolean }) => void)[] };
 				ws.data.stream = listeners;
@@ -251,6 +278,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				}
 			},
 			message(ws, raw) {
+				if (ws.data.kind === "preview") return previews?.websocket.message(ws as ServerWebSocket<PreviewSocket>, raw);
 				if (typeof raw !== "string") return;
 				let parsed: ReturnType<typeof PtyClientChunk.safeParse>;
 				try {
@@ -260,13 +288,15 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				}
 				if (parsed.success) for (const listener of ws.data.stream?.data ?? []) listener(parsed.data);
 			},
-			close(ws) {
+			close(ws, code, reason) {
+				if (ws.data.kind === "preview") return previews?.websocket.close(ws as ServerWebSocket<PreviewSocket>, code, reason);
 				ws.data.closed = true;
 				// Detaches this viewer; the shell stays for the next attach, as through the relay.
 				for (const listener of ws.data.stream?.end ?? []) listener({ dropped: true });
 			},
 		},
 	});
+
 	log.info("direct_listening", { listen: local ? `127.0.0.1:${server.port}` : options.listen, tls: !!(options.cert && options.key), ...(local ? { local: true } : {}) });
 	return server;
 }

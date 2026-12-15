@@ -27,9 +27,9 @@ export interface DirectTarget {
 	instanceId?: string;
 }
 
-type DirectBody = { purpose: "terminal" | "file"; terminalId?: string; container?: string } | { purpose: "logs"; project: string; app: { repo: string; name: string } };
+type DirectBody = { purpose: "terminal" | "file"; terminalId?: string; container?: string } | { purpose: "logs"; project: string; app: { repo: string; name: string } } | { purpose: "preview"; project: string; port: number };
 
-/** A ticket for this computer's loopback listener only (Yard for desktop), or null. `logs` tickets exist only there. */
+/** A ticket for this computer's loopback listener only (Yard for desktop), or null. `logs` and `preview` tickets exist only there. */
 export async function localDirectTicket(workspaceId: string, body: DirectBody): Promise<DirectTarget | null> {
 	const local = await localTicket(workspaceId, body);
 	lastLocal.set(workspaceId, !!local);

@@ -1079,6 +1079,11 @@ export const apiMethods = {
 	 */
 	/** `path`: for a file ticket of the workspace root, the file asked for (a tab's files need that tab to be the workspace's). */
 	"direct.authorize": defineMethod(z.object({ ticketId: z.string(), path: z.string().max(1000).optional() }), z.object({ ok: z.literal(true) })),
+	/**
+	 * A used `preview` ticket, again: whether its person may still see the project, for a local preview's
+	 * cookie (decision 029). Asked at most every 30 seconds per cookie, for up to 12 hours after the ticket was issued.
+	 */
+	"direct.recheck": defineMethod(z.object({ ticketId: z.string() }), z.object({ ok: z.literal(true) })),
 	/** A runner asks for signed bucket URLs for files of a workspace it hosts. The API builds the keys. */
 	"storage.sign": defineMethod(
 		z.object({ workspaceId: z.string(), items: z.array(SignItem).max(500) }),

@@ -9,6 +9,7 @@ import type { PreviewPort, PublishedPort, PublishOptions, PublishPortBody } from
 import { copyText } from "#lib/format/nav.ts";
 import { channels } from "@yard/shared/protocol";
 import { api, unwrap } from "#lib/api.ts";
+import { localDirectTicket } from "#lib/realtime/direct.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { preferences } from "#lib/state/preferences.svelte.ts";
 
@@ -51,6 +52,9 @@ export class ProjectPreviews {
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private seen: Set<number> | null = null;
 	private off: (() => void) | null = null;
+
+	/** The project's workspace, once a caller says it: what a local preview's ticket is asked for. */
+	workspaceId: string | null = null;
 
 	constructor(readonly containerId: string) {}
 
@@ -228,10 +232,20 @@ export class ProjectPreviews {
 		return this.ports.filter((p) => p.pid === pid || p.ancestors.includes(pid)).map((p) => p.port);
 	}
 
-	/** A signed address that opens the port for the signed-in person (for a tab, or a frame's src). */
-	async signedUrl(port: number, path = "/"): Promise<string> {
+	/**
+	 * A signed address that opens the port for the signed-in person (for a tab, or a frame's src), and the port's own
+	 * address there. In Yard for desktop on the computer whose runner has the project's box, it is the runner's loopback
+	 * listener (decision 029, local previews); otherwise, or when that fails, the API's preview domain.
+	 */
+	async signedAddress(port: number, path = "/"): Promise<{ src: string; url: string | null }> {
+		const local = this.workspaceId ? await localPreviewAddress(this.workspaceId, this.containerId, port, path).catch(() => null) : null;
+		if (local) return local;
 		const res = await unwrap(api.POST("/v1/containers/{id}/previews/{port}/open", { params: { path: { id: this.containerId, port } }, body: { path } }));
-		return res.redirect;
+		return { src: res.redirect, url: null };
+	}
+
+	async signedUrl(port: number, path = "/"): Promise<string> {
+		return (await this.signedAddress(port, path)).src;
 	}
 
 	/**
@@ -260,8 +274,9 @@ export class ProjectPreviews {
 	async show(port: number): Promise<void> {
 		this.opening = port;
 		try {
-			const src = await this.signedUrl(port);
-			const url = this.ports.find((p) => p.port === port)?.url ?? src;
+			const signed = await this.signedAddress(port);
+			const src = signed.src;
+			const url = signed.url ?? this.ports.find((p) => p.port === port)?.url ?? src;
 			this.shown = { port, src, url, key: Date.now() };
 		} catch (err) {
 			const e = err as { status?: number; message?: string };
@@ -281,14 +296,37 @@ export class ProjectPreviews {
 	}
 }
 
+/**
+ * `http://<port>-<project id without ctr_>.localhost:<listener port>`: the address of a project's port on this
+ * computer's loopback listener. Each port of each project is a site of its own, as on the preview domain.
+ */
+export function localPreviewOrigin(listener: string, containerId: string, port: number): string {
+	return `http://${port}-${containerId.replace(/^ctr_/, "")}.localhost:${new URL(listener).port}`;
+}
+
+/** Where the listener exchanges a `preview` ticket for its cookie, then sends the page on to `path`. */
+export function localPreviewSignIn(origin: string, ticket: string, path: string): string {
+	const next = path.startsWith("/") && !path.startsWith("//") ? path : "/";
+	return `${origin}/__yard/auth?${new URLSearchParams({ ticket, next })}`;
+}
+
+/** A local preview's sign-in address and own address, or null when this window cannot use one (then the relay is used). */
+export async function localPreviewAddress(workspaceId: string, containerId: string, port: number, path: string, ticket = localDirectTicket): Promise<{ src: string; url: string } | null> {
+	const target = await ticket(workspaceId, { purpose: "preview", project: containerId, port });
+	if (!target) return null;
+	const origin = localPreviewOrigin(target.url, containerId, port);
+	return { src: localPreviewSignIn(origin, target.ticket, path), url: `${origin}/` };
+}
+
 const shared = new Map<string, ProjectPreviews>();
 
-/** The one previews state of a project. */
-export function projectPreviews(containerId: string): ProjectPreviews {
+/** The one previews state of a project. `workspaceId`, when known, lets Yard for desktop open its ports locally. */
+export function projectPreviews(containerId: string, workspaceId?: string): ProjectPreviews {
 	let found = shared.get(containerId);
 	if (!found) {
 		found = new ProjectPreviews(containerId);
 		shared.set(containerId, found);
 	}
+	if (workspaceId) found.workspaceId = workspaceId;
 	return found;
 }

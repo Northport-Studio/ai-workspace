@@ -45,6 +45,17 @@ export function registerDirectRoutes(v1: App, deps: AppDeps): void {
 			return c.json({ url: null, ticket, expiresAt: expiresAt.toISOString(), deviceKey: host.deviceKey, instanceId: target.instanceId }, 200);
 		}
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		if (body.purpose === "preview") {
+			// A port of a project's box, as the relayed preview opens it (anyone who sees the workspace), served by the loopback
+			// listener of the workspace's own computer at `<port>-<project id>.localhost`. Local only.
+			if (!body.local || !body.project || !body.port) throw new RequestError(400, "invalid_request", "A preview ticket is local and names a project and a port.");
+			const { row: project } = await requireProject(c, body.project, "view");
+			if (project.workspaceId !== scope.workspace.id) throw new RequestError(404, "container_not_found");
+			const [host] = await db.select({ localDirect: runner.localDirect, deviceKey: runner.devicePublicKey }).from(runner).where(eq(runner.id, runnerId));
+			if (!host?.localDirect || !host.deviceKey) throw new RequestError(409, "direct_unavailable", "This workspace's computer has no local listener; use the relay.");
+			const { ticket, expiresAt } = await deps.direct.issue({ runnerId, userId: scope.auth.user.id, workspaceId: scope.workspace.id, container: project.slug, purpose: "preview", project: project.id, port: body.port });
+			return c.json({ url: null, ticket, expiresAt: expiresAt.toISOString(), deviceKey: host.deviceKey }, 200);
+		}
 		const [row] = await db.select({ url: runner.directUrl, status: runner.directStatus, localDirect: runner.localDirect, deviceKey: runner.devicePublicKey }).from(runner).where(eq(runner.id, runnerId));
 		if (body.local) {
 			// Local direct: the page reaches the runner on its own computer's loopback, an address the API cannot check. The page

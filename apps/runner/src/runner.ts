@@ -328,11 +328,7 @@ export class Runner {
 			},
 			// Published ports (docs/previews.md, Publishing a port) reach the box as a private preview does; never start it.
 			boxes: {
-				open: async (route) => {
-					const spec = this.boxes.spec(this.account(route.workspaceId), route.container);
-					if (!(await this.driver.running(spec.id))) return null;
-					return { address: this.ports.address(spec, route.port), release: this.boxes.hold(spec.id) };
-				},
+				open: (route) => this.openBoxPort(route),
 				listening: async (route) => {
 					const spec = this.boxes.spec(this.account(route.workspaceId), route.container);
 					if (!(await this.driver.running(spec.id))) return null;
@@ -717,11 +713,18 @@ export class Runner {
 	 * this runner without the relay. Its port is in the machine status (`localDirectPort`), which `yard desktop` reads over
 	 * the control pipe for the window; a failure to listen only leaves the relay.
 	 */
+	/** A loopback address for a port of a running box, holding the box while it is used; never starts it. */
+	private async openBoxPort(route: { workspaceId: string; container: string; port: number }): Promise<{ address: string; release: () => void } | null> {
+		const spec = this.boxes.spec(this.account(route.workspaceId), route.container);
+		if (!(await this.driver.running(spec.id))) return null;
+		return { address: this.ports.address(spec, route.port), release: this.boxes.hold(spec.id) };
+	}
+
 	private startLocalDirect(): void {
 		if (!this.config.localDirect || this.localDirect) return;
 		try {
 			this.localDirect = startDirectServer(
-				{ runnerId: () => this.link?.runnerId ?? null, keys: () => this.link?.directKeys ?? [], webOrigins: () => this.link?.webOrigins ?? [], device: () => this.link?.deviceIdentity ?? null, api: () => this.api, registry: this.registry, version: RUNNER_VERSION, appLogs: () => this.hosting ?? null },
+				{ runnerId: () => this.link?.runnerId ?? null, keys: () => this.link?.directKeys ?? [], webOrigins: () => this.link?.webOrigins ?? [], device: () => this.link?.deviceIdentity ?? null, api: () => this.api, registry: this.registry, version: RUNNER_VERSION, appLogs: () => this.hosting ?? null, previewBox: (route) => this.openBoxPort(route) },
 				{ listen: "127.0.0.1:0", local: true },
 			);
 		} catch (err) {

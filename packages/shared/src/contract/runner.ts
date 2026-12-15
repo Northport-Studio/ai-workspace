@@ -33,11 +33,16 @@ export const SetRunnerDirectBody = z.object({ url: z.string().trim().min(8).max(
 
 export const DirectTicketBody = z
 	.object({
-		/** `logs` (local only): one app's log stream, backlog then live lines, for the project `project` and its app `app`. */
-		purpose: z.enum(["terminal", "file", "logs"]),
+		/**
+		 * `logs` (local only): one app's log stream, backlog then live lines, for the project `project` and its app `app`.
+		 * `preview` (local only): port `port` of the project `project`'s box, on the loopback listener.
+		 */
+		purpose: z.enum(["terminal", "file", "logs", "preview"]),
+		/** `preview`: the port in the project's box. */
+		port: z.number().int().min(1).max(65535).optional(),
 		terminalId: z.string().optional(),
 		container: z.string().optional(),
-		/** `logs`: the project (container id) whose app it is. */
+		/** `logs` and `preview`: the project (container id). */
 		project: z.string().optional(),
 		/** `logs`: the app, by repository slug and name. */
 		app: z.object({ repo: z.string(), name: z.string() }).optional(),
