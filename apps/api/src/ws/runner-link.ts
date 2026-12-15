@@ -144,6 +144,9 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 					if (message.type === "ping") data.socket!.send({ type: "pong", t: message.t });
 					return;
 				}
+				// A ping before the welcome (a runner whose watchdog fired while it signed the challenge, a busy start) is
+				// answered: closing for it with helloInvalid stops the runner for good.
+				if (message.type === "ping") return data.socket!.send({ type: "pong", t: message.t });
 				if (data.hello && data.nonce) {
 					if (message.type !== "proof") return ws.close(LinkCloseCode.helloInvalid, "expected proof");
 					const hello = data.hello;

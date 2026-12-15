@@ -53,3 +53,19 @@ describe("yard connect on a computer that serves orgs already (addConnectedOrgs)
 		expect(listOrgs(dir).some((o) => o.id === "org_b")).toBe(true);
 	});
 });
+
+describe("yard connect keeps an org on the computer that still serves it", () => {
+	it("keeps the working token, clears the failure, and leaves the new registration unused", async () => {
+		addOrg(dir, "org_k0pz", "tok-home");
+		const orgs = listOrgs(dir);
+		updatePersistedConfig(dir, { orgs: orgs.map((o) => ({ ...o, failed: { reason: "the API refused the connection (4001 expected proof)", at: "2026-12-15T00:05:37Z", token: tokenHash("tok-home"), owner: "rnr_home" } })) });
+
+		const done = await addConnectedOrgs(dir, "https://api.test", [reg("rnr_new", "org_k0pz", "tok-new")], checks({ "tok-new": { ok: true, runnerId: "rnr_new" }, "tok-home": { ok: true, runnerId: "rnr_home" } }));
+
+		expect(done.map((d) => [d.local, d.updated, d.kept ?? null, d.error ?? null])).toEqual([["org_k0pz", false, "rnr_home", null]]);
+		const entry = listOrgs(dir).find((o) => o.id === "org_k0pz");
+		expect(entry?.token).toBe("tok-home");
+		expect(entry?.failed).toBeUndefined();
+		expect(entry?.replacedTokens ?? []).not.toContain(tokenHash("tok-home"));
+	});
+});
