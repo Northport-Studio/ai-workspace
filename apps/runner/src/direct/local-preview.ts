@@ -171,10 +171,6 @@ export class LocalPreviews {
 		}
 	}
 
-	/** Every cookie, gone (the runner signs out or stops). */
-	clear(): void {
-		this.sessions.clear();
-	}
 
 	private async relay(req: Request, url: URL, target: PreviewHost, box: { address: string; release: () => void }, server: Pick<Server<PreviewSocket>, "upgrade">): Promise<Response | undefined> {
 		let released = false;
