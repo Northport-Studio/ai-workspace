@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { finishedWord, GroupOrder, groupProjects, nextProject, nextStep, pageState, projectGroup } from "./project-groups.ts";
+import { finishedWord, GroupOrder, groupProjects, nextProject, nextStep, pageState, projectDocState, projectGroup } from "./project-groups.ts";
 
 type Row = Pick<ContainerDto, "id" | "status" | "agentState" | "flow" | "criteria" | "updatedAt">;
 
@@ -104,5 +104,21 @@ describe("pageState", () => {
 		expect(pageState(marked(withRepos("done", [repo({ unpushed: 0, pushed: true, pr: { state: "merged" } })])))).toMatchObject({ group: "merged" });
 		expect(pageState(marked(row("q", "done", "awaiting_input", "2026-01-01")))).toMatchObject({ group: "needs_you" });
 		expect(pageState(marked(row("w", "ready", "running", "2026-01-01")))).toMatchObject({ group: "running" });
+	});
+});
+
+describe("projectDocState", () => {
+	const now = Date.parse("2026-01-01T12:00:00Z");
+	test("a draft is New, a running project Working", () => {
+		expect(projectDocState(row("d", "draft", "idle", "2026-01-01"), { now })).toBe("new");
+		expect(projectDocState(row("w", "ready", "running", "2026-01-01"), { now })).toBe("working");
+	});
+	test("a question is Waiting for approval; a finished project Ready to merge", () => {
+		expect(projectDocState(row("q", "ready", "awaiting_input", "2026-01-01"), { now })).toBe("waiting");
+		expect(projectDocState(row("r", "done", "idle", "2026-01-01"), { now })).toBe("ready");
+	});
+	test("the merge queue and the agent's silence speak", () => {
+		expect(projectDocState(row("m", "done", "idle", "2026-01-01"), { now, mergeItem: { state: "checks" } })).toBe("merging");
+		expect(projectDocState(row("s", "ready", "running", "2026-01-01"), { now, lastEventAt: now - 11 * 60 * 1000 })).toBe("stalled");
 	});
 });

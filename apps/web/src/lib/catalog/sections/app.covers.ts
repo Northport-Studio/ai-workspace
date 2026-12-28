@@ -27,6 +27,8 @@ export const covers = [
 	"ComposerSuggest",
 	"TokenField",
 	"ModelPill",
+	"DocStateChip",
+	"DocStateLegend",
 	"AgentMenu",
 	"ComposerPicker",
 	"ConversationRange",

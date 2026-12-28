@@ -5,6 +5,8 @@ import TogetherStory from "./TogetherStory.svelte";
 import AppComposerStory from "./AppComposerStory.svelte";
 import AppFooterStory from "./AppFooterStory.svelte";
 import AppModelPillStory from "./AppModelPillStory.svelte";
+import AppDocStateStory from "./AppDocStateStory.svelte";
+import { DOC_STATES } from "@yard/shared/ui";
 
 const section = "app";
 type Part = Omit<Story, "section" | "title" | "render"> & { render?: Story["render"] };
@@ -365,6 +367,19 @@ export default [
 			"Disabled action": { container: "Billing banner copy", branch: "ctr/billing-banner-copy", additions: 0, deletions: 0, actionLabel: "View diff", actionDisabled: true },
 			"Long names": { repo: "northport/design-system", container: "Asset grid keyboard navigation and focus rings across every view", branch: "ctr/asset-grid-keyboard-navigation-and-focus-rings", additions: 184, deletions: 37, actionLabel: "View diff" },
 		},
+	}),
+	story(AppDocStateStory, {
+		component: "DocStateChip",
+		note: "a doc's one state, on its head, a card and a list row: the word and tone from `docState`; on Working the step it is on and Stop",
+		argTypes: { state: select([...DOC_STATES]), step: { control: "text" }, variant: select(["chip", "plain"]) },
+		args: { kind: "DocStateChip", state: "working", step: "Step 2 of 4 · writing the parser", variant: "chip" },
+		presets: Object.fromEntries(DOC_STATES.map((s) => [s, { state: s }])),
+	}),
+	story(AppDocStateStory, {
+		component: "DocStateLegend",
+		note: "the nine states with one line each, the doc's own marked: what each word means and who acts",
+		argTypes: { state: select([...DOC_STATES], "Current") },
+		args: { kind: "DocStateLegend", state: "ready" },
 	}),
 	story(AppModelPillStory, {
 		component: "ModelPill",

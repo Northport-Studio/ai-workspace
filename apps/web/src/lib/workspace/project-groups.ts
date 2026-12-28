@@ -1,7 +1,8 @@
 import type { NavKindSection, StatusTone } from "@yard/shared/ui";
 import { containerStatusInfo, worktreePrs } from "@yard/shared/ui/app/container-status.ts";
+import { docState, type DocMergeState, type DocState } from "@yard/shared/ui/app/doc-state.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { containerProgress, projectTestRuns, statusShip, testCaption, testsFailing } from "#lib/container/progress.ts";
+import { containerProgress, projectPlan, projectTestRuns, statusShip, testCaption, testsFailing } from "#lib/container/progress.ts";
 
 /**
  * What a project needs, the same in the Projects menu, the projects sidebar and the home page's "Needs you":
@@ -42,6 +43,29 @@ export function projectStatus(container: ProjectLike): { label: string; tone: St
 		prs: worktreePrs(container.repos),
 	});
 	return { label: info.label, tone: info.tone, kind: info.kind, ...(info.ship && { ship: info.ship }) };
+}
+
+/**
+ * A project's one doc state (New, Working, Waiting for approval, Ready to merge, Merging, Done, Conflict, Failed,
+ * Stalled), the one place the web app reads it from a project, so the doc, the sidebar, Home, the board and the phone
+ * agree. `mergeItem` is the project's latest merge-queue item; `lastEventAt` the agent's last event, for Stalled.
+ */
+export function projectDocState(
+	container: ProjectLike & Partial<Pick<ContainerDto, "progress" | "plan">>,
+	options: { mergeItem?: { state: DocMergeState } | null; lastEventAt?: string | number | null; now?: number } = {},
+): DocState {
+	const plan = container.progress !== undefined || container.plan !== undefined ? projectPlan({ progress: container.progress ?? null, plan: container.plan ?? null } as Pick<ContainerDto, "progress" | "plan">) : null;
+	return docState({
+		status: container.status,
+		agentState: container.agentState,
+		settingUp: !!container.setup,
+		criteria: container.criteria ? { done: container.criteria.done, total: container.criteria.total, skipped: container.criteria.skipped?.length ?? 0, accepted: !!container.criteria.acceptedAt, priorities: container.criteria.breakdown?.priorities ?? null } : null,
+		repos: container.repos ?? null,
+		mergeItem: options.mergeItem ?? null,
+		progressBlocked: !!plan?.stuck,
+		lastEventAt: options.lastEventAt ?? null,
+		now: options.now ?? Date.now(),
+	});
 }
 
 /**
