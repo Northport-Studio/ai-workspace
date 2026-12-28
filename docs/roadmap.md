@@ -7,6 +7,15 @@ change; when it finds something new, add it.
 
 ## Open work
 
+### Product direction: one doc, one state
+
+- The doc state exists: `docState` (`packages/shared/ui/app/doc-state.ts`) folds the status, the agent, the branches,
+  the merge queue and the progress file into one of New, Working, Waiting for approval, Ready to merge, Merging,
+  Done, Conflict, Failed and Stalled, with `DocStateChip` and `DocStateLegend`; the web app reads it through
+  `projectDocState`. Still out: the views use it (doc page, sidebar, Home, board, phone), the server sends it on
+  `container.status`, and the rest of the plan (live steps per requirement, questions and approvals with enforcement,
+  Request changes, Start here, Library docs, Machines, Approvals settings, comments, Hand to, tablet, handoff).
+
 ### Split panes, the rest
 
 - Every screen is a tab now, and a plain link to one (a sidebar place, a view link) drops into a pane. Still out: an
