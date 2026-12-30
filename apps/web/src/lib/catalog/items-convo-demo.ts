@@ -27,11 +27,19 @@ const MESSAGES = [
 	message("m2", 170, SAM, "Yes. Keep the bar in the table's footer, like in the [[doc:doc_users01]](Users table spec).", ["uploads/bulk-bar-sketch.png"]),
 ];
 
+/** The agent's finished turn as a run card (W11): what it read, edited and ran. */
+const DEMO_ACTIVITY = [
+	{ id: "a1", kind: "read", label: "Read UsersTable.svelte", detail: "src/lib/users/UsersTable.svelte", done: true, ok: true },
+	{ id: "a2", kind: "edit", label: "Edited UsersTable.svelte", detail: "src/lib/users/UsersTable.svelte", done: true, ok: true, input: JSON.stringify({ file_path: "src/lib/users/UsersTable.svelte", old_string: "<th>Name</th>", new_string: "<th><Checkbox /></th>\n<th>Name</th>\n" }) },
+	{ id: "a3", kind: "edit", label: "Wrote selection.ts", detail: "src/lib/users/selection.ts", done: true, ok: true, input: JSON.stringify({ file_path: "src/lib/users/selection.ts", content: "export class Selection {\n\tids = new Set<string>();\n\ttoggle(id: string) {}\n}\n" }) },
+	{ id: "a4", kind: "run", label: "Ran bun test src/lib/users", detail: "bun test src/lib/users", done: true, ok: true, output: " 18 pass\n 0 fail\nRan 18 tests" },
+];
+
 const AGENT: ItemAgentChat = {
 	chatId: "chat-demo",
 	messages: [
 		{ id: "t1", chatId: "chat-demo", role: "user", author: MIA, text: "Plan it from the spec, then start with the checkbox column.", attachments: [], createdAt: ago(120) },
-		{ id: "t2", chatId: "chat-demo", role: "agent", author: null, text: "The plan has two phases: **Selection** (checkbox column, selection state) and **Bulk actions** (shift-click, ⌘A, the bar). The checkbox column and the selection state are in. I am on shift-click ranges now.", attachments: [], createdAt: ago(60), activity: [{}, {}, {}] },
+		{ id: "t2", chatId: "chat-demo", role: "agent", author: null, text: "The plan has two phases: **Selection** (checkbox column, selection state) and **Bulk actions** (shift-click, ⌘A, the bar). The checkbox column and the selection state are in. I am on shift-click ranges now.", attachments: [], createdAt: ago(60), activity: DEMO_ACTIVITY },
 		{ id: "t3", chatId: "chat-demo", role: "user", author: MIA, text: "Make shift-click work across pages too.", attachments: [], createdAt: ago(4) },
 	],
 	live: { text: "Shift-click now keeps the anchor row when the page changes, so a range can span pages. Writing the tests for", step: "Editing src/lib/users/selection.ts" },

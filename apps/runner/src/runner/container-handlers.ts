@@ -235,6 +235,33 @@ export function registerContainerHandlers(this: Runner): void {
 		}
 	});
 
+	// W13: a video, written where pictures go (the path is the runner's own; the box only writes the file there).
+	r.method("screen.record", async (p) => {
+		const { account, root } = this.located({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container });
+		if (p.mode === "url" && !/^https?:\/\//i.test(p.url ?? "")) throw new RpcError("invalid_url", "A recording needs an http(s) URL.");
+		const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
+		const dir = p.container ? SCREENSHOTS_DIR : "uploads";
+		ensureDir(root, dir, this.owner(account));
+		const path = `${dir}/recording-${new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-")}.webm`;
+		const argv = ["bun", posix.join(this.driver.toolsDir, "yard-shot.ts"), p.mode, ...(p.mode === "url" ? [p.url!, "--viewport", `${p.width}x${p.height}`] : []), "--record", String(p.seconds), "-o", posix.join(root, path)];
+		const release = this.boxes.hold(spec.id, { kind: "screenshot", workspaceId: p.workspaceId, container: p.container ?? null });
+		try {
+			const res = await runInBox(this.driver, spec, argv, { cwd: root, timeoutMs: 90_000 + p.seconds * 1000 });
+			const line = res.stdout.trim().split("\n").at(-1) ?? "";
+			let report: { ok?: boolean; error?: string; width?: number; height?: number; warnings?: string[] } = {};
+			try {
+				report = JSON.parse(line);
+			} catch {
+				// Not JSON: the tool itself failed to run; stderr says why.
+			}
+			if (!report.ok) throw new RpcError("record_failed", report.error ?? (res.stderr.trim().split("\n").at(-1) || "The recording could not be made.").slice(0, 300));
+			this.api.emit("fs.changed", { workspaceId: account.workspaceId, container: p.container ?? null, paths: [path] });
+			return { path, width: report.width ?? 0, height: report.height ?? 0, seconds: p.seconds, warnings: report.warnings ?? [] };
+		} finally {
+			release();
+		}
+	});
+
 	r.stream("preview.open", async (p, stream) => {
 		const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
 		if (!(await this.driver.running(spec.id))) {

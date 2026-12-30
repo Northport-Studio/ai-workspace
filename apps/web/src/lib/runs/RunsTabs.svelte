@@ -1,10 +1,10 @@
 <script lang="ts">
-	// The Runs app's pages as links in a page's bar (W41, W45): Overview, Tests, Merge queue. The address keeps the
+	// The Runs app's pages as links in a page's bar (W41, W44, W45): Overview, Running, Tests, Merge queue. The address keeps the
 	// range (`?range=`) from page to page.
 	interface Props {
 		org: string;
 		scope: string;
-		current: "overview" | "tests" | "merge-queue";
+		current: "overview" | "running" | "tests" | "merge-queue" | null;
 		/** `?range=…` to carry over, if any. */
 		range?: string | null;
 		/** After the tabs, at the end of the row. */
@@ -15,6 +15,7 @@
 
 	const TABS = [
 		{ value: "overview", label: "Overview", path: "runs" },
+		{ value: "running", label: "Running", path: "runs/running" },
 		{ value: "tests", label: "Tests", path: "runs/tests" },
 		{ value: "merge-queue", label: "Merge queue", path: "runs/merge-queue" },
 	] as const;
@@ -23,7 +24,7 @@
 
 <nav class="p-tabs" aria-label="Runs">
 	{#each TABS as tab (tab.value)}
-		<a class={["p-tab", tab.value === current && "on"]} href="/{org}/{scope}/{tab.path}{tab.value === 'merge-queue' ? '' : q}" aria-current={tab.value === current ? "page" : undefined}>{tab.label}</a>
+		<a class={["p-tab", tab.value === current && "on"]} href="/{org}/{scope}/{tab.path}{tab.value === 'merge-queue' || tab.value === 'running' ? '' : q}" aria-current={tab.value === current ? "page" : undefined}>{tab.label}</a>
 	{/each}
 	{#if trailing}<span class="y-tabs-end">{@render trailing()}</span>{/if}
 </nav>

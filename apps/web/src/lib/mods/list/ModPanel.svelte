@@ -117,7 +117,7 @@
 	{/if}
 	<div class="flex flex-wrap gap-2">
 		<Button variant="secondary" size="sm" {href} data-mod-panel-open>Open</Button>
-		<Button variant="secondary" size="sm" href={`${base}/mods/${mod.id}/edit`} data-mod-panel-files><Icon name="code" size={16} />Open its files</Button>
+		<Button variant="secondary" size="sm" href={`${pageBase ?? base}/mods/${mod.id}/edit`} data-mod-panel-files><Icon name="code" size={16} />Open its files</Button>
 		{#if oncopy && canEdit}<Button variant="secondary" size="sm" onclick={oncopy} data-mod-panel-copy><Icon name="copy" size={16} />Copy as a new mod</Button>{/if}
 	</div>
 </div>

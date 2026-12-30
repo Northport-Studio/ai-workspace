@@ -133,6 +133,9 @@ chrome or colours: its elements render as Pane components, so a slot looks like 
 
 ## Adding a component to the design system
 
+Run `bun run check:catalog`, `bun run check:tokens`, `bun run check:pane` and
+`bun run check:stateless` after adding one.
+
 Export it from `packages/shared/ui`, add its name to the section's
 `*.covers.ts`, then add a story in `apps/web/src/lib/catalog/stories/` (see
 [Stories in the README](README.md#stories)). A component that cannot be
@@ -141,6 +144,8 @@ behaviour is unchanged; fixtures go in `apps/web/src/lib/catalog/*-demo.ts`.
 
 ## Not built yet (roadmap)
 
+A place with `built: false` in `lib/shell/places.ts` shows the shell's fallback
+(`PlaceFallback.svelte`); the Hierarchy sheet tags it "Not built". Beyond that:
 Luma, Figma and Linear integrations; approving each AI change to the spec;
 multiple chat tabs; dictation; comments;
 hosted "apps" for worktrees.

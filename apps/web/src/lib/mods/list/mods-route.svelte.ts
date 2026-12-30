@@ -50,7 +50,7 @@ export class ModsRouteState {
 		});
 	}
 
-	/** The classic project base (`/[org]/w/<slug>`): the editor (`…/mods/<id>/edit`) and making a mod are still there (O33). */
+	/** The classic project base (`/[org]/w/<slug>`): making a mod is still there; the editor is under `pageBase` (O33). */
 	get base(): string {
 		const p = this.#project();
 		return p ? `/${this.#org}/w/${p.slug}` : `/${this.#org}`;

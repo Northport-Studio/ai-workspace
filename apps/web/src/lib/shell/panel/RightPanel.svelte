@@ -63,7 +63,7 @@
 						{#if sid === "props"}
 							{#if object.props?.length}<KeyValue rows={object.props} layout={ps.width < 340 ? "stack" : "grid"} />{:else}<p class="p-c3 note">No properties.</p>{/if}
 						{:else}
-							<KeyValue rows={[{ key: "Kind", value: object.kind }, { key: "Id", value: object.ref ?? object.id, mono: true }]} />
+							<KeyValue rows={[{ key: "Kind", value: object.kind }, { key: "Id", value: object.ref?.replace(/^[a-z-]+:/, "") ?? object.id, mono: true }]} />
 						{/if}
 					{/snippet}
 				</Inspector>

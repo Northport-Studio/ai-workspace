@@ -5,6 +5,7 @@
   "by": "yard",
   "icon": "play",
   "feature": "running",
+  "foldedInto": "runs",
   "views": ["views/page.json"],
   "nav": [{ "id": "running", "label": "Running", "page": "/running", "where": "top", "order": 30, "phone": true, "keywords": ["servers", "terminals", "dev", "ports", "processes"] }],
   "description": "Servers, terminals and quick views agents left running, on one page with its sidebar row and header action. Off, what runs keeps running."

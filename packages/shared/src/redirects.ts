@@ -66,6 +66,7 @@ export const REDIRECT_ROWS = [
 	"search",
 	"mod-page",
 	"folded-mod",
+	"docs-mod",
 	"org-runners",
 	"org-hosters",
 	"org-project",
@@ -177,6 +178,11 @@ export function foldedModRedirect(org: string, key: string, mod: string): Redire
 	return fold ? { href: `/${org}/${key}/${fold.into}`, row: "folded-mod", place: fold.into } : null;
 }
 
+/** One doc of the folded Docs mod (A36): the doc's own page in the Docs app, its slug kept and its comment open. */
+function docsModRedirect(org: string, key: string, slug: string, params: URLSearchParams): Redirect {
+	return { href: `/${org}/${key}/docs/${enc(slug)}${query([["comment", params.get("comment")]])}`, row: "docs-mod", place: "docs" };
+}
+
 /** `?a=1&b=2` from pairs, leaving out empty values; "" when there are none. */
 function query(pairs: [string, string | null | undefined][]): string {
 	const q = new URLSearchParams();
@@ -258,6 +264,8 @@ export async function resolveRedirect(org: string, pathname: string, search: str
 		const item = second.toUpperCase();
 		return { href: `/${org}/${keyOf(item)}/items/${item}`, row: "org-item", place: "items" };
 	}
+	// The Docs mod's page of one doc (`/[org]/[KEY]/mods/docs/<doc>`, A36): that doc in the Docs app.
+	if (first && /^[A-Z][A-Z0-9]{1,5}$/.test(first) && second === "mods" && path[2] === "docs" && (path[3] ?? params.get("doc"))) return docsModRedirect(org, first, path[3] ?? params.get("doc")!, params);
 	// A folded mod's page in the new shape (`/[org]/[KEY]/mods/<mod>`): the app it folded into.
 	if (first && /^[A-Z][A-Z0-9]{1,5}$/.test(first) && second === "mods" && path[2]) return foldedModRedirect(org, first, path[2]);
 	if (first !== "w" || !second) return null;
@@ -341,7 +349,8 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 			return go("ws-home", "home", at(""));
 		case "chat": {
 			const id = params.get("id") ?? a;
-			return go("ws-chat", "chat", id ? `/${org}/chat/${enc(id)}` : `/${org}/chat${query([["project", key]])}`);
+			// The workspace agent chat is an agent DM of Chat now (W37): the same chat row, at its new address.
+			return go("ws-chat", "chat", id ? `/${org}/chat/agent/${enc(id)}` : `/${org}/chat${query([["project", key]])}`);
 		}
 		case "c": {
 			if (!a) return go("projects", "items", at("items"));
@@ -406,8 +415,12 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 			return go("computers", "settings", `/${org}/settings/machines${query([["machine", params.get("computer")]])}`);
 		case "accounts":
 			return go("accounts", "settings", `/${org}/settings/agents`);
-		case "mods":
+		case "mods": {
+			// The Docs mod's page of one doc (A36): the doc, by its slug, in the Docs app.
+			const doc = a === "docs" ? (b ?? params.get("doc")) : null;
+			if (doc) return docsModRedirect(org, key, (await lookups.docSlug?.(workspace, doc)) ?? doc, params);
 			return (a && foldedModRedirect(org, key, a)) || go("mods", "mods", at("mods", encPath(rest.slice(1).join("/"))));
+		}
 		case "actions": {
 			// An action, its editor and its runs: the automation it became (A77), the editor its Steps tab.
 			if (!a) return go("actions", "automations", at("automations"));
@@ -441,7 +454,7 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 			return go("prototypes", "prototypes", at("prototypes", enc(slug), query([["screen", params.get("screen")]])));
 		}
 		case "running":
-			return go("running", "runs", at("runs"));
+			return go("running", "runs", at("runs", "running"));
 		case "terminal":
 			// The Files editor with its Terminal panel open (A77).
 			return go("terminal", "files", at("files", "", "?terminal"));

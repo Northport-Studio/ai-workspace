@@ -8,15 +8,19 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import type { RunKind, SavedView } from "@yard/shared/contract";
+	import type { Run, RunDiagnosis, RunKind, SavedView } from "@yard/shared/contract";
 	import { Icon, IconButton, Menu, MenuDivider, MenuItem, PageShell, type PinnedRow } from "@yard/shared/ui";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
 	import { copyText } from "#lib/format/nav.ts";
 	import { KIND_LABEL, KINDS, parseViewQuery, rangeOf, type RangeDays } from "#lib/runs/kpis.ts";
 	import RunsOverviewView from "#lib/runs/RunsOverviewView.svelte";
 	import RunsTabs from "#lib/runs/RunsTabs.svelte";
-	import { httpRuns } from "#lib/runs/runs-api.ts";
+	import { explainText, fixMessage, RunFixes, weekAggregate, weekSummaryText } from "#lib/runs/diagnosis.svelte.ts";
+	import { httpRun, httpRuns } from "#lib/runs/runs-api.ts";
 	import { RunsOverview } from "#lib/runs/runs.svelte.ts";
+	import { askContext } from "#lib/ask/ask-context.svelte.ts";
+	import { RUNS_OVERVIEW_ASK, runsAskChips } from "#lib/runs/ask-chips.ts";
+	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
 	import { getShellState } from "#lib/shell/shell.svelte.ts";
 	import { orgPinRow } from "#lib/shell/places.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -37,7 +41,27 @@
 	const mode = $derived<"chart" | "table">(params.get("show") === "table" ? "table" : "chart");
 
 	const overview = new RunsOverview(httpRuns(), () => ({ org: org.org?.id ?? null, project: project?.id ?? null, days, kinds }));
+	// Ask looks at the runs the overview calls out (W39).
+	$effect(() => {
+		const chips = runsAskChips(overview.alerts);
+		return untrack(() => askContext.set(RUNS_OVERVIEW_ASK, chips));
+	});
 	const projectKeys = $derived(new Map(scopes.projects.map((p) => [p.id, p.key ?? p.name])));
+	const panel = getPanelState();
+	const fixes = new RunFixes(httpRun());
+	const runHref = (id: string) => `/${slug}/${scope}/runs/${id}`;
+
+	async function applyFix(run: Run, fix: RunDiagnosis["fixes"][number]) {
+		const machine = fix.machineId ? (overview.machines.find((m) => m.id === fix.machineId)?.name ?? null) : null;
+		const result = await fixes.apply(run.id, fix);
+		if (!result) return void toasts.show(fixes.error ?? "Could not apply the fix", "error");
+		toasts.show(fixMessage(fix, result, machine));
+		overview.dismiss(run.id);
+		void overview.load();
+	}
+	// Only puts the question in Ask: the agent runs when the person sends it.
+	const explain = (run: Run, label: string) => panel?.askAbout(explainText(run, label));
+	const summarise = () => panel?.askAbout(weekSummaryText(weekAggregate(overview.runs, new Date()), project ? project.name : "all projects"));
 
 	let now = $state(new Date()); // ui-state: the clock "Updated … ago" reads, ticking
 	let moreAnchor = $state<HTMLElement | null>(null); // ui-state: the ⋯ menu's anchor, open while set
@@ -147,5 +171,11 @@
 		{onview}
 		onunpin={shell ? (row) => void shell.pins.unpin(row.id) : undefined}
 		onmovepin={shell ? (id, to) => void shell.pins.move(id, to) : undefined}
+		onopen={(id) => void goto(runHref(id))}
+		{runHref}
+		onfix={(run, fix) => void applyFix(run, fix)}
+		fixBusy={(id) => fixes.busyOf(id)}
+		onexplain={panel ? explain : undefined}
+		onsummarise={panel ? summarise : undefined}
 	/>
 </PageShell>

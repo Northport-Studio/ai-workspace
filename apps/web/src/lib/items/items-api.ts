@@ -5,9 +5,14 @@
 import type { CrewOverview, Item, ItemList, ItemLookup, WorkspaceUsage } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { AppsView } from "#lib/apps/apps.svelte.ts";
+import { ChatRegistry } from "#lib/chat/chat.svelte.ts";
 import { WorktreeGit } from "#lib/code/git.svelte.ts";
+import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
+import { ConflictReview } from "#lib/conflicts/review.svelte.ts";
+import { DiffReview } from "#lib/project/diff-review.svelte.ts";
 import { projectPreviews } from "#lib/container/previews.svelte.ts";
 import { subscribeTopic } from "#lib/realtime/topics.ts";
+import { auth } from "#lib/state/auth.svelte.ts";
 import { TerminalList } from "#lib/terminal/list.svelte.ts";
 import { ItemChanges } from "./changes.svelte.ts";
 import type { ItemContainer, ItemPageDeps, ItemTools } from "./item.svelte.ts";
@@ -57,18 +62,50 @@ export function httpItemPage(extra: Pick<ItemPageDeps, "undo" | "toast">): ItemP
 	};
 }
 
-/** The tabs' systems for a container: Changes (its worktrees' git), Preview (apps and ports), Terminals. */
-export function itemTools(toast: Toast): ItemTools<WorktreeGit, AppsView, ReturnType<typeof projectPreviews>, TerminalList> {
+type User = () => { id: string; name: string } | null;
+
+/**
+ * Sends to my chat in the item's box, naming the comment threads it carries so they are marked sent (W15 "Send to
+ * agent"): the turn is queued there with the threads when the agent is busy.
+ */
+function boxChat(workspaceId: string, containerId: string, user: User) {
+	let registry: ChatRegistry | null = null;
+	return async (text: string, threadIds: string[]): Promise<boolean> => {
+		registry ??= new ChatRegistry({ workspaceId: () => workspaceId, user: () => user() ?? { id: "", name: "" } });
+		const tabs = registry.tabs(containerId);
+		if (!tabs.loaded) await tabs.load();
+		if (!tabs.mineId) return false;
+		return registry.controller(tabs.mineId, containerId).send(text, threadIds.length ? { commentThreads: threadIds } : {});
+	};
+}
+
+/** The tabs' systems for a container: Changes (its worktrees' git, comments on lines, conflicts), Preview (apps and ports), Terminals. */
+export function itemTools(toast: Toast, user: User = () => (auth.user ? { id: auth.user.id, name: auth.user.name } : null)): ItemTools<WorktreeGit, AppsView, ReturnType<typeof projectPreviews>, TerminalList> {
 	return {
-		changes: (container) =>
-			new ItemChanges({
+		changes: (container) => {
+			const conflicts = new ConflictsState(container.workspaceId);
+			return new ItemChanges({
 				storage: storage(),
+				review: new DiffReview({
+					workspaceId: container.workspaceId,
+					container: { id: container.id, slug: container.slug },
+					agent: () => "The agent",
+					ask: boxChat(container.workspaceId, container.id, user),
+					toast,
+					me: () => user()?.id,
+				}),
+				conflicts: {
+					list: () => conflicts.list.filter((conflict) => conflict.container === container.slug),
+					open: (id, onresolved) => new ConflictReview(container.workspaceId, id, { onresolved: () => (toast("Conflict resolved"), onresolved()) }),
+					start: () => conflicts.start(),
+				},
 				repos: () => container.repos.map((repo) => ({ ...repo })),
 				git: (repo) => {
 					const full = container.repos.find((r) => r.linkId === repo.linkId)!;
 					return new WorktreeGit({ workspaceId: container.workspaceId, container: { slug: container.slug, title: container.title }, repo: full, toast });
 				},
-			}),
+			});
+		},
 		apps: (container) => new AppsView({ containerId: container.id, workspaceId: container.workspaceId, toast }),
 		previews: (container) => projectPreviews(container.id),
 		terminals: (container) => new TerminalList(container.workspaceId, container.slug),

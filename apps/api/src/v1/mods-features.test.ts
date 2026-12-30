@@ -50,66 +50,57 @@ describe("Yard's features as mods", () => {
 
 	test("every feature is a By Yard mod, on by default", async () => {
 		const { mods } = await json<{ mods: ModSummary[] }>(alex.get(`${base}/mods`));
-		for (const id of ["actions", "insights", "health-checks", "feedback", "prototypes", "messages", "docs", "sidebar", "composer", "preview", "running"]) {
+		for (const id of ["insights", "feedback", "messages", "sidebar", "composer", "preview"]) {
 			expect(mods.find((m) => m.id === id)).toMatchObject({ source: "byyard", on: true });
 		}
 		// Folded into core apps (plan O59): not on as mods, but their features stay on.
-		expect(mods.find((m) => m.id === "plan")).toMatchObject({ source: "byyard", on: false, foldedInto: "items" });
-		expect(mods.find((m) => m.id === "everything")).toMatchObject({ source: "byyard", on: false, foldedInto: "files" });
-		expect(mods.find((m) => m.id === "hosting")).toMatchObject({ source: "byyard", on: false, foldedInto: "apps" });
+		const folded = { plan: "items", tickets: "items", everything: "files", hosting: "apps", actions: "automations", "health-checks": "automations", prototypes: "prototypes", docs: "docs", running: "runs" };
+		for (const [id, app] of Object.entries(folded)) expect(mods.find((m) => m.id === id), id).toMatchObject({ source: "byyard", on: false, foldedInto: app });
 		expect(await off()).toEqual([]);
 	});
 
 	test("a feature's page is its mod's page view: on, the view is there; off, it goes (plan 17)", async () => {
 		const pageOf = async () => {
 			const { mods } = await json<{ mods: { id: string; views: { path: string; view: { id?: string; slots: unknown } }[] }[] }>(alex.get(`${base}/active-mods`));
-			return mods.find((m) => m.id === "actions")?.views.find((v) => v.path === "views/page.json") ?? null;
+			return mods.find((m) => m.id === "insights")?.views.find((v) => v.path === "views/page.json") ?? null;
 		};
-		expect(await pageOf()).toMatchObject({ view: { id: "page", slots: ["pane.tab"] } });
-		await turn("actions", false);
+		expect(await pageOf()).not.toBeNull();
+		await turn("insights", false);
 		expect(await pageOf()).toBeNull();
-		await turn("actions", true);
+		await turn("insights", true);
 		expect(await pageOf()).not.toBeNull();
 	});
 
-	test("turning Health checks off takes its commands and rules away, and the core keeps working; on brings them back", async () => {
+	test("Health checks is part of Automations: it can't be turned off, and its commands and rules stay", async () => {
 		const before = await box({ op: "monitors.flows.list" });
 		expect(before).not.toBe("feature_off");
 		expect(prompt([])).toContain("# Monitors");
-
-		await turn("health-checks", false);
-		expect(await off()).toEqual(["health"]);
-		expect(await box({ op: "monitors.flows.list" })).toBe("feature_off");
-		expect(prompt(["health"])).not.toContain("# Monitors");
-		// The core, and the other features, carry on.
-		expect(await box({ op: "insights.list" })).not.toBe("feature_off");
-		expect(await box({ op: "mods.list" })).toBe("ok");
-		expect(prompt(["health"])).toContain("# Setting up apps");
-
-		await turn("health-checks", true);
+		const res = await alex.put(`${base}/mods/health-checks/enabled`, { scope: "workspace", enabled: false });
+		expect(res.status).toBe(409);
+		expect(await res.json()).toMatchObject({ code: "mod_folded", foldedInto: "automations" });
 		expect(await off()).toEqual([]);
 		expect(await box({ op: "monitors.flows.list" })).toBe(before);
+		// A feature still leaves the prompt with its rules when it is off by name.
+		expect(prompt(["health"])).not.toContain("# Monitors");
+		expect(prompt(["health"])).toContain("# Setting up apps");
 	});
 
 	test("the shell's parts are mods too: off, each is listed off for the page to hide, and back on when turned on", async () => {
-		// Everything folded into Files (plan O59): it is no longer a part that turns off.
-		for (const mod of ["sidebar", "composer", "preview", "running"]) await turn(mod, false);
-		expect([...(await off())].sort()).toEqual(["composer", "preview", "running", "sidebar"]);
+		// Everything folded into Files and Running into Runs (plan O59): they are no longer parts that turn off.
+		for (const mod of ["sidebar", "composer", "preview"]) await turn(mod, false);
+		expect([...(await off())].sort()).toEqual(["composer", "preview", "sidebar"]);
 		// They own no routes: the core and the other features carry on.
 		expect(await box({ op: "mods.list" })).toBe("ok");
 		expect(await box({ op: "insights.list" })).not.toBe("feature_off");
-		for (const mod of ["sidebar", "composer", "preview", "running"]) await turn(mod, true);
+		for (const mod of ["sidebar", "composer", "preview"]) await turn(mod, true);
 		expect(await off()).toEqual([]);
 	});
 
-	test("Prototypes is a mod: on, the agent is told how to make one; off, that goes, and on brings it back", async () => {
+	test("Prototypes is an app now: the agent is always told how to make one", async () => {
 		expect(prompt(await off())).toContain("# Prototypes");
-		await turn("prototypes", false);
-		expect(await off()).toContain("prototypes");
-		expect(prompt(await off())).not.toContain("# Prototypes");
-		await turn("prototypes", true);
+		expect((await alex.put(`${base}/mods/prototypes/enabled`, { scope: "workspace", enabled: false })).status).toBe(409);
 		expect(await off()).not.toContain("prototypes");
-		expect(prompt(await off())).toContain("# Prototypes");
+		expect(prompt(["prototypes"])).not.toContain("# Prototypes");
 	});
 
 	test("each feature's rules leave the prompt with it", () => {
@@ -123,10 +114,6 @@ describe("Yard's features as mods", () => {
 		await json(alex.post(`${base}/mods/health-checks/drafts/${draft.id}/decision`, { decision: "approve" }));
 		const copy = await json<ModDetail>(alex.get(`${base}/mods/health-checks`));
 		expect(copy).toMatchObject({ source: "local", copiedFrom: { id: "health-checks" } });
-		expect(await off()).toEqual([]);
-		await turn("health-checks", false);
-		expect(await off()).toEqual(["health"]);
-		await turn("health-checks", true);
 		expect(await off()).toEqual([]);
 	});
 });

@@ -22,11 +22,13 @@
 		onselect?: (id: string) => void;
 		onrun?: (a: AutomationSummary) => void;
 		ontoggle?: (a: AutomationSummary, enabled: boolean) => void;
+		/** A phone (A66): the name and the actions, with the trigger, health and last run under the name. */
+		compact?: boolean;
 	}
 
-	let { automations, selected = null, loading = false, error = null, busy = null, filtered = false, now = Date.now(), onselect, onrun, ontoggle }: Props = $props();
+	let { automations, selected = null, loading = false, error = null, busy = null, filtered = false, now = Date.now(), onselect, onrun, ontoggle, compact = false }: Props = $props();
 
-	const columns: TableColumn[] = [
+	const WIDE: TableColumn[] = [
 		{ key: "name", label: "Automation" },
 		{ key: "trigger", label: "Trigger", width: "180px" },
 		{ key: "health", label: "Health", width: "104px" },
@@ -34,6 +36,11 @@
 		{ key: "next", label: "Next", width: "88px" },
 		{ key: "actions", label: "", width: "72px", align: "end" },
 	];
+	const COMPACT: TableColumn[] = [
+		{ key: "name", label: "Automation" },
+		{ key: "actions", label: "", width: "72px", align: "end" },
+	];
+	const columns = $derived(compact ? COMPACT : WIDE);
 
 
 </script>
@@ -63,7 +70,13 @@
 								{#if a.draft}<span class="p-badge outline">Draft</span>{:else if !a.indexed}<span class="p-badge outline" title="Not moved to the new engine yet">Old</span>{/if}
 								{#if a.button?.palette}<span class="p-c3" title="Has a button in ⌘K"><Icon name="command" size="sm" /></span>{/if}
 							</span>
-							<span class="p-c3 desc">{a.description || a.path}</span>
+							{#if compact}
+								<span class="p-c3 desc"
+									>{triggerText(a)}{#if a.health} · <span class="p-dot-c" style:--c={HEALTH_LOOK[a.health].color} aria-hidden="true"></span> {HEALTH_LOOK[a.health].label}{:else if !a.enabled} · Paused{/if} · {a.lastRunAt ? timeAgo(a.lastRunAt, { now }) : "never run"}</span
+								>
+							{:else}
+								<span class="p-c3 desc">{a.description || a.path}</span>
+							{/if}
 						</div>
 					</div>
 				{:else if column.key === "trigger"}

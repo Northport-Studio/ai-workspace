@@ -26,7 +26,7 @@
 	{/if}
 	{#if view === "item" || view === "split"}
 		<div class="item" class:side={view === "split"}>
-			<ItemView page={item} split={view === "split"} fullHref="#" childHref={() => "#"} ontab={(v) => item.setTab(v)} onclose={() => {}} />
+			<ItemView page={item} split={view === "split"} fullHref="#" childHref={() => "#"} ontab={(v) => item.setTab(v)} onclose={() => {}} {phone} />
 		</div>
 	{/if}
 </div>

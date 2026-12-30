@@ -29,9 +29,12 @@
 		onlive?: (live: boolean) => void;
 		onphone?: (phone: boolean) => void;
 		onkey?: (e: KeyboardEvent) => void;
+		/** A marker on the scrub per comment, at its moment (percent of the round). */
+		markers?: readonly { id: string; x: number; label: string }[];
+		onmarker?: (id: string) => void;
 	}
 
-	let { screen, screens, playing, media, t, duration, paused, live = false, phone = false, ontoggle, onseek, onnext, onprev, onlive, onphone, onkey }: Props = $props();
+	let { screen, screens, playing, media, t, duration, paused, live = false, phone = false, ontoggle, onseek, onnext, onprev, onlive, onphone, onkey, markers = [], onmarker }: Props = $props();
 
 	const shown = $derived(screen ? media[screen.id] : undefined);
 	const picture = $derived(phone && shown?.phone ? shown.phone : (shown?.url ?? null));
@@ -93,6 +96,8 @@
 		<span>{clock(t)}</span>
 		<div class="p-scrub scrub" style:--v="{progress}%" role="slider" tabindex="-1" aria-label="Playhead" aria-valuemin={0} aria-valuemax={duration} aria-valuenow={Math.round(t)} aria-valuetext={clock(t)} onpointerdown={scrub} onpointermove={scrub}>
 			{#each screens.slice(1) as s (s.id)}<i style:--x="{span(s, duration).x}%"></i>{/each}
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			{#each markers as m (m.id)}<b style:--x="{m.x}%" title={m.label} onpointerdown={(e) => e.stopPropagation()} onclick={() => onmarker?.(m.id)} data-proto-marker></b>{/each}
 		</div>
 		<span class="p-c3">{clock(duration)}</span>
 		{#if screen?.kind === "html"}

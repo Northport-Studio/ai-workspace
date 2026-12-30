@@ -7,6 +7,7 @@
 import { messageUploadDir, type ChatSummaryDto, type ConversationDto, type ConversationMessageDto } from "@yard/shared/contract";
 import type { ChatMessageDto } from "#lib/chat/chat-model.ts";
 import type { ComposerMessage } from "#lib/composer/types.ts";
+import { runCard, type RunCardView } from "#lib/runs/run-card.ts";
 
 export type Audience = "agent" | "team";
 
@@ -17,14 +18,14 @@ export interface StreamPerson {
 }
 
 export type StreamEntry =
-	| { kind: "turn"; id: string; at: string; role: "user" | "agent"; author: StreamPerson | null; text: string; attachments: string[]; chatId: string; steps: number }
+	| { kind: "turn"; id: string; at: string; role: "user" | "agent"; author: StreamPerson | null; text: string; attachments: string[]; chatId: string; steps: number; card: RunCardView | null }
 	| { kind: "message"; id: string; at: string; author: StreamPerson; text: string; attachments: string[]; agent: string | null }
 	| { kind: "handover"; id: string; at: string; text: string }
 	| { kind: "summary"; id: string; at: string; author: StreamPerson; text: string; mine: boolean; chatId: string };
 
 export interface StreamInput {
 	/** The agent chat's messages, each with the chat it is in. */
-	turns: (Pick<ChatMessageDto, "id" | "role" | "author" | "text" | "attachments" | "createdAt"> & { chatId: string; activity?: unknown[] })[];
+	turns: (Pick<ChatMessageDto, "id" | "role" | "author" | "text" | "attachments" | "createdAt"> & { chatId: string; activity?: unknown[]; subagents?: unknown; error?: unknown; cancelled?: unknown; agent?: unknown })[];
 	messages: Pick<ConversationMessageDto, "id" | "author" | "body" | "attachments" | "createdAt" | "deletedAt" | "agent" | "threadRootId">[];
 	summaries?: ChatSummaryDto[];
 	/** "Claude": how the agent is named in the lines. */
@@ -46,7 +47,7 @@ export function conversationStream(input: StreamInput): StreamEntry[] {
 			if (t.text.trim()) rows.push({ kind: "handover", id: `sys:${t.id}`, at: t.createdAt, text: t.text.trim() });
 			continue;
 		}
-		rows.push({ kind: "turn", id: t.id, at: t.createdAt, role: t.role, author: t.author ?? null, text: t.text, attachments: t.attachments, chatId: t.chatId, steps: t.activity?.length ?? 0 });
+		rows.push({ kind: "turn", id: t.id, at: t.createdAt, role: t.role, author: t.author ?? null, text: t.text, attachments: t.attachments, chatId: t.chatId, steps: t.activity?.length ?? 0, card: t.role === "agent" ? runCard(t) : null });
 	}
 	for (const m of input.messages) {
 		if (m.deletedAt || m.threadRootId) continue;

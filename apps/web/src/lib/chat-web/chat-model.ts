@@ -38,7 +38,19 @@ export interface ChatRow {
 	client: boolean;
 	/** DMs: the other people, for avatars and presence dots. */
 	people: { id: string; name: string }[];
+	/** Agent DMs: the agent is working on it now. */
+	working?: boolean;
 }
+
+/** One of my agent DMs (a workspace chat of mine, W37), as the sidebar lists it under Agents. */
+export interface ChatAgentDm {
+	id: string;
+	title: string;
+	working: boolean;
+}
+
+/** The address key of an agent DM: `/[org]/chat/agent/<chat>`. */
+export const agentDmKey = (chatId: string): string => `agent/${chatId}`;
 
 export interface ChatSection {
 	id: SectionId;
@@ -72,8 +84,8 @@ const byLabel = (a: ChatRow, b: ChatRow) => a.label.localeCompare(b.label);
  * The sidebar's sections: org channels, project channels (by project colour, "with client" when shared with a client),
  * direct messages (newest first) and one row per agent account. `peopleOn` false (the messages mod is off): Agents only.
  */
-export function chatSections(input: { conversations: readonly ConversationDto[]; projects: readonly ChatProject[]; agents: readonly ChatAgent[]; me: string; peopleOn: boolean }): ChatSection[] {
-	const { conversations, projects, agents, me, peopleOn } = input;
+export function chatSections(input: { conversations: readonly ConversationDto[]; projects: readonly ChatProject[]; agents: readonly ChatAgent[]; me: string; peopleOn: boolean; agentDms?: readonly ChatAgentDm[] }): ChatSection[] {
+	const { conversations, projects, agents, me, peopleOn, agentDms = [] } = input;
 	const hueOf = (id: string | null) => projects.find((p) => p.id === id)?.hue ?? null;
 	const org: ChatRow[] = [];
 	const project: ChatRow[] = [];
@@ -94,6 +106,8 @@ export function chatSections(input: { conversations: readonly ConversationDto[];
 		const conv = agentDmOf(conversations, me, a.accountId);
 		return { id: conv?.id ?? null, key: conv?.id ?? `agent-${a.accountId}`, label: a.label, kind: "agent", unread: conv && !conv.muted ? conv.unread : 0, muted: conv?.muted ?? false, hue: null, client: false, people: [] };
 	});
+	// My agent DMs (the workspace chats of before), newest first, under the agents.
+	for (const d of agentDms) agentRows.push({ id: null, key: agentDmKey(d.id), label: d.title, kind: "agent", unread: 0, muted: false, hue: null, client: false, people: [], working: d.working });
 	const sections: ChatSection[] = peopleOn
 		? [
 				{ id: "org", title: SECTION_TITLES.org, rows: org.sort(byLabel) },

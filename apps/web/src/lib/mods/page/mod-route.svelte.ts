@@ -2,7 +2,7 @@
  * What the new shell's mod routes share (plan O32): `/[org]/[KEY]/mods/[mod]` and `/[org]/mods/[mod]?project=KEY`
  * draw the mod page in place, and `…/publish` the Publish page. The project comes from the shell (its id is the
  * workspace the mods API is keyed by); the page's system is made again for another project or mod. The mod's editor
- * still lives at the classic address (`/[org]/w/<slug>/mods/<id>/edit`) until O33.
+ * is `…/mods/<id>/edit` beside it (plan O33, `#lib/mods/editor/mod-edit-route.svelte.ts`).
  */
 import { goto } from "$app/navigation";
 import { hub } from "#lib/realtime/hub.ts";
@@ -22,14 +22,14 @@ export interface ModRouteUrl {
 	readonly searchParams: { get(name: string): string | null };
 }
 
-/** Where a project's mod pages are in the new shell, and the classic editor. */
+/** Where a project's mod pages are in the new shell: its Mods, the mod's page, Publish and the editor. */
 export function modHrefs(org: string, project: ModRouteProject, modId: string) {
 	const mods = `/${org}/${project.key ?? "all"}/mods`;
 	return {
 		mods,
 		page: `${mods}/${modId}`,
 		publish: `${mods}/${modId}/publish`,
-		edit: `/${org}/w/${project.slug}/mods/${modId}/edit`,
+		edit: `${mods}/${modId}/edit`,
 	};
 }
 
@@ -88,7 +88,7 @@ export class ModRouteState {
 		const hrefs = this.hrefs;
 		if (!m || !hrefs) return () => {};
 		void m.load().then((state) => {
-			if (state === "pending") void goto(hrefs.edit, { replaceState: true });
+			if (state === "pending") void goto(hrefs.edit, { replace: true, reset: false });
 		});
 		void m.setup.load();
 		void m.webhooks.load();

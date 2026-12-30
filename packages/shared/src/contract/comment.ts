@@ -58,12 +58,22 @@ export const CommentAnchor = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("object") }),
 	/** A rectangle of an image, a page of a PDF, or a canvas area, as fractions of its size (0–1). */
 	z.object({ kind: z.literal("region"), x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0).max(1), h: z.number().min(0).max(1), page: z.number().int().min(1).optional() }),
-	/** A prototype's frame (its screen), optionally a point on it (fractions). */
-	z.object({ kind: z.literal("frame"), frameId: z.string().min(1).max(200), x: z.number().min(0).max(1).optional(), y: z.number().min(0).max(1).optional() }),
+	/**
+	 * A prototype's frame (its screen), optionally a point on it (fractions): a pin. A prototype's pins also say the
+	 * moment (`at`, seconds) and the `round` they were dropped in.
+	 */
+	z.object({
+		kind: z.literal("frame"),
+		frameId: z.string().min(1).max(200),
+		x: z.number().min(0).max(1).optional(),
+		y: z.number().min(0).max(1).optional(),
+		at: z.number().min(0).max(31_536_000).optional(),
+		round: z.number().int().min(1).max(10_000).optional(),
+	}),
 	/** Lines of a file (in the project home, not a diff), with the first line as it read. */
 	z.object({ kind: z.literal("line"), path: z.string().min(1).max(1000), line: z.number().int().min(1).max(10_000_000), endLine: z.number().int().min(1).max(10_000_000).optional(), quote: z.string().max(300).default("") }),
-	/** A moment of a run's log or a recording, in seconds from its start. */
-	z.object({ kind: z.literal("time"), at: z.number().min(0).max(31_536_000), end: z.number().min(0).max(31_536_000).optional() }),
+	/** A moment of a run's log or a recording, in seconds from its start; on a prototype, of which `round`. */
+	z.object({ kind: z.literal("time"), at: z.number().min(0).max(31_536_000), end: z.number().min(0).max(31_536_000).optional(), round: z.number().int().min(1).max(10_000).optional() }),
 	/** A cell of a table or sheet (0-based row and column), optionally a range to `rowEnd`/`colEnd`; `sheet` names the tab when there are several. */
 	z.object({
 		kind: z.literal("cell"),

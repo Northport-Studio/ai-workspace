@@ -492,6 +492,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/containers/by-slug/{slug}": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/chat-logs": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/screenshots": { policy: "ws.edit", body: { mode: "url", url: "http://localhost:3000" } },
+	"POST /v1/workspaces/{ws}/recordings": { policy: "ws.edit", body: { mode: "url", url: "http://localhost:3000" } },
 
 	"GET /v1/chats/{id}": { policy: "ws.view" },
 	"GET /v1/chats/{id}/messages": { policy: "ws.view", query: "before=10" },
@@ -1109,6 +1110,12 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/inbox/rules/{id}": { policy: "org.admin", body: { enabled: false } },
 	"DELETE /v1/inbox/rules/{id}": { policy: "org.admin" },
 	"POST /v1/inbox/rules/test": { policy: "org.admin" },
+	"POST /v1/inbox/rules/preview": { policy: "org.admin" },
+	"POST /v1/inbox/{thread}/chat": { policy: "ws.edit" },
+	"PATCH /v1/inbox/folders/{id}": { policy: "mine", body: { name: "Mine too" } },
+	// Ask (plan W, W39): the caller's own Ask conversation; promoting it is the owner's alone.
+	"POST /v1/orgs/{org}/ask": { policy: "org.member", body: { lookingAt: [{ ref: "item:ENG-1", title: "Fix login" }] } },
+	"POST /v1/ask/{id}/promote": { policy: "mine", body: { title: "Login questions" } },
 	"GET /v1/orgs/{org}/inbox/folders": { policy: "org.member" },
 	"POST /v1/orgs/{org}/inbox/folders": { policy: "org.member", body: { name: "Later" } },
 	"DELETE /v1/inbox/folders/{id}": { policy: "mine" },
@@ -1149,6 +1156,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}/runs/kpis": { policy: "org.member" },
 	"GET /v1/orgs/{org}/runs/export": { policy: "org.member" },
 	"GET /v1/runs/{id}": { policy: "ws.view" },
+	"GET /v1/runs/{id}/detail": { policy: "ws.view" },
+	"POST /v1/runs/{id}/fix": { policy: "ws.edit", body: { kind: "retry" } },
 	"GET /v1/projects/{project}/objects": { policy: "ws.view" },
 	"POST /v1/projects/{project}/objects": { policy: "ws.edit", body: { kind: "proto", title: "Authz prototype" } },
 	"GET /v1/objects/{id}": { policy: "ws.view" },
@@ -1221,6 +1230,9 @@ const ROUTES: Record<string, Route> = {
 	// Comments on any object (plan D, DM16): read with the object's project, written by its editors.
 	"GET /v1/objects/{id}/comments": { policy: "ws.view" },
 	"POST /v1/objects/{id}/comments": { policy: "ws.edit", body: { body: "On the prototype" } },
+	"POST /v1/objects/{id}/prototype/refine": { policy: "ws.edit", body: { prompt: "Tighten the sign-up" } },
+	"POST /v1/objects/{id}/prototype/implement": { policy: "ws.edit", body: {} },
+	"POST /v1/objects/{id}/prototype/items": { policy: "ws.edit", body: { threadIds: ["cth_missing"] }, skipAllowed: true },
 	// Automations (A54, DM20): the project's index, read with the project.
 	"GET /v1/projects/{project}/automations": { policy: "ws.view" },
 	"POST /v1/projects/{project}/automations/write-bundles": { policy: "ws.edit" },
@@ -1464,6 +1476,9 @@ beforeAll(async () => {
 	ids["id@inbox-sources"] = await add(inboxSource, { orgId, kind: "mail", name: "Sales", address: "sales@mail.northport.dev", createdBy: owner.id });
 	ids["id@inbox-rules"] = await add(inboxRule, { orgId, name: "Clients", match: { senderDomain: "client.example" }, actions: { label: "client" }, createdBy: owner.id });
 	ROUTES["POST /v1/inbox/rules/test"]!.body = { orgId, sample: { from: "a@client.example" } };
+	ROUTES["POST /v1/inbox/rules/preview"]!.body = { orgId };
+	ids["id@ask"] = await add(conversation, { orgId, workspaceId: ws, kind: "channel", name: "ask", createdBy: member });
+	await db.insert(conversationMember).values({ conversationId: ids["id@ask"], userId: member });
 	ROUTES["POST /v1/conversations/{id}/agents"]!.body = { agentAccountId: account.id };
 	ids.account = account.id;
 	ids["id@items"] = await add(item, { orgId, projectId: ws, number: 900, title: "Authz item" });
@@ -1616,8 +1631,8 @@ describe("a feature that is off", () => {
 
 	test("every feature with routes has some in the table", () => {
 		const fromMods = featuresWithModRoutes();
-		// The mods' own routes went in (`mods/<mod>/api/`), each its mod's feature.
-		for (const feature of ["actions", "insights", "health", "hosting", "plan", "docs"] as const) expect(fromMods.has(feature)).toBe(true);
+		// The mods' own routes went in (`mods/<mod>/api/`), each its mod's feature (Docs' moved into the API when the mod was folded, A36).
+		for (const feature of ["actions", "insights", "health", "hosting", "plan"] as const) expect(fromMods.has(feature)).toBe(true);
 		for (const feature of FEATURES) if (FEATURE_DEFS[feature].routes.length || fromMods.has(feature)) expect(routesOf(feature).length).toBeGreaterThan(0);
 	});
 

@@ -59,11 +59,13 @@ export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
 	plan: { name: "Plan", ops: ["task."], routes: [] },
 	// Its parts are the sidebar's rows and the conversations' chats: no page of its own.
 	messages: { name: "Messages", ops: ["conversation."], routes: ["/workspaces/{ws}/conversations", "/conversations", "/conversation-messages", "/workspaces/{ws}/message-files", "/containers/{id}/conversation"] },
+	// Folded into the Docs app (A36): its mod adds no routes now, and its edit routes moved into the core with the rest
+	// (`apps/api/src/v1/docs.ts`). A folded mod never turns its feature off (`featuresOff`), so these stay on.
 	docs: {
 		name: "Docs",
 		ops: ["docs."],
 
-		routes: ["/workspaces/{ws}/docs", "/workspaces/{ws}/doc-shares", "/orgs/{org}/doc-shares", "/workspaces/{ws}/migrate-docs"],
+		routes: ["/workspaces/{ws}/docs", "/workspaces/{ws}/doc-shares", "/orgs/{org}/doc-shares", "/workspaces/{ws}/migrate-docs", "/workspaces/{ws}/doc-edits", "/workspaces/{ws}/doc-edit-batches", "/doc-edits"],
 	},
 	// The workspace shell's own parts (the whole app as mods, so it can go back to a plain chat). They own no data and
 	// no routes: off, the part leaves the screen and a minimal stand-in takes its place (`shellParts` below).

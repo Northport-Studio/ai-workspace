@@ -87,7 +87,7 @@ export const TOPICS: readonly DocTopic[] = [
 		label: "Docs and plans",
 		icon: "file-text",
 		blurb: "Write together, plan the work and prototype it.",
-		slugs: ["features/canvas", "features/notes", "features/plan", "features/prototypes", "features/studio", "features/calendar", "features/comments"],
+		slugs: ["features/canvas", "features/docs", "features/notes", "features/plan", "features/prototypes", "features/studio", "features/calendar", "features/comments"],
 	},
 	{
 		id: "ship",
@@ -112,7 +112,7 @@ export const TOPICS: readonly DocTopic[] = [
 		label: "Computers",
 		icon: "monitor",
 		blurb: "Where agents run: Yard Desktop on your own machine, or a server.",
-		slugs: ["computers/what-a-computer-is", "install/desktop", "install/runner", "computers/hosting", "features/apps", "install/cli"],
+		slugs: ["computers/what-a-computer-is", "computers/another-computer", "features/run-locally", "install/desktop", "install/runner", "computers/hosting", "features/apps", "install/cli"],
 	},
 	{
 		id: "self-hosting",
@@ -133,7 +133,7 @@ export const TOPICS: readonly DocTopic[] = [
 		label: "Reference",
 		icon: "code",
 		blurb: "The yard CLI, mod.json, the view schema, the API and shortcuts.",
-		slugs: ["reference/cli", "mods/reference", "mods/views", "api", "reference/hotkeys"],
+		slugs: ["reference/cli", "reference/yard-toml", "mods/reference", "mods/views", "api", "reference/hotkeys"],
 		lookup: true,
 	},
 	{

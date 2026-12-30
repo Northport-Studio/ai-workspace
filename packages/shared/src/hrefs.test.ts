@@ -35,6 +35,6 @@ describe("hrefs", () => {
 		expect(existsSync(join(app, "[org]/w/[workspace]/[...path]/+page.svelte"))).toBe(true);
 		const mods = join(import.meta.dir, "../../../mods");
 		const modPage = (route: string) => readdirSync(mods).some((mod) => existsSync(join(mods, mod, "pages", `${route}.svelte`)));
-		for (const route of ["plan", "feedback", "monitors/flows/[id]", "monitors/cron/[id]", "docs/[doc]", "actions/[action]/runs/[run]"]) expect(modPage(route), route).toBe(true);
+		for (const route of ["plan", "feedback", "monitors/flows/[id]", "monitors/cron/[id]", "actions/[action]/runs/[run]"]) expect(modPage(route), route).toBe(true);
 	});
 });

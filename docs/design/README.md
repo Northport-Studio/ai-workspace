@@ -12,7 +12,7 @@ own docs are the reference for every rule; this folder says how Yard uses them.
 | File | What it holds |
 | --- | --- |
 | [tokens.md](tokens.md) | Where the values come from (`@yard/pane`), the 13px type scale, and the bridge from Yard's older Tailwind names. |
-| [screens.md](screens.md) | Each Pane prototype screen id and the route that builds it, then the states and parts of each screen. |
+| [screens.md](screens.md) | Each Pane prototype screen id and the route that builds it, the route contract and places, the shell, the journeys, then the states and parts of each screen. |
 | [coding-notes.md](coding-notes.md) | How to write a component: `.p-*` classes, the settings components, view slots, and behaviour the screens encode. |
 | [brand/](brand/) | The logo (decision D-54) as master SVGs. |
 
@@ -35,6 +35,10 @@ browser test `e2e/overlays.test.ts` keeps it free of dialogs that open on their 
 components on the tokens, `bun run check:pane` keeps the list of files still on the old names
 (`scripts/pane-baseline.txt`) shrinking, and `bun run check:stateless` keeps shared components free of their own
 state.
+
+The catalog's Hierarchy sheet draws the org → scope → app → object hierarchy from the live `PLACES` list
+(`apps/web/src/lib/shell/places.ts`), and `e2e/shell.test.ts` walks the shell's journeys (see
+[screens.md](screens.md#journeys)).
 
 ## Stories
 

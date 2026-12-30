@@ -53,10 +53,10 @@ const FAKE_LIMIT = 256 * 1024 * 1024;
 /** `setpriv` arguments that turn the runner's root into the workspace user, with no supplementary groups and no way back. */
 export const dropPrivileges = (uid: number, gid: number) => ["setpriv", `--reuid=${uid}`, `--regid=${gid}`, "--clear-groups", "--no-new-privs", "--"];
 
-/** What a locally installed browser needs to start. Everything else of the runner's environment stays out. */
+/** What a locally installed browser needs to start (and record: Playwright's ffmpeg under PLAYWRIGHT_BROWSERS_PATH). Everything else of the runner's environment stays out. */
 function browserEnv(): Record<string, string> {
 	const out: Record<string, string> = {};
-	for (const key of ["LD_LIBRARY_PATH", "NODE_PATH", "CHROMIUM_PATH", "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", "FONTCONFIG_SYSROOT", "DISPLAY"]) {
+	for (const key of ["LD_LIBRARY_PATH", "NODE_PATH", "CHROMIUM_PATH", "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", "PLAYWRIGHT_BROWSERS_PATH", "FONTCONFIG_SYSROOT", "DISPLAY"]) {
 		const value = process.env[key];
 		if (value) out[key] = value;
 	}

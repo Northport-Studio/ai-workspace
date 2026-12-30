@@ -77,6 +77,8 @@
 						<IconButton label="New channel" size={22} onclick={() => (newChannel = { name: "", description: "", projectId: section.id === "project" ? (projects[0]?.id ?? "") : "", shared: section.id === "project" ? "members" : "org" })}><Icon name="plus" size={14} /></IconButton>
 					{:else if section.id === "dm"}
 						<IconButton label="New message" size={22} onclick={() => (newDm = { query: "", picked: [] })}><Icon name="plus" size={14} /></IconButton>
+					{:else if section.id === "agents"}
+						<IconButton label="New agent DM" size={22} onclick={() => chat.deps.goto(chat.href("agent/new"))}><Icon name="plus" size={14} /></IconButton>
 					{/if}
 				</div>
 				{#if section.rows.length}
@@ -98,6 +100,7 @@
 								<span class="p-nav-label">{row.label}</span>
 								{#if row.client}<Badge tone="outline">with client</Badge>{/if}
 								{#if row.unread > 0}<span class="p-nav-count strong">{row.unread}</span>{/if}
+								{#if row.working}<span class="p-c3 working" aria-label="Working">working</span>{/if}
 							</a>
 						{/each}
 					</div>
@@ -307,10 +310,22 @@
 	.person:hover {
 		background: var(--hover);
 	}
+	.working {
+		margin-left: auto;
+		font-size: var(--text-sm);
+	}
 	@media (max-width: 760px) {
 		.side {
 			width: 100%;
 			border-right: 0;
+		}
+		/* The phone (W38): every row and section button is a 44px tap target. */
+		.side :global(.p-nav-item) {
+			min-height: 44px;
+		}
+		.side :global(.p-ib) {
+			min-width: 44px !important;
+			min-height: 44px !important;
 		}
 	}
 </style>

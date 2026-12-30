@@ -18,7 +18,8 @@
 	import type { DocPageState } from "./doc-page.svelte.ts";
 	import DocPage from "./DocPage.svelte";
 	import DocShareDialog from "./DocShareDialog.svelte";
-	import DocAgentChangesDialog from "./DocAgentChangesDialog.svelte";
+	import AgentChanges from "./AgentChanges.svelte";
+	import { changeRuns } from "./agent-changes.svelte.ts";
 	import StartProjectDialog from "./StartProjectDialog.svelte";
 	import type { Reference } from "@yard/shared/doc";
 	import type { SelectionActions } from "#lib/editor/selection-actions.ts";
@@ -30,7 +31,7 @@
 	import { copyText } from "#lib/format/nav.ts";
 	import LibraryPageFrame, { type LibraryFrame } from "./LibraryPageFrame.svelte";
 	import { activityText } from "@yard/shared/chat";
-	import { Button, CommentThread, InvestigationBar, LinkedPanel } from "@yard/shared/ui";
+	import { Button, CommentThread, DialogHeader, InvestigationBar, LinkedPanel, Modal } from "@yard/shared/ui";
 	import { canvasAttachmentHref, newThreadProps, threadProps, type CommentThings } from "#lib/comments/thread-items.ts";
 	import { attachables } from "#lib/chat/attachables.ts";
 	import LinkedAttach from "#lib/links/LinkedAttach.svelte";
@@ -252,16 +253,22 @@
 				/>
 			{/if}
 			{#if changesOf}
-				<DocAgentChangesDialog
-					title={library.current?.title || "Untitled"}
-					edits={changes.edits}
-					loading={!changes.loaded}
-					busy={changes.busy}
-					canEdit={session.canEdit && !library.readOnly}
-					onundo={(id) => void changes.undo(id)}
-					onopenchat={(chatId) => openChat(chatId, frame)}
-					onclose={() => (changesOf = null)}
-				/>
+				<Modal width={560} label={`Agent changes to "${library.current?.title || "Untitled"}"`} onclose={() => (changesOf = null)}>
+					<div class="contents" data-dialog="doc-agent-changes">
+						<DialogHeader title="Agent changes" gap={8} />
+						<AgentChanges
+							runs={changeRuns(changes.edits)}
+							loading={!changes.loaded}
+							busy={changes.busy}
+							canEdit={session.canEdit && !library.readOnly}
+							onaccept={(id) => void changes.accept(id)}
+							onreject={(id) => void changes.undo(id)}
+							onundo={(id) => void changes.undo(id)}
+							onacceptrun={(id) => void changes.acceptAll(id)}
+							onopenrun={(chatId) => openChat(chatId, frame)}
+						/>
+					</div>
+				</Modal>
 			{/if}
 		{/if}
 	{/snippet}

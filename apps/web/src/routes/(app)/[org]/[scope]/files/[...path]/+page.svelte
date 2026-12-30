@@ -65,6 +65,8 @@
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import ConflictView from "#lib/conflicts/ConflictView.svelte";
 	import { ConflictReview } from "#lib/conflicts/review.svelte.ts";
+	import { askContext } from "#lib/ask/ask-context.svelte.ts";
+	import { FILES_ASK_SOURCE, filesAskChips } from "#lib/files/ask-feed.ts";
 
 	const org = getOrgState();
 	const panel = getPanelState();
@@ -98,6 +100,12 @@
 		return ids.length === 1 ? (folder.all.find((row) => row.path === ids[0]) ?? null) : null;
 	});
 	const inspector = new FileInspectorState(projectId, () => target, { notify });
+	// Ask looks at the selection, or the open folder (A15).
+	$effect(() => {
+		const picked = folder.selected.map((path) => ({ path, dir: folder.all.find((row) => row.path === path)?.dir ?? false }));
+		const chips = view.view === "folder" ? filesAskChips(picked, folderPath || null) : [];
+		return untrack(() => askContext.set(FILES_ASK_SOURCE, chips));
+	});
 	// All versions (A34), over the inspector's last five: the path whose history is open.
 	let allVersionsOf = $state<string | null>(null);
 	const allVersions = new DocHistoryState(projectId, () => allVersionsOf, { notify });
@@ -421,6 +429,7 @@
 	starredHref={project ? href("~starred") : null}
 	trayHref={project ? href("~tray") : null}
 	{trayCount}
+	phone={viewport.phone}
 	{actions}
 >
 	{#if project === undefined}
@@ -528,7 +537,7 @@
 			onmove={(paths, to) => void folder.moveTo(to, paths).then(() => columns.refresh())}
 		/>
 	{:else}
-		<div class="split" data-files-view={mode.mode}>
+		<div class={["split", { phone: viewport.phone }]} data-files-view={mode.mode}>
 			<div class="main">
 				{#if mode.mode === "grid"}
 					<FilesGrid
@@ -671,6 +680,23 @@
 	.split > :global(.p-inspector) {
 		width: 320px;
 		border-left: 1px solid var(--line);
+	}
+	/* A phone (A15): the list takes the width; the inspector rises from the foot over it, as a sheet. */
+	.split.phone {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.split.phone > :global(.p-inspector) {
+		position: absolute;
+		inset: auto 0 0 0;
+		width: auto;
+		max-height: 60%;
+		overflow: auto;
+		z-index: 4;
+		border-left: 0;
+		border-top: 1px solid var(--line);
+		border-radius: var(--r-3) var(--r-3) 0 0;
+		background: var(--raised);
+		box-shadow: var(--shadow-2);
 	}
 	.main {
 		min-width: 0;

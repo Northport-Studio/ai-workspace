@@ -40,3 +40,7 @@ export * from "./chat.ts";
 export * from "./runs.ts";
 // W22: the Projects table of Items.
 export * from "./items.ts";
+// W39: the Ask panel and its "Looking at" chips.
+export * from "./ask.ts";
+// W31–W33: the Inbox's parts.
+export * from "./inbox.ts";

@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import "#lib/testing/runes.ts";
 import type { NavRow } from "#lib/workspace/mod-nav.ts";
-import { ModSlots } from "./mod-slots.svelte.ts";
+import { chromeEntries, ModSlots, viewEntries, viewOfTab } from "./mod-slots.svelte.ts";
 
 /* F47: registering mods' entries in the shell's slots, and taking them back. */
 
@@ -56,5 +56,38 @@ describe("mod slots", () => {
 		off();
 		expect(slots.entries("statusbar.item").map((e) => e.key)).toEqual(["s1"]);
 		expect(slots.entries("panel.tab").map((e) => e.key)).toEqual(["p"]);
+	});
+
+	/* O34: mods' views in the top bar, the status bar and the right panel. */
+	const view = (key: string, slots: string[], mod = key.split("/")[0]!) => ({ key, mod, view: { title: key.toUpperCase(), slots } });
+
+	test("views fill the chrome slots they name by their new names; pane.tab pages, core and folded mods do not", () => {
+		const given = viewEntries(
+			[view("notes/side", ["panel.tab"]), view("notes/count", ["statusbar.item", "home.card"]), view("jira/go", ["topbar.action", "panel.tab"]), view("plan/page", ["pane.tab"]), view("core/x", ["panel.tab"]), view("tickets/t", ["panel.tab"])],
+			[{ id: "tickets", foldedInto: "items" }],
+		);
+		expect(given["panel.tab"]!.map((e) => e.key)).toEqual(["notes/side", "jira/go"]);
+		expect(given["statusbar.item"]!.map((e) => [e.key, e.label, e.view])).toEqual([["notes/count", "NOTES/COUNT", "notes/count"]]);
+		expect(given["topbar.action"]!.map((e) => e.key)).toEqual(["jira/go"]);
+	});
+
+	test("chrome entries: a view opens its panel tab, a link goes to its href; each view gets one tab", () => {
+		const slots = new ModSlots();
+		slots.setViews("p", [view("jira/go", ["topbar.action", "panel.tab"]), view("notes/count", ["statusbar.item"])]);
+		slots.add("links", "topbar.action", [{ key: "docs", mod: "help", label: "Docs", icon: "book-open", href: "/help" }]);
+		const shown: string[] = [];
+		const went: string[] = [];
+		const out = chromeEntries(slots, { show: (t) => shown.push(t), go: (h) => went.push(h) });
+		expect(out.tabs.map((t) => [t.key, t.view])).toEqual([
+			["mod:jira/go", "jira/go"],
+			["mod:notes/count", "notes/count"],
+		]);
+		expect(out.actions.map((a) => a.label)).toEqual(["JIRA/GO", "Docs"]);
+		for (const a of [...out.actions, ...out.items]) a.onpress();
+		expect(shown).toEqual(["mod:jira/go", "mod:notes/count"]);
+		expect(went).toEqual(["/help"]);
+		expect(viewOfTab("slot:mod:jira/go")).toBe("jira/go");
+		expect(viewOfTab("slot:other")).toBeNull();
+		expect(viewOfTab("ask")).toBeNull();
 	});
 });

@@ -5,7 +5,7 @@
  * Made by the Photos route; the views (`PhotosPage`, `JustifiedGrid`) get its fields and call its methods.
  * Thumbnails are read once each, as tiles come on screen, and kept as data URLs while the page is open.
  */
-import { PHOTO_TRASH_DAYS, type Album, type Photo } from "@yard/shared/contract";
+import { PHOTO_TRASH_DAYS, type Album, type Photo, type PhotoEdit } from "@yard/shared/contract";
 import type { Notice } from "#lib/files/folder.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { photosApi, type PhotosClient } from "./photos-client.ts";
@@ -289,6 +289,36 @@ export class PhotosState {
 
 	#put(photo: Photo): void {
 		this.photos = this.photos.map((p) => (p.id === photo.id ? photo : p));
+	}
+
+	/**
+	 * The crop tool saved (A41): a copy joins the list beside its original; a replaced photo's thumbnail is read again.
+	 * Answers with the photo the edit made, or null (and says why) when it failed.
+	 */
+	async saveEdit(photo: Photo, body: PhotoEdit): Promise<Photo | null> {
+		this.busy = true;
+		try {
+			const made = await this.#client.edit(photo.id, body);
+			if (made.id === photo.id) {
+				this.#put(made);
+				this.#asked.delete(made.id);
+				const thumbs = new Map(this.thumbs);
+				thumbs.delete(made.id);
+				this.thumbs = thumbs;
+				this.want(made.id);
+				this.#notify("The photo is replaced; the original is kept in .yard/photos/originals");
+			} else {
+				const at = this.photos.findIndex((p) => p.id === photo.id);
+				this.photos = at < 0 ? [made, ...this.photos] : [...this.photos.slice(0, at), made, ...this.photos.slice(at)];
+				this.#notify(`Saved a copy: ${made.path.split("/").pop()}`);
+			}
+			return made;
+		} catch (err) {
+			this.#notify(`The photo could not be saved: ${errorText(err)}`, "error");
+			return null;
+		} finally {
+			this.busy = false;
+		}
 	}
 
 	async favourite(photo: Photo): Promise<void> {

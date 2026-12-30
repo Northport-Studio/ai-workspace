@@ -63,6 +63,8 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	// Ask works from a text field too: ⌘J again closes the panel from its own composer (F39).
 	{ id: "ask", title: "Ask", group: "Objects", keys: ["Mod+J", "Mod+Shift+J"], whileTyping: true, menu: "Object", icon: "message-circle-question", keywords: "agent" },
 	{ id: "chat.object", title: "Chat on this object", group: "Objects", keys: ["Mod+."], menu: "Object", icon: "message-square" },
+	// Not ⌘⇧P (O5): that is the command palette.
+	{ id: "project.new", title: "New project", group: "Objects", keys: ["Mod+Alt+N"], when: "org", menu: "File", icon: "box", keywords: "create project template repos" },
 	{ id: "compose", title: "New in this app", group: "Objects", keys: ["C"], menu: "File", icon: "plus", keywords: "compose create" },
 	{ id: "rename", title: "Rename", group: "Objects", keys: ["F2"], menu: "Edit", icon: "pencil" },
 	{ id: "link.to", title: "Link to…", group: "Objects", keys: ["Mod+L"], menu: "Object", icon: "link", keywords: "relate connect" },
@@ -110,6 +112,7 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "automations.move", title: "Move the selected automation to another runner", group: "Automations", menu: "Run", icon: "arrow-right-left", keywords: "runner" },
 	// Prototypes (A45): provided by a prototype's page.
 	{ id: "prototype.play", title: "Play or pause the prototype", group: "Prototypes", menu: "View", icon: "play", keywords: "player timeline" },
+	{ id: "prototype.present", title: "Present the prototype", group: "Prototypes", menu: "View", icon: "presentation", keywords: "full screen review comment" },
 	// Hosted apps (A72): provided by the apps page for the selected app.
 	{ id: "apps.deploy", title: "Deploy demo", group: "Apps", menu: "Run", icon: "rocket", keywords: "host preview" },
 	{ id: "apps.restart", title: "Restart the selected app", group: "Apps", menu: "Run", icon: "rotate-cw" },

@@ -3,7 +3,7 @@
  * machines, saved views and pins, and per repository the test config and baseline. The systems take these as a
  * dependency, so their tests hand in fakes.
  */
-import type { MachineRow, Pin, RunKind, RunKpis, RunList, RunQuery, SavedView, SavedViewCreate, TestBaselineView, TestConfig, WorkspaceRepo } from "@yard/shared/contract";
+import type { MachineRow, Pin, RunDetail, RunFixBody, RunFixResult, RunKind, RunKpis, RunList, RunQuery, SavedView, SavedViewCreate, TestBaselineView, TestConfig, WorkspaceRepo } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { API_URL } from "#lib/env.ts";
 
@@ -58,5 +58,18 @@ export function httpTests(): TestsApi {
 		},
 		baseline: (ws, id) => unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/tests/baseline", { params: { path: { ws, id } } })),
 		retake: (ws, id) => unwrap(api.POST("/v1/workspaces/{ws}/repos/{id}/tests/baseline", { params: { path: { ws, id } } })),
+	};
+}
+
+/** One run (W42, W43): its page's detail, and the fixes a diagnosis offers. */
+export interface RunApi {
+	detail(id: string): Promise<RunDetail>;
+	fix(id: string, body: RunFixBody): Promise<RunFixResult>;
+}
+
+export function httpRun(): RunApi {
+	return {
+		detail: (id) => unwrap(api.GET("/v1/runs/{id}/detail", { params: { path: { id } } })),
+		fix: (id, body) => unwrap(api.POST("/v1/runs/{id}/fix", { params: { path: { id } }, body })),
 	};
 }

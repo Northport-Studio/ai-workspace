@@ -32,7 +32,7 @@ A new workspace starts with App hosting, Composer, Docs, Prototypes, Running and
 | Actions | Repeatable scripts, forms and workflows that run on a computer, as buttons, in ⌘K and as tools for agents. |
 | App hosting | Run your apps on a computer, with previews of each project and public addresses on your own domains. |
 | Checklist | A short checklist on a project, in the sidebar or in a doc. Agents can add and tick items too. |
-| Docs | The workspace's documents, filed in folders, with blocks, comments and views from other mods. |
+| Docs | Folded into the Docs app of each project: it is no longer a mod you turn on or off, and its docs, comments and agent edits stay where they were. An old Docs mod address opens the same doc in the app. See [Docs](../features/docs.md). |
 | Feedback | An inbox for what people send from your app or a hosted form, with a spec, work or a prototype one click away. |
 | Health checks | Flows, cron monitors and environments that check your apps, incidents when they fail, and public status pages. |
 | Insights | Charts and numbers from your databases, read-only. A query an agent writes waits for a person; a chart can be dropped into a doc, a chat or a project. |
@@ -52,7 +52,7 @@ All of these except Checklist and Jira are parts of Yard itself. Turning one off
 | Actions | The Actions page and `yard action` |
 | App hosting | The Apps page, `yard app` and previews |
 | Canvas | Canvases other than a project's own |
-| Docs | Doc pages |
+| Docs | Nothing now: Docs is a core app (always on) |
 | Feedback | The Feedback inbox, its sidebar row and `yard feedback` |
 | Health checks | Monitors, incidents and their `yard` commands |
 | Insights | The Insights page and `yard insight` |

@@ -29,7 +29,7 @@ export const placeBuilt = (place: string): boolean => placeById(place)?.built ??
 const foldedRow = (row: RedirectRowId): boolean => row === "folded-mod" || (!!foldOf(row) && !KEPT_PAGES.has(row));
 
 /** Folded mods whose old workspace page is still a page of the old shell (it moves with the new shell's app). */
-const KEPT_PAGES: ReadonlySet<string> = new Set(["docs", "prototypes", "running", "actions"]);
+const KEPT_PAGES: ReadonlySet<string> = new Set(["docs", "running"]);
 
 /** Whether an address is a folded mod's old page: `/[org]/w/<ws>/<mod>…`, `…/mods/<mod>…` or `/[org]/<KEY>/mods/<mod>`. */
 export function maybeFolded(org: string, url: Pick<URL, "pathname">): boolean {

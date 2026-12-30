@@ -1,6 +1,19 @@
 <script lang="ts">
 	// How a page ranks what is on it, with weight, size, colour and space only: no all caps, no letter-spacing.
-	import { Button, Tag } from "@yard/shared/ui";
+	import { Button, Icon, Tag } from "@yard/shared/ui";
+	import { ALL, PLACES } from "#lib/shell/places.ts";
+
+	// The route contract, one level per row, and the live places split by where they hang.
+	const ROUTE = [
+		["Org", "/northport", "Who pays and who belongs: people, agents, machines, settings."],
+		["Scope", "/northport/GULL", "One project by its key, or every project (all)."],
+		["App", "/northport/GULL/items", "A place on the rail: Items, Docs, Files, Runs and the rest."],
+		["Object", "/northport/GULL/items/GULL-12", "One thing in the app: an item, a doc, a file, a run."],
+	] as const;
+	const GROUPS = [
+		{ level: "scope", title: "In a scope", hint: "under /[org]/[scope]/", places: PLACES.filter((p) => p.level === "scope") },
+		{ level: "org", title: "Org-wide", hint: "under /[org]/, a scope only filters", places: PLACES.filter((p) => p.level === "org") },
+	] as const;
 
 	const LEVELS = [
 		["Title", "text-h1 font-semibold text-fg", "One per page: what this page is."],
@@ -60,5 +73,39 @@
 		<ol class="m-0 grid max-w-[960px] list-decimal gap-2 pl-6 text-(length:--text-md)/(--lh) text-fg">
 			{#each RULES as rule (rule)}<li>{rule}</li>{/each}
 		</ol>
+	</div>
+
+	<div class="flex flex-col gap-3" data-hierarchy-places>
+		<h3 class="m-0 text-(length:--text-lg)/(--lh-tight) font-semibold text-(--text)">Where things live</h3>
+		<p class="m-0 max-w-[72ch] text-(length:--text-md)/(--lh) text-(--text-2)">
+			Org, then scope, then app, then object: <code class="font-mono">/[org]/[scope]/[app]/[object]</code>. The scope is a project key or <code class="font-mono">all</code>; org-wide apps sit under <code class="font-mono">/[org]/&lt;app&gt;</code>. Drawn from the shell's places (<code class="font-mono">lib/shell/places.ts</code>), in rail order.
+		</p>
+		<ol class="m-0 flex max-w-[720px] list-none flex-col gap-1 p-0 text-(length:--text-md)/(--lh)" aria-label="Levels of an address" data-hierarchy-route>
+			{#each ROUTE as [level, example, what], i (level)}
+				<li class="flex items-baseline gap-3" style:padding-left={`calc(${i} * var(--s4))`}>
+					<span class="w-20 flex-none font-medium text-(--text)">{level}</span>
+					<code class="w-72 flex-none font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{example}</code>
+					<span class="min-w-0 text-(--text-2)">{what}</span>
+				</li>
+			{/each}
+		</ol>
+		<div class="grid max-w-[960px] gap-4 md:grid-cols-2">
+			{#each GROUPS as group (group.level)}
+				<section class="p-card" aria-label={group.title} data-hierarchy-level={group.level}>
+					<div class="p-card-head">{group.title}<span class="p-c3">{group.places.length} · {group.hint}</span></div>
+					<div class="p-list">
+						{#each group.places as place (place.id)}
+							<div class="p-row" data-hierarchy-place={place.id}>
+								<Icon name={place.icon} class="p-i" />
+								<span class="p-row-title w-24 flex-none">{place.label}</span>
+								<code class="min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{place.href(group.level === "org" ? ALL : "KEY", "org")}</code>
+								{#if place.phone === "tab"}<Tag>Phone tab</Tag>{/if}
+								{#if !place.built}<Tag>Not built</Tag>{/if}
+							</div>
+						{/each}
+					</div>
+				</section>
+			{/each}
+		</div>
 	</div>
 </section>

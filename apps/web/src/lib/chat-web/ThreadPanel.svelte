@@ -39,11 +39,12 @@
 
 <aside class="p-thread panel" aria-label="Thread in {where}" data-thread-panel={thread.thread}>
 	<div class="p-thread-head">
+		<IconButton label="Back to the conversation" class="phone-back" onclick={onclose}><Icon name="arrow-left" size={16} /></IconButton>
 		<Icon name="message-square-text" size={16} />
 		<span>Thread</span>
 		<span class="p-c3 where">{where}</span>
 		<span class="grow"></span>
-		<IconButton label="Close thread" onclick={onclose}><Icon name="x" size={16} /></IconButton>
+		<IconButton label="Close thread" class="desk-close" onclick={onclose}><Icon name="x" size={16} /></IconButton>
 	</div>
 	{#if (project?.key && project.hue) || items.length}
 		<div class="p-linkbar">
@@ -115,13 +116,28 @@
 		margin-top: 6px;
 		font-size: var(--text-sm);
 	}
+	.panel :global(.phone-back) {
+		display: none;
+	}
 	@media (max-width: 760px) {
+		/* The phone (W38): the thread is its own screen, Back returns to the conversation; 44px tap targets. */
 		.panel {
 			position: fixed;
 			inset: 0;
 			width: auto;
 			z-index: 20;
 			border-left: 0;
+		}
+		.panel :global(.phone-back) {
+			display: inline-grid;
+		}
+		.panel :global(.desk-close) {
+			display: none;
+		}
+		.panel :global(.p-ib),
+		.panel :global(.p-btn) {
+			min-width: 44px !important;
+			min-height: 44px !important;
 		}
 	}
 </style>

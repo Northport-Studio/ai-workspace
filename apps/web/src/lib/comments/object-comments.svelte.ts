@@ -66,6 +66,13 @@ export class ObjectComments {
 	drafts = $state<Record<string, string>>({});
 	/** Resolved threads are listed too. */
 	showResolved = $state(false);
+	/**
+	 * The Open / Resolved filter (a doc's or a photo's comments, A29, A40): only the open threads or only the resolved
+	 * ones. Null: open ones, with resolved ones after them while `showResolved`.
+	 */
+	only = $state<"open" | "resolved" | null>(null);
+	/** A new thread waiting for its first words at a place (a passage picked, a pin put down): its draft is `new:<key>`. */
+	pending = $state.raw<{ anchor: CommentAnchor; key: string; label: string } | null>(null);
 	/** The thread open beside its marker (or first in the list). */
 	focused = $state<string | null>(null);
 
@@ -83,8 +90,25 @@ export class ObjectComments {
 	readonly resolvedCount = $derived(this.threads.length - this.open.length);
 	/** What the list shows: open threads first, oldest first within each. */
 	readonly shown = $derived(
-		(this.showResolved ? this.threads : this.open).toSorted((a, b) => Number(a.resolved) - Number(b.resolved) || a.createdAt.localeCompare(b.createdAt)),
+		(this.only === "resolved" ? this.threads.filter((t) => t.resolved) : this.only === "open" || !this.showResolved ? this.open : this.threads).toSorted(
+			(a, b) => Number(a.resolved) - Number(b.resolved) || a.createdAt.localeCompare(b.createdAt),
+		),
 	);
+
+	/** Starts a comment at `anchor`: the box for it opens, with `label` ("“the passage”", "Pin 3") above it. */
+	place(anchor: CommentAnchor, key: string, label: string): void {
+		this.pending = { anchor, key, label };
+		this.only = this.only === "resolved" ? "open" : this.only;
+	}
+
+	/** Sends the pending place's draft as a new thread there. */
+	async startPending(): Promise<boolean> {
+		const at = this.pending;
+		if (!at) return false;
+		const ok = await this.start(at.anchor, `new:${at.key}`);
+		if (ok && this.pending === at) this.pending = null;
+		return ok;
+	}
 
 	/** The attachments of the draft under `key`, made the first time it is asked. */
 	filesOf(key: string): CommentAttachments {
@@ -107,6 +131,7 @@ export class ObjectComments {
 			this.projectId = null;
 			this.threads = [];
 			this.focused = null;
+			this.pending = null;
 		}
 		this.ref = ref;
 		this.error = null;

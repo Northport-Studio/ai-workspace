@@ -315,6 +315,39 @@ is a link to `repos/<repo>`, on the workspace branch or a `ctr/<slug>` branch ma
 release, and `ensurePrimary` only fetches a held clone, never resets it. Yard never pushes a direct checkout on
 the workspace branch by itself.
 
+### Ask and its "Looking at" context
+
+Ask (⌘J, the right panel's Ask tab, plan W39) is the person's own conversation with their agent about what the page
+shows. The panel never asks a page what it shows: pages tell it, through one registry,
+`askContext` (`apps/web/src/lib/ask/ask-context.svelte.ts`). A page (or a system it owns) registers chips under a
+source name of its own and takes them back when it goes:
+
+```ts
+import { askContext } from "#lib/ask/ask-context.svelte.ts";
+
+$effect(() => {
+	const chips = item ? [{ ref: `item:${item.key}`, label: item.title, id: item.key }] : [];
+	return untrack(() => askContext.set("items.detail", chips)); // set() returns the unregister
+});
+```
+
+- `ref` is an entity key (`item:ENG-12`, `file:<path>`, `inbox:<thread id>`, `run:<id>`); `label` is what the chip
+  says and `id` the short key shown before it. Up to 20 go with a question.
+- The source names in use: `inbox.thread` (the open thread and its links, `lib/inbox/inbox.svelte.ts`),
+  `files.selection` (the selected files, else the open folder, `lib/files/ask-feed.ts`), `items.detail` (the item's
+  page), `runs.detail` and `runs.overview` (a run, the overview's called-out runs, `lib/runs/ask-chips.ts`),
+  `chat.conversation` (the open Chat conversation). Name a new source
+  `<app>.<what>`; registering the same source again replaces its chips, and the newest source's chips come first.
+- The person can drop a chip for the next question (struck through in the "Looking at" row, restorable); dropped
+  chips come back once the question is sent.
+- The question goes to `POST /v1/orgs/{org}/ask` (`apps/api/src/v1/ask.ts`) with the chips as `lookingAt`: it finds
+  or makes the caller's Ask conversation (an org channel named `ask` with only its owner in it) and stores the refs
+  as the conversation's links; the message names them (`About [[item:ENG-12]](Fix login)`). **Open in Chat**
+  (`POST /v1/ask/{id}/promote`) names the conversation after its first question and it becomes an ordinary Chat
+  conversation; the next question starts a new Ask.
+- Nothing else is needed for a page to be askable: no dock, no page chat. Components stay stateless; the
+  registration lives in the route or the page's system.
+
 ## Agents and projects
 
 An agent is a CLI that runs inside a box. The API queues chat messages,

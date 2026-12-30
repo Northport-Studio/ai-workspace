@@ -4,8 +4,8 @@
 	 * KPI tiles, "Agent runs per day" (Chart / Table), recent runs, the Machines card and the Pinned card. The page makes
 	 * `RunsOverview` and owns the address; this draws it and says what was asked.
 	 */
-	import type { RunKind, SavedView } from "@yard/shared/contract";
-	import { Alert, Button, EmptyState, KpiTile, MachineMeter, Menu, MenuItem, PinsCard, RunsChart, RunsTable, Segmented, type PinnedRow } from "@yard/shared/ui";
+	import type { Run, RunDiagnosis, RunKind, SavedView } from "@yard/shared/contract";
+	import { Alert, Button, DiagnosisAlert, EmptyState, KpiTile, MachineMeter, Menu, MenuItem, PinsCard, RunsChart, RunsTable, Segmented, type PinnedRow } from "@yard/shared/ui";
 	import { diskGauge, KIND_LABEL, KINDS, RANGES, runRow, type RangeDays } from "./kpis.ts";
 	import type { RunsOverview } from "./runs.svelte.ts";
 
@@ -27,9 +27,20 @@
 		onview: (view: SavedView) => void;
 		onunpin?: (row: PinnedRow) => void;
 		onmovepin?: (id: string, to: number) => void;
+		/** Opens a run's page (W43). */
+		onopen?: (runId: string) => void;
+		/** A run's page, for a diagnosis's Open run. */
+		runHref?: (runId: string) => string;
+		/** Applies a diagnosis's fix (W42); `fixBusy` says which fix a run is applying. */
+		onfix?: (run: Run, fix: RunDiagnosis["fixes"][number]) => void;
+		fixBusy?: (runId: string) => "wake" | "retry_on" | "retry" | null;
+		/** Puts a question about the run in Ask; the person sends it. */
+		onexplain?: (run: Run, label: string) => void;
+		/** Puts "Summarise this week" in Ask with the week's numbers. */
+		onsummarise?: () => void;
 	}
 
-	let { overview, days, kinds, mode, projects, pins, machinesHref, phone = false, now, onrange, onkinds, onmode, onview, onunpin, onmovepin }: Props = $props();
+	let { overview, days, kinds, mode, projects, pins, machinesHref, phone = false, now, onrange, onkinds, onmode, onview, onunpin, onmovepin, onopen, runHref, onfix, fixBusy, onexplain, onsummarise }: Props = $props();
 
 	let kindAnchor = $state<HTMLElement | null>(null); // ui-state: the Kind menu's anchor, open while set
 	let selected = $state<string | null>(null); // ui-state: the run row chosen
@@ -43,12 +54,11 @@
 		onkinds(kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]);
 	}
 
-	function alertTitle(runId: string): string {
-		const run = overview.runs.find((r) => r.id === runId);
-		if (!run) return "";
+	function runLabel(run: Run): string {
 		const key = run.projectId ? projects.get(run.projectId) : null;
-		return `${key ? `${key} ` : ""}Run #${run.number} failed: ${run.diagnosis?.cause ?? "see its logs"}`;
+		return `${key ? `${key} ` : ""}Run #${run.number}`;
 	}
+	const machineName = (id: string | null | undefined) => (id ? (overview.machines.find((m) => m.id === id)?.name ?? null) : null);
 </script>
 
 <div class="y-runs" class:phone>
@@ -73,6 +83,7 @@
 			</Menu>
 		{/if}
 		{#if !phone}<span class="p-c3">Compared with the {days} days before</span>{/if}
+		{#if onsummarise}<Button variant="ghost" size="sm" icon="bot" onclick={onsummarise}>Summarise this week</Button>{/if}
 		{#if overview.views.length}
 			<span class="y-views">
 				{#each overview.views as view (view.id)}
@@ -87,12 +98,19 @@
 	{/if}
 
 	{#each overview.alerts as run (run.id)}
-		<Alert tone="danger" title={alertTitle(run.id)} data-diagnosis={run.number}>
-			{run.diagnosis?.text}
-			{#snippet action()}
-				<Button variant="secondary" size="sm" onclick={() => overview.dismiss(run.id)}>Dismiss</Button>
-			{/snippet}
-		</Alert>
+		<DiagnosisAlert
+			run={runLabel(run)}
+			cause={run.diagnosis?.cause ?? "see its logs"}
+			text={run.diagnosis?.text ?? ""}
+			fixes={onfix ? (run.diagnosis?.fixes ?? []) : []}
+			{machineName}
+			ranOn={machineName(run.machineId)}
+			busy={fixBusy?.(run.id) ?? null}
+			onfix={(f) => onfix?.(run, f)}
+			onexplain={onexplain ? () => onexplain(run, runLabel(run)) : undefined}
+			href={runHref?.(run.id)}
+			ondismiss={() => overview.dismiss(run.id)}
+		/>
 	{/each}
 
 	<div class="p-stats y-tiles">
@@ -127,7 +145,7 @@
 				{#if overview.loaded && !overview.runs.length}
 					<EmptyState title="No runs in the last {days} days">Runs of agents, tests, deploys and automations show here as they start.</EmptyState>
 				{:else}
-					<RunsTable {rows} layout={phone ? "list" : "table"} {selected} onselect={(r) => (selected = r.id)} label="Recent runs" />
+					<RunsTable {rows} layout={phone ? "list" : "table"} {selected} onselect={(r) => (onopen ? onopen(r.id) : (selected = r.id))} label="Recent runs" />
 				{/if}
 			</section>
 		</div>

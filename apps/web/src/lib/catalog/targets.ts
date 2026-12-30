@@ -231,4 +231,9 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "admin-system", path: "/admin/system", waitFor: "[data-admin-system]", needsStack: true, as: "alex" },
 	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace]", needsStack: true, as: "alex" },
 	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin'] h1", needsStack: true, as: "alex" },
+	// ── Wave 9: the mod editor in the new shell (O33) ──
+	{ id: "mod-editor", path: "/:org/mods/checklist/edit", waitFor: "[data-view='mod-editor'] [data-mod-editor-chat], [data-view='mod-editor'] [data-mod-editor-phone]", needsStack: true, as: "alex" },
+	// ── Wave 9: the org home (O3) and New project (O5) ──
+	{ id: "org-home", path: "/:org/all", waitFor: "[data-page='org-home'] [data-project], [data-page='org-home'] [data-home-empty]", needsStack: true, as: "alex" },
+	{ id: "new-project", path: "/:org/all?new=project", waitFor: "[data-dialog='new-project'] [data-create-project]", needsStack: true, as: "alex" },
 ];

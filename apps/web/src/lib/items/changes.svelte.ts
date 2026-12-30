@@ -6,9 +6,12 @@
  */
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
-import type { DiffMode } from "@yard/shared/ui";
+import type { DiffComment, DiffLine, DiffMode, DiffSide } from "@yard/shared/ui";
 import { parseUnified, type DiffHunk } from "@yard/shared/ui/diff/hunks.ts";
 import type { WorktreeGit } from "#lib/code/git.svelte.ts";
+import type { FileConflict } from "#lib/conflicts/conflicts.svelte.ts";
+import type { ConflictReview } from "#lib/conflicts/review.svelte.ts";
+import type { DiffAnchor, DiffReview } from "#lib/project/diff-review.svelte.ts";
 
 /** A repository of the item, as the container lists it. */
 export interface ChangesRepo {
@@ -56,12 +59,33 @@ export function stepFile(paths: readonly string[], at: string | null, by: 1 | -1
 	return paths[(i + by + paths.length) % paths.length]!;
 }
 
+/** The hunks as the rows `DiffReview` anchors to: a `hunk` row before each hunk's lines. */
+export function reviewLines(hunks: readonly DiffHunk[]): DiffLine[] {
+	return hunks.flatMap((hunk) => [{ type: "hunk" as const, text: hunk.header }, ...hunk.lines.map((line) => ({ type: line.kind, text: line.text, oldNo: line.old, newNo: line.new }))]);
+}
+
+/** The row a gutter `+` stands on: `line` is the number on `side` (old for a removed line). */
+export function reviewLineAt(hunks: readonly DiffHunk[], line: number, side: DiffSide): DiffLine | null {
+	return reviewLines(hunks).find((row) => row.type !== "hunk" && (side === "old" ? row.type === "del" && row.oldNo === line : row.type !== "del" && (row.newNo ?? row.oldNo) === line)) ?? null;
+}
+
+/** The id `DiffView` is given for the comment being written, so its box opens under its line. */
+export const NEW_THREAD = "new";
+
 export interface ItemChangesDeps {
 	/** The repositories of the item (the container's `repos`). */
 	repos: () => readonly ChangesRepo[];
 	/** One repository's git; the state keeps it once made. */
 	git: (repo: ChangesRepo) => WorktreeGit;
 	storage?: Pick<Storage, "getItem" | "setItem"> | null;
+	/** Comments on the diff's lines, sent to the item's agent (W15); none, and the gutter has no `+`. */
+	review?: DiffReview | null;
+	/** The item's open file conflicts (two writers on one file) and the review that settles one. */
+	conflicts?: {
+		list: () => readonly FileConflict[];
+		open: (id: string, onresolved: () => void) => ConflictReview;
+		start?: () => () => void;
+	} | null;
 }
 
 const MODE_KEY = "yard.items.diff-mode";
@@ -136,6 +160,80 @@ export class ItemChanges {
 
 	isOpen = (path: string): boolean => !!this.git?.open.has(path);
 
+	// ── Comments on lines (W15) ────────────────────────────────────────
+	get review(): DiffReview | null {
+		return this.deps.review ?? null;
+	}
+
+	/** A file's threads for `DiffView` (under their lines, the one being written too) and those whose line is gone. */
+	commentsOf(path: string, hunks: readonly DiffHunk[]): { comments: DiffComment[]; outdated: ReturnType<DiffReview["threadsOf"]> } {
+		const review = this.review;
+		const repo = this.current?.slug;
+		if (!review || !repo) return { comments: [], outdated: [] };
+		const lines = reviewLines(hunks);
+		const placed = review.place(repo, path, lines);
+		const comments: DiffComment[] = [];
+		for (const [i, threads] of placed.at) {
+			const row = lines[i]!;
+			const side: DiffSide = row.type === "del" ? "old" : "new";
+			const line = side === "old" ? row.oldNo : (row.newNo ?? row.oldNo);
+			if (line !== undefined) for (const thread of threads) comments.push({ line, side, threadId: thread.id });
+		}
+		const composing = review.composing;
+		if (composing && composing.repo === repo && composing.path === path) comments.push({ line: composing.line, side: composing.side, threadId: NEW_THREAD });
+		return { comments, outdated: placed.outdated };
+	}
+
+	/** The gutter `+`: a comment box opens under that line (again: it closes). */
+	compose(path: string, hunks: readonly DiffHunk[], line: number, side: DiffSide): void {
+		const repo = this.current?.slug;
+		const row = reviewLineAt(hunks, line, side);
+		if (this.review && repo && row) this.review.compose(repo, path, row);
+	}
+
+	threadById(id: string) {
+		return this.review?.threads.find((thread) => thread.id === id) ?? null;
+	}
+
+	get composing(): DiffAnchor | null {
+		return this.review?.composing ?? null;
+	}
+
+	/** Open threads of the files shown not with the agent yet: "Send N comments". */
+	readonly toSend = $derived.by(() => {
+		const repo = this.current?.slug;
+		return this.review && repo ? this.review.toSendIn(repo, this.paths) : [];
+	});
+
+	sendAll(): Promise<boolean> {
+		const repo = this.current?.slug;
+		return this.review && repo ? this.review.sendAll(repo, this.paths) : Promise.resolve(false);
+	}
+
+	// ── Conflicts (W15) ────────────────────────────────────────────────
+	/** The conflict under review, settled hunk by hunk. */
+	conflict = $state.raw<ConflictReview | null>(null);
+
+	readonly conflicts = $derived.by(() => this.deps.conflicts?.list() ?? []);
+
+	openConflict(id: string): void {
+		this.conflict?.dispose();
+		const review = this.deps.conflicts?.open(id, () => this.closeConflict());
+		if (!review) return;
+		this.conflict = review;
+		void review.load();
+	}
+
+	closeConflict(): void {
+		this.conflict?.dispose();
+		this.conflict = null;
+	}
+
+	/** A merge half done with files in conflict, settled in the editor in place of the diff. */
+	get byHand(): boolean {
+		return !!this.git?.canResolveByHand;
+	}
+
 	toggle(path: string): void {
 		this.git?.toggleFile(path);
 		this.cursor = path;
@@ -179,6 +277,9 @@ export class ItemChanges {
 	/** Reads git while the tab shows; returns what stops it. */
 	follow(): () => void {
 		const git = this.git;
-		return git ? git.start() : () => {};
+		const stops = [git ? git.start() : null, this.review?.start() ?? null, this.deps.conflicts?.start?.() ?? null];
+		return () => {
+			for (const stop of stops) stop?.();
+		};
 	}
 }

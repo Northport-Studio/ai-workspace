@@ -109,5 +109,5 @@
 {/snippet}
 
 <PageWithChat {session} project inline title="Make it with AI" mark={title} placeholder="Change the mod…" single={!!chatProject} {chips} {ask}>
-	<ModEditor {editor} {workbench} {base} {origin} canEdit={session.canEdit} placeName={orgAdmin ? (org.org?.name ?? "The org") : workspace.name} {chat} onask={askAbout} ontest={test} />
+	<ModEditor {editor} {workbench} modsHref={`${base}/mods`} pageHref={`${base}/mods/${modId}`} {origin} canEdit={session.canEdit} placeName={orgAdmin ? (org.org?.name ?? "The org") : workspace.name} {chat} onask={askAbout} ontest={test} />
 </PageWithChat>

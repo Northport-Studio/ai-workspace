@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
+	import { untrack } from "svelte";
 	import type { ProjectHomeWorktree } from "@yard/shared/contract";
 	import { Count, Icon } from "@yard/shared/ui";
 	import { commands } from "#lib/commands/registry.svelte.ts";
@@ -13,16 +14,59 @@
 	import { getShellState, hueOf } from "#lib/shell/shell.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
-	import OrgHome from "./OrgHome.svelte";
-	import { OrgHomeState } from "./org-home.svelte.ts";
+	import OrgHome from "#lib/org-home/OrgHome.svelte";
+	import RecoverDialog from "#lib/org-home/RecoverDialog.svelte";
+	import { newHref, type NewChoice } from "#lib/org-home/org-home.ts";
+	import { OrgHomeState } from "#lib/org-home/org-home.svelte.ts";
+	import NewProjectDialog from "#lib/project-new/NewProjectDialog.svelte";
+	import { NewProjectState } from "#lib/project-new/new-project.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { undo } from "#lib/undo/undo.svelte.ts";
 
-	// The scope's Home (plan F37). All projects' Home is the org home (plan O2); a project's is its home (plan O7).
+	// The scope's Home (plan F37). All projects' Home is the org home (plan O3); a project's is its home (plan O7).
 	const shell = getShellState();
 	const places = $derived(PLACES.filter((p) => p.id !== "home" && !shell?.frame.hiddenRail.includes(p.id)));
-	const orgHome = new OrgHomeState(page.params.org!);
+	const orgHome = new OrgHomeState(page.params.org!, { undo });
 	$effect(() => {
 		if (page.params.scope === "all") void orgHome.load();
 	});
+	$effect(() => () => orgHome.dispose());
+
+	// New project (plan O5): the dialog over any scope's Home; `?new=project` (or `?new=<template slug>`) opens it,
+	// and so does the palette's "New project".
+	let newProject = $state<NewProjectState | null>(null);
+	const orgId = $derived(shell?.org?.id ?? orgHome.home?.org.id);
+	function openNew(choice: NewChoice = "project", from?: { name: string }, template?: string) {
+		const href = newHref(page.params.org!, choice);
+		if (href) return void goto(href);
+		const flow = new NewProjectState(() => orgId);
+		newProject = flow;
+		void flow.load(template).then(() => {
+			if (from) flow.setName(`${from.name} copy`);
+			if (choice === "template" && !template && flow.sources.templates[0]) flow.setTemplate(flow.sources.templates[0].id);
+			if (choice === "repos") flow.go("repos");
+		});
+	}
+	function closeNew() {
+		newProject = null;
+		if (!page.url.searchParams.has("new")) return;
+		const url = new URL(page.url.href);
+		url.searchParams.delete("new");
+		void goto(`${url.pathname}${url.search}`, { replace: true, reset: false } as never);
+	}
+	async function createProject() {
+		const result = await newProject?.create();
+		if (!result) return;
+		newProject = null;
+		void shell?.loadProjects();
+		void goto(result.project.key ? `/${page.params.org}/${result.project.key}` : `/${page.params.org}/all`);
+	}
+	$effect(() => {
+		const wanted = page.url.searchParams.get("new");
+		if (wanted && !untrack(() => newProject)) untrack(() => openNew("project", undefined, wanted === "project" ? undefined : wanted));
+	});
+	// `project.new` (defaults.ts) opens the dialog here; elsewhere the shell brings you here with `?new=project`.
+	$effect(() => commands.provide("project.new", () => openNew("project")));
 
 	const org = $derived(page.params.org!);
 	const scope = $derived(page.params.scope!);
@@ -79,7 +123,47 @@
 <svelte:head><title>{page.params.scope === "all" ? (orgHome.home?.org.name ?? "Home") : (shell?.currentScope.name ?? "Home")} · Yard</title></svelte:head>
 
 {#if page.params.scope === "all"}
-	<OrgHome org={page.params.org!} home={orgHome.home} loading={orgHome.loading} error={orgHome.error} orderError={orgHome.orderError} hue={hueOf} onretry={() => void orgHome.load()} onmove={(id, before) => void orgHome.move(id, before)} />
+	<OrgHome
+		org={page.params.org!}
+		home={orgHome.home}
+		loading={orgHome.loading}
+		error={orgHome.error}
+		orderError={orgHome.orderError}
+		archiveError={orgHome.archiveError}
+		hue={hueOf}
+		phone={viewport.phone}
+		archived={orgHome.archived}
+		archivedLoaded={orgHome.archivedLoaded}
+		archiving={orgHome.archiving}
+		recovering={orgHome.recover.busyId}
+		onretry={() => void orgHome.load()}
+		onmove={(id, before) => void orgHome.move(id, before)}
+		onnew={(choice) => openNew(choice)}
+		onarchive={(p) => void orgHome.archive(p.id)}
+		onduplicate={(p) => openNew("duplicate", p)}
+		onarchivedopen={() => void orgHome.loadArchived()}
+		onrecover={(w) => void orgHome.recover.start(w)}
+	>
+		{#snippet cards()}
+			{#if orgHome.home && viewRegistry.forSlot("home.card").length}
+				<ViewSlot registry={viewRegistry} workspaceId={orgHome.home.org.id} slot="home.card" context={{}} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)} />
+			{/if}
+		{/snippet}
+	</OrgHome>
+	{#if orgHome.recover.target}
+		{@const target = orgHome.recover.target}
+		<RecoverDialog
+			name={target.name}
+			previousRunnerId={target.runner?.id ?? null}
+			runners={orgHome.recover.runners.runners}
+			loaded={orgHome.recover.runners.loaded}
+			machinesHref={`/${page.params.org}/settings/machines`}
+			busy={orgHome.recover.busyId !== null}
+			error={orgHome.recover.error}
+			onrecover={(runnerId) => void orgHome.recover.recover(target, runnerId)}
+			onclose={() => orgHome.recover.close()}
+		/>
+	{/if}
 {:else if shell && project && home}
 	<ProjectHome
 		{org}
@@ -134,6 +218,10 @@
 			</a>
 		{/each}
 	</div>
+{/if}
+
+{#if newProject}
+	<NewProjectDialog flow={newProject} org={page.params.org!} orgName={orgHome.home?.org.name ?? shell?.org?.name ?? page.params.org!} phone={viewport.phone} oncreate={() => void createProject()} onclose={closeNew} />
 {/if}
 
 <style>

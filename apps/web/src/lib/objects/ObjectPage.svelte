@@ -32,10 +32,12 @@
 		onmenu?: (id: ObjectMenuId) => void;
 		/** Beside the view while comments are open. */
 		aside?: Snippet;
+		/** What the column beside holds, read out: a doc's holds its Agent changes too (A29). */
+		asideLabel?: string;
 		children: Snippet;
 	}
 
-	let { crumbs, raw = null, bundleName = "", viewAs, save = null, saveTip, people = [], comments = null, actions, menu = [], menuLabel, onmenu, aside, children }: Props = $props();
+	let { crumbs, raw = null, bundleName = "", viewAs, save = null, saveTip, people = [], comments = null, actions, menu = [], menuLabel, onmenu, aside, asideLabel = "Comments", children }: Props = $props();
 
 	const saved = $derived(save ? saveLabel(save) : null);
 	const isRaw = $derived(!!raw?.raw);
@@ -67,7 +69,7 @@
 			<RawView {raw} name={bundleName} {viewAs} />
 		{:else}
 			<div class="view">{@render children()}</div>
-			{#if aside && comments?.open}<aside class="aside" aria-label="Comments">{@render aside()}</aside>{/if}
+			{#if aside && comments?.open}<aside class="aside" aria-label={asideLabel}>{@render aside()}</aside>{/if}
 		{/if}
 	</div>
 </div>

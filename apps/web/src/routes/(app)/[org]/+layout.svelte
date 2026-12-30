@@ -27,6 +27,8 @@
 	import { inspect } from "#lib/inspect/inspect.svelte.ts";
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 	import { ModLoader } from "#lib/views/mods.svelte.ts";
+	import ViewSlot from "#lib/views/ViewSlot.svelte";
+	import { chromeEntries, viewOfTab } from "#lib/shell/mod-slots.svelte.ts";
 	import { navRows } from "#lib/workspace/mod-nav.ts";
 	import { AutomationButtons } from "#lib/commands/automation-buttons.svelte.ts";
 	import { itemActionCommands } from "#lib/commands/item-actions.ts";
@@ -61,6 +63,7 @@
 	import { ChromeSlots } from "#lib/shell/panel/slots.svelte.ts";
 	import { StatusState } from "#lib/shell/panel/status.svelte.ts";
 	import ShellToasts from "#lib/shell/notify/ShellToasts.svelte";
+	import { InboxBell } from "#lib/shell/notify/inbox-bell.svelte.ts";
 	import ShareMenu from "#lib/share/ShareMenu.svelte";
 	import { ShareHost, setShareHost } from "#lib/share/share.svelte.ts";
 
@@ -204,8 +207,21 @@
 	// the bell and the toasts, who else is here. Pages and mods add to it through `slots`.
 	const slots = new ChromeSlots();
 	const panel = setPanelState(new PanelState({ frame: shell.frame, app: () => shell.app, slots, draft: (text) => (ask.draft = text) }));
-	const ask = new AskSession({ org: () => org.org?.slug ?? null, userId: () => auth.user?.id ?? null, projectId: () => shell.project?.id ?? null });
+	const ask = new AskSession({ org: () => org.org?.slug ?? null, userId: () => auth.user?.id ?? null, projectId: () => shell.project?.id ?? null, goto: (href) => void goto(href) });
 	const comments = new PanelComments();
+	// The mods' views of the top bar, the status bar and the right panel (O34): into the shell's mod slots, and from
+	// there into the chrome; a view's tab draws it (`modViewTab`).
+	$effect(() => {
+		const views = viewRegistry.views;
+		const mods = projectMods?.mods ?? [];
+		if (inShell) return untrack(() => shell.mods.setViews("project-views", views, mods));
+	});
+	$effect(() => {
+		if (!inShell) return;
+		const chrome = chromeEntries(shell.mods, { go: (href) => void goto(href), show: (key) => panel.show(`slot:${key}`) });
+		const tabs = chrome.tabs.map((t) => ({ key: t.key, label: t.label, icon: t.icon, body: modViewTab }));
+		return untrack(() => slots.set("mod-views", { actions: chrome.actions, items: chrome.items, tabs }));
+	});
 	const status = new StatusState({ frame: shell.frame, projectId: () => shell.project?.id ?? null, runners: () => nav.runners.runners, runnersLoaded: () => nav.runners.loaded, connection: hub });
 	const presence = new PresenceState({ me: () => auth.user?.id ?? null });
 	const desktop = $derived(commands.active("desktop"));
@@ -247,6 +263,8 @@
 			status.watch(),
 			commands.provide("share", () => void share()),
 			commands.provide("notifications.open", () => void goto(shell.hrefOf("inbox"))),
+			// The org home opens New project itself (and provides this there); from any other page, go there to open it.
+			commands.provide("project.new", () => void goto(`/${slug}/all?new=project`)),
 			commands.provide("help.feedback", () => feedback.show({ orgId: org.org?.id })),
 			commands.provide("help.docs", () => void window.open("/docs", "_blank", "noopener")),
 			commands.provide("help.whatsNew", () => void window.open("/", "_blank", "noopener")),
@@ -260,6 +278,12 @@
 	$effect(() => {
 		const userId = auth.user?.id;
 		if (inShell && userId) return untrack(() => notifications.start(userId));
+	});
+	// The bell reads the Inbox (W32).
+	const inboxBell = new InboxBell({ org: () => shell.org ?? null, inboxHref: () => shell.hrefOf("inbox") });
+	$effect(() => {
+		const userId = auth.user?.id;
+		if (inShell && userId && shell.org?.id) return untrack(() => inboxBell.start(userId));
 	});
 	$effect(() => {
 		if (!inShell) return;
@@ -372,6 +396,14 @@
 	}
 </script>
 
+{#snippet modViewTab()}
+	{@const key = viewOfTab(panel.tab)}
+	{@const project = shell.project}
+	{#if key && project}
+		<ViewSlot registry={viewRegistry} workspaceId={project.id} slot="panel.tab" entries={viewRegistry.views.filter((v) => v.key === key)} fill open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && follow(ref.href)} />
+	{/if}
+{/snippet}
+
 {#snippet sidePanel()}<RightPanel {panel} {ask} {comments} {slots} userId={auth.user?.id ?? null} />{/snippet}
 
 {#if org.notFound}
@@ -410,13 +442,13 @@
 				goto={follow}
 				people={presence.people.map((p) => ({ id: p.id, name: p.name, here: p.view === here }))}
 				bell={{
-					items: notifications.items,
-					unread: notifications.unread,
-					loaded: notifications.loaded,
+					items: inboxBell.items,
+					unread: inboxBell.unread,
+					loaded: inboxBell.loaded,
 					inboxHref: shell.hrefOf("inbox"),
 					onopen: follow,
-					onread: (ids) => ids.forEach((id) => void notifications.markRead(id)),
-					onreadall: () => void notifications.markAllRead(),
+					onread: (ids) => ids.forEach((id) => void inboxBell.markRead(id)),
+					onreadall: () => void inboxBell.markAllRead(),
 				}}
 				agent={ask.agent}
 				askOpen={panel.open && panel.tab === "ask"}

@@ -14,7 +14,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, EmptyState, Icon, IconButton, ItemsTable, Menu, MenuItem, PageShell, Segmented } from "@yard/shared/ui";
+	import { Button, EmptyState, Icon, IconButton, ItemsTable, Menu, MenuItem, PageShell, Segmented, ViewsSheet } from "@yard/shared/ui";
 	import ReadyToShipView from "#lib/items/views/ReadyToShipView.svelte";
 	import { ProjectsWork } from "#lib/items/views/projects.svelte.ts";
 	import { httpProjectsWork } from "#lib/items/views/views-api.ts";
@@ -204,7 +204,7 @@
 	});
 	$effect(() => {
 		if (!panel || !openKey || !detail.item) return;
-		return panel.setObject({ id: detail.item.id, kind: "item", title: `${detail.key} ${detail.title}`, ref: detail.key, href: itemHref(slug, scope, detail.key), props: detail.props, comments: true });
+		return panel.setObject({ id: detail.item.id, kind: "item", title: `${detail.key} ${detail.title}`, ref: `item:${detail.key}`, href: itemHref(slug, scope, detail.key), props: detail.props, comments: true });
 	});
 
 	// ⌘K: New in this app opens the quick add; Rename the open item's title.
@@ -234,6 +234,21 @@
 		}
 		setParam("item", key);
 	}
+	// W20: on a phone the view switch is a button opening the views in a sheet.
+	let viewsOpen = $state(false); // ui-state: the phone's views sheet is open
+	const viewItems = $derived([
+		...(project
+			? [
+					{ value: "list", label: "List", icon: "list" as const },
+					{ value: "board", label: "Board", icon: "layout-dashboard" as const },
+					{ value: "cycles", label: "Cycles", icon: "refresh-cw" as const },
+					{ value: "backlog", label: "Backlog", icon: "circle-dashed" as const },
+				]
+			: [{ value: "all", label: "Items", icon: "list" as const }]),
+		{ value: "projects", label: phone ? "Table" : "Projects", icon: "table" as const },
+		{ value: "ready", label: phone ? "Ship" : "Ready to ship", icon: "upload" as const },
+	]);
+	const viewValue = $derived(workView ?? (project ? shown : "all"));
 	function setLayout(value: "list" | "board") {
 		setParam("layout", value === view.layout ? null : value);
 	}
@@ -283,31 +298,18 @@
 <div class="items-page" class:with-detail={!!openKey && !phone && listing} class:phone data-items-page={isAll ? "all" : shown}>
 	<PageShell title={isAll ? (view.id ? `${view.label} · All projects` : "All items") : view.id ? view.label : "Items"}>
 		{#snippet actions()}
-			{#if ready}
-				<Segmented
-					items={[
-						...(project
-							? [
-									{ value: "list", label: "List", icon: "list" as const },
-									{ value: "board", label: "Board", icon: "layout-dashboard" as const },
-									{ value: "cycles", label: "Cycles", icon: "refresh-cw" as const },
-									{ value: "backlog", label: "Backlog", icon: "circle-dashed" as const },
-								]
-							: [{ value: "all", label: "Items", icon: "list" as const }]),
-						{ value: "projects", label: phone ? "Table" : "Projects", icon: "table" as const },
-						{ value: "ready", label: phone ? "Ship" : "Ready to ship", icon: "upload" as const },
-					]}
-					value={workView ?? (project ? shown : "all")}
-					onchange={setShown}
-					label="View"
-					compact={phone}
-					data-items-layout
-				/>
+			{#if ready && phone}
+				{@const current = viewItems.find((v) => v.value === viewValue) ?? viewItems[0]!}
+				<Button variant="secondary" icon={current.icon} haspopup="dialog" expanded={viewsOpen} onclick={() => (viewsOpen = true)} data-items-views>
+					{current.label}<Icon name="chevron-down" class="p-i" />
+				</Button>
+			{:else if ready}
+				<Segmented items={viewItems} value={viewValue} onchange={setShown} label="View" data-items-layout />
 			{/if}
 			{#if canCreate}
 				<Button variant="primary" icon="plus" onclick={() => { if (cycleView || layout === "board") setShown("list"); list.adding = "planned"; }} data-items-new>{phone ? "New" : "New item"}</Button>
 				<span bind:this={moreButton} class="more">
-					<IconButton label="More" size={28} onclick={() => (moreOpen = !moreOpen)} data-items-more><Icon name="ellipsis" class="p-i" /></IconButton>
+					<IconButton label="More" size={phone ? 44 : 28} onclick={() => (moreOpen = !moreOpen)} data-items-more><Icon name="ellipsis" class="p-i" /></IconButton>
 				</span>
 			{/if}
 		{/snippet}
@@ -462,6 +464,10 @@
 		{/if}
 	</PageShell>
 </div>
+
+{#if viewsOpen && phone}
+	<ViewsSheet views={viewItems} value={viewValue} onchange={setShown} onclose={() => (viewsOpen = false)} />
+{/if}
 
 {#if moreOpen && moreButton}
 	<Menu anchor={moreButton} label="Items actions" placement="bottom-end" onclose={() => (moreOpen = false)}>

@@ -5,6 +5,7 @@
   "by": "yard",
   "icon": "square-dashed",
   "feature": "prototypes",
+  "foldedInto": "prototypes",
   "views": ["views/page.json"],
   "nav": [{ "id": "prototypes", "label": "Prototypes", "page": "/prototypes", "group": 1, "order": 50, "keywords": ["screens", "rounds", "variants", "review"] }],
   "description": "Screens an agent builds to look at before the work: rounds, variants and a page to review them."

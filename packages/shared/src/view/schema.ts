@@ -15,6 +15,9 @@ import { checkSvg, SvgError } from "./svg.ts";
  * `topbar.action`, `panel.tab` (a tab of the right panel) and `files.view` (a view in Files). An item's slots are
  * `item.tab` (a tab of the item page, under More) and `item.overview.card`. The older names stay accepted
  * (`SLOT_ALIASES`) and mean the same slot.
+ *
+ * A phone has no `nav.phone` slot: a mod's app reaches the phone's More sheet by its `mod.json` nav entry saying
+ * `phone: true`, not by a view (plan O34).
  */
 export const VIEW_SLOTS = ["sidebar.section", "rail.app", "panel.tab", "statusbar.item", "topbar.action", "files.view", "item.tab", "item.overview.card", "home.card", "doc.block", "chat.card", "canvas.block", "entity.hover", "settings.section", "nav.hover", "pane.tab", "everything.view", "project.tab", "project.overview.card"] as const;
 export type ViewSlot = (typeof VIEW_SLOTS)[number];

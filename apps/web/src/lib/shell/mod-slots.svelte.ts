@@ -7,6 +7,9 @@
  *   right panel. Each is a mod's view of that slot (`view`, its registry key) or a link (`href`).
  * - `phone.more`: a row of the phone's More sheet (a nav row marked `phone: true`).
  *
+ * The three chrome slots come from the mods' views (`viewEntries`, O34): the shell hands them to `ChromeSlots`
+ * through `chromeEntries`, and draws a view's tab with `ViewSlot`.
+ *
  * A mod's rows come from `mod.json`'s `nav` (`#lib/workspace/mod-nav.ts`): rows placed `top` go on the rail, the rest
  * in the mod's sidebar section, and those marked `phone` in the More sheet too. Whoever knows a project's mods (its
  * session) fills them in; the shell only draws what is there, each part with `data-slot` for the inspect layer.
@@ -84,6 +87,67 @@ export function modLabel(id: string, name?: string | null): string {
 	return words ? words.charAt(0).toUpperCase() + words.slice(1) : id;
 }
 
+/** What the chrome slots need of a registered view (`#lib/views/registry.svelte.ts`). */
+export interface SlotView {
+	key: string;
+	mod: string;
+	view: { title: string; slots: readonly string[] };
+}
+
+/** The chrome slots a view can name, by their names now. */
+const CHROME_VIEW_SLOTS = ["topbar.action", "statusbar.item", "panel.tab"] as const;
+type ChromeViewSlot = (typeof CHROME_VIEW_SLOTS)[number];
+
+/** The right panel tab id a mod's view is drawn in (`slot:` is the panel's prefix, the rest the `PanelTab` key). */
+export const VIEW_TAB_PREFIX = "mod:";
+export const viewTabKey = (viewKey: string): string => `${VIEW_TAB_PREFIX}${viewKey}`;
+/** The view key of a right panel tab id (`slot:mod:<mod>/<id>`), or null when the tab is not a mod's view. */
+export function viewOfTab(tabId: string): string | null {
+	const key = tabId.startsWith("slot:") ? tabId.slice(5) : tabId;
+	return key.startsWith(VIEW_TAB_PREFIX) ? key.slice(VIEW_TAB_PREFIX.length) : null;
+}
+
+/**
+ * The mods' views of the chrome slots (O34) as entries: a view that names `topbar.action`, `statusbar.item` or
+ * `panel.tab` gets that slot's entry, labelled with the view's title. Only the new names count: the old `pane.tab`
+ * was a project's page tab, and those views draw as the mod's page now (O32), not in the right panel. A mod folded
+ * into a core app (`foldedInto`) adds nothing; `core` views are Yard's own and are drawn by their pages.
+ */
+export function viewEntries(views: readonly SlotView[], mods: readonly ModInfo[] = []): Pick<Given, ChromeViewSlot> {
+	const folded = new Set(mods.filter((m) => m.foldedInto).map((m) => m.id));
+	const out: Record<ChromeViewSlot, ModItem[]> = { "topbar.action": [], "statusbar.item": [], "panel.tab": [] };
+	for (const v of views) {
+		if (v.mod === "core" || folded.has(v.mod)) continue;
+		for (const slot of CHROME_VIEW_SLOTS) {
+			if (v.view.slots.includes(slot)) out[slot].push({ key: v.key, mod: v.mod, label: v.view.title, icon: "puzzle", view: v.key });
+		}
+	}
+	return out;
+}
+
+/** A chrome entry, as `ChromeSlots` (`#lib/shell/panel/slots.svelte.ts`) takes them, without its body. */
+export interface ChromeEntry {
+	key: string;
+	label: string;
+	icon: IconName;
+	onpress: () => void;
+}
+
+/**
+ * The mods' top bar actions, status bar items and panel tabs, ready for the chrome: a link entry goes to its `href`;
+ * a view entry opens the right panel on that view's tab. Every view in any of the three slots gets a tab (`tabs`) to
+ * be drawn in, once, so a top bar button's view has somewhere to show.
+ */
+export function chromeEntries(slots: Pick<ModSlots, "entries">, act: { go: (href: string) => void; show: (tabKey: string) => void }): { actions: ChromeEntry[]; items: ChromeEntry[]; tabs: { key: string; label: string; icon: IconName; view: string }[] } {
+	const press = (e: ModItem) => () => (e.view ? act.show(viewTabKey(e.view)) : e.href ? act.go(e.href) : undefined);
+	const entry = (e: ModItem): ChromeEntry => ({ key: `${e.mod}:${e.key}`, label: e.label, icon: e.icon, onpress: press(e) });
+	const tabs = new Map<string, { key: string; label: string; icon: IconName; view: string }>();
+	for (const slot of ["panel.tab", "topbar.action", "statusbar.item"] as const) {
+		for (const e of slots.entries(slot)) if (e.view && !tabs.has(e.view)) tabs.set(e.view, { key: viewTabKey(e.view), label: e.label, icon: e.icon, view: e.view });
+	}
+	return { actions: slots.entries("topbar.action").map(entry), items: slots.entries("statusbar.item").map(entry), tabs: [...tabs.values()] };
+}
+
 /** The mods' entries of every slot, by who gave them (a project's session, a test). */
 export class ModSlots {
 	#by = $state.raw<Record<string, Given>>({});
@@ -159,5 +223,10 @@ export class ModSlots {
 			if (row.phone) phone.push({ key: row.key, mod: row.mod, label: row.label, icon: row.icon, href: row.href, count: row.badge?.count, current: row.current });
 		}
 		return this.set(source, { "rail.app": rail, "sidebar.section": [...sections.values()], "phone.more": phone });
+	}
+
+	/** The mods' views of the top bar, the status bar and the right panel (`viewEntries`), as `source`'s entries. */
+	setViews(source: string, views: readonly SlotView[], mods: readonly ModInfo[] = []): () => void {
+		return this.set(source, viewEntries(views, mods));
 	}
 }

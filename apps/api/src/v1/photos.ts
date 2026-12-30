@@ -12,7 +12,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
 import { Album, AlbumCreate, AlbumList, AlbumPatch, AlbumPhotosEdit, AlbumShare, Photo, PhotoEdit, PhotoFavourite, PhotoList, PhotoQuery, PhotoScanResult } from "@yard/shared/contract";
 import { AlbumBundle } from "@yard/shared/objects";
-import { OBJECTS_FEATURE, PHOTOS_FEATURE, type PhotoEntry } from "@yard/shared/protocol";
+import { OBJECTS_FEATURE, PHOTO_EDIT_FEATURE, PHOTOS_FEATURE, type PhotoEntry } from "@yard/shared/protocol";
 import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
@@ -36,7 +36,7 @@ const list = createRoute({ method: "get", path: "/projects/{project}/photos", ta
 const scan = createRoute({ method: "post", path: "/projects/{project}/photos/scan", tags, summary: "Index the project folder's photos and videos again", request: { params: projectParam }, responses: { 200: jsonRes(PhotoScanResult), ...errorResponses } });
 const get = createRoute({ method: "get", path: "/photos/{id}", tags, summary: "One photo", request: { params: idParam }, responses: { 200: jsonRes(Photo), ...errorResponses } });
 const thumb = createRoute({ method: "get", path: "/photos/{id}/thumb", tags, summary: "A photo's thumbnail (JPEG, base64)", request: { params: idParam, query: ThumbQuery }, responses: { 200: jsonRes(Thumb), ...errorResponses } });
-const edit = createRoute({ method: "post", path: "/photos/{id}/edit", tags, summary: "Change a photo's caption, who shot it or when", request: { params: idParam, body: jsonBody(PhotoEdit) }, responses: { 200: jsonRes(Photo), ...errorResponses } });
+const edit = createRoute({ method: "post", path: "/photos/{id}/edit", tags, summary: "Change a photo's caption, who shot it or when; crop, turn or straighten it (a copy, or in place keeping the original)", request: { params: idParam, body: jsonBody(PhotoEdit) }, responses: { 200: jsonRes(Photo), ...errorResponses } });
 const favourite = createRoute({ method: "post", path: "/photos/{id}/favourite", tags, summary: "Star a photo, or not", request: { params: idParam, body: jsonBody(PhotoFavourite) }, responses: { 200: jsonRes(Photo), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/photos/{id}", tags, summary: "Put a photo in the trash (the file stays)", request: { params: idParam }, responses: { 200: jsonRes(Photo), ...errorResponses } });
 const restore = createRoute({ method: "post", path: "/photos/{id}/restore", tags, summary: "Take a photo out of the trash", request: { params: idParam }, responses: { 200: jsonRes(Photo), ...errorResponses } });
@@ -238,6 +238,28 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(edit, async (c) => {
 		const { row, scope } = await photoFor(c, c.req.valid("param").id, "edit");
 		const body = c.req.valid("json");
+		// The crop tool (A41): the runner makes the image in the box; the row follows the file it wrote.
+		const turned = (body.rotate ?? 0) !== 0 || (body.straighten ?? 0) !== 0;
+		if (body.crop || turned) {
+			if (row.kind !== "photo") throw new RequestError(400, "not_supported", "Only photos can be cropped or turned.");
+			const runnerId = liveRunnerWith(links, scope, PHOTO_EDIT_FEATURE);
+			const saveAs = body.save_as ?? "copy";
+			const made = await runnerCall(() =>
+				links.call(runnerId, "photos.edit", { workspaceId: scope.workspace.id, path: row.path, rotate: body.rotate ?? 0, straighten: body.straighten ?? 0, crop: body.crop ?? null, saveAs }, { timeoutMs: 5 * 60_000 }),
+			);
+			const fields = { sha256: made.sha256, width: made.width, height: made.height, updatedAt: new Date() };
+			if (saveAs === "replace") {
+				const [updated] = await db.update(photo).set(fields).where(eq(photo.id, row.id)).returning();
+				return c.json(photoDto(updated!, scope.auth.user.id), 200);
+			}
+			// The copy is a photo of its own: what the original says about itself (when, who, where) comes along.
+			const [copy] = await db
+				.insert(photo)
+				.values({ orgId: row.orgId, projectId: row.projectId, path: made.path, kind: "photo", takenAt: row.takenAt, exif: row.exif, durationMs: null, shotBy: row.shotBy, caption: row.caption, ...fields })
+				.onConflictDoUpdate({ target: [photo.projectId, photo.path], set: { ...fields, deletedAt: null, gone: false } })
+				.returning();
+			return c.json(photoDto(copy!, scope.auth.user.id), 200);
+		}
 		const set: Partial<typeof photo.$inferInsert> = {};
 		if (body.caption !== undefined) set.caption = body.caption || null;
 		if (body.shotBy !== undefined) set.shotBy = body.shotBy || null;

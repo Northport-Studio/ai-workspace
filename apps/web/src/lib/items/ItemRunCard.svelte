@@ -1,0 +1,33 @@
+<script lang="ts">
+	// An agent turn's run card in an item's conversation (W11): `TurnRunCard` over what `runCard()` read from the
+	// turn's activity, with Approve diff / Request changes when the turn edited files. Stateless.
+	import { Button, TurnRunCard, agentMarkFor, type TurnRunTool } from "@yard/shared/ui";
+	import type { RunCardView } from "#lib/runs/run-card.ts";
+
+	interface Props {
+		card: RunCardView;
+		title: string;
+		href?: string;
+		onapprovediff?: () => void;
+		/** Without `onapprovediff`: Approve diff links here (the item's Changes tab). */
+		diffHref?: string;
+		onrequestchanges?: () => void;
+	}
+
+	let { card, title, href, onapprovediff, diffHref = "?tab=changes", onrequestchanges }: Props = $props();
+
+	const agent = $derived(agentMarkFor(card.provider ?? "claude"));
+	const tools = $derived<TurnRunTool[]>(
+		card.tools.map((t) => ({ id: t.id, kind: t.kind, arg: t.detail || t.label, status: t.status, added: t.added, removed: t.removed })),
+	);
+	const tests = $derived(card.tests ? { passed: card.tests.passed, failed: card.tests.failed, skipped: card.tests.skipped, command: card.tests.command } : null);
+	const acting = $derived(card.diff && card.status !== "running");
+</script>
+
+{#snippet diffActions()}
+	{#if onapprovediff}<Button size="sm" variant="primary" icon="check" onclick={onapprovediff}>Approve diff</Button>
+	{:else}<Button size="sm" variant="primary" icon="check" href={diffHref}>Approve diff</Button>{/if}
+	{#if onrequestchanges}<Button size="sm" variant="ghost" icon="message-square" onclick={onrequestchanges}>Request changes</Button>{/if}
+{/snippet}
+
+<TurnRunCard {agent} {title} status={card.status} sub={card.sub} {tools} {tests} subagents={card.subagents} error={card.error} {href} actions={acting ? diffActions : undefined} />

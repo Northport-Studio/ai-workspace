@@ -1,0 +1,134 @@
+<script lang="ts" module>
+	import type { ToolCallKind, ToolCallStatus } from "./ToolCallRow.svelte";
+
+	export interface TurnRunTool {
+		id: string;
+		kind: ToolCallKind;
+		arg: string;
+		status: ToolCallStatus;
+		added?: number | null;
+		removed?: number | null;
+	}
+	export interface TurnRunSubagent {
+		id: string;
+		label: string;
+		status: "done" | "failed" | "running" | "pending";
+		time?: string;
+	}
+	export type TurnRunStatus = "running" | "done" | "failed" | "waiting";
+</script>
+
+<script lang="ts">
+	// An agent's turn as a run card in the conversation (Pane `.p-run`, W11): who ran it and how it went, its tool
+	// calls (read / edit / bash / fetch with +x −y), how the tests went, the subagents it started and, under them, the
+	// host's actions (Approve diff, Request changes). Stateless: the host maps the turn's activity to these props.
+	import type { Snippet } from "svelte";
+	import Icon from "../Icon.svelte";
+	import AgentMark from "../objects/AgentMark.svelte";
+	import type { AgentMarkData } from "../objects/types.ts";
+	import ToolCallRow from "./ToolCallRow.svelte";
+	import TestSummary from "./TestSummary.svelte";
+
+	interface Props {
+		agent: AgentMarkData;
+		title: string;
+		status: TurnRunStatus;
+		/** "5 tool calls · +4 −2 · 1 subagent". */
+		sub?: string;
+		tools?: TurnRunTool[];
+		/** At most this many tool calls shown; the rest are counted, and `onmore` opens them. */
+		max?: number;
+		tests?: { passed: number; failed: number; skipped?: number; command?: string } | null;
+		subagents?: TurnRunSubagent[];
+		error?: string | null;
+		onmore?: () => void;
+		/** The run's own page. */
+		href?: string;
+		actions?: Snippet;
+		class?: string;
+	}
+
+	let { agent, title, status, sub, tools = [], max = 6, tests = null, subagents = [], error = null, onmore, href, actions, class: klass = "" }: Props = $props();
+
+	const STATUS: Record<TurnRunStatus, { icon: "loader-circle" | "circle-check" | "circle-x" | "circle-pause"; word: string }> = {
+		running: { icon: "loader-circle", word: "Running" },
+		done: { icon: "circle-check", word: "Done" },
+		failed: { icon: "circle-x", word: "Failed" },
+		waiting: { icon: "circle-pause", word: "Waiting" },
+	};
+	const shown = $derived(tools.length > max ? tools.slice(-max) : tools);
+	const STEP_ICON = { done: "circle-check", failed: "circle-x", running: "loader-circle", pending: "circle-dashed" } as const;
+</script>
+
+<article class={["p-run", "y-turn-run", klass]} data-run-status={status} aria-label="{title}: {STATUS[status].word}">
+	<header class="p-run-head">
+		<AgentMark {...agent} size="sm" />
+		<div class="min-w-0 flex-1">
+			<div class="p-run-title truncate">
+				{#if href}<a {href}>{title}</a>{:else}{title}{/if}
+			</div>
+			{#if sub}<div class="p-run-sub">{sub}</div>{/if}
+		</div>
+		<span class="y-state {status}">
+			<Icon name={STATUS[status].icon} class={status === "running" ? "p-i sm spin" : "p-i sm"} />
+			{STATUS[status].word}
+		</span>
+	</header>
+
+	{#if tools.length}
+		<div class="p-run-section y-tools">
+			{#if tools.length > shown.length}
+				{#if onmore}<button type="button" class="p-link p-c3" onclick={onmore}>{tools.length - shown.length} earlier tool calls</button>
+				{:else}<span class="p-c3">{tools.length - shown.length} earlier tool calls</span>{/if}
+			{/if}
+			{#each shown as t (t.id)}
+				<ToolCallRow kind={t.kind} arg={t.arg} status={t.status} added={t.added} removed={t.removed} />
+			{/each}
+		</div>
+	{/if}
+
+	{#if tests}
+		<div class="p-run-section"><TestSummary {...tests} /></div>
+	{/if}
+
+	{#if subagents.length}
+		<ol class="p-steps p-run-section" aria-label="Subagents">
+			{#each subagents as s (s.id)}
+				<li class={["p-step", s.status]}>
+					<span class="p-step-ic"><Icon name={STEP_ICON[s.status]} class={s.status === "running" ? "p-i spin" : "p-i"} /></span>
+					<div class="p-step-text"><Icon name="bot" class="p-i xs" /> {s.label}</div>
+					{#if s.time}<span class="p-step-time">{s.time}</span>{/if}
+				</li>
+			{/each}
+		</ol>
+	{/if}
+
+	{#if error}<div class="p-run-section y-error">{error}</div>{/if}
+
+	{#if actions}<footer class="p-run-foot">{@render actions()}</footer>{/if}
+</article>
+
+<style>
+	.y-tools {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.y-state {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-size: var(--text-sm);
+		color: var(--text-2);
+	}
+	.y-state.failed {
+		color: var(--danger-text);
+	}
+	.y-state.done {
+		color: var(--success-text);
+	}
+	.y-error {
+		color: var(--danger-text);
+		font-size: var(--text-sm);
+	}
+</style>

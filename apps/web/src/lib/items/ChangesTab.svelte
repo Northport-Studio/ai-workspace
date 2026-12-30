@@ -3,16 +3,25 @@
 	 * The Changes tab (step W14): what the item's agent changed, per repository. Uncommitted, the last commit or the
 	 * whole branch (or one commit, picked), its files with +/−, each opening its diff (`DiffView`, unified or split,
 	 * kept). J/K walk the files, V ticks one viewed and folds it. The tab's system (`ItemChanges`) reads git while the
-	 * tab shows.
+	 * tab shows. W15: a `+` in the gutter comments on a line (its thread under the line, "Send to agent" posts it to the
+	 * item's chat), and the item's conflicts are settled here, hunk by hunk: a file two writers changed
+	 * (`ConflictView`) or a merge of the base half done (`ConflictEditor`).
 	 */
-	import { Alert, Button, CommitPicker, DiffView, EmptyState, Icon, IconButton, Menu, Segmented, Skeleton, Spinner, type DiffMode } from "@yard/shared/ui";
-	import { SCOPES, type ChangesScope, type ItemChanges } from "./changes.svelte.ts";
+	import { Alert, Button, CommitPicker, DiffThread, DiffView, EmptyState, Icon, IconButton, Menu, Segmented, Skeleton, Spinner, type DiffMode } from "@yard/shared/ui";
+	import ConflictEditor from "#lib/code/ConflictEditor.svelte";
+	import ConflictView from "#lib/conflicts/ConflictView.svelte";
+	import type { CommentThread } from "#lib/comments/comments.svelte.ts";
+	import { NEW_THREAD, SCOPES, type ChangesScope, type ItemChanges } from "./changes.svelte.ts";
 
 	interface Props {
 		changes: ItemChanges;
+		/** Viewers read the diff and its comments; they do not write. */
+		canEdit?: boolean;
+		phone?: boolean;
 	}
 
-	let { changes }: Props = $props();
+	let { changes, canEdit = true, phone = false }: Props = $props();
+	const review = $derived(changes.review);
 
 	let pickerAnchor = $state<HTMLElement | null>(null); // ui-state: the commit picker's button while it is open
 
@@ -24,7 +33,11 @@
 	const pickedCommit = $derived(changes.scope.startsWith("sha:") ? (git?.commits.find((c) => c.sha === changes.scope.slice(4)) ?? null) : null);
 
 	const ST: Record<string, { cls: string; label: string }> = { A: { cls: "a", label: "Added" }, M: { cls: "m", label: "Modified" }, D: { cls: "d", label: "Deleted" }, R: { cls: "m", label: "Renamed" }, U: { cls: "u", label: "Conflicted" } };
+	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 	const nameOf = (path: string) => path.split("/").pop() ?? path;
+	$effect(() => {
+		if (git && changes.byHand) git.manual.sync(git.conflicted);
+	});
 	const dirOf = (path: string) => path.split("/").slice(0, -1).join("/");
 
 	function keydown(event: KeyboardEvent) {
@@ -56,10 +69,40 @@
 				<span class="p-diffstat" data-changes-stat><span class="add">+{changes.stat.add}</span><span class="del">−{changes.stat.del}</span></span>
 				<span class="p-c3 p-num">{changes.viewedCount}/{changes.files.length} viewed</span>
 			{/if}
-			<Segmented items={[{ value: "unified", label: "Unified" }, { value: "split", label: "Split" }]} value={changes.mode} onchange={(v) => changes.setMode(v as DiffMode)} size="sm" label="Diff layout" />
+			{#if review && canEdit && changes.toSend.length}
+				<Button size="sm" variant="secondary" icon="message-square" loading={review.sending?.startsWith("all:") ?? false} onclick={() => void changes.sendAll()} data-changes-send-all>Send {plural(changes.toSend.length, "comment")} to {review.agent}</Button>
+			{/if}
+			{#if !phone}<Segmented items={[{ value: "unified", label: "Unified" }, { value: "split", label: "Split" }]} value={changes.mode} onchange={(v) => changes.setMode(v as DiffMode)} size="sm" label="Diff layout" />{/if}
 		</div>
 
-		{#if !git}
+		{#if changes.conflicts.length && !changes.conflict}
+			<div class="conflicts" data-changes-conflicts>
+				<Alert tone="warning" title={`${plural(changes.conflicts.length, "file")} in conflict`}>
+					Two writers changed {changes.conflicts.length === 1 ? "this file" : "these files"} at once. Pick what to keep, hunk by hunk.
+				</Alert>
+				<ul class="conflict-list">
+					{#each changes.conflicts as conflict (conflict.id)}
+						<li class="p-change">
+							<span class="p-change-st u" title="Conflicted">U</span>
+							<span class="p-change-name">{conflict.title ?? nameOf(conflict.path)}</span>
+							<span class="p-change-dir">{dirOf(conflict.path)}</span>
+							<Button size="sm" variant="secondary" onclick={() => changes.openConflict(conflict.id)} data-changes-conflict={conflict.id}>Resolve</Button>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+
+		{#if changes.conflict}
+			<div class="conflict" data-changes-conflict-view>
+				<div class="conflict-head">
+					<Button size="sm" variant="ghost" icon="arrow-left" onclick={() => changes.closeConflict()}>Back to the changes</Button>
+				</div>
+				<ConflictView review={changes.conflict} {canEdit} {phone} />
+			</div>
+		{:else if git && changes.byHand && canEdit}
+			<ConflictEditor merge={git.manual} branch={changes.current?.slug ?? ""} base={git.baseLabel} aborting={git.busy === "abort"} onabort={() => void git.abort()} {phone} />
+		{:else if !git}
 			<EmptyState title="Not checked out" icon="git-branch">This repository is not checked out on the item's box yet.</EmptyState>
 		{:else if git.error}
 			<Alert tone="danger" title="Could not read the worktree">{git.error}</Alert>
@@ -96,7 +139,26 @@
 								{:else if file.binary || !diff.hunks.length}
 									<p class="p-c3 note">{file.binary ? "A binary file: no text diff." : "No text changes (a rename or mode change)."}</p>
 								{:else}
-									<DiffView hunks={diff.hunks} path={file.path} mode={changes.mode} headless stat={{ add: file.additions, del: file.deletions }} />
+									{@const placed = changes.commentsOf(file.path, diff.hunks)}
+									<DiffView
+										hunks={diff.hunks}
+										path={file.path}
+										mode={phone ? "unified" : changes.mode}
+										headless
+										stat={{ add: file.additions, del: file.deletions }}
+										comments={placed.comments}
+										onComment={review && canEdit ? (line, side) => changes.compose(file.path, diff.hunks, line, side) : undefined}
+									>
+										{#snippet thread(id)}
+											{#if id === NEW_THREAD}{@render newThread()}{:else}{@const t = changes.threadById(id)}{#if t}{@render lineThread(t, false)}{/if}{/if}
+										{/snippet}
+									</DiffView>
+									{#if placed.outdated.length}
+										<div class="outdated" data-changes-outdated>
+											<span class="p-c3">{plural(placed.outdated.length, "comment")} on lines no longer in this diff</span>
+											{#each placed.outdated as t (t.id)}{@render lineThread(t, true)}{/each}
+										</div>
+									{/if}
 									{#if diff.truncated}<p class="p-c3 note">The diff is long: only its start is shown.</p>{/if}
 								{/if}
 							</div>
@@ -107,6 +169,53 @@
 		{/if}
 	{/if}
 </div>
+
+{#snippet lineThread(thread: CommentThread, outdated: boolean)}
+	{#if review}
+		{@const anchor = thread.anchor.kind === "diff" ? thread.anchor : null}
+		<DiffThread
+			title={review.titleOf(thread as never)}
+			comments={review.items(thread)}
+			resolved={thread.resolved}
+			{outdated}
+			quote={anchor?.quote}
+			canWrite={canEdit}
+			agent={review.agent}
+			onsend={canEdit ? () => void review.send(thread as never) : undefined}
+			sending={review.sending === thread.id}
+			sent={review.sentLabel(thread)}
+			resolvedLabel={review.resolvedLabel(thread)}
+			onresolve={(resolved) => void review.resolve(thread.id, resolved)}
+			replying={review.replying === thread.id}
+			onreplying={(open) => (review.replying = open ? thread.id : null)}
+			draft={review.comments.drafts[thread.id] ?? ""}
+			busy={review.comments.busy?.endsWith(thread.id) ?? false}
+			ondraft={(text) => (review.comments.drafts = { ...review.comments.drafts, [thread.id]: text })}
+			onreply={() => void review.answer(thread.id)}
+			ondelete={(id) => void review.remove(id)}
+			mentions={review.mentions}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet newThread()}
+	{#if review && review.composing}
+		{@const anchor = review.composing}
+		{@const key = review.composeKey}
+		<DiffThread
+			title={`Comment on ${anchor.side === "old" ? "removed " : ""}line ${anchor.line}`}
+			comments={[]}
+			canWrite
+			replying
+			onreplying={() => (review.composing = null)}
+			draft={review.comments.drafts[key] ?? ""}
+			busy={review.comments.busy === `start:${key}`}
+			ondraft={(text) => (review.comments.drafts = { ...review.comments.drafts, [key]: text })}
+			onreply={() => void review.submit()}
+			mentions={review.mentions}
+		/>
+	{/if}
+{/snippet}
 
 {#if pickerAnchor && git}
 	<Menu anchor={pickerAnchor} label="Pick a commit" wide onclose={() => (pickerAnchor = null)}>
@@ -197,5 +306,51 @@
 	.note {
 		margin: 0;
 		padding: var(--s2);
+	}
+	.conflicts {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s1);
+		padding: var(--s2) var(--s3);
+		border-bottom: 1px solid var(--line);
+	}
+	.conflict-list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.conflict {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-height: 0;
+	}
+	.conflict-head {
+		padding: var(--s1) var(--s3);
+		border-bottom: 1px solid var(--line);
+	}
+	.outdated {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s1);
+		padding: var(--s2);
+		border-top: 1px solid var(--line);
+	}
+	@media (max-width: 760px) {
+		.bar {
+			padding: var(--s2);
+		}
+		.bar :global(.p-btn),
+		.toggle,
+		.p-change :global(.p-ib) {
+			min-height: 44px;
+		}
+		.p-change :global(.p-ib) {
+			min-width: 44px;
+		}
+		.diff {
+			margin: 0 0 var(--s2);
+			border-radius: 0;
+		}
 	}
 </style>

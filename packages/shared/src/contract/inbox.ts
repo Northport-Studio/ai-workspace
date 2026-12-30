@@ -288,3 +288,23 @@ export const InboxFolder = z.object({ id: z.string(), orgId: z.string(), userId:
 export type InboxFolder = z.infer<typeof InboxFolder>;
 export const InboxFolderCreate = z.object({ name: z.string().trim().min(1).max(60), shared: z.boolean().default(false) }).meta({ id: "InboxFolderCreate" });
 export const InboxFolderList = z.object({ folders: z.array(InboxFolder) }).meta({ id: "InboxFolderList" });
+export const InboxFolderPatch = z.object({ name: z.string().trim().min(1).max(60).optional(), position: z.number().int().min(0).optional() }).meta({ id: "InboxFolderPatch" });
+export type InboxFolderPatch = z.infer<typeof InboxFolderPatch>;
+
+/** Run rules (the saved ones, or a draft) over the org's recent threads: which threads each would catch. */
+export const InboxRulePreview = z
+	.object({ orgId: z.string(), rules: z.array(InboxRuleCreate).max(100).optional(), limit: z.number().int().min(1).max(200).default(50) })
+	.meta({ id: "InboxRulePreview" });
+export type InboxRulePreview = z.infer<typeof InboxRulePreview>;
+
+export const InboxRulePreviewMatch = z
+	.object({ threadId: z.string(), subject: z.string(), from: z.string(), source: InboxSourceKind, lastActivityAt: z.string(), rules: z.array(z.object({ id: z.string().nullable(), name: z.string(), position: z.number().int() })), actions: InboxRuleActions })
+	.meta({ id: "InboxRulePreviewMatch" });
+export type InboxRulePreviewMatch = z.infer<typeof InboxRulePreviewMatch>;
+
+export const InboxRulePreviewResult = z.object({ scanned: z.number().int(), matches: z.array(InboxRulePreviewMatch) }).meta({ id: "InboxRulePreviewResult" });
+export type InboxRulePreviewResult = z.infer<typeof InboxRulePreviewResult>;
+
+/** The thread's internal chat (a conversation of kind `inbox`, made on first use). */
+export const InboxChat = z.object({ conversationId: z.string(), threadId: z.string() }).meta({ id: "InboxChat" });
+export type InboxChat = z.infer<typeof InboxChat>;

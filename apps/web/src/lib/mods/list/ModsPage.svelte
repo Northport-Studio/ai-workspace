@@ -18,7 +18,7 @@
 		/** The project the mods are seen from: its name, and the classic base (`/[org]/w/<slug>`) mod pages live under. */
 		projectName: string;
 		base: string;
-		/** Where the mod page draws (`/[org]/[KEY]`, O32); the editor stays under `base`. Defaults to `base`. */
+		/** Where the mod page draws (`/[org]/[KEY]`, O32); the editor (O33) draws there too. Defaults to `base`. */
 		pageBase?: string;
 		canEdit: boolean;
 		/** The mod in the panel, and whether it was picked (`?mod=`) rather than the first one shown. */
@@ -93,7 +93,7 @@
 						<ul class="p-list lined mods-rows">
 							{#each list.pending as mod (mod.id)}
 								<li data-mod-pending={mod.id}>
-									<a class="p-row tall" href={`${base}/mods/${mod.id}/edit`}>
+									<a class="p-row tall" href={`${pageBase ?? base}/mods/${mod.id}/edit`}>
 										<span class="p-kind sm k-auto"><Icon name="pencil" size="sm" class="p-i" /></span>
 										<span class="p-row-main"><span class="p-row-title p-ell">{mod.name}</span><span class="p-row-sub p-ell">{mod.summary}{mod.by ? ` · ${mod.by}` : ""}</span></span>
 										<span class={["p-badge", mod.status === "refining" ? "accent" : "warning"]}>{mod.status === "refining" ? "Sent back" : "Draft to review"}</span>

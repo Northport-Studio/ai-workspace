@@ -7,6 +7,7 @@ import { RUN_KINDS, RUN_LOCATIONS, RUN_STATUSES, run } from "../../db/schema/run
 import { onRunEnded } from "../inbox/conditions.ts";
 import { ciResult } from "../inbox/produce.ts";
 import { publishOrg } from "../realtime.ts";
+import { diagnoseRun } from "./diagnose.ts";
 
 export type RunKind = (typeof RUN_KINDS)[number];
 export type RunStatus = (typeof RUN_STATUSES)[number];
@@ -49,7 +50,7 @@ export const runEnded = (status: RunStatus): boolean => ENDED.has(status);
  * (`run.started` when it starts running, `run.ended` when it ends). Never throws to the caller's turn: a failed index
  * write is logged and the source keeps going.
  */
-export async function reportRun(deps: Pick<AppDeps, "db" | "broker"> & Partial<Pick<AppDeps, "mailer">>, r: RunReport, opts: { quiet?: boolean } = {}): Promise<RunRow | null> {
+export async function reportRun(deps: Pick<AppDeps, "db" | "broker"> & Partial<Pick<AppDeps, "mailer" | "links">>, r: RunReport, opts: { quiet?: boolean } = {}): Promise<RunRow | null> {
 	try {
 		const before = opts.quiet ? null : (await deps.db.select({ status: run.status }).from(run).where(and(eq(run.sourceTable, r.sourceTable), eq(run.sourceId, r.sourceId))))[0]?.status;
 		const row = await upsertRun(deps.db, r);
@@ -57,6 +58,11 @@ export async function reportRun(deps: Pick<AppDeps, "db" | "broker"> & Partial<P
 			const payload = { orgId: row.orgId, runId: row.id, projectId: row.projectId, kind: row.kind, status: row.status };
 			if (row.status === "running") publishOrg(deps.broker, row.orgId, "run.started", payload);
 			else if (runEnded(row.status)) {
+				// Why it failed, by rule (W42): kept on the row before the org hears of the end.
+				if (row.status === "failed") {
+					const diagnosis = await diagnoseRun(deps, row);
+					if (diagnosis) row.diagnosis = diagnosis;
+				}
 				publishOrg(deps.broker, row.orgId, "run.ended", payload);
 				// "Until tests pass" snoozes and "send when green" replies (W29).
 				await onRunEnded(deps, row).catch((err) => console.error(JSON.stringify({ tag: "run_conditions_failed", runId: row.id, error: String(err) })));

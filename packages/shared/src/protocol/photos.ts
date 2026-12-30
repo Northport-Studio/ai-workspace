@@ -10,6 +10,8 @@ const WorkspaceId = z.string().min(1).max(64);
 
 /** In `RunnerCapabilities.features` when a runner has these methods. */
 export const PHOTOS_FEATURE = "photos@1";
+/** In `RunnerCapabilities.features` when a runner has `photos.edit` (A41). */
+export const PHOTO_EDIT_FEATURE = "photo-edit@1";
 
 export const PHOTO_SCAN_MAX = 20_000;
 export const THUMB_SIZES = [256, 1024] as const;
@@ -58,5 +60,31 @@ export const photoMethods = {
 	"photos.thumb": defineMethod(
 		z.object({ workspaceId: WorkspaceId, path: z.string().min(1).max(1000), size: z.union([z.literal(256), z.literal(1024)]) }),
 		z.object({ content: z.string(), mime: z.literal("image/jpeg"), cached: z.boolean() }),
+	),
+	/**
+	 * Crop, turn and straighten one image (plan A41, `vips` in the box). `rotate` (quarter turns) comes first, then
+	 * `straighten` (degrees, the canvas cut back to the largest upright rectangle of the same shape), then `crop`
+	 * (fractions of what is left). A copy is written beside it as `<name>-edited.<ext>`; a replace keeps the original
+	 * under `.yard/photos/originals/` first.
+	 */
+	"photos.edit": defineMethod(
+		z.object({
+			workspaceId: WorkspaceId,
+			path: z.string().min(1).max(1000),
+			rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+			straighten: z.number().min(-45).max(45),
+			crop: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().gt(0).max(1), h: z.number().gt(0).max(1) }).nullable(),
+			saveAs: z.enum(["copy", "replace"]),
+		}),
+		z.object({
+			/** The file written: the copy, or the original's path. */
+			path: z.string(),
+			sha256: z.string().regex(/^[0-9a-f]{64}$/),
+			size: z.number().int(),
+			width: z.number().int().nullable(),
+			height: z.number().int().nullable(),
+			/** Where the original was kept (a replace), else null. */
+			original: z.string().nullable(),
+		}),
 	),
 } as const;

@@ -175,7 +175,50 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/routes/(app)/*/*/photos/**", "apps/web/src/lib/photos/**", "apps/api/src/v1/photos.ts", "apps/api/src/lib/photo-purge.ts", "packages/shared/src/contract/photos.ts"],
 		run: ["photos", ...PAGES],
 	},
-	{ why: "the Docs mod's page and its code (a doc open at its address)", paths: ["mods/docs/**"], run: ["docs"] },
+	{
+		why: "Automations: the list, the inspector (a bottom sheet on a phone), a run's page, the flow editor, and the actions and health-checks mods folded into them (A57-A66)",
+		paths: [
+			"apps/web/src/routes/(app)/*/*/automations/**",
+			"apps/web/src/lib/automations/**",
+			"apps/api/src/v1/automations.ts",
+			"apps/api/src/lib/automations/**",
+			"packages/shared/src/contract/automations.ts",
+			"mods/{actions,health-checks}/**",
+		],
+		run: ["automations", ...PAGES],
+	},
+	{
+		why: "a prototype's page: present mode, timecoded comments and pins, Rounds, Changes, Refine and Implement, pins to items (A46, A47)",
+		paths: ["apps/web/src/routes/(app)/*/*/prototypes/**", "apps/web/src/lib/prototypes/**", "apps/api/src/v1/prototypes.ts", "packages/shared/src/contract/prototypes.ts", "mods/prototypes/**"],
+		run: ["prototype-page", "prototype-project", "comments", ...PAGES],
+	},
+	{ why: "the Docs app in the new shell (folded from the Docs mod, A36): its list, a doc's page, its comments and agent changes", paths: ["apps/web/src/routes/(app)/*/*/docs/**", "apps/api/src/v1/docs.ts"], run: ["docs"] },
+	{ why: "the Docs mod's page and its code (a doc open at its address)",paths: ["mods/docs/**"], run: ["docs"] },
+	{
+		why: "the mod editor in the new shell (O33): Make a mod with AI, its three panes, drafts",
+		paths: ["apps/web/src/routes/(app)/*/(shell)/mods/**", "apps/web/src/routes/(app)/*/*/mods/**", "apps/web/src/lib/mods/editor/**", "apps/web/src/lib/mods/{ModEditor.svelte,mod-editor.svelte.ts,AskModAi.svelte,MakeModDialog.svelte,make-mod.ts,make-mod-dialog.svelte.ts}"],
+		run: ["mod-editor", "mods"],
+	},
+	{
+		why: "the Inbox (W30–W32): mail sources and their hook, threads, folders, rules, the bell",
+		paths: ["apps/web/src/lib/inbox/**", "apps/web/src/routes/(app)/*/(shell)/inbox/**", "packages/shared/ui/inbox/**", "apps/api/src/v1/{inbox,inbox-sources,inbound-mail}.ts", "apps/api/src/lib/inbox/**", "apps/web/src/lib/shell/{Bell.svelte,notify/**}"],
+		run: ["inbox", "ask"],
+	},
+	{
+		why: "Ask (W39): the right panel's Ask tab, what pages register as \"Looking at\", the question and Open in Chat",
+		paths: ["apps/web/src/lib/ask/**", "apps/web/src/lib/shell/panel/{Ask,RightPanel}.svelte", "packages/shared/ui/ask/**", "apps/api/src/v1/ask.ts", "apps/web/src/lib/runs/ask-chips.ts"],
+		run: ["ask", "shell"],
+	},
+	{
+		why: "the org home and New project (O3, O5): cards, their order, archive, templates",
+		paths: ["apps/web/src/lib/{org-home,project-new}/**", "apps/web/src/routes/(app)/*/*/+page.svelte", "apps/api/src/v1/{org-home,project-templates}.ts"],
+		run: ["org-home", "shell"],
+	},
+	{
+		why: "the new shell (F53): the org layout, rail, sidebar, scope, top bar, right panel, commands and the palette, the phone tabs",
+		paths: ["apps/web/src/routes/(app)/*/+layout.svelte", "apps/web/src/routes/(app)/*/(shell)/+layout.svelte", "apps/web/src/routes/(app)/*/*/+layout.svelte", "apps/web/src/lib/{shell,commands,palette}/**", "apps/web/src/lib/views/slots/**"],
+		run: ["shell", "org-home", ...PAGES],
+	},
 	{ why: "the Tickets mod: its board, a ticket's page, its doc and context, and the frame layer that draws the doc", paths: ["mods/tickets/**", "apps/web/src/lib/views/{FrameTicketLayer.svelte,frame-ticket.svelte.ts}"], run: ["tickets", "mods"] },
 	{
 		why: "the Mods page, Make a mod, a mod's copy and its editor",

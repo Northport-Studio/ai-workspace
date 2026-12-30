@@ -11,6 +11,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { dropStateOf, EmptyState } from "@yard/shared/ui";
+	import { askContext } from "#lib/ask/ask-context.svelte.ts";
 	import ItemCanvas from "#lib/canvas/ItemCanvas.svelte";
 	import { canvasPage } from "#lib/canvas/canvas-page.svelte.ts";
 	import { commands } from "#lib/commands/registry.svelte.ts";
@@ -43,6 +44,8 @@
 	import ItemScreens from "#lib/items/ItemScreens.svelte";
 	import { ItemConversation } from "#lib/items/conversation.svelte.ts";
 	import { httpItemConversation, ItemAgentSide } from "#lib/items/conversation-api.svelte.ts";
+	import { ItemOutputsView, latestTests } from "#lib/items/outputs.svelte.ts";
+	import { httpOutputs } from "#lib/items/outputs-api.ts";
 	import { ItemPlan } from "#lib/items/plan.svelte.ts";
 	import { ItemPr } from "#lib/items/pr.svelte.ts";
 	import { ItemRaw } from "#lib/items/raw.svelte.ts";
@@ -94,7 +97,13 @@
 	// The right panel's Inspector: the item's properties; its Chat is about this item.
 	$effect(() => {
 		if (!panel || !item.item) return;
-		return panel.setObject({ id: item.item.id, kind: "item", title: `${item.key} ${item.title}`, ref: item.key, href: page.url.pathname, props: item.props, comments: true });
+		return panel.setObject({ id: item.item.id, kind: "item", title: `${item.key} ${item.title}`, ref: `item:${item.key}`, href: page.url.pathname, props: item.props, comments: true });
+	});
+
+	// Ask looks at this item (W39), as docs/architecture.md "Ask context" shows.
+	$effect(() => {
+		const chips = item.item ? [{ ref: `item:${item.key}`, label: item.title, id: item.key, icon: "circle-dot" as const }] : [];
+		return untrack(() => askContext.set("items.detail", chips));
 	});
 
 	// Drag-link: the head is a zone for things dropped on it, and Mod+L links from this item.
@@ -130,6 +139,17 @@
 		}
 	});
 	const containerIdOf = $derived(item.container?.id ?? null);
+
+	// W13: the Outputs tab's report, screenshots and recordings of the item's project, read when the tab opens.
+	const outputs = new ItemOutputsView(httpOutputs(), () =>
+		workspace && item.container && item.item
+			? { workspaceId: workspace, container: item.container.slug, containerId: item.container.id, objectId: item.item.id, reportAt: item.detail?.outputs?.reportAt ?? null }
+			: null,
+	);
+	const tests = $derived(latestTests(conv.stream.map((e) => (e.kind === "turn" ? e.card : null))));
+	$effect(() => {
+		if (item.tab === "outputs" && workspace && containerIdOf) untrack(() => void outputs.load());
+	});
 
 	// W12: the Plan tab (approve the agent's plan, skip a criterion). W16: the next step bar and the PR flow.
 	const plan = new ItemPlan(httpItemPlan(), () => item.item, () => item.container, () => void item.refresh());
@@ -242,6 +262,9 @@
 			{plan}
 			rawOpen={rawState.open}
 			onanswer={() => setTab(null)}
+			phone={viewport.phone}
+			{outputs}
+			{tests}
 		>
 			{#snippet conversation()}
 				<ItemConversationView
@@ -258,6 +281,7 @@
 					composer={composerProps(composer)}
 					onsend={() => void composer.submit((m) => conv.send(m))}
 					phone={viewport.phone}
+					onapprovediff={() => setTab("changes")}
 				/>
 			{/snippet}
 			{#snippet nextStep()}

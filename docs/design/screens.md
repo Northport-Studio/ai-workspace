@@ -100,44 +100,64 @@ One column, at most 1080px wide, 18px text, on the canvas's ground
 - Setup wizard: "Step 2 of 5: Connect GitHub" as the page heading, Back and
   Continue buttons.
 
-## The top bar (organisation and admin pages)
+## Places and the route contract
 
-`TopNav` with `NavMenu`s, the same layout on every page:
+Every signed-in page sits in one hierarchy: **org → scope → app → object**.
 
-- Left: the logo, then two switchers, organisation / workspace. On
-  organisation pages the second reads "All workspaces" with a count of the
-  projects that need you.
-- Middle: the level's menus. Organisation pages: Runners, Settings.
-  Workspace pages have none: the sidebar lists the places. The one you are in
-  has an accent underline and `aria-current`.
-- Right: the **Runners pill** (`RunnersPill`: "Runners · 5 online · 1 offline",
-  each count in words; it opens the Runners panel), then Search (⌘K, the
-  command palette), Notifications, the account menu
-  (Account settings, Appearance, Sign out). Workspace pages add who is here,
-  Feedback and "Invite" (the share dialog). Workspace settings are in the
-  sidebar, not here.
-- Every menu: a search field (`/`), cards for the items as filled tiles
-  (status, one line of detail, the current one darker with "Open"), a side
-  column of actions and one sentence on what the menu is for. Opens on click,
-  Enter or Space; arrow keys move; Escape closes and returns focus. One open
-  at a time.
-- On a phone the menus fold into one "Menu" button; Search moves into it.
-  In a workspace "Menu" also lists Insights, Apps, Files,
-  Repositories and Workspace settings.
+- The route is `/[org]/[scope]/[app]/[object]`. `scope` is a project key
+  (`GULL`) or `all`, every project the person can see. `/northport/GULL` is a
+  project's home, `/northport/all` the org home.
+- Some apps are org-wide and take no scope: `/[org]/inbox`, `/[org]/chat`,
+  `/[org]/people`, `/[org]/agents`. The rest (Home, Items, Docs, Files, Runs,
+  Automations, Apps, Photos, Code, Prototypes, Canvas) are scoped.
+- The list is `PLACES` in `apps/web/src/lib/shell/places.ts`: each place has
+  its label, icon, `level` (`scope` or `org`), whether it is `built`, where it
+  sits on a phone (`tab` or `more`) and `href(scope, org)`. The rail, the
+  sidebar's nav, the phone tab bar, the palette and the redirects all read it;
+  nothing else lists places. The catalog's Hierarchy sheet
+  (`/design-system?section=hierarchy`) draws it live.
+- Old routes (`/:org/w/<workspace>/…`, `?org-settings=…`) redirect through
+  `lib/shell/legacy.ts` and `packages/shared/src/redirects.ts`.
 
-## Organisation home (`/{org}`)
+## The shell
 
-One column up to 880px, no sidebar.
+`lib/shell/Shell.svelte` frames every place; a place renders only its own
+content into `data-mount="main"`.
 
-- `PageHeader`: "Workspaces", a sentence with the counts, "Create workspace".
-- "Needs you" (only when non-empty): projects waiting for an answer or a
-  review, each row starting with a verb, its `Status` and an Answer or
-  Review button.
-- "All workspaces": a table of name (with its repositories), runner,
-  projects written out, one `Status`, last edited.
-- Empty: two sentences on what a workspace is, and "Create workspace" (or
-  "Connect a machine" when none is online).
-- "Archived" in a disclosure; the runners online at the foot.
+- **Rail** (`Rail.svelte`): the apps from `PLACES`, each a `.p-rail-btn` with
+  its tip and an unread `.p-count`.
+- **Sidebar** (`.p-sidebar`): the org head (`OrgHead`, its menu has Switch
+  organization), the scope picker (`ScopePicker`, "Scope: <name>", `⌘P`), the
+  app's nav, Saved views (pinned saved views, starred first), then any mod
+  sections.
+- **Top bar** (`TopBar.svelte`): breadcrumbs (org, scope, app, object),
+  presence, Share, **Ask** and the right panel toggle.
+- **Right panel**: Ask, Chat, Inspector, Activity and Comments tabs.
+- **Status bar**: the run location ("Runs on <machine>", its menu lists the
+  machines and "Add a computer"), connection health and the bottom panel's
+  buttons (Terminal, Git).
+- **Phone** (`lib/shell/phone`): no rail or sidebar; a `.p-tabbar` with the
+  places whose `phone` is `tab` (Home, Inbox, Items, Chat) and More, a sheet
+  with the rest.
+- States: every place has loading, empty, error and offline through
+  `ViewState`.
+
+## Org home (`/{org}/all`)
+
+The `all` scope's Home: a card per project (key, name, what needs you, last
+activity, "New project" as the last card), the org's shared tiles, agents,
+the next runs, machines and recent activity. "Needs you" leads when it has
+anything; archived projects sit in a disclosure at the end.
+
+## Journeys
+
+`e2e/shell.test.ts` walks the shell end to end: sign in, switch org, switch
+scope, the rail's counts, a saved view in the sidebar, the palette, Ask, the
+run location, and on a phone the tab bar, More and the dark theme. Run it with
+the other e2e tests (`e2e/`); keep it passing when the shell changes.
+
+The sections below describe the classic pages (`/w/` routes); they are being
+ported onto the shell and keep their content, not their chrome.
 
 ## Settings, account, admin, runners
 

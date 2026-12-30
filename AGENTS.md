@@ -98,8 +98,8 @@ the visual contract: `docs/design/`.
   `/design-system` (`bun run check:catalog` enforces it): named in one
   section's `covers`, with a story (or a `<Demo>`) that really imports and
   draws it.
-- Tokens only. No raw hex in components; use the variables from
-  `packages/shared/ui/tokens.css`.
+- Tokens only. No raw hex in components; use Pane (`@yard/pane`) classes and
+  variables, which `packages/shared/ui/tokens.css` imports.
 - SvelteKit 3: config lives in `apps/web/vite.config.ts`; the lib alias is
   `#lib/…` and imports include the file extension (`#lib/api.ts`).
 - After any change under `apps/web` or `packages/shared/ui`, capture

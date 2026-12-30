@@ -901,7 +901,8 @@ export class WorkDraft {
 		if (!message.text && !this.context.length) return false;
 		const text = this.#withNames(message.text || "Look at what I added.").slice(0, WORK_TEXT_MAX);
 		const id = await this.session.askInWorkspaceChat(text, { context: contextFields(message.given), attachments: message.attachments, choice: message.choice });
-		if (id) await goto(`${this.#base}/chat?id=${encodeURIComponent(id)}`);
+		// The workspace agent chat is an agent DM of Chat (W37), at its new address.
+		if (id) await goto(`/${this.session.orgSlug}/chat/agent/${encodeURIComponent(id)}`);
 		return !!id;
 	}
 

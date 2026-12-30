@@ -23,9 +23,9 @@ export default [
 		note: "the Files app: its column of folders, History and Trash beside the folder",
 		render: FilesViewsStory,
 		frame: { width: 820, height: 560 },
-		argTypes: { hidden: { control: "boolean", label: "Hidden files" }, state: states },
-		args: { kind: "FilesPage", hidden: false, state: "filled" },
-		presets: { Folder: {}, "Hidden shown": { hidden: true } },
+		argTypes: { hidden: { control: "boolean", label: "Hidden files" }, state: states, phone: { control: "boolean", label: "Phone (A15)" } },
+		args: { kind: "FilesPage", hidden: false, state: "filled", phone: false },
+		presets: { Folder: {}, "Hidden shown": { hidden: true }, Phone: { phone: true } },
 	}),
 	defineStory({
 		component: "TrashView",

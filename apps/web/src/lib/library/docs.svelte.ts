@@ -11,6 +11,7 @@ import { DocProvider } from "@yard/shared/realtime";
 import { getContext, setContext } from "svelte";
 import * as Y from "yjs";
 import { api, unwrap } from "#lib/api.ts";
+import { API_URL } from "#lib/env.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { hub } from "#lib/realtime/hub.ts";
 
@@ -183,6 +184,15 @@ export async function createDoc(projectId: string, input: { title?: string; by?:
 export async function renameDocIn(projectId: string, docId: string, title: string): Promise<boolean> {
 	return withDocList(projectId, (doc) => !!renameDoc(doc, docId, title, "docs-app"));
 }
+
+/** Puts a doc (its object) in the project's Trash, where it can be restored from. */
+export async function trashDoc(objectId: string): Promise<void> {
+	await unwrap(api.POST("/v1/objects/{id}/trash", { params: { path: { id: objectId } } }));
+}
+
+/** Where a doc downloads as Markdown, PDF or Word (Export). */
+export const docExportUrl = (projectId: string, docId: string, format: "md" | "pdf" | "docx" = "md"): string =>
+	`${API_URL}/v1/workspaces/${encodeURIComponent(projectId)}/docs/${encodeURIComponent(docId)}/export?format=${format}`;
 
 /** What the Docs app's layout hands its pages: the docs of the scope, its project, and New doc. */
 export interface DocsApp {

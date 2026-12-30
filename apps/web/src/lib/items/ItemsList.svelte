@@ -179,4 +179,20 @@
 		justify-content: center;
 		padding: var(--s2);
 	}
+	/* W20: on a phone every row and fold is a thumb's target (44px). */
+	@media (max-width: 640px) {
+		.items :global(.p-row) {
+			min-height: 44px;
+		}
+		.items :global(.p-ib) {
+			min-width: 44px;
+			min-height: 44px;
+		}
+		.add input {
+			min-height: 44px;
+		}
+		.head {
+			padding: var(--s2);
+		}
+	}
 </style>

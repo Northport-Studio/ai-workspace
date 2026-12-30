@@ -32,7 +32,7 @@ In order of preference:
 Never raw hex, a px text size (`text-[13px]`) or an arbitrary radius (`rounded-[8px]`): `bun run check:tokens`
 fails on them, and `--fix` maps old values onto tokens. The old Yard utility names in the table below are being
 retired; new code does not use them, and `bun run check:pane` fails on them outside the baseline
-(`scripts/pane-baseline.txt`).
+(`scripts/pane-baseline.txt`). A file leaves the baseline once it is on Pane names; never add one to it.
 
 ## Type scale (D6)
 

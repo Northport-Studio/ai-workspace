@@ -162,4 +162,35 @@
 		margin-left: auto;
 		color: var(--text-3);
 	}
+	/* W20: one column at a time, the width of the phone, a thumb's targets (44px). */
+	.board.phone :global(.p-board) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.board.phone :global(.p-col) {
+		width: 100%;
+		max-width: none;
+	}
+	.board.phone :global(.p-kcard) {
+		min-height: 44px;
+	}
+	.board.phone :global(.p-seg button),
+	.board.phone :global(.p-col-head .p-ib) {
+		min-height: 44px;
+	}
+	.board.phone :global(.p-col-head .p-ib) {
+		min-width: 44px;
+	}
+	.board.phone :global(.p-seg) {
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.board.phone .skeleton {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.board.phone .add {
+		max-width: none;
+	}
+	.board.phone .add input {
+		min-height: 44px;
+	}
 </style>

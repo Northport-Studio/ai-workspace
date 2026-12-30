@@ -9,6 +9,7 @@ import { notFound, RequestError } from "@yard/shared";
 import {
 	InboxBulk,
 	InboxBulkResult,
+	InboxChat,
 	InboxFolderTarget,
 	InboxItemCreated,
 	InboxItemFromThread,
@@ -24,10 +25,10 @@ import {
 	InboxThreadPatch,
 	Snooze,
 } from "@yard/shared/contract";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { inboxThread, orgMember } from "../db/schema/index.ts";
+import { conversation, conversationMember, inboxEntry, inboxThread, orgMember, project } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { announceThread } from "../lib/inbox/deliver.ts";
 import { changeEntry, type EntryAction, type EntryChange } from "../lib/inbox/entries.ts";
@@ -51,6 +52,7 @@ const bulk = createRoute({ method: "post", path: "/inbox/bulk", tags, summary: "
 const offer = createRoute({ method: "post", path: "/inbox/{thread}/offers/{offer}", tags, summary: "Do what the thread offers (approve, answer, confirm, retry)", request: { params: threadParam.extend({ offer: z.string() }), body: jsonBody(InboxOfferAction) }, responses: { 200: jsonRes(InboxOfferResult), ...errorResponses } });
 const replyRoute = createRoute({ method: "post", path: "/inbox/{thread}/reply", tags, summary: "Reply to a mail thread (now, at a time, or when a run passes)", request: { params: threadParam, body: jsonBody(InboxReply) }, responses: { 200: jsonRes(InboxMessage), ...errorResponses } });
 const toItem = createRoute({ method: "post", path: "/inbox/{thread}/item", tags, summary: "Make an item from the thread", request: { params: threadParam, body: jsonBody(InboxItemFromThread) }, responses: { 200: jsonRes(InboxItemCreated), ...errorResponses } });
+const chat = createRoute({ method: "post", path: "/inbox/{thread}/chat", tags, summary: "The thread's internal chat (team and agents; the sender never sees it), made on first use", request: { params: threadParam }, responses: { 200: jsonRes(InboxChat), ...errorResponses } });
 const links = createRoute({ method: "post", path: "/inbox/{thread}/links", tags, summary: "Link the thread to items, runs or other objects", request: { params: threadParam, body: jsonBody(InboxLinks) }, responses: { 200: jsonRes(InboxThread), ...errorResponses } });
 
 /** The per-copy actions, one route each: `POST /inbox/{thread}/<action>`. */
@@ -202,6 +204,43 @@ export function registerInboxRoutes(v1: App, deps: AppDeps): void {
 			.returning();
 		await announceThread(deps, next!);
 		return c.json({ itemId: row.id, key, thread: threadDto(next!, v.entry) }, 200);
+	});
+
+	v1.openapi(chat, async (c) => {
+		const who = caller(c);
+		const v = await visibleThread(db, who, c.req.valid("param").thread);
+		const join = async (conversationId: string) => {
+			await db.insert(conversationMember).values({ conversationId, userId: who.userId }).onConflictDoNothing();
+			return c.json({ conversationId, threadId: v.thread.id }, 200);
+		};
+		if (v.thread.conversationId) return join(v.thread.conversationId);
+		mayEdit(v);
+		let projectId = v.thread.projectId;
+		if (!projectId) {
+			for (const p of await db.select({ id: project.id }).from(project).where(and(eq(project.orgId, v.thread.orgId), isNull(project.archivedAt))).orderBy(project.createdAt)) {
+				if (await workspaceAccess(db, who.userId, p.id, who.key)) {
+					projectId = p.id;
+					break;
+				}
+			}
+			if (!projectId) throw new RequestError(409, "no_project", "Conversations live in a project for now: make one first.");
+		}
+		const [row] = await db
+			.insert(conversation)
+			.values({ orgId: v.thread.orgId, workspaceId: projectId, kind: "inbox", visibility: v.thread.audience === "org" ? "org" : v.thread.audience === "project" ? "project" : "members", inboxThreadId: v.thread.id, linkedRefs: v.thread.aboutItemId ? [`item:${v.thread.aboutItemId}`] : [], createdBy: who.userId })
+			.returning();
+		const holders = await db.select({ userId: inboxEntry.userId }).from(inboxEntry).where(and(eq(inboxEntry.threadId, v.thread.id), isNull(inboxEntry.deletedAt)));
+		const people = [...new Set([who.userId, ...holders.map((h) => h.userId)])];
+		await db.insert(conversationMember).values(people.map((userId) => ({ conversationId: row!.id, userId }))).onConflictDoNothing();
+		const [next] = await db.update(inboxThread).set({ conversationId: row!.id, updatedAt: new Date() }).where(and(eq(inboxThread.id, v.thread.id), isNull(inboxThread.conversationId))).returning();
+		if (!next) {
+			// Someone made it at the same moment: use theirs.
+			await db.delete(conversation).where(eq(conversation.id, row!.id));
+			const [cur] = await db.select({ id: inboxThread.conversationId }).from(inboxThread).where(eq(inboxThread.id, v.thread.id));
+			return join(cur!.id!);
+		}
+		await announceThread(deps, next);
+		return c.json({ conversationId: row!.id, threadId: v.thread.id }, 200);
 	});
 
 	v1.openapi(links, async (c) => {

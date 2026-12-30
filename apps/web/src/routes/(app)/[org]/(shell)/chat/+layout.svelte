@@ -41,7 +41,7 @@
 	});
 
 	// A conversation is open: on a phone the list steps aside.
-	const open = $derived(!!page.params.conversation);
+	const open = $derived(!!page.params.conversation || !!page.params.chat);
 
 	function keydown(event: KeyboardEvent) {
 		if (event.altKey && !event.metaKey && !event.ctrlKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {

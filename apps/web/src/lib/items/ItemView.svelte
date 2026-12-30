@@ -6,7 +6,7 @@
 	 * Loading, not found, deleted (with Restore) and a setup failure are drawn here too. The page makes the systems.
 	 */
 	import type { Snippet } from "svelte";
-	import { Alert, Badge, Button, ConfirmDelete, DropTarget, EmptyState, Icon, IconButton, InlineEdit, Menu, MenuDivider, MenuItem, Skeleton, StartWork, TabBar, type DropState } from "@yard/shared/ui";
+	import { Alert, agentName, Badge, Button, ConfirmDelete, DropTarget, EmptyState, Icon, IconButton, InlineEdit, Menu, MenuDivider, MenuItem, Skeleton, StartWork, StartWorkSheet, TabBar, type DropState } from "@yard/shared/ui";
 	import type { AppsView } from "#lib/apps/apps.svelte.ts";
 	import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
 	import type { StartWorkState } from "#lib/patterns/start-work.svelte.ts";
@@ -17,6 +17,8 @@
 	import MoreTab from "./MoreTab.svelte";
 	import OutputsTab from "./OutputsTab.svelte";
 	import PlanTab from "./PlanTab.svelte";
+	import type { ItemOutputsView } from "./outputs.svelte.ts";
+	import type { RunCardTests } from "#lib/runs/run-card.ts";
 	import { readOnlyPlan, type PlanView } from "./plan.svelte.ts";
 	import PreviewTab from "./PreviewTab.svelte";
 	import TerminalsTab from "./TerminalsTab.svelte";
@@ -52,15 +54,22 @@
 		/** The Canvas tab's body (A51, `#lib/canvas/ItemCanvas.svelte`), made by the item's page. */
 		canvas?: Snippet;
 		mods?: Snippet;
+		/** The Outputs tab's report, pictures and recordings (W13), and how the last tests went; null leaves only the list. */
+		outputs?: ItemOutputsView | null;
+		tests?: RunCardTests | null;
+		onfollowup?: (title: string, detail: string) => void;
 		ontab: (value: string | null) => void;
 		onstart?: () => void;
 		oncopy?: () => void;
 		onclose?: () => void;
 		onerror?: (text: string) => void;
 		onbacktolist?: () => void;
+		/** A phone (W20): Start work opens a sheet, the head wraps, targets are 44px. */
+		phone?: boolean;
 	}
 
-	let { page, start = null, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, ontab, onstart, oncopy, onclose, onerror, onbacktolist }: Props = $props();
+	let { page, start = null, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false }: Props = $props();
+	let startSheet = $state(false); // ui-state: the phone's Start work sheet is open
 	const planView = $derived(plan ?? readOnlyPlan(page.container));
 
 	let menuAnchor = $state<HTMLElement | null>(null); // ui-state: the ⋯ menu's button while it is open
@@ -140,7 +149,11 @@
 					{#if priority?.icon}<Badge tone={priority.tone === "danger" ? "danger" : priority.tone === "warning" ? "warning" : "neutral"} icon={priority.icon}>{priority.label}</Badge>{/if}
 					<span class="grow"></span>
 					{#if !page.deleted}
-						{#if start && !page.closed && !working}
+						{#if start && !page.closed && !working && phone}
+							<Button size="md" variant="primary" icon={start.planFirst ? "list-checks" : "play"} loading={start.starting} onclick={() => (startSheet = true)} data-item-start>
+								{start.planFirst ? "Plan" : "Start"} with {agentName(start.choice?.agent ?? "claude")}
+							</Button>
+						{:else if start && !page.closed && !working}
 							<StartWork
 								agent={start.choice?.agent ?? "claude"}
 								account={start.choice?.account ?? ""}
@@ -201,9 +214,9 @@
 			{:else if page.tab === "plan"}
 				<PlanTab plan={planView} {onanswer} />
 			{:else if page.tab === "changes"}
-				{#if page.changes}<ChangesTab changes={page.changes} />{:else}<EmptyState title="No worktree" icon="git-compare">This item has no box with a repository, so there are no changes to show.</EmptyState>{/if}
+				{#if page.changes}<ChangesTab changes={page.changes} canEdit={!page.deleted} {phone} />{:else}<EmptyState title="No worktree" icon="git-compare">This item has no box with a repository, so there are no changes to show.</EmptyState>{/if}
 			{:else if page.tab === "outputs"}
-				<OutputsTab outputs={page.detail?.outputs ?? null} {fileHref} />
+				<OutputsTab outputs={page.detail?.outputs ?? null} {fileHref} view={outputs} {tests} canEdit={!page.deleted} {onfollowup} />
 			{:else if page.tab === "preview"}
 				<PreviewTab apps={page.apps} previews={page.previews} repos={page.repos.map((r) => r.slug)} readOnly={page.deleted} />
 			{:else if page.tab === "terminals"}
@@ -223,6 +236,26 @@
 		<ConfirmDelete open={page.confirming} name={`${item.key} ${page.title}`} detail="It goes to the trash; Undo or Restore brings it back." busy={page.busy === "delete"} onconfirm={() => void page.remove()} oncancel={() => page.cancelDelete()} />
 	{/if}
 </div>
+
+{#if startSheet && start && phone}
+	<StartWorkSheet
+		agent={start.choice?.agent ?? "claude"}
+		account={start.choice?.account ?? ""}
+		accounts={start.choices.map((c) => ({ agent: c.agent, account: c.account, owner: c.owner }))}
+		planFirst={start.planFirst}
+		places={start.places}
+		place={start.place.id}
+		busy={start.starting}
+		onstart={() => {
+			startSheet = false;
+			onstart?.();
+		}}
+		onpick={(c) => start.pick(c)}
+		onplanfirst={(on) => (start.planFirst = on)}
+		onplace={(id) => start.pickPlace(id)}
+		onclose={() => (startSheet = false)}
+	/>
+{/if}
 
 {#if menuAnchor && item}
 	<Menu anchor={menuAnchor} label="Item actions" placement="bottom-end" onclose={() => (menuAnchor = null)}>
@@ -317,6 +350,18 @@
 		}
 		.item :global(.tabs) {
 			overflow-x: auto;
+		}
+		/* W20: a thumb's targets. */
+		.head :global(.p-btn),
+		.head :global(.p-ib),
+		.item :global(.tabs [role="tab"]) {
+			min-height: 44px;
+		}
+		.head :global(.p-ib) {
+			min-width: 44px;
+		}
+		.meta :global(.p-btn) {
+			flex: 1;
 		}
 	}
 </style>

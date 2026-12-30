@@ -64,11 +64,19 @@ export const PLACES: readonly Place[] = [
 		count: true,
 		phone: "tab",
 		keys: "g i",
-		built: false,
+		built: true,
+		// The Inbox's sidebar views (W31): `inbox-model.ts` `INBOX_VIEWS` says what each one lists.
 		views: [
-			{ id: "", label: "Inbox", icon: "inbox" },
+			{ id: "", label: "All inbox", icon: "inbox" },
 			{ id: "mentions", label: "Mentions", icon: "at-sign", query: "?view=mentions" },
+			{ id: "reviews", label: "Review requests", icon: "git-pull-request", query: "?view=reviews" },
+			{ id: "agents", label: "Agent messages", icon: "bot", query: "?view=agents" },
+			{ id: "mail", label: "Client mail", icon: "mail", query: "?view=mail" },
+			{ id: "ci", label: "Tests and CI", icon: "flask-conical", query: "?view=ci" },
+			{ id: "automations", label: "Automations", icon: "workflow", query: "?view=automations" },
 			{ id: "assigned", label: "Assigned to me", icon: "user", query: "?view=assigned" },
+			{ id: "snoozed", label: "Snoozed", icon: "alarm-clock", query: "?view=snoozed" },
+			{ id: "archive", label: "Archive", icon: "archive", query: "?view=archive" },
 		],
 	},
 	{

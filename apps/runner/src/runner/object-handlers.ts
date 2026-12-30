@@ -1,8 +1,9 @@
-import { FILE_VERSIONS_FEATURE, OBJECTS_FEATURE, PHOTOS_FEATURE, TRASH_FEATURE } from "@yard/shared/protocol";
+import { FILE_VERSIONS_FEATURE, OBJECTS_FEATURE, PHOTO_EDIT_FEATURE, PHOTOS_FEATURE, TRASH_FEATURE } from "@yard/shared/protocol";
 import { runInBox } from "../box/driver.ts";
 import { createBundle, writeBundleFile } from "../objects/write.ts";
 import { bundleTree, listBundles, readBundleFile } from "../objects/read.ts";
 import { renameBundle, restoreBundle, trashBundle } from "../objects/rename.ts";
+import { editPhoto } from "../photos/edit.ts";
 import { exiftoolArgv, exiftoolStdin, parseExiftool } from "../photos/exif.ts";
 import { scanPhotos } from "../photos/index.ts";
 import { thumbnail } from "../photos/thumbs.ts";
@@ -10,7 +11,7 @@ import type { Runner } from "../runner.ts";
 import { listTrash, purgeTrash, putInTrash, restoreFromTrash } from "../trash.ts";
 
 /** What `capabilities.features` says this runner has (the API checks before it calls). */
-export const OBJECT_FEATURES = [OBJECTS_FEATURE, PHOTOS_FEATURE, TRASH_FEATURE, FILE_VERSIONS_FEATURE] as const;
+export const OBJECT_FEATURES = [OBJECTS_FEATURE, PHOTOS_FEATURE, PHOTO_EDIT_FEATURE, TRASH_FEATURE, FILE_VERSIONS_FEATURE] as const;
 
 /** A tool the box does not have: the shell's "not found" (127), or its words. */
 const missingTool = (code: number, stderr: string) => code === 127 || /not found|no such file/i.test(stderr.slice(0, 500));
@@ -89,6 +90,18 @@ export function registerObjectHandlers(this: Runner): void {
 				run: async (argv) => {
 					const res = await run(argv);
 					return missingTool(res.code, res.stderr) ? null : res.code;
+				},
+				boxPath,
+			}),
+		);
+	});
+	r.method("photos.edit", (p) => {
+		const account = this.account(p.workspaceId);
+		return inBox(p.workspaceId, (run, boxPath) =>
+			editPhoto(account.home, this.owner(account), p, {
+				run: async (argv) => {
+					const res = await run(argv);
+					return missingTool(res.code, res.stderr) ? null : { code: res.code, stdout: res.stdout };
 				},
 				boxPath,
 			}),

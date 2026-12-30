@@ -32,7 +32,7 @@ async function stays(url: string) {
 describe("redirects (DM40)", () => {
 	test("ws-home: a workspace is its project", () => goes("/north/w/main", "/north/ACME", "ws-home"));
 	test("ws-chat: a workspace's chat is the org's", async () => {
-		await goes("/north/w/main/chat?id=cht_1", "/north/chat/cht_1", "ws-chat");
+		await goes("/north/w/main/chat?id=cht_1", "/north/chat/agent/cht_1", "ws-chat");
 		await goes("/north/w/main/chat", "/north/chat?project=ACME", "ws-chat");
 	});
 	test("container: a project container is its item, its tab kept or folded", async () => {
@@ -70,6 +70,13 @@ describe("redirects (DM40)", () => {
 		await goes("/north/w/main/health-checks", "/north/ACME/automations", "folded-mod");
 		await goes("/north/ACME/mods/tickets", "/north/ACME/items", "folded-mod");
 		await goes("/north/ACME/mods/hosting", "/north/ACME/apps", "folded-mod");
+		await goes("/north/w/main/mods/docs", "/north/ACME/docs", "folded-mod");
+	});
+
+	test("docs-mod: the folded Docs mod's page of one doc lands on that doc (A36)", async () => {
+		await goes("/north/w/main/mods/docs/doc_1", "/north/ACME/docs/launch-plan", "docs-mod");
+		await goes("/north/w/main/mods/docs?doc=doc_1&comment=th_1", "/north/ACME/docs/launch-plan?comment=th_1", "docs-mod");
+		await goes("/north/ACME/mods/docs/launch-plan", "/north/ACME/docs/launch-plan", "docs-mod");
 		// A mod that stays a mod keeps its page.
 		await stays("/north/ACME/mods/calendar");
 		expect(foldedModRedirect("north", "ACME", "jira")).toBeNull();
@@ -131,7 +138,7 @@ describe("redirects (DM40)", () => {
 		await goes("/north/w/main/prototypes/blk_1?screen=2&sheet=sht_1", "/north/ACME/prototypes/onboarding?screen=2", "prototypes");
 		await goes("/north/w/main/prototypes", "/north/ACME/prototypes", "prototypes");
 	});
-	test("running: runs", () => goes("/north/w/main/running", "/north/ACME/runs", "running"));
+	test("running: runs", () => goes("/north/w/main/running", "/north/ACME/runs/running", "running"));
 	test("terminal: Files with the Terminal panel", () => goes("/north/w/main/terminal", "/north/ACME/files?terminal", "terminal"));
 	test("files: Files, uploads a folder of it", async () => {
 		await goes("/north/w/main/files", "/north/ACME/files", "files");

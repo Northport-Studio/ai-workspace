@@ -32,6 +32,8 @@
 		onclose: () => void;
 		/** An agent's edits to it, as diff chips (A60). */
 		changes?: Snippet;
+		/** A run's own page (A66), so each run row opens its steps. */
+		runHref?: (run: string) => string;
 	}
 
 	let p: Props = $props();
@@ -122,7 +124,7 @@
 						{@const look = RUN_LOOK[r.status]}
 						<li class="p-step">
 							<span class="p-step-ic {look.tone}"><Icon name={look.icon} size="sm" /></span>
-							<span class="p-step-text">{look.label}{r.test ? " · test" : ""}<span class="p-c3"> · {r.trigger}</span>{#if r.error}<span class="p-c p-t-danger">{r.error}</span>{/if}</span>
+							<span class="p-step-text">{#if p.runHref}<a class="run-link" href={p.runHref(r.id)} data-automation-run={r.id}>{look.label}{r.test ? " · test" : ""}</a>{:else}{look.label}{r.test ? " · test" : ""}{/if}<span class="p-c3"> · {r.trigger}</span>{#if r.error}<span class="p-c p-t-danger">{r.error}</span>{/if}</span>
 							<span class="p-step-time">{timeAgo(r.startedAt, { now: p.now })}{dur(r) ? ` · ${dur(r)}` : ""}</span>
 						</li>
 					{/each}
@@ -133,6 +135,13 @@
 </aside>
 
 <style>
+	.run-link {
+		color: inherit;
+		text-decoration: none;
+	}
+	.run-link:hover {
+		text-decoration: underline;
+	}
 	.body {
 		display: flex;
 		flex-direction: column;

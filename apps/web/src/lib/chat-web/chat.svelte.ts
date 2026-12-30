@@ -17,7 +17,8 @@ import { ComposerState } from "#lib/composer/composer.svelte.ts";
 import type { TriggerChar } from "#lib/composer/triggers.ts";
 import type { ComposerSuggestion } from "#lib/composer/types.ts";
 import { messageBody } from "#lib/items/conversation.svelte.ts";
-import { agentDmOf, chatSections, flatRows, pinnedOf, stepRow, threadRoots, type ChatAgent, type ChatProject, type ChatSection, type ChatStatus } from "./chat-model.ts";
+import { agentDmKey, agentDmOf, chatSections, flatRows, pinnedOf, stepRow, threadRoots, type ChatAgent, type ChatAgentDm, type ChatProject, type ChatSection, type ChatStatus } from "./chat-model.ts";
+import { loadAgentDms } from "./agent-dm-model.ts";
 
 export interface ChatDeps {
 	org: () => { id: string; slug: string; name: string } | null;
@@ -34,12 +35,13 @@ export interface ChatDeps {
 }
 
 /** What the address opens besides a conversation. */
-export type ChatPlace = { kind: "conversation"; id: string } | { kind: "agent"; accountId: string } | { kind: "threads" } | { kind: "mentions" } | { kind: "none" };
+export type ChatPlace = { kind: "conversation"; id: string } | { kind: "agent"; accountId: string } | { kind: "agentDm"; chatId: string } | { kind: "threads" } | { kind: "mentions" } | { kind: "none" };
 
 export function placeOfKey(key: string | null | undefined): ChatPlace {
 	if (!key) return { kind: "none" };
 	if (key === "threads" || key === "mentions") return { kind: key };
 	if (key.startsWith("agent-")) return { kind: "agent", accountId: key.slice("agent-".length) };
+	if (key.startsWith("agent/")) return { kind: "agentDm", chatId: key.slice("agent/".length) };
 	return { kind: "conversation", id: key };
 }
 
@@ -176,6 +178,8 @@ export class MessageStream {
 export class ChatSystem {
 	conversations = $state.raw<ConversationDto[]>([]);
 	agents = $state.raw<ChatAgent[]>([]);
+	/** My agent DMs: the workspace chats of before (W37). */
+	agentDms = $state.raw<ChatAgentDm[]>([]);
 	loaded = $state(false);
 	error = $state<string | null>(null);
 	/** The org's messages mod is off: Chat shows Agents only. */
@@ -204,7 +208,7 @@ export class ChatSystem {
 	}
 
 	get sections(): ChatSection[] {
-		return chatSections({ conversations: this.conversations, projects: this.deps.projects(), agents: this.agents, me: this.deps.me()?.id ?? "", peopleOn: !this.peopleOff });
+		return chatSections({ conversations: this.conversations, projects: this.deps.projects(), agents: this.agents, me: this.deps.me()?.id ?? "", peopleOn: !this.peopleOff, agentDms: this.agentDms });
 	}
 
 	/** The key of what is open (`<conversation id>`, `threads`), as the sidebar marks it. */
@@ -212,6 +216,7 @@ export class ChatSystem {
 		const p = this.place;
 		if (p.kind === "conversation") return p.id;
 		if (p.kind === "agent") return agentDmOf(this.conversations, this.deps.me()?.id ?? "", p.accountId)?.id ?? `agent-${p.accountId}`;
+		if (p.kind === "agentDm") return agentDmKey(p.chatId);
 		if (p.kind === "threads" || p.kind === "mentions") return p.kind;
 		return null;
 	}
@@ -254,6 +259,7 @@ export class ChatSystem {
 			subscribeTopic("org", org.id, ["conversation.changed", "conversation.message", "conversation.reaction"], on),
 		];
 		void this.loadAgents();
+		void this.loadAgentDms();
 		return () => {
 			this.#off.splice(0).forEach((off) => off());
 			this.presence.leave();
@@ -283,6 +289,13 @@ export class ChatSystem {
 		} catch {
 			this.agents = [];
 		}
+	}
+
+	/** My agent DMs across the org's projects, for the Agents section. */
+	async loadAgentDms(): Promise<void> {
+		const me = this.deps.me()?.id;
+		if (!me) return;
+		this.agentDms = (await loadAgentDms(this.deps.projects(), me)).map((d) => ({ id: d.id, title: d.title, working: d.working }));
 	}
 
 	byId(id: string): ConversationDto | undefined {
@@ -322,7 +335,8 @@ export class ChatSystem {
 			await this.loadMentions();
 			return;
 		}
-		if (place.kind === "none") {
+		if (place.kind === "none" || place.kind === "agentDm") {
+			// An agent DM is drawn by its own page (`AgentDmSystem`); the sidebar only marks it.
 			this.#close();
 			return;
 		}

@@ -40,6 +40,8 @@ describe("places", () => {
 		expect(placeOfPath("/north/all", "north")).toEqual({ scope: "all", app: "home" });
 		expect(placeOfPath("/north/inbox/", "north")).toEqual({ scope: null, app: "inbox" });
 		expect(placeOfPath("/north/people", "north")).toEqual({ scope: null, app: "people" });
+		// An agent DM (W37, the workspace chat moved into Chat) is in the Chat place.
+		expect(placeOfPath("/north/chat/agent/c1", "north")).toEqual({ scope: null, app: "chat" });
 		expect(placeOfPath("/north/w/main", "north")).toBeNull();
 		expect(placeOfPath("/north/settings", "north")).toBeNull();
 		expect(placeOfPath("/other/ACME", "north")).toBeNull();

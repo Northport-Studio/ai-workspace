@@ -32,6 +32,7 @@ function fakeClient(photos: Photo[], albums: Album[] = []) {
 		scan: async () => ({ indexed: 0, unchanged: photos.length, gone: 0, truncated: false }),
 		thumb: async (id) => `data:image/jpeg;base64,${id}`,
 		favourite: async (id, favourite) => ({ ...photos.find((p) => p.id === id)!, favourite }),
+		edit: async (id, body) => (calls.push(`photo-edit:${id}:${body.save_as ?? ""}`), body.save_as === "copy" ? { ...photos.find((p) => p.id === id)!, id: `${id}_copy`, path: "copy.jpg" } : photos.find((p) => p.id === id)!),
 		remove: async (id) => (calls.push(`remove:${id}`), { ...photos.find((p) => p.id === id)!, deleted: true }),
 		restore: async (id) => (calls.push(`restore:${id}`), photos.find((p) => p.id === id)!),
 		albums: async () => ({ albums }),

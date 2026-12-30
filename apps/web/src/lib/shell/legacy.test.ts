@@ -41,6 +41,9 @@ describe("legacy addresses", () => {
 			["/north/w/main/everything", "/north/ACME/files"],
 			["/north/w/main/mods/plan/settings", "/north/ACME/items"],
 			["/north/ACME/mods/tickets", "/north/ACME/items"],
+			// Their pages are the new shell's now (A46, A57): no old page is kept for them.
+			["/north/w/main/prototypes", "/north/ACME/prototypes"],
+			["/north/w/main/actions", "/north/ACME/automations"],
 		]) {
 			expect(maybeFolded("north", url(old!))).toBe(true);
 			expect((await legacyRedirect("north", url(old!), lookups, { enabled: false }))?.href).toBe(to!);

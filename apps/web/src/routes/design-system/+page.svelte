@@ -145,7 +145,8 @@
 	</div>
 {/snippet}
 
-<div class="flex min-h-dvh flex-col bg-bg text-fg" data-scale={scale} data-catalog>
+<!-- Dark picked: the page around the stories goes dark too, not only their canvases. -->
+<div class="{theme === 'dark' ? 'p-dark' : ''} flex min-h-dvh flex-col bg-bg text-fg" data-scale={scale} data-catalog>
 	<header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-[16px] py-[10px]">
 		<Logo href="/" />
 		<a href="/design-system" class="text-(length:--text-sm)/(--lh) font-medium text-fg">Design system</a>

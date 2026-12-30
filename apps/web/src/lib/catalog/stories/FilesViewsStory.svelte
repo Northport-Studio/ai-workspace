@@ -7,7 +7,7 @@
 	import { hiddenCount, visibleEntries } from "#lib/files/hidden.ts";
 	import { crumbsOf, sortRows, toRow } from "#lib/files/listing.ts";
 
-	let { kind = "FilesTable", hidden = false, state = "filled", typed = false }: { kind?: string; hidden?: boolean; state?: string; typed?: boolean } = $props();
+	let { kind = "FilesTable", hidden = false, state = "filled", typed = false, phone = false }: { kind?: string; hidden?: boolean; state?: string; typed?: boolean; phone?: boolean } = $props();
 
 	const now = Date.parse("2026-12-30T12:00:00Z");
 	const ago = (min: number) => now - min * 60_000;
@@ -72,7 +72,7 @@
 
 <div class="frame">
 	{#if kind === "FilesPage"}
-		<FilesPage title="Shed" {crumbs} at="folder" rootHref="#" folders={folders.filter((f) => hidden || !f.hidden)} projects={[]} historyHref="#~history" trashHref="#~trash" trashCount={TRASH.length}>
+		<FilesPage title="Shed" {crumbs} at="folder" rootHref="#" folders={folders.filter((f) => hidden || !f.hidden)} projects={[]} historyHref="#~history" trashHref="#~trash" trashCount={TRASH.length} {phone}>
 			<FilesTable rows={isEmpty ? [] : rows} {selection} sort={{ key: "name", dir: "asc" }} filter="" showHidden={hidden} hidden={hiddenCount(ENTRIES)} {loading} busy={false} error={null} truncated={false} empty={isEmpty} href={(r) => `#${r.path}`} onselectionchange={noop} onsort={noop} onfilter={noop} ontogglehidden={noop} ontrash={noop} onclear={noop} />
 		</FilesPage>
 	{:else if kind === "TrashView"}

@@ -95,3 +95,55 @@ export const RunKpis = z
 	})
 	.meta({ id: "RunKpis" });
 export type RunKpis = z.infer<typeof RunKpis>;
+
+/** One step of a run's timeline (W43): a tool call of an agent turn, a step of an automation, a test command. */
+export const RunStep = z
+	.object({
+		id: z.string(),
+		label: z.string(),
+		kind: z.enum(["read", "edit", "run", "search", "fetch", "agent", "step", "command", "move", "other"]),
+		status: z.enum(["done", "failed", "running", "pending", "skipped"]),
+		startedAt: z.string().nullable(),
+		durationMs: z.number().int().nullable(),
+		/** What it did or said, in a line (a command's summary, a tool call's detail). */
+		detail: z.string().nullable(),
+		/** Lines added and removed, for an edit. */
+		added: z.number().int().nullable(),
+		removed: z.number().int().nullable(),
+		/** The step's own log lines (an automation step's events). */
+		log: z.array(z.string()),
+	})
+	.meta({ id: "RunStep" });
+export type RunStep = z.infer<typeof RunStep>;
+
+export const RunArtifact = z.object({ path: z.string(), size: z.number().int().nullable(), kind: z.enum(["file", "screenshot", "recording"]) }).meta({ id: "RunArtifact" });
+export type RunArtifact = z.infer<typeof RunArtifact>;
+
+/** A run with what its source keeps of it: steps, log, artifacts, failing tests, moves (W43). */
+export const RunDetail = z
+	.object({
+		run: Run,
+		/** The chat of an agent turn; the container (project slug's row) it ran in. */
+		chatId: z.string().nullable(),
+		containerId: z.string().nullable(),
+		/** The run's object, for its comments (`/v1/objects/{id}/comments`); null for a run of no project. */
+		objectId: z.string().nullable(),
+		machineName: z.string().nullable(),
+		/** The command it ran (remote runs, tests). */
+		command: z.string().nullable(),
+		steps: z.array(RunStep),
+		/** Its log (a remote run's kept lines; an automation's step events): the last lines, and how many there are. */
+		log: z.object({ lines: z.array(z.string()), total: z.number().int() }),
+		artifacts: z.array(RunArtifact),
+		failures: z.array(z.object({ file: z.string(), name: z.string() })),
+		moves: z.array(z.object({ id: z.string(), fromName: z.string(), toName: z.string(), state: z.string(), reason: z.string(), at: z.string() })),
+	})
+	.meta({ id: "RunDetail" });
+export type RunDetail = z.infer<typeof RunDetail>;
+
+export const RunFixBody = z.object({ kind: z.enum(["wake", "retry_on", "retry"]), machineId: z.string().nullable().optional() }).meta({ id: "RunFixBody" });
+export type RunFixBody = z.infer<typeof RunFixBody>;
+
+/** What a fix started: a turn sent again, a run moved, a remote run started (its id), a box woken. */
+export const RunFixResult = z.object({ kind: RunFixBody.shape.kind, message: z.string(), chatId: z.string().nullable(), remoteRunId: z.string().nullable() }).meta({ id: "RunFixResult" });
+export type RunFixResult = z.infer<typeof RunFixResult>;

@@ -6,7 +6,7 @@
 	 */
 	import { tick } from "svelte";
 	import type { Hue } from "@yard/shared/ui";
-	import { Button, ChannelHead, DialogFooter, DialogHeader, EmptyState, Icon, Menu, MenuDivider, MenuItem, Modal, Popover, TextField } from "@yard/shared/ui";
+	import { Button, ChannelHead, DialogFooter, DialogHeader, Icon, Menu, MenuDivider, MenuItem, Modal, Popover, TextField } from "@yard/shared/ui";
 	import { messageFileName } from "#lib/messages/messages.svelte.ts";
 	import Composer from "#lib/composer/Composer.svelte";
 	import { composerProps } from "#lib/composer/composer.svelte.ts";
@@ -14,15 +14,18 @@
 	import { clock, composerPlaceholder, editLastKey, headTitle, isAgentDm, linkedRefs, streamLines } from "./chat-model.ts";
 	import { messageFileSrc, type ChatSystem, type MessageStream } from "./chat.svelte.ts";
 	import { messageActions } from "./message-actions.ts";
+	import type { Snippet } from "svelte";
 
 	interface Props {
 		chat: ChatSystem;
 		stream: MessageStream;
 		/** The phone: back to the list. */
 		onback?: () => void;
+		/** Mods' `chat.card` views, at the end of the log. */
+		cards?: Snippet;
 	}
 
-	let { chat, stream, onback }: Props = $props();
+	let { chat, stream, onback, cards }: Props = $props();
 
 	let log = $state<HTMLElement | null>(null); // ui-state: the message log, to keep it at the bottom
 	let editing = $state<string | null>(null); // ui-state: the message being edited in place
@@ -106,15 +109,18 @@
 		onmembers={(a) => (membersAt = a)}
 		onmenu={(a) => (menuAt = a)}
 	/>
-	<div class="p-chat-log" bind:this={log} onscroll={scrolled} role="log" aria-live="polite" aria-label="Messages">
+	<div class={["p-chat-log", stream.loaded && !lines.length && !stream.error && "top"]} bind:this={log} onscroll={scrolled} role="log" aria-live="polite" aria-label="Messages">
 		{#if !stream.loaded}
 			<p class="p-c3 note">Loading…</p>
 		{:else if stream.error && !stream.messages.length}
 			<div class="p-alert danger note" role="alert">{stream.error}</div>
 		{:else if !lines.length}
-			<EmptyState title={kind === "agent" ? `Ask ${conv.name}` : kind === "dm" ? `This is the start of your messages with ${conv.name}` : `This is the start of ${headTitle(conv)}`} icon={kind === "agent" ? "bot" : "messages-square"}>
-				{conv.description ?? "Write the first message below."}
-			</EmptyState>
+			<!-- The start of the conversation sits at the top of the stream, as plain text (no box). -->
+			<div class="intro" data-chat-intro>
+				<span class="intro-icon" aria-hidden="true"><Icon name={kind === "agent" ? "bot" : kind === "dm" ? "user" : "hash"} size={20} /></span>
+				<h2 class="intro-title">{kind === "agent" ? `Ask ${conv.name}` : kind === "dm" ? `This is the start of your messages with ${conv.name}` : `This is the start of ${headTitle(conv)}`}</h2>
+				<p class="p-c2 intro-text">{conv.description ?? "Write the first message below."}</p>
+			</div>
 		{:else}
 			{#if stream.more}<button type="button" class="p-btn ghost sm older" onclick={older}>Load older messages</button>{/if}
 			{#each lines as line (line.key)}
@@ -125,6 +131,8 @@
 				{/if}
 			{/each}
 		{/if}
+		<!-- Mods' cards in the stream (plan O34 slot `chat.card`), which the route draws. -->
+		{@render cards?.()}
 	</div>
 	{#if stream.error && stream.messages.length}<div class="p-alert danger err" role="alert">{stream.error}</div>{/if}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -173,6 +181,12 @@
 
 {#if menuAt}
 	<Menu anchor={menuAt} placement="bottom-end" width={220} label="Channel menu" onclose={() => (menuAt = null)}>
+		{#if onback}
+			<!-- On a phone the head drops these for the title's room (W38). -->
+			<MenuItem icon="pin" onselect={() => (pinnedAt = menuAt)}>Pinned ({pinned.length})</MenuItem>
+			{#if conv.members.length}<MenuItem icon="users" onselect={() => (membersAt = menuAt)}>Members ({conv.members.length})</MenuItem>{/if}
+			<MenuDivider />
+		{/if}
 		<MenuItem icon="link" onselect={() => void chat.deps.copy(`${location.origin}${chat.href(conv.id)}`).then(() => chat.deps.notify("Link copied"))}>Copy link</MenuItem>
 		<MenuItem icon="mail-open" onselect={() => void chat.markRead(conv.id)}>Mark as read</MenuItem>
 		{#if conv.kind === "channel"}
@@ -205,6 +219,30 @@
 	}
 	.note {
 		margin: auto 16px 8px;
+	}
+	.intro {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 16px 20px 12px;
+	}
+	.intro-icon {
+		display: grid;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		margin-bottom: 6px;
+		border-radius: var(--r-3);
+		background: var(--sunken);
+		color: var(--text-2);
+	}
+	.intro-title {
+		margin: 0;
+		font-size: var(--text-lg);
+		font-weight: 650;
+	}
+	.intro-text {
+		margin: 0;
 	}
 	.send {
 		flex: none;
@@ -260,5 +298,32 @@
 		flex-direction: column;
 		gap: 12px;
 		padding: 4px 0 12px;
+	}
+	@media (max-width: 760px) {
+		/* The phone (W38): the conversation takes the screen; its head buttons are 44px tap targets. */
+		.stream :global([data-channel-head] .p-ib),
+		.stream :global([data-channel-head] .p-btn),
+		.stream :global(.p-composer .p-ib) {
+			min-width: 44px !important;
+			min-height: 44px !important;
+		}
+		/* The title keeps the room: the members and Pinned are in ⋯ and the members popover's own row on a desktop. */
+		.stream :global([data-channel-head] .members),
+		.stream :global([data-channel-head] [data-pinned]),
+		.stream :global([data-channel-head] .desc) {
+			display: none !important;
+		}
+		.stream :global([data-channel-head] .title) {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.send {
+			padding: 0 8px calc(8px + env(safe-area-inset-bottom));
+		}
+		.intro {
+			padding: 12px 16px;
+		}
 	}
 </style>

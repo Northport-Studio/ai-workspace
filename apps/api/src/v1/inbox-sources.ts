@@ -6,12 +6,13 @@
  */
 import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin, notFound, randomToken, RequestError, sha256Hex } from "@yard/shared";
-import { InboxFolder, InboxFolderCreate, InboxFolderList, InboxRule, InboxRuleCreate, InboxRuleList, InboxRulePatch, InboxRuleTest, InboxRuleTestResult, InboxSource, InboxSourceCreate, InboxSourceList, InboxSourcePatch, Ok } from "@yard/shared/contract";
-import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
+import { InboxFolder, InboxFolderCreate, InboxFolderList, InboxFolderPatch, InboxRule, InboxRuleCreate, InboxRuleList, InboxRulePatch, InboxRulePreview, InboxRulePreviewResult, InboxRuleTest, InboxRuleTestResult, InboxSource, InboxSourceCreate, InboxSourceList, InboxSourcePatch, Ok } from "@yard/shared/contract";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import type { Db } from "../db/client.ts";
-import { inboxEntry, inboxFolder, inboxRule, inboxSource, project } from "../db/schema/index.ts";
+import { inboxEntry, inboxFolder, inboxMessage, inboxRule, inboxSource, project } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { listInbox } from "../lib/inbox/query.ts";
 import { applyRules } from "../lib/inbox/rules.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
@@ -29,8 +30,10 @@ const ruleAdd = createRoute({ method: "post", path: "/orgs/{org}/inbox/rules", t
 const rulePatch = createRoute({ method: "patch", path: "/inbox/rules/{id}", tags, summary: "Change an inbox rule", request: { params: idParam, body: jsonBody(InboxRulePatch) }, responses: { 200: jsonRes(InboxRule), ...errorResponses } });
 const ruleRemove = createRoute({ method: "delete", path: "/inbox/rules/{id}", tags, summary: "Delete an inbox rule", request: { params: idParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const ruleTest = createRoute({ method: "post", path: "/inbox/rules/test", tags, summary: "Which rules a sample message meets, and what they would do", request: { body: jsonBody(InboxRuleTest) }, responses: { 200: jsonRes(InboxRuleTestResult), ...errorResponses } });
+const rulePreview = createRoute({ method: "post", path: "/inbox/rules/preview", tags, summary: "Which of the caller's recent threads the rules (saved or a draft) would catch", request: { body: jsonBody(InboxRulePreview) }, responses: { 200: jsonRes(InboxRulePreviewResult), ...errorResponses } });
 const folders = createRoute({ method: "get", path: "/orgs/{org}/inbox/folders", tags, summary: "The caller's folders and the shared ones", request: { params: orgParam }, responses: { 200: jsonRes(InboxFolderList), ...errorResponses } });
 const folderAdd = createRoute({ method: "post", path: "/orgs/{org}/inbox/folders", tags, summary: "Make a folder (shared: admins only)", request: { params: orgParam, body: jsonBody(InboxFolderCreate) }, responses: { 200: jsonRes(InboxFolder), ...errorResponses } });
+const folderPatch = createRoute({ method: "patch", path: "/inbox/folders/{id}", tags, summary: "Rename or move a folder", request: { params: idParam, body: jsonBody(InboxFolderPatch) }, responses: { 200: jsonRes(InboxFolder), ...errorResponses } });
 const folderRemove = createRoute({ method: "delete", path: "/inbox/folders/{id}", tags, summary: "Delete a folder (its threads go back to the inbox)", request: { params: idParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 type SourceRow = typeof inboxSource.$inferSelect;
@@ -157,6 +160,30 @@ export function registerInboxSourceRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ matched: matched.map((r) => ({ id: r.id, name: r.name, position: r.position })), actions }, 200);
 	});
 
+	v1.openapi(rulePreview, async (c) => {
+		const body = c.req.valid("json");
+		const scope = await requireOrgAdmin(c, body.orgId);
+		const list = body.rules
+			? body.rules.map((r, i) => ({ id: null, name: r.name, position: r.position ?? i, match: r.match, actions: r.actions, enabled: r.enabled }))
+			: await db.select().from(inboxRule).where(eq(inboxRule.orgId, scope.org.id));
+		// Only threads the caller can already see: the preview never shows someone else's private mail.
+		const { threads } = await listInbox(db, { userId: scope.auth.user.id, key: scope.auth.apiKey }, scope.org.id, { view: "all", limit: body.limit });
+		const ids = threads.map((t) => t.id);
+		const firsts = new Map<string, typeof inboxMessage.$inferSelect>();
+		if (ids.length) {
+			const msgs = await db.select().from(inboxMessage).where(inArray(inboxMessage.threadId, ids)).orderBy(asc(inboxMessage.createdAt));
+			for (const m of msgs) if (!firsts.has(m.threadId) && m.kind === "mail_in") firsts.set(m.threadId, m);
+		}
+		const matches = [];
+		for (const t of threads) {
+			const m = firsts.get(t.id);
+			const from = m?.fromAddr ?? "";
+			const { matched, actions } = applyRules(list, { from, to: m?.toAddrs ?? [], subject: t.subject, source: t.source, hasAttachment: (m?.attachments.length ?? 0) > 0, projectId: t.projectId });
+			if (matched.length) matches.push({ threadId: t.id, subject: t.subject, from: m?.fromName ?? (from || t.source), source: t.source, lastActivityAt: t.lastActivityAt, rules: matched.map((r) => ({ id: r.id, name: r.name, position: r.position })), actions });
+		}
+		return c.json({ scanned: threads.length, matches }, 200);
+	});
+
 	v1.openapi(folders, async (c) => {
 		const scope = await requireOrgMember(c, c.req.valid("param").org);
 		const rows = await db
@@ -173,6 +200,20 @@ export function registerInboxSourceRoutes(v1: App, deps: AppDeps): void {
 		if (body.shared && !isOrgAdmin(scope.role)) throw new RequestError(403, "forbidden", "Only org admins make shared folders.");
 		const [row] = await db.insert(inboxFolder).values({ orgId: scope.org.id, userId: body.shared ? null : scope.auth.user.id, name: body.name }).returning();
 		return c.json(folderDto(row!), 200);
+	});
+
+	v1.openapi(folderPatch, async (c) => {
+		const [row] = await db.select().from(inboxFolder).where(eq(inboxFolder.id, c.req.valid("param").id));
+		if (!row) throw notFound("folder_not_found");
+		const scope = await requireOrgMember(c, row.orgId);
+		if (row.userId ? row.userId !== scope.auth.user.id : !isOrgAdmin(scope.role)) throw row.userId ? notFound("folder_not_found") : new RequestError(403, "forbidden");
+		const body = c.req.valid("json");
+		const [next] = await db
+			.update(inboxFolder)
+			.set({ ...(body.name !== undefined ? { name: body.name } : {}), ...(body.position !== undefined ? { position: body.position } : {}) })
+			.where(eq(inboxFolder.id, row.id))
+			.returning();
+		return c.json(folderDto(next!), 200);
 	});
 
 	v1.openapi(folderRemove, async (c) => {

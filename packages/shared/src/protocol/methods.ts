@@ -862,6 +862,30 @@ export const runnerMethods = {
 			warnings: z.array(z.string()),
 		}),
 	),
+	/**
+	 * Records a video inside a box (W13): a URL as it loads and runs (headless Chromium), or the box's virtual display,
+	 * for `seconds`. The WebM is written where `screen.capture` writes pictures (a project's `.yard/screenshots/`, the
+	 * workspace's `uploads/`), so the Outputs tab shows it.
+	 */
+	"screen.record": defineMethod(
+		z.object({
+			workspaceId: z.string(),
+			container: z.string().optional(),
+			mode: z.enum(["url", "screen"]),
+			url: z.string().max(2000).optional(),
+			width: z.number().int().min(200).max(3840).default(1280),
+			height: z.number().int().min(200).max(2160).default(720),
+			seconds: z.number().int().min(1).max(120).default(10),
+		}),
+		z.object({
+			/** Relative to the workspace or container directory. */
+			path: z.string(),
+			width: z.number().int(),
+			height: z.number().int(),
+			seconds: z.number().int(),
+			warnings: z.array(z.string()),
+		}),
+	),
 	/** Per-worktree branch state for a container. */
 	"container.status": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), repos: z.array(z.object({ slug: z.string(), base: z.string() })) }),

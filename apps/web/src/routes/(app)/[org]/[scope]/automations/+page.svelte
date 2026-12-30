@@ -8,7 +8,7 @@
 	 */
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, EmptyState, PageShell, SearchField, Segmented } from "@yard/shared/ui";
+	import { BottomSheet, Button, EmptyState, PageShell, SearchField, Segmented } from "@yard/shared/ui";
 	import AutomationInspector from "#lib/automations/AutomationInspector.svelte";
 	import AutomationsList from "#lib/automations/AutomationsList.svelte";
 	import ChecksView from "#lib/automations/ChecksView.svelte";
@@ -32,6 +32,7 @@
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	const org = getOrgState();
 	const scope = $derived(page.params.scope ?? "all");
@@ -150,7 +151,7 @@
 
 <svelte:head><title>Automations · Yard</title></svelte:head>
 
-<div class="autos-page" class:with-panel={tab === "list" && selected} data-automations-page>
+<div class="autos-page" class:with-panel={tab === "list" && selected && !viewport.phone} class:phone={viewport.phone} data-automations-page>
 	<PageShell title="Automations">
 		{#snippet actions()}
 			<Segmented items={TABS} value={tab} onchange={setTab} size="sm" role="tabs" label="View" />
@@ -190,6 +191,7 @@
 					busy={autos.busy}
 					filtered={autos.kind !== "all" || autos.query.trim() !== ""}
 					{now}
+					compact={viewport.phone}
 					onselect={(id) => autos.select(id)}
 					onrun={(a) => autos.startRun(a)}
 					ontoggle={(a, on) => void autos.setEnabled(a, on)}
@@ -209,6 +211,18 @@
 	</PageShell>
 
 	{#if tab === "list" && selected}
+		{#if viewport.phone}
+			<BottomSheet label={selected.title} onclose={() => autos.select(null)} class="autos-sheet">
+				{@render inspector(selected)}
+			</BottomSheet>
+		{:else}
+			{@render inspector(selected)}
+		{/if}
+	{/if}
+</div>
+
+<!-- A66: beside the list on a wide screen, in a bottom sheet on a phone. -->
+{#snippet inspector(selected: NonNullable<typeof autos.selectedAutomation>)}
 		<AutomationInspector
 			automation={selected}
 			runs={autos.runs}
@@ -225,6 +239,7 @@
 			ontoggle={(on) => void autos.setEnabled(selected, on)}
 			onmove={() => void autos.openMove(selected)}
 			onclose={() => autos.select(null)}
+			runHref={(run) => `/${page.params.org}/${scope}/automations/${selected.id}/runs/${run}`}
 		>
 			{#snippet changes()}
 				{#if drafts.changes && drafts.pending && drafts.changesOf === selected.id}
@@ -232,8 +247,7 @@
 				{/if}
 			{/snippet}
 		</AutomationInspector>
-	{/if}
-</div>
+{/snippet}
 
 {#if autos.running}
 	<RunInputsForm automation={autos.running} values={autos.values} test={autos.test} error={autos.formError} busy={autos.busy === autos.running.id} onvalue={(n, v) => autos.setValue(n, v)} ontest={(on) => autos.setTest(on)} onsubmit={() => void autos.submitRun()} onclose={() => autos.closeRun()} />
@@ -269,6 +283,19 @@
 	}
 	.search {
 		width: 260px;
+	}
+	/* A66: on a phone the search takes its own row and the kinds scroll. */
+	.phone .search {
+		width: 100%;
+	}
+	.phone .bar :global(.p-seg) {
+		max-width: 100%;
+		overflow-x: auto;
+	}
+	:global(.autos-sheet .p-deploy) {
+		background: transparent;
+		width: auto;
+		border: 0;
 	}
 	h2 {
 		margin: 4px 0 0;

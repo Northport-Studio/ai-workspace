@@ -3,18 +3,20 @@
  * CSV export. A run of a project the caller cannot open is not found, like one that does not exist.
  */
 import { createRoute, z } from "@hono/zod-openapi";
-import { notFound } from "@yard/shared";
-import { Run, RunKpis, RunList, RunQuery } from "@yard/shared/contract";
+import { notFound, RequestError } from "@yard/shared";
+import { Run, RunDetail, RunFixBody, RunFixResult, RunKpis, RunList, RunQuery } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { project, run } from "../db/schema/index.ts";
+import { project, remoteRun, run } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { resolveItem } from "../lib/items/index.ts";
-import { errorResponses, jsonRes } from "../lib/openapi.ts";
+import { requireProject } from "../lib/apps/scope.ts";
+import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { runDetail } from "../lib/runs/detail.ts";
 import { listRuns, runDto, runKpis, runsCsv } from "../lib/runs/query.ts";
 import { requireOrgMember } from "../lib/scope.ts";
-import { workspaceAccess } from "../lib/workspace-scope.ts";
+import { chatAccess, requireWorkspace, satisfies, workspaceAccess } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
 
 const tags = ["runs"];
@@ -31,7 +33,17 @@ const csv = createRoute({
 	request: { params: orgParam, query: KpiQuery },
 	responses: { 200: { description: "CSV", content: { "text/csv": { schema: z.string() } } }, ...errorResponses },
 });
-const one = createRoute({ method: "get", path: "/runs/{id}", tags, summary: "One run", request: { params: z.object({ id: z.string() }) }, responses: { 200: jsonRes(Run), ...errorResponses } });
+const idParam = z.object({ id: z.string() });
+const one = createRoute({ method: "get", path: "/runs/{id}", tags, summary: "One run", request: { params: idParam }, responses: { 200: jsonRes(Run), ...errorResponses } });
+const detail = createRoute({ method: "get", path: "/runs/{id}/detail", tags, summary: "One run with its steps, log, artifacts, failing tests and moves (the run page)", request: { params: idParam }, responses: { 200: jsonRes(RunDetail), ...errorResponses } });
+const fix = createRoute({
+	method: "post",
+	path: "/runs/{id}/fix",
+	tags,
+	summary: "Apply a fix of a failed run's diagnosis: wake its box, retry it on another machine, or retry it. 409 `fix_unsupported` for a run its source cannot start again",
+	request: { params: idParam, body: jsonBody(RunFixBody) },
+	responses: { 200: jsonRes(RunFixResult), ...errorResponses },
+});
 
 export function registerRunRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
@@ -93,5 +105,51 @@ export function registerRunRoutes(v1: App, deps: AppDeps): void {
 		const open = row?.projectId && (await workspaceAccess(db, auth.user.id, row.projectId, auth.apiKey));
 		if (!row || !open) throw notFound("run_not_found");
 		return c.json(runDto(row), 200);
+	});
+
+	const openRun = async (c: Context<AppEnv>, id: string, need: "view" | "edit" = "view") => {
+		const auth = requireAuth(c);
+		const [row] = await db.select().from(run).where(eq(run.id, id));
+		const open = row?.projectId && (await workspaceAccess(db, auth.user.id, row.projectId, auth.apiKey));
+		if (!row || !open) throw notFound("run_not_found");
+		if (!satisfies(open.role, need)) throw new RequestError(403, "forbidden", "You have view-only access to this project.");
+		return row;
+	};
+
+	v1.openapi(detail, async (c) => c.json(await runDetail(db, await openRun(c, c.req.valid("param").id)), 200));
+
+	// The fixes of a diagnosis (W42), each through what its source already does: a chat turn is sent again
+	// (`chats.retry`, on the account of whoever sent it) or moved (`runMoves`); a remote run is started again, on the
+	// machine asked for; choosing a sleeping box for a project's remote runs is what wakes it.
+	v1.openapi(fix, async (c) => {
+		const row = await openRun(c, c.req.valid("param").id, "edit");
+		const body = c.req.valid("json");
+		const auth = requireAuth(c);
+		if (row.sourceTable === "chat_turn" && body.kind !== "wake") {
+			const chatId = row.sourceId.split(":")[0]!;
+			const chatRow = await deps.chats.byId(chatId);
+			if (!chatRow) throw notFound("chat_not_found");
+			await requireWorkspace(c, chatRow.workspaceId, "edit");
+			const standing = await chatAccess(db, auth.user.id, chatRow, auth.apiKey);
+			if (!standing || !satisfies(standing.chatRole, "edit")) throw new RequestError(403, "forbidden", "You have view-only access to this chat.");
+			if (body.kind === "retry") {
+				await deps.chats.retry(chatRow, auth.user);
+				return c.json({ kind: body.kind, message: "Sent again", chatId, remoteRunId: null }, 200);
+			}
+			if (!body.machineId) throw new RequestError(400, "machine_required", "Say which machine to run it on.");
+			const moved = await deps.runMoves.start(chatRow, body.machineId, { userId: auth.user.id, reason: "manual", runId: row.id });
+			return c.json({ kind: body.kind, message: `Moving to ${moved.toName}`, chatId, remoteRunId: null }, 200);
+		}
+		if (row.sourceTable === "remote_run") {
+			const [rr] = await db.select().from(remoteRun).where(eq(remoteRun.id, row.sourceId));
+			if (!rr) throw notFound("run_not_found");
+			const { row: ctr, scope } = await requireProject(c, rr.containerId, "edit");
+			const actor = { userId: auth.user.id, role: scope.role };
+			if (body.kind !== "retry" && !body.machineId) throw new RequestError(400, "machine_required", "Say which machine to run it on.");
+			if (body.kind === "wake") await deps.remoteRuns.chooseRunner(scope.workspace, ctr, body.machineId!, actor, "project");
+			const started = await deps.remoteRuns.start(scope.workspace, ctr, { command: rr.command, ...(rr.probe ? { probe: true } : {}), ...(body.kind === "retry_on" ? { runnerId: body.machineId! } : {}) }, actor);
+			return c.json({ kind: body.kind, message: body.kind === "wake" ? "Waking the box; the run starts when it is up" : "Started again", chatId: null, remoteRunId: started.id }, 200);
+		}
+		throw new RequestError(409, "fix_unsupported", "This run cannot be started again from here. Start it again where it runs.");
 	});
 }

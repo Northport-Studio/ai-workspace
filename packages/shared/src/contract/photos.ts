@@ -70,8 +70,18 @@ export const PhotoEdit = z
 		shotBy: z.string().trim().max(120).nullable().optional(),
 		/** When the file says nothing, or says it wrong. */
 		takenAt: z.iso.datetime({ offset: true }).nullable().optional(),
+		/**
+		 * The crop tool (A41): quarter turns, then straighten (degrees), then the crop (fractions of what is left).
+		 * `copy` (the default) writes `<name>-edited.<ext>` beside it and answers with the copy; `replace` rewrites the
+		 * file and keeps the original under `.yard/photos/originals/`.
+		 */
+		crop: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().gt(0).max(1), h: z.number().gt(0).max(1) }).nullable().optional(),
+		rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(),
+		straighten: z.number().min(-45).max(45).optional(),
+		save_as: z.enum(["copy", "replace"]).optional(),
 	})
 	.meta({ id: "PhotoEdit" });
+export type PhotoEdit = z.infer<typeof PhotoEdit>;
 
 export const PhotoFavourite = z.object({ favourite: z.boolean() }).meta({ id: "PhotoFavourite" });
 

@@ -62,6 +62,7 @@
 		scan: () => never(),
 		thumb: () => never(),
 		favourite: () => never(),
+		edit: () => never(),
 		remove: () => never(),
 		restore: () => never(),
 		albums: () => never(),
