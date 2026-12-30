@@ -13,6 +13,14 @@
 		href: string;
 	}
 
+	/** A repository mounted in the project (A13): its folder `repos/<slug>`, and the branch checked out. */
+	export interface SidebarRepo {
+		name: string;
+		href: string;
+		branch: string;
+		active: boolean;
+	}
+
 	export type FilesAt = "folder" | "history" | "trash" | "recent" | "starred" | "tray";
 </script>
 
@@ -28,6 +36,7 @@
 		rootHref,
 		folders = [],
 		projects = [],
+		repos = [],
 		historyHref = null,
 		trashHref = null,
 		trashCount = null,
@@ -42,6 +51,8 @@
 		rootHref: string | null;
 		folders?: SidebarFolder[];
 		projects?: SidebarProject[];
+		/** The project's repositories, each opening its folder (A13). */
+		repos?: SidebarRepo[];
 		historyHref?: string | null;
 		trashHref?: string | null;
 		trashCount?: number | null;
@@ -61,6 +72,13 @@
 			<SidebarItem label="All files" icon="folder-open" href={rootHref} active={at === "folder" && !folders.some((f) => f.active)} />
 			{#each folders as folder (folder.href)}
 				<SidebarItem label={folder.name} icon={folder.hidden ? "folder-cog" : "folder"} href={folder.href} active={folder.active} sub />
+			{/each}
+		</SidebarGroup>
+	{/if}
+	{#if repos.length}
+		<SidebarGroup label="Repositories">
+			{#each repos as repo (repo.href)}
+				<SidebarItem label={repo.name} icon="git-branch" href={repo.href} active={repo.active} count={repo.branch} />
 			{/each}
 		</SidebarGroup>
 	{/if}

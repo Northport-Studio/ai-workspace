@@ -27,7 +27,7 @@ export interface SearchCaller {
 }
 
 export const OBJECT_SEARCH_MAX = 50;
-const ITEM_KEY = /^#?([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,9})$/;
+export const ITEM_KEY = /^#?([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,9})$/;
 
 /** The projects of the org the caller can open (not archived). */
 export async function visibleProjects(db: Db, caller: SearchCaller): Promise<Map<string, { key: string | null }>> {
@@ -82,7 +82,7 @@ export async function hitsOf(db: Db, rows: ObjectRow[], projects: Map<string, { 
 }
 
 /** The item `KEY-n` names (an earlier key of the project too), as an object; null when none or not visible. */
-async function itemOfKey(db: Db, caller: SearchCaller, projects: Map<string, { key: string | null }>, key: string, number: number): Promise<ObjectRow | null> {
+export async function itemOfKey(db: Db, caller: SearchCaller, projects: Map<string, { key: string | null }>, key: string, number: number): Promise<ObjectRow | null> {
 	const p = await projectByKey(db, caller.orgId, key.toUpperCase());
 	if (!p || !projects.has(p.id)) return null;
 	const [it] = await db.select().from(item).where(and(eq(item.projectId, p.id), eq(item.number, number)));

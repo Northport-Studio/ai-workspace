@@ -123,3 +123,37 @@ describe("messages between people", () => {
 		expect((await listed(sam)).files).toEqual([]);
 	});
 });
+
+describe("an item's conversation (W10)", () => {
+	let t: TestApp;
+	let alex: TestUser;
+	let mia: TestUser;
+	let outsider: TestUser;
+	let wsId: string;
+
+	beforeAll(async () => {
+		t = await createTestApp();
+		alex = await t.signUp("alex@northport.dev", "Alex Kim");
+		const orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		outsider = await t.signUp("out@elsewhere.dev");
+		await t.createOrg(outsider, "Elsewhere");
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", key: "SHOP" });
+	});
+	afterAll(() => t.close());
+
+	test("is made once, named after the item, open to the project and hidden from other orgs", async () => {
+		const made = await json<{ id: string }>(alex.post(`/v1/projects/${wsId}/items`, { title: "Checkout copy" }));
+		const conv = await json<ConversationDto>(alex.get(`/v1/items/${made.id}/conversation`));
+		expect(conv.kind).toBe("item");
+		expect(conv.name).toBe("Checkout copy");
+		expect((await json<ConversationDto>(mia.get(`/v1/items/${made.id}/conversation`))).id).toBe(conv.id);
+
+		const sent = await json<ConversationMessageDto>(alex.post(`/v1/conversations/${conv.id}/messages`, { body: "Copy is in the brief" }));
+		const page = await json<ConversationMessages>(mia.get(`/v1/conversations/${conv.id}/messages`));
+		expect(page.messages.map((m) => m.id)).toEqual([sent.id]);
+
+		expect((await outsider.get(`/v1/items/${made.id}/conversation`)).status).toBe(404);
+		expect((await outsider.get(`/v1/conversations/${conv.id}/messages`)).status).toBe(404);
+	});
+});

@@ -3,6 +3,7 @@
 	import ModWebhooks from "../ModWebhooks.svelte";
 	import type { ModWebhooksState } from "../mod-webhooks.svelte.ts";
 	import Pane from "./Pane.svelte";
+	import "./mod-page.css";
 
 	interface Props {
 		model: ModWebhooksState;
@@ -12,15 +13,15 @@
 	let { model, canEdit, onreport }: Props = $props();
 </script>
 
-<div class="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-	<div class="flex min-w-0 flex-col gap-4">
+<div class="mod-cols">
+	<div class="mod-col">
 		<ModWebhooks {model} {canEdit} {onreport} />
-		{#if !model.hooks.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No webhooks. A setup step makes one for a system that can receive them.</p>{/if}
+		{#if !model.hooks.length}<p class="mod-p dim">No webhooks. A setup step makes one for a system that can receive them.</p>{/if}
 	</div>
-	<div class="flex min-w-0 flex-col gap-4">
+	<div class="mod-col">
 		<Pane title="How webhooks work">
-			<p class="m-0 text-(length:--text-sm)/(--lh)">Paste the address and its secret into the service. Each call is checked against the secret, kept, then goes on the bus, where views refresh and actions can start.</p>
-			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">A webhook that keeps refusing calls has Report broken beside it.</p>
+			<p class="mod-p">Paste the address and its secret into the service. Each call is checked against the secret, kept, then goes on the bus, where views refresh and actions can start.</p>
+			<p class="mod-p dim">A webhook that keeps refusing calls has Report broken beside it.</p>
 		</Pane>
 	</div>
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import type { FileCopy, FileVersion } from "@yard/shared/contract";
 	import { Badge, Button, Icon, IconButton, KeyValue, Skeleton, type KeyValueRow } from "@yard/shared/ui";
 	import type { IconName } from "@yard/shared/ui/icons.ts";
@@ -37,6 +38,7 @@
 		onconfirm,
 		oncancel,
 		onclose,
+		comments,
 	}: {
 		row: FolderRow | null;
 		/** How many entries are selected: more than one shows the count, not one file. */
@@ -66,6 +68,8 @@
 		onconfirm: () => void;
 		oncancel: () => void;
 		onclose?: () => void;
+		/** The file's comments (F50, A10): `ObjectCommentsView`, under Versions. */
+		comments?: Snippet;
 	} = $props();
 
 	const MACHINE_ICON: Record<FileCopy["role"], IconName> = { primary: "monitor", on_demand: "laptop", runner_only: "server" };
@@ -187,6 +191,13 @@
 				</ol>
 			{/if}
 		</div>
+
+		{#if comments}
+			<div class="sec" data-files-comments>
+				<div class="p-h4">Comments</div>
+				{@render comments()}
+			</div>
+		{/if}
 	{/if}
 </aside>
 

@@ -49,6 +49,8 @@ const WHILE_FROZEN = new Set([
 	"box.status",
 	"container.status",
 	"container.worktrees",
+	"code.worktrees",
+	"code.suggestions.list",
 	"container.pathsExist",
 	"repo.branches",
 	"repo.blobs",

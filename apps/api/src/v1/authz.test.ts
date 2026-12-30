@@ -397,6 +397,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/projects": { policy: "org.member", body: { name: "New", runnerId: "rnr_none" } },
 	// The org home (plan O, O2): any member, over the projects they can open; editors reorder the cards.
 	"GET /v1/orgs/{org}/home": { policy: "org.member" },
+	"GET /v1/projects/{project}/home": { policy: "ws.view" },
 	"PATCH /v1/orgs/{org}/projects/order": { policy: "org.member", body: { order: ["ws_none"] } },
 	"GET /v1/orgs/{org}/project-templates": { policy: "org.member" },
 	"POST /v1/orgs/{org}/project-templates": { policy: "org.admin", body: { name: "Authz template", parts: ["items", "docs"] } },
@@ -473,6 +474,12 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/git/pr": { policy: "ws.view", query: wt },
 	"POST /v1/workspaces/{ws}/git/pr": { policy: "ws.edit", query: wt, body: { title: "Bulk select" } },
 	"POST /v1/workspaces/{ws}/git/pr/merge": { policy: "ws.edit", query: wt, body: {} },
+	"GET /v1/workspaces/{ws}/code/worktrees": { policy: "ws.view", query: "container=bulk-select" },
+	"POST /v1/workspaces/{ws}/code/commit": { policy: "ws.edit", body: { container: "bulk-select", message: "Save" } },
+	"GET /v1/workspaces/{ws}/code/suggestions": { policy: "ws.view", query: wt },
+	"POST /v1/workspaces/{ws}/code/suggestions": { policy: "ws.edit", query: wt, body: { path: "a.txt", startLine: 1, endLine: 1, before: "a", after: "b" } },
+	"POST /v1/workspaces/{ws}/code/suggestions/{id}/accept": { policy: "ws.edit", query: wt },
+	"POST /v1/workspaces/{ws}/code/suggestions/{id}/reject": { policy: "ws.edit", query: wt },
 	"GET /v1/workspaces/{ws}/chat": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/doc-edits": { policy: "ws.view" },
 	"POST /v1/doc-edits/{id}/accept": { policy: "ws.edit" },
@@ -716,6 +723,12 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/merge": { policy: "ws.edit", body: {} },
 	"GET /v1/workspaces/{ws}/merge-queue": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/merge-queue": {
+		policy: "ws.edit",
+		get body() {
+			return { containerIds: [ids["id@containers"]] };
+		},
+	},
+	"POST /v1/workspaces/{ws}/merge-queue/order": {
 		policy: "ws.edit",
 		get body() {
 			return { containerIds: [ids["id@containers"]] };
@@ -992,6 +1005,9 @@ const ROUTES: Record<string, Route> = {
 	// The first editor reviews or applies the sample draft; the next is told it already was (409).
 	"POST /v1/incident-drafts/{id}/review": { policy: "ws.edit" },
 	"POST /v1/incident-drafts/{id}/apply": { policy: "ws.edit", body: { fields: ["summary"] } },
+	// The sample draft is a postmortem, so the allowed call is a 409.
+	"POST /v1/incident-drafts/{id}/accept": { policy: "ws.edit", body: {} },
+	"POST /v1/incident-drafts/{id}/discard": { policy: "ws.edit" },
 	"GET /v1/status-pages/{id}/maintenance": { policy: "ws.view" },
 	"POST /v1/status-pages/{id}/maintenance": { policy: "ws.edit", body: { title: "Upgrade", startsAt: "2030-01-01T00:00:00Z", endsAt: "2030-01-01T01:00:00Z" } },
 	"PATCH /v1/maintenance/{id}": { policy: "ws.edit", body: { title: "Database upgrade" } },
@@ -1116,6 +1132,8 @@ const ROUTES: Record<string, Route> = {
 	// Moves, relations and work (plan W, W3/W4): a move never starts an agent; Start work is the only way to.
 	"POST /v1/items/{id}/move": { policy: "ws.edit", body: { status: null } },
 	"GET /v1/items/{id}/relations": { policy: "ws.view" },
+	// The item's people conversation (W10): everyone who can see its project.
+	"GET /v1/items/{id}/conversation": { policy: "ws.view" },
 	"POST /v1/items/{id}/relations": { policy: "ws.edit" },
 	"DELETE /v1/relations/{id}": { policy: "ws.edit" },
 	"POST /v1/items/{id}/start": { policy: "ws.edit", body: { queue: "next_free" } },
@@ -1153,6 +1171,9 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/projects/{project}/files/versions/content": { policy: "ws.view", query: "path=shed/old.md&version=0123456789abcdef0123456789abcdef01234567" },
 	"POST /v1/projects/{project}/files/versions/restore": { policy: "ws.edit", body: { path: "shed/old.md", version: "0123456789abcdef0123456789abcdef01234567" } },
 	"GET /v1/projects/{project}/files/thumb": { policy: "ws.view", query: "path=shed/a.png&size=256" },
+	"POST /v1/projects/{project}/files/object": { policy: "ws.view", body: { path: "shed/a.png" } },
+	"POST /v1/projects/{project}/files/attach": { policy: "ws.edit", body: { item: "itm_authz", paths: ["shed/a.png"] } },
+	"POST /v1/projects/{project}/files/detach": { policy: "ws.edit", body: { links: ["lnk_authz"] } },
 	"GET /v1/projects/{project}/history": { policy: "ws.view" },
 	"GET /v1/projects/{project}/history/{commit}/diff": { policy: "ws.view" },
 	"POST /v1/projects/{project}/history/{commit}/revert": { policy: "ws.edit", body: { mode: "revert" } },
@@ -1188,6 +1209,15 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/projects/{project}/albums": { policy: "ws.edit", body: { title: "Site visit" } },
 	"PATCH /v1/albums/{id}": { policy: "ws.edit", body: { smartQuery: { kind: "photo" } } },
 	"POST /v1/albums/{id}/share": { policy: "ws.edit", body: { groupId: null } },
+	// A42: an album's photos, read with the project (guests see shared ones only), changed by editors.
+	"GET /v1/albums/{id}/photos": { policy: "ws.view" },
+	"POST /v1/albums/{id}/photos": { policy: "ws.edit", body: { add: ["photos/a.jpg"] } },
+	// A32: a doc turned into an item and its work, or an issue from a selection.
+	"POST /v1/projects/{project}/docs/{doc}/start-work": { policy: "ws.edit", body: { kind: "plan" } },
+	"POST /v1/projects/{project}/docs/{doc}/issue-from-selection": { policy: "ws.edit", body: { quote: "Record in stereo" } },
+	// A60: an agent drafts an automation; its file changes are read with the project.
+	"POST /v1/projects/{project}/automations/draft": { policy: "ws.edit", body: { prompt: "Check the site every hour" } },
+	"GET /v1/automations/{id}/changes": { policy: "ws.view" },
 	// Comments on any object (plan D, DM16): read with the object's project, written by its editors.
 	"GET /v1/objects/{id}/comments": { policy: "ws.view" },
 	"POST /v1/objects/{id}/comments": { policy: "ws.edit", body: { body: "On the prototype" } },
@@ -1266,6 +1296,7 @@ beforeAll(async () => {
 	// The member's own chat of the project: its summary is theirs alone to share (everyone else: 404).
 	const ch = await add(chat, { workspaceId: ws, containerId: ctr, userId: member });
 	ids["id@doc-edits"] = await add(docEdit, { workspaceId: ws, docId: "doc_none", chatId: ch, batchId: "turn_authz:doc_none", before: "a", after: "b" });
+	ids["id@suggestions"] = "sug_00000000000000000000000000000000";
 	ids["id@installations"] = await add(githubInstallation, { orgId, installationId: 7, accountLogin: "northport" });
 	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
 	ids["id@notifications"] = await add(notification, { userId: member, workspaceId: ws, kind: "done", title: "Done", body: "", href: "/" });

@@ -275,8 +275,8 @@ export abstract class CanvasMenus extends CanvasAdd {
 				if (this.isLinkedItem(block)) {
 					const source = view.status === "ok" ? view.block : null;
 					const open = source ? this.expandLabelOf(block) : null;
-					const file = source && (source.type === "image" || source.type === "file") && source.file && !source.uploading && this.host.openFile;
-					const prototype = source?.type === "prototype" && this.host.prototypeHref;
+					const file = source && (source.type === "image" || source.type === "file") && source.file && !source.uploading && (this.host.openFile || this.objectsBase);
+					const prototype = source?.type === "prototype" && (this.host.prototypeHref || this.objectsBase);
 					return [
 						...(open ? [expand(source?.type === "note" && edit && view.status === "ok" && view.canEdit ? "Edit" : open)] : []),
 						...(prototype ? [{ id: "open-prototype", label: "Open prototype", icon: "maximize-2" } satisfies BlockAction] : []),
@@ -353,7 +353,7 @@ export abstract class CanvasMenus extends CanvasAdd {
 				// A block for a file can show that file where it lives, when the page has a Files view to show it in.
 				return [
 					expand(),
-					...(block.file && !block.uploading && this.host.openFile ? [{ id: "open-file", label: "Open in Files", icon: "folder" } satisfies BlockAction] : []),
+					...(block.file && !block.uploading && (this.host.openFile || this.objectsBase) ? [{ id: "open-file", label: "Open in Files", icon: "folder" } satisfies BlockAction] : []),
 					ask,
 					...(edit ? [block.preview === false ? ({ id: "preview-on", label: "Show preview", overflow: true } satisfies BlockAction) : ({ id: "preview-off", label: "Hide preview", overflow: true } satisfies BlockAction)] : []),
 					...more,
@@ -540,7 +540,14 @@ export abstract class CanvasMenus extends CanvasAdd {
 				return this.host.askAbout([blockId]);
 			case "open-file": {
 				const file = block.type === "mirror" ? this.linkedSource(block) : block;
-				if ((file?.type === "image" || file?.type === "file") && file.file) this.host.openFile?.(file.file);
+				if ((file?.type === "image" || file?.type === "file") && file.file) {
+					// A52: the Canvas app opens the file at its Files path.
+					if (this.host.openFile) this.host.openFile(file.file);
+					else {
+						const href = this.objectFileHref(file.file);
+						if (href) void goto(href);
+					}
+				}
 				return;
 			}
 			case "show-page":
@@ -679,7 +686,7 @@ export abstract class CanvasMenus extends CanvasAdd {
 
 	/** A prototype linked here opens on its own page, where it is reviewed. */
 	#openPrototype(blockId: string): void {
-		const href = this.host.prototypeHref?.(blockId);
+		const href = this.host.prototypeHref?.(blockId) ?? this.objectPrototypeHref(blockId);
 		if (href) void goto(href);
 	}
 

@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { docRow, docsIn, findDoc, isDocId, type DocObject } from "./docs.svelte.ts";
+import { docRow, docsIn, findDoc, isDocId, nextUntitled, type DocObject } from "./docs.svelte.ts";
 
 const object = (over: Partial<DocObject>): DocObject =>
 	({ id: "obj_1", refId: "doc_abc1", title: "Plan", name: "plan.ydoc", path: ".yard/docs/plan.ydoc", projectId: "ws_1", updatedAt: "2026-12-01T00:00:00Z", madeBy: null, broken: false, ...over }) as DocObject;
@@ -25,5 +25,11 @@ describe("docs", () => {
 		expect(findDoc(rows, "doc_b")?.title).toBe("Alpha");
 		expect(findDoc(rows, "beta")?.title).toBe("Beta");
 		expect(findDoc(rows, "nope")).toBeNull();
+	});
+
+	test("a new doc takes the first free Untitled name", () => {
+		expect(nextUntitled([])).toBe("Untitled");
+		expect(nextUntitled(["Plan", "Untitled"])).toBe("Untitled 2");
+		expect(nextUntitled(["untitled", "Untitled 2", "Untitled 4"])).toBe("Untitled 3");
 	});
 });

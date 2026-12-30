@@ -5,7 +5,7 @@ description: Every field of mod.json, every kind of step in an action or a syste
 section: Reference
 group: Mods
 order: 3
-updated: 2026-12-12
+updated: 2026-12-30
 covers:
   - packages/shared/src/contract/mod.ts
   - packages/shared/src/mod/index.ts
@@ -258,7 +258,7 @@ Strings with `{{ }}` are filled in when the step runs. A value that is just `$na
 | Step | Fields | What it does |
 | --- | --- | --- |
 | `query` | `kind`, `where`, `limit` (up to 200, default 50) | Lists things, as the person running it sees them: the mod's own kinds, and Yard's (`task`, `project`, `agent`…) that it lists as `read: <kind>`. A list in `where` matches any of its values. |
-| `create` | `kind`, `components`, `match`, `updated`, `each` | Makes a thing of one of the mod's kinds. `match: Link` updates the thing with the same `Link` service and `externalId` instead of making a second one. With `match`, `updated` is when the other service last changed it: the time is kept as `Link.syncedAt`, and an update that is not newer is skipped, so an old webhook or sync never overwrites a newer one. `each` is a list of up to 1000: it makes or updates one thing per item, read as `$item`, and its result is `{ made, set, skipped, ids }`. |
+| `create` | `kind`, `components`, `match`, `updated`, `each` | Makes a thing of one of the mod's kinds. `match: Link` updates the thing with the same `Link` service and `externalId` instead of making a second one. With `match`, `updated` is when the other service last changed it: the time is kept as `Link.syncedAt`, and an update that is not newer is skipped, so an old webhook or sync never overwrites a newer one. `each` is a list of up to 1000: it makes or updates one thing per item, read as `$item`, and its result is `{ made, set, skipped, ids }`. `kind: item` (with `match: Link`, and `core.item.upsert` under `needs`) keeps an item of the project per outside thing instead: `Title.text` is its title, `Status.state` `done` closes it. The Jira mod's upsert works this way. |
 | `set` | `entity`, `components` | Sets components of a thing. On other mods' kinds, only components listed under `writes`. |
 | `delete` | `entity` | Deletes a thing of one of the mod's kinds. |
 | `kv` | `op` (`get`, `set`, `delete`), `key`, `scope` (default `member`), `value`, `ttl` (seconds, up to a year) | Reads or changes a kept value. Changing a `project` or `org` value needs a write action. |
@@ -370,9 +370,10 @@ The run log counts the tokens it used: **1,240 tokens (1,000 in, 240 out)**. A r
 | `network: setup key.input` | The host in a setup field's answer (`server.url`): the mod may call only the address an org admin gave there. |
 | `read: kind` | Read one of Yard's kinds: `task`, `project`, `agent`, `computer`, `person` and the others. Rules show as agents tagged `rule`; a computer is tagged `home` (the workspace's own) or `allowed` (added for every project). |
 | `agent: name` | An agent it adds. See [Agents](#agents). |
+| `core.item.upsert` | Lets `create` keep items with `kind: item`, one per outside thing (a Jira issue). An action `for` one of the mod's own kinds runs on project events of an item the mod's sync wrote. |
 | `core.task.*`, `core.project.*` | Yard's actions on tasks (`create`, `set`, `start`, `attach`, `detach`) and projects (`approve`, `reply`). Each runs as the person who uses the mod, with their rights, and one that writes asks them first. A frame's `yard.start`, `yard.attachFile`, `yard.doc` and `yard.reply` need `core.task.start`, `core.task.attach`, `core.task.set` and `core.project.reply`. See [Views](views.md#custom-elements). |
 
-`read:`, `agent:`, `core.task.*` and `core.project.*` ask an org admin's consent: the mod's setup page starts with what it asks for, and until an admin allows it, its views, frames and steps are refused. A mod imported from GitHub asks even when its `mod.json` says `"by": "yard"`; only the mods that ship in Yard's `mods/` folder are allowed what they list.
+`read:`, `agent:`, `core.task.*`, `core.project.*` and `core.item.*` ask an org admin's consent: the mod's setup page starts with what it asks for, and until an admin allows it, its views, frames and steps are refused. A mod imported from GitHub asks even when its `mod.json` says `"by": "yard"`; only the mods that ship in Yard's `mods/` folder are allowed what they list.
 
 Adding a key, a host, a sign-in or a CLI in a draft shows **Asks for new access**, and on a workspace mod an org admin approves it. See [Change a mod, approve or reject](drafts.md).
 

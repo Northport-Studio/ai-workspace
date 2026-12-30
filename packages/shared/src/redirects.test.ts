@@ -10,6 +10,7 @@ const lookups: RedirectLookups = {
 	docSlug: async (_ws, doc) => (doc === "doc_1" ? "launch-plan" : null),
 	canvasName: async (_ws, sheet) => (sheet === "sht_1" ? "roadmap" : null),
 	prototypeSlug: async (_ws, block) => (block === "blk_1" ? "onboarding" : null),
+	runAutomation: async (_ws, run) => (run === "run_1" ? "nightly" : null),
 };
 
 const covered = new Set<RedirectRowId>();
@@ -89,35 +90,49 @@ describe("redirects (DM40)", () => {
 	test("repos: under .yard/repos in Files", async () => {
 		await goes("/north/w/main/repos", "/north/ACME/files/.yard/repos", "repos");
 		await goes("/north/w/main/repos/web", "/north/ACME/files/.yard/repos/web", "repos");
-		await goes("/north/w/main/repos/web/file?path=src/app.ts&at=main&line=12", "/north/ACME/files/.yard/repos/web/src/app.ts?at=main&line=12", "repos");
+		await goes("/north/w/main/repos/web?ref=dev", "/north/ACME/files/.yard/repos/web?ref=dev", "repos");
+		await goes("/north/w/main/repos/web/file?path=src/app.ts&at=main&line=12", "/north/ACME/files/.yard/repos/web/src/app.ts?edit&ref=main#L12", "repos");
+		await goes("/north/w/main/repos/web/file?path=src/app.ts", "/north/ACME/files/.yard/repos/web/src/app.ts?edit", "repos");
 	});
 	test("history: Files' history", async () => {
-		await goes("/north/w/main/history", "/north/ACME/files?history", "history");
-		await goes("/north/w/main/git", "/north/ACME/files?history", "history");
+		await goes("/north/w/main/history", "/north/ACME/files/~history", "history");
+		await goes("/north/w/main/git", "/north/ACME/files/~history", "history");
 	});
-	test("conflicts: Files' conflict", () => goes("/north/w/main/conflicts?id=cf1", "/north/ACME/files?conflict=cf1", "conflicts"));
+	test("conflicts: Files' conflicts", () => goes("/north/w/main/conflicts?id=cf1", "/north/ACME/files/~conflicts?id=cf1", "conflicts"));
 	test("computers: Settings › Machines", () => goes("/north/w/main/computers?computer=rn1", "/north/settings/machines?machine=rn1", "computers"));
 	test("accounts: Settings › Agents", () => goes("/north/w/main/accounts", "/north/settings/agents", "accounts"));
 	test("mods: under the project", () => goes("/north/w/main/mods/board/settings", "/north/ACME/mods/board/settings", "mods"));
 	test("actions: automations", async () => {
 		await goes("/north/w/main/actions", "/north/ACME/automations", "actions");
-		await goes("/north/w/main/actions/deploy/runs/r1", "/north/ACME/automations/deploy", "actions");
+		await goes("/north/w/main/actions/deploy", "/north/ACME/automations/deploy", "actions");
+		await goes("/north/w/main/actions/deploy/edit", "/north/ACME/automations/deploy?tab=steps", "actions");
+		await goes("/north/w/main/actions/deploy/runs/r1", "/north/ACME/automations/deploy/runs/r1", "actions");
 	});
-	test("monitors: flows and crons are automations, the rest its tabs", async () => {
+	test("monitors: flows and crons are automations, incidents and status pages under them (A77)", async () => {
 		await goes("/north/w/main/monitors/flows/nightly", "/north/ACME/automations/nightly", "monitors");
+		await goes("/north/w/main/monitors/flows/nightly/edit", "/north/ACME/automations/nightly?tab=steps", "monitors");
 		await goes("/north/w/main/monitors/cron/backup", "/north/ACME/automations/backup", "monitors");
-		await goes("/north/w/main/monitors/incidents/inc1", "/north/ACME/automations?tab=incidents&id=inc1", "monitors");
-		await goes("/north/w/main/monitors", "/north/ACME/automations", "monitors");
+		await goes("/north/w/main/monitors/incidents/inc1", "/north/ACME/automations/incidents/inc1", "monitors");
+		await goes("/north/w/main/monitors/status/sp1", "/north/ACME/automations/status-pages/sp1", "monitors");
+		await goes("/north/w/main/monitors/runs/run_1", "/north/ACME/automations/nightly/runs/run_1", "monitors");
+		await stays("/north/w/main/monitors/runs/run_unknown");
+		await goes("/north/w/main/monitors", "/north/ACME/automations/checks", "monitors");
 	});
-	test("insights: automations' insights", () => goes("/north/w/main/insights", "/north/ACME/automations?tab=insights", "insights"));
-	test("everything: Files with the search", () => goes("/north/w/main/everything?kind=doc&q=plan&dir=src", "/north/ACME/files?q=plan&kind=doc&dir=src", "everything"));
+	test("insights: the insights mod's pages", async () => {
+		await goes("/north/w/main/insights", "/north/ACME/insights", "insights");
+		await goes("/north/w/main/monitors/insights/in1", "/north/ACME/insights/in1", "insights");
+	});
+	test("everything: Files, the folder in the path", async () => {
+		await goes("/north/w/main/everything?kind=doc&q=plan&dir=src/app", "/north/ACME/files/src/app?kind=doc&q=plan", "everything");
+		await goes("/north/w/main/everything?q=plan", "/north/ACME/files?q=plan", "everything");
+	});
 	test("apps: the project's apps", () => goes("/north/w/main/apps", "/north/ACME/apps", "apps"));
 	test("prototypes: by slug, the screen kept", async () => {
 		await goes("/north/w/main/prototypes/blk_1?screen=2&sheet=sht_1", "/north/ACME/prototypes/onboarding?screen=2", "prototypes");
 		await goes("/north/w/main/prototypes", "/north/ACME/prototypes", "prototypes");
 	});
 	test("running: runs", () => goes("/north/w/main/running", "/north/ACME/runs", "running"));
-	test("terminal: runs with the terminal", () => goes("/north/w/main/terminal", "/north/ACME/runs?terminal", "terminal"));
+	test("terminal: Files with the Terminal panel", () => goes("/north/w/main/terminal", "/north/ACME/files?terminal", "terminal"));
 	test("files: Files, uploads a folder of it", async () => {
 		await goes("/north/w/main/files", "/north/ACME/files", "files");
 		await goes("/north/w/main/uploads", "/north/ACME/files/uploads", "files");

@@ -129,6 +129,9 @@ volumes:
 		onwake={noop}
 		onstop={noop}
 		onredeploy={noop}
+		onmove={noop}
+		canMove
+		deploying={state === "deploying"}
 		onview={noop}
 		onfollow={noop}
 		onquery={noop}

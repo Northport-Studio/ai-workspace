@@ -3,11 +3,15 @@
  * (`photos.scan`, A38) for the project folder's images and videos and brings the rows in step. That scan is the
  * `photos-index` migrator too: there is nothing to move, the rows are rebuildable (delete them and scan again).
  * Trashing a photo hides it from the index; the file is never deleted. An album is a `.yalbum` bundle's object with
- * a `photo_album` row (its cover, its smart query, who it is shared with).
+ * a `photo_album` row (its cover, its smart query, who it is shared with, and a mirror of the photos it lists).
+ *
+ * Guests (A42) see only the albums shared with a group and the photos those albums list, never where a photo was
+ * taken (EXIF GPS is left out of everything a guest reads), and change nothing but their own stars.
  */
 import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
-import { Album, AlbumCreate, AlbumList, AlbumPatch, AlbumShare, Photo, PhotoEdit, PhotoFavourite, PhotoList, PhotoQuery, PhotoScanResult } from "@yard/shared/contract";
+import { Album, AlbumCreate, AlbumList, AlbumPatch, AlbumPhotosEdit, AlbumShare, Photo, PhotoEdit, PhotoFavourite, PhotoList, PhotoQuery, PhotoScanResult } from "@yard/shared/contract";
+import { AlbumBundle } from "@yard/shared/objects";
 import { OBJECTS_FEATURE, PHOTOS_FEATURE, type PhotoEntry } from "@yard/shared/protocol";
 import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
@@ -40,10 +44,19 @@ const albums = createRoute({ method: "get", path: "/projects/{project}/albums", 
 const createAlbum = createRoute({ method: "post", path: "/projects/{project}/albums", tags, summary: "Make an album (a `.yalbum` bundle)", request: { params: projectParam, body: jsonBody(AlbumCreate) }, responses: { 200: jsonRes(Album), ...errorResponses } });
 const patchAlbum = createRoute({ method: "patch", path: "/albums/{id}", tags, summary: "Change an album's cover or smart query", request: { params: idParam, body: jsonBody(AlbumPatch) }, responses: { 200: jsonRes(Album), ...errorResponses } });
 const shareAlbum = createRoute({ method: "post", path: "/albums/{id}/share", tags, summary: "Share an album with a group, or stop", request: { params: idParam, body: jsonBody(AlbumShare) }, responses: { 200: jsonRes(Album), ...errorResponses } });
+const albumPhotos = createRoute({ method: "get", path: "/albums/{id}/photos", tags, summary: "An album's photos, in its order (a smart collection: what its query finds)", request: { params: idParam }, responses: { 200: jsonRes(PhotoList), ...errorResponses } });
+const editAlbumPhotos = createRoute({ method: "post", path: "/albums/{id}/photos", tags, summary: "Add photos to an album or take them out (the files stay where they are)", request: { params: idParam, body: jsonBody(AlbumPhotosEdit) }, responses: { 200: jsonRes(Album), ...errorResponses } });
 
 type PhotoRow = typeof photo.$inferSelect;
 
-const photoDto = (row: PhotoRow, userId: string): z.infer<typeof Photo> => ({
+/** What a guest may read of a photo's EXIF: everything but where it was taken. */
+export function exifFor(exif: PhotoRow["exif"], guest: boolean): PhotoRow["exif"] {
+	if (!exif || !guest || !exif.gps) return exif ?? null;
+	const { gps: _gps, ...rest } = exif;
+	return rest;
+}
+
+export const photoDto = (row: PhotoRow, userId: string, guest = false): z.infer<typeof Photo> => ({
 	id: row.id,
 	projectId: row.projectId,
 	path: row.path,
@@ -54,7 +67,7 @@ const photoDto = (row: PhotoRow, userId: string): z.infer<typeof Photo> => ({
 	durationMs: row.durationMs,
 	shotBy: row.shotBy,
 	caption: row.caption,
-	exif: row.exif ?? null,
+	exif: exifFor(row.exif, guest) ?? null,
 	favourite: row.favouriteBy.includes(userId),
 	favourites: row.favouriteBy.length,
 	deleted: row.deletedAt !== null,
@@ -68,6 +81,19 @@ const escapeLike = (text: string) => text.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 	const { db, links } = deps;
 
+	/** The paths of the photos the project's shared albums list: all a guest may see. */
+	async function sharedPaths(projectId: string): Promise<string[]> {
+		const rows = await db
+			.select({ paths: photoAlbum.photoPaths })
+			.from(photoAlbum)
+			.innerJoin(object, eq(object.id, photoAlbum.objectId))
+			.where(and(eq(object.projectId, projectId), isNull(object.deletedAt), isNotNull(photoAlbum.sharedGroupId)));
+		return [...new Set(rows.flatMap((r) => r.paths))];
+	}
+
+	const isGuest = (access: { orgRole: string }) => access.orgRole === "guest";
+	const guestsChangeNothing = () => new RequestError(403, "forbidden", "Guests can look at shared albums, not change them.");
+
 	/** The photo and the caller's standing in its project; none at all is a 404, like a photo that does not exist. */
 	async function photoFor(c: Context<AppEnv>, id: string, need: "view" | "edit") {
 		const auth = requireAuth(c);
@@ -75,8 +101,12 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 		const access = row && (await workspaceAccess(db, auth.user.id, row.projectId, auth.apiKey));
 		if (!row || !access) throw notFound("photo_not_found");
 		await requireFeatureOn(c, { orgId: access.org.id, workspaceId: access.workspace.id, userId: auth.user.id });
+		const guest = isGuest(access);
+		// A guest sees a photo only through an album shared with them: any other answers like one that does not exist.
+		if (guest && (row.deletedAt || !(await sharedPaths(row.projectId)).includes(row.path))) throw notFound("photo_not_found");
+		if (need === "edit" && guest) throw guestsChangeNothing();
 		if (need === "edit" && !canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You have view-only access to this project.");
-		return { row, scope: { auth, ...access } };
+		return { row, guest, scope: { auth, ...access } };
 	}
 
 	async function albumFor(c: Context<AppEnv>, id: string, need: "view" | "edit") {
@@ -85,8 +115,14 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 		const access = row?.projectId ? await workspaceAccess(db, auth.user.id, row.projectId, auth.apiKey) : null;
 		if (!row || !access) throw notFound("album_not_found");
 		await requireFeatureOn(c, { orgId: access.org.id, workspaceId: access.workspace.id, userId: auth.user.id });
+		const guest = isGuest(access);
+		if (guest) {
+			const [a] = await db.select({ shared: photoAlbum.sharedGroupId }).from(photoAlbum).where(eq(photoAlbum.objectId, row.id));
+			if (!a?.shared || row.deletedAt) throw notFound("album_not_found");
+			if (need === "edit") throw guestsChangeNothing();
+		}
 		if (need === "edit" && !canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You have view-only access to this project.");
-		return { row, scope: { auth, ...access } };
+		return { row, guest, scope: { auth, ...access } };
 	}
 
 	async function albumDto(objectId: string): Promise<z.infer<typeof Album>> {
@@ -100,6 +136,7 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 			coverPhotoId: r.a?.coverPhotoId ?? null,
 			smartQuery: r.a?.smartQuery ?? null,
 			sharedGroupId: r.a?.sharedGroupId ?? null,
+			count: r.a?.smartQuery ? 0 : (r.a?.photoPaths.length ?? 0),
 			deleted: r.o.deletedAt !== null,
 			updatedAt: (r.a && r.a.updatedAt > r.o.updatedAt ? r.a.updatedAt : r.o.updatedAt).toISOString(),
 		};
@@ -108,7 +145,14 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
 		const q = c.req.valid("query");
+		const guest = isGuest(scope);
 		const where = [eq(photo.projectId, scope.workspace.id), q.trashed ? isNotNull(photo.deletedAt) : isNull(photo.deletedAt)];
+		if (guest) {
+			// Guests: only what the shared albums list, and never the trash.
+			const paths = await sharedPaths(scope.workspace.id);
+			if (q.trashed || !paths.length) return c.json({ photos: [], nextCursor: null }, 200);
+			where.push(inArray(photo.path, paths));
+		}
 		if (q.kind) where.push(eq(photo.kind, q.kind));
 		if (q.favourite !== undefined) where.push(q.favourite ? sql`${scope.auth.user.id} = any(${photo.favouriteBy})` : sql`not (${scope.auth.user.id} = any(${photo.favouriteBy}))`);
 		if (q.from) where.push(gte(photo.takenAt, new Date(q.from)));
@@ -131,7 +175,7 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 			.orderBy(desc(sql`coalesce(${photo.takenAt}, 'epoch'::timestamptz)`), desc(photo.id))
 			.limit(q.limit + 1);
 		const page = rows.slice(0, q.limit);
-		return c.json({ photos: page.map((r) => photoDto(r, scope.auth.user.id)), nextCursor: rows.length > q.limit ? cursorOf(page[page.length - 1]!) : null }, 200);
+		return c.json({ photos: page.map((r) => photoDto(r, scope.auth.user.id, guest)), nextCursor: rows.length > q.limit ? cursorOf(page[page.length - 1]!) : null }, 200);
 	});
 
 	v1.openapi(scan, async (c) => {
@@ -171,7 +215,7 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 			const goneIds = existing.filter((e) => !present.has(e.path) && !e.deletedAt).map((e) => e.id);
 			for (let i = 0; i < goneIds.length; i += 500) {
 				const ids = goneIds.slice(i, i + 500);
-				await db.update(photo).set({ deletedAt: new Date() }).where(and(eq(photo.projectId, scope.workspace.id), inArray(photo.id, ids)));
+				await db.update(photo).set({ deletedAt: new Date(), gone: true }).where(and(eq(photo.projectId, scope.workspace.id), inArray(photo.id, ids)));
 			}
 			gone = goneIds.length;
 		}
@@ -179,8 +223,8 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(get, async (c) => {
-		const { row, scope } = await photoFor(c, c.req.valid("param").id, "view");
-		return c.json(photoDto(row, scope.auth.user.id), 200);
+		const { row, guest, scope } = await photoFor(c, c.req.valid("param").id, "view");
+		return c.json(photoDto(row, scope.auth.user.id, guest), 200);
 	});
 
 	v1.openapi(thumb, async (c) => {
@@ -205,7 +249,7 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(favourite, async (c) => {
 		// Starring is the caller's own mark: anyone who can see the photo may.
-		const { row, scope } = await photoFor(c, c.req.valid("param").id, "view");
+		const { row, guest, scope } = await photoFor(c, c.req.valid("param").id, "view");
 		const me = scope.auth.user.id;
 		const on = c.req.valid("json").favourite;
 		const [updated] = await db
@@ -213,27 +257,31 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 			.set({ favouriteBy: on ? sql`array_append(array_remove(${photo.favouriteBy}, ${me}), ${me})` : sql`array_remove(${photo.favouriteBy}, ${me})` })
 			.where(eq(photo.id, row.id))
 			.returning();
-		return c.json(photoDto(updated!, me), 200);
+		return c.json(photoDto(updated!, me, guest), 200);
 	});
 
 	v1.openapi(remove, async (c) => {
 		const { row, scope } = await photoFor(c, c.req.valid("param").id, "edit");
-		const [updated] = await db.update(photo).set({ deletedAt: row.deletedAt ?? new Date() }).where(eq(photo.id, row.id)).returning();
+		const [updated] = await db.update(photo).set({ deletedAt: row.deletedAt ?? new Date(), gone: false }).where(eq(photo.id, row.id)).returning();
 		return c.json(photoDto(updated!, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(restore, async (c) => {
 		const { row, scope } = await photoFor(c, c.req.valid("param").id, "edit");
-		const [updated] = await db.update(photo).set({ deletedAt: null }).where(eq(photo.id, row.id)).returning();
+		const [updated] = await db.update(photo).set({ deletedAt: null, gone: false }).where(eq(photo.id, row.id)).returning();
 		return c.json(photoDto(updated!, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(albums, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
+		const where = [eq(object.projectId, scope.workspace.id), eq(object.kind, "album"), isNull(object.deletedAt)];
+		// Guests: the shared albums only.
+		if (isGuest(scope)) where.push(isNotNull(photoAlbum.sharedGroupId));
 		const rows = await db
 			.select({ id: object.id })
 			.from(object)
-			.where(and(eq(object.projectId, scope.workspace.id), eq(object.kind, "album"), isNull(object.deletedAt)))
+			.leftJoin(photoAlbum, eq(photoAlbum.objectId, object.id))
+			.where(and(...where))
 			.orderBy(desc(object.updatedAt))
 			.limit(500);
 		return c.json({ albums: await Promise.all(rows.map((r) => albumDto(r.id))) }, 200);
@@ -287,6 +335,85 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 			.insert(photoAlbum)
 			.values({ objectId: row.id, ...set })
 			.onConflictDoUpdate({ target: photoAlbum.objectId, set: { ...set, updatedAt: new Date() } });
+		return c.json(await albumDto(row.id), 200);
+	});
+
+	v1.openapi(albumPhotos, async (c) => {
+		const { row, guest, scope } = await albumFor(c, c.req.valid("param").id, "view");
+		const projectId = row.projectId!;
+		const [a] = await db.select().from(photoAlbum).where(eq(photoAlbum.objectId, row.id));
+		const me = scope.auth.user.id;
+		if (a?.smartQuery && !guest) {
+			// A smart collection: what its query finds, newest first.
+			const s = a.smartQuery;
+			const where = [eq(photo.projectId, projectId), isNull(photo.deletedAt)];
+			if (s.kind) where.push(eq(photo.kind, s.kind));
+			if (s.favourite !== undefined) where.push(s.favourite ? sql`${me} = any(${photo.favouriteBy})` : sql`not (${me} = any(${photo.favouriteBy}))`);
+			if (s.from) where.push(gte(photo.takenAt, new Date(s.from)));
+			if (s.to) where.push(lte(photo.takenAt, new Date(s.to)));
+			if (s.under) where.push(ilike(photo.path, `${escapeLike(s.under.replace(/\/+$/, ""))}/%`));
+			if (s.camera) where.push(ilike(sql`coalesce(${photo.exif}->>'model', '')`, `%${escapeLike(s.camera)}%`));
+			if (s.q) {
+				const like = `%${escapeLike(s.q)}%`;
+				where.push(or(ilike(photo.path, like), ilike(photo.caption, like), ilike(photo.shotBy, like))!);
+			}
+			const rows = await db
+				.select()
+				.from(photo)
+				.where(and(...where))
+				.orderBy(desc(sql`coalesce(${photo.takenAt}, 'epoch'::timestamptz)`), desc(photo.id))
+				.limit(500);
+			return c.json({ photos: rows.map((r) => photoDto(r, me, guest)), nextCursor: null }, 200);
+		}
+		const paths = a?.photoPaths ?? [];
+		if (!paths.length) return c.json({ photos: [], nextCursor: null }, 200);
+		const rows = await db
+			.select()
+			.from(photo)
+			.where(and(eq(photo.projectId, projectId), isNull(photo.deletedAt), inArray(photo.path, paths)));
+		const order = new Map(paths.map((p, i) => [p, i]));
+		rows.sort((x, y) => (order.get(x.path) ?? 0) - (order.get(y.path) ?? 0));
+		return c.json({ photos: rows.map((r) => photoDto(r, me, guest)), nextCursor: null }, 200);
+	});
+
+	v1.openapi(editAlbumPhotos, async (c) => {
+		const { row, scope } = await albumFor(c, c.req.valid("param").id, "edit");
+		if (!row.path) throw new RequestError(409, "album_not_bundled", "This album has no bundle yet.");
+		const body = c.req.valid("json");
+		const ids = [...new Set([...body.add, ...body.remove])];
+		const found = ids.length ? await db.select({ id: photo.id, path: photo.path }).from(photo).where(and(eq(photo.projectId, row.projectId!), inArray(photo.id, ids))) : [];
+		const pathOf = new Map(found.map((f) => [f.id, f.path]));
+		// Another project's photo answers like one that does not exist.
+		if (ids.some((id) => !pathOf.has(id))) throw notFound("photo_not_found");
+		const runnerId = liveRunnerWith(links, scope, OBJECTS_FEATURE);
+		const file = await runnerCall(() => links.call(runnerId, "objects.read", { workspaceId: scope.workspace.id, bundle: row.path!, path: "album.json" }, { timeoutMs: 60_000 }));
+		let album: AlbumBundle;
+		try {
+			album = AlbumBundle.parse(JSON.parse(file.encoding === "utf8" ? file.content : Buffer.from(file.content, "base64").toString("utf8")));
+		} catch {
+			throw new RequestError(409, "album_invalid", "The album's album.json is not a valid album: fix it in Raw view first.");
+		}
+		if (album.smart) throw new RequestError(409, "album_smart", "A smart collection shows what its query finds: change the query instead.");
+		const removing = new Set(body.remove.map((id) => pathOf.get(id)!));
+		const kept = album.photos.filter((p) => !removing.has(p.path));
+		const have = new Set(kept.map((p) => p.path));
+		for (const id of body.add) {
+			const path = pathOf.get(id)!;
+			if (!have.has(path) && !removing.has(path)) {
+				kept.push({ path });
+				have.add(path);
+			}
+		}
+		const next: AlbumBundle = { ...album, photos: kept, cover: album.cover && have.has(album.cover) ? album.cover : (kept[0]?.path ?? null) };
+		const saved = await runnerCall(() =>
+			links.call(runnerId, "objects.write", { workspaceId: scope.workspace.id, bundle: row.path!, path: "album.json", content: `${JSON.stringify(next, null, 2)}\n`, encoding: "utf8", baseMtimeMs: file.mtimeMs }, { timeoutMs: 60_000 }),
+		);
+		if (!saved.ok) throw new RequestError(409, saved.reason === "conflict" ? "album_changed" : "album_invalid", saved.reason === "conflict" ? "Someone changed the album just now: try again." : saved.errors.map((e) => e.message).join("; ") || "The computer refused the album.");
+		const paths = kept.map((p) => p.path);
+		await db
+			.insert(photoAlbum)
+			.values({ objectId: row.id, photoPaths: paths })
+			.onConflictDoUpdate({ target: photoAlbum.objectId, set: { photoPaths: paths, updatedAt: new Date() } });
 		return c.json(await albumDto(row.id), 200);
 	});
 }

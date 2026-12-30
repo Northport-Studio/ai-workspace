@@ -521,3 +521,39 @@ export function nextButton(page: Page, name: string): Locator {
 		},
 	});
 }
+
+/**
+ * The seeded project as the new routes name it: its id (the workspace's) and its key, the `[scope]` of
+ * `/<org>/<KEY>/…`. Read from the project home, which is what the page itself reads.
+ */
+export async function seededProject(e2e: E2E): Promise<{ id: string; key: string; name: string }> {
+	const id = e2e.seeded.workspace!.id;
+	const home = await e2e.api<{ project: { key: string | null; name: string } }>("alex", `/v1/projects/${id}/home`);
+	if (!home.project.key) throw new Error("the seeded project has no key, so it has no /<org>/<KEY> pages");
+	return { id, key: home.project.key, name: home.project.name };
+}
+
+/** Opens a page of a scope (`/<org>/<scope><rest>`: `""` for its home, `/items`, `/docs/<doc>`, …). */
+export async function gotoScope(e2e: E2E, page: Page, scope: string, rest = ""): Promise<void> {
+	await page.goto(`${e2e.baseUrl}/${e2e.seeded.org.slug}/${scope}${rest}`, { waitUntil: "domcontentloaded" });
+}
+
+/** Makes an item in a project through the API; returns its id and key (`KEY-n`). */
+export async function makeItem(e2e: E2E, project: string, title: string): Promise<{ id: string; key: string }> {
+	return e2e.api<{ id: string; key: string }>("alex", `/v1/projects/${project}/items`, { json: { title } });
+}
+
+/**
+ * A tab of the shell's right panel ("Ask", "Chat", "Inspector", "Activity", "Comments"), opened: the panel opens first
+ * when it is closed. The object's tabs show once the page has told the panel what it is about, so this waits for them.
+ */
+export async function panelTab(page: Page, name: string): Promise<Locator> {
+	const panel = page.locator("[data-mount='right-panel']");
+	const toggle = page.locator("[data-shell='panel-toggle']").first();
+	await toggle.waitFor({ timeout: 20_000 });
+	if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
+	const tab = panel.getByRole("tab", { name, exact: true });
+	await tab.waitFor({ timeout: 20_000 });
+	if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+	return panel;
+}

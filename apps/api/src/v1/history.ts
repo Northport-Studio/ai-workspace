@@ -4,6 +4,7 @@
  * the caller. The runner's git does the work (`git.log`, `git.diffFiles`, `git.diff`, `git.revert`, `history.restore`).
  */
 import { createRoute, z } from "@hono/zod-openapi";
+import { RequestError } from "@yard/shared";
 import { HistoryDiff, HistoryDiffQuery, HistoryQuery, HistoryRevertRequest, HistoryRevertResult, ProjectHistory } from "@yard/shared/contract";
 import type { GitCommit } from "@yard/shared/protocol";
 import type { App } from "../app.ts";
@@ -24,6 +25,26 @@ const revert = createRoute({ method: "post", path: "/projects/{project}/history/
 export const runOfMessage = (message: string): string | null => /\b(run_[A-Za-z0-9]{6,40})\b/.exec(message)?.[1] ?? null;
 
 export const historyCommit = (c: GitCommit) => ({ sha: c.sha, short: c.short, message: c.message, author: c.author, date: c.date, run: runOfMessage(c.message) });
+
+/** The hunks of one file's diff (`@@ … @@` and the lines under it), its headers left out. */
+export function hunksOf(diff: string): string[] {
+	const hunks: string[][] = [];
+	for (const line of diff.replace(/\r?\n$/, "").split("\n")) {
+		if (line.startsWith("@@")) hunks.push([line]);
+		else if (line.startsWith("diff --git")) continue;
+		else if (hunks.length && /^[ +\-\\]/.test(line) && !line.startsWith("--- ") && !line.startsWith("+++ ")) hunks.at(-1)!.push(line);
+	}
+	return hunks.map((h) => `${h.join("\n")}\n`);
+}
+
+/** The runner's refusals of one hunk, in the person's words. */
+function hunkError(err: unknown): never {
+	const code = (err as { code?: string }).code;
+	if (code === "unknown_method") throw new RequestError(409, "runner_outdated", "This project's computer is too old to revert one change: update it (yard update on its machine), or revert the whole commit.");
+	if (code === "hunk_stale") throw new RequestError(409, "hunk_stale", err instanceof Error ? err.message : "The file has changed since: this change is no longer there as shown.");
+	if (code === "invalid_hunk" || code === "invalid_path") throw new RequestError(400, code, err instanceof Error ? err.message : "Invalid change.");
+	throw err;
+}
 
 export function registerHistoryRoutes(v1: App, deps: AppDeps): void {
 	const { links } = deps;
@@ -52,7 +73,33 @@ export function registerHistoryRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, project, "edit");
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const author = { name: scope.auth.user.name, email: scope.auth.user.email };
-		const { mode } = c.req.valid("json");
+		const { mode, path, hunk } = c.req.valid("json");
+		if (mode === "file" || mode === "hunk") {
+			if (!path) throw new RequestError(400, "invalid_request", "Name the file to revert.");
+			if (mode === "hunk" && !hunk) throw new RequestError(400, "invalid_request", "Name the change to revert.");
+			const r = root(scope.workspace.id);
+			let hunks = hunk ? [hunk] : [];
+			if (mode === "file") {
+				const text = await runnerCall(() => links.call(runnerId, "git.diff", { root: r, target: commit, path, maxLines: 100_000 }, { timeoutMs: 60_000 }));
+				if (text.truncated) throw new RequestError(409, "diff_too_large", "This file's change is too large to revert alone: revert the whole commit.");
+				// From the bottom up, so each hunk's line numbers still hold when it is taken out.
+				hunks = hunksOf(text.diff).reverse();
+				if (!hunks.length) throw new RequestError(409, "nothing_to_revert", "This commit changed nothing in that file that can be reverted line by line.");
+			}
+			let skipped = 0;
+			for (const one of hunks) {
+				try {
+					await links.call(runnerId, "git.revertHunk", { root: r, path, hunk: one }, { timeoutMs: 60_000 });
+				} catch (err) {
+					if (mode === "file" && (err as { code?: string }).code === "hunk_stale") skipped++;
+					else hunkError(err);
+				}
+			}
+			if (skipped === hunks.length) throw new RequestError(409, "hunk_stale", `${path} has changed since this commit: none of its changes are there as the commit left them.`);
+			const what = mode === "file" ? path : `a change in ${path}`;
+			const done = await runnerCall(() => links.call(runnerId, "git.commit", { root: r, message: `Revert ${what} from ${commit.slice(0, 7)}`, author }, { timeoutMs: 60_000 }));
+			return c.json({ ok: true as const, sha: done.sha, ...(mode === "file" ? { skipped } : {}) }, 200);
+		}
 		const res =
 			mode === "restore"
 				? await runnerCall(() => links.call(runnerId, "history.restore", { workspaceId: scope.workspace.id, container: null, sha: commit, author }, { timeoutMs: 60_000 }))

@@ -405,6 +405,7 @@ export function activeDto(entry: ModEntry): ActiveMod {
 		elements: Object.keys(entry.files).filter((path) => path.startsWith("elements/") && path.endsWith(".js")),
 		frames: modFrames(entry.files, entry.checked.views),
 		icon: manifest.icon ?? null,
+		foldedInto: manifest.foldedInto ?? null,
 		nav: manifest.nav,
 		agents: modAgents(entry).map(({ provider, name, def }) => ({ provider, name, label: def.label, models: def.models ?? null })),
 	};

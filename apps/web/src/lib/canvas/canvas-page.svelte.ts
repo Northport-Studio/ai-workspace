@@ -117,6 +117,9 @@ export function canvasPage(input: () => CanvasPageInput) {
 		const viewer = s.workspace?.role === "viewer" || (!containerKey && s.sheetReadOnly);
 		const held = untrack(() => holdCanvas(h, viewer, () => detachedCanvas(h)));
 		const state = held.state;
+		// A52: blocks open the project's objects (prototype pages, Files paths, automations) rather than the old views.
+		const base = org && project ? `/${org}/${project}` : null;
+		untrack(() => (state.objectsBase = base));
 		canvas = state;
 		const release = untrack(() => {
 			if (!containerKey) s.setView("canvas");
@@ -132,6 +135,7 @@ export function canvasPage(input: () => CanvasPageInput) {
 		return () => {
 			release();
 			held.release();
+			if (state.objectsBase === base) state.objectsBase = null;
 			if (canvas === state) canvas = null;
 		};
 	});

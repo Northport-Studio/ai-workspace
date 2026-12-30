@@ -7,6 +7,7 @@ import { comment, commentThread, container, object, user } from "../db/schema/in
 import type { AppDeps } from "../deps.ts";
 import { addComment, announceThread, announceThreadDeleted, objectOfThread, setThreadResolved, tellAboutComment, threadDto, type ThreadRow } from "../lib/comments.ts";
 import { visibleKeys } from "../lib/links.ts";
+import { itemObjects } from "../lib/objects.ts";
 import { commentRemoved, commentWritten } from "../lib/search-index.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace, type WorkspaceScope } from "../lib/workspace-scope.ts";
@@ -23,7 +24,7 @@ const reply = createRoute({ method: "post", path: "/comment-threads/{id}/comment
 const resolve = createRoute({ method: "post", path: "/comment-threads/{id}/resolve", tags, summary: "Mark a thread resolved", request: { params: IdParam }, responses: { 200: Thread, ...errorResponses } });
 const reopen = createRoute({ method: "post", path: "/comment-threads/{id}/reopen", tags, summary: "Open a resolved thread again", request: { params: IdParam }, responses: { 200: Thread, ...errorResponses } });
 const edit = createRoute({ method: "patch", path: "/comments/{id}", tags, summary: "Change your own comment", request: { params: IdParam, body: jsonBody(EditCommentBody) }, responses: { 200: Thread, ...errorResponses } });
-const objectList = createRoute({ method: "get", path: "/objects/{id}/comments", tags, summary: "Comment threads on an object (an item, a doc, a prototype, a file, a run, a message)", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ threads: z.array(CommentThread) })), ...errorResponses } });
+const objectList = createRoute({ method: "get", path: "/objects/{id}/comments", tags, summary: "Comment threads on an object (an item, a doc, a prototype, a file, a run, a message)", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ threads: z.array(CommentThread), objectId: z.string().optional().openapi({ description: "The object's id (the one asked, or the object of the item asked)" }), projectId: z.string().nullable().optional().openapi({ description: "The project the object is of: where its comments' uploads go" }) })), ...errorResponses } });
 const objectStart = createRoute({ method: "post", path: "/objects/{id}/comments", tags, summary: "Start a comment thread on an object, or a place in it (a region, a frame, lines, a moment)", request: { params: IdParam, body: jsonBody(StartObjectThreadBody) }, responses: { 200: Thread, ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/comments/{id}", tags, summary: "Delete your comment (workspace owners: any comment)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
@@ -102,10 +103,15 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ threads: await Promise.all(rows.map(toDto)) }, 200);
 	});
 
-	/** An object of a project, authorised from its row (none, or a project the caller cannot open: 404). */
+	/**
+	 * An object of a project, authorised from its row (none, or a project the caller cannot open: 404). An item's id
+	 * (`itm_…`) stands for the item's object, made if new, so a page that holds the item need not look it up first.
+	 */
 	const objectFor = async (c: Parameters<typeof requireAuth>[0], id: string, need: "view" | "edit") => {
 		requireAuth(c);
-		const [row] = await db.select().from(object).where(eq(object.id, id));
+		const objectId = id.startsWith("itm_") ? (await itemObjects(db, [id])).get(id) : id;
+		if (!objectId) throw notFound("object_not_found");
+		const [row] = await db.select().from(object).where(eq(object.id, objectId));
 		if (!row || row.deletedAt) throw notFound("object_not_found");
 		if (!row.projectId) throw new RequestError(400, "not_commentable", "Only things of a project take comments.");
 		return { row, scope: await requireWorkspace(c, row.projectId, need) };
@@ -114,7 +120,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(objectList, async (c) => {
 		const { row } = await objectFor(c, c.req.valid("param").id, "view");
 		const rows = await db.select().from(commentThread).where(eq(commentThread.objectId, row.id)).orderBy(desc(commentThread.createdAt)).limit(500);
-		return c.json({ threads: await Promise.all(rows.map(toDto)) }, 200);
+		return c.json({ threads: await Promise.all(rows.map(toDto)), objectId: row.id, projectId: row.projectId }, 200);
 	});
 
 	v1.openapi(objectStart, async (c) => {

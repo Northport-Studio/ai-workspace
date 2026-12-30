@@ -97,6 +97,7 @@ const CORE_ACTION_WORDS: Record<string, string> = {
 	"core.project.create": "Starts projects",
 	"core.project.approve": "Approves plans (presses Work)",
 	"core.project.reply": "Writes in projects' chats",
+	"core.item.upsert": "Adds and updates items kept in step with an outside service",
 };
 const KIND_WORDS: Record<string, string> = { task: "tasks", project: "projects and where they stand", agent: "the workspace's agents and rules" };
 
@@ -282,7 +283,7 @@ export function maskSecrets(text: string, values: Readonly<Record<string, string
 }
 
 /** Core actions a mod may call only when it lists them and an org admin allowed it: they act on tasks and projects. */
-export const GUARDED_CORE_ACTIONS = ["core.task.", "core.project."] as const;
+export const GUARDED_CORE_ACTIONS = ["core.task.", "core.project.", "core.item."] as const;
 
 /**
  * Needs an org admin allows before a mod that is not Yard's own gets them (consent): reading Yard's kinds, adding an

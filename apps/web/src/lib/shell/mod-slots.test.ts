@@ -20,6 +20,22 @@ describe("mod slots", () => {
 		expect(slots.phoneRows.map((r) => r.key)).toEqual(["notes/list", "jira/board"]);
 	});
 
+	test("sections are headed by the mod's name; a folded mod adds nothing anywhere", () => {
+		const slots = new ModSlots();
+		const rows = [row({ key: "health-checks/monitors", mod: "health-checks", label: "Monitors" }), row({ key: "calendar/cal", mod: "calendar", label: "Calendar" }), row({ key: "plan/board", mod: "plan", label: "Plan", where: "top", phone: true }), row({ key: "tickets/list", mod: "tickets", label: "Tickets" })];
+		slots.setRows("p1", rows, [
+			{ id: "calendar", name: "Calendar" },
+			{ id: "plan", name: "Plan", foldedInto: "items" },
+			{ id: "tickets", name: "Tickets", foldedInto: "items" },
+		]);
+		expect(slots.sections.map((s) => [s.mod, s.label])).toEqual([
+			["health-checks", "Health checks"],
+			["calendar", "Calendar"],
+		]);
+		expect(slots.railApps).toEqual([]);
+		expect(slots.phoneRows).toEqual([]);
+	});
+
 	test("set replaces what a source gave before, and the take-back removes it", () => {
 		const slots = new ModSlots();
 		slots.set("a", { rail: [{ key: "x", mod: "m", label: "X", icon: "puzzle", href: "/x" }] });

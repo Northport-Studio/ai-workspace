@@ -5,7 +5,7 @@
  * and its live document (`ydoc:<ws>:<doc>`) from there, so New doc adds it to that list.
  */
 import type { components } from "@yard/shared/client";
-import { addDoc, docIds, renameDoc } from "@yard/shared/canvas";
+import { addDoc, docIds, readDocs, renameDoc } from "@yard/shared/canvas";
 import type { Project } from "@yard/shared/contract";
 import { DocProvider } from "@yard/shared/realtime";
 import { getContext, setContext } from "svelte";
@@ -161,9 +161,22 @@ async function withDocList<T>(projectId: string, edit: (doc: Y.Doc) => T): Promi
 	}
 }
 
-/** Makes a doc in a project; returns its id. The runner makes its bundle and live document. */
+/** The name for a new doc beside these: "Untitled", then "Untitled 2", "Untitled 3", … (the first one free). */
+export function nextUntitled(titles: readonly string[], base = "Untitled"): string {
+	const taken = new Set(titles.map((t) => t.trim().toLowerCase()));
+	if (!taken.has(base.toLowerCase())) return base;
+	for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
+}
+
+/**
+ * Makes a doc in a project; returns its id. The runner makes its bundle and live document. Without a title it is
+ * named after the docs already in the list, read once it is in step: "Untitled", "Untitled 2", …
+ */
 export async function createDoc(projectId: string, input: { title?: string; by?: string; byId?: string } = {}): Promise<string> {
-	return withDocList(projectId, (doc) => addDoc(doc, input, "docs-app").id);
+	return withDocList(projectId, (doc) => {
+		const title = input.title?.trim() || nextUntitled(readDocs(doc).map((d) => d.title));
+		return addDoc(doc, { ...input, title }, "docs-app").id;
+	});
 }
 
 /** Names a doc (its bundle follows the title). */

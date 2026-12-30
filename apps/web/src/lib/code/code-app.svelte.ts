@@ -52,18 +52,48 @@ export function changeClass(badge: "A" | "M" | "D" | "C"): "a" | "m" | "d" | "u"
 	return badge === "A" ? "a" : badge === "D" ? "d" : badge === "C" ? "u" : "m";
 }
 
+export interface CombinedCommit {
+	commits: { repo: string; sha: string }[];
+	skipped: string[];
+}
+
+/** One repository's worktree of a project, as `GET /code/worktrees` lists it. */
+export interface CodeWorktree {
+	repo: string;
+	branch: string | null;
+	changed: number;
+	aheadBase: number | null;
+	behindBase: number | null;
+}
+
 export interface CommitIO {
 	commit(workspaceId: string, root: CodeRoot, message: string): Promise<string | null>;
+	/** Plan A18: every worktree of `container` with changes, all of them or none. */
+	commitAll(workspaceId: string, container: string, message: string): Promise<CombinedCommit>;
+	worktrees(workspaceId: string, container: string): Promise<CodeWorktree[]>;
 }
 
 export const httpCommitIO: CommitIO = {
 	commit: async (ws, root, message) => (await unwrap(api.POST("/v1/workspaces/{ws}/git/commit", { params: { path: { ws }, query: rootQuery(root) }, body: { message } }))).sha,
+	commitAll: async (ws, container, message) => await unwrap(api.POST("/v1/workspaces/{ws}/code/commit", { params: { path: { ws } }, body: { container, message } })),
+	worktrees: async (ws, container) => (await unwrap(api.GET("/v1/workspaces/{ws}/code/worktrees", { params: { path: { ws }, query: { container } } }))).worktrees,
 };
+
+/** "5 files in 2 repos" for a worktree root (all its project's repos commit together), "3 files" otherwise. */
+export function changesLabel(files: number, worktrees: readonly CodeWorktree[] | null): string {
+	const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+	if (!worktrees) return count(files, "file");
+	const dirty = worktrees.filter((w) => w.changed > 0);
+	const total = dirty.reduce((sum, w) => sum + w.changed, 0);
+	return dirty.length > 1 ? `${count(total, "file")} in ${count(dirty.length, "repo")}` : count(Math.max(total, files), "file");
+}
 
 /** The Changes box at the foot of the column: a message and Commit. */
 export class CodeCommit {
 	message = $state("");
 	busy = $state(false);
+	/** A worktree root's project's worktrees in every repository (plan A18); null for other roots. */
+	worktrees = $state.raw<CodeWorktree[] | null>(null);
 
 	constructor(
 		private readonly target: () => { workspaceId: string; root: CodeRoot } | null,
@@ -75,16 +105,40 @@ export class CodeCommit {
 		return !!this.target() && !!this.message.trim() && !this.busy;
 	}
 
+	/** Reads the worktrees of a worktree root's project; other roots have none. */
+	async loadWorktrees(): Promise<void> {
+		const target = this.target();
+		const container = target?.root.scope === "worktree" ? target.root.container : undefined;
+		if (!target || !container) {
+			this.worktrees = null;
+			return;
+		}
+		try {
+			this.worktrees = await this.io.worktrees(target.workspaceId, container);
+		} catch {
+			this.worktrees = null;
+		}
+	}
+
 	async commit(): Promise<boolean> {
 		const target = this.target();
 		const message = this.message.trim();
 		if (!target || !message || this.busy) return false;
 		this.busy = true;
 		try {
-			const sha = await this.io.commit(target.workspaceId, target.root, message);
-			this.message = "";
-			this.deps.notify(sha ? "Committed" : "Nothing to commit");
+			const container = target.root.scope === "worktree" ? target.root.container : undefined;
+			if (container) {
+				const done = await this.io.commitAll(target.workspaceId, container, message);
+				this.message = "";
+				const n = done.commits.length;
+				this.deps.notify(n === 0 ? "Nothing to commit" : n === 1 ? `Committed ${done.commits[0]!.repo}` : `Committed ${n} repos together`);
+			} else {
+				const sha = await this.io.commit(target.workspaceId, target.root, message);
+				this.message = "";
+				this.deps.notify(sha ? "Committed" : "Nothing to commit");
+			}
 			this.deps.committed();
+			void this.loadWorktrees();
 			return true;
 		} catch (err) {
 			this.deps.notify(`Could not commit: ${errorText(err)}`, "error");

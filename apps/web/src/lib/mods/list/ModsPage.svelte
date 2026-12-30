@@ -18,6 +18,8 @@
 		/** The project the mods are seen from: its name, and the classic base (`/[org]/w/<slug>`) mod pages live under. */
 		projectName: string;
 		base: string;
+		/** Where the mod page draws (`/[org]/[KEY]`, O32); the editor stays under `base`. Defaults to `base`. */
+		pageBase?: string;
 		canEdit: boolean;
 		/** The mod in the panel, and whether it was picked (`?mod=`) rather than the first one shown. */
 		selected: ModSummary | null;
@@ -31,7 +33,7 @@
 		oncatalog: () => void;
 	}
 
-	let { list, orgName, projectName, base, canEdit, selected, picked, addHref, makeHref, switcher, onselect, oncatalog }: Props = $props();
+	let { list, orgName, projectName, base, pageBase, canEdit, selected, picked, addHref, makeHref, switcher, onselect, oncatalog }: Props = $props();
 
 	const scopes = $derived([
 		{ value: "all", label: "All" },
@@ -138,7 +140,7 @@
 			{@const mod = selected}
 			{#if picked}<button type="button" class="mods-scrim" aria-label="Close" onclick={() => onselect(null)}></button>{/if}
 			<aside class={["mods-panel", !picked && "is-auto"]} aria-label={mod.name} data-mods-panel>
-				<ModPanel {mod} {base} {canEdit} workspaceName={projectName} onturn={(scope, on) => turn(mod, scope, on)} onclose={() => onselect(null)} />
+				<ModPanel {mod} {base} {pageBase} {canEdit} workspaceName={projectName} onturn={(scope, on) => turn(mod, scope, on)} onclose={() => onselect(null)} />
 			</aside>
 		{/if}
 	</div>

@@ -62,6 +62,7 @@ export const PhotoQuery = z.object({
 });
 
 export const PhotoList = z.object({ photos: z.array(Photo), nextCursor: z.string().nullable() }).meta({ id: "PhotoList" });
+export type PhotoList = z.infer<typeof PhotoList>;
 
 export const PhotoEdit = z
 	.object({
@@ -75,6 +76,7 @@ export const PhotoEdit = z
 export const PhotoFavourite = z.object({ favourite: z.boolean() }).meta({ id: "PhotoFavourite" });
 
 export const PhotoScanResult = z.object({ indexed: z.number().int(), unchanged: z.number().int(), gone: z.number().int(), truncated: z.boolean() }).meta({ id: "PhotoScanResult" });
+export type PhotoScanResult = z.infer<typeof PhotoScanResult>;
 
 export const Album = z
 	.object({
@@ -86,6 +88,8 @@ export const Album = z
 		coverPhotoId: z.string().nullable(),
 		smartQuery: SmartQuery.nullable(),
 		sharedGroupId: z.string().nullable(),
+		/** How many photos it lists (a smart collection: 0, it has a query instead). */
+		count: z.number().int(),
 		deleted: z.boolean(),
 		updatedAt: z.string(),
 	})
@@ -93,6 +97,7 @@ export const Album = z
 export type Album = z.infer<typeof Album>;
 
 export const AlbumList = z.object({ albums: z.array(Album) }).meta({ id: "AlbumList" });
+export type AlbumList = z.infer<typeof AlbumList>;
 
 export const AlbumCreate = z
 	.object({
@@ -110,3 +115,15 @@ export const AlbumPatch = z.object({ coverPhotoId: z.string().nullable().optiona
 
 /** Shared with a group of people, or no longer (`null`). */
 export const AlbumShare = z.object({ groupId: z.string().min(1).max(64).nullable() }).meta({ id: "AlbumShare" });
+
+/** Photos added to an album (at its end, in this order) or taken out of it, by id; the files never move (A42). */
+export const AlbumPhotosEdit = z
+	.object({
+		add: z.array(z.string()).max(500).default([]),
+		remove: z.array(z.string()).max(500).default([]),
+	})
+	.meta({ id: "AlbumPhotosEdit" });
+export type AlbumPhotosEdit = z.infer<typeof AlbumPhotosEdit>;
+
+/** How long a photo stays in Recently deleted before its file goes to the project's trash and its row away (A42). */
+export const PHOTO_TRASH_DAYS = 30;

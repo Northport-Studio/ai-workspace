@@ -28,6 +28,7 @@
 		orgName={org.org?.name ?? page.params.org!}
 		projectName={mods.project.name}
 		base={mods.base}
+		pageBase={mods.pageBase}
 		{canEdit}
 		selected={mods.selected}
 		picked={!!mods.picked}

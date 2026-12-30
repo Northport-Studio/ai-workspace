@@ -456,7 +456,7 @@ export default [
 		component: "ManualMergeEditor",
 		title: "ConflictEditor (Changes tab)",
 		section: conflicts,
-		note: "a merge of the base half done, its conflicts resolved by hand in the Changes tab: a side, both or the result written for each, then Commit merge",
+		note: "conflict mode (A23): a merge of the base half done, each clash shown ours / base / theirs and settled with Take ours, Take theirs, Take both or Edit, then Commit merge; Phone shows one clash at a time as cards",
 		render: ConflictEditorStory,
 		surface: "deep",
 		argTypes: { files: { control: "select", options: ["several", "one", "resolved"], label: "Files" }, phone: { control: "boolean", label: "Phone" } },

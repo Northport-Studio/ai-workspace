@@ -1,6 +1,8 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { changeClass, changedFolders, CodeCommit, codeRoots, type CommitIO } from "./code-app.svelte.ts";
+import { changeClass, changedFolders, changesLabel, CodeCommit, codeRoots, type CommitIO } from "./code-app.svelte.ts";
+
+const none = { commitAll: async () => ({ commits: [], skipped: [] }), worktrees: async () => [] };
 
 describe("code app", () => {
 	test("roots: home, open projects' worktrees, reference clones", () => {
@@ -27,7 +29,7 @@ describe("code app", () => {
 		const sent: string[] = [];
 		const notes: string[] = [];
 		let committed = 0;
-		const io: CommitIO = { commit: async (_ws, _root, message) => (sent.push(message), "abc123") };
+		const io: CommitIO = { ...none, commit: async (_ws, _root, message) => (sent.push(message), "abc123") };
 		const box = new CodeCommit(() => ({ workspaceId: "ws_1", root: { scope: "workspace" } }), { notify: (t) => void notes.push(t), committed: () => void committed++ }, io);
 		expect(box.canCommit).toBe(false);
 		box.message = "  Fix the tree  ";
@@ -41,10 +43,31 @@ describe("code app", () => {
 
 	test("a failed commit keeps the message", async () => {
 		const notes: string[] = [];
-		const box = new CodeCommit(() => ({ workspaceId: "ws_1", root: { scope: "workspace" } }), { notify: (t) => void notes.push(t), committed: () => {} }, { commit: async () => Promise.reject(new Error("conflict")) });
+		const box = new CodeCommit(() => ({ workspaceId: "ws_1", root: { scope: "workspace" } }), { notify: (t) => void notes.push(t), committed: () => {} }, { ...none, commit: async () => Promise.reject(new Error("conflict")) });
 		box.message = "Try";
 		expect(await box.commit()).toBe(false);
 		expect(box.message).toBe("Try");
 		expect(notes[0]).toStartWith("Could not commit");
+	});
+
+	test("a worktree root commits all its project's repos together (A18)", async () => {
+		const notes: string[] = [];
+		const calls: string[] = [];
+		const io: CommitIO = {
+			commit: async () => (calls.push("one"), "x"),
+			commitAll: async (_ws, container, message) => (calls.push(`${container}:${message}`), { commits: [{ repo: "app", sha: "a" }, { repo: "api", sha: "b" }], skipped: ["docs"] }),
+			worktrees: async () => [
+				{ repo: "app", branch: "launch", changed: 3, aheadBase: 1, behindBase: 0 },
+				{ repo: "api", branch: "launch", changed: 2, aheadBase: 0, behindBase: 0 },
+			],
+		};
+		const box = new CodeCommit(() => ({ workspaceId: "ws_1", root: { scope: "worktree", container: "launch", repo: "app" } }), { notify: (t) => void notes.push(t), committed: () => {} }, io);
+		await box.loadWorktrees();
+		expect(changesLabel(3, box.worktrees)).toBe("5 files in 2 repos");
+		box.message = "Ship it";
+		expect(await box.commit()).toBe(true);
+		expect(calls).toEqual(["launch:Ship it"]);
+		expect(notes).toEqual(["Committed 2 repos together"]);
+		expect(changesLabel(1, null)).toBe("1 file");
 	});
 });

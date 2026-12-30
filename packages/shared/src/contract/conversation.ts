@@ -39,6 +39,8 @@ export const ConversationDto = z
 		orgId: z.string().optional(),
 		visibility: ConversationVisibility.optional(),
 		description: z.string().nullable().optional(),
+		/** The objects a channel is linked to (`project:<id>`, `item:<id>`…): its head's chips. */
+		linkedRefs: z.array(z.string()).optional(),
 		itemId: z.string().nullable().optional(),
 		agents: z.array(ConversationAgent).optional(),
 	})

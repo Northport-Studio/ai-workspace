@@ -74,3 +74,18 @@ export async function mergeBlockers(db: Db, itemId: string): Promise<{ id: strin
 	const keys = await projectKeys(db, rows.map((r) => r.projectId));
 	return rows.map((r) => ({ id: r.id, key: itemKey(keys.get(r.projectId) ?? null, r.number) }));
 }
+
+/**
+ * What holds a container's merge (W16): the open blockers of the items it does the work of, in any project. Merging by
+ * hand answers 409 `merge_blocked` while there are any; the merge queue waits for them.
+ */
+export async function containerMergeBlockers(db: Db, containerId: string): Promise<{ id: string; key: string }[]> {
+	const items = await db.select({ id: item.id }).from(item).where(and(eq(item.containerId, containerId), isNull(item.deletedAt)));
+	const seen = new Map<string, { id: string; key: string }>();
+	for (const it of items) for (const b of await mergeBlockers(db, it.id)) seen.set(b.id, b);
+	return [...seen.values()];
+}
+
+/** The 409 a merge by hand answers while blockers are open. */
+export const mergeBlockedLine = (blockers: { key: string }[]): string =>
+	`The merge waits for ${blockers.map((b) => b.key).join(", ")} to be done: ${blockers.length === 1 ? "it blocks" : "they block"} this merge.`;

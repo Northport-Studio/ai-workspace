@@ -90,8 +90,8 @@
   --label-1: #ec7ab8; --label-2: #6aa5f5; --label-3: #4cc2b0; --label-4: #a08cff; --label-5: #f08a5a;
   --label-6: #6fd59b; --label-7: #e3b04a; --label-8: #9aa5b3; --label-9: #b5c45a; --label-10: #8f9dff;
   /* chart */
-  --chart-1: #0081e7; --chart-2: #ec7ab8; --chart-3: #2ea29f; --chart-4: #f08a5a; --chart-5: #9b5dd3;
-  --chart-6: #e3b04a; --chart-7: #6fd59b; --chart-8: #9aa5b3;
+  --chart-1: #016df0; --chart-2: #f266a0; --chart-3: #039d9e; --chart-4: #a85203; --chart-5: #a446d5;
+  --chart-6: #be9a0a; --chart-7: #23bb6d; --chart-8: #929dab;
   /* syntax */
   --syn-kw: #d78ad0; --syn-str: #94d18c; --syn-num: #e9a46a; --syn-fn: #82b2ff; --syn-type: #62c9cf; --syn-com: #7f7c74;
   --syn-prop: #b9a7ff; --syn-op: #a6a39c; --syn-var: #ecebe8; --syn-punc: #8c8981;

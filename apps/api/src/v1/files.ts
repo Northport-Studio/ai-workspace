@@ -6,10 +6,15 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { BUNDLE_KINDS, kindOfBundleName, META_DIR } from "@yard/shared/objects";
 import {
+	FileAttachRequest,
+	FileAttachResult,
 	FileCopies,
 	type FileCopy,
+	FileDetachRequest,
 	FileMoveRequest,
 	FileMoveResult,
+	FileObject,
+	FileObjectRequest,
 	FilePathQuery,
 	FileThumb,
 	FileThumbQuery,
@@ -34,14 +39,15 @@ import {
 } from "@yard/shared/contract";
 import { FILE_VERSIONS_FEATURE, type FsEntry, PHOTOS_FEATURE, TRASH_FEATURE, type TrashedEntry } from "@yard/shared/protocol";
 import { RequestError } from "@yard/shared";
-import { and, eq, like, or, sql } from "drizzle-orm";
+import { and, eq, inArray, like, or, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { machine, machineOrg, machinePin, machineProject, object, syncPeerState } from "../db/schema/index.ts";
+import { item, machine, machineOrg, machinePin, machineProject, object, objectLink, syncPeerState } from "../db/schema/index.ts";
 import { historyCommit } from "./history.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 import { liveRunnerWith, runnerCall } from "./objects.ts";
+import { ensureObject, objectOfKey } from "../lib/objects.ts";
 
 const tags = ["files"];
 const projectParam = z.object({ project: z.string() });
@@ -61,6 +67,9 @@ const copies = createRoute({ method: "get", path: "/projects/{project}/files/cop
 const versions = createRoute({ method: "get", path: "/projects/{project}/files/versions", tags, summary: "A file's versions: the commits that changed it, and a doc's snapshots in .meta/history/", request: { params: projectParam, query: FileVersionsQuery }, responses: { 200: jsonRes(FileVersions), ...errorResponses } });
 const version = createRoute({ method: "get", path: "/projects/{project}/files/versions/content", tags, summary: "The text of one version of a file", request: { params: projectParam, query: FileVersionQuery }, responses: { 200: jsonRes(FileVersionContent), ...errorResponses } });
 const restoreVersion = createRoute({ method: "post", path: "/projects/{project}/files/versions/restore", tags, summary: "Put a file back as it was at one of its versions", request: { params: projectParam, body: jsonBody(FileVersionRestore) }, responses: { 200: jsonRes(FileVersionRestored), ...errorResponses } });
+const fileObject = createRoute({ method: "post", path: "/projects/{project}/files/object", tags, summary: "The object a file or folder is (made if new), for its comments and links", request: { params: projectParam, body: jsonBody(FileObjectRequest) }, responses: { 200: jsonRes(FileObject), ...errorResponses } });
+const fileAttach = createRoute({ method: "post", path: "/projects/{project}/files/attach", tags, summary: "Attach files of the project to one of its items", request: { params: projectParam, body: jsonBody(FileAttachRequest) }, responses: { 200: jsonRes(FileAttachResult), ...errorResponses } });
+const fileDetach = createRoute({ method: "post", path: "/projects/{project}/files/detach", tags, summary: "Take back files attached to an item (Undo of attach)", request: { params: projectParam, body: jsonBody(FileDetachRequest) }, responses: { 200: jsonRes(z.object({ removed: z.number().int() })), ...errorResponses } });
 const thumb = createRoute({ method: "get", path: "/projects/{project}/files/thumb", tags, summary: "An image's thumbnail (JPEG, base64), cached in the project's runtime folder", request: { params: projectParam, query: FileThumbQuery }, responses: { 200: jsonRes(FileThumb), ...errorResponses } });
 
 /** The bundle a path is, or is inside of (`.yard/docs/plan.ydoc/index.md` → `.yard/docs/plan.ydoc`), with its kind. */
@@ -116,7 +125,7 @@ export function trashEntryDto(e: TrashedEntry): z.infer<typeof TrashEntry> {
 }
 
 export function registerFileRoutes(v1: App, deps: AppDeps): void {
-	const { db, links } = deps;
+	const { db, links, broker } = deps;
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
@@ -234,6 +243,67 @@ export function registerFileRoutes(v1: App, deps: AppDeps): void {
 		// The home first, then full copies, then the rest; names break ties.
 		out.sort((a, b) => Number(b.home) - Number(a.home) || Number(b.role === "primary") - Number(a.role === "primary") || a.name.localeCompare(b.name));
 		return c.json({ path, copies: out }, 200);
+	});
+
+	/** The object a path of the project is: a bundle's own, or the file's (made if new). */
+	async function fileObjectOf(projectId: string, path: string): Promise<{ id: string; kind: string }> {
+		// A bundle (a doc, a sheet) already is an object of its own kind, kept in step by `objects.ts`.
+		const [bundle] = await db
+			.select({ id: object.id, kind: object.kind })
+			.from(object)
+			.where(and(eq(object.projectId, projectId), eq(object.path, path), sql`${object.deletedAt} is null`))
+			.limit(1);
+		if (bundle) return bundle;
+		const id = await objectOfKey(db, projectId, `file:${path}`);
+		if (!id) throw new RequestError(400, "not_an_object", "That path can not take comments.");
+		const [row] = await db.select({ projectId: object.projectId }).from(object).where(eq(object.id, id));
+		// A file object is keyed by its path in the org: one of another project with the same path is not this one.
+		if (row?.projectId !== projectId) throw new RequestError(409, "path_taken", "Another project has an object at this path; comments on it are not available here yet.");
+		return { id, kind: "file" };
+	}
+
+	v1.openapi(fileObject, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
+		const { path } = c.req.valid("json");
+		const found = await fileObjectOf(scope.workspace.id, path);
+		return c.json({ id: found.id, path, kind: found.kind }, 200);
+	});
+
+	v1.openapi(fileAttach, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project, "edit");
+		const ws = scope.workspace;
+		const { item: itemId, paths } = c.req.valid("json");
+		// An item of this project only: one elsewhere (or nowhere) is not found.
+		const [it] = await db.select({ id: item.id, orgId: item.orgId, projectId: item.projectId, title: item.title }).from(item).where(eq(item.id, itemId));
+		if (!it || it.projectId !== ws.id || it.orgId !== ws.orgId) throw new RequestError(404, "not_found", "No such item in this project.");
+		const from = await ensureObject(db, { kind: "item", refId: it.id, orgId: it.orgId, projectId: it.projectId, title: it.title });
+		const made: { id: string; path: string }[] = [];
+		for (const path of [...new Set(paths)]) {
+			const to = await fileObjectOf(ws.id, path);
+			const [row] = await db
+				.insert(objectLink)
+				.values({ orgId: ws.orgId, fromObjectId: from, toObjectId: to.id, relation: "attached", originObjectId: from, createdBy: scope.auth.user.id })
+				.onConflictDoNothing()
+				.returning({ id: objectLink.id });
+			if (row) made.push({ id: row.id, path });
+		}
+		if (made.length) broker.publish(`ws:${ws.id}`, "link.changed", { keys: [`item:${it.id}`, ...made.map((m) => `file:${m.path}`)] });
+		return c.json({ links: made }, 200);
+	});
+
+	v1.openapi(fileDetach, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project, "edit");
+		const ws = scope.workspace;
+		const ids = c.req.valid("json").links;
+		// Only attachments whose item is this project's: an id of another project's link is left alone.
+		const own = await db
+			.select({ id: objectLink.id })
+			.from(objectLink)
+			.innerJoin(object, eq(object.id, objectLink.fromObjectId))
+			.where(and(inArray(objectLink.id, ids), eq(objectLink.relation, "attached"), eq(objectLink.orgId, ws.orgId), eq(object.projectId, ws.id)));
+		if (own.length) await db.delete(objectLink).where(inArray(objectLink.id, own.map((r) => r.id)));
+		if (own.length) broker.publish(`ws:${ws.id}`, "link.changed", { keys: [] });
+		return c.json({ removed: own.length }, 200);
 	});
 
 	v1.openapi(versions, async (c) => {

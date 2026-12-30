@@ -152,6 +152,17 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 			const names = new Set(saved?.accounts.map((a) => a.name) ?? []);
 			return { on: !!saved, accounts: names.size, inUse: Object.values(loadAssignments(dataDir)).filter((n) => names.has(n)).length, shared: loadSharedFolders(dataDir) };
 		},
+		runsApi: {
+			async orgApps(org) {
+				return (await unwrap((await authed()).GET("/v1/orgs/{org}/apps", { params: { path: { org } } }))).apps;
+			},
+			async projectApps(project) {
+				return (await unwrap((await authed()).GET("/v1/projects/{project}/apps", { params: { path: { project } } }))).apps;
+			},
+			move: async (id, runnerId) => unwrap((await authed()).POST("/v1/apps/{id}/move", { params: { path: { id } }, body: { runnerId } })),
+			wake: async (id) => unwrap((await authed()).POST("/v1/apps/{id}/wake", { params: { path: { id } } })),
+			stop: async (id) => unwrap((await authed()).POST("/v1/apps/{id}/stop", { params: { path: { id } } })),
+		},
 		async workspaceNames(ids) {
 			const client = await authed();
 			const out: Record<string, string | { name: string; slug: string }> = {};

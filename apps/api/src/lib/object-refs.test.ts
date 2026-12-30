@@ -1,7 +1,7 @@
 /** F48: object chips resolve many objects at once (each with its state) and list an object's backlinks. */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { object, objectLink, project } from "../db/schema/index.ts";
+import { item, object, objectLink, project } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { backlinksOf, resolveObjects } from "./object-refs.ts";
 import { ensureObject } from "./objects.ts";
@@ -29,6 +29,10 @@ beforeAll(async () => {
 	ids.old = await ensureObject(db, { kind: "doc", refId: "doc_old", orgId, projectId: old, title: "Old doc" });
 	ids.gone = await ensureObject(db, { kind: "doc", refId: "doc_gone", orgId, projectId: open, title: "Gone" });
 	await db.update(object).set({ deletedAt: new Date() }).where(eq(object.id, ids.gone));
+	await db.insert(item).values([
+		{ orgId, projectId: open, number: 7, title: "Fix the tabs" },
+		{ orgId, projectId: closed, number: 1, title: "Hidden" },
+	]);
 	await db.update(project).set({ status: "archived" }).where(eq(project.id, old));
 	await db.insert(objectLink).values([
 		{ orgId, fromObjectId: ids.notes, toObjectId: ids.plan, relation: "mentions", quote: "see the plan" },
@@ -51,6 +55,18 @@ describe("object refs", () => {
 		]);
 		expect(got[0]!.object).toMatchObject({ title: "Plan", projectKey: "SHED" });
 		expect(got[1]!.object).toBeNull();
+	});
+
+	test("by address too: KEY-n for an item, kind:refId for the rest, answered under the address asked", async () => {
+		const got = await resolveObjects(t.deps.db, caller(member), ["SHED-7", "doc:doc_plan", "doc:doc_secret", "VLT-1", "doc:nothing", "SHED-99"]);
+		expect(got.map((r): [string, string, string | null] => [r.id, r.state, r.object?.title ?? null])).toEqual([
+			["SHED-7", "ok", "Fix the tabs"],
+			["doc:doc_plan", "ok", "Plan"],
+			["doc:doc_secret", "no-access", null],
+			["VLT-1", "missing", null],
+			["doc:nothing", "missing", null],
+			["SHED-99", "missing", null],
+		]);
 	});
 
 	test("backlinks leave out what links from a place the caller cannot open", async () => {

@@ -23,12 +23,12 @@ function prefs(value: Preferences = {}) {
 	};
 }
 
-function setup(opts: { storage?: ReturnType<typeof memory>; width?: number; app?: string } = {}) {
+function setup(opts: { storage?: ReturnType<typeof memory>; width?: number; app?: string; draft?: (text: string) => void } = {}) {
 	const storage = opts.storage ?? memory();
 	let app = opts.app ?? "items";
 	const frame = new ShellFrame({ prefs: prefs(), storage, width: () => opts.width ?? 1440 });
 	const slots = new ChromeSlots();
-	const panel = new PanelState({ frame, app: () => app, slots });
+	const panel = new PanelState({ frame, app: () => app, slots, draft: opts.draft });
 	return { storage, frame, slots, panel, go: (next: string) => (app = next) };
 }
 
@@ -90,6 +90,17 @@ describe("right panel", () => {
 		expect(panel.tab).toBe("chat");
 		panel.chatObject();
 		expect(panel.open).toBe(false);
+	});
+
+	test("Ask about this drafts the question and opens Ask, focused", () => {
+		const drafts: string[] = [];
+		const { panel } = setup({ draft: (text) => drafts.push(text) });
+		panel.askAbout("About lines 3-4:");
+		expect(drafts).toEqual(["About lines 3-4:"]);
+		expect([panel.open, panel.tab, panel.focusAsk]).toEqual([true, "ask", 1]);
+		panel.askAbout("Again");
+		expect(panel.open).toBe(true);
+		expect(panel.focusAsk).toBe(2);
 	});
 
 	test("a sheet under 900px, a column above", () => {

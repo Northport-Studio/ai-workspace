@@ -1,6 +1,6 @@
 import type { SmartQuery } from "@yard/shared/objects";
 import { sql } from "drizzle-orm";
-import { index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { object } from "./object.ts";
@@ -55,6 +55,8 @@ export const photo = pgTable(
 			.notNull()
 			.default(sql`'{}'::text[]`),
 		deletedAt: ts("deleted_at"),
+		/** Trashed because a scan found the file gone (not by a person): the purge only drops the row (A42). */
+		gone: boolean("gone").notNull().default(false),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
@@ -72,5 +74,13 @@ export const photoAlbum = pgTable("photo_album", {
 	/** Shared with a group of people (A37 share); no group table yet, so the id is kept as given. */
 	sharedGroupId: text("shared_group_id"),
 	sharedBy: text("shared_by").references(() => user.id, { onDelete: "set null" }),
+	/**
+	 * The album's photos by path, in order: a mirror of `album.json` `photos` kept by the API when it changes them
+	 * (A42), so a guest's reads of a shared album need no runner. Rebuildable from the bundle.
+	 */
+	photoPaths: text("photo_paths")
+		.array()
+		.notNull()
+		.default(sql`'{}'::text[]`),
 	updatedAt: updatedAt(),
 });

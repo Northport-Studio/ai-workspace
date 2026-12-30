@@ -6,6 +6,7 @@
  * toggle and `view.raw` command (⌥R, ⇧⌘R).
  */
 import { bundleFileSchema, validateBundleFile, type BundleKind, type ValidationIssue } from "@yard/shared/objects";
+import { untrack } from "svelte";
 import { type RawReader, ViewRawState } from "#lib/patterns/view-raw.svelte.ts";
 
 export interface RawTreeEntry {
@@ -95,12 +96,14 @@ export class RawEditState extends ViewRawState {
 	}
 
 	override setObject(objectId: string | null): () => void {
-		if (objectId !== this.objectId) {
+		// Untracked, as in ViewRawState.setObject: a page calls this from an effect.
+		untrack(() => {
+			if (objectId === this.objectId) return;
 			this.entries = [];
 			this.tabs = [];
 			this.buffers = {};
 			this.refused = null;
-		}
+		});
 		return super.setObject(objectId);
 	}
 

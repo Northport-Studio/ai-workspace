@@ -32,15 +32,18 @@ const n = async (q: Promise<{ n: number }[]>) => Number((await q)[0]?.n ?? 0);
 
 const OPEN_ITEM = (projectIds: string[]): SQL => and(inArray(item.projectId, projectIds), isNull(item.deletedAt), ne(item.derivedStatus, "done"))!;
 
-/** Open items, and the sidebar's views of Items (`places.ts`). */
-const items: Counter = async (db, caller, ids) => {
+/**
+ * Open items, and the sidebar's views of Items (`places.ts`), each with its view's own filter: Backlog in a project is
+ * the Cycles page's backlog (`milestone:none is:open`, `BACKLOG_QUERY`), across all projects the list's `status:planned`.
+ */
+const items: Counter = async (db, caller, ids, scoped) => {
 	if (!ids.length) return { "": 0, mine: 0, active: 0, backlog: 0 };
 	const of = (extra?: SQL) => n(db.select({ n: count() }).from(item).where(and(OPEN_ITEM(ids), extra)));
 	const [all, mine, active, backlog] = await Promise.all([
 		of(),
 		of(eq(item.assigneeUserId, caller.userId)),
 		of(inArray(item.derivedStatus, ["needs_you", "agents_working", "queued"])),
-		of(eq(item.derivedStatus, "planned")),
+		of(scoped ? isNull(item.milestoneId) : eq(item.derivedStatus, "planned")),
 	]);
 	return { "": all, mine, active, backlog };
 };

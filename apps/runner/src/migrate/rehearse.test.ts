@@ -61,3 +61,14 @@ describe("layout v2 rehearsal", () => {
 		expect(existsSync(join(copy, "fix-login/.git"))).toBe(true);
 	});
 });
+
+describe("layout v2 rehearsal of a home with its own history", () => {
+	it("brings the home's .git back (the demo's project stayed on v1 with one item pending)", () => {
+		seed();
+		put(".git/HEAD", "ref: refs/heads/main\n");
+		put(".git/info/exclude", "repos/\n");
+		put(".yard/docs/canvas.ybin", "");
+		const result = rehearseProjectLayout({ home, scratch: join(base, "scratch"), items });
+		expect(result).toMatchObject({ ok: true, missing: [] });
+	});
+});

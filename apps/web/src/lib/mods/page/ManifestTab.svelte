@@ -1,7 +1,12 @@
 <script lang="ts">
-	/* mod.json and the mod's other files, as the prototype's `mod-config`: the files on the left, the one picked on the right. */
+	/*
+	 * mod.json and the mod's other files, as the prototype's `mod-config`: the files on the left as Pane rows, the one
+	 * picked on the right, read only.
+	 */
+	import { Icon } from "@yard/shared/ui";
 	import Pane from "./Pane.svelte";
 	import FileView from "./FileView.svelte";
+	import "./mod-page.css";
 
 	interface Props {
 		files: string[];
@@ -14,18 +19,31 @@
 	let { files, file, text, folder, onfile }: Props = $props();
 </script>
 
-<div class="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-	<div class="flex min-w-0 flex-col gap-4">
+<div class="mod-cols files">
+	<div class="mod-col">
 		<Pane title="Files" note={folder}>
-			<ul class="m-0 flex list-none flex-col gap-0.5 p-0 font-mono text-(length:--text-sm)/(--lh)">
+			<ul class="p-list file-list" aria-label="Files">
 				{#each files as path (path)}
-					<li><button type="button" aria-current={file === path} class={["w-full truncate rounded-(--r-2) px-2 py-1 text-left", file === path ? "bg-accent-subtle text-fg" : "text-(--text-2) hover:bg-(--hover)"]} onclick={() => onfile(path)}>{path}</button></li>
+					<li><button type="button" aria-current={file === path} class={["p-row file-row", file === path && "is-selected"]} onclick={() => onfile(path)}><Icon name="file" size="sm" class="p-i" /><span class="p-row-title p-mono">{path}</span></button></li>
 				{/each}
 			</ul>
-			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Not in the files: keys and passwords. A file names them, like <code>secrets.API_KEY</code>, and Yard fills them in when a run starts.</p>
+			<p class="mod-p dim">Not in the files: keys and passwords. A file names them, like <code>secrets.API_KEY</code>, and Yard fills them in when a run starts.</p>
 		</Pane>
 	</div>
-	<div class="min-w-0">
+	<div class="mod-col">
 		{#if file}<Pane title={file} note="read only · change it with Edit"><FileView {text} label={file} /></Pane>{/if}
 	</div>
 </div>
+
+<style>
+	.file-list {
+		margin: 0 calc(-1 * var(--s3));
+		padding: 0;
+		list-style: none;
+	}
+	.file-row {
+		width: 100%;
+		text-align: left;
+		font-size: var(--text-sm);
+	}
+</style>

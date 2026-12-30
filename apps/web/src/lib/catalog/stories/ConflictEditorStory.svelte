@@ -56,7 +56,18 @@
 	});
 </script>
 
-<div class={["rounded-(--r-3) border border-line bg-bg", phone ? "w-[390px]" : "w-full"]}>
-	<ConflictEditor {merge} branch="nightly-schedule" base="main" onabort={() => (note = "abort merge")} />
+<div class="frame" style:width={phone ? "390px" : "100%"}>
+	<ConflictEditor {merge} branch="nightly-schedule" base="main" {phone} onabort={() => (note = "abort merge")} />
 </div>
-<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {note}</span>
+<span class="p-c2 note">Last action: {note}</span>
+
+<style>
+	.frame {
+		border-radius: var(--r-3);
+		box-shadow: 0 0 0 1px var(--line);
+		background: var(--bg);
+	}
+	.note {
+		font-size: var(--text-sm);
+	}
+</style>

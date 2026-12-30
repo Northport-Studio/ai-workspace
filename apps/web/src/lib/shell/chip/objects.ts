@@ -69,6 +69,25 @@ export function objectHref(org: string, hit: Pick<ObjectSearchHit, "kind" | "id"
 	return `/${enc(org)}/${enc(scope)}/${app}/${ref}`;
 }
 
+/** The registry kind an app's object page shows (`/[org]/[scope]/docs/<id>`); apps whose pages are not objects are left out. */
+const KIND_OF_APP: Record<string, string> = { docs: "doc", automations: "automation", prototypes: "prototype", canvas: "canvas", photos: "photo", apps: "app", runs: "run", people: "person", agents: "agent" };
+const ITEM_KEY = /^[A-Za-z][A-Za-z0-9]{1,9}-\d{1,9}$/;
+
+/**
+ * What to ask the registry (`objects/resolve`) for to name the object an app's page shows: its item key (`SHED-41`),
+ * or `kind:refId` (`doc:doc_…`). Null when the page is not one object (an app's list, a file, a view).
+ */
+export function objectAddressOf(app: string, rest: string[]): string | null {
+	if (rest.length !== 1 || !rest[0] || rest[0].startsWith("~")) return null;
+	const ref = rest[0];
+	if (app === "items") return ITEM_KEY.test(ref) ? ref.toUpperCase() : null;
+	// A conversation is not a registry object: the shell names its tab from Chat (`tab-titles.svelte.ts`).
+	if (app === "chat") return /^cnv_[A-Za-z0-9_-]{1,60}$/.test(ref) ? `conversation:${ref}` : null;
+	const kind = KIND_OF_APP[app];
+	const address = kind ? `${kind}:${ref}` : null;
+	return address && address.length <= 64 ? address : null;
+}
+
 /** A project's dot colour from its key: the same key, the same hue, everywhere. */
 export function hueOf(key: string): Hue {
 	let h = 0;

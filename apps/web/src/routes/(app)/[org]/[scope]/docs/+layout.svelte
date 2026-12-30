@@ -3,7 +3,7 @@
 	 * The Docs app (plan A27, §2.2): the column (New doc, search, the places, the project's docs) beside the list
 	 * (`docs`) or one doc (`docs/<doc>`). The layout makes the systems the column and the pages share.
 	 */
-	import type { Snippet } from "svelte";
+	import { type Snippet, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { commands } from "#lib/commands/registry.svelte.ts";
@@ -33,12 +33,14 @@
 	const base = $derived(`/${slug}/${scope}/docs`);
 	const href = (doc: DocRow | string) => `${base}/${encodeURIComponent(typeof doc === "string" ? doc : doc.docId || doc.slug)}`;
 	let making = false;
+	/** A `?new=1` being handled: the address is forgetting it, then the doc is made. */
+	let asked = false;
 
 	async function newDoc() {
 		if (!project || making) return;
 		making = true;
 		try {
-			const id = await createDoc(project.id, { title: "Untitled", by: auth.user?.name ?? undefined, byId: auth.user?.id ?? undefined });
+			const id = await createDoc(project.id, { by: auth.user?.name ?? undefined, byId: auth.user?.id ?? undefined });
 			await goto(href(id));
 			void docs.load();
 		} catch (err) {
@@ -68,9 +70,20 @@
 		void project?.id;
 		void docs.load();
 	});
-	// New in Files opens `docs?new=1`: make the doc once the project is known.
+	// New in Files opens `docs?new=1`: make the doc once the project is known. The address forgets `new` first (in
+	// place, not as a history step), so going back, or the pane tab that keeps this address, never makes a second one.
 	$effect(() => {
-		if (project && page.url.searchParams.get("new") === "1") void newDoc();
+		if (!project || page.url.searchParams.get("new") !== "1") return;
+		untrack(() => {
+			if (asked) return;
+			asked = true;
+			const url = new URL(page.url.href);
+			url.searchParams.delete("new");
+			url.searchParams.delete("in");
+			void goto(`${url.pathname}${url.search}`, { replace: true, reset: false })
+				.then(() => newDoc())
+				.finally(() => (asked = false));
+		});
 	});
 	// C (New in this app) makes a doc here.
 	$effect(() => (project ? commands.provide("compose", () => void newDoc()) : undefined));

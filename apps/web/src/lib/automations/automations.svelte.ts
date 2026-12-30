@@ -127,15 +127,17 @@ export class AutomationsState {
 
 	readonly #client: AutomationsClient;
 	readonly #notify: Notice;
+	readonly #ontestrun: (run: AutomationRun, a: AutomationSummary) => void;
 	#seq = 0;
 	#runsSeq = 0;
 
 	constructor(
 		private readonly scope: () => { project: string | null; org: string | null },
-		deps: { client?: AutomationsClient; notify?: Notice } = {},
+		deps: { client?: AutomationsClient; notify?: Notice; ontestrun?: (run: AutomationRun, a: AutomationSummary) => void } = {},
 	) {
 		this.#client = deps.client ?? automationsApi;
 		this.#notify = deps.notify ?? (() => {});
+		this.#ontestrun = deps.ontestrun ?? (() => {});
 	}
 
 	get shown(): AutomationSummary[] {
@@ -314,6 +316,7 @@ export class AutomationsState {
 			this.#notify(test ? `Test run of ${a.title} started: notifications go only to you` : `Running ${a.title}`);
 			if (this.selected === a.id) this.runs = [run, ...this.runs.filter((r) => r.id !== run.id)];
 			this.#put({ ...a, lastRunAt: run.startedAt });
+			if (test) this.#ontestrun(run, a);
 			return true;
 		} catch (err) {
 			if (this.running) this.formError = errorText(err);

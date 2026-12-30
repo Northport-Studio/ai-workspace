@@ -531,6 +531,8 @@ export const ActiveMod = z
 		frames: z.record(z.string(), z.string()).default({}),
 		/** Its icon (`mod.json`'s), for its nav rows that name none. */
 		icon: z.string().nullable().default(null),
+		/** The core app it was folded into (`mod.json`'s `foldedInto`, O59): its rows are that app's now, not a section of their own. */
+		foldedInto: z.enum(FOLD_TARGETS).nullable().optional(),
 		/** Its rows in the sidebar, ⌘K and the phone's bar. */
 		nav: z.array(ModNavRow).default([]),
 		/** The agents it adds that it asked for (`agent: <name>`), as pickers show them. */

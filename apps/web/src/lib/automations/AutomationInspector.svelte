@@ -5,6 +5,7 @@
 	selected automation and runs.
 -->
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import type { AutomationRun, AutomationSummary } from "@yard/shared/contract";
 	import { automationToolName } from "@yard/shared/contract";
 	import { timeAgo } from "@yard/shared";
@@ -29,6 +30,8 @@
 		ontoggle: (enabled: boolean) => void;
 		onmove: () => void;
 		onclose: () => void;
+		/** An agent's edits to it, as diff chips (A60). */
+		changes?: Snippet;
 	}
 
 	let p: Props = $props();
@@ -70,6 +73,7 @@
 			{#if a.draft}<span class="p-badge outline">Draft · off</span>{:else}<span class="p-badge {a.enabled ? 'success' : ''}">{a.enabled ? "On" : "Paused"}</span>{/if}
 		</div>
 		{#if a.description}<p class="p-c2 desc">{a.description}</p>{/if}
+		{#if p.changes}{@render p.changes()}{/if}
 		{#if !a.indexed}
 			<Alert tone="info" title="Not moved to the new engine yet">It runs from its old page until the migration indexes it; Run now and Pause come then.</Alert>
 		{/if}

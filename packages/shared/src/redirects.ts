@@ -26,6 +26,8 @@ export interface RedirectLookups {
 	canvasName?(workspace: string, sheet: string): Promise<string | null>;
 	/** A prototype's slug, by its old block id; none: the id is used. */
 	prototypeSlug?(workspace: string, block: string): Promise<string | null>;
+	/** The slug of the automation an old flow, cron or action run (by id) belongs to; none: the run does not redirect. */
+	runAutomation?(workspace: string, run: string): Promise<string | null>;
 }
 
 /** Where an old address goes: the new address, the row that sent it, and the place it lands in. */
@@ -383,36 +385,54 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 			return go("pinned", "home", at("", "", "?pinned"));
 		case "repos": {
 			const base = ".yard/repos";
-			if (!a) return go("repos", "files", at("files", base));
+			const ref = query([["ref", params.get("ref")]]);
+			if (!a) return go("repos", "files", at("files", base, ref));
 			if (b === "file") {
+				// A file at a commit and line (A77): the Files editor on it, `ref` the commit, the line its anchor.
 				const file = params.get("path");
-				return go("repos", "files", at("files", `${base}/${enc(a)}${file ? `/${encPath(file)}` : ""}`, query([["at", params.get("at")], ["line", params.get("line")]])));
+				const line = params.get("line");
+				const q = file ? query([["edit", ""], ["ref", params.get("at") ?? params.get("ref")]]) : ref;
+				const anchor = file && line && /^\d+$/.test(line) ? `#L${line}` : "";
+				return go("repos", "files", at("files", `${base}/${enc(a)}${file ? `/${encPath(file)}` : ""}`, `${q}${anchor}`));
 			}
-			return go("repos", "files", at("files", `${base}/${enc(a)}`));
+			return go("repos", "files", at("files", `${base}/${enc(a)}`, ref));
 		}
 		case "history":
 		case "git":
-			return go("history", "files", at("files", "", "?history"));
+			return go("history", "files", at("files", "~history"));
 		case "conflicts":
-			return go("conflicts", "files", at("files", "", query([["conflict", params.get("id") ?? ""]])));
+			return go("conflicts", "files", at("files", "~conflicts", query([["id", params.get("id")]])));
 		case "computers":
 			return go("computers", "settings", `/${org}/settings/machines${query([["machine", params.get("computer")]])}`);
 		case "accounts":
 			return go("accounts", "settings", `/${org}/settings/agents`);
 		case "mods":
 			return (a && foldedModRedirect(org, key, a)) || go("mods", "mods", at("mods", encPath(rest.slice(1).join("/"))));
-		case "actions":
-			// An action and its runs: the automation it became.
-			return go("actions", "automations", at("automations", a ? enc(a) : ""));
+		case "actions": {
+			// An action, its editor and its runs: the automation it became (A77), the editor its Steps tab.
+			if (!a) return go("actions", "automations", at("automations"));
+			if (b === "edit") return go("actions", "automations", at("automations", enc(a), "?tab=steps"));
+			if (b === "runs" && rest[3]) return go("actions", "automations", at("automations", `${enc(a)}/runs/${enc(rest[3])}`));
+			return go("actions", "automations", at("automations", enc(a)));
+		}
 		case "monitors": {
-			if ((a === "flows" || a === "cron") && b) return go("monitors", "automations", at("automations", enc(b)));
-			if (a === "incidents" || a === "status" || a === "runs" || a === "insights") return go("monitors", "automations", at("automations", "", query([["tab", a], ["id", b ?? null]])));
-			return go("monitors", "automations", at("automations"));
+			// Flows and crons became automations (a cron a heartbeat, its slug kept); incidents and status pages sit
+			// under Automations; a run is its automation's; insights stayed a mod (A77).
+			if ((a === "flows" || a === "cron") && b) return go("monitors", "automations", at("automations", enc(b), rest[3] === "edit" ? "?tab=steps" : ""));
+			if (a === "incidents" && b) return go("monitors", "automations", at("automations", `incidents/${enc(b)}`));
+			if (a === "status" && b) return go("monitors", "automations", at("automations", `status-pages/${enc(b)}`));
+			if (a === "runs" && b) {
+				const slug = await lookups.runAutomation?.(workspace, b);
+				return slug ? go("monitors", "automations", at("automations", `${enc(slug)}/runs/${enc(b)}`)) : null;
+			}
+			if (a === "insights") return go("insights", "mods", at("insights", b ? enc(b) : ""));
+			return go("monitors", "automations", at("automations", "checks"));
 		}
 		case "insights":
-			return go("insights", "automations", at("automations", "", query([["tab", "insights"]])));
+			return go("insights", "mods", at("insights", a ? enc(a) : ""));
 		case "everything":
-			return go("everything", "files", at("files", "", query([["q", params.get("q")], ["kind", params.get("kind")], ["dir", params.get("dir")]])));
+			// Everything is Files: the folder in the path, the kind and search kept (A77).
+			return go("everything", "files", at("files", encPath(params.get("dir") ?? ""), query([["kind", params.get("kind")], ["q", params.get("q")]])));
 		case "apps":
 			return go("apps", "apps", at("apps", a ? enc(a) : ""));
 		case "prototypes": {
@@ -423,7 +443,8 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 		case "running":
 			return go("running", "runs", at("runs"));
 		case "terminal":
-			return go("terminal", "runs", at("runs", "", "?terminal"));
+			// The Files editor with its Terminal panel open (A77).
+			return go("terminal", "files", at("files", "", "?terminal"));
 		case "files":
 		case "uploads":
 			return go("files", "files", at("files", page === "uploads" ? "uploads" : ""));

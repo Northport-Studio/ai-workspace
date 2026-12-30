@@ -14,6 +14,7 @@ import { RUN_FORMATS } from "../tests/types.ts";
 import { AgentProvider, BackgroundProcess } from "../contract/agent-events.ts";
 import { TestRun, TestRunDir } from "../contract/test-runs.ts";
 import { BoxPort } from "../contract/previews.ts";
+import { TerminalCwd } from "../contract/workspace.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
 import { hostingDoctorMethods } from "./hosting-doctor.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
@@ -28,6 +29,7 @@ import { trashMethods } from "./trash.ts";
 import { LiveDocRef, liveDocMethods } from "./live-docs.ts";
 import { runMoveMethods, runMoveStreams } from "./run-move.ts";
 import { automationMethods } from "./automations.ts";
+import { codeMethods } from "./code.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -287,6 +289,8 @@ export const runnerMethods = {
 	...runMoveMethods,
 	/** `.flow` bundles of indexed automations (DM20, `automations.ts`). */
 	...automationMethods,
+	/** The Code app: worktrees, one combined commit, inline suggestions (plan A18, A19, `code.ts`). */
+	...codeMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
@@ -1090,6 +1094,8 @@ export const runnerStreams = {
 		member: MemberId.optional(),
 		/** A GitHub token for `git` and `gh` in this shell, as of when it starts. */
 		github: BoxGithub.optional(),
+		/** A new shell starts in this folder under the box's working folder (changed into inside the box). */
+		cwd: TerminalCwd.optional(),
 		/** Someone other than the opener watching: attach to a running shell only, never start one, and send no input. */
 		watch: z.boolean().optional(),
 		/** A shell inside this hosted app's container (`docker exec`) instead of in a box. */

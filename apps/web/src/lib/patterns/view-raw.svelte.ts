@@ -3,6 +3,7 @@
  * only (A's object file read: `GET /v1/objects/{id}/tree`, `GET /v1/objects/{id}/file?path=`). Mod+Shift+R
  * (`view.raw`) switches while a page has given its object. `ViewRaw.svelte` draws the Raw side in Monaco.
  */
+import { untrack } from "svelte";
 
 export interface RawFile {
 	path: string;
@@ -40,17 +41,22 @@ export class ViewRawState {
 
 	constructor(readonly reader: RawReader) {}
 
-	/** The page's object, until the returned function is called. Raw closes on another object. */
+	/**
+	 * The page's object, until the returned function is called. Raw closes on another object. Called from a page's
+	 * `$effect`, so what it reads of its own state is untracked: else the effect would rerun on the id it just wrote,
+	 * its cleanup clear it, and so on (effect_update_depth_exceeded on a bundled doc).
+	 */
 	setObject(objectId: string | null): () => void {
-		if (objectId !== this.objectId) {
+		untrack(() => {
+			if (objectId === this.objectId) return;
 			this.objectId = objectId;
 			this.raw = false;
 			this.files = [];
 			this.path = null;
 			this.text = "";
-		}
+		});
 		return () => {
-			if (this.objectId === objectId) this.setObject(null);
+			if (untrack(() => this.objectId) === objectId) this.setObject(null);
 		};
 	}
 

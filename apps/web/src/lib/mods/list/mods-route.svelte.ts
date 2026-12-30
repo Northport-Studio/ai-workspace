@@ -1,6 +1,6 @@
 /**
  * What the two Mods routes of the new shell share (plan O31): the list for the project the mods are seen from, the
- * mod in the panel (`?mod=`), and the classic addresses the mod pages still live at (`/[org]/w/<slug>/mods/…`, O32).
+ * mod in the panel (`?mod=`), and where the mod pages are (`/[org]/[KEY]/mods/…`, O32).
  */
 import { goto } from "$app/navigation";
 import { hub } from "#lib/realtime/hub.ts";
@@ -50,10 +50,16 @@ export class ModsRouteState {
 		});
 	}
 
-	/** The classic project base the mod's own pages are under. */
+	/** The classic project base (`/[org]/w/<slug>`): the editor (`…/mods/<id>/edit`) and making a mod are still there (O33). */
 	get base(): string {
 		const p = this.#project();
 		return p ? `/${this.#org}/w/${p.slug}` : `/${this.#org}`;
+	}
+
+	/** The new-shell base the mod page and its Publish draw under (`/[org]/[KEY]`, O32). */
+	get pageBase(): string {
+		const p = this.#project();
+		return p ? `/${this.#org}/${p.key ?? "all"}` : `/${this.#org}`;
 	}
 
 	get picked(): string | null {

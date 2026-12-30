@@ -8,7 +8,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { BUNDLE_KINDS, kindOfBundleName } from "@yard/shared/objects";
-	import { Modal, Segmented } from "@yard/shared/ui";
+	import { Button, Modal, Segmented } from "@yard/shared/ui";
 	import FileInspector from "#lib/files/FileInspector.svelte";
 	import FilesCanvasView from "#lib/files/FilesCanvasView.svelte";
 	import FilesCollection from "#lib/files/FilesCollection.svelte";
@@ -40,7 +40,31 @@
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import { uploadFile } from "#lib/uploads.ts";
+	import { DropTarget } from "@yard/shared/ui";
+	import ObjectCommentsView from "#lib/comments/ObjectCommentsView.svelte";
+	import { commands } from "#lib/commands/registry.svelte.ts";
+	import BulkBar from "#lib/files/BulkBar.svelte";
+	import FilePicker from "#lib/files/FilePicker.svelte";
+	import QuickOpen from "#lib/files/QuickOpen.svelte";
+	import SearchPanel from "#lib/files/SearchPanel.svelte";
+	import UploadProgress from "#lib/files/UploadProgress.svelte";
+	import { FilesBulk } from "#lib/files/bulk.svelte.ts";
+	import { filesApi } from "#lib/files/client.ts";
+	import { FileDrop } from "#lib/files/drop.svelte.ts";
+	import { FileFind, FileSearch, type FindPlace } from "#lib/files/find.svelte.ts";
+	import RepoInspector from "#lib/repos/RepoInspector.svelte";
+	import { FilesRepos, branchesOf, repoFolder, repoOfFolder } from "#lib/repos/files-repos.svelte.ts";
+	import { PanelComments } from "#lib/shell/panel/comments.svelte.ts";
+	import { auth } from "#lib/state/auth.svelte.ts";
+	import { UploadQueue } from "#lib/uploads-queue.svelte.ts";
+	import { rawFileUrl } from "#lib/code/roots.ts";
+	import { untrack } from "svelte";
+	import FilesEditor from "#lib/code/FilesEditor.svelte";
+	import { editQuery } from "#lib/code/files-edit.ts";
+	import { FilesEditState } from "#lib/code/files-edit.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import ConflictView from "#lib/conflicts/ConflictView.svelte";
+	import { ConflictReview } from "#lib/conflicts/review.svelte.ts";
 
 	const org = getOrgState();
 	const panel = getPanelState();
@@ -79,6 +103,46 @@
 	const allVersions = new DocHistoryState(projectId, () => allVersionsOf, { notify });
 
 	const href = (to: string) => filesHref(slug, scope, to);
+
+	// The editor in Files (A24): `files/<file>?edit` (or `?ref=`) opens the file in the code editor instead of the folder.
+	const editAsk = $derived(editQuery(page.url.searchParams, page.url.hash));
+	const editing = $derived(view.view === "folder" && editAsk.edit && !!folderPath);
+	const editor = new FilesEditState(() => ({ workspaceId: project?.id ?? null, path: folderPath, query: editAsk, phone: viewport.phone, canWrite: true }), { notify });
+	$effect(() => {
+		if (!project || !editing) return;
+		void [project.id, folderPath, editAsk.ref, viewport.phone];
+		untrack(() => void editor.load());
+	});
+	// Conflict mode (A23): `files/…?conflict=<id>` settles that conflict in the three-way view instead of the folder.
+	const conflictId = $derived(page.url.searchParams.get("conflict"));
+	const closeConflict = () => {
+		const query = new URLSearchParams(page.url.search);
+		query.delete("conflict");
+		const search = query.toString();
+		void goto(`${page.url.pathname}${search ? `?${search}` : ""}`, { replace: true, reset: false });
+	};
+	const conflict = $derived.by(() => {
+		const id = conflictId;
+		const ws = project?.id;
+		if (!id || !ws) return null;
+		return untrack(
+			() =>
+				new ConflictReview(ws, id, {
+					onresolved: ({ keptAs }) => {
+						notify(keptAs ? `Kept both. The incoming version is ${keptAs}, saved to history.` : "Conflict resolved and saved to history");
+						closeConflict();
+						void folder.load();
+					},
+				}),
+		);
+	});
+	$effect(() => {
+		const current = conflict;
+		if (!current) return;
+		untrack(() => void current.load());
+		return () => current.dispose();
+	});
+	const switchHref = $derived(`${href(folderPath)}?edit${editor.target.root.scope !== "repo" && editor.branch ? `&ref=${encodeURIComponent(editor.branch)}` : ""}`);
 	// Recent, Starred and Tray (A14), folded in from Everything: each row opens the folder its file sits in.
 	const collection = $derived.by(() => {
 		if (!project) return [];
@@ -101,13 +165,13 @@
 	});
 	$effect(() => {
 		if (!project) return;
-		if (view.view === "folder") {
+		if (view.view === "folder" && !editing) {
 			void folderPath;
 			void folder.load();
 		} else if (view.view === "history") void history.load();
 	});
 	$effect(() => {
-		if (!project || view.view !== "folder" || mode.mode !== "columns") return;
+		if (!project || view.view !== "folder" || editing || mode.mode !== "columns") return;
 		void folderPath;
 		void columns.load();
 	});
@@ -119,11 +183,83 @@
 	$effect(() => {
 		if (allVersionsOf) void allVersions.load();
 	});
-	// The shell's right panel Inspector tab tells of the same entry (its props), while this page shows it.
+	// The selected file's object (F50): what its comments hang on, made the first time it is asked for.
+	let objectOf = $state<{ path: string; id: string } | null>(null);
+	const fileComments = new PanelComments();
+	$effect(() => {
+		const id = project?.id;
+		const path = target && !target.dir ? target.path : null;
+		if (!id || !path) {
+			objectOf = null;
+			void fileComments.load(null);
+			return;
+		}
+		if (objectOf?.path === path) return;
+		untrack(() => {
+			filesApi.object(id, path).then(
+				(found) => {
+					if (target?.path !== path) return;
+					objectOf = { path, id: found.id };
+					void fileComments.load(found.id);
+				},
+				() => (objectOf = null),
+			);
+		});
+	});
+	$effect(() => () => fileComments.system.dispose());
+	const fileObject = $derived(objectOf && objectOf.path === target?.path ? objectOf.id : null);
+	// The shell's right panel Inspector tab tells of the same entry (its props), while this page shows it; its Comments tab the file's threads.
 	$effect(() => {
 		if (!panel) return;
 		const row = target;
-		return panel.setObject(row ? { id: row.path, kind: row.bundle ? row.kind.toLowerCase() : "file", title: row.name, href: rowHref(row) ?? undefined, props: inspector.props, comments: false } : null);
+		return panel.setObject(row ? { id: fileObject ?? row.path, kind: row.bundle ? row.kind.toLowerCase() : "file", title: row.name, href: rowHref(row) ?? undefined, props: inspector.props, comments: !!fileObject } : null);
+	});
+
+	// Uploads (A11): a queue with progress, Cancel and Retry; what arrives moves into the open folder.
+	const uploads = new UploadQueue();
+	const drop = new FileDrop(
+		(files) => upload(files),
+		() => !!project && view.view === "folder" && !editing,
+	);
+	const bulk = new FilesBulk(projectId, { notify, urlOf: (id, path) => rawFileUrl(id, { scope: "workspace" }, path) });
+
+	// Repositories in Files (A13): each a folder `repos/<slug>`; the open one's inspector has its ref picker.
+	const repos = new FilesRepos(projectId, { notify });
+	$effect(() => {
+		if (project) void repos.load();
+	});
+	const openRepo = $derived(view.view === "folder" ? repoOfFolder(repos.repos, folderPath) : null);
+	$effect(() => {
+		if (openRepo) void repos.loadBranches(openRepo.repo.id);
+	});
+	const sideRepos = $derived(repos.repos.map((r) => ({ name: r.repo.slug, href: href(repoFolder(r.repo.slug)), branch: r.branch, active: openRepo?.repo.id === r.repo.id })));
+	const places = $derived<FindPlace[]>([{ scope: "workspace" }, ...repos.repos.filter((r) => r.status === "ready").map((r) => ({ scope: "repo" as const, repo: r.repo.slug, name: r.repo.slug }))]);
+
+	// ⌘O finds a file by name, ⌘⇧F searches in them (A13).
+	const find = new FileFind(projectId, () => places);
+	const search = new FileSearch(projectId);
+	const placePath = (place: FindPlace, path: string) => (place.scope === "repo" ? `${repoFolder(place.repo)}/${path}` : path);
+	function openFound(place: FindPlace, path: string, line?: number) {
+		find.close();
+		search.close();
+		const full = placePath(place, path);
+		const ask = line ? `?edit#L${line}` : "";
+		if (line) void goto(`${href(full)}${ask}`);
+		else void goto(href(parentOf(full))).then(() => folder.select({ ids: [full], anchor: full, cursor: full }));
+	}
+	function findIn(place?: FindPlace) {
+		if (place) search.setPlace(place);
+		search.show();
+	}
+	$effect(() => {
+		if (!project) return;
+		return untrack(() => {
+			const off = [
+				commands.provide("palette.files", () => void find.show()),
+				commands.provide("files.search", () => findIn()),
+			];
+			return () => off.forEach((f) => f());
+		});
 	});
 
 	const APP_OF: Record<string, string> = { item: "items", doc: "docs", proto: "prototypes", canvas: "canvas", flow: "automations", app: "apps", album: "photos" };
@@ -152,22 +288,28 @@
 		else void goto(`/${slug}/${scope}/${APP_OF[kind]}?new=1&in=${encodeURIComponent(folderPath)}`);
 	}
 
-	/** Uploads land in `uploads/`, then move into the open folder. */
-	async function upload(files: FileList | null) {
+	/** Uploads land in `uploads/`, then move into the folder that was open when they started. */
+	function upload(files: FileList | readonly File[] | null) {
 		const id = projectId();
 		if (!id || !files?.length) return;
-		const paths: string[] = [];
-		for (const file of files) {
-			try {
-				paths.push((await uploadFile(id, file)).path);
-			} catch (err) {
-				notify(`${file.name} could not be uploaded: ${err instanceof Error ? err.message : String(err)}`, "error");
-			}
-		}
-		if (!paths.length) return;
-		if (paths.every((p) => parentOf(p) === folderPath)) await folder.load();
-		else await folder.moveTo(folderPath, paths);
-		notify(paths.length === 1 ? "Uploaded 1 file" : `Uploaded ${paths.length} files`);
+		const into = folderPath;
+		uploads.add(id, [...files], async (paths) => {
+			if (!paths.length) return;
+			if (paths.every((p) => parentOf(p) === into)) await folder.load();
+			else await folder.moveTo(into, paths);
+			find.stale();
+			notify(paths.length === 1 ? "Uploaded 1 file" : `Uploaded ${paths.length} files`);
+		});
+	}
+
+	/** The bar over two or more selected (A11). */
+	function onbulk(action: string) {
+		const paths = folder.selected;
+		const rows = folder.all.filter((row) => paths.includes(row.path));
+		if (action === "download") void bulk.download(rows, folderPath, folderName);
+		else if (action === "copy") void bulk.copyPaths(paths);
+		else if (action === "attach") bulk.chooseItem(paths);
+		else if (action === "trash") void folder.trash(paths).then(() => trash.load());
 	}
 
 	async function copyPath(path: string) {
@@ -217,14 +359,17 @@
 	}
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} ondragenter={drop.window.dragenter} ondragleave={drop.window.dragleave} ondrop={drop.window.drop} ondragend={drop.window.dragend} />
 <svelte:head><title>{view.view === "folder" ? "Files" : SIDE_TITLES[view.view]} · {title}</title></svelte:head>
 
 {#snippet actions()}
 	{#if project && view.view === "folder"}
 		<Segmented items={FILES_VIEW_ITEMS} value={mode.mode} onchange={(value) => mode.set(value)} size="sm" role="radio" compact label="View" />
 		<NewMenu folder={folderName} disabled={folder.busy} {onnew} />
-		<input bind:this={uploadInput} type="file" multiple hidden onchange={(e) => void upload(e.currentTarget.files).then(() => (e.currentTarget.value = ""))} />
+		<input bind:this={uploadInput} type="file" multiple hidden onchange={(e) => {
+			upload(e.currentTarget.files);
+			e.currentTarget.value = "";
+		}} />
 	{/if}
 {/snippet}
 
@@ -253,7 +398,12 @@
 		onconfirm={() => void inspector.history.restore().then(() => folder.load())}
 		oncancel={() => inspector.history.cancelRestore()}
 		{onclose}
+		comments={fileObject ? fileThreads : undefined}
 	/>
+{/snippet}
+
+{#snippet fileThreads()}
+	<ObjectCommentsView comments={fileComments.system} title={inspector.row?.name ?? ""} members={fileComments.members} me={auth.user?.id} canWrite={!!auth.user} onfromfiles={(key) => fileComments.fromFiles(key)} />
 {/snippet}
 
 <FilesPage
@@ -263,6 +413,7 @@
 	rootHref={project ? href("") : null}
 	folders={topFolders}
 	{projects}
+	repos={sideRepos}
 	historyHref={project ? href("~history") : null}
 	trashHref={project ? href("~trash") : null}
 	trashCount={project && trash.loaded ? trash.entries.length : null}
@@ -287,6 +438,36 @@
 			<div class="p-empty-title">Files live in projects</div>
 			<div class="p-empty-text">Pick a project from the column to see its files, its history and its trash.</div>
 		</div>
+	{:else if conflict}
+		<section class="conflict-mode" data-files-conflict={conflict.id}>
+			<div class="conflict-bar">
+				<Button size="sm" variant="ghost" onclick={closeConflict}>Back to files</Button>
+			</div>
+			{#key conflict}
+				<ConflictView review={conflict} canEdit phone={viewport.phone} onasked={() => panel?.ask()} />
+			{/key}
+		</section>
+	{:else if editing}
+		<FilesEditor
+			name={editor.name}
+			path={folderPath}
+			status={editor.status}
+			error={editor.error}
+			text={editor.draft}
+			readOnly={editor.readOnly}
+			ref={editor.ref}
+			sha={editor.sha}
+			{switchHref}
+			folderHref={href(parentOf(folderPath))}
+			line={editor.line}
+			phone={viewport.phone}
+			lines={editor.lines}
+			dirty={editor.dirty}
+			saving={editor.saving}
+			onchange={(text) => editor.edit(text)}
+			onsave={() => void editor.save()}
+			onretry={() => void editor.load()}
+		/>
 	{:else if view.view === "history"}
 		<HistoryView
 			commits={history.commits}
@@ -389,15 +570,45 @@
 						onclear={() => folder.clearSelection()}
 						onrenamecommit={(typed) => void folder.commitRename(typed)}
 						onrenamecancel={() => folder.cancelRename()}
+						bulkbar={folder.selected.length > 1 ? bulkbar : undefined}
 					/>
 				{/if}
+				{#if mode.mode !== "list" && folder.selected.length > 1}{@render bulkbar()}{/if}
 			</div>
 			{#if folder.selected.length}
 				{@render insp(() => folder.clearSelection())}
+			{:else if openRepo}
+				<RepoInspector
+					entry={openRepo}
+					branches={branchesOf(repos.branches[openRepo.repo.id], openRepo.branch)}
+					busy={repos.busy === openRepo.repo.id}
+					canWrite={!!auth.user}
+					onbranch={(name) => void repos.checkout(openRepo.repo.id, name).then((ok) => {
+						if (ok) find.stale();
+						if (ok) void folder.load();
+					})}
+					onfetch={() => void repos.fetch(openRepo.repo.id)}
+					onreadonly={(on) => void repos.setReadOnly(openRepo.repo.id, on)}
+					onfind={() => void find.show()}
+					onsearch={() => findIn({ scope: "repo", repo: openRepo.repo.slug, name: openRepo.repo.slug })}
+				/>
 			{/if}
+			<!-- Files dragged in from the desktop upload into this folder (A11). -->
+			<div class="drop" class:on={drop.state !== "idle"} role="presentation" ondragenter={drop.area.dragenter} ondragover={drop.area.dragover} ondragleave={drop.area.dragleave} ondrop={drop.area.drop} data-files-drop={drop.state}>
+				<DropTarget label={folderName} state={drop.state} hint={drop.state === "reject" ? "Uploads go into a folder" : `Upload into ${folderName}`} hintIcon="upload" hintAt="mid" class="target" />
+			</div>
 		</div>
 	{/if}
 </FilesPage>
+
+{#snippet bulkbar()}
+	<BulkBar {bulk} count={folder.selected.length} busy={folder.busy} onaction={onbulk} onclear={() => folder.clearSelection()} />
+{/snippet}
+
+<UploadProgress entries={uploads.entries} progress={uploads.progress} active={uploads.active} oncancel={(id) => uploads.cancel(id)} onretry={(id) => uploads.retry(id)} ondismiss={(id) => uploads.dismiss(id)} onclear={() => uploads.clear()} />
+<FilePicker picker={fileComments.picker} />
+<QuickOpen {find} onopen={(place, path) => openFound(place, path)} />
+<SearchPanel {search} {places} onopen={(place, path, line) => openFound(place, path, line)} />
 
 {#if allVersionsOf}
 	<Modal label="Version history" width={960} height={620} onclose={() => (allVersionsOf = null)}>
@@ -425,11 +636,37 @@
 {/if}
 
 <style>
+	.conflict-mode {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		overflow: auto;
+		padding: 12px 16px;
+	}
+	.conflict-bar {
+		display: flex;
+		margin-bottom: 8px;
+	}
 	.split {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		min-height: 0;
 		height: 100%;
+		position: relative;
+	}
+	.drop {
+		position: absolute;
+		inset: 8px;
+		display: none;
+		z-index: 5;
+	}
+	.drop.on {
+		display: flex;
+	}
+	.drop > :global(.target) {
+		flex: 1;
 	}
 	.split > :global(.p-inspector) {
 		width: 320px;

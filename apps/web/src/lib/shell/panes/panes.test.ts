@@ -1,6 +1,14 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { PANES_KEY, PaneState, resizeFrom } from "./panes.svelte.ts";
+import { PANES_KEY, PaneState, resizeFrom, tabSearch } from "./panes.svelte.ts";
+
+describe("a tab's remembered query", () => {
+	test("keeps the view, drops one-shot asks such as ?new=1", () => {
+		expect(tabSearch("?view=board&new=1&in=SHED")).toBe("?view=board");
+		expect(tabSearch("?new=1")).toBe("");
+		expect(tabSearch("")).toBe("");
+	});
+});
 
 const memory = () => {
 	const data = new Map<string, string>();

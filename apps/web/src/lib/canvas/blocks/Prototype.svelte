@@ -35,7 +35,7 @@
 	selected={view.selected}
 	busy={view.busy}
 	{canEdit}
-	onopen={preview ? undefined : (screenId) => (screenId ? prototypes.open(block.id, screenId) : canvas.expand(block.id))}
+	onopen={preview ? undefined : (screenId) => (prototypes.openPage(block.id, screenId) || (screenId ? prototypes.open(block.id, screenId) : canvas.expand(block.id)))}
 	onselect={preview ? undefined : (screenId) => prototypes.toggleScreen(block, screenId)}
 	onrefine={() => void prototypes.refine(block)}
 	onspec={board ? () => prototypes.createSpec(block) : undefined}

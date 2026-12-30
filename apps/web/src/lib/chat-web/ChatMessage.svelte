@@ -1,0 +1,155 @@
+<script lang="ts">
+	/*
+	 * One line of Chat (W36): the author's avatar, name, time and agent badge (only on the first of a run, `cont`
+	 * hides them), the text, its files, its reactions, its thread's summary and, on hover, the actions bar. Editing
+	 * swaps the text for a box: Enter saves, Esc leaves it.
+	 */
+	import type { ConversationMessageDto } from "@yard/shared/contract";
+	import { AttachmentCard, Avatar, Badge, MessageHoverBar, Popover, QUICK_REACTIONS, ReactionBar, ThreadSummary } from "@yard/shared/ui";
+	import AgentReply from "#lib/chat/AgentReply.svelte";
+	import { messageFileName } from "#lib/messages/messages.svelte.ts";
+	import { clock } from "./chat-model.ts";
+
+	interface Props {
+		message: ConversationMessageDto;
+		/** Follows a line by the same author within minutes: no avatar or name. */
+		cont?: boolean;
+		mine: boolean;
+		/** The thread's first message, drawn at the top of the thread: no thread summary, no Reply. */
+		root?: boolean;
+		/** This line's thread is the one open. */
+		threadOpen?: boolean;
+		threadHref?: string;
+		/** Is edited now (↑ in the composer). */
+		editing?: boolean;
+		fileSrc: (path: string) => string;
+		attachmentKind: (path: string) => "image" | "video" | "file";
+		onreact: (emoji: string) => void;
+		onreply?: () => void;
+		onask: () => void;
+		onlink: () => void;
+		onitem: () => void;
+		oncopy: () => void;
+		onpin: () => void;
+		onunread: () => void;
+		onedit: (body: string) => void;
+		ondelete: () => void;
+		/** Starts or leaves editing. */
+		oneditstart: (on: boolean) => void;
+		onopenfile?: (path: string) => void;
+	}
+
+	let { message, cont = false, mine, root = false, threadOpen = false, threadHref, editing = false, fileSrc, attachmentKind, onreact, onreply, onask, onlink, onitem, oncopy, onpin, onunread, onedit, ondelete, oneditstart, onopenfile }: Props = $props();
+
+	let reactAt = $state<HTMLElement | null>(null); // ui-state: the Add reaction picker's anchor
+	let draft = $state(""); // ui-state: the edit box's text while editing
+	const deleted = $derived(!!message.deletedAt);
+
+	function startEdit() {
+		draft = message.body;
+		oneditstart(true);
+	}
+
+	$effect(() => {
+		if (editing) draft = message.body;
+	});
+
+	function editKey(event: KeyboardEvent) {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			oneditstart(false);
+		} else if (event.key === "Enter" && !event.shiftKey) {
+			event.preventDefault();
+			const body = draft.trim();
+			if (body && body !== message.body) onedit(body);
+			oneditstart(false);
+		}
+	}
+
+	const focus = (node: HTMLTextAreaElement) => {
+		node.focus();
+		node.setSelectionRange(node.value.length, node.value.length);
+	};
+</script>
+
+<div class="p-msg line" class:cont id="m-{message.id}" data-message={message.id}>
+	<Avatar name={message.author.name} seed={message.author.id} src={message.author.image} square={message.byAgent} size={28} />
+	<div class="p-msg-body">
+		{#if !cont}
+			<div class="p-msg-meta">
+				<b>{message.byAgent ? (message.agent?.label ?? message.author.name) : message.author.name}</b>
+				{#if message.byAgent}<Badge tone="accent" icon="bot">Agent</Badge>{/if}
+				<span class="p-c3 p-num" title={new Date(message.createdAt).toLocaleString()}>{clock(message.createdAt)}</span>
+				{#if message.pinnedAt}<span class="p-c3 pin" title="Pinned to the channel">Pinned</span>{/if}
+			</div>
+		{/if}
+		{#if deleted}
+			<p class="p-c3 gone">This message was deleted.</p>
+		{:else if editing}
+			<textarea class="p-input edit" rows="2" aria-label="Edit message" bind:value={draft} onkeydown={editKey} use:focus></textarea>
+			<p class="p-c3 hint">Enter saves · Esc cancels</p>
+		{:else}
+			{#if message.body}<AgentReply text={message.body} />{/if}
+			{#if message.editedAt}<span class="p-c3 edited">(edited)</span>{/if}
+		{/if}
+		{#if !deleted && message.attachments.length}
+			<div class="files">
+				{#each message.attachments as path (path)}
+					<AttachmentCard name={messageFileName(path)} kind={attachmentKind(path)} src={fileSrc(path)} onlink={onlink} onopen={onopenfile ? () => onopenfile(path) : undefined} />
+				{/each}
+			</div>
+		{/if}
+		{#if message.reactions.length}
+			<ReactionBar reactions={message.reactions} {onreact} onadd={(a) => (reactAt = a)} />
+		{/if}
+		{#if !root && message.replies > 0 && !message.threadRootId}
+			<ThreadSummary replies={message.replies} href={threadHref} open={threadOpen} />
+		{/if}
+	</div>
+	{#if !deleted && !editing}
+		<MessageHoverBar {onreact} onreply={root ? undefined : onreply} {onask} {onlink} {onitem} {oncopy} {onpin} pinned={!!message.pinnedAt} {onunread} onedit={mine && !message.byAgent ? startEdit : undefined} ondelete={mine ? ondelete : undefined} />
+	{/if}
+</div>
+
+{#if reactAt}
+	<Popover anchor={reactAt} placement="top-start" width={240} padding={8} label="Add reaction" onclose={() => (reactAt = null)}>
+		<div class="quick">
+			{#each QUICK_REACTIONS as emoji (emoji)}
+				<button type="button" class="p-ib" aria-label="React {emoji}" onclick={() => (onreact(emoji), (reactAt = null))}>{emoji}</button>
+			{/each}
+		</div>
+	</Popover>
+{/if}
+
+<style>
+	.files {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 4px;
+	}
+	.gone,
+	.hint {
+		margin: 0;
+		font-size: var(--text-sm);
+	}
+	.edited,
+	.pin {
+		font-size: var(--text-sm);
+	}
+	.edit {
+		width: 100%;
+		min-height: 56px;
+		resize: vertical;
+		padding: 6px 8px;
+		font: inherit;
+	}
+	.quick {
+		display: flex;
+		gap: 2px;
+	}
+	.quick button {
+		font-size: var(--text-lg);
+	}
+</style>

@@ -1867,6 +1867,10 @@ export const EnqueueMergeBody = z
 	})
 	.refine((b) => !(b.into && b.newProject), { message: "Merge into a branch or a new project, not both.", path: ["newProject"] })
 	.meta({ id: "EnqueueMergeBody" });
+/** The waiting projects of the merge queue in their new order (`POST …/merge-queue/order`); those not named keep their order after them. */
+export const MergeQueueOrderBody = z
+	.object({ containerIds: z.array(z.string()).min(1).max(200) })
+	.meta({ id: "MergeQueueOrderBody" });
 /** What was queued, and why the others were not; the project made to merge into, when one was asked for. */
 export const EnqueueMergeResult = z
 	.object({ queue: MergeQueue, skipped: z.array(z.object({ containerId: z.string(), reason: z.string() })), project: z.object({ id: z.string(), slug: z.string(), title: z.string(), branch: z.string() }).optional() })

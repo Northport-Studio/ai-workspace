@@ -54,6 +54,11 @@ export function rollbackMigration(spec: RollbackSpec): RollbackResult {
 		saveJournal(spec.backupDir, journal);
 		return { reversed: 0, restored: [], journal };
 	}
+	// The empty directories the run made above `rel`; never one that was there before it (`kept`).
+	const kept = new Set(journal.kept ?? []);
+	const pruneAbove = (rel: string) => {
+		for (let dir = parentOf(rel); dir && !kept.has(dir); dir = parentOf(dir)) safeRemoveDir(root, dir);
+	};
 	let reversed = 0;
 	/** Moves whose old place is taken (a later step made a directory there): tried again once the written files went. */
 	const blocked: AppliedMove[] = [];
@@ -61,7 +66,7 @@ export function rollbackMigration(spec: RollbackSpec): RollbackResult {
 		renameEntry(root, to, from, chown);
 		reversed++;
 		// The directories the move made, when nothing else is in them now.
-		for (let dir = parentOf(to); dir; dir = parentOf(dir)) safeRemoveDir(root, dir);
+		pruneAbove(to);
 	};
 	for (const move of [...journal.applied].reverse()) {
 		// Recorded before it was done: a crash may have stopped it, so it is undone only when it happened.
@@ -75,7 +80,7 @@ export function rollbackMigration(spec: RollbackSpec): RollbackResult {
 	for (const op of journal.plan.ops) {
 		if (op.op !== "write" || backedUp.has(op.path)) continue;
 		removeEntry(root, op.path);
-		for (let dir = parentOf(op.path); dir; dir = parentOf(dir)) safeRemoveDir(root, dir);
+		pruneAbove(op.path);
 	}
 	for (const move of blocked) if (entryKind(root, move.to) !== null && entryKind(root, move.from) === null) reverse(move);
 	for (const rel of backedUp) {

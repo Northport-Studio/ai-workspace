@@ -20,3 +20,4 @@ export * from "./trash.ts";
 export * from "./live-docs.ts";
 export * from "./run-move.ts";
 export * from "./automations.ts";
+export * from "./code.ts";

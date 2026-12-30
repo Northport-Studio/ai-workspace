@@ -95,6 +95,10 @@ const CONTAINER = {
 	slug: "bulk-select",
 	title: "Bulk select in the users table",
 	workspaceId: "w-demo",
+	status: "running",
+	closedAt: null,
+	mergeQueue: null,
+	readyToMergeAt: null,
 	repos: [],
 	additions: 184,
 	deletions: 37,
@@ -108,7 +112,45 @@ const CONTAINER = {
 		{ text: "Bulk actions bar: Assign, Archive, Delete", status: "pending" },
 		{ text: "Tests for the selection and the bar", status: "pending" },
 	],
-	criteria: { done: 2, total: 5, open: 3, skipped: 0 },
+	criteria: {
+		done: 2,
+		total: 5,
+		open: [
+			{ text: "Shift-click selects a range of rows", reason: null, blocked: null, priority: "must", area: null, tags: [] },
+			{ text: "The bulk bar shows Assign, Archive and Delete", reason: null, blocked: null, priority: "must", area: null, tags: [] },
+			{ text: "⌘A selects every row on the page", reason: "Waiting on the keyboard map", blocked: null, priority: "should", area: null, tags: [] },
+		],
+		skipped: [],
+		breakdown: { marked: true, priorities: { must: { done: 2, total: 4, skipped: 0 }, should: { done: 0, total: 1, skipped: 0 }, nice: { done: 0, total: 0, skipped: 0 } } },
+		acceptedAt: null,
+		ticks: [
+			{ text: "Every row has a checkbox", tickedAt: ago(40), commits: {} },
+			{ text: "The header checkbox selects the page", tickedAt: ago(20), commits: {} },
+		],
+		lastCheck: null,
+	},
+	progress: {
+		state: "in_progress",
+		currentPhase: 2,
+		updated: ago(3),
+		lastAction: "Wiring shift-click",
+		nextStep: null,
+		phases: [
+			{ title: "Selection", steps: [
+				{ n: 1, text: "Add a checkbox column", status: "done", note: null, commit: null },
+				{ n: 2, text: "Selection state", status: "done", note: null, commit: null },
+			] },
+			{ title: "Bulk actions", steps: [
+				{ n: 3, text: "Shift-click ranges and ⌘A", status: "in_progress", note: null, commit: null },
+				{ n: 4, text: "Bulk actions bar", status: "pending", note: null, commit: null },
+				{ n: 5, text: "Tests for the selection and the bar", status: "pending", note: null, commit: null },
+			] },
+		],
+	},
+	linkedItems: [
+		{ kind: "doc", id: "doc_users01", label: "Users table spec" },
+		{ kind: "prototype", id: "bulk-bar", label: "Bulk bar prototype" },
+	],
 	context: [{ key: "doc:spec", kind: "doc", title: "Users table spec", files: 1 }],
 	attachments: [],
 } as unknown as ItemContainer;
@@ -116,7 +158,7 @@ const CONTAINER = {
 /** An item's page on a demo item: `state` picks loading, ready, deleted or not found. */
 export function demoItemPage(state: "ready" | "loading" | "deleted" | "not-found" | "failure", tab: string | null): ItemPageState<AppsView, ProjectPreviews, TerminalList> {
 	const row = demoItems()[2]!;
-	const item = { ...row, slug: "bulk-select", bundlePath: ".yard/items/NORTH-122", accountId: null, remoteMachineId: null, containerId: null, taskId: null, lifecycle: null, plan: null, progress: null, report: null, links: [], needs: [], review: null, deletedAt: state === "deleted" ? ago(5) : null } as unknown as Item;
+	const item = { ...row, slug: "bulk-select", bundlePath: ".yard/items/NORTH-122", accountId: null, remoteMachineId: null, containerId: "c-demo", taskId: null, lifecycle: null, plan: null, progress: null, report: null, links: [], needs: [], review: null, deletedAt: state === "deleted" ? ago(5) : null } as unknown as Item;
 	const detail: ItemDetail = { item, children: demoItems().slice(5, 7), outputs: { branches: [{ repo: "northport/web", branch: "yard/bulk-select", prUrl: "https://example.invalid/pr/482" }], files: [], reportAt: null }, aliases: [] } as unknown as ItemDetail;
 	const page = new ItemPageState<AppsView, ProjectPreviews, TerminalList>({
 		lookup: async () => (state === "not-found" ? { item: null, redirect: null } : { item: detail, redirect: null }) as never,

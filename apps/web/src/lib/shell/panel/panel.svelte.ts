@@ -60,6 +60,8 @@ export interface PanelDeps {
 	/** The app the page is in: each app keeps its own panel. */
 	app: () => string | null;
 	slots: ChromeSlots;
+	/** Puts text in Ask's composer (`askAbout`). */
+	draft?: (text: string) => void;
 }
 
 export class PanelState {
@@ -131,6 +133,13 @@ export class PanelState {
 	/** Mod+J: Ask, with the composer focused; again on Ask, the panel goes. */
 	ask(): void {
 		if (this.open && this.tab === "ask") return this.close();
+		this.show("ask");
+		this.focusAsk += 1;
+	}
+
+	/** "Ask about this": Ask opens (it stays open when it is), its composer holding `text` and focused. */
+	askAbout(text: string): void {
+		this.#deps.draft?.(text);
 		this.show("ask");
 		this.focusAsk += 1;
 	}

@@ -428,3 +428,32 @@ describe("a runner older than this app (a terminal install from before, say)", (
 		expect((await denied.state()).task).toMatchObject({ ok: false, error: { code: "YRD-UPDATE-002" }, events: [{ type: "detail", text: expect.stringContaining("EACCES") }] });
 	});
 });
+
+describe("running a project on this computer (O53)", () => {
+	test("Start moves the project's app to this computer's runner, state lists it, Stop stops it", async () => {
+		const server = serve(new DesktopBackend(fixtureDeps("computer")));
+		await server.get("/api/state");
+		const started = await server.post("/api/runs/start", { workspace: "ws_asset_library", kind: "playtest" });
+		expect(started.status).toBe(200);
+		expect(await started.json()).toMatchObject({ id: "app_assets", workspace: "ws_asset_library", kind: "playtest", state: "running", url: "https://assets.northport.run" });
+		const state = (await (await server.get("/api/state")).json()) as { runs: { id: string; state: string }[] };
+		expect(state.runs.map((r) => r.id)).toContain("app_assets");
+		const stopped = await server.post("/api/runs/stop", { id: "app_assets" });
+		expect(await stopped.json()).toMatchObject({ id: "app_assets", state: "stopped", url: null });
+	});
+
+	test("an app already here is started where it is; a project without one, or a bad body, is refused", async () => {
+		const backend = new DesktopBackend(fixtureDeps("computer"));
+		const server = serve(backend);
+		await server.get("/api/state");
+		expect(await (await server.post("/api/runs/start", { workspace: "ws_marketing_site" })).json()).toMatchObject({ id: "app_site", state: "running", kind: "run" });
+		await expect(backend.startRun("ws_nothing")).rejects.toThrow(/no app to run/);
+		expect((await server.post("/api/runs/start", {})).status).toBe(400);
+	});
+
+	test("a computer that is not connected runs nothing and lists no runs", async () => {
+		const backend = new DesktopBackend(fixtureDeps("stopped"));
+		expect((await backend.state()).runs).toEqual([]);
+		await expect(backend.startRun("ws_asset_library")).rejects.toThrow(/cannot run projects here/);
+	});
+});

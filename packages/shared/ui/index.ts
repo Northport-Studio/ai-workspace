@@ -34,3 +34,9 @@ export * from "./rich.ts";
 // F27: code (diffs, conflicts, git).
 export * from "./diff.ts";
 export * from "./git.ts";
+// W36: Chat's parts.
+export * from "./chat.ts";
+// W41, W45: the Runs app's parts.
+export * from "./runs.ts";
+// W22: the Projects table of Items.
+export * from "./items.ts";

@@ -502,6 +502,14 @@ export class PrototypeBlocks {
 		this.canvas.blockChats.openLog(block);
 	}
 
+	/** A52: on the Canvas app a prototype opens on its own `.yproto` page (on `screenId`, when given). False where the page keeps the review over the canvas. */
+	openPage(blockId: string, screenId?: string | null): boolean {
+		const href = this.canvas.objectPrototypeHref(blockId, screenId);
+		if (!href) return false;
+		void goto(href);
+		return true;
+	}
+
 	/** The folder of a round, in Files. */
 	openFolder(block: PrototypeBlock, round = block.round): void {
 		const href = block.dir && round > 0 ? this.canvas.host.fileHref?.(roundDir(block.dir, round), true) : undefined;

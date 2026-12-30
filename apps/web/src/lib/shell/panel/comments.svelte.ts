@@ -1,67 +1,66 @@
 /**
- * The right panel's Comments tab (plan F39): the comment threads on the page's object (`/v1/objects/{id}/comments`),
- * read when the object changes, and a new thread on the whole object.
+ * The right panel's Comments tab (plan F39, F50): the comment threads on the page's object, read when the object
+ * changes and kept current (`ObjectComments`: answers, Resolve and Reopen, places, attachments), the people `@`
+ * offers (the project's members, read once per project), and the "Add from Files" picker its drafts attach from.
  */
-import type { components } from "@yard/shared/client";
+import type { CommentThread as Thread } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
-import { errorText } from "#lib/format/nav.ts";
+import { ObjectComments, type ObjectCommentsClient, apiObjectCommentsClient } from "#lib/comments/object-comments.svelte.ts";
+import type { CommentMember } from "#lib/comments/thread-items.ts";
+import { FilePickerState } from "#lib/files/file-picker.svelte.ts";
+import { toasts } from "#lib/state/toasts.svelte.ts";
 
-export type CommentThread = components["schemas"]["CommentThread"];
+export type CommentThread = Thread;
 
-export interface CommentsClient {
-	list(objectId: string): Promise<CommentThread[]>;
-	start(objectId: string, body: string): Promise<unknown>;
-}
+/** The members of a project, for `@`. */
+export type MembersOf = (projectId: string) => Promise<CommentMember[]>;
 
-export const apiCommentsClient: CommentsClient = {
-	list: async (id) => (await unwrap(api.GET("/v1/objects/{id}/comments", { params: { path: { id } } }))).threads,
-	start: async (id, body) => unwrap(api.POST("/v1/objects/{id}/comments", { params: { path: { id } }, body: { anchor: { kind: "object" }, body, attachments: [] } })),
+export const apiMembersOf: MembersOf = async (ws) => {
+	const share = await unwrap(api.GET("/v1/workspaces/{ws}/share", { params: { path: { ws } } }));
+	return share.members.filter((m) => m.role !== null).map((m) => ({ id: m.userId, name: m.name }));
 };
 
 export class PanelComments {
-	objectId = $state<string | null>(null);
-	threads = $state.raw<CommentThread[]>([]);
-	draft = $state("");
-	loading = $state(false);
-	sending = $state(false);
-	error = $state<string | null>(null);
-	readonly #client: CommentsClient;
+	readonly system: ObjectComments;
+	readonly picker = new FilePickerState();
+	members = $state.raw<CommentMember[]>([]);
+	#membersOf: MembersOf;
+	#membersFor: string | null = null;
 
-	constructor(client: CommentsClient = apiCommentsClient) {
-		this.#client = client;
+	constructor(client: ObjectCommentsClient = apiObjectCommentsClient, membersOf: MembersOf = apiMembersOf) {
+		this.system = new ObjectComments(client, { toast: (text) => toasts.show(text, "error") });
+		this.#membersOf = membersOf;
+	}
+
+	get objectId(): string | null {
+		return this.system.ref;
+	}
+	get threads(): CommentThread[] {
+		return this.system.threads;
+	}
+	get loading(): boolean {
+		return this.system.loading;
+	}
+	get error(): string | null {
+		return this.system.error;
 	}
 
 	async load(objectId: string | null): Promise<void> {
-		this.objectId = objectId;
-		this.threads = [];
-		this.error = null;
-		if (!objectId) return;
-		this.loading = true;
-		try {
-			const threads = await this.#client.list(objectId);
-			if (this.objectId === objectId) this.threads = threads;
-		} catch (err) {
-			if (this.objectId === objectId) this.error = errorText(err);
-		} finally {
-			this.loading = false;
+		await this.system.load(objectId);
+		const project = this.system.projectId;
+		if (project && project !== this.#membersFor) {
+			this.#membersFor = project;
+			this.#membersOf(project).then(
+				(members) => this.#membersFor === project && (this.members = members),
+				() => {},
+			);
 		}
 	}
 
-	async send(): Promise<boolean> {
-		const id = this.objectId;
-		const body = this.draft.trim();
-		if (!id || !body || this.sending) return false;
-		this.sending = true;
-		try {
-			await this.#client.start(id, body);
-			this.draft = "";
-			await this.load(id);
-			return true;
-		} catch (err) {
-			this.error = errorText(err);
-			return false;
-		} finally {
-			this.sending = false;
-		}
+	/** "From Files" for the draft under `key`: the picker on the object's project; the picked files attach. */
+	fromFiles(key: string): void {
+		const project = this.system.projectId;
+		if (!project) return;
+		void this.picker.show(project, { onpick: (files) => this.system.attachPaths(key, files) });
 	}
 }

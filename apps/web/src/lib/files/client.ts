@@ -3,7 +3,7 @@
  * inspector's copies, versions and thumbnails (A7, A9, A34). One function per route over the typed client, so the
  * systems take a `FilesClient` and the tests hand them a fake.
  */
-import type { FileCopies, FileMoveResult, FileVersionContent, FileVersions, FolderListing, HistoryDiff, ProjectCommit, ProjectHistory, TrashEntry, TrashList, TrashRestoreResult } from "@yard/shared/contract";
+import type { FileAttachResult, FileCopies, FileMoveResult, FileObject, FileVersionContent, FileVersions, FolderListing, HistoryDiff, ProjectCommit, ProjectHistory, TrashEntry, TrashList, TrashRestoreResult } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import type { Project } from "@yard/shared/contract";
 
@@ -24,6 +24,13 @@ export interface FilesClient {
 	version(project: string, path: string, version: string): Promise<FileVersionContent>;
 	restoreVersion(project: string, path: string, version: string): Promise<{ ok: true; file: string }>;
 	thumb(project: string, path: string, size?: 256 | 1024): Promise<{ content: string; mime: "image/jpeg" }>;
+	/** The object a file (or a bundle) is, made the first time: what its comments hang on (F50). */
+	object(project: string, path: string): Promise<FileObject>;
+	/** Attaches files to an item of the project; the links made, for Undo (A11). */
+	attach(project: string, item: string, paths: string[]): Promise<FileAttachResult>;
+	detach(project: string, links: string[]): Promise<{ removed: number }>;
+	/** The project's items, for "Attach to item". */
+	items(project: string, q: string): Promise<{ id: string; key: string; title: string }[]>;
 }
 
 export type { ProjectCommit };
@@ -48,4 +55,8 @@ export const filesApi: FilesClient = {
 	version: (project, path, version) => unwrap(api.GET("/v1/projects/{project}/files/versions/content", { params: { ...at(project), query: { path, version } } })),
 	restoreVersion: (project, path, version) => unwrap(api.POST("/v1/projects/{project}/files/versions/restore", { params: at(project), body: { path, version } })),
 	thumb: (project, path, size = 256) => unwrap(api.GET("/v1/projects/{project}/files/thumb", { params: { ...at(project), query: { path, size: String(size) as "256" | "1024" } } })),
+	object: (project, path) => unwrap(api.POST("/v1/projects/{project}/files/object", { params: at(project), body: { path } })),
+	attach: (project, item, paths) => unwrap(api.POST("/v1/projects/{project}/files/attach", { params: at(project), body: { item, paths } })),
+	detach: (project, links) => unwrap(api.POST("/v1/projects/{project}/files/detach", { params: at(project), body: { links } })),
+	items: async (project, q) => (await unwrap(api.GET("/v1/projects/{project}/items", { params: { ...at(project), query: { q: q || undefined, limit: 30 } } }))).items,
 };

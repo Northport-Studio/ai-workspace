@@ -119,10 +119,23 @@ export const item = pgTable(
 		/** Plan first (W4): where the plan is. `waiting_approval` waits for a person to approve or ask for changes. */
 		planState: text("plan_state", { enum: ITEM_PLAN_STATES }).notNull().default("none"),
 		approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
+		/**
+		 * The outside thing a mod's sync keeps this item in step with (W24, a Jira issue): `<service>:<externalId>`,
+		 * one item per thing in a project. `external` holds its link, the mod that wrote it, when it last changed
+		 * there, and its outside status (`{v:1, service, externalId, url, mod, syncedAt, state, label}`).
+		 */
+		externalKey: text("external_key"),
+		external: jsonb("external").$type<ItemPart>(),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
-	(t) => [unique("item_project_number").on(t.projectId, t.number), index("item_parent_idx").on(t.parentId), index("item_project_status_idx").on(t.projectId, t.derivedStatus), index("item_org_idx").on(t.orgId)],
+	(t) => [
+		unique("item_project_number").on(t.projectId, t.number),
+		index("item_parent_idx").on(t.parentId),
+		index("item_project_status_idx").on(t.projectId, t.derivedStatus),
+		index("item_org_idx").on(t.orgId),
+		uniqueIndex("item_project_external_unique").on(t.projectId, t.externalKey).where(sql`${t.externalKey} is not null`),
+	],
 );
 
 /** A typed link between two items, also across projects (sub-plan W 3.2, W3). `follows`: a stacked follow-up. */

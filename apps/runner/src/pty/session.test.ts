@@ -72,6 +72,20 @@ describe("pty session", () => {
 		session.write("exit\n");
 		await until(() => session.exited);
 	});
+
+	test("a shell opened on one repo's worktree starts there (the code view's terminal)", async () => {
+		const { driver, spec, home } = setup();
+		const worktree = join(home, "two-repos", "beacon");
+		mkdirSync(worktree, { recursive: true });
+		const session = new PtySession("t-wt", driver, spec, worktree);
+		const seen: PtyServerChunk[] = [];
+		session.start(80, 24, ["sh"]);
+		session.attach((c) => seen.push(c));
+		session.write("pwd\n");
+		await until(() => decode(seen).includes(worktree));
+		session.write("exit\n");
+		await until(() => session.exited);
+	});
 });
 
 describe("closing a terminal on purpose", () => {

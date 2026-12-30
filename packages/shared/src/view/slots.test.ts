@@ -24,6 +24,10 @@ describe("view slots", () => {
 		expect(fitsSlot(["panel.tab"], "pane.tab")).toBe(true);
 		expect(fitsSlot(["everything.view"], "files.view")).toBe(true);
 		expect(fitsSlot(["doc.block"], "panel.tab")).toBe(false);
+		// W18: a mod's item tab, under either name, is drawn by the item page's slot.
+		expect(fitsSlot(["item.tab"], "project.tab")).toBe(true);
+		expect(fitsSlot(["project.tab"], "item.tab")).toBe(true);
+		expect(fitsSlot(["project.overview.card"], "item.overview.card")).toBe(true);
 	});
 
 	test("the old names are reported for a note", () => {

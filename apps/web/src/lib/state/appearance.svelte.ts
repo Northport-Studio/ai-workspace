@@ -3,7 +3,7 @@
  * (`@yard/shared/contract` `AppearancePrefs`).
  *
  * The account keeps them (`prefs.appearance`, through `preferences`), so they follow the person to every browser;
- * `localStorage` keeps this browser's copy, which app.html reads before the first paint, so a reload never flashes the
+ * `localStorage` keeps this browser's copy, which static/theme.js reads before the first paint, so a reload never flashes the
  * other theme or size. This module keeps `<html data-theme data-scale data-font data-motion>` in step afterwards.
  * Pane's tokens read those attributes (`[data-scale="comfortable"]`, `[data-font="opendyslexic"]`, ...).
  */
@@ -32,7 +32,7 @@ const FONTS: readonly Font[] = ["geist", "atkinson", "opendyslexic"];
 const OLD_FONTS: Readonly<Record<string, Font>> = { default: "geist", dyslexic: "opendyslexic" };
 
 /**
- * Themes that no longer exist, and the light or dark each one shows now. app.html reads the same table before
+ * Themes that no longer exist, and the light or dark each one shows now. static/theme.js reads the same table before
  * the first paint (a test keeps them in step).
  */
 export const RETIRED_THEMES: Readonly<Record<string, "light" | "dark">> = {
@@ -230,7 +230,7 @@ export class Appearance {
 	}
 }
 
-/** `data-theme`, `data-scale` and `data-font` on an element, as app.html's pre-paint script sets them. Defaults leave no attribute. */
+/** `data-theme`, `data-scale` and `data-font` on an element, as static/theme.js sets them before the first paint. Defaults leave no attribute. */
 export function applyAttributes(root: HTMLElement, value: StoredAppearance): void {
 	if (value.theme === "system") root.removeAttribute("data-theme");
 	else root.dataset.theme = value.theme;

@@ -8,11 +8,18 @@
 	 * a sidebar view there becomes its filter. In a project, `?view=cycles` and `?view=backlog` are the builtin Cycles
 	 * and Backlog views (W23, `CyclesView`), and Import (from the Cycles bar or the ⋯ menu) opens `ImportDialog`.
 	 * `?new=1` (⌘K Add an item…, W24) opens the quick add and leaves the address.
+	 * `?view=projects` and `?view=ready` (W22, in a project and in `all`) are the Projects table (`ItemsTable` over
+	 * `views/projects.svelte.ts`) and Ready to ship (`ReadyToShipView`, with the merge queue of `#lib/runs`).
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, EmptyState, Icon, IconButton, Menu, MenuItem, PageShell, Segmented } from "@yard/shared/ui";
+	import { Button, EmptyState, Icon, IconButton, ItemsTable, Menu, MenuItem, PageShell, Segmented } from "@yard/shared/ui";
+	import ReadyToShipView from "#lib/items/views/ReadyToShipView.svelte";
+	import { ProjectsWork } from "#lib/items/views/projects.svelte.ts";
+	import { httpProjectsWork } from "#lib/items/views/views-api.ts";
+	import { MergeQueues } from "#lib/runs/merge-queue.svelte.ts";
+	import { httpMergeQueue } from "#lib/runs/merge-queue-api.ts";
 	import { NEW_PARAM } from "#lib/commands/item-actions.ts";
 	import { commands } from "#lib/commands/registry.svelte.ts";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
@@ -31,6 +38,14 @@
 	import { ItemPageState } from "#lib/items/item.svelte.ts";
 	import { httpItemPage, httpItems, itemTools } from "#lib/items/items-api.ts";
 	import { ItemsListState } from "#lib/items/items.svelte.ts";
+	import Composer from "#lib/composer/Composer.svelte";
+	import { appComposer } from "#lib/composer/composer-app.ts";
+	import { ComposerState, composerProps } from "#lib/composer/composer.svelte.ts";
+	import { ItemWork } from "#lib/items/item-work.svelte.ts";
+	import { httpItemWork } from "#lib/items/work-api.ts";
+	import { StartWorkState } from "#lib/patterns/start-work.svelte.ts";
+	import { httpStartWork } from "#lib/patterns/start-work-api.ts";
+	import { StartWork } from "@yard/shared/ui";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -58,10 +73,16 @@
 
 	/** The builtin views drawn by `CyclesView` in a project; in `all` they read as filters. */
 	const CYCLE_VIEWS: readonly ItemsView[] = [{ id: "cycles", label: "Cycles", q: "", layout: "list" }];
-	const view = $derived(viewOf(page.url.searchParams.get("view"), CYCLE_VIEWS));
-	const isAll = $derived(ready && project === null);
+	/** The work views (W22): the Projects table and Ready to ship, over the scope's projects (containers). */
+	const WORK_VIEWS: readonly ItemsView[] = [
+		{ id: "projects", label: "Projects table", q: "", layout: "list" },
+		{ id: "ready", label: "Ready to ship", q: "", layout: "list" },
+	];
+	const view = $derived(viewOf(page.url.searchParams.get("view"), [...CYCLE_VIEWS, ...WORK_VIEWS]));
+	const workView = $derived<"projects" | "ready" | null>(view.id === "projects" || view.id === "ready" ? view.id : null);
+	const isAll = $derived(ready && project === null && !workView);
 	const cycleView = $derived<"cycles" | "backlog" | null>(project && (view.id === "cycles" || view.id === "backlog") ? view.id : null);
-	const listing = $derived(ready && !isAll && !cycleView);
+	const listing = $derived(ready && !isAll && !cycleView && !workView);
 	const layout = $derived<"list" | "board">((page.url.searchParams.get("layout") as "list" | "board" | null) ?? view.layout);
 	const phone = $derived(viewport.phone);
 	const openKey = $derived(page.url.searchParams.get("item"));
@@ -74,6 +95,49 @@
 	let moreButton = $state<HTMLElement | null>(null); // ui-state: the ⋯ menu's anchor
 	let moreOpen = $state(false); // ui-state: the ⋯ menu is open
 	let importing = $state(false); // ui-state: the import dialog is open
+	let folded = $state<string[]>([]); // ui-state: the Projects table's folded groups
+
+	// W22: the projects of the scope's projects (one, or every one in `all`) and their merge queues.
+	const workProjects = $derived((project ? [project] : project === null ? scopes.projects : []).map((p) => ({ id: p.id, key: p.key ?? p.name, name: p.name })));
+	const projectsWork = new ProjectsWork(httpProjectsWork(toast), () => ({ projects: workProjects }));
+	const queues = new MergeQueues(httpMergeQueue(toast), () => ({ projects: workProjects }));
+	$effect(() => {
+		if (!ready || !workView) return;
+		void workProjects;
+		untrack(() => void projectsWork.load());
+		return untrack(() => projectsWork.follow());
+	});
+	$effect(() => {
+		if (!ready || workView !== "ready") return;
+		void workProjects;
+		untrack(() => void queues.load());
+		return untrack(() => queues.follow());
+	});
+	/** A project opens in Code on its first worktree. */
+	function workHref(projectId: string, containerId: string): string {
+		const key = workProjects.find((p) => p.id === projectId)?.key ?? scope;
+		const container = projectsWork.byProject[projectId]?.find((c) => c.id === containerId);
+		const repo = container?.repos?.find((r) => r.mode === "worktree");
+		return container && repo ? `/${slug}/${key}/code?root=${encodeURIComponent(`worktree:${container.slug}:${repo.repoSlug}`)}` : `/${slug}/${key}/code`;
+	}
+	function openWork(containerId: string) {
+		const projectId = projectsWork.projectOf(containerId);
+		if (projectId) void goto(workHref(projectId, containerId));
+	}
+	async function enqueueWork(projectId: string, ids: string[]) {
+		if (await projectsWork.enqueue(projectId, ids)) void queues.refresh(projectId);
+	}
+
+	// W7: "Plan it" in the list head (an item made from what is written, started with Plan first) and Start work on rows.
+	const start = new StartWorkState(httpStartWork);
+	const work = new ItemWork(httpItemWork(start, toast), () => project?.id ?? null, () => void list.load());
+	const planner = new ComposerState(appComposer({ workspace: () => null }));
+	$effect(() => {
+		if (project?.id) untrack(() => planner.setKey(`plan-it:${project.id}`));
+	});
+	$effect(() => {
+		if (listing && project?.id) untrack(() => void start.load());
+	});
 
 	$effect(() => {
 		if (org.org?.id) void scopes.load();
@@ -175,7 +239,11 @@
 	}
 	/** The view switch: List and Board are layouts of the list; Cycles and Backlog are their own views. */
 	function setShown(value: string) {
-		if (value === "cycles" || value === "backlog") {
+		if (value === "all") {
+			setParam("view", null);
+			return;
+		}
+		if (value === "cycles" || value === "backlog" || value === "projects" || value === "ready") {
 			const url = new URL(page.url.href);
 			url.searchParams.set("view", value);
 			url.searchParams.delete("layout");
@@ -184,8 +252,8 @@
 			return;
 		}
 		const url = new URL(page.url.href);
-		if (cycleView) url.searchParams.delete("view");
-		const base = cycleView ? "list" : view.layout;
+		if (cycleView || workView) url.searchParams.delete("view");
+		const base = cycleView || workView ? "list" : view.layout;
 		if (value === base) url.searchParams.delete("layout");
 		else url.searchParams.set("layout", value);
 		if (url.search !== page.url.search) void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
@@ -215,19 +283,21 @@
 <div class="items-page" class:with-detail={!!openKey && !phone && listing} class:phone data-items-page={isAll ? "all" : shown}>
 	<PageShell title={isAll ? (view.id ? `${view.label} · All projects` : "All items") : view.id ? view.label : "Items"}>
 		{#snippet actions()}
-			{#if !isAll}
+			{#if ready}
 				<Segmented
 					items={[
-						{ value: "list", label: "List", icon: "list" },
-						{ value: "board", label: "Board", icon: "layout-dashboard" },
 						...(project
 							? [
+									{ value: "list", label: "List", icon: "list" as const },
+									{ value: "board", label: "Board", icon: "layout-dashboard" as const },
 									{ value: "cycles", label: "Cycles", icon: "refresh-cw" as const },
 									{ value: "backlog", label: "Backlog", icon: "circle-dashed" as const },
 								]
-							: []),
+							: [{ value: "all", label: "Items", icon: "list" as const }]),
+						{ value: "projects", label: phone ? "Table" : "Projects", icon: "table" as const },
+						{ value: "ready", label: phone ? "Ship" : "Ready to ship", icon: "upload" as const },
 					]}
-					value={shown}
+					value={workView ?? (project ? shown : "all")}
 					onchange={setShown}
 					label="View"
 					compact={phone}
@@ -267,6 +337,43 @@
 			<EmptyState title="The projects could not be read" icon="triangle-alert">{scopes.error}</EmptyState>
 		{:else if scopes.loaded && project === undefined}
 			<EmptyState title="No such project" icon="folder-open">There is no project “{scope}” in this org, or you cannot open it.</EmptyState>
+		{:else if workView === "projects"}
+			<div class="body">
+				<div class="main" data-items-view="projects">
+					{#if projectsWork.error}
+						<EmptyState title="The projects could not be read" icon="triangle-alert">{projectsWork.error}</EmptyState>
+					{:else if projectsWork.loaded && !projectsWork.groups.length}
+						<EmptyState title="No item has work yet" icon="table">Start work on an item and its agent, branch, diff, pull request and checks show here.</EmptyState>
+					{:else}
+						<ItemsTable groups={projectsWork.groups} {folded} label={project ? `Projects of ${project.name}` : "Projects"} onopen={openWork} onfold={(id) => (folded = folded.includes(id) ? folded.filter((g) => g !== id) : [...folded, id])} />
+					{/if}
+				</div>
+			</div>
+		{:else if workView === "ready"}
+			<div class="body">
+				<div class="main" data-items-view="ready">
+					{#if projectsWork.error || queues.error}
+						<EmptyState title="Ready to ship could not be read" icon="triangle-alert">{projectsWork.error ?? queues.error}</EmptyState>
+					{:else}
+						<ReadyToShipView
+							sections={workProjects.map((p) => ({ id: p.id, name: p.name, ready: projectsWork.ready(p.id, queues.queues[p.id]?.items ?? []), queue: queues.queues[p.id], settingsHref: `/${slug}/${p.key}/settings` }))}
+							titled={!project}
+							queuing={projectsWork.queuing}
+							busy={queues.busy}
+							{phone}
+							loading={!projectsWork.loaded || !queues.loaded}
+							openHref={workHref}
+							onenqueue={(p, ids) => void enqueueWork(p, ids)}
+							onmove={(p, id, before) => void queues.move(p, id, before)}
+							onstep={(p, id, by) => void queues.step(p, id, by)}
+							onretry={(p, id) => void queues.retry(p, id)}
+							onremove={(p, id) => void queues.remove(p, id)}
+							onpause={(p) => void queues.pause(p)}
+							onresume={(p) => void queues.resume(p)}
+						/>
+					{/if}
+				</div>
+			</div>
 		{:else if isAll}
 			<div class="body">
 				<div class="main">
@@ -303,7 +410,36 @@
 					{#if layout === "board"}
 						<ItemsBoard {board} {phone} {canCreate} onopen={(key) => setOpen(key)} />
 					{:else}
-						<ItemsList {list} {canCreate} {scopeName} onpage={openPage} onclearfilter={clearFilter} onfilter={() => filterInput?.focus()} />
+						<ItemsList {list} {canCreate} {scopeName} onpage={openPage} onclearfilter={clearFilter} onfilter={() => filterInput?.focus()}>
+							{#snippet head()}
+								{#if canCreate}
+									<Composer
+										{...composerProps(planner)}
+										placeholder="Describe the work, and an agent plans it for you to approve…"
+										submitLabel="Plan it"
+										submitIcon="list-checks"
+										sources={[]}
+										compact
+										busy={work.planning}
+										error={work.error ?? planner.error}
+										label="Plan it"
+										onSubmit={() => void planner.submit((m) => work.planIt(m))}
+									/>
+								{/if}
+							{/snippet}
+							{#snippet rowStart(row)}
+								<StartWork
+									agent={start.choice?.agent ?? "claude"}
+									account={start.choice?.account ?? ""}
+									accounts={start.choices.map((c) => ({ agent: c.agent, account: c.account, owner: c.owner }))}
+									planFirst={start.planFirst}
+									busy={work.starting === row.key}
+									onstart={() => void work.start(row, start.planFirst)}
+									onpick={(c) => start.pick(c)}
+									onplanfirst={(on) => (start.planFirst = on)}
+								/>
+							{/snippet}
+						</ItemsList>
 					{/if}
 				</div>
 				{#if openKey && !phone}

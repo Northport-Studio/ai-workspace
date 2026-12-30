@@ -116,4 +116,15 @@ describe("the app page (A71)", () => {
 		expect(calls).toContain("restart");
 		expect(s.app?.status).toBe("deploying");
 	});
+
+	test("a deploy or move on the page shows the app it left at once; another app's is ignored", async () => {
+		const { client } = fake();
+		const s = new AppPageState({ client });
+		await s.open("obj_1");
+		s.put(app({ status: "deploying", runsOn: { id: "box-2", name: "box-2", online: true } }));
+		expect(s.app?.runsOn?.name).toBe("box-2");
+		expect(s.app?.status).toBe("deploying");
+		s.put(app({ id: "obj_2", title: "Other" }));
+		expect(s.app?.title).toBe("Remap");
+	});
 });

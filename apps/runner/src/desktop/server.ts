@@ -31,6 +31,8 @@ const Body = {
 	activity: z.object({ limit: z.number().int().min(1).max(2000).optional(), method: z.string().max(64).optional() }),
 	autoUpdate: z.object({ on: z.boolean() }),
 	server: z.object({ kind: z.enum(["official", "custom", "local"]), apiUrl: z.string().max(500).optional() }),
+	runStart: z.object({ workspace: z.string().min(1).max(64), kind: z.enum(["run", "playtest"]).optional() }),
+	runStop: z.object({ id: z.string().min(1).max(64) }),
 };
 
 export interface DesktopServer {
@@ -144,6 +146,12 @@ export function serveDesktop(backend: DesktopBackend, options: { ui: string | nu
 				return json({ ok: true });
 			case "POST /api/updates/now":
 				return json(await backend.updateNow());
+			case "POST /api/runs/start": {
+				const r = parse(Body.runStart);
+				return json(await backend.startRun(r.workspace, r.kind));
+			}
+			case "POST /api/runs/stop":
+				return json(await backend.stopRun(parse(Body.runStop).id));
 			case "GET /api/support":
 				return json({ text: await backend.supportDetails() });
 			default:

@@ -41,6 +41,26 @@ import { byCreation, firstName, LAGGING_TEXT, OFFLINE_TEXT, REFUSAL_QUIET_MS, sa
 export abstract class CanvasDoc {
 	readonly host: CanvasHost;
 
+	/**
+	 * Where the project's objects live (`/<org>/<project>`), set by the Canvas app's page (A52). Blocks then open the
+	 * object they stand for: a prototype its `.yproto` page, a file its Files path, a flow or cron monitor its
+	 * automation, an environment the health checks. Null on a page that keeps the old views.
+	 */
+	objectsBase = $state<string | null>(null);
+
+	/** The Files address of a path of the project, under `objectsBase`. Null without one. */
+	objectFileHref(path: string): string | null {
+		if (!this.objectsBase) return null;
+		const tail = path.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+		return `${this.objectsBase}/files${tail ? `/${tail}` : ""}`;
+	}
+
+	/** A prototype's own page (`.yproto`), which takes the block's id; `screen` starts it on that screen. Null without a base. */
+	objectPrototypeHref(blockId: string, screen?: string | null): string | null {
+		if (!this.objectsBase) return null;
+		return `${this.objectsBase}/prototypes/${encodeURIComponent(blockId)}${screen ? `?screen=${encodeURIComponent(screen)}` : ""}`;
+	}
+
 	sync = $state<DocSyncState>("connecting");
 	/** The document on screen: the live one, or a local copy of the snapshot while the runner is offline. */
 	doc = $state.raw<Y.Doc>(new Y.Doc());

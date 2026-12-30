@@ -156,7 +156,9 @@ export class CommandRegistry {
 		const typing = this.active("typing", event);
 		const modal = modalOpen();
 		const byId = new Map(this.commands.map((c) => [c.id, c]));
-		const outcome = this.#matcher.press(event, this.bindings, (b) => {
+		// In a text field a key sequence ("G S") or a bare letter would eat what is typed, so only chords stay.
+		const bindings = typing || modal ? this.bindings.map((b) => ({ ...b, keys: b.keys.filter(typedChord) })).filter((b) => b.keys.length) : this.bindings;
+		const outcome = this.#matcher.press(event, bindings, (b) => {
 			const cmd = byId.get(b.id);
 			// A dialog or a text field keeps its keys, save the palette's own.
 			if ((typing || modal) && !cmd?.whileTyping) return false;
@@ -185,3 +187,8 @@ export class CommandRegistry {
 
 /** The app's registry, with the shell's table (`defaults.ts`) in it. */
 export const commands = new CommandRegistry({ defaults: DEFAULT_COMMANDS });
+
+/** True for a key a text field can give away: one chord, not a sequence and not a bare character. */
+export function typedChord(keys: string): boolean {
+	return !keys.trim().includes(" ") && !/^.$/.test(keys.trim());
+}

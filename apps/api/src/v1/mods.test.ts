@@ -50,11 +50,11 @@ describe("mods", () => {
 		const { mods } = await json<{ mods: ModSummary[] }>(mia.get(`${base}/mods`));
 		const checklist = mods.find((m) => m.id === "checklist")!;
 		expect(checklist).toMatchObject({ source: "byyard", home: "byyard", on: true, problems: [] });
-		expect(checklist.surfaces).toContain("project.tab");
+		expect(checklist.surfaces).toContain("item.tab");
 		const on = (await active(mia)).find((m) => m.id === "checklist")!;
 		expect(on.kinds.map((k) => k.kind)).toEqual(["checklist.item"]);
 		expect(on.actions.map((a) => a.name).sort()).toEqual(["checklist.add", "checklist.open", "checklist.toggle"]);
-		expect((on.views[0]!.view as { slots: string[] }).slots).toEqual(["project.tab", "sidebar.section", "doc.block"]);
+		expect((on.views[0]!.view as { slots: string[] }).slots).toEqual(["item.tab", "sidebar.section", "doc.block"]);
 	});
 
 	test("an action that writes asks first, runs its steps and is recorded as a run", async () => {

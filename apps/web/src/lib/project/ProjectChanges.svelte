@@ -269,7 +269,7 @@
 						</div>
 					{/if}
 					{#if byHand}
-						<ConflictEditor merge={git.manual} branch={repo.branch} base={git.baseLabel} aborting={git.busy === "abort"} onabort={() => void git.abort()} />
+						<ConflictEditor merge={git.manual} branch={repo.branch} base={git.baseLabel} aborting={git.busy === "abort"} onabort={() => void git.abort()} phone={project.phone} />
 					{:else}
 					<div bind:this={body} class={["grid min-w-0", changes.listOpen && !project.phone ? "grid-cols-[256px_minmax(0,1fr)]" : "grid-cols-1"]}>
 						{#if project.phone && changes.listOpen}

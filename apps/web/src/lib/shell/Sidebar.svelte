@@ -56,7 +56,7 @@
 				</SidebarGroup>
 			</div>
 		{/each}
-		<Pinned pins={shell.pinRows} current={pathname} onunpin={(id) => void shell.pins.unpin(id)} onmove={(id, to) => void shell.pins.move(id, to)} />
+		<Pinned pins={shell.pinRows} current={pathname} href={`/${shell.slug}/pinned`} onunpin={(id) => void shell.pins.unpin(id)} onmove={(id, to) => void shell.pins.move(id, to)} />
 	</div>
 </aside>
 

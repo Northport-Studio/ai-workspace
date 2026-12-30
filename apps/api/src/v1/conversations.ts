@@ -6,7 +6,7 @@ import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import { agentProposal, approvalRule, chat, chatSummary, container, comment, commentThread, conversation, conversationMember, conversationMessage, conversationReaction, entityLink, searchDocument, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { conversationDtos, messageDtos, messageWritten, nextSeq, projectConversation, publishToMembers, readableConversation, registerConversationGuards, reindexVisibility, type ConversationRow, type MessageRow } from "../lib/conversations.ts";
+import { conversationDtos, itemConversation, messageDtos, messageWritten, nextSeq, projectConversation, projectWide, publishToMembers, readableConversation, registerConversationGuards, reindexVisibility, type ConversationRow, type MessageRow } from "../lib/conversations.ts";
 import { entityChanged } from "../lib/entities/systems.ts";
 import { visibleKeys } from "../lib/links.ts";
 import { summaryPrompt } from "../lib/chat/prompt.ts";
@@ -14,6 +14,7 @@ import { askOnce } from "../lib/one-shot.ts";
 import { proposalsOfMessages } from "../lib/proposals.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireLive, requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
+import { itemAccess } from "./items.ts";
 
 const tags = ["conversations"];
 const WsParam = z.object({ ws: z.string() });
@@ -48,6 +49,7 @@ const decideProposal = createRoute({ method: "post", path: "/agent-proposals/{id
 const undoProposal = createRoute({ method: "post", path: "/agent-proposals/{id}/undo", tags, summary: "Undo an applied change to my project", request: { params: ProposalParam }, responses: proposalRes });
 const listRules = createRoute({ method: "get", path: "/containers/{id}/approval-rules", tags, summary: "My standing approval rules on a project I own", request: { params: IdParam }, responses: { 200: jsonRes(z.array(ApprovalRuleDto)), ...errorResponses } });
 const removeRule = createRoute({ method: "delete", path: "/approval-rules/{id}", tags, summary: "Remove one of my approval rules: that person's changes ask again", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const ofItem = createRoute({ method: "get", path: "/items/{id}/conversation", tags, summary: "An item's people conversation (everyone who can see its project), made the first time it is asked for", request: { params: IdParam }, responses: { 200: jsonRes(ConversationDto), ...errorResponses } });
 const listSummaries = createRoute({ method: "get", path: "/containers/{id}/summaries", tags, summary: "Summaries people shared of their agent sessions on a project", request: { params: IdParam }, responses: { 200: jsonRes(z.array(ChatSummaryDto)), ...errorResponses } });
 const shareSummary = createRoute({ method: "put", path: "/chats/{id}/summary", tags, summary: "Share a summary of my agent session with the project (the session itself stays private)", request: { params: IdParam, body: jsonBody(ShareSummaryBody) }, responses: { 200: jsonRes(ChatSummaryDto), ...errorResponses } });
 const unshareSummary = createRoute({ method: "delete", path: "/chats/{id}/summary", tags, summary: "Stop sharing my session's summary", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -98,7 +100,7 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 	/** The message, as each member sees it, to each member. */
 	async function announce(conv: ConversationRow, row: MessageRow) {
 		const members = await db.select({ userId: conversationMember.userId }).from(conversationMember).where(eq(conversationMember.conversationId, conv.id));
-		if (conv.kind === "project") {
+		if (projectWide(conv)) {
 			deps.broker.publish(`ws:${conv.workspaceId}`, "conversation.message", await messageDto(row, ""));
 			return;
 		}
@@ -285,6 +287,12 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		});
 		const conv = await projectConversation(db, { workspaceId: row.workspaceId, containerId: row.id, userId: scope.auth.user.id, onCreated: (made) => entityChanged(deps, { workspaceId: made.workspaceId, id: `conversation:${made.id}`, event: "entity.created" }) });
 		return c.json(await dto(conv, scope.auth.user.id), 200);
+	});
+
+	v1.openapi(ofItem, async (c) => {
+		const { row, auth } = await itemAccess(c, db, c.req.valid("param").id, "view");
+		const conv = await itemConversation(db, { orgId: row.orgId, projectId: row.projectId, itemId: row.id, userId: auth.user.id, onCreated: (made) => entityChanged(deps, { workspaceId: made.workspaceId, id: `conversation:${made.id}`, event: "entity.created" }) });
+		return c.json(await dto(conv, auth.user.id), 200);
 	});
 
 	/** A proposal, through its card's conversation: someone not in it gets a 404. */
@@ -541,6 +549,6 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		const dtos = await conversationDtos(db, rows, me);
 		const members = await db.select({ id: conversationMember.conversationId }).from(conversationMember).where(and(eq(conversationMember.userId, me), inArray(conversationMember.conversationId, ids)));
 		const memberOf = new Set(members.map((m) => m.id));
-		return new Map(dtos.filter((d) => d.kind === "project" || memberOf.has(d.id)).map((d) => [d.id, d]));
+		return new Map(dtos.filter((d) => projectWide(d) || memberOf.has(d.id)).map((d) => [d.id, d]));
 	}
 }

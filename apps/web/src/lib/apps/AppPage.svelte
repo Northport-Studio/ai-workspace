@@ -1,5 +1,6 @@
 <!--
-	A hosted app's own page (A71): its title and status, Restart / Start / Stop, then tabs: Overview (status,
+	A hosted app's own page (A71): its title and status, Deploy (the Deploy panel, which confirms and shows each step),
+	Move (to another runner, confirmed in `MoveDialog`), Restart / Start / Stop, then tabs: Overview (status,
 	address, access, runner, the latest starts), Logs (`AppLogs`, as in the list's panel), Config (`ConfigTab`,
 	app.yaml), Ports (`PortsPanel`) and Data (`DataBrowser`). The route keeps the tab in `?tab=`. Stateless: the page
 	passes `AppPageState`'s and `AppLogsState`'s fields.
@@ -44,7 +45,15 @@
 		onrestart: () => void;
 		onwake: () => void;
 		onstop: () => void;
+		/** Deploy again: opens the Deploy panel for this app (it asks before it starts, and shows its steps). */
 		onredeploy?: () => void;
+		/** Move to another runner: opens the Move dialog. */
+		onmove?: () => void;
+		/** Another runner with hosting on could take it. */
+		canMove?: boolean;
+		/** A deploy or move of this app is under way. */
+		deploying?: boolean;
+		moving?: boolean;
 		onview: (view: AppLogView) => void;
 		onfollow: (on: boolean) => void;
 		onquery: (q: string) => void;
@@ -88,6 +97,8 @@
 	{#if p.app}
 		{#if look}<span class="p-c3 status {look.tone}" data-app-status={p.app.status}><Icon name={look.icon} size="sm" class={look.spin ? "spin" : ""} />{look.label}</span>{/if}
 		{#if p.app.url}<Button variant="ghost" size="sm" icon="external-link" href={p.app.url} external data-app-visit>Visit</Button>{/if}
+		{#if p.onmove}<Button variant="ghost" size="sm" icon="arrow-right-left" disabled={p.busy || !p.canMove} loading={p.moving} title={p.canMove ? "Move to another runner" : "No other runner with hosting on"} onclick={p.onmove} data-app-move>{p.phone ? "Move" : "Move…"}</Button>{/if}
+		{#if p.onredeploy}<Button variant="secondary" size="sm" icon="rocket" disabled={p.busy} loading={p.deploying} onclick={p.onredeploy} data-app-deploy>Deploy</Button>{/if}
 		{#if asleep}
 			<Button variant="primary" size="sm" icon="play" disabled={p.busy} onclick={p.onwake} data-app-wake>Start</Button>
 		{:else}

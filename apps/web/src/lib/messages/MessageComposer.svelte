@@ -300,8 +300,8 @@
 		<IconButton label="List" size={28} variant="bare" {disabled} onclick={list} data-composer-list><Icon name="list" size={15} /></IconButton>
 		<IconButton label="Link" size={28} variant="bare" {disabled} onclick={link} data-composer-link><Icon name="link" size={15} /></IconButton>
 		<IconButton label="Emoji" size={28} variant="bare" {disabled} haspopup="menu" expanded={!!emojiAnchor} onclick={(event) => (emojiAnchor = emojiAnchor ? null : (event.currentTarget as HTMLElement))} data-composer-emoji><Icon name="smile-plus" size={15} /></IconButton>
-		<span class="ml-auto flex items-center gap-3">
-			<span class="text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden" data-composer-hint>{waiting ? "Uploading…" : "Drop or paste files · @ to reference"}</span>
+		<span class="ml-auto flex min-w-0 items-center gap-3">
+			<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden" data-composer-hint>{waiting ? "Uploading…" : "Drop or paste files · @ to reference"}</span>
 			<Button variant="primary" size="sm" disabled={!canSend} onclick={onsend} data-composer-send><Icon name="send" size={13} />Send</Button>
 		</span>
 	</div>

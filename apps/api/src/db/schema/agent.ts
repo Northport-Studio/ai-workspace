@@ -931,9 +931,17 @@ export const notification = pgTable(
 		subject: text("subject"),
 		/** When the thing it asked for was done, by anyone: read and shown as handled from then on. */
 		settledAt: ts("settled_at"),
+		/** Held for the person's email digest instead of mailed as it happened: the email category it would have gone out under. */
+		digestCategory: text("digest_category"),
+		/** When a digest carried it (or it was dropped from one); null while it waits. */
+		digestedAt: ts("digested_at"),
 		createdAt: createdAt(),
 	},
-	(t) => [index("notification_user_idx").on(t.userId, t.createdAt), index("notification_subject_idx").on(t.subject).where(sql`${t.settledAt} is null`)],
+	(t) => [
+		index("notification_user_idx").on(t.userId, t.createdAt),
+		index("notification_subject_idx").on(t.subject).where(sql`${t.settledAt} is null`),
+		index("notification_digest_idx").on(t.userId).where(sql`${t.digestCategory} is not null and ${t.digestedAt} is null`),
+	],
 );
 
 /** What people asked the Yard team for, mostly from an agent's "suggest this" card. */

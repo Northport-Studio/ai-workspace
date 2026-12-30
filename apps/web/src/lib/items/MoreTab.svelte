@@ -22,9 +22,13 @@
 		onmore: (tab: MoreTab) => void;
 		/** The mods' tabs for an item (`project.tab` views). */
 		mods?: Snippet;
+		/** The Screens sub-tab's body (W19, `ItemScreens`), made by the page. */
+		screens?: Snippet;
+		/** The item's own folder in the Files app (the Files sub-tab's "Open in Files"). */
+		filesHref?: string | null;
 	}
 
-	let { more, container, children, crew, childHref, fileHref, onmore, mods }: Props = $props();
+	let { more, container, children, crew, childHref, fileHref, onmore, mods, screens, filesHref = null }: Props = $props();
 
 	const tabs = $derived(MORE_TABS.map((id) => ({ value: id, label: MORE_LABELS[id].label, icon: MORE_LABELS[id].icon })));
 </script>
@@ -45,6 +49,7 @@
 				{/each}
 			{/if}
 		{:else if more === "files"}
+			{#if filesHref}<div class="filesbar"><span class="p-c3">Files attached to this item's work</span><a class="p-link" href={filesHref} data-item-files-open>Open in Files</a></div>{/if}
 			{#if !container?.attachments.length}
 				<EmptyState title="No files attached" icon="paperclip">Files attached to the item are copied into its box for the agent.</EmptyState>
 			{:else}
@@ -59,7 +64,7 @@
 				{/each}
 			{/if}
 		{:else if more === "screens"}
-			<EmptyState title="No screens yet" icon="app-window">Screenshots the agent takes of its previews show here.</EmptyState>
+			{#if screens}{@render screens()}{:else}<EmptyState title="No screens yet" icon="app-window">Screenshots the agent takes of its previews show here.</EmptyState>{/if}
 		{:else if more === "children"}
 			{#if !children.length}
 				<EmptyState title="No sub-items" icon="list-tree">Items made under this one show here.</EmptyState>
@@ -98,6 +103,12 @@
 		flex: 1;
 		flex-direction: column;
 		min-height: 0;
+	}
+	.filesbar {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--s2);
+		font-size: var(--text-sm);
 	}
 	.bar {
 		padding: var(--s2) var(--s3);

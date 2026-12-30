@@ -8,6 +8,7 @@ import { chat, chatMessage, containerRepo, repo, user, workspaceRepo } from "../
 import { pullHead, pullsRepo, readOnlyError } from "../repos.ts";
 import { findPull, mergePull, openPull, pullBody, pullMergeability, setPullBody, withBaseResults, withOpenCriteria, withRelatedPulls, type Mergeable, updatePull } from "../github/pulls.ts";
 import { uniqueBranch } from "../naming.ts";
+import { containerMergeBlockers, mergeBlockedLine } from "../items/relations.ts";
 import { markMergedFrom } from "../feedback-inbox.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
 import { type ContainerRow, type UserRef, partTitle, onWorkspaceBranch, pushRefused, type PrUpdate, conflictNotice } from "./helpers.ts";
@@ -236,6 +237,9 @@ export abstract class ContainersPulls extends ContainersSetup {
 	 */
 	async mergePrs(row: ContainerRow, actor: UserRef, method: "merge" | "squash" | "rebase", known?: Map<string, Mergeable>): Promise<ContainerRow> {
 		const { env, githubUsers } = this.deps;
+		// An open item that `blocks` this one's merge (`gates_merge`), in this project or another, holds it (W16).
+		const blockers = await containerMergeBlockers(this.deps.db, row.id);
+		if (blockers.length) throw new RequestError(409, "merge_blocked", mergeBlockedLine(blockers));
 		const { token } = await githubUsers.actor(actor);
 		// Work the agent left running in the box still changes files, though no turn is live.
 		if (this.deps.chats.busy(row.id) || (await this.deps.chats.containerWaitsOn(row.id)).length > 0) throw new RequestError(409, "agent_running", "The agent is still working in this project. Merge when it has finished, or stop it first.");

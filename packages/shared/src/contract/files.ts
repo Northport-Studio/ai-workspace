@@ -113,10 +113,17 @@ export const HistoryDiff = z
 	.meta({ id: "HistoryDiff" });
 export type HistoryDiff = z.infer<typeof HistoryDiff>;
 
-/** `revert`: undo this commit's change, with a new commit. `restore`: put the project back as it was at this commit, with a new commit. */
-export const HistoryRevertRequest = z.object({ mode: z.enum(["revert", "restore"]).default("revert") }).meta({ id: "HistoryRevertRequest" });
+/**
+ * `revert`: undo this commit's change, with a new commit. `restore`: put the project back as it was at this commit,
+ * with a new commit. `file`: undo what this commit changed in one file (`path`), with a new commit. `hunk`: undo one
+ * hunk of this commit's diff of `path` (`hunk`, as the diff shows it), with a new commit.
+ */
+export const HistoryRevertRequest = z
+	.object({ mode: z.enum(["revert", "restore", "file", "hunk"]).default("revert"), path: z.string().min(1).max(1000).optional(), hunk: z.string().max(4_000_000).optional() })
+	.meta({ id: "HistoryRevertRequest" });
 
-export const HistoryRevertResult = z.object({ ok: z.literal(true), sha: z.string().nullable() }).meta({ id: "HistoryRevertResult" });
+/** `skipped`: for `file`, hunks the file no longer has as the commit left them (later commits changed them), left as they are. */
+export const HistoryRevertResult = z.object({ ok: z.literal(true), sha: z.string().nullable(), skipped: z.number().int().optional() }).meta({ id: "HistoryRevertResult" });
 
 /**
  * A new name in the project home (A8): no `/`, not `.` or `..`, and not starting with `~` (`~history`, `~trash` and
@@ -150,6 +157,27 @@ export const FileMoveResult = z.object({ moved: z.array(z.object({ from: z.strin
 export type FileMoveResult = z.infer<typeof FileMoveResult>;
 
 export const FilePathQuery = z.object({ path: FolderPath.refine((p) => p !== "", "a path") }).meta({ id: "FilePathQuery" });
+
+/** The object a file or folder of the project is (F50): what its comments and links hang on. */
+export const FileObjectRequest = z.object({ path: FolderPath.refine((p) => p !== "", "a path") }).meta({ id: "FileObjectRequest" });
+export const FileObject = z.object({ id: z.string(), path: z.string(), kind: z.string() }).meta({ id: "FileObject" });
+export type FileObject = z.infer<typeof FileObject>;
+
+/** Attach files of the project to one of its items (A11's attach verb): `object_link` rows the Undo takes away. */
+export const FileAttachRequest = z
+	.object({
+		item: z.string().regex(/^itm_[0-9a-zA-Z]+$/, "an item id"),
+		paths: z.array(FolderPath.refine((p) => p !== "", "a path")).min(1).max(200),
+	})
+	.meta({ id: "FileAttachRequest" });
+export const FileAttachResult = z
+	.object({
+		/** The links made now (the files already attached are not in it, so Undo leaves them). */
+		links: z.array(z.object({ id: z.string(), path: z.string() })),
+	})
+	.meta({ id: "FileAttachResult" });
+export type FileAttachResult = z.infer<typeof FileAttachResult>;
+export const FileDetachRequest = z.object({ links: z.array(z.string().min(1).max(64)).min(1).max(200) }).meta({ id: "FileDetachRequest" });
 
 /**
  * One machine's copy of a file (A9, DM·sync): the project's home and its Primary machines keep full copies; an

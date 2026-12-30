@@ -3,7 +3,7 @@
  * the workspace, and who is told.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { commentThread, container, dataMigration, notification, object, workspace, workspaceMember } from "../db/schema/index.ts";
+import { commentThread, container, dataMigration, item, notification, object, workspace, workspaceMember } from "../db/schema/index.ts";
 import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 import { eq } from "drizzle-orm";
 
@@ -163,6 +163,22 @@ describe("comments on any object (DM16)", () => {
 		expect((await mallory.get(`/v1/objects/${id}/comments`)).status).toBe(404);
 		expect((await alex.get(`/v1/objects/obj_missing/comments`)).status).toBe(404);
 		expect((await start(alex, { anchor: { kind: "line", path: "a.ts", line: 1 }, body: "x" })).status).toBe(400);
+		expect((await start(alex, { anchor: { kind: "cell", row: 1, col: 2 }, body: "x" })).status).toBe(400);
+	});
+
+	test("an item's id stands for its object, and the list says which object and project it is", async () => {
+		const [ws] = await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId));
+		const [row] = await t.deps.db.insert(item).values({ orgId: ws!.orgId, projectId: wsId, number: 9001, title: "By item id" }).returning({ id: item.id });
+		const res = await startOn(alex, row!.id, { body: "On the item", anchor: { kind: "cell", sheet: "Budget", row: 3, col: 1, rowEnd: 4 } });
+		expect(res.status).toBe(200);
+		const thread = await json<ObjThread>(res);
+		const listed = await json<{ threads: ObjThread[]; objectId: string; projectId: string }>(sam.get(`/v1/objects/${row!.id}/comments`));
+		expect(listed.objectId).toBe(thread.objectId!);
+		expect(listed.projectId).toBe(wsId);
+		expect(listed.threads.map((x) => x.id)).toEqual([thread.id]);
+		expect((await listOn(alex, thread.objectId!)).map((x) => x.id)).toEqual([thread.id]);
+		expect((await mallory.get(`/v1/objects/${row!.id}/comments`)).status).toBe(404);
+		expect((await alex.get(`/v1/objects/itm_missing/comments`)).status).toBe(404);
 	});
 
 	test("the comment-objects job gives old threads their object", async () => {

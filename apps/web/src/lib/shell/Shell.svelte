@@ -6,6 +6,7 @@
 	import PhoneShell from "./phone/PhoneShell.svelte";
 	import { backOf, moreRows, type PhoneTabLink } from "./phone/phone.svelte.ts";
 	import Rail from "./Rail.svelte";
+	import type { RailHover } from "./rail-hover.svelte.ts";
 	import type { ShellState } from "./shell.svelte.ts";
 	import Sidebar from "./Sidebar.svelte";
 
@@ -46,9 +47,12 @@
 		onsearch?: () => void;
 		/** The phone's floating button. */
 		fab?: { label: string; icon: IconName; run: () => void } | null;
+		/** The rail's hover cards (`rail-hover.svelte.ts`), and what each draws by app id. */
+		railHover?: RailHover;
+		railCard?: Snippet<[string]>;
 	}
 
-	let { shell, pathname, onclassic, children, panes, rightPanel, rightWidth = 360, bottom, status, top, statusBar, overlays, contained = false, onsearch, fab = null }: Props = $props();
+	let { shell, pathname, onclassic, children, panes, rightPanel, rightWidth = 360, bottom, status, top, statusBar, overlays, contained = false, onsearch, fab = null, railHover, railCard }: Props = $props();
 
 	const frame = $derived(shell.frame);
 	const mode = $derived(frame.mode);
@@ -120,7 +124,7 @@
 	</PhoneShell>
 {:else}
 	<div class={["p-shell", { contained }]} style={gridStyle} data-shell={mode}>
-		<Rail {shell} dense={contained} />
+		<Rail {shell} dense={contained} hover={railHover} card={railCard} />
 		{#if docked}
 			{@render sidebar()}
 			<Resize class="side-resize" value={frame.sidebarWidth} min={SIDEBAR.min} max={SIDEBAR.max} label="Resize the sidebar" onChange={(px) => frame.setSidebarWidth(px)} onReset={() => frame.resetSidebarWidth()} />

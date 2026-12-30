@@ -36,6 +36,13 @@
 	import { BottomView, output, problems } from "#lib/shell/bottom/bottom.svelte.ts";
 	import { PaneState } from "#lib/shell/panes/panes.svelte.ts";
 	import ShellPanes from "#lib/shell/panes/ShellPanes.svelte";
+	import { CONVERSATION_ADDRESS, ConversationTitles, tabLookup } from "#lib/shell/panes/tab-titles.svelte.ts";
+	import { objects } from "#lib/shell/chip/resolve.svelte.ts";
+	import { RailHover } from "#lib/shell/rail-hover.svelte.ts";
+	import ItemsNavCard from "#lib/items/cross/ItemsNavCard.svelte";
+	import { ItemsNavCardState } from "#lib/items/cross/nav-card.svelte.ts";
+	import { httpNavCard } from "#lib/items/cross/cross-api.ts";
+	import { itemHref } from "#lib/items/format.ts";
 	import { setShellState, ShellState } from "#lib/shell/shell.svelte.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -171,7 +178,7 @@
 		const mods = projectMods?.mods;
 		if (!inShell || !project || !mods) return;
 		const rows = navRows(mods, `/${slug}/w/${project.slug}`, null);
-		return untrack(() => shell.mods.setRows("project-mods", rows));
+		return untrack(() => shell.mods.setRows("project-mods", rows, mods));
 	});
 	// The project's automation buttons as "Run <label>" in ⌘K on every page (A61).
 	const automationButtons = new AutomationButtons({
@@ -196,7 +203,7 @@
 	// The shell's chrome (F39, F41, F44, F45): the top bar, the right panel (Ask, the page's object), the status bar,
 	// the bell and the toasts, who else is here. Pages and mods add to it through `slots`.
 	const slots = new ChromeSlots();
-	const panel = setPanelState(new PanelState({ frame: shell.frame, app: () => shell.app, slots }));
+	const panel = setPanelState(new PanelState({ frame: shell.frame, app: () => shell.app, slots, draft: (text) => (ask.draft = text) }));
 	const ask = new AskSession({ org: () => org.org?.slug ?? null, userId: () => auth.user?.id ?? null, projectId: () => shell.project?.id ?? null });
 	const comments = new PanelComments();
 	const status = new StatusState({ frame: shell.frame, projectId: () => shell.project?.id ?? null, runners: () => nav.runners.runners, runnersLoaded: () => nav.runners.loaded, connection: hub });
@@ -318,7 +325,23 @@
 
 	// The shell's panes (kept in localStorage) and its bottom panel's tab.
 	const paneState = new PaneState({ storage: typeof localStorage === "undefined" ? null : localStorage });
+	// Chat tabs are named by their conversation; the rest by the object registry.
+	const tabTitles = new ConversationTitles();
+	const tabTitle = tabLookup(tabTitles, (address) => objects.get(slug, address));
+	const tabRelook = (address: string) => (address.startsWith(CONVERSATION_ADDRESS) ? tabTitles.invalidate(address.slice(CONVERSATION_ADDRESS.length)) : objects.invalidate(slug, address));
 	const bottomView = new BottomView();
+	// The rail's hover cards (F38, W24): Items shows Needs you, In progress and Backlog of the scope, read on hover.
+	const navCard = $derived.by(() => {
+		void shell.linkScope;
+		return untrack(() => new ItemsNavCardState(httpNavCard(() => ({ org: org.org?.id ?? slug, project: shell.project?.id ?? null }))));
+	});
+	const railHover = new RailHover({ cards: ["items"], onopen: (id) => id === "items" && void navCard.load() });
+	$effect(() => {
+		void page.url.pathname;
+		untrack(() => railHover.close());
+	});
+	/** A card section's list: the Items view that shows it. */
+	const NAV_CARD_VIEW: Record<string, string> = { "status:needs_you": "needs-you", "status:agents_working,queued": "active", "status:planned": "backlog" };
 	const links = $derived([
 		{ label: "All workspaces", href: base, current: path === base },
 		{ label: "Computers", href: runnersPanelUrl(page.url.href, true), count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
@@ -371,8 +394,14 @@
 		fab={{ label: "Ask", icon: "message-circle-question", run: () => commands.run("ask") }}
 		rightPanel={panel.open && !panel.sheet ? sidePanel : undefined}
 		rightWidth={panel.width}
+		{railHover}
 	>
-		{#snippet panes(body)}<ShellPanes panes={paneState} registry={commands} org={slug} pathname={page.url.pathname} search={page.url.search} page={body} goto={(href) => void goto(href)} />{/snippet}
+		{#snippet railCard(id)}
+			{#if id === "items"}
+				<ItemsNavCard rows={navCard.rows} loading={navCard.loading} href={(key) => itemHref(slug, shell.linkScope, key)} listHref={(q) => `${shell.hrefOf("items")}${NAV_CARD_VIEW[q] ? `?view=${NAV_CARD_VIEW[q]}` : ""}`} />
+			{/if}
+		{/snippet}
+		{#snippet panes(body)}<ShellPanes panes={paneState} registry={commands} org={slug} pathname={page.url.pathname} search={page.url.search} page={body} goto={(href) => void goto(href)} lookup={tabTitle} relook={tabRelook} />{/snippet}
 		{#snippet bottom()}<BottomHost frame={shell.frame} view={bottomView} {output} {problems} registry={commands} />{/snippet}
 		{#snippet top()}
 			{#if panel.menuBar(desktop)}<MenuBar registry={commands} />{/if}

@@ -9,6 +9,7 @@
 	import PipelineCard from "./PipelineCard.svelte";
 	import { SCOPE_WORD, tokensOf, type ModTab } from "./mod-page.ts";
 	import type { ModPageState } from "./mod-page.svelte.ts";
+	import "./mod-page.css";
 
 	interface Props {
 		model: ModPageState;
@@ -21,39 +22,50 @@
 	const kv = $derived(model.kv);
 </script>
 
-<div class="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-	<div class="flex min-w-0 flex-col gap-4">
+<div class="mod-cols">
+	<div class="mod-col">
 		{#each pipelines as p (p.key)}<PipelineCard pipeline={p} />{/each}
-		{#if !pipelines.length}<EmptyState title="Nothing runs">This mod has no actions or systems. It adds kinds, views or rules only.</EmptyState>{/if}
+		{#if !pipelines.length}<EmptyState title="Nothing runs" size="sm">This mod has no actions or systems. It adds kinds, views or rules only.</EmptyState>{/if}
 	</div>
-	<div class="flex min-w-0 flex-col gap-4">
+	<div class="mod-col">
 		<Pane title="Rules for the agent" note={rules ? `~${tokensOf(rules.text)} tokens` : undefined}>
 			{#if rules}
-				<p class="m-0 line-clamp-6 whitespace-pre-line text-(length:--text-sm)/(--lh)">{rules.text}</p>
-				<Button size="sm" variant="ghost" class="w-fit" onclick={() => ontab("rules")}>All rules</Button>
+				<p class="mod-p rules-peek">{rules.text}</p>
+				<Button size="sm" variant="ghost" class="mod-fit" onclick={() => ontab("rules")}>All rules</Button>
 			{:else}
-				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">None: the agent is told nothing more while it is on.</p>
+				<p class="mod-p dim">None: the agent is told nothing more while it is on.</p>
 			{/if}
 		</Pane>
 		<Pane title="Data and cache" note="kv, per mod">
 			{#each model.declaredKv as k (k.key)}
-				<div class="flex gap-2 text-(length:--text-sm)/(--lh)"><code>{k.key}</code><span class="ml-auto text-(--text-2)">{SCOPE_WORD[k.scope] ?? k.scope}</span></div>
+				<div class="mod-line"><code>{k.key}</code><span class="end">{SCOPE_WORD[k.scope] ?? k.scope}</span></div>
 			{/each}
-			{#if !model.declaredKv.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">It names no keys in mod.json.</p>{/if}
-			<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)">
+			{#if !model.declaredKv.length}<p class="mod-p dim">It names no keys in mod.json.</p>{/if}
+			<div class="mod-line">
 				<span>{kv ? `${plural(kv.entries.length, "key")} · ${formatBytes(kv.bytes)}` : "…"}</span>
-				<Button size="sm" variant="secondary" class="ml-auto" onclick={() => ontab("data")}>Clear cache…</Button>
+				<span class="end"><Button size="sm" variant="secondary" onclick={() => ontab("data")}>Clear cache…</Button></span>
 			</div>
 		</Pane>
 		<Pane title="Needs" note="turned on with it">
 			{#each setup?.secrets ?? [] as s (s.name)}
-				<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)"><Status variant="icon" tone={s.ready ? "ok" : "warn"} label={s.ready ? "Set" : "Not set"} />{s.name}<span class="ml-auto text-(--text-2)">{SCOPE_WORD[s.scope]}</span></div>
+				<div class="mod-line"><Status variant="icon" tone={s.ready ? "ok" : "warn"} label={s.ready ? "Set" : "Not set"} />{s.name}<span class="end">{SCOPE_WORD[s.scope]}</span></div>
 			{/each}
 			{#each setup?.oauth ?? [] as o (o.provider)}
-				<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)"><Status variant="icon" tone={o.connected ? "ok" : "warn"} label={o.connected ? "Connected" : "Not connected"} />{o.label}<span class="ml-auto text-(--text-2)">{o.scope === "org" ? "Org" : "Each member"}</span></div>
+				<div class="mod-line"><Status variant="icon" tone={o.connected ? "ok" : "warn"} label={o.connected ? "Connected" : "Not connected"} />{o.label}<span class="end">{o.scope === "org" ? "Org" : "Each member"}</span></div>
 			{/each}
-			{#if setup?.networks.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Calls out only to {setup.networks.join(", ")}.</p>{/if}
-			{#if setup && !setup.secrets.length && !setup.oauth.length && !setup.networks.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Nothing: no keys, no accounts, no calls out.</p>{/if}
+			{#if setup?.networks.length}<p class="mod-p dim">Calls out only to {setup.networks.join(", ")}.</p>{/if}
+			{#if setup && !setup.secrets.length && !setup.oauth.length && !setup.networks.length}<p class="mod-p dim">Nothing: no keys, no accounts, no calls out.</p>{/if}
 		</Pane>
 	</div>
 </div>
+
+<style>
+	.rules-peek {
+		display: -webkit-box;
+		-webkit-line-clamp: 6;
+		line-clamp: 6;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		white-space: pre-line;
+	}
+</style>

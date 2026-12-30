@@ -9,7 +9,7 @@
 	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
 	import { useFiles } from "#lib/files/context.ts";
 	import { markdownPath, workspaceUrlFor } from "#lib/files/preview-kind.ts";
-	import CodeEditor from "./CodeEditor.svelte";
+	import CodeEditor, { type EditorMarker } from "./CodeEditor.svelte";
 	import { rawFileUrl, type CodeRoot } from "./roots.ts";
 	import { formatBytes } from "@yard/shared";
 	import { isMarkdownPath, type WorkbenchState } from "./workbench.svelte.ts";
@@ -26,9 +26,11 @@
 		idle?: string;
 		onquickopen?: () => void;
 		onsearch?: (selected: string) => void;
+		/** The open file's Monaco markers, for the Problems panel. */
+		onmarkers?: (path: string, markers: EditorMarker[]) => void;
 	}
 
-	let { bench, workspaceId, root, locked, view, idle = "Nothing to open.", onquickopen, onsearch }: Props = $props();
+	let { bench, workspaceId, root, locked, view, idle = "Nothing to open.", onquickopen, onsearch, onmarkers }: Props = $props();
 
 	const files = useFiles();
 	const file = $derived(bench.file);
@@ -80,6 +82,7 @@
 			onnavigate={(found) => void bench.navigate(found, opened)}
 			{onquickopen}
 			{onsearch}
+			onmarkers={onmarkers ? (found) => onmarkers(opened, found) : undefined}
 		/>
 	{:else if file.kind === "image"}
 		<ImageViewer src={rawFileUrl(workspaceId, root, file.path)} name={file.path.split("/").pop() ?? file.path} zoom={1} />

@@ -20,7 +20,7 @@
 	setObjectCache(objects);
 	setGlobalPalette(palette);
 
-	// Theme and text size are applied before the first paint by app.html; this keeps them following the system.
+	// Theme and text size are applied before the first paint by static/theme.js; this keeps them following the system.
 	void appearance;
 	onMount(() => installTooltips());
 	// The one Undo (F49) provides ⌘Z / ⌘⇧Z to the registry while there is something to take back.

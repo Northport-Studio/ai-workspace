@@ -8,7 +8,7 @@ import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contr
 import { entityKey, quotedPassagesOf, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { agent, agentAccount, container, conversation, conversationAgentMember, conversationMember, conversationMessage, conversationReaction, projectOrgId, searchDocument, user } from "../db/schema/index.ts";
+import { agent, agentAccount, container, conversation, conversationAgentMember, conversationMember, conversationMessage, conversationReaction, item, projectOrgId, searchDocument, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { entityChanged, entityRemoved } from "./entities/systems.ts";
 import { registerLinkGuard, syncLinks } from "./links.ts";
@@ -17,6 +17,12 @@ import { proposalsOfMessages } from "./proposals.ts";
 import { noteActivity } from "./subscriptions.ts";
 
 export type ConversationRow = typeof conversation.$inferSelect;
+
+/**
+ * Open to everyone in its workspace, not only its members: a project's conversation, and an item's (W10, its people
+ * thread beside the agent's turns, `visibility: project`).
+ */
+export const projectWide = (conv: Pick<ConversationRow, "kind">): boolean => conv.kind === "project" || conv.kind === "item";
 export type MessageRow = typeof conversationMessage.$inferSelect;
 
 const messageKey = (id: string) => `conversation-message:${id}`;
@@ -44,7 +50,7 @@ export async function readableConversation(db: Db, userId: string, id: string): 
 
 /** Who is in a conversation; for a project conversation, `null` (everyone in the workspace). */
 export async function memberIds(db: Db, conv: Pick<ConversationRow, "id" | "kind">): Promise<string[] | null> {
-	if (conv.kind === "project") return null;
+	if (projectWide(conv)) return null;
 	const rows = await db.select({ userId: conversationMember.userId }).from(conversationMember).where(eq(conversationMember.conversationId, conv.id));
 	return rows.map((row) => row.userId);
 }
@@ -70,6 +76,10 @@ async function nameOf(db: Db, conv: ConversationRow, members: { id: string; name
 	if (conv.kind === "project" && conv.containerId) {
 		const [row] = await db.select({ title: container.title }).from(container).where(eq(container.id, conv.containerId));
 		return row?.title ?? "Project";
+	}
+	if (conv.kind === "item" && conv.itemId) {
+		const [row] = await db.select({ title: item.title }).from(item).where(eq(item.id, conv.itemId));
+		return row?.title ?? "Item";
 	}
 	const others = members.filter((member) => member.id !== viewer).map((member) => member.name);
 	return others.length ? others.join(", ") : (members[0]?.name ?? "Notes to self");
@@ -119,6 +129,7 @@ export async function conversationDtos(db: Db, rows: ConversationRow[], viewer: 
 				orgId: row.orgId,
 				visibility: row.visibility,
 				description: row.description,
+				linkedRefs: row.linkedRefs ?? [],
 				itemId: row.itemId,
 				agents: agents.filter((a) => a.conversationId === row.id).map((a) => ({ agentAccountId: a.agentAccountId, agentId: a.agentId, name: a.agentName ?? a.label, provider: a.provider })),
 			};
@@ -205,7 +216,7 @@ export async function nextSeq(db: Db, conversationId: string): Promise<number> {
 /** The message, as each member sees it, to each member (a project's conversation: to the whole workspace). */
 export async function announceMessage(deps: Pick<AppDeps, "db" | "broker">, conv: ConversationRow, row: MessageRow): Promise<void> {
 	const { db } = deps;
-	if (conv.kind === "project") {
+	if (projectWide(conv)) {
 		deps.broker.publish(`ws:${conv.workspaceId}`, "conversation.message", (await messageDtos(db, [row], ""))[0]);
 		// A message in a project's chat is news on the project for its owner and contributors.
 		if (conv.containerId && (await noteActivity(db, { workspaceId: conv.workspaceId, key: `project:${conv.containerId}`, by: row.userId }))) deps.broker.publish(`ws:${conv.workspaceId}`, "unread.changed", { workspaceId: conv.workspaceId, keys: [`project:${conv.containerId}`] });
@@ -242,4 +253,18 @@ export async function projectConversation(db: Db, input: { workspaceId: string; 
 	const [row] = await db.select().from(conversation).where(eq(conversation.containerId, input.containerId));
 	if (made.length) await input.onCreated?.(row!);
 	return row!;
+}
+
+/**
+ * An item's people conversation (kind `item`, W10): open to everyone who can see the item's project, made the first
+ * time it is asked for. The oldest one wins should two be made at once.
+ */
+export async function itemConversation(db: Db, input: { orgId: string; projectId: string; itemId: string; userId: string; onCreated?: (row: ConversationRow) => Promise<void> }): Promise<ConversationRow> {
+	const find = async () => (await db.select().from(conversation).where(and(eq(conversation.itemId, input.itemId), eq(conversation.kind, "item"))).orderBy(conversation.createdAt, conversation.id).limit(1))[0];
+	const existing = await find();
+	if (existing) return existing;
+	await db.insert(conversation).values({ orgId: input.orgId, workspaceId: input.projectId, kind: "item", visibility: "project", itemId: input.itemId, createdBy: input.userId });
+	const row = (await find())!;
+	await input.onCreated?.(row);
+	return row;
 }

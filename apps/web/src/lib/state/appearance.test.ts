@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import "#lib/testing/runes.ts";
 import type * as Appearance from "./appearance.svelte.ts";
 
-/* A browser that stored a theme since removed must land on light or dark, here and in app.html's pre-paint script. */
+/* A browser that stored a theme since removed must land on light or dark, here and in static/theme.js before the first paint. */
 describe("a stored theme that no longer exists", () => {
 	const storage = new Map<string, string>();
 	let mod: typeof Appearance;
@@ -90,5 +90,24 @@ describe("reading and writing the stored appearance", () => {
 		const { set, remove } = mod.storedEntries(mod.readStored(from({})));
 		expect(set).toEqual([[mod.SCALE_KEY, "compact"]]);
 		expect(remove).toContain(mod.THEME_KEY);
+	});
+});
+
+/* The pre-paint script is a file the CSP allows ("script-src 'self'"), and it knows the same retired themes. */
+describe("static/theme.js", () => {
+	const read = (path: string): string => require("node:fs").readFileSync(new URL(path, import.meta.url), "utf8");
+	const source = read("../../../static/theme.js");
+
+	test("maps every retired theme as appearance.svelte.ts does", async () => {
+		const { RETIRED_THEMES } = await import("./appearance.svelte.ts");
+		const table = /var RETIRED_THEMES = (\{[^}]*\})/.exec(source)?.[1];
+		expect(table).toBeDefined();
+		expect(new Function(`return ${table}`)()).toEqual({ ...RETIRED_THEMES });
+	});
+
+	test("app.html loads it and has no inline script of its own", () => {
+		const html = read("../../app.html");
+		expect(html).toContain('<script src="/theme.js"></script>');
+		expect(html).not.toMatch(/<script>/);
 	});
 });

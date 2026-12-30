@@ -69,6 +69,7 @@ import { registerFileHandlers } from "./runner/file-handlers.ts";
 import { registerLayoutHandlers } from "./runner/layout-handlers.ts";
 import { registerMetaHandlers } from "./runner/meta-handlers.ts";
 import { AUTOMATION_FEATURES, registerAutomationHandlers } from "./runner/automation-handlers.ts";
+import { CODE_FEATURES, registerCodeHandlers } from "./runner/code-handlers.ts";
 import { OBJECT_FEATURES, registerObjectHandlers } from "./runner/object-handlers.ts";
 import { LIVE_DOC_FEATURES, registerLiveDocHandlers } from "./doc/live-handlers.ts";
 import { registerRunMoveHandlers } from "./runner/run-move-handlers.ts";
@@ -390,6 +391,7 @@ export class Runner {
 		registerSyncHandlers.call(this);
 		registerContainerHandlers.call(this);
 		registerAgentHandlers.call(this);
+		registerCodeHandlers.call(this);
 
 		// A workspace still mapped here whose files are gone is said out loud once, instead of as a stream of refused writes.
 		for (const workspaceId of this.accounts.workspaceIds()) {
@@ -709,7 +711,7 @@ export class Runner {
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
 		this.lastCapabilities = found;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, runMove: true, features: [...OBJECT_FEATURES, ...AUTOMATION_FEATURES, ...LIVE_DOC_FEATURES], quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, runMove: true, features: [...OBJECT_FEATURES, ...AUTOMATION_FEATURES, ...LIVE_DOC_FEATURES, ...CODE_FEATURES], quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
 	}
 
 	/** What this computer has, as it last told Yard: for the desktop app's status page. Null before it first connected. */

@@ -6,6 +6,14 @@ import { PtyOutput, PtyResizer, resizeFifo } from "./relay.ts";
 
 const IDLE_REAP_MS = 5 * 60_000;
 
+/** The folder a new shell starts in (`pty.open`'s `cwd`), relative to the box's working folder. */
+export const PTY_CD_ENV = "YARD_PTY_CD";
+/**
+ * Changes into that folder inside the box, then starts the login shell. The folder is read from the environment,
+ * never put in the script; one that is not there (a worktree removed since) leaves the shell where it is.
+ */
+export const PTY_CD_SHELL = ["bash", "-c", 'cd -- "$YARD_PTY_CD" 2>/dev/null; unset YARD_PTY_CD; exec bash -l'];
+
 export type Listener = (chunk: PtyServerChunk) => void;
 
 /** What the registry and the streams need of a shell: a box's, or one in an app's container. */
@@ -58,7 +66,7 @@ export class PtySession implements Pty {
 		this.resizer = new PtyResizer(driver, spec, this.fifoBox, id, () => !this.exited);
 	}
 
-	start(cols: number, rows: number, command: string[] = ["bash", "-l"]): void {
+	start(cols: number, rows: number, command: string[] = this.extraEnv[PTY_CD_ENV] ? PTY_CD_SHELL : ["bash", "-l"]): void {
 		const prompt = this.spec.container ? `~/${this.spec.container}` : "~/workspace";
 		this.handle = this.driver.exec(this.spec, ["python3", posix.join(this.driver.toolsDir, "yard-pty.py"), "--", ...command], {
 			cwd: this.driver.boxPath(this.spec, this.cwd),

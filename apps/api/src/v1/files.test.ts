@@ -4,8 +4,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { FileCopies, FileMoveResult, FileVersionContent, FileVersions, FolderListing, HistoryDiff, ProjectHistory, TrashList, TrashRestoreResult } from "@yard/shared/contract";
-import { eq } from "drizzle-orm";
-import { object } from "../db/schema/index.ts";
+import { eq, inArray } from "drizzle-orm";
+import { item, object, objectLink } from "../db/schema/index.ts";
 import { fakeRunner } from "../testing/fake-runner.ts";
 import { fileCopy } from "./files.ts";
 import { caps, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -181,6 +181,31 @@ describe("the inspector", () => {
 		const r = (await (await ada.post(`/v1/projects/${wsId}/files/versions/restore`, { path: ".yard/docs/brief.ydoc", version: "a".repeat(40) })).json()) as { ok: true; file: string };
 		expect(r.file).toBe(".yard/docs/brief.ydoc/index.md");
 		expect(calls.find((c) => c.method === "fs.write")?.params).toMatchObject({ path: ".yard/docs/brief.ydoc/index.md", content: "# Brief, as it was\n" });
+	});
+	test("a file's object: made once, a bundle's own object, refused out of the project", async () => {
+		const first = (await (await ada.post(`/v1/projects/${wsId}/files/object`, { path: "shed/plan.md" })).json()) as { id: string; kind: string };
+		expect(first.kind).toBe("file");
+		const again = (await (await ada.post(`/v1/projects/${wsId}/files/object`, { path: "shed/plan.md" })).json()) as { id: string };
+		expect(again.id).toBe(first.id);
+		const [bundle] = await t.deps.db.select({ id: object.id }).from(object).where(eq(object.path, ".yard/docs/brief.ydoc"));
+		if (bundle) expect(((await (await ada.post(`/v1/projects/${wsId}/files/object`, { path: ".yard/docs/brief.ydoc" })).json()) as { id: string }).id).toBe(bundle.id);
+		expect((await ada.post(`/v1/projects/${wsId}/files/object`, { path: "../etc/passwd" })).status).toBe(400);
+		// Comments hang on it like on any object.
+		expect((await ada.post(`/v1/objects/${first.id}/comments`, { body: "Is this still the plan?" })).status).toBe(200);
+	});
+	test("attach files to an item, then Undo: only the new links, only this project's item", async () => {
+		const [it] = await t.deps.db.insert(item).values({ orgId, projectId: wsId, number: 7001, title: "Attach here" }).returning({ id: item.id });
+		const res = await ada.post(`/v1/projects/${wsId}/files/attach`, { item: it!.id, paths: ["shed/plan.md", "shed/notes.md"] });
+		expect(res.status).toBe(200);
+		const made = ((await res.json()) as { links: { id: string; path: string }[] }).links;
+		expect(made.map((l) => l.path)).toEqual(["shed/plan.md", "shed/notes.md"]);
+		// Attached again: nothing new, so an Undo of this leaves the first.
+		const again = (await (await ada.post(`/v1/projects/${wsId}/files/attach`, { item: it!.id, paths: ["shed/plan.md"] })).json()) as { links: unknown[] };
+		expect(again.links).toEqual([]);
+		expect((await ada.post(`/v1/projects/${wsId}/files/attach`, { item: "itm_nowhere", paths: ["shed/plan.md"] })).status).toBe(404);
+		const undo = (await (await ada.post(`/v1/projects/${wsId}/files/detach`, { links: made.map((l) => l.id) })).json()) as { removed: number };
+		expect(undo.removed).toBe(2);
+		expect(await t.deps.db.select().from(objectLink).where(inArray(objectLink.id, made.map((l) => l.id)))).toEqual([]);
 	});
 	test("copies: the home runner holds a full copy", async () => {
 		const c = (await (await ada.get(`/v1/projects/${wsId}/files/copies?path=shed/plan.md`)).json()) as FileCopies;

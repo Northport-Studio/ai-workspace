@@ -3,8 +3,8 @@
 
 	export interface DraftReviewData {
 		id: string;
-		kind: "brief" | "postmortem";
-		status: "pending" | "ready" | "error" | "reviewed" | "applied";
+		kind: "brief" | "postmortem" | "update";
+		status: "pending" | "ready" | "error" | "reviewed" | "applied" | "discarded";
 		draft: IncidentDraftContent | null;
 		/** Claims dropped because they cited no valid evidence. */
 		dropped: number;
@@ -53,6 +53,7 @@
 		reviewed: { label: "Reviewed", tone: "info" },
 		applied: { label: "Applied", tone: "ok" },
 		error: { label: "Failed", tone: "danger" },
+		discarded: { label: "Discarded", tone: "neutral" },
 	};
 	const SOURCE: Record<string, string> = {
 		incident: "Incident",
@@ -120,7 +121,7 @@
 <article class="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]" data-draft-review={draft.id} data-draft-status={draft.status}>
 	<div class="flex min-w-0 flex-col gap-4">
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-			<h3 class="m-0 text-h3 font-semibold">{draft.kind === "brief" ? "Brief" : "Postmortem draft"}</h3>
+			<h3 class="m-0 text-h3 font-semibold">{draft.kind === "brief" ? "Brief" : draft.kind === "update" ? "Update draft" : "Postmortem draft"}</h3>
 			<Status label={word.label} tone={word.tone} />
 			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{[...new Set([draft.agent, draft.model])].filter(Boolean).concat(when(draft.createdAt)).join(", ")}</span>
 		</div>

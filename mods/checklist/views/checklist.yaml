@@ -1,5 +1,5 @@
 title: Checklist
-slot: [project.tab, sidebar.section, doc.block]
+slot: [item.tab, sidebar.section, doc.block]
 data:
   items:
     query: { kind: checklist.item, where: { Status.state: $prefs.show }, sort: Title.text }

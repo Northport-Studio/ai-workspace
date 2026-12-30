@@ -21,6 +21,8 @@ interface TerminalData {
 	terminalId: string;
 	workspaceId: string;
 	container: string | null;
+	/** Where a new shell starts, under the box's working folder. */
+	cwd?: string;
 	appInstanceId?: string;
 	/** A sign-in's CLI: its id on the runner (`login-<loginId>`). No shell, no token, no `yard` session. */
 	login?: string;
@@ -184,6 +186,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 				terminalId: record.id,
 				workspaceId: record.workspaceId,
 				container: record.container,
+				cwd: record.cwd,
 				appInstanceId: record.appInstanceId,
 				agent: record.agent?.ptyId,
 				runnerId: record.runnerId,
@@ -238,6 +241,7 @@ export function terminalRoute(deps: AppDeps): WsRoute<TerminalData> {
 							boxSession: data.appInstanceId ? undefined : data.boxSession,
 							// The shell runs as the opener's own uid in the box (a hosted app's container has none).
 							member: data.appInstanceId ? undefined : data.openedBy,
+							cwd: data.appInstanceId ? undefined : data.cwd,
 							appInstanceId: data.appInstanceId,
 							requestedBy: { userId: data.userId, name: data.userName ?? "" },
 						});

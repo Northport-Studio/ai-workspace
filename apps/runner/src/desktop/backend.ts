@@ -13,6 +13,7 @@ import type { CheckResult, Connection, Isolation, RunMode, ServerChoice, ServerK
 import type { RequestedBy } from "@yard/shared/protocol";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { ControlRequest } from "../control/socket.ts";
+import { type LocalRun, LocalRuns, type LocalRunsApi } from "./local-runs.ts";
 
 export interface Account {
 	apiUrl: string;
@@ -108,6 +109,8 @@ export interface DesktopDeps {
 	serviceInstalled?(dataDir: string): boolean;
 	/** Keeps one line of the window's trace on disk (`<data folder>/logs/desktop.log`), for support when the window cannot show it. */
 	appendTrace?(dataDir: string, line: string): void;
+	/** The hosted-app calls a local run makes (O53), signed with the CLI's key; without it the window lists no runs. */
+	runsApi?: LocalRunsApi;
 }
 
 /** One line of what the backend is doing, shown while the window waits for it (the "Starting" screen). */
@@ -252,9 +255,27 @@ export class DesktopBackend {
 		}
 	}
 
+	/** Projects run on this computer (O53): their hosted apps placed on its runner. */
+	private readonly runs: LocalRuns | null;
+
 	constructor(private readonly d: DesktopDeps) {
 		const existing = d.existingRunners().find((r) => r.desktop) ?? null;
 		this.dataDir = existing?.dataDir ?? d.defaultDataDir;
+		this.runs = d.runsApi ? new LocalRuns(d.runsApi, () => this.runnerId, () => this.account?.orgs.map((o) => o.slug) ?? []) : null;
+	}
+
+	/** Runs a project here (or playtests it): its app moves to this computer's runner, which serves it. */
+	async startRun(workspace: string, kind: LocalRun["kind"] = "run"): Promise<LocalRun> {
+		if (!this.runs) throw new Error("this Yard cannot run projects here; update it");
+		if (!workspace) throw new Error("pick a project");
+		const run = await this.runs.start(workspace, kind);
+		this.note(`${kind === "playtest" ? "Playtest" : "Run"} of ${this.names.get(workspace) ?? workspace}: ${run.state}`);
+		return run;
+	}
+
+	async stopRun(id: string): Promise<LocalRun> {
+		if (!this.runs) throw new Error("this Yard cannot run projects here; update it");
+		return this.runs.stop(id);
 	}
 
 	/** The mode of the runner in this app's folder: what it saved, else what the setup screen chose. */
@@ -340,6 +361,8 @@ export class DesktopBackend {
 			/** False when no background service is installed yet: Start installs one. */
 			serviceInstalled: this.d.serviceInstalled?.(this.dataDir) ?? true,
 			updates,
+			/** Projects running on this computer (O53): the apps its runner hosts, as the Run page lists them. */
+			runs: this.runs?.list() ?? [],
 		};
 	}
 

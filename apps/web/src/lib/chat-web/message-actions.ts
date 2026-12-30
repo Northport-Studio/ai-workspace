@@ -1,0 +1,25 @@
+/**
+ * What a Chat line's actions do (W36), the same in the channel and its thread: the props `ChatMessage` takes for one
+ * message of one stream.
+ */
+import type { ConversationMessageDto } from "@yard/shared/contract";
+import { attachmentKind, messageFileSrc, type ChatSystem, type MessageStream } from "./chat.svelte.ts";
+
+export function messageActions(chat: ChatSystem, stream: MessageStream, message: ConversationMessageDto, editing: { set: (id: string | null) => void }) {
+	return {
+		mine: message.author.id === chat.deps.me()?.id,
+		fileSrc: (path: string) => messageFileSrc(stream.conversation.workspaceId, path),
+		attachmentKind,
+		onreact: (emoji: string) => void stream.react(message.id, emoji),
+		onreply: () => chat.deps.goto(chat.href(stream.id, message.threadRootId ?? message.id)),
+		onask: () => void chat.askAbout(message),
+		onlink: () => void chat.copyReference(message),
+		onitem: () => void chat.makeItem(message),
+		oncopy: () => void chat.copyLink(message),
+		onpin: () => void stream.pin(message.id, !message.pinnedAt),
+		onunread: () => void chat.markUnread(message),
+		onedit: (body: string) => void stream.edit(message.id, body),
+		ondelete: () => void stream.remove(message.id),
+		oneditstart: (on: boolean) => editing.set(on ? message.id : null),
+	};
+}

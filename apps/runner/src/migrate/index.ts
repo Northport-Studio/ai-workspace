@@ -63,6 +63,11 @@ export interface Journal {
 	plan: MigrationPlan;
 	/** Write targets that were there before the run, backed up under `files/`. */
 	replaced: string[];
+	/**
+	 * Directories above the planned paths that were there before the run: a rollback never removes them, even when the
+	 * run left them empty (a home's `.git/info` whose `exclude` the run wrote). Missing in journals from before.
+	 */
+	kept?: string[];
 	/** Renames in the order they were done. Each is recorded before it is done. */
 	applied: AppliedMove[];
 	/** Index into `plan.ops` of the next op to apply. */
@@ -134,7 +139,19 @@ export function runMigration(spec: MigrationSpec): MigrationResult {
 		for (const rel of plan.backup) checkRel(rel);
 		for (const op of plan.ops) for (const rel of op.op === "move" ? [op.from, op.to] : [op.path]) checkRel(rel);
 		const replaced = [...new Set(plan.ops.flatMap((op) => (op.op === "write" && entryKind(root, op.path) !== null ? [op.path] : [])))];
-		journal = { name: spec.name, root, state: "planned", startedAt: new Date().toISOString(), plan, replaced, applied: [], next: 0 };
+		// Not a directory that moves away (or one inside it): its place must be free again for the move back.
+		const sources = new Set(plan.ops.flatMap((op) => (op.op === "move" ? [op.from] : [])));
+		const movesAway = (dir: string) => {
+			for (let at = dir; at; at = parentOf(at)) if (sources.has(at)) return true;
+			return false;
+		};
+		const kept = new Set<string>();
+		for (const op of plan.ops) {
+			for (const rel of op.op === "move" ? [op.from, op.to] : [op.path]) {
+				for (let dir = parentOf(rel); dir && !kept.has(dir); dir = parentOf(dir)) if (!movesAway(dir) && entryKind(root, dir) === "dir") kept.add(dir);
+			}
+		}
+		journal = { name: spec.name, root, state: "planned", startedAt: new Date().toISOString(), plan, replaced, kept: [...kept].sort(), applied: [], next: 0 };
 		const moves = plan.ops.flatMap((op) => (op.op === "move" ? [{ from: op.from, to: op.to }] : []));
 		writeFileAtomic(join(backupDir, MOVED), `${JSON.stringify({ ...plan.meta, name: spec.name, moves }, null, 1)}\n`, 0o600);
 		saveJournal(backupDir, journal);

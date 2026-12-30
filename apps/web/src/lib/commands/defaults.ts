@@ -44,6 +44,7 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "palette.projects", title: "Switch project", group: "General", keys: ["Mod+P"], when: "org && !terminal", whileTyping: true, menu: "Go", icon: "layers", keywords: "scope" },
 	{ id: "palette.commands", title: "Command palette", group: "General", keys: ["Mod+Shift+P"], when: "!terminal", whileTyping: true, menu: "View", icon: "command" },
 	{ id: "palette.files", title: "Go to file", group: "General", keys: ["Mod+O"], when: "project && !terminal", whileTyping: true, menu: "Go", icon: "file" },
+	{ id: "files.search", title: "Search in files", group: "Files", keys: ["Mod+Shift+F"], when: "project && !terminal", whileTyping: true, menu: "Go", icon: "search" },
 	{ id: "palette.people", title: "Go to person", group: "General", menu: "Go", icon: "user" },
 	{ id: "palette.items", title: "Go to item", group: "General", menu: "Go", icon: "circle-dot" },
 	{ id: "shortcuts", title: "Keyboard shortcuts", group: "General", keys: ["?"], menu: "Help", icon: "keyboard" },
@@ -51,6 +52,10 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "share", title: "Share", group: "General", menu: "File", icon: "share-2", keywords: "copy link" },
 	{ id: "notifications.open", title: "Notifications", group: "General", menu: "Go", icon: "bell" },
 	{ id: "run.location", title: "Choose where runs go", group: "General", menu: "Run", icon: "server", keywords: "computer machine runner cloud" },
+	// A project's home (O53): ⌘R runs it on this computer (the browser's reload stays on the other pages); ⌥⌘R on the
+	// org's box (⇧⌘R is View raw). By the physical key: ⌥R types a sign on a Mac.
+	{ id: "run.local", title: "Run locally", group: "Run", keys: ["Mod+R"], when: "project", menu: "Run", icon: "laptop", keywords: "start stop this computer" },
+	{ id: "run.box", title: "Run on box", group: "Run", keys: ["Mod+Alt+KeyR"], when: "project", menu: "Run", icon: "server", keywords: "remote host" },
 	{ id: "help.feedback", title: "Send feedback", group: "General", menu: "Help", icon: "megaphone" },
 	{ id: "help.docs", title: "Docs", group: "General", menu: "Help", icon: "book-open" },
 	{ id: "help.whatsNew", title: "What's new", group: "General", menu: "Help", icon: "gift", keywords: "changelog" },

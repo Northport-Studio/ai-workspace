@@ -45,9 +45,19 @@
 		onquickopen?: () => void;
 		/** ⌘/Ctrl+Shift+F inside the editor, with the selected text. */
 		onsearch?: (selected: string) => void;
+		/** What Monaco found wrong in the document (syntax), each time that changes: the Problems panel's editor rows. */
+		onmarkers?: (markers: EditorMarker[]) => void;
 	}
 
-	let { value, path, reveal = null, readOnly = false, onchange, onsave, selection = null, onselectionchange, marked = [], onnavigate, onquickopen, onsearch }: Props = $props();
+	/** One of Monaco's markers, in the words of the Problems panel. */
+	export interface EditorMarker {
+		line: number;
+		col: number;
+		severity: "error" | "warning" | "info";
+		message: string;
+	}
+
+	let { value, path, reveal = null, readOnly = false, onchange, onsave, selection = null, onselectionchange, marked = [], onnavigate, onquickopen, onsearch, onmarkers }: Props = $props();
 
 	type Editor = ReturnType<Monaco["editor"]["create"]>;
 	type Api = typeof import("./monaco.ts");
@@ -174,6 +184,22 @@
 		const loaded = api;
 		if (!current || !loaded || !onnavigate) return;
 		return loaded.onNavigate(current.uri, (hit) => onnavigate?.(hit));
+	});
+
+	// The document's markers, for the Problems panel.
+	$effect(() => {
+		const current = model;
+		const loaded = api;
+		if (!current || !loaded || !onmarkers) return;
+		const { MarkerSeverity } = loaded.monaco;
+		const report = () => {
+			if (current.isDisposed()) return;
+			const found = loaded.monaco.editor.getModelMarkers({ resource: current.uri });
+			onmarkers?.(found.map((m) => ({ line: m.startLineNumber, col: m.startColumn, message: m.message, severity: m.severity === MarkerSeverity.Error ? "error" : m.severity === MarkerSeverity.Warning ? "warning" : "info" })));
+		};
+		report();
+		const sub = loaded.monaco.editor.onDidChangeMarkers((uris) => uris.some((uri) => uri.toString() === current.uri.toString()) && report());
+		return () => sub.dispose();
 	});
 
 	// After the document is set: the one it scrolls is the one just loaded.

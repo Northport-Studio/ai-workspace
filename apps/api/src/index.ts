@@ -14,9 +14,11 @@ import { startSearchBackfill } from "./lib/search-index.ts";
 import { startWorkTimers } from "./lib/work-timers.ts";
 import { watchCounts } from "./lib/counts.ts";
 import { startFlowBundleWriter } from "./lib/automations/bundles.ts";
+import { startPhotoPurge } from "./lib/photo-purge.ts";
 import { startLoginSweeper } from "./lib/logins.ts";
 import { startOutboxWorker } from "./lib/entities/systems.ts";
 import { startModWorker } from "./lib/mods/webhooks.ts";
+import { DigestSender } from "./lib/digest.ts";
 
 
 export interface BootOptions {
@@ -88,12 +90,15 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	});
 
 	// What can wait until the server listens. Goals were removed: their rows stay in the database unread.
+	// The email digest (O11): off where mail is not configured.
+	const digest = new DigestSender(deps);
 	const started = (async () => {
 		// After the recovery above: an item left resolving by the restart is looked at again.
 		await deps.mergeQueue.start();
 		await deps.storageMoves.resume();
 		if (env.NODE_ENV === "test") return;
 		deps.retention.start();
+		digest.start();
 		deps.vaultMigration.start();
 		deps.dataMigrations.start();
 		deps.metaMirror.start();
@@ -101,6 +106,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		deps.runMoves.startFailover();
 		// DM20: indexed automations written out as `.flow` bundles.
 		startFlowBundleWriter(deps);
+		startPhotoPurge(deps);
 		startLoginSweeper(deps);
 		deps.workspaces.startSetupSweep();
 		deps.direct.startChecks();
@@ -133,6 +139,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 			deps.repos.shutdown();
 			deps.chats.shutdown();
 			deps.retention.stop();
+			digest.stop();
 			deps.layoutMoves.stop();
 			deps.runMoves.stop();
 			deps.metaMirror.stop();

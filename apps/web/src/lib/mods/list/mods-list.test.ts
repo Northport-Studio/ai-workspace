@@ -48,7 +48,7 @@ describe("kinds and tags", () => {
 
 	test("a row shows two tags and how many more; the panel a line per surface", () => {
 		const m = mod({ surfaces: ["project.tab", "doc.block", "home.card", "entity.hover", "chat.card"] });
-		expect(rowTags(m)).toEqual({ tags: ["project tab", "doc block"], more: 2 });
+		expect(rowTags(m)).toEqual({ tags: ["item tab", "doc block"], more: 2 });
 		expect(whereItShows(mod({ surfaces: ["sidebar.section", "x.unknown"] }))).toEqual([
 			{ tag: "navigation", where: "A section in the sidebar" },
 			{ tag: "x.unknown", where: "x.unknown" },

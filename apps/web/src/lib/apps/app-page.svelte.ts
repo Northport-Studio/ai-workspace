@@ -185,6 +185,13 @@ export class AppPageState {
 		}
 	}
 
+	/** The app as a deploy or a move on this page left it: shown at once, then its starts and files read again. */
+	put(app: HostedApp): void {
+		if (app.id !== this.#id) return;
+		this.app = app;
+		void this.open(app.id);
+	}
+
 	restart = () => this.#act((id) => this.#client.restart(id), "Restarting");
 	wake = () => this.#act((id) => this.#client.wake(id), "Starting");
 	stop = () => this.#act((id) => this.#client.stop(id), "Stopped");

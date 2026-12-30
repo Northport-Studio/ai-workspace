@@ -69,6 +69,21 @@ export const MOD_SLOTS: readonly ModSlot[] = ["rail.app", "sidebar.section", "to
 
 type Given = { [S in ModSlot]?: ModSlotEntries[S][] };
 
+/** What the slots need to know of a mod beyond its rows. */
+export interface ModInfo {
+	id: string;
+	name?: string | null;
+	foldedInto?: string | null;
+}
+
+/** A mod's section heading: its name, else its id made readable (`health-checks` → `Health checks`). */
+export function modLabel(id: string, name?: string | null): string {
+	const given = name?.trim();
+	if (given) return given;
+	const words = id.replace(/[-_.]+/g, " ").trim();
+	return words ? words.charAt(0).toUpperCase() + words.slice(1) : id;
+}
+
 /** The mods' entries of every slot, by who gave them (a project's session, a test). */
 export class ModSlots {
 	#by = $state.raw<Record<string, Given>>({});
@@ -124,17 +139,20 @@ export class ModSlots {
 	}
 
 	/**
-	 * A project's mod rows (`navRows`) into the slots: `top` rows on the rail, the rest one sidebar section per mod,
-	 * and every row marked `phone` in the More sheet as well.
+	 * A project's mod rows (`navRows`) into the slots: `top` rows on the rail, the rest one sidebar section per mod
+	 * (headed by the mod's name, from `mods`), and every row marked `phone` in the More sheet as well. A mod folded into
+	 * a core app (`foldedInto`) adds nothing: its views are that app's now.
 	 */
-	setRows(source: string, rows: readonly NavRow[]): () => void {
+	setRows(source: string, rows: readonly NavRow[], mods: readonly ModInfo[] = []): () => void {
+		const info = new Map(mods.map((m) => [m.id, m]));
 		const rail: ModRailApp[] = [];
 		const sections = new Map<string, ModSection>();
 		const phone: ModPhoneRow[] = [];
 		for (const row of rows) {
+			if (info.get(row.mod)?.foldedInto) continue;
 			if (row.where === "top") rail.push({ key: row.key, mod: row.mod, label: row.label, icon: row.icon, href: row.href, count: row.badge?.count });
 			else {
-				const section = sections.get(row.mod) ?? { key: row.mod, mod: row.mod, label: row.mod, rows: [] };
+				const section = sections.get(row.mod) ?? { key: row.mod, mod: row.mod, label: modLabel(row.mod, info.get(row.mod)?.name), rows: [] };
 				section.rows.push({ key: row.key, label: row.label, icon: row.icon, href: row.href, count: row.badge?.count, current: row.current });
 				sections.set(row.mod, section);
 			}

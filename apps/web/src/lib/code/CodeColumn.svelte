@@ -33,6 +33,8 @@
 		active: string | null;
 		/** Changed files under the root. */
 		changes: number;
+		/** Overrides the count's text, e.g. "5 files in 2 repos" for a worktree's project (plan A18). */
+		changesText?: string;
 		/** Off for a reference clone. */
 		canCommit: boolean;
 		message: string;
@@ -43,7 +45,7 @@
 		oncommit: () => void;
 	}
 
-	let { roots, root, rootHref, rows, loading, error = null, active, changes, canCommit, message, committing, ontoggle, onopen, onmessage, oncommit }: Props = $props();
+	let { roots, root, rootHref, rows, loading, error = null, active, changes, changesText, canCommit, message, committing, ontoggle, onopen, onmessage, oncommit }: Props = $props();
 
 	const GROUPS: { id: CodeRootOption["group"]; label: string }[] = [
 		{ id: "home", label: "Code" },
@@ -99,7 +101,7 @@
 		{/each}
 	</div>
 	<div class="foot" data-code-changes={changes}>
-		<div class="changes p-sm"><Icon name="git-commit-horizontal" class="p-i" /><span>Changes</span><span class="p-num p-c3">{changes} {changes === 1 ? "file" : "files"}</span></div>
+		<div class="changes p-sm"><Icon name="git-commit-horizontal" class="p-i" /><span>Changes</span><span class="p-num p-c3">{changesText ?? `${changes} ${changes === 1 ? "file" : "files"}`}</span></div>
 		{#if canCommit}
 			<textarea class="msg p-sm" rows="2" placeholder="Commit message" aria-label="Commit message" value={message} oninput={(e) => onmessage(e.currentTarget.value)} onkeydown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && oncommit()}></textarea>
 			<Button variant="primary" size="sm" disabled={!changes || !message.trim()} loading={committing} onclick={oncommit}>Commit</Button>

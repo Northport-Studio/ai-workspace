@@ -18,6 +18,8 @@ export const SLOT_LABEL: Record<string, string> = {
 	"project.tab": "project tab",
 	"project.tabs": "project tabs",
 	"project.overview.card": "overview card",
+	"item.tab": "item tab",
+	"item.overview.card": "overview card",
 	"home.card": "home widget",
 	"doc.block": "doc block",
 	"chat.card": "chat card",
@@ -193,7 +195,7 @@ export function tabRows(tabs: readonly { value: string; label: string }[], modTa
 		rows.push({ value: tab.value, label: tab.label, mod, source, modOn: summary?.on ?? true, hidden: hidden.has(tab.value), added: !!fromMod });
 	}
 	for (const m of summaries) {
-		if (m.on || shown.has(m.id) || !m.surfaces.includes("project.tab")) continue;
+		if (m.on || shown.has(m.id) || !m.surfaces.some((s) => sameSlot(s, "item.tab"))) continue;
 		rows.push({ value: `mod-off:${m.id}`, label: m.name, mod: m.id, source: `${m.name} · ${sourceOf(m)}`, modOn: false, hidden: false, added: true });
 	}
 	return rows;

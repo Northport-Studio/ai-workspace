@@ -298,12 +298,16 @@ export const IncidentDraftContent = z
 		resolution: z.string().optional(),
 		lessons: z.string().optional(),
 		actionItems: z.array(z.object({ title: z.string(), owner: z.string().nullable(), dueDate: z.string().nullable(), done: z.boolean() })).optional(),
+		/** An `update` draft: the public update message, and the status it moves the incident to. */
+		update: z.string().optional(),
+		nextStatus: IncidentStatus.optional(),
 	})
 	.meta({ id: "IncidentDraftContent" });
 export type IncidentDraftContent = z.infer<typeof IncidentDraftContent>;
 
-export const IncidentDraftKind = z.enum(["brief", "postmortem"]).meta({ id: "IncidentDraftKind" });
-export const IncidentDraftStatus = z.enum(["pending", "ready", "error", "reviewed", "applied"]).meta({ id: "IncidentDraftStatus" });
+export const IncidentDraftKind = z.enum(["brief", "postmortem", "update"]).meta({ id: "IncidentDraftKind" });
+export type IncidentDraftKind = z.infer<typeof IncidentDraftKind>;
+export const IncidentDraftStatus = z.enum(["pending", "ready", "error", "reviewed", "applied", "discarded"]).meta({ id: "IncidentDraftStatus" });
 
 export const IncidentDraft = z
 	.object({
@@ -336,6 +340,9 @@ export const CreateIncidentDraftBody = z.object({ kind: IncidentDraftKind }).met
 export const DraftField = z.enum(["summary", "impact", "rootCause", "contributingFactors", "resolution", "lessons", "actionItems"]).meta({ id: "IncidentDraftField" });
 export type DraftField = z.infer<typeof DraftField>;
 export const ApplyIncidentDraftBody = z.object({ fields: z.array(DraftField).min(1) }).meta({ id: "ApplyIncidentDraftBody" });
+/** Accept an `update` draft: posts it as an incident update, with the person's edits when they made any. */
+export const AcceptIncidentDraftBody = z.object({ status: IncidentStatus.optional(), body: Text(10_000).min(1).optional() }).meta({ id: "AcceptIncidentDraftBody" });
+export type AcceptIncidentDraftBody = z.infer<typeof AcceptIncidentDraftBody>;
 
 // ---------------------------------------------------------------------------
 // Public answers: nothing about monitors beyond a component's name

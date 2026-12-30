@@ -16,14 +16,19 @@ export interface UploadOptions {
 	conversation?: string;
 	/** 0–1 while the bytes are in flight. */
 	onProgress?: (fraction: number) => void;
+	/** Cancels the upload while its bytes are in flight. */
+	signal?: AbortSignal;
 }
 
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
-function put(url: string, file: File, withCredentials: boolean, onProgress?: (fraction: number) => void): Promise<void> {
+function put(url: string, file: File, withCredentials: boolean, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<void> {
 	// XMLHttpRequest, because fetch cannot report upload progress.
 	return new Promise((resolve, reject) => {
 		const xhr = new XMLHttpRequest();
+		if (signal?.aborted) return reject(new ApiRequestError(0, "cancelled", "The upload was cancelled."));
+		signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+		xhr.onabort = () => reject(new ApiRequestError(0, "cancelled", "The upload was cancelled."));
 		xhr.open("PUT", url);
 		xhr.withCredentials = withCredentials;
 		xhr.upload.onprogress = (event) => {
@@ -49,7 +54,7 @@ export async function uploadFile(workspaceId: string, file: File, options: Uploa
 			body: { name: file.name || "file", size: file.size, contentType: file.type || "application/octet-stream", container: options.container, purpose: options.purpose ?? "uploads", conversation: options.conversation },
 		}),
 	);
-	await put(ticket.url, file, ticket.mode === "relay", options.onProgress);
+	await put(ticket.url, file, ticket.mode === "relay", options.onProgress, options.signal);
 	options.onProgress?.(1);
 	if (ticket.mode === "relay") return { path: ticket.path, size: file.size };
 	return unwrap(api.POST("/v1/workspaces/{ws}/uploads/{id}/complete", { params: { path: { ws: workspaceId, id: ticket.id } } }));

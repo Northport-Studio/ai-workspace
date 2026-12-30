@@ -1,4 +1,5 @@
 import { defineStory } from "../story.ts";
+import PublicStatusStory from "./PublicStatusStory.svelte";
 import StatusPagesStory from "./StatusPagesStory.svelte";
 import VaultNamesStory from "./VaultNamesStory.svelte";
 
@@ -32,12 +33,23 @@ export default [
 		component: "StatusIncidentTimeline",
 		title: "IncidentTimeline (status page)",
 		section,
-		note: "an incident on a status page (A63): what it affects, a new update, and its timeline newest first",
+		note: "an incident on a status page (A63): what it affects, a new update, \"Draft update\" with the agent's draft (Accept / Edit / Discard), and its timeline newest first",
 		render: StatusPagesStory,
 		frame: { width: 640 },
-		argTypes: states(["down", "all up"]),
+		argTypes: states(["down", "all up", "drafting", "drafted", "editing"]),
 		args: { kind: "StatusIncidentTimeline", state: "down" },
-		presets: { Open: {}, Resolved: { state: "all up" } },
+		presets: { Open: {}, Resolved: { state: "all up" }, Drafting: { state: "drafting" }, Drafted: { state: "drafted" }, Editing: { state: "editing" } },
+	}),
+	defineStory({
+		component: "PublicStatusView",
+		title: "PublicStatusView",
+		section,
+		note: "the public status page (/status/<slug>, no sign-in; w8): the page's mark and title, the overall state, open incidents and maintenance, components with 90 days of uptime bars (30 when narrow), the past 7 days and the subscribe form",
+		render: PublicStatusStory,
+		frame: { width: 800 },
+		argTypes: { state: { control: "select", options: ["degraded", "operational", "quiet"] }, width: { control: "number", min: 320, max: 800, step: 10 } },
+		args: { kind: "PublicStatusView", state: "degraded", width: 760 },
+		presets: { Degraded: {}, "All up": { state: "operational" }, Phone: { width: 390 } },
 	}),
 	defineStory({
 		component: "StatusPostmortemEditor",

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Incident, IncidentStatus, MaintenanceWindow, StatusComponent, StatusPage } from "@yard/shared/contract";
+	import type { Incident, IncidentDraft, IncidentStatus, MaintenanceWindow, StatusComponent, StatusPage } from "@yard/shared/contract";
 	import type { PostmortemValue } from "@yard/shared/ui";
 	import IncidentTimeline from "#lib/incidents/IncidentTimeline.svelte";
 	import PostmortemEditor from "#lib/incidents/PostmortemEditor.svelte";
@@ -77,6 +77,16 @@
 		updatedAt: at(-5),
 	});
 	let update = $state<{ status: IncidentStatus; body: string }>({ status: "monitoring", body: "" }); // ui-state: the story's own update form
+	// The agent's update draft: being written, written, or open for edits.
+	const draft = $derived<IncidentDraft | null>(
+		mode === "drafting" || mode === "drafted" || mode === "editing"
+			? { id: "idrf_1", incidentId: "inc_1", evidenceId: "iev_1", kind: "update", status: mode === "drafting" ? "pending" : "ready", draft: mode === "drafting" ? null : { observations: [], hypotheses: [], update: "Checkout is answering again for most people. We rolled back the payment change and are watching error rates before we call it resolved.", nextStatus: "monitoring" }, dropped: 0, error: null, agent: "claude", model: null, requestedBy: "usr_1", reviewedBy: null, reviewedAt: null, createdAt: at(-1) }
+			: null,
+	);
+	let draftEdit = $state<{ status: IncidentStatus; body: string } | null>(null); // ui-state: the story's own draft edits
+	$effect(() => {
+		draftEdit = mode === "editing" ? { status: "monitoring", body: "Checkout is answering again. We rolled back the payment change and are watching it." } : null;
+	});
 	let postmortem = $state<PostmortemValue>({ // ui-state: the story's own postmortem text
 		summary: "Card payments failed for 90 minutes.",
 		impact: "About 1 in 5 checkouts failed.",
@@ -96,7 +106,7 @@
 	{#if kind === "StatusPagesList"}
 		<StatusPagesList pages={mode === "loading" ? [] : pages} selected="stp_main" loading={mode === "loading"} newTitle="" onselect={noop} ontitle={noop} oncreate={noop} />
 	{:else if kind === "StatusIncidentTimeline"}
-		<IncidentTimeline {incident} componentNames={{ stc_checkout: "Checkout" }} {update} onupdate={(patch) => (update = { ...update, ...patch })} onpost={noop} onpublish={noop} onclose={noop} />
+		<IncidentTimeline {incident} componentNames={{ stc_checkout: "Checkout" }} {update} onupdate={(patch) => (update = { ...update, ...patch })} onpost={noop} onpublish={noop} onclose={noop} {draft} {draftEdit} ondraft={noop} onaccept={noop} oneditdraft={noop} ondraftchange={(patch) => draftEdit && (draftEdit = { ...draftEdit, ...patch })} ondiscard={noop} />
 	{:else if kind === "StatusPostmortemEditor"}
 		<PostmortemEditor value={postmortem} published={mode === "published"} dirty={mode !== "published"} updatedAt={at(-20)} onchange={(next) => (postmortem = next)} onsave={noop} onpublish={noop} onunpublish={noop} />
 	{:else}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import { formatBytes } from "@yard/shared";
 	import { BulkBar, EmptyState, Icon, SearchField, Skeleton, Table, type Selection, type TableColumn } from "@yard/shared/ui";
 	import type { IconName } from "@yard/shared/ui/icons.ts";
@@ -33,6 +34,7 @@
 		renaming = null,
 		onrenamecommit = () => {},
 		onrenamecancel = () => {},
+		bulkbar,
 	}: {
 		rows: FolderRow[];
 		selection: Selection;
@@ -58,6 +60,8 @@
 		/** The entry being renamed in place (F2, A8). */
 		renaming?: { path: string; error: string | null } | null;
 		onrenamecommit?: (typed: string) => void;
+		/** The page's own bar over a selection (A11: zip, copy, attach, trash), in place of Move to Trash alone. */
+		bulkbar?: Snippet;
 		onrenamecancel?: () => void;
 	} = $props();
 
@@ -100,7 +104,7 @@
 		{#if truncated}<span class="p-c3">Showing the first entries of a large folder</span>{/if}
 	</div>
 
-	<BulkBar count={selection.ids.length} actions={[{ id: "trash", label: "Move to Trash", icon: "trash-2", danger: true, disabled: busy }]} onaction={(id) => id === "trash" && ontrash()} {onclear} />
+	{#if bulkbar}{@render bulkbar()}{:else}<BulkBar count={selection.ids.length} actions={[{ id: "trash", label: "Move to Trash", icon: "trash-2", danger: true, disabled: busy }]} onaction={(id) => id === "trash" && ontrash()} {onclear} />{/if}
 
 	{#if error}
 		<div class="p-alert danger" role="alert"><div class="p-alert-title">This folder could not be read</div><div>{error}</div></div>

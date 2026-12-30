@@ -84,7 +84,7 @@
 		proposedEdits?: readonly ProposedEdit[];
 		/** A spec's open acceptance criteria: each unticked one shows its `Open:` reason, or its base-branch block, beside it (`criteria-notes.ts`). */
 		criteria?: readonly NoteCriterion[] | null;
-		/** Comment, Task and Start a project in the selection menu (a doc). A thing made is put as a card under the selection. */
+		/** Comment, Create issue and Start a project in the selection menu (a doc). A thing made is put as a card under the selection. */
 		selectionActions?: SelectionActions | null;
 		/** Passages a conversation quoted: marked, with a pill that opens it there (`discussed-passages.ts`). */
 		discussed?: readonly DiscussedPassage[] | null;
@@ -181,7 +181,7 @@
 	const menus = new EditorMenus(host, handles);
 
 	/**
-	 * A selection action: Comment is handed the quote; Task and Start a project make their thing, and its card goes on its
+	 * A selection action: Comment is handed the quote; Create issue and Start a project make their thing, and its card goes on its
 	 * own line under the block the selection ended in, in one transaction, so one Undo takes the card away but not the thing.
 	 */
 	async function selectionAction(kind: "comment" | "quote" | "task" | "project"): Promise<void> {

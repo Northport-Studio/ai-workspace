@@ -7,10 +7,10 @@ group: Plan in docs
 order: 16
 updated: 2026-12-10
 covers:
-  - mods/plan/pages/calendar.svelte
-  - mods/plan/lib/calendar.svelte.ts
+  - mods/calendar/pages/calendar.svelte
+  - mods/calendar/lib/calendar.svelte.ts
   - apps/web/src/lib/calendar/**
-  - mods/plan/api/calendar.ts
+  - mods/calendar/api/calendar.ts
   - apps/api/src/lib/calendar.ts
 ---
 

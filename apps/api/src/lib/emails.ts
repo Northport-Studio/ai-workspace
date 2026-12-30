@@ -107,3 +107,24 @@ export function notificationEmail(deps: Deps, input: { userId: string; category:
 		}),
 	};
 }
+
+/**
+ * The email digest (O11, `user.email_digest`): the optional notifications held since the last one, one paragraph each
+ * with its link, and a button into Yard. The sender lists a few (`DIGEST_LIMIT` in `digest.ts`) and counts the rest.
+ */
+export function digestEmail(deps: Deps, input: { period: "daily" | "weekly"; entries: { title: string; body: string; href: string }[]; more: number }) {
+	const n = input.entries.length + input.more;
+	const what = `${n} notification${n === 1 ? "" : "s"}`;
+	const when = input.period === "daily" ? "today" : "this week";
+	return {
+		subject: `Your Yard digest: ${what}`,
+		...renderEmail({
+			baseUrl: base(deps),
+			preheader: input.entries.map((e) => e.title).join(" · ").slice(0, 140),
+			heading: `What happened ${when}`,
+			paragraphs: [...input.entries.map((e) => `${e.title}\n${e.body.split("\n")[0]!.slice(0, 300)}\n${deps.env.PUBLIC_WEB_URL}${e.href}`), ...(input.more ? [`And ${input.more} more in your Inbox.`] : [])],
+			action: { label: "Open Yard", url: `${deps.env.PUBLIC_WEB_URL}/` },
+			footer: accountFooter(deps, `You get this because your Yard email digest is ${input.period}. Change it, or have each email sent as it happens, under Notifications.`),
+		}),
+	};
+}

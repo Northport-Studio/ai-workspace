@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
+	AcceptIncidentDraftBody,
 	ApplyIncidentDraftBody,
 	CreateIncidentBody,
 	CreateIncidentDraftBody,
@@ -47,6 +48,10 @@ const listDrafts = createRoute({ method: "get", path: "/incidents/{id}/drafts", 
 const getDraft = createRoute({ method: "get", path: "/incident-drafts/{id}", tags, summary: "One draft with the evidence it was written from", request: { params: IdParam }, responses: { 200: jsonRes(IncidentDraftDetail), ...errorResponses } });
 const reviewDraft = createRoute({ method: "post", path: "/incident-drafts/{id}/review", tags, summary: "Mark a ready draft as reviewed", request: { params: IdParam }, responses: { 200: jsonRes(IncidentDraft), ...errorResponses } });
 const applyDraft = createRoute({ method: "post", path: "/incident-drafts/{id}/apply", tags, summary: "Copy the chosen fields of a draft into the postmortem (it stays unpublished)", request: { params: IdParam, body: jsonBody(ApplyIncidentDraftBody) }, responses: { 200: jsonRes(IncidentDraft), ...errorResponses } });
+
+const AcceptedDraft = z.object({ draft: IncidentDraft, update: IncidentUpdate }).meta({ id: "AcceptedIncidentDraft" });
+const acceptDraft = createRoute({ method: "post", path: "/incident-drafts/{id}/accept", tags, summary: "Post an update draft as the incident's next update (with the person's edits)", request: { params: IdParam, body: jsonBody(AcceptIncidentDraftBody) }, responses: { 200: jsonRes(AcceptedDraft), ...errorResponses } });
+const discardDraft = createRoute({ method: "post", path: "/incident-drafts/{id}/discard", tags, summary: "Throw a draft away; nothing is posted or applied", request: { params: IdParam }, responses: { 200: jsonRes(IncidentDraft), ...errorResponses } });
 
 export function registerIncidentRoutes(v1: App, deps: AppDeps): void {
 	const status = () => deps.status;
@@ -127,5 +132,16 @@ export function registerIncidentRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(applyDraft, async (c) => {
 		const { draft, incident, scope } = await requireDraft(c, c.req.valid("param").id, "edit");
 		return c.json(status().drafts.dto(await status().drafts.apply(draft, incident, c.req.valid("json").fields, scope.auth.user.id)), 200);
+	});
+
+	v1.openapi(acceptDraft, async (c) => {
+		const { draft, incident, page, scope } = await requireDraft(c, c.req.valid("param").id, "edit");
+		const { draft: row, update: u } = await status().drafts.accept(draft, incident, page, c.req.valid("json"), scope.auth.user.id);
+		return c.json({ draft: status().drafts.dto(row), update: { id: u.id, status: u.status, body: u.body, createdBy: u.createdBy, createdAt: u.createdAt.toISOString() } }, 200);
+	});
+
+	v1.openapi(discardDraft, async (c) => {
+		const { draft, scope } = await requireDraft(c, c.req.valid("param").id, "edit");
+		return c.json(status().drafts.dto(await status().drafts.discard(draft, scope.auth.user.id)), 200);
 	});
 }

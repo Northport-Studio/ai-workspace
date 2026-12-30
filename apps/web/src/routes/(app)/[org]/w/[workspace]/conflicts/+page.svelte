@@ -96,7 +96,7 @@
 		<section class={["min-h-0 min-w-0 flex-1 overflow-auto px-[18px] pt-[16px]", !selectedId && "max-[899px]:hidden"]} data-conflict-detail>
 			{#if review}
 				{#key review}
-					<ConflictView {review} canEdit={shell.canEdit} onasked={() => session.layout.setRightOpen(true)} />
+					<ConflictView {review} canEdit={shell.canEdit} phone={viewport.phone} onasked={() => session.layout.setRightOpen(true)} />
 				{/key}
 			{:else if conflicts?.loaded && items.length}
 				<EmptyState class="mt-[24px]" title="Pick a conflict">Pick one on the left to see both versions.</EmptyState>

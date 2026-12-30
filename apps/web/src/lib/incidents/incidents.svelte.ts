@@ -1,9 +1,11 @@
 /**
  * A status page's incidents (A63): the list, the open incident with its timeline of updates, and its postmortem as it
- * is being written. Made by the Status page and handed to `IncidentTimeline` and `PostmortemEditor`. The AI drafts
- * of a brief or postmortem stay on the incident's own page for now.
+ * is being written. Made by the Status page and handed to `IncidentTimeline` and `PostmortemEditor`. "Draft update"
+ * asks the agent for the next public update from the health blocks' states (`draftUpdate`); the draft is shown for
+ * Accept / Edit / Discard and only Accept posts it. The AI drafts of a brief or postmortem stay on the incident's own
+ * page for now.
  */
-import type { Incident, IncidentImpact, IncidentStatus, Postmortem } from "@yard/shared/contract";
+import type { Incident, IncidentDraft, IncidentImpact, IncidentStatus, IncidentUpdate, Postmortem } from "@yard/shared/contract";
 import type { PostmortemValue } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -30,6 +32,31 @@ export interface IncidentDraftForm {
 	published: boolean;
 }
 
+/** The calls an update draft makes (a fake in tests). */
+export interface UpdateDraftClient {
+	request(incidentId: string): Promise<IncidentDraft>;
+	get(draftId: string): Promise<IncidentDraft>;
+	accept(draftId: string, edits: Partial<UpdateDraft>): Promise<{ draft: IncidentDraft; update: IncidentUpdate }>;
+	discard(draftId: string): Promise<IncidentDraft>;
+}
+
+export const updateDraftApi: UpdateDraftClient = {
+	request: async (id) => (await unwrap(api.POST("/v1/incidents/{id}/drafts", { params: { path: { id } }, body: { kind: "update" } }))) as IncidentDraft,
+	get: async (id) => (await unwrap(api.GET("/v1/incident-drafts/{id}", { params: { path: { id } } }))) as IncidentDraft,
+	accept: async (id, edits) => (await unwrap(api.POST("/v1/incident-drafts/{id}/accept", { params: { path: { id } }, body: edits }))) as { draft: IncidentDraft; update: IncidentUpdate },
+	discard: async (id) => (await unwrap(api.POST("/v1/incident-drafts/{id}/discard", { params: { path: { id } } }))) as IncidentDraft,
+};
+
+/** How often, and for how long, a pending draft is asked after. */
+const DRAFT_POLL_MS = 1_500;
+const DRAFT_WAIT_MS = 180_000;
+
+export interface IncidentsOptions {
+	drafts?: UpdateDraftClient;
+	/** Waits between polls (instant in tests). */
+	wait?: (ms: number) => Promise<void>;
+}
+
 export class IncidentsState {
 	incidents = $state.raw<Incident[]>([]);
 	loaded = $state(false);
@@ -44,11 +71,22 @@ export class IncidentsState {
 	update = $state<UpdateDraft>({ status: "investigating", body: "" });
 	/** The new-incident form, open or not. */
 	form = $state<IncidentDraftForm | null>(null);
+	/** The agent's update draft for the open incident: pending while it writes, then ready (or error). */
+	draft = $state.raw<IncidentDraft | null>(null);
+	/** The draft as the person edits it before Accept; null while it is shown as written. */
+	draftEdit = $state<UpdateDraft | null>(null);
+
+	readonly #drafts: UpdateDraftClient;
+	readonly #wait: (ms: number) => Promise<void>;
 
 	constructor(
 		private readonly page: () => string | null,
 		private readonly notify: (text: string, tone?: "default" | "error") => void = () => {},
-	) {}
+		options: IncidentsOptions = {},
+	) {
+		this.#drafts = options.drafts ?? updateDraftApi;
+		this.#wait = options.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+	}
 
 	get open(): Incident[] {
 		return this.incidents.filter((i) => i.status !== "resolved");
@@ -96,6 +134,8 @@ export class IncidentsState {
 	}
 
 	async select(id: string | null): Promise<void> {
+		this.draft = null;
+		this.draftEdit = null;
 		if (!id) {
 			this.incident = null;
 			this.postmortem = null;
@@ -147,6 +187,70 @@ export class IncidentsState {
 		this.update = { status, body: "" };
 		const incident = await this.#act("open", async () => (await unwrap(api.GET("/v1/incidents/{id}", { params: { path: { id } } }))) as Incident);
 		if (incident) this.#setIncident(incident);
+	}
+
+	// ── Update drafts ──────────────────────────────────────────────────
+
+	/** Asks the agent for the next update, then waits for it to be written. */
+	async draftUpdate(): Promise<void> {
+		const id = this.incident?.id;
+		if (!id) return;
+		this.draftEdit = null;
+		const pending = await this.#act("draft", () => this.#drafts.request(id));
+		if (!pending) return;
+		this.draft = pending;
+		const until = Date.now() + DRAFT_WAIT_MS;
+		let row = pending;
+		while (row.status === "pending" && Date.now() < until) {
+			await this.#wait(DRAFT_POLL_MS);
+			// The person moved on (another incident, or discarded it).
+			if (this.draft?.id !== pending.id) return;
+			try {
+				row = await this.#drafts.get(pending.id);
+			} catch (err) {
+				this.notify(errorText(err), "error");
+				return;
+			}
+		}
+		if (this.draft?.id !== pending.id) return;
+		this.draft = row;
+		if (row.status === "error") this.notify(row.error ?? "The agent could not write the update.", "error");
+	}
+
+	/** Edit the draft before posting it: its text and status become a form. */
+	editDraft(): void {
+		const d = this.draft?.draft;
+		if (!d) return;
+		this.draftEdit = { status: d.nextStatus ?? this.incident?.status ?? "investigating", body: d.update ?? "" };
+	}
+
+	changeDraft(patch: Partial<UpdateDraft>): void {
+		if (this.draftEdit) this.draftEdit = { ...this.draftEdit, ...patch };
+	}
+
+	/** Posts the draft (with the edits, when editing) as the incident's next update. */
+	async acceptDraft(): Promise<void> {
+		const id = this.incident?.id;
+		const draft = this.draft;
+		if (!id || !draft || draft.status !== "ready") return;
+		const edits = this.draftEdit ? { status: this.draftEdit.status, body: this.draftEdit.body.trim() } : {};
+		if (this.draftEdit && !edits.body) return;
+		const done = await this.#act("draft-accept", () => this.#drafts.accept(draft.id, edits));
+		if (!done) return;
+		this.draft = null;
+		this.draftEdit = null;
+		this.notify("Update posted.");
+		const incident = await this.#act("open", async () => (await unwrap(api.GET("/v1/incidents/{id}", { params: { path: { id } } }))) as Incident);
+		if (incident) this.#setIncident(incident);
+	}
+
+	async discardDraft(): Promise<void> {
+		const draft = this.draft;
+		if (!draft) return;
+		this.draft = null;
+		this.draftEdit = null;
+		// One that failed is simply dropped from view; one being written or ready is marked discarded.
+		if (draft.status === "ready" || draft.status === "pending") await this.#act("draft-discard", () => this.#drafts.discard(draft.id));
 	}
 
 	async publish(published: boolean): Promise<void> {

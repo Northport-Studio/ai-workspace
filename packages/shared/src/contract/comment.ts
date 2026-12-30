@@ -64,9 +64,18 @@ export const CommentAnchor = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("line"), path: z.string().min(1).max(1000), line: z.number().int().min(1).max(10_000_000), endLine: z.number().int().min(1).max(10_000_000).optional(), quote: z.string().max(300).default("") }),
 	/** A moment of a run's log or a recording, in seconds from its start. */
 	z.object({ kind: z.literal("time"), at: z.number().min(0).max(31_536_000), end: z.number().min(0).max(31_536_000).optional() }),
+	/** A cell of a table or sheet (0-based row and column), optionally a range to `rowEnd`/`colEnd`; `sheet` names the tab when there are several. */
+	z.object({
+		kind: z.literal("cell"),
+		sheet: z.string().max(200).optional(),
+		row: z.number().int().min(0).max(10_000_000),
+		col: z.number().int().min(0).max(100_000),
+		rowEnd: z.number().int().min(0).max(10_000_000).optional(),
+		colEnd: z.number().int().min(0).max(100_000).optional(),
+	}),
 ]);
 /** The anchors that only make sense with an object (`objectId`). */
-export const OBJECT_ANCHOR_KINDS = ["object", "region", "frame", "line", "time"] as const;
+export const OBJECT_ANCHOR_KINDS = ["object", "region", "frame", "line", "time", "cell"] as const;
 export type CommentAnchor = z.infer<typeof CommentAnchor>;
 
 export const CommentDto = z

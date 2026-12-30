@@ -16,6 +16,11 @@
 	import HeartbeatsView from "#lib/automations/HeartbeatsView.svelte";
 	import MoveAutomationDialog from "#lib/automations/MoveAutomationDialog.svelte";
 	import RunInputsForm from "#lib/automations/RunInputsForm.svelte";
+	import TestRunBanner from "#lib/automations/TestRunBanner.svelte";
+	import AgentChanges from "#lib/automations/AgentChanges.svelte";
+	import DraftComposer from "#lib/automations/DraftComposer.svelte";
+	import { AutomationDraftState } from "#lib/automations/draft.svelte.ts";
+	import { TestRunState } from "#lib/automations/test-run.svelte.ts";
 	import { AutomationsState, type KindFilter } from "#lib/automations/automations.svelte.ts";
 	import { AutomationHealthState } from "#lib/automations/checks.svelte.ts";
 	import { untrack } from "svelte";
@@ -36,9 +41,31 @@
 	const scopes = new ScopeProjects(() => org.org?.id);
 	const project = $derived(scopes.of(scope));
 
-	const autos = new AutomationsState(() => ({ project: project?.id ?? null, org: org.org?.id ?? null }), { notify });
+	const testRun = new TestRunState({ notify });
+	// ui-state: the automation the test run belongs to, for the banner's runner
+	let testOf = $state.raw<string | null>(null);
+	const autos = new AutomationsState(() => ({ project: project?.id ?? null, org: org.org?.id ?? null }), {
+		notify,
+		ontestrun: (run, a) => {
+			testOf = a.runsOn;
+			testRun.follow(run, a.steps);
+		},
+	});
+	$effect(() => () => testRun.destroy());
+	const itemHref = (key: string) => `/${page.params.org}/${scope}/items/${key}`;
+	// A60: the draft composer under the list, and an agent's edits to the selected automation as diff chips.
+	const drafts = new AutomationDraftState(() => ({ project: project?.id ?? null }), {
+		notify: (text, tone = "default", action) => toasts.show(text, tone, action),
+		openItem: (key) => void goto(itemHref(key)),
+		onkept: () => void autos.load(),
+	});
 	const health = new AutomationHealthState(() => project?.id ?? null);
 	const selected = $derived(autos.selectedAutomation);
+	const selectedId = $derived(selected?.indexed ? selected.id : null);
+	$effect(() => {
+		const id = selectedId;
+		untrack(() => void drafts.loadChanges(id));
+	});
 	// ui-state: the clock the relative times are read against, ticking once a minute
 	let now = $state(Date.now());
 
@@ -77,6 +104,21 @@
 			autos.startRun(a);
 			const url = new URL(page.url.href);
 			url.searchParams.delete(RUN_PARAM);
+			void goto(`${url.pathname}${url.search}`, { replaceState: true });
+		});
+	});
+
+	// `?automation=<id or slug>` (A77: where `/automations/<slug>` and old action and flow addresses land; A52: a canvas
+	// monitor block's old flow or cron id): selects it.
+	$effect(() => {
+		const want = page.url.searchParams.get("automation");
+		const a = want ? autos.automations.find((x) => x.id === want || x.slug === want || x.legacy.flow === want || x.legacy.cron === want || x.legacy.action === want) : undefined;
+		if (!a) return;
+		untrack(() => {
+			autos.select(a.id);
+			const url = new URL(page.url.href);
+			url.searchParams.delete("automation");
+			url.searchParams.delete("runId");
 			void goto(`${url.pathname}${url.search}`, { replaceState: true });
 		});
 	});
@@ -132,6 +174,9 @@
 			</div>
 		{:else}
 			<div class="stack">
+				{#if testRun.view}
+					<TestRunBanner view={testRun.view} by="You" runner={autos.runnerName(testOf)} busy={testRun.busy} onstop={() => void testRun.stop()} ondismiss={() => testRun.dismiss()} />
+				{/if}
 				<div class="p-hstack gap-2 bar">
 					<Segmented items={KINDS} value={autos.kind} onchange={(v) => autos.setKind(v as KindFilter)} size="sm" role="radio" label="Kind" />
 					<span class="grow"></span>
@@ -149,6 +194,16 @@
 					onrun={(a) => autos.startRun(a)}
 					ontoggle={(a, on) => void autos.setEnabled(a, on)}
 				/>
+				{#if project}
+					<DraftComposer
+						value={drafts.prompt}
+						folder={`${project.slug ?? project.name}/.yard/automations/`}
+						busy={drafts.busy}
+						last={drafts.last ? { key: drafts.last.key, href: itemHref(drafts.last.key) } : null}
+						oninput={(t) => drafts.setPrompt(t)}
+						ondraft={() => void drafts.draft()}
+					/>
+				{/if}
 			</div>
 		{/if}
 	</PageShell>
@@ -170,7 +225,13 @@
 			ontoggle={(on) => void autos.setEnabled(selected, on)}
 			onmove={() => void autos.openMove(selected)}
 			onclose={() => autos.select(null)}
-		/>
+		>
+			{#snippet changes()}
+				{#if drafts.changes && drafts.pending && drafts.changesOf === selected.id}
+					<AgentChanges changes={drafts.changes} busy={drafts.keeping} rawHref={`/${page.params.org}/${scope}/automations/${selected.id}/edit?raw=1`} onkeep={() => void drafts.keep()} />
+				{/if}
+			{/snippet}
+		</AutomationInspector>
 	{/if}
 </div>
 

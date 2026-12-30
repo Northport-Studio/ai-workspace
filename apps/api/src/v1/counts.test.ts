@@ -41,7 +41,8 @@ describe("counts", () => {
 	test("items count open work, per view, only in projects the caller can open", async () => {
 		const all = await get(member, "scope=all");
 		expect(all.counts.items).toEqual({ "": 2, mine: 1, active: 1, backlog: 1 });
-		expect((await get(member, "scope=SHED&app=items")).counts).toEqual({ items: { "": 2, mine: 1, active: 1, backlog: 1 } });
+		// In a project, Backlog is the Cycles page's: every open item in no cycle (the planned one and the one that needs you).
+		expect((await get(member, "scope=SHED&app=items")).counts).toEqual({ items: { "": 2, mine: 1, active: 1, backlog: 2 } });
 		// The owner sees the closed project too.
 		expect((await get(owner, "scope=all")).counts.items![""]).toBe(3);
 	});
@@ -74,6 +75,6 @@ describe("counts", () => {
 		untap();
 		const views = seen.map((s) => s.payload as { scope: string; app: string; view: string; n: number });
 		expect(views.every((v) => v.scope === "SHED" && v.app === "items")).toBe(true);
-		expect(Object.fromEntries(views.map((v) => [v.view, v.n]))).toEqual({ "": 2, active: 1, backlog: 1 });
+		expect(Object.fromEntries(views.map((v) => [v.view, v.n]))).toEqual({ "": 2, active: 1, backlog: 2 });
 	});
 });

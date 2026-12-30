@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { ObjectResolved, ObjectSearchHit } from "@yard/shared/contract";
-import { hueOf, objectHref } from "./objects.ts";
+import { hueOf, objectAddressOf, objectHref } from "./objects.ts";
 import { chipModel, previewModel } from "./preview.ts";
 import { BacklinkList } from "./backlinks.svelte.ts";
 import { ObjectCache, RETRY_MS } from "./resolve.svelte.ts";
@@ -90,6 +90,25 @@ describe("object resolve cache", () => {
 		m.cache.get("acme", "obj_p");
 		await m.run();
 		expect(m.calls).toHaveLength(1);
+	});
+});
+
+describe("a tab's object address", () => {
+	test("an item's key, or kind:ref for one object's page; nothing for a list, a file or a view", () => {
+		expect(objectAddressOf("items", ["shed-41"])).toBe("SHED-41");
+		expect(objectAddressOf("docs", ["doc_plan"])).toBe("doc:doc_plan");
+		expect(objectAddressOf("automations", ["aut_1"])).toBe("automation:aut_1");
+		expect(objectAddressOf("items", [])).toBeNull();
+		expect(objectAddressOf("items", ["board"])).toBeNull();
+		expect(objectAddressOf("docs", ["~new"])).toBeNull();
+		expect(objectAddressOf("files", ["a"])).toBeNull();
+		expect(objectAddressOf("docs", ["a", "b"])).toBeNull();
+		expect(objectAddressOf("docs", ["x".repeat(80)])).toBeNull();
+	});
+
+	test("a chat tab carries its conversation's address", () => {
+		expect(objectAddressOf("chat", ["cnv_abc"])).toBe("conversation:cnv_abc");
+		expect(objectAddressOf("chat", [])).toBeNull();
 	});
 });
 

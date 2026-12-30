@@ -8,9 +8,10 @@
 	import { untrack } from "svelte";
 	import { Icon, type IconName } from "@yard/shared/ui";
 	import { placeById, placeOfPath } from "#lib/shell/places.ts";
+	import { objectAddressOf } from "#lib/shell/chip/objects.ts";
 	import type { CommandRegistry } from "#lib/commands/registry.svelte.ts";
 	import PaneArea from "./PaneArea.svelte";
-	import type { PaneState } from "./panes.svelte.ts";
+	import { LOADING_TITLE, tabSearch, type PaneState } from "./panes.svelte.ts";
 
 	interface Props {
 		org: string;
@@ -24,30 +25,83 @@
 		panes: PaneState;
 		/** Where to provide the `pane.*` commands. */
 		registry?: CommandRegistry;
+		/**
+		 * The object registry, by an object's address (`SHED-41`, `doc:doc_…`): what it is now, `loading` until the
+		 * answer comes. A tab of one object is named by its title from here, not by the id in its path.
+		 */
+		lookup?: (address: string) => { state: string; object: { title: string | null } | null };
+		/** Forgets an address's answer, so `lookup` asks again: an object just made may not be in the registry yet. */
+		relook?: (address: string) => void;
 	}
 
-	let { org, pathname, search = "", page, goto, panes, registry }: Props = $props();
+	let { org, pathname, search = "", page, goto, panes, registry, lookup, relook }: Props = $props();
 
 	const key = $derived(pathname.replace(/\/$/, "") || "/");
 	/** The last address of each tab, with its query. */
 	const hrefs = new Map<string, string>();
+	const RELOOK_TRIES = 3;
+	const RELOOK_MS = 1500;
 
-	function describe(path: string): { title: string; icon?: IconName; dirty: boolean } {
+	function restOf(path: string, at: ReturnType<typeof placeOfPath>): string[] {
+		return path.split("/").filter(Boolean).slice(at && at.scope ? 3 : 2);
+	}
+
+	/** The registry address of the one object a tab shows, or null. */
+	function addressOf(path: string): string | null {
+		const at = placeOfPath(path, org);
+		if (!at) return null;
+		try {
+			return objectAddressOf(at.app, restOf(path, at).map(decodeURIComponent));
+		} catch {
+			return null;
+		}
+	}
+
+	function describe(path: string): { title: string; icon?: IconName; dirty: boolean; loading?: boolean } {
 		const at = placeOfPath(path, org);
 		const place = at ? placeById(at.app) : undefined;
-		const rest = path.split("/").filter(Boolean).slice(at && at.scope ? 3 : 2);
+		const rest = restOf(path, at);
 		const last = rest.length ? decodeURIComponent(rest[rest.length - 1]!) : null;
 		// An object's tab is its key or name; an app's is the app, with its project (Items · SHED).
 		const where = at?.scope && at.scope !== "all" ? ` · ${at.scope}` : "";
 		const title = last ?? (place ? `${place.label}${where}` : path.split("/").filter(Boolean).pop() || "Home");
-		return { title, icon: place?.icon, dirty: false };
+		return { title, icon: place?.icon, dirty: false, loading: !!lookup && !!addressOf(path) };
 	}
 
-	// A new address opens (or shows) its tab in the focused pane.
+	// A new address opens (or shows) its tab in the focused pane; a tab already open keeps the title it has.
 	$effect(() => {
 		const path = key;
-		hrefs.set(path, `${path}${search}`);
-		untrack(() => panes.open(path, describe(path)));
+		hrefs.set(path, `${path}${tabSearch(search)}`);
+		untrack(() => panes.open(path, panes.info[path] ?? describe(path)));
+	});
+
+	/** How often each address was asked again after a `missing` answer, and the timers that will. */
+	const relooked = new Map<string, number>();
+	const relookTimers = new Set<ReturnType<typeof setTimeout>>();
+	$effect(() => () => relookTimers.forEach(clearTimeout));
+
+	// Each tab of one object takes the object's title from the registry; until it comes, a tab that has no title yet
+	// shows that it is loading. Gone or not visible: the tab keeps the name from its path. A `missing` answer is asked
+	// again a few times, a little later each time: a doc made a moment ago reaches the registry a moment later.
+	$effect(() => {
+		if (!lookup) return;
+		for (const [tab, info] of Object.entries(panes.info)) {
+			const address = addressOf(tab);
+			if (!address) continue;
+			const entry = lookup(address);
+			const tries = relooked.get(address) ?? 0;
+			if (entry.state === "missing" && relook && tries < RELOOK_TRIES) {
+				relooked.set(address, tries + 1);
+				const timer = setTimeout(() => {
+					relookTimers.delete(timer);
+					relook(address);
+				}, RELOOK_MS * (tries + 1));
+				relookTimers.add(timer);
+			}
+			const title = entry.state === "ok" ? entry.object?.title?.trim() || null : null;
+			const loading = entry.state === "loading" && info.title === untrack(() => describe(tab)).title;
+			if ((title && title !== info.title) || !!info.loading !== loading) untrack(() => panes.describe(tab, { ...(title ? { title } : {}), loading }));
+		}
 	});
 
 	// Another tab picked, or another pane focused: go to its page.
@@ -65,7 +119,7 @@
 			{@const info = panes.info[tab]}
 			<button type="button" class="p-empty h-full w-full cursor-pointer border-0 bg-transparent" onclick={() => (panes.focus(pane.id), panes.select(pane.id, tab))}>
 				<span class="p-empty-icon"><Icon name={info?.icon ?? "file"} class="p-i" /></span>
-				<span class="p-empty-title">{info?.title ?? tab}</span>
+				<span class="p-empty-title">{info?.loading ? LOADING_TITLE : (info?.title ?? tab)}</span>
 				<span class="p-empty-text">Click to show it here.</span>
 			</button>
 		{:else}

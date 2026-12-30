@@ -170,6 +170,11 @@ export const RULES: readonly Rule[] = [
 		],
 		run: ["apps", "mods", ...PAGES],
 	},
+	{
+		why: "Photos: the library, albums, sharing with a client and Recently deleted (A39, A42)",
+		paths: ["apps/web/src/routes/(app)/*/*/photos/**", "apps/web/src/lib/photos/**", "apps/api/src/v1/photos.ts", "apps/api/src/lib/photo-purge.ts", "packages/shared/src/contract/photos.ts"],
+		run: ["photos", ...PAGES],
+	},
 	{ why: "the Docs mod's page and its code (a doc open at its address)", paths: ["mods/docs/**"], run: ["docs"] },
 	{ why: "the Tickets mod: its board, a ticket's page, its doc and context, and the frame layer that draws the doc", paths: ["mods/tickets/**", "apps/web/src/lib/views/{FrameTicketLayer.svelte,frame-ticket.svelte.ts}"], run: ["tickets", "mods"] },
 	{
@@ -194,7 +199,9 @@ export const RULES: readonly Rule[] = [
 		],
 		run: [...PAGES, "settings", "prototype-page", "prototype-project"],
 	},
-	{ why: "comments on blocks and in the spec", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
+	{ why: "comments on blocks, in the spec and on a project's objects", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow", "comments"] },
+	{ why: "the project home", paths: ["apps/web/src/lib/project-home/**", "apps/api/src/v1/project-home.ts"], run: ["project-page"] },
+	{ why: "the composer, the chat it sends in, an item's conversation and Plan it", paths: ["apps/web/src/lib/composer/**", "apps/web/src/lib/chat-web/**", "apps/web/src/lib/items/{conversation*,item-work*,ItemConversation.svelte,work-api.ts}"], run: ["composer"] },
 	{ why: "two people changing the same file: merging and the conflict review", paths: ["apps/web/src/lib/conflicts/**", "packages/shared/ui/conflicts/**", "packages/shared/ui/conflicts.ts", "packages/shared/src/merge/**", "apps/api/src/{v1,lib}/conflicts.ts", "apps/runner/src/conflicts/**"], run: ["files", "notes", "docs"] },
 	{ why: "link blocks and the pages they show", paths: ["apps/web/src/lib/canvas/blocks/Link.svelte", "apps/web/src/lib/canvas/LinkDialog.svelte", "packages/shared/ui/canvas/LinkBlock.svelte", "apps/web/scripts/preview-fixture.ts"], run: ["canvas"] },
 	{ why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time", paths: ["apps/web/src/lib/workspace/selection.svelte.ts", "packages/shared/ui/container/QueueMergeDialog.svelte", "apps/web/src/lib/container/merge-queue.ts", "apps/api/src/lib/merge-queue/**", "apps/api/src/{v1,lib}/merge-queue.ts"], run: ["merge-queue", "spec-flow"] },

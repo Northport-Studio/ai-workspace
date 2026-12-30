@@ -6,6 +6,33 @@ import { runnerError } from "@yard/shared";
 import type { ActivityEntry, CheckResult } from "@yard/shared/desktop";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { DesktopDeps } from "./backend.ts";
+import type { LocalRunsApi, RunApp } from "./local-runs.ts";
+
+/**
+ * The org's hosted apps (O53): the asset library's runs on the office box until it is run here. Moving, waking and
+ * stopping change them as the API would.
+ */
+function fakeApps(): LocalRunsApi {
+	const at = "2026-11-25T10:20:00.000Z";
+	let apps: RunApp[] = [
+		{ id: "app_assets", projectId: "ws_asset_library", title: "Asset library", url: "https://assets.northport.run", status: "live", runsOn: { id: "rnr_office_box" }, updatedAt: at },
+		{ id: "app_site", projectId: "ws_marketing_site", title: "Marketing site", url: "https://site.northport.run", status: "stopped", runsOn: { id: "rnr_alexpc" }, updatedAt: at },
+	];
+	const set = (id: string, change: Partial<RunApp>) => {
+		const app = apps.find((a) => a.id === id);
+		if (!app) throw new Error("no such app");
+		const next = { ...app, ...change, updatedAt: new Date().toISOString() };
+		apps = apps.map((a) => (a.id === id ? next : a));
+		return next;
+	};
+	return {
+		orgApps: async () => apps,
+		projectApps: async (project) => apps.filter((a) => a.projectId === project),
+		move: async (id, runnerId) => set(id, { runsOn: { id: runnerId }, status: "live" }),
+		wake: async (id) => set(id, { status: "live" }),
+		stop: async (id) => set(id, { status: "stopped" }),
+	};
+}
 
 /**
  * `welcome`: nothing connected yet. `terminal-only`: connected for the `yard` command, no workspaces run here. `setup`:
@@ -181,5 +208,6 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 		server: async () => ({ kind: "official", apiUrl: "https://api.useyard.app", webUrl: "https://useyard.app", reachable: true }),
 		useServer: async () => {},
 		ensureLocalServer: async () => {},
+		runsApi: running ? fakeApps() : undefined,
 	};
 }

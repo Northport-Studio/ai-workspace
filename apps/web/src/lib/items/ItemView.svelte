@@ -17,6 +17,7 @@
 	import MoreTab from "./MoreTab.svelte";
 	import OutputsTab from "./OutputsTab.svelte";
 	import PlanTab from "./PlanTab.svelte";
+	import { readOnlyPlan, type PlanView } from "./plan.svelte.ts";
 	import PreviewTab from "./PreviewTab.svelte";
 	import TerminalsTab from "./TerminalsTab.svelte";
 	import { agentBadge, PRIORITY_MARKS, reasonLabel, STATUS_MARKS } from "./format.ts";
@@ -35,8 +36,19 @@
 		childHref: (key: string) => string;
 		fileHref?: (path: string) => string | null;
 		filesHref?: string | null;
-		/** The item's conversation (W10's thread); a seam until then. */
+		/** The item's conversation (W10, `ItemConversation`), made by the page. */
 		conversation?: Snippet;
+		/** The Plan tab's system (W12, `ItemPlan`); without it the plan is read-only. */
+		plan?: PlanView | null;
+		/** The next step bar and pull request flow (W16, `ItemNextStep`), under the head. */
+		nextStep?: Snippet;
+		/** More › Screens (W19, `ItemScreens`). */
+		screens?: Snippet;
+		/** The Raw view (W19, ⌥R): shown instead of the tabs while `rawOpen`. */
+		raw?: Snippet;
+		rawOpen?: boolean;
+		/** Jump to the Plan tab from a step that waits on a person. */
+		onanswer?: () => void;
 		/** The Canvas tab's body (A51, `#lib/canvas/ItemCanvas.svelte`), made by the item's page. */
 		canvas?: Snippet;
 		mods?: Snippet;
@@ -48,7 +60,8 @@
 		onbacktolist?: () => void;
 	}
 
-	let { page, start = null, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, canvas, mods, ontab, onstart, oncopy, onclose, onerror, onbacktolist }: Props = $props();
+	let { page, start = null, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, ontab, onstart, oncopy, onclose, onerror, onbacktolist }: Props = $props();
+	const planView = $derived(plan ?? readOnlyPlan(page.container));
 
 	let menuAnchor = $state<HTMLElement | null>(null); // ui-state: the ⋯ menu's button while it is open
 	let copiedFailure = $state(false); // ui-state: the setup failure's Copy said Copied
@@ -173,6 +186,11 @@
 			</Alert>
 		{/if}
 
+		{#if nextStep && !page.deleted}{@render nextStep()}{/if}
+
+		{#if rawOpen && raw}
+			{@render raw()}
+		{:else}
 		<TabBar items={tabs} value={page.tab} label="Item" onchange={pick} class="tabs" data-item-tabs />
 
 		<div class="tab" data-item-tab={page.tab}>
@@ -181,7 +199,7 @@
 					<EmptyState title="The conversation is on its way" icon="message-square">The item's thread with its agents and people opens here in a coming release. Use Start work to begin.</EmptyState>
 				{/if}
 			{:else if page.tab === "plan"}
-				<PlanTab container={page.container} />
+				<PlanTab plan={planView} {onanswer} />
 			{:else if page.tab === "changes"}
 				{#if page.changes}<ChangesTab changes={page.changes} />{:else}<EmptyState title="No worktree" icon="git-compare">This item has no box with a repository, so there are no changes to show.</EmptyState>{/if}
 			{:else if page.tab === "outputs"}
@@ -197,9 +215,10 @@
 					<EmptyState title="The canvas is on the item's page" icon="layout-dashboard">Open the full page to see and draw on this item's canvas.</EmptyState>
 				{/if}
 			{:else if page.tab === "more"}
-				<MoreTab more={page.more ?? "context"} container={page.container} children={page.detail?.children ?? []} crew={page.crew} {childHref} {fileHref} onmore={pickMore} {mods} />
+				<MoreTab more={page.more ?? "context"} container={page.container} children={page.detail?.children ?? []} crew={page.crew} {childHref} {fileHref} {filesHref} onmore={pickMore} {mods} {screens} />
 			{/if}
 		</div>
+		{/if}
 
 		<ConfirmDelete open={page.confirming} name={`${item.key} ${page.title}`} detail="It goes to the trash; Undo or Restore brings it back." busy={page.busy === "delete"} onconfirm={() => void page.remove()} oncancel={() => page.cancelDelete()} />
 	{/if}

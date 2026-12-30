@@ -82,7 +82,7 @@ describe("checkModFiles", () => {
 		expect(checked.views.map((v) => v.view.id)).toEqual(["checklist"]);
 		expect(checked.steps["actions/add.yaml"]?.[0]?.type).toBe("create");
 		expect(checked.rules).toContain("checklist.toggle");
-		expect(modSurfaces(checked)).toEqual(["agent.rules", "agent.tools", "doc.block", "project.tab", "sidebar.section"]);
+		expect(modSurfaces(checked)).toEqual(["agent.rules", "agent.tools", "doc.block", "item.tab", "sidebar.section"]);
 	});
 
 	test("an action that writes without asking keeps to the store", () => {

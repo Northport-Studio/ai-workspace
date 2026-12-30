@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * The format bar over a text selection (Pane's `.p-floatbar`, plan A28): Bold, Italic, Code, Link as icon buttons,
-	 * then the selection's actions (Comment, Quote in chat, Task, Start a project) as text buttons.
+	 * then the selection's actions (Comment, Quote in chat, Create issue, Start a project) as text buttons.
 	 */
 	import { Icon, portal } from "@yard/shared/ui";
 	import type { SelectionActions } from "./selection-actions.ts";
@@ -71,7 +71,7 @@
 				<button type="button" class="p-tbtn" data-selection-quote disabled={selectionBusy} onclick={() => onaction("quote")}><Icon name="text-quote" class="p-i" />Quote in chat</button>
 			{/if}
 			{#if selectionActions.task}
-				<button type="button" class="p-tbtn" data-selection-task disabled={selectionBusy} onclick={() => onaction("task")}><Icon name="circle-dot" class="p-i" />Task</button>
+				<button type="button" class="p-tbtn" data-selection-task disabled={selectionBusy} onclick={() => onaction("task")}><Icon name="circle-dot" class="p-i" />Create issue</button>
 			{/if}
 			{#if selectionActions.project}
 				<button type="button" class="p-tbtn agent" data-selection-project disabled={selectionBusy} onclick={() => onaction("project")}><Icon name="bot" class="p-i" />Start a project</button>

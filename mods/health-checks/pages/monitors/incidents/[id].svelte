@@ -38,7 +38,7 @@
 	const openDraft = $derived(inc?.openDraft ? inc.draft(inc.openDraft) : null);
 	const STATUS_OPTIONS = Object.entries(INCIDENT_STATUS).map(([value, v]) => ({ value, label: v.label }));
 	const IMPACT_OPTIONS = Object.entries(IMPACT).map(([value, v]) => ({ value, label: v.label }));
-	const DRAFT_WORD = { pending: "Writing", ready: "Needs review", reviewed: "Reviewed", applied: "Applied", error: "Failed" } as const;
+	const DRAFT_WORD = { pending: "Writing", ready: "Needs review", reviewed: "Reviewed", applied: "Applied", error: "Failed", discarded: "Discarded" } as const;
 	let moreAnchor = $state<HTMLElement | null>(null);
 	let confirmDelete = $state(false);
 
@@ -168,7 +168,7 @@
 											class={["flex h-8 items-center gap-2 rounded-control border px-2.5 text-small transition-colors duration-150", inc.openDraft === d.id ? "border-line-strong bg-surface-active text-fg" : "border-line bg-surface text-fg-muted hover:bg-surface-hover hover:text-fg"]}
 											onclick={() => inc?.showDraft(d.id)}
 										>
-											{d.kind === "brief" ? "Brief" : "Postmortem"}, {shortDateTime(d.createdAt)}, {DRAFT_WORD[d.status].toLowerCase()}
+											{d.kind === "brief" ? "Brief" : d.kind === "update" ? "Update" : "Postmortem"}, {shortDateTime(d.createdAt)}, {DRAFT_WORD[d.status].toLowerCase()}
 										</button>
 									{/each}
 								</div>

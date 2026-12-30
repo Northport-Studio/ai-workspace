@@ -5,7 +5,7 @@
   "by": "yard",
   "icon": "ticket",
   "description": "Jira issues in the workspace, kept fresh by Jira's webhook and a sync every 5 minutes. Start a project from an issue; the issue moves on when the project is ready.",
-  "needs": ["network: *.atlassian.net", "secret: JIRA_EMAIL person", "secret: JIRA_TOKEN person"],
+  "needs": ["network: *.atlassian.net", "secret: JIRA_EMAIL person", "secret: JIRA_TOKEN person", "core.item.upsert"],
   "entities": { "jira.issue": ["Title", "Link", "Status"] },
   "kv": { "site": { "scope": "org" }, "sync": { "scope": "org" }, "statuses": { "scope": "org" } },
   "setup": "setup.yaml",
@@ -43,6 +43,14 @@
       "description": "Saves issues as Jira's API gives them, one jira.issue per key, never older over newer. The webhook and the sync use it.",
       "params": { "issues": { "type": "text", "required": true, "description": "A list of Jira issues (key, self, fields)" } },
       "steps": "actions/upsert.yaml",
+      "write": true,
+      "tool": false
+    },
+    "jira.mark": {
+      "label": "Mark an old issue record moved on",
+      "description": "Sets the status of a jira.issue record from before issues were items. The move uses it.",
+      "params": { "entity": { "type": "text", "required": true, "description": "The record's id" }, "title": { "type": "text", "description": "The project's title" } },
+      "steps": "actions/mark.yaml",
       "write": true,
       "tool": false
     },

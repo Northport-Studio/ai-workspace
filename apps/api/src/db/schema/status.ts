@@ -229,8 +229,10 @@ export const incidentDraft = pgTable(
 		evidenceId: text("evidence_id")
 			.notNull()
 			.references(() => incidentEvidence.id, { onDelete: "cascade" }),
-		kind: text("kind", { enum: ["brief", "postmortem"] }).notNull(),
-		status: text("status", { enum: ["pending", "ready", "error", "reviewed", "applied"] }).notNull().default("pending"),
+		/** `update`: a public update message (and next status) from the health blocks' states; Accept posts it. */
+		kind: text("kind", { enum: ["brief", "postmortem", "update"] }).notNull(),
+		/** `discarded`: a person threw the draft away. */
+		status: text("status", { enum: ["pending", "ready", "error", "reviewed", "applied", "discarded"] }).notNull().default("pending"),
 		/** The validated draft (claims with citations; observations apart from hypotheses). */
 		draft: jsonb("draft"),
 		/** Claims dropped because they cited no valid evidence. */

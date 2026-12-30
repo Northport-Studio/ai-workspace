@@ -18,6 +18,22 @@ export interface TabInfo {
 	title: string;
 	icon?: IconName;
 	dirty?: boolean;
+	/** Its title is still being looked up (the strip shows "Loading…" in place of a raw id). Not kept. */
+	loading?: boolean;
+}
+
+/** What a tab whose title is on its way shows. */
+export const LOADING_TITLE = "Loading…";
+
+/** Query params that ask for something once (`?new=1` makes a doc, `in` is where): a tab never goes back to them. */
+const ONE_SHOT = ["new", "in"];
+
+/** The query a tab returns to: the page's, without its one-shot asks, so going back to a tab never repeats one. */
+export function tabSearch(search: string): string {
+	const params = new URLSearchParams(search);
+	for (const name of ONE_SHOT) params.delete(name);
+	const rest = params.toString();
+	return rest ? `?${rest}` : "";
 }
 
 export interface ClosedTab {
@@ -83,7 +99,7 @@ export class PaneState {
 	tabsOf(pane: PaneLeaf): DocTab[] {
 		const pinned = new Set(this.pinned);
 		const order = [...pane.tabs.filter((k) => pinned.has(k)), ...pane.tabs.filter((k) => !pinned.has(k))];
-		return order.map((id) => ({ id, title: this.info[id]?.title ?? id, icon: this.info[id]?.icon, dirty: this.info[id]?.dirty, pinned: pinned.has(id) }));
+		return order.map((id) => ({ id, title: this.info[id]?.loading ? LOADING_TITLE : (this.info[id]?.title ?? id), icon: this.info[id]?.icon, dirty: this.info[id]?.dirty, pinned: pinned.has(id) }));
 	}
 
 	/** Opens `key` (or shows it where it is already open). `split` opens it in a new pane beside the focused one. */

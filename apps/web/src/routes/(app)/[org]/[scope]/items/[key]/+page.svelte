@@ -33,6 +33,20 @@
 	import { undo } from "#lib/undo/undo.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
+	import { onDestroy } from "svelte";
+	import { api, unwrap } from "#lib/api.ts";
+	import { appComposer } from "#lib/composer/composer-app.ts";
+	import { ComposerState, composerProps } from "#lib/composer/composer.svelte.ts";
+	import ItemConversationView from "#lib/items/ItemConversation.svelte";
+	import ItemNextStep from "#lib/items/ItemNextStep.svelte";
+	import ItemRawView from "#lib/items/ItemRaw.svelte";
+	import ItemScreens from "#lib/items/ItemScreens.svelte";
+	import { ItemConversation } from "#lib/items/conversation.svelte.ts";
+	import { httpItemConversation, ItemAgentSide } from "#lib/items/conversation-api.svelte.ts";
+	import { ItemPlan } from "#lib/items/plan.svelte.ts";
+	import { ItemPr } from "#lib/items/pr.svelte.ts";
+	import { ItemRaw } from "#lib/items/raw.svelte.ts";
+	import { httpItemPlan, httpItemPr } from "#lib/items/work-api.ts";
 
 	const org = getOrgState();
 	const panel = getPanelState();
@@ -95,6 +109,68 @@
 
 	$effect(() => commands.provide("rename", () => void (renameRequest += 1)));
 
+	// W10: the item's conversation, the people's thread and the agent's chat in one stream, and its composer.
+	const user = () => (auth.user ? { id: auth.user.id, name: auth.user.name } : null);
+	const agentSide = new ItemAgentSide(user);
+	const conv = new ItemConversation(httpItemConversation(), () => agentSide.chat(), () => "the agent");
+	const composer = new ComposerState(appComposer({ workspace: () => workspace, conversation: () => conv.audience === "team" ? (conv.conversation?.id ?? null) : null, container: () => item.container?.slug ?? null }));
+	const itemId = $derived(item.item?.id ?? null);
+	$effect(() => {
+		if (!itemId) return;
+		const [id, cid] = [itemId, item.item?.containerId ?? null];
+		untrack(() => {
+			composer.setKey(`item:${id}`);
+			void conv.load({ itemId: id, containerId: cid });
+		});
+	});
+	$effect(() => {
+		if (workspace && containerIdOf) {
+			const [ws, cid] = [workspace, containerIdOf];
+			untrack(() => void agentSide.open(ws, cid));
+		}
+	});
+	const containerIdOf = $derived(item.container?.id ?? null);
+
+	// W12: the Plan tab (approve the agent's plan, skip a criterion). W16: the next step bar and the PR flow.
+	const plan = new ItemPlan(httpItemPlan(), () => item.item, () => item.container, () => void item.refresh());
+	const pr = new ItemPr(httpItemPr(() => slug), () => item.item, () => item.container, () => void item.refresh(), {
+		ongit: () => setTab("changes"),
+		oncriteria: () => setTab("plan"),
+		ontakefiles: () => setTab("more:files"),
+		onprs: (urls) => urls[0] && window.open(urls[0], "_blank", "noopener"),
+		onclosed: () => toast(`Closed the work of ${item.key}`),
+	}, (k) => itemHref(slug, scope, k));
+	$effect(() => {
+		if (itemId) untrack(() => void pr.loadBlockers());
+	});
+	const prs = $derived((item.container?.repos ?? []).flatMap((r) => (r.pr ? [{ url: r.pr.url, number: r.pr.number, repo: r.slug, state: r.pr.state }] : [])));
+
+	// W19: Raw (⌥R) reads the item's bundle; Screens lists the prototypes its work links.
+	const rawState = new ItemRaw(
+		{ read: async (ws, path) => { const f = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws }, query: { scope: "workspace", path } } })); return f.binary ? null : f.content; } },
+		() => (workspace && item.item?.bundlePath ? { workspaceId: workspace, bundlePath: item.item.bundlePath } : null),
+	);
+	function rawKey(event: KeyboardEvent) {
+		if (event.altKey && !event.metaKey && !event.ctrlKey && event.code === "KeyR") {
+			const t = event.target as HTMLElement | null;
+			if (t?.closest("input, textarea, [contenteditable='true']")) return;
+			event.preventDefault();
+			rawState.toggle();
+		}
+	}
+	const protos = $derived((item.container?.linkedItems ?? []).filter((l) => l.kind === "prototype").map((l) => ({ id: l.id, title: l.label ?? "Prototype", href: `/${slug}/${scope}/prototypes/${encodeURIComponent(l.id)}` })));
+	let implementing = $state<string | null>(null); // ui-state: the prototype whose Implement is starting
+	async function implement(id: string) {
+		implementing = id;
+		await startWork();
+		implementing = null;
+	}
+
+	onDestroy(() => {
+		conv.dispose();
+		agentSide.dispose();
+	});
+
 	// The Canvas tab (A51): the item's container's canvas, in its project (the item's own on the `all` scope). The
 	// session opens only while the tab shows and the item has a container.
 	const projectSlug = $derived(project?.slug ?? scopes.projects.find((p) => p.id === item.item?.projectId)?.slug ?? null);
@@ -146,6 +222,7 @@
 </script>
 
 <svelte:head><title>{item.item ? `${item.key} ${item.title}` : key} · Items</title></svelte:head>
+<svelte:window onkeydown={rawKey} />
 
 <ObjectPage {crumbs} {menu} menuLabel="Item settings" {onmenu}>
 	<div class="item-page" data-item-page={item.key}>
@@ -162,7 +239,38 @@
 			oncopy={() => void navigator.clipboard?.writeText(item.key).then(() => toast(`Copied ${item.key}`))}
 			onerror={(text) => toast(text, "error")}
 			onbacktolist={() => void goto(`/${slug}/${scope}/items`)}
+			{plan}
+			rawOpen={rawState.open}
+			onanswer={() => setTab(null)}
 		>
+			{#snippet conversation()}
+				<ItemConversationView
+					entries={conv.stream}
+					status={conv.status}
+					error={conv.error}
+					live={conv.live}
+					audience={conv.audience}
+					hasAgent={conv.hasAgent}
+					me={auth.user?.id ?? null}
+					{fileHref}
+					onaudience={(to) => conv.setAudience(to)}
+					onretry={() => itemId && void conv.load({ itemId, containerId: item.item?.containerId ?? null })}
+					composer={composerProps(composer)}
+					onsend={() => void composer.submit((m) => conv.send(m))}
+					phone={viewport.phone}
+				/>
+			{/snippet}
+			{#snippet nextStep()}
+				{#if item.container}
+					<ItemNextStep next={pr} title={item.title} {prs} closedAt={item.container.closedAt} onreopen={() => void item.reopen()} reopening={item.busy === "move"} />
+				{/if}
+			{/snippet}
+			{#snippet screens()}
+				<ItemScreens {protos} canImplement={!item.closed && !start.starting} {implementing} onrefine={(id) => void goto(`/${slug}/${scope}/prototypes/${encodeURIComponent(id)}?refine=1`)} onimplement={(id) => void implement(id)} />
+			{/snippet}
+			{#snippet raw()}
+				<ItemRawView status={rawState.status} files={rawState.files} error={rawState.error} {fileHref} onretry={() => void rawState.load(true)} onclose={() => rawState.toggle(false)} />
+			{/snippet}
 			{#snippet canvas()}
 				{#if containerId}
 					<ItemCanvas page={canvasState} phone={viewport.phone} narrow={viewport.narrow} />

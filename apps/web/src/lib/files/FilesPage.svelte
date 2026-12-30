@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { Breadcrumbs, PageShell } from "@yard/shared/ui";
-	import FilesSidebar, { type FilesAt, type SidebarFolder, type SidebarProject } from "./FilesSidebar.svelte";
+	import FilesSidebar, { type FilesAt, type SidebarFolder, type SidebarProject, type SidebarRepo } from "./FilesSidebar.svelte";
 	import type { FilesCrumb } from "./listing.ts";
 
 	/**
@@ -16,6 +16,7 @@
 		rootHref,
 		folders = [],
 		projects = [],
+		repos = [],
 		historyHref = null,
 		trashHref = null,
 		trashCount = null,
@@ -33,6 +34,7 @@
 		rootHref: string | null;
 		folders?: SidebarFolder[];
 		projects?: SidebarProject[];
+		repos?: SidebarRepo[];
 		historyHref?: string | null;
 		trashHref?: string | null;
 		trashCount?: number | null;
@@ -46,7 +48,7 @@
 </script>
 
 <div class="files-page" data-files-page={at}>
-	<FilesSidebar {title} {rootHref} {folders} {projects} {historyHref} {trashHref} {trashCount} {recentHref} {starredHref} {trayHref} {trayCount} {at} />
+	<FilesSidebar {title} {rootHref} {folders} {projects} {repos} {historyHref} {trashHref} {trashCount} {recentHref} {starredHref} {trayHref} {trayCount} {at} />
 	<PageShell {actions}>
 		{#snippet lead()}<Breadcrumbs items={crumbs} label="Path" />{/snippet}
 		{@render children()}

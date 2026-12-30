@@ -1,6 +1,13 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { CommandRegistry } from "./registry.svelte.ts";
+import { CommandRegistry, typedChord } from "./registry.svelte.ts";
+
+test("only chords stay bound in a text field (G S must not eat a typed g)", () => {
+	expect(typedChord("Mod+,")).toBe(true);
+	expect(typedChord("Escape")).toBe(true);
+	expect(typedChord("G S")).toBe(false);
+	expect(typedChord("?")).toBe(false);
+});
 
 const key = (key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {}, timeStamp = 0) => {
 	const e = { key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, timeStamp, isComposing: false, target: null, prevented: false, stopped: false, ...mods } as unknown as KeyboardEvent & { prevented: boolean; stopped: boolean };

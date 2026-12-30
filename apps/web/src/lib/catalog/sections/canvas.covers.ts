@@ -1,4 +1,4 @@
-export const covers = ["CommentBadge", "CommentThread", "LinkedPanel", "AttachPicker", "ReferenceCard", "StagedFileCard", "FileCard", "ImageGallery", "QuotedMessage", "MessageEmbed", "ReferencePicker",
+export const covers = ["CommentBadge", "CommentThread", "CommentAnchor", "CommentComposer", "LinkedPanel", "AttachPicker", "ReferenceCard", "StagedFileCard", "FileCard", "ImageGallery", "QuotedMessage", "MessageEmbed", "ReferencePicker",
 	"BlockActionBar",
 	"BlockFrame",
 	"BlockTile",

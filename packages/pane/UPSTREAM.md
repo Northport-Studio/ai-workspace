@@ -59,6 +59,10 @@ Marked F for "fundamental": should also go upstream as is.
   gives `.p-dark` its text colour and `color-scheme`.
 - (F) Every colour literal in `web/css/{components,layout,patterns}` replaced by tokens; `--syn-*` and `--gm-*`
   moved from `patterns/platform.css` into tokens; dark literal overrides removed.
+- (F) `web/css/patterns/work.css`: `.p-col-head .p-ib:first-of-type { margin-left: auto }` became
+  `.p-col-head > :is(.p-c3, .p-col-wip) { margin-inline-end: auto }`. `:first-of-type` counts element types, not
+  classes, so a head that starts with a button (Kanban's collapse toggle) had that button pushed right, taking the
+  title with it. Now whatever follows the count goes to the end, in a collapsed (vertical) head too.
 - `.p-hue1..10` now follow `--label-*` (lighter in dark; upstream hues were the same in both themes).
 - `web/css/layout/specimen.css` moved to `web/pane-specimen.css`; `pane.css` no longer imports it; the 8
   `examples/html/components-*.html` and `foundations.html` pages and `examples/react/src/main.tsx` link it.

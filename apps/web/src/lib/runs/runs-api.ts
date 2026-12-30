@@ -1,0 +1,62 @@
+/**
+ * The Runs app's reads and writes (W41, W45) over the typed client: the runs index and its KPIs (W40), the org's
+ * machines, saved views and pins, and per repository the test config and baseline. The systems take these as a
+ * dependency, so their tests hand in fakes.
+ */
+import type { MachineRow, Pin, RunKind, RunKpis, RunList, RunQuery, SavedView, SavedViewCreate, TestBaselineView, TestConfig, WorkspaceRepo } from "@yard/shared/contract";
+import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import { API_URL } from "#lib/env.ts";
+
+export type KpiQuery = Omit<RunQuery, "before" | "limit">;
+
+export interface RunsApi {
+	runs(org: string, query: RunQuery): Promise<RunList>;
+	kpis(org: string, query: KpiQuery): Promise<RunKpis>;
+	machines(org: string): Promise<MachineRow[]>;
+	views(org: string, project: string | null): Promise<SavedView[]>;
+	saveView(org: string, body: SavedViewCreate): Promise<SavedView>;
+	pins(org: string): Promise<Pin[]>;
+	/** The CSV export of a query, as an address a link downloads. */
+	exportUrl(org: string, query: KpiQuery): string;
+}
+
+export interface TestsApi {
+	runs(org: string, query: RunQuery): Promise<RunList>;
+	repos(ws: string): Promise<WorkspaceRepo[]>;
+	/** Null: the repository has no test config. */
+	config(ws: string, repo: string): Promise<TestConfig | null>;
+	baseline(ws: string, repo: string): Promise<TestBaselineView>;
+	retake(ws: string, repo: string): Promise<TestBaselineView>;
+}
+
+const clean = (query: object): Record<string, string | number> =>
+	Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== "")) as Record<string, string | number>;
+
+export function httpRuns(): RunsApi {
+	return {
+		runs: (org, query) => unwrap(api.GET("/v1/orgs/{org}/runs", { params: { path: { org }, query: clean(query) as RunQuery } })),
+		kpis: (org, query) => unwrap(api.GET("/v1/orgs/{org}/runs/kpis", { params: { path: { org }, query: clean(query) as KpiQuery } })),
+		machines: async (org) => (await unwrap(api.GET("/v1/orgs/{org}/machines", { params: { path: { org } } }))).machines,
+		views: async (org, project) => (await unwrap(api.GET("/v1/orgs/{org}/views", { params: { path: { org }, query: clean({ app: "runs", project }) } }))).views,
+		saveView: (org, body) => unwrap(api.POST("/v1/orgs/{org}/views", { params: { path: { org } }, body })),
+		pins: async (org) => (await unwrap(api.GET("/v1/orgs/{org}/pins", { params: { path: { org } } }))).pins,
+		exportUrl: (org, query) => `${API_URL}/v1/orgs/${encodeURIComponent(org)}/runs/export?${new URLSearchParams(clean(query) as Record<string, string>)}`,
+	};
+}
+
+export function httpTests(): TestsApi {
+	return {
+		runs: (org, query) => unwrap(api.GET("/v1/orgs/{org}/runs", { params: { path: { org }, query: clean({ ...query, kind: "test" satisfies RunKind }) as RunQuery } })),
+		repos: async (ws) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }))).repos,
+		config: async (ws, id) => {
+			try {
+				return await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/tests/config", { params: { path: { ws, id } } }));
+			} catch (err) {
+				if (err instanceof ApiRequestError && err.status === 404) return null;
+				throw err;
+			}
+		},
+		baseline: (ws, id) => unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/tests/baseline", { params: { path: { ws, id } } })),
+		retake: (ws, id) => unwrap(api.POST("/v1/workspaces/{ws}/repos/{id}/tests/baseline", { params: { path: { ws, id } } })),
+	};
+}

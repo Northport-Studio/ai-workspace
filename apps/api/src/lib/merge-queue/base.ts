@@ -292,6 +292,30 @@ export abstract class MergeQueueBase {
 		this.kick(ws.id);
 	}
 
+	/**
+	 * Puts the waiting items of the queue in the given order (project ids). Only items still `queued` move: one being
+	 * worked on (preparing, resolving, merging…) keeps its place, as its step is under way. The waiting items take the
+	 * places they already held, the named ones first in the given order, the others after them as they were. An id
+	 * that is not waiting in this workspace's queue is 409 `merge_queue_not_waiting`.
+	 */
+	async reorder(ws: WorkspaceRow, containerIds: string[], actor: UserRef): Promise<void> {
+		const waiting = (await this.active(ws.id)).filter((i) => i.state === "queued");
+		const ids = [...new Set(containerIds)];
+		const unknown = ids.filter((id) => !waiting.some((i) => i.containerId === id));
+		if (unknown.length) throw new RequestError(409, "merge_queue_not_waiting", "Only projects still waiting in the merge queue can be moved.");
+		const places = waiting.map((i) => i.position);
+		const ordered = [...ids.map((id) => waiting.find((i) => i.containerId === id)!), ...waiting.filter((i) => !ids.includes(i.containerId))];
+		let moved = false;
+		for (const [n, item] of ordered.entries()) {
+			if (item.position === places[n]) continue;
+			moved = true;
+			await this.deps.db.update(mergeQueueItem).set({ position: places[n]!, updatedAt: new Date() }).where(eq(mergeQueueItem.id, item.id));
+		}
+		if (!moved) return;
+		console.log(JSON.stringify({ tag: "merge_queue_reordered", workspaceId: ws.id, by: actor.id, count: ordered.length }));
+		await this.announceAll(ws.id);
+	}
+
 	/** The project left Done (reopened), was stopped, closed or deleted: it leaves the queue, saying why. Never throws. */
 	async drop(row: ContainerRow, reason: string): Promise<void> {
 		try {

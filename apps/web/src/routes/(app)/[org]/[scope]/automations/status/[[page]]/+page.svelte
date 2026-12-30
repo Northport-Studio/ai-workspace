@@ -173,7 +173,7 @@
 					</div>
 
 					{#if incidents.incident && incidents.incident.id === incidentId}
-						<IncidentTimeline incident={incidents.incident} {componentNames} update={incidents.update} busy={incidents.busy} onupdate={(patch) => incidents.editUpdate(patch)} onpost={() => void incidents.postUpdate()} onpublish={(on) => void incidents.publish(on)} onclose={() => openIncident(null)} />
+						<IncidentTimeline incident={incidents.incident} {componentNames} update={incidents.update} busy={incidents.busy} onupdate={(patch) => incidents.editUpdate(patch)} onpost={() => void incidents.postUpdate()} onpublish={(on) => void incidents.publish(on)} onclose={() => openIncident(null)} draft={incidents.draft} draftEdit={incidents.draftEdit} ondraft={() => void incidents.draftUpdate()} onaccept={() => void incidents.acceptDraft()} oneditdraft={() => incidents.editDraft()} ondraftchange={(patch) => incidents.changeDraft(patch)} ondiscard={() => void incidents.discardDraft()} />
 						{#if incidents.postmortem}
 							<PostmortemEditor value={incidents.pm} published={incidents.postmortem.published} dirty={incidents.pmDirty} busy={incidents.busy === "pm"} updatedAt={incidents.postmortem.updatedAt} onchange={(next) => incidents.editPostmortem(next)} onsave={() => void incidents.savePostmortem()} onpublish={() => void incidents.publishPostmortem()} onunpublish={() => void incidents.unpublishPostmortem()} />
 						{/if}

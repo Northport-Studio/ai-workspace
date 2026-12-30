@@ -6,6 +6,7 @@
 	a callback.
 -->
 <script lang="ts">
+	import type { Snippet } from "svelte";
 	import type { ActionInput, AutomationKind, FlowBundle, FlowBundleStep, FlowTrigger } from "@yard/shared/contract";
 	import { Alert, Button, Checkbox, EmptyState, Icon, Menu, MenuItem, Segmented, Select, Skeleton, TextArea, TextField } from "@yard/shared/ui";
 	import { KIND_ICON, KIND_WORDS, triggerText } from "../automations.svelte.ts";
@@ -48,6 +49,11 @@
 		onbutton: (button: Partial<NonNullable<FlowBundle["button"]>> | null) => void;
 		onview: (view: EditorView) => void;
 		onsave: () => void;
+		/** Test run (A59): runs the saved flow with Notify posting only to you. Off while not saved. */
+		ontest?: (() => void) | null;
+		testing?: boolean;
+		/** Over the steps: the test run's banner. */
+		banner?: Snippet;
 	}
 
 	let p: Props = $props();
@@ -87,9 +93,11 @@
 		<span class="grow"></span>
 		<Segmented items={VIEWS} value={p.view} onchange={(v) => p.onview(v as EditorView)} size="sm" role="tabs" label="View" />
 		{#if p.backHref}<Button variant="ghost" size="sm" href={p.backHref}>Cancel</Button>{/if}
+		{#if p.ontest && !p.fresh}<Button variant="secondary" size="sm" icon="flask-conical" loading={p.testing} disabled={p.testing || p.dirty} title={p.dirty ? "Save first: a test run runs the saved flow" : "Notify steps post only to you"} onclick={p.ontest} data-flow-test>Test run</Button>{/if}
 		<Button variant="primary" size="sm" icon="save" loading={p.saving} disabled={p.saving || (!p.dirty && !p.fresh)} onclick={p.onsave} data-flow-save>{p.fresh ? "Create" : "Save"}</Button>
 	</header>
 
+	{#if p.banner}{@render p.banner()}{/if}
 	{#if p.saveError}<Alert tone="danger" title={p.saveError} />{/if}
 	{#if p.bundleNote}<Alert tone="info" title={p.bundleNote} />{/if}
 

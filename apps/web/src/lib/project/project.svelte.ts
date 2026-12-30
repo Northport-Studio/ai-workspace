@@ -349,7 +349,7 @@ export class ProjectPage {
 	go = (next: ProjectViewId) => {
 		if (this.narrow) this.pane = "work";
 		this.big = false;
-		void goto(this.hrefFor(next), { reset: false, noScroll: true } as never);
+		void goto(this.hrefFor(next), { reset: false });
 	};
 	/** Presses of "Review criteria": pressed again, it narrows the Plan tab again after its filters were cleared. */
 	#criteriaAsked = $state(0);
@@ -360,7 +360,7 @@ export class ProjectPage {
 		if (this.narrow) this.pane = "work";
 		this.big = false;
 		this.#criteriaAsked++;
-		void goto(projectCriteriaHref(this.base, this.slug), { reset: false, noScroll: true } as never);
+		void goto(projectCriteriaHref(this.base, this.slug), { reset: false });
 	};
 	/** A prototype (and maybe one of its screens) the Screens tab is asked to show; it takes it and clears it. */
 	screensAsked = $state<{ blockId: string; screenId: string | null } | null>(null);

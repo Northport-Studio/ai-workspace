@@ -4,7 +4,8 @@
 	 * to walk, X to select with ⇧ for a range, ↵ for the split detail and ⇧↵ for the item's page. The selection's bar
 	 * moves or deletes many at once. C opens the quick add in a group. The page makes the list's system and hands it in.
 	 */
-	import type { ItemStatus } from "@yard/shared/contract";
+	import type { Snippet } from "svelte";
+	import type { ItemStatus, ItemSummary } from "@yard/shared/contract";
 	import { Button, EmptyState, GroupHead, IconButton, Icon, SelectionBar, Skeleton } from "@yard/shared/ui";
 	import ItemRow from "./ItemRow.svelte";
 	import type { ItemsListState } from "./items.svelte.ts";
@@ -20,9 +21,13 @@
 		onclearfilter?: () => void;
 		/** The filter's field gets the focus (/). */
 		onfilter?: () => void;
+		/** Over the rows (W7): the "Plan it" composer. */
+		head?: Snippet;
+		/** Inline Start work on a row (W7). */
+		rowStart?: Snippet<[ItemSummary]>;
 	}
 
-	let { list, canCreate, scopeName, now, onpage, onclearfilter, onfilter }: Props = $props();
+	let { list, canCreate, scopeName, now, onpage, onclearfilter, onfilter, head, rowStart }: Props = $props();
 
 	let draft = $state(""); // ui-state: the quick add's text, until it is made
 	let addInput = $state<HTMLInputElement | null>(null); // ui-state: the quick add's field, focused when it opens
@@ -56,6 +61,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+{#if head}<div class="head" data-items-head>{@render head()}</div>{/if}
 <div class="items p-list" role="listbox" aria-multiselectable="true" aria-label="Items" tabindex="0" onkeydown={keydown} data-items-list>
 	{#if list.error && !list.items.length}
 		<EmptyState title="The items could not be read" icon="triangle-alert" size="page">
@@ -99,7 +105,9 @@
 				{/if}
 				{#if !group.collapsed}
 					{#each group.items as item (item.id)}
+						{#snippet start()}{@render rowStart?.(item)}{/snippet}
 						<ItemRow
+							start={rowStart ? start : undefined}
 							{item}
 							{now}
 							selected={list.open === item.key}
@@ -138,6 +146,10 @@
 {/if}
 
 <style>
+	.head {
+		padding: var(--s2) var(--s3);
+		border-bottom: 1px solid var(--line);
+	}
 	.items {
 		display: flex;
 		flex-direction: column;

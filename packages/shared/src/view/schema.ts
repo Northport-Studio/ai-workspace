@@ -12,17 +12,18 @@ import { checkSvg, SvgError } from "./svg.ts";
 
 /**
  * Where a view can be shown. The shell's own slots (F47): `rail.app` (an app on the rail), `statusbar.item`,
- * `topbar.action`, `panel.tab` (a tab of the right panel) and `files.view` (a view in Files). The older names stay
- * accepted (`SLOT_ALIASES`) and mean the same slot.
+ * `topbar.action`, `panel.tab` (a tab of the right panel) and `files.view` (a view in Files). An item's slots are
+ * `item.tab` (a tab of the item page, under More) and `item.overview.card`. The older names stay accepted
+ * (`SLOT_ALIASES`) and mean the same slot.
  */
-export const VIEW_SLOTS = ["sidebar.section", "rail.app", "panel.tab", "statusbar.item", "topbar.action", "files.view", "project.tab", "project.overview.card", "home.card", "doc.block", "chat.card", "canvas.block", "entity.hover", "settings.section", "nav.hover", "pane.tab", "everything.view"] as const;
+export const VIEW_SLOTS = ["sidebar.section", "rail.app", "panel.tab", "statusbar.item", "topbar.action", "files.view", "item.tab", "item.overview.card", "home.card", "doc.block", "chat.card", "canvas.block", "entity.hover", "settings.section", "nav.hover", "pane.tab", "everything.view", "project.tab", "project.overview.card"] as const;
 export type ViewSlot = (typeof VIEW_SLOTS)[number];
 
 /** Old slot name → the name it has now. A view that still says the old one is shown in the new slot. */
-export const SLOT_ALIASES = { "pane.tab": "panel.tab", "everything.view": "files.view" } as const satisfies Partial<Record<ViewSlot, ViewSlot>>;
+export const SLOT_ALIASES = { "pane.tab": "panel.tab", "everything.view": "files.view", "project.tab": "item.tab", "project.overview.card": "item.overview.card" } as const satisfies Partial<Record<ViewSlot, ViewSlot>>;
 export type DeprecatedSlot = keyof typeof SLOT_ALIASES;
 
-/** The slot a name means now (`pane.tab` → `panel.tab`). */
+/** The slot a name means now (`pane.tab` → `panel.tab`, `project.tab` → `item.tab`). */
 export function resolveSlot(slot: ViewSlot): ViewSlot {
 	return (SLOT_ALIASES as Partial<Record<ViewSlot, ViewSlot>>)[slot] ?? slot;
 }
