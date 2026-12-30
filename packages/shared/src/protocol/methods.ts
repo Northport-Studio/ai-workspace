@@ -24,6 +24,7 @@ import { syncEvents, syncMethods, syncStreams } from "./sync.ts";
 import { metaMethods } from "./meta.ts";
 import { objectMethods } from "./objects.ts";
 import { photoMethods } from "./photos.ts";
+import { LiveDocRef, liveDocMethods } from "./live-docs.ts";
 import { runMoveMethods, runMoveStreams } from "./run-move.ts";
 import { automationMethods } from "./automations.ts";
 
@@ -144,7 +145,13 @@ export type ProjectPlan = z.infer<typeof ProjectPlan>;
  * A canvas document: the workspace's (its first sheet), another sheet of the workspace canvas (`sheet`), or one
  * container's.
  */
-export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null), sheet: SheetRef.nullable().default(null) });
+export const DocRef = z.object({
+	workspaceId: z.string(),
+	container: z.string().nullable().default(null),
+	sheet: SheetRef.nullable().default(null),
+	/** A live doc or canvas of the workspace (`live-docs@1`): its own Yjs document, not the workspace's. */
+	live: LiveDocRef.optional(),
+});
 /** `sheet` may be left out: the workspace canvas or a project. */
 export type DocRef = Omit<z.infer<typeof DocRef>, "sheet"> & { sheet?: string | null };
 
@@ -271,6 +278,8 @@ export const runnerMethods = {
 	...objectMethods,
 	/** The photo indexer (plan A38, `photos.ts`). */
 	...photoMethods,
+	/** Live docs and canvases (plan A26, A30, A33, A74, `live-docs.ts`). */
+	...liveDocMethods,
 	/** Moving a live run between machines (DM34, `run-move.ts`). */
 	...runMoveMethods,
 	/** `.flow` bundles of indexed automations (DM20, `automations.ts`). */
@@ -1199,7 +1208,7 @@ export const runnerEvents = {
 	"repo.progress": z.object({ workspaceId: z.string(), repo: z.string(), phase: z.enum(["receiving", "resolving", "checkout", "lfs"]), percent: z.number().int().min(0).max(100) }),
 	"canvas.dirty": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), changes: z.array(z.string()), blocks: z.number().int() }),
 	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
-	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), update: z.string() }),
+	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), live: LiveDocRef.optional(), update: z.string() }),
 	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), head: z.string() }),
 	/**
 	 * The processes a finished turn left in its box changed: one started, exited or was stopped. `processes` is every

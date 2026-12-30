@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, run, object, automation, loginVaultEntry, photo } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, run, object, automation, automationRun, loginVaultEntry, photo, projectTemplate, integration } from "../db/schema/index.ts";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowBundle, FlowStep } from "@yard/shared/contract";
@@ -239,6 +239,13 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}/integrations": { policy: "org.member" },
 	"PUT /v1/orgs/{org}/integrations/{provider}": { policy: "org.admin", body: { apiKey: "mistral-key-123" }, skipAllowed: true },
 	"DELETE /v1/orgs/{org}/integrations/{provider}": { policy: "org.admin" },
+	// Integrations built by agents (A64): the project in the body is the gate; no runner, so building ends in 409.
+	"GET /v1/orgs/{org}/built-integrations": { policy: "org.member" },
+	"POST /v1/orgs/{org}/built-integrations": { policy: "ws.edit", body: { project: "set in beforeAll", name: "authz-built", title: "Authz built", prompt: "Read the orders." } },
+	"GET /v1/built-integrations/{id}": { policy: "ws.view" },
+	"POST /v1/built-integrations/{id}/build": { policy: "ws.edit", body: {} },
+	"POST /v1/built-integrations/{id}/test": { policy: "ws.edit" },
+	"GET /v1/built-integrations/{id}/versions": { policy: "ws.view" },
 	"GET /v1/stt/status": { policy: "user" },
 	"POST /v1/stt/transcribe": { policy: "user", body: { audio: "aGVsbG8=" } },
 	"GET /v1/me/runners": { policy: "user" },
@@ -361,6 +368,12 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}": { policy: "ws.view" },
 	"PATCH /v1/workspaces/{ws}": { policy: "ws.own", body: { deleteWorktreesWhenDone: true } },
 	"GET /v1/orgs/{org}/projects": { policy: "org.member" },
+	// New project (plan O, O4): no runner is connected, so an editor gets past the gate to a 409 runner_offline.
+	"POST /v1/orgs/{org}/projects": { policy: "org.member", body: { name: "New", runnerId: "rnr_none" } },
+	"GET /v1/orgs/{org}/project-templates": { policy: "org.member" },
+	"POST /v1/orgs/{org}/project-templates": { policy: "org.admin", body: { name: "Authz template", parts: ["items", "docs"] } },
+	"DELETE /v1/orgs/{org}/project-templates/{id}": { policy: "org.admin" },
+	"POST /v1/projects/{project}/save-as-template": { policy: "ws.own", body: { name: "From authz" } },
 	"GET /v1/projects/{project}": { policy: "ws.view" },
 	"PATCH /v1/projects/{project}": { policy: "ws.own", body: { colour: "teal" } },
 	"POST /v1/projects/{project}/key-check": { policy: "ws.own", body: { key: "ASSET" } },
@@ -779,6 +792,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/docs/{doc}/share/reset": { policy: "ws.edit" },
 	"DELETE /v1/workspaces/{ws}/docs/{doc}/share": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/doc-shares": { policy: "ws.view" },
+	// Live docs (plan A33, A74): a download is for anyone who may read the doc; moving every doc's page, for owners.
+	"GET /v1/workspaces/{ws}/docs/{doc}/export": { policy: "ws.view", query: "format=md" },
+	"POST /v1/workspaces/{ws}/docs/move-to-live": { policy: "ws.own", body: { dryRun: true } },
 	"GET /v1/workspaces/{ws}/entities": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/entities/search": { policy: "ws.view", query: "q=brief" },
 	"POST /v1/workspaces/{ws}/entities": { policy: "ws.edit", body: { kind: "stat", components: { Title: { text: "Made in the authz test" } } } },
@@ -1110,6 +1126,17 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/projects/{project}/automations": { policy: "ws.view" },
 	"POST /v1/projects/{project}/automations/write-bundles": { policy: "ws.edit" },
 	"GET /v1/automations/{id}": { policy: "ws.view" },
+	// A55, A56, A62: runs, triggers, health and import. No runner: a call that gets through ends in runner_offline.
+	"GET /v1/projects/{project}/automations/health": { policy: "ws.view" },
+	"POST /v1/projects/{project}/automations/import": { policy: "ws.edit", body: { format: "curl", source: "curl https://example.com/health", dryRun: true } },
+	"POST /v1/automations/{id}/run": { policy: "ws.edit", body: { test: true } },
+	"GET /v1/automations/{id}/runs": { policy: "ws.view" },
+	"POST /v1/automations/{id}/enabled": { policy: "ws.edit", body: { enabled: true } },
+	"GET /v1/automations/{id}/triggers": { policy: "ws.edit" },
+	"GET /v1/automation-runs/{run}": { policy: "ws.view" },
+	"POST /v1/automation-runs/{run}/stop": { policy: "ws.edit" },
+	"POST /v1/automation-runs/{run}/resume": { policy: "ws.edit" },
+	"POST /v1/hooks/automations/{token}": { policy: "public" },
 	// Search and mentions (DM15): any member; results are filtered to what each may open (object-search.test.ts).
 	"GET /v1/orgs/{org}/search": { policy: "org.member", query: "q=authz" },
 	"POST /v1/orgs/{org}/mentions/resolve": { policy: "org.member", body: { text: "@owner #NP-1" } },
@@ -1348,7 +1375,14 @@ beforeAll(async () => {
 	const atmSpec = FlowBundle.parse({ schema: "yard/flow@1", name: "authz", title: "Authz automation", kind: "workflow", triggers: [{ type: "manual" }], steps: [{ id: "run", name: "Run", type: "script", run: "run.sh" }] });
 	await db.insert(automation).values({ objectId: atm, orgId, projectId: ws, slug: "authz", kind: "workflow", trigger: atmSpec.triggers, spec: atmSpec, path: ".yard/automations/authz.flow" });
 	ids["id@automations"] = atm;
+	ids["run@automation-runs"] = await add(automationRun, { objectId: atm, projectId: ws, status: "waiting", waitingFor: "an approval" });
+	ids["token@automations"] = "whk_authzfixturenotarealtoken0000";
 	ids["id@vault-logins"] = await add(loginVaultEntry, { orgId, domain: "app.example.com", label: "Authz fixture", sealedName: "login:lgn_authzfixture" });
+	ids["id@project-templates"] = await add(projectTemplate, { orgId, slug: "authz-fixture", name: "Authz fixture", parts: ["items"] });
+	const itg = await add(object, { orgId, projectId: ws, kind: "integration", refId: ".yard/integrations/authz-fixture", path: ".yard/integrations/authz-fixture", title: "Authz fixture" });
+	await db.insert(integration).values({ objectId: itg, orgId, projectId: ws, name: "authz-fixture", title: "Authz fixture", version: 1, prompt: "Read the orders.", createdBy: owner.id });
+	ids["id@built-integrations"] = itg;
+	(ROUTES["POST /v1/orgs/{org}/built-integrations"]!.body as { project: string }).project = ws;
 	// Some sixty rows and calls: a few seconds, more when every core runs a test file.
 }, 30_000);
 afterAll(() => t.close());

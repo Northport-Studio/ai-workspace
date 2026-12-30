@@ -6,6 +6,7 @@ import CtlNavList from "./CtlNavList.svelte";
 import CtlNavMenu from "./CtlNavMenu.svelte";
 import CtlNavOverlay from "./CtlNavOverlay.svelte";
 import CtlNavPane from "./CtlNavPane.svelte";
+import MenuSheetStory from "./MenuSheetStory.svelte";
 
 const controls = "controls";
 const navigation = "navigation";
@@ -182,30 +183,35 @@ const stories: Story[] = [
 		component: "MenuItem",
 		title: "MenuItem",
 		section: controls,
-		note: "default, checked, danger, disabled, leading snippet",
-		render: CtlNavMenu,
+		note: "Pane .p-mi rows in a static .p-menu: the first row takes the controls; radio dot, toggle check, shortcut, meta, danger, disabled",
+		render: MenuSheetStory,
 		argTypes: {
 			itemLabel: { control: "text", label: "Label" },
 			tone: { control: "select", options: ["default", "danger"] },
 			checked: { control: "boolean" },
 			disabled: { control: "boolean" },
 			withIcon: { control: "boolean", label: "Leading avatar" },
+			show: { control: "select", options: ["", "hover", "pressed", "focus"], label: "State" },
+			shortcut: { control: "text" },
 		},
-		args: { kind: "MenuItem", itemLabel: "Open project", tone: "default", checked: false, disabled: false, withIcon: false },
+		args: { itemLabel: "Open project", tone: "default", checked: false, disabled: false, withIcon: false, show: "", shortcut: "⌘O" },
 		presets: {
 			Default: {},
-			Checked: { checked: true, itemLabel: "Northport", withIcon: true },
-			Danger: { tone: "danger", itemLabel: "Delete…" },
-			Disabled: { disabled: true, itemLabel: "Open pull requests (nothing pushed)" },
+			Hover: { show: "hover" },
+			Pressed: { show: "pressed" },
+			Checked: { checked: true, itemLabel: "Northport", withIcon: true, shortcut: "" },
+			Danger: { tone: "danger", itemLabel: "Delete…", shortcut: "⌫" },
+			Disabled: { disabled: true, itemLabel: "Open pull requests (nothing pushed)", shortcut: "" },
 		},
 	}),
 	defineStory({
 		component: "MenuDivider",
 		title: "MenuDivider",
 		section: controls,
-		render: CtlNavMenu,
+		note: "Pane .p-msep between groups",
+		render: MenuSheetStory,
 		argTypes: {},
-		args: { kind: "MenuDivider" },
+		args: {},
 	}),
 	defineStory({
 		component: "Tooltip",

@@ -8,7 +8,7 @@ export const covers = [
 	"FilePathBar",
 	"GitActionBar",
 	"GitOperationDialog",
-	"ImageViewer",
+
 	"PaperPane",
 	"PlanBar",
 		"ProjectSpecSummary",

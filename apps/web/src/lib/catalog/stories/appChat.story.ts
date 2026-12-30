@@ -326,12 +326,7 @@ export default [
 		args: { variant: "status", title: "Connected", canRevert: false },
 		presets: { Status: {}, Action: { variant: "action", title: "Terminal" }, Open: { variant: "action", title: "Terminal", canRevert: true }, Unsaved: { variant: "warn", title: "3 unsaved" } },
 	}),
-	footer({
-		component: "BottomPanel",
-		note: "the resizable panel under the work: its tabs, a close button and its body; it pushes the chat and the work up",
-		argTypes: {},
-		args: {},
-	}),
+
 	footer({
 		component: "HistoryList",
 		note: "head row tinted; a row opens its diff; Revert on older commits; a viewer (no Revert); loading; empty",

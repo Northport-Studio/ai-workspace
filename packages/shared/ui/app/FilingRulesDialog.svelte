@@ -24,7 +24,7 @@
 <Modal label="Filing rules" width={560} sheet {onclose} data-filing-rules="">
 	<div class="px-5 pt-5"><DialogHeader title={`How the agent files things in ${place}`} /></div>
 	<div class="flex flex-col gap-3 px-5 pb-5">
-		<p class="m-0 text-small text-fg-muted">The agent puts what it makes (a write-up, its screenshots, a prototype) where these rules say, the same way every time. Uploads stay where they are until someone moves them.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The agent puts what it makes (a write-up, its screenshots, a prototype) where these rules say, the same way every time. Uploads stay where they are until someone moves them.</p>
 		<TextArea label="Rules" value={text} rows={8} disabled={readOnly} oninput={(value: string) => (text = value)} />
 		<div class="flex items-center gap-2">
 			<Button variant="ghost" size="md" disabled={readOnly || text.trim() === defaults.trim()} onclick={() => (text = defaults)}>Back to the defaults</Button>

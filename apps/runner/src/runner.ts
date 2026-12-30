@@ -68,8 +68,9 @@ import { registerContainerHandlers } from "./runner/container-handlers.ts";
 import { registerFileHandlers } from "./runner/file-handlers.ts";
 import { registerLayoutHandlers } from "./runner/layout-handlers.ts";
 import { registerMetaHandlers } from "./runner/meta-handlers.ts";
-import { registerAutomationHandlers } from "./runner/automation-handlers.ts";
+import { AUTOMATION_FEATURES, registerAutomationHandlers } from "./runner/automation-handlers.ts";
 import { OBJECT_FEATURES, registerObjectHandlers } from "./runner/object-handlers.ts";
+import { LIVE_DOC_FEATURES, registerLiveDocHandlers } from "./doc/live-handlers.ts";
 import { registerRunMoveHandlers } from "./runner/run-move-handlers.ts";
 import type { MetaWriter } from "./meta/writer.ts";
 import { registerSyncHandlers } from "./runner/sync-handlers.ts";
@@ -384,6 +385,7 @@ export class Runner {
 		registerMetaHandlers.call(this);
 		registerAutomationHandlers.call(this);
 		registerObjectHandlers.call(this);
+		registerLiveDocHandlers.call(this);
 		registerRunMoveHandlers.call(this);
 		registerSyncHandlers.call(this);
 		registerContainerHandlers.call(this);
@@ -692,7 +694,7 @@ export class Runner {
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
 		this.lastCapabilities = found;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, runMove: true, features: [...OBJECT_FEATURES], quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, runMove: true, features: [...OBJECT_FEATURES, ...AUTOMATION_FEATURES, ...LIVE_DOC_FEATURES], quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
 	}
 
 	/** What this computer has, as it last told Yard: for the desktop app's status page. Null before it first connected. */

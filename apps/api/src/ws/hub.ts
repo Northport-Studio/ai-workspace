@@ -1,5 +1,6 @@
 import { isValidContainerSlug } from "@yard/shared";
 import { parseDocId } from "@yard/shared/canvas";
+import { type AnyDocRef, parseLiveDocId } from "@yard/shared/doc";
 import { canEditWorkspace } from "@yard/shared";
 import { ClientMessage, decodeBinaryFrame, type ServerMessage } from "@yard/shared/protocol";
 import type { ServerWebSocket } from "bun";
@@ -8,6 +9,7 @@ import { resolveSessionToken, sessionTokenFromCookieHeader, type UserRow } from 
 import { orgMember, runner, session } from "../db/schema/index.ts";
 import { ACCESS_CHANNEL, type AccessChange } from "../lib/access-changed.ts";
 import type { AppDeps } from "../deps.ts";
+import { docHome } from "../lib/sheets.ts";
 import { chatAccess, sheetAccess, workspaceAccess } from "../lib/workspace-scope.ts";
 import { isAllowedOrigin } from "../middleware/origin-guard.ts";
 import type { Subscriber } from "./broker.ts";
@@ -77,7 +79,7 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 	const reply = (ws: ServerWebSocket<WsData>, message: ServerMessage) => void ws.send(JSON.stringify(message));
 
 	/** May this user subscribe to `channel`? Returns what the channel needs to know, or null. */
-	async function authorise(user: UserRow, channel: string): Promise<{ kind: "plain" } | { kind: "doc"; runnerId: string; canEdit: boolean } | null> {
+	async function authorise(user: UserRow, channel: string): Promise<{ kind: "plain" } | { kind: "doc"; runnerId: string; canEdit: boolean; ref?: AnyDocRef } | null> {
 		const [prefix, ...rest] = channel.split(":");
 		const id = rest.join(":");
 		if (prefix === "user") return id === user.id ? { kind: "plain" } : null;
@@ -102,6 +104,26 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 			return row && (await chatAccess(deps.db, user.id, row)) ? { kind: "plain" } : null;
 		}
 		if (prefix === "doc") {
+			// A live doc (`ydoc:<ws>:<doc>`) or canvas (`ycanvas:<ws>:<bundle>`): its own document, kept by the runner (plan A26, A48).
+			const live = parseLiveDocId(id);
+			if (live) {
+				const access = await workspaceAccess(deps.db, user.id, live.workspaceId);
+				if (!access || access.workspace.status !== "ready" || !access.workspace.runnerId) return null;
+				const runnerId = access.workspace.runnerId;
+				if (live.kind === "ycanvas") {
+					return { kind: "doc", runnerId, canEdit: canEditWorkspace(access.role), ref: { workspaceId: live.workspaceId, container: null, sheet: null, live: { kind: "ycanvas", id: live.id } } };
+				}
+				// A doc kept in a sheet is for the people who may open that sheet, as the sheet's own channel is.
+				const home = await docHome(deps.db, rooms, runnerId, live.workspaceId, live.id);
+				if (!home) return null;
+				let canEdit = canEditWorkspace(access.role);
+				if (home.sheetId) {
+					const sheet = await sheetAccess(deps.db, user.id, home.sheetId);
+					if (!sheet || sheet.workspace.id !== live.workspaceId) return null;
+					canEdit = canEditWorkspace(sheet.sheetRole);
+				}
+				return { kind: "doc", runnerId, canEdit, ref: { workspaceId: live.workspaceId, container: null, sheet: home.sheetId, live: { kind: "ydoc", id: live.id } } };
+			}
 			const ref = parseDocId(id);
 			if (!ref || (ref.container !== null && !isValidContainerSlug(ref.container))) return null;
 			// A sheet: only for people who may open that sheet, of that workspace. Anyone else gets what an unknown channel gets.
@@ -245,7 +267,7 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 							// Acknowledge first: the client attaches its document handler on the ack, and sync frames follow.
 							reply(ws, { type: "sub.ok", channel });
 							data.joining.set(docId, []);
-							await rooms.join(peer, docId, granted.runnerId, { canEdit: granted.canEdit, author: { name: data.user.name, email: data.user.email }, userId: data.user.id });
+							await rooms.join(peer, docId, granted.runnerId, { canEdit: granted.canEdit, author: { name: data.user.name, email: data.user.email }, userId: data.user.id }, granted.ref);
 							const held = data.joining.get(docId) ?? [];
 							data.joining.delete(docId);
 							// Unsubscribed (or gone) while the document was opening.

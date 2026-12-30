@@ -58,7 +58,14 @@
 {/snippet}
 
 {#if href}
-	<a {href} class={["flex flex-none items-center gap-2 rounded-control text-fg no-underline", klass]} aria-label={label}>{@render mark()}</a>
+	<a {href} class={["logo-link flex flex-none items-center gap-2 no-underline", klass]} aria-label={label}>{@render mark()}</a>
 {:else}
 	<span class="flex items-center gap-2" role="img" aria-label={markOnly ? label : "Yard"}>{@render mark()}</span>
 {/if}
+
+<style>
+	.logo-link {
+		border-radius: var(--r-2);
+		color: var(--text);
+	}
+</style>

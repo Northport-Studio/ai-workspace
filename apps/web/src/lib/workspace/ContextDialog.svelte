@@ -17,7 +17,7 @@
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import ContextBlocksPane from "./ContextBlocksPane.svelte";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
-	import { api, unwrap } from "#lib/api.ts";
+	import type { ContextFeedback } from "#lib/state/context-feedback.svelte.ts";
 	import { CATEGORIES, choiceKey, ContextChoice, countsOf, filterItems, linkItem, MORE_CATEGORIES, withChosen, type CatalogCategory, type CatalogItem } from "./context-dialog.svelte.ts";
 
 	import { investigationOf } from "./investigations.ts";
@@ -41,6 +41,8 @@
 		above?: Snippet;
 		/** Also feedback and links (a pasted address): what a ticket's "+ Add context" takes. */
 		more?: boolean;
+		/** With `more`: the workspace's open feedback, a system the caller makes (`ContextFeedback`). */
+		feedback?: ContextFeedback;
 		onconfirm: (refs: WorkRef[]) => void;
 		onclose: () => void;
 	}
@@ -57,6 +59,7 @@
 		busy = false,
 		above,
 		more = false,
+		feedback,
 		onconfirm,
 		onclose,
 	}: Props = $props();
@@ -68,23 +71,9 @@
 	const files = $derived(chatFilesOf(workspace.id, null));
 	$effect(() => files.use());
 
-	/** The open feedback of the workspace, read once when the dialog is asked for it. */
-	let feedback = $state.raw<CatalogItem[]>([]); // server-cache: the workspace's open feedback, for `more`
+	// The open feedback of the workspace, read once while the dialog is open and asked for it.
 	$effect(() => {
-		if (!more) return;
-		const ws = workspace.id;
-		let gone = false;
-		unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws }, query: { kind: "feedback", where: "Status.state:new|seen|in_progress", limit: 200 } } }))
-			.then(({ entities }) => {
-				if (gone) return;
-				feedback = entities.map((entity): CatalogItem => {
-					const title = (entity.components.Title?.data as { text?: string } | undefined)?.text;
-					const id = entity.id.startsWith("feedback:") ? entity.id : `feedback:${entity.id}`;
-					return { category: "feedback", ref: { kind: "entity", id, label: title || "Feedback" } };
-				});
-			})
-			.catch(() => (feedback = []));
-		return () => (gone = true);
+		if (more && feedback) return feedback.use(workspace.id);
 	});
 	const categories = $derived(more ? CATEGORIES : CATEGORIES.filter((item) => !MORE_CATEGORIES.includes(item.id)));
 
@@ -133,7 +122,7 @@
 		}
 		for (const entry of session.blockIndex.contextual) items.push({ category: "blocks", ref: { kind: "block", id: entry.block.id, label: entry.title, sheetId: entry.sheet.id, blockType: entry.block.type }, where: entry.tab, kind: entry.block.type });
 		for (const path of files.paths) items.push({ category: "files", ref: { kind: "file", id: path, path, label: path.split("/").pop() ?? path }, where: path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : undefined });
-		if (more) items.push(...feedback);
+		if (more && feedback) items.push(...feedback.items);
 		return withChosen(items, choice.chosen);
 	});
 

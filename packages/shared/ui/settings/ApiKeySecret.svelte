@@ -18,15 +18,15 @@
 </script>
 
 <!-- A new API key's secret, the one time it is on screen. Yard keeps only its hash. -->
-<div class="flex min-w-0 flex-col gap-3 rounded-panel border border-line bg-warn-bg p-4" data-api-key-secret>
+<div class="flex min-w-0 flex-col gap-3 rounded-(--r-3) border border-line bg-warn-bg p-4" data-api-key-secret>
 	<div class="flex flex-col gap-1">
-		<span class="text-body font-semibold text-fg">Copy the key for “{name}”</span>
-		<span class="text-body text-fg">
+		<span class="text-(length:--text-md)/(--lh) font-semibold text-fg">Copy the key for “{name}”</span>
+		<span class="text-(length:--text-md)/(--lh) text-fg">
 			It is shown only now. Keep it in a password manager or your CI's secret store; anyone holding it can act as this key.
 			{#if graceUntil}The previous secret keeps working until {graceUntil}.{/if}
 		</span>
 	</div>
-	<code class="select-all break-all rounded-control border border-line bg-surface p-3 font-mono text-small text-fg" data-api-key-value>{secret}</code>
+	<code class="select-all break-all rounded-(--r-2) border border-line bg-(--panel) p-3 font-mono text-(length:--text-sm)/(--lh) text-fg" data-api-key-value>{secret}</code>
 	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="secondary" size="md" onclick={oncopy}><Icon name="copy" size={16} />Copy</Button>
 		<span class="min-w-0 flex-1"></span>

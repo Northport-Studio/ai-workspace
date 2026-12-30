@@ -58,17 +58,17 @@
 		{#if picker}
 			<div class="flex flex-none items-center gap-3 border-b border-line py-3 pl-6 pr-[56px] max-sm:pl-4">
 				<h2 class="m-0 min-w-0 flex-1 truncate text-h3 font-bold">{title}</h2>
-				{#if typeof subtitle === "string"}<p class="m-0 min-w-0 truncate text-small text-fg-muted">{subtitle}</p>
-				{:else if subtitle}<div class="flex min-w-0 items-center gap-[6px] text-small text-fg-muted">{@render subtitle()}</div>{/if}
+				{#if typeof subtitle === "string"}<p class="m-0 min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{subtitle}</p>
+				{:else if subtitle}<div class="flex min-w-0 items-center gap-[6px] text-(length:--text-sm)/(--lh) text-(--text-2)">{@render subtitle()}</div>{/if}
 			</div>
 			<div class="hidden flex-none border-b border-line px-4 py-2 max-sm:block" data-settings-picker>
 				<Select label="Section" hideLabel full size="sm" {value} options={sections} {onchange} />
 			</div>
 		{:else}
 			<div class="flex flex-none flex-col gap-[2px] border-b border-line py-[14px] pl-[20px] pr-[56px]">
-				<h2 class="m-0 text-body font-semibold">{title}</h2>
-				{#if typeof subtitle === "string"}<p class="m-0 truncate text-small text-fg-muted">{subtitle}</p>
-				{:else if subtitle}<div class="flex min-w-0 items-center gap-[6px] text-small text-fg-muted">{@render subtitle()}</div>{/if}
+				<h2 class="m-0 text-(length:--text-md)/(--lh) font-semibold">{title}</h2>
+				{#if typeof subtitle === "string"}<p class="m-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{subtitle}</p>
+				{:else if subtitle}<div class="flex min-w-0 items-center gap-[6px] text-(length:--text-sm)/(--lh) text-(--text-2)">{@render subtitle()}</div>{/if}
 			</div>
 		{/if}
 		<div class="flex min-h-0 flex-1 max-sm:flex-col">

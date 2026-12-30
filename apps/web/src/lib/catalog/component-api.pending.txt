@@ -1,0 +1,18 @@
+# Pane components (packages/pane/docs/component-api.md) not in the catalog yet, read by scripts/check-catalog.ts.
+# One per line: the Pane name, then the F step that builds it, or `=YardName` when it ships under a Yard name.
+# This list only shrinks: a name that reaches the catalog must lose its line.
+AppShell        F36
+Backlinks       F48
+BranchPicker    F27
+ChangeList      F27
+Chart           F26
+CommitRow       F27
+ConflictEditor  F27
+DataGrid        F25
+Dialog          =Modal
+DiffView        F27
+DropTarget      F49
+GraphLane       F27
+HoverPreview    F48
+Timeline        F26
+UndoToast       F49

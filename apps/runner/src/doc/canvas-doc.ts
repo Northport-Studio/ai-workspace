@@ -35,8 +35,9 @@ export interface DocStoreDeps {
 	/**
 	 * `settleMs`: how long after a change on disk the files are looked at. `rescanMs`: how often they are looked at
 	 * anyway, for changes a file-system watch does not report (a network file system, a watch that could not be made).
+	 * `liveMs`: how soon a live document's page is mirrored and its state saved (`live-store.ts`).
 	 */
-	timings?: { materializeMs?: number; autosaveMs?: number; settleMs?: number; rescanMs?: number };
+	timings?: { materializeMs?: number; autosaveMs?: number; settleMs?: number; rescanMs?: number; liveMs?: number };
 }
 
 // Everything below is relative to a canvas directory the workspace user controls, and is only ever

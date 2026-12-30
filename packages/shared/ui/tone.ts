@@ -37,3 +37,6 @@ export const TONE_CHIP: Record<StatusTone, string> = {
 	info: "bg-info-bg text-info-text",
 	neutral: "bg-surface-hover text-fg-muted",
 };
+
+/** Pane's name for a tone (`.p-badge.success`, `.p-alert.warning`, `.p-status.info`); neutral has no class. */
+export const PANE_TONE: Record<StatusTone, "success" | "warning" | "danger" | "info" | ""> = { ok: "success", warn: "warning", danger: "danger", info: "info", neutral: "" };

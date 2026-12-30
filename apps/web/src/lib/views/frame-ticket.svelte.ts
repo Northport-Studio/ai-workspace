@@ -16,6 +16,7 @@ import { uploadFile } from "#lib/uploads.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { FrameReplyShown } from "./frame-reply.svelte.ts";
+import { ContextFeedback } from "#lib/state/context-feedback.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 /** One thing picked, as a frame gets it (`yard.pick`). */
@@ -103,6 +104,8 @@ export class FrameTicket {
 	docs = $state.raw<FrameDocShown[]>([]);
 	/** Reply boxes to projects' agents drawn over the frame (`yard.reply`). */
 	replies = $state.raw<FrameReplyShown[]>([]);
+	/** The workspace's open feedback the picker offers (`ContextDialog` with `more`). */
+	readonly feedback = new ContextFeedback();
 	/** Each project's box, kept when the frame draws it again (a board re-renders often): what was written stays. */
 	#kept = new Map<string, FrameReplyShown>();
 	#room: Room | null = null;

@@ -45,12 +45,12 @@
 	onclick={(event) => onpick(event.currentTarget)}
 	class={cx(
 		shrink ? "min-w-0 flex-shrink" : "flex-none",
-		"inline-flex h-9 items-center gap-2 rounded-control border border-transparent bg-transparent px-2.5 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50 @max-sm:gap-1.5 @max-sm:px-1.5 max-sm:min-h-11",
-		open && "bg-surface-active hover:bg-surface-active",
+		"inline-flex h-9 items-center gap-2 rounded-(--r-2) border border-transparent bg-transparent px-2.5 text-(length:--text-sm)/(--lh) font-medium text-fg transition-colors duration-150 hover:bg-(--hover) disabled:opacity-50 @max-sm:gap-1.5 @max-sm:px-1.5 max-sm:min-h-11",
+		open && "bg-(--press) hover:bg-(--press)",
 	)}
 >
 	{#if leading}{@render leading()}{:else if icon}<Icon name={icon} size={16} class="flex-none" />{/if}
 	<span class="min-w-0 truncate text-left leading-5">{label}</span>
-	{#if detail}<span class={cx("min-w-0 truncate font-normal text-fg-muted @max-sm:hidden", mono && "font-mono")} data-composer-picker-detail>{detail}</span>{/if}
-	<Icon name="chevron-down" size={14} class="flex-none text-fg-muted @max-sm:hidden" />
+	{#if detail}<span class={cx("min-w-0 truncate font-normal text-(--text-2) @max-sm:hidden", mono && "font-mono")} data-composer-picker-detail>{detail}</span>{/if}
+	<Icon name="chevron-down" size={14} class="flex-none text-(--text-2) @max-sm:hidden" />
 </button>

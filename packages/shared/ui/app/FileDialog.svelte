@@ -89,7 +89,7 @@
 </script>
 
 {#snippet label(text: string)}
-	<h3 class="m-0 text-small font-semibold text-fg">{text}</h3>
+	<h3 class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-fg">{text}</h3>
 {/snippet}
 
 <Modal label={name} width={860} height={760} sheet {onclose} data-file-dialog={location}>
@@ -102,7 +102,7 @@
 						<Segmented label="Preview or edit" items={[{ value: "preview", label: "Preview" }, { value: "edit", label: "Edit" }]} value={mode} onchange={(value) => onmode(value as "preview" | "edit")} />
 					</span>
 				{/if}
-				{#if dirty}<span class="inline-flex flex-none items-center gap-1 text-small font-medium text-warn-text" data-file-dialog-unsaved><Dot tone="warn" size={6} />Unsaved</span>{/if}
+				{#if dirty}<span class="inline-flex flex-none items-center gap-1 text-(length:--text-sm)/(--lh) font-medium text-warn-text" data-file-dialog-unsaved><Dot tone="warn" size={6} />Unsaved</span>{/if}
 				{#if onsave}
 					<Button size="sm" variant="secondary" class="flex-none" loading={saving} disabled={!dirty} label="Save (⌘S)" onclick={onsave}>
 						{#if !saving}<Icon name="check" size={14} />{/if}Save<Kbd>⌘S</Kbd>
@@ -117,24 +117,24 @@
 
 		<div class="flex min-h-0 flex-1 max-sm:flex-col">
 			<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-file-dialog-body>{@render children()}</div>
-			<aside class="flex w-[230px] flex-none flex-col gap-4 overflow-y-auto border-l border-line bg-surface p-4 text-small max-sm:w-auto max-sm:border-l-0 max-sm:border-t" aria-label="About the file" data-file-dialog-aside>
-				<section class="flex flex-col gap-1">{@render label("Where")}<p class="m-0 text-fg-muted" data-file-dialog-fact="where">{facts.where}</p></section>
-				{#if facts.edited}<section class="flex flex-col gap-1">{@render label("Edited")}<p class="m-0 text-fg-muted" data-file-dialog-fact="edited">{facts.edited}</p></section>{/if}
+			<aside class="flex w-[230px] flex-none flex-col gap-4 overflow-y-auto border-l border-line bg-(--panel) p-4 text-(length:--text-sm)/(--lh) max-sm:w-auto max-sm:border-l-0 max-sm:border-t" aria-label="About the file" data-file-dialog-aside>
+				<section class="flex flex-col gap-1">{@render label("Where")}<p class="m-0 text-(--text-2)" data-file-dialog-fact="where">{facts.where}</p></section>
+				{#if facts.edited}<section class="flex flex-col gap-1">{@render label("Edited")}<p class="m-0 text-(--text-2)" data-file-dialog-fact="edited">{facts.edited}</p></section>{/if}
 				{#if facts.refs?.length}
 					<section class="flex flex-col items-start gap-1.5" data-file-dialog-fact="refs">
 						{@render label("Referenced in")}
 						{#each facts.refs as ref (ref.id)}
-							<span class="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-bg px-2 text-fg"><Icon name={ref.icon} size={12} class="flex-none text-fg-muted" /><span class="truncate">{ref.label}</span></span>
+							<span class="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-bg px-2 text-fg"><Icon name={ref.icon} size={12} class="flex-none text-(--text-2)" /><span class="truncate">{ref.label}</span></span>
 						{/each}
 					</section>
 				{/if}
-				{#if facts.openNow}<section class="flex flex-col gap-1">{@render label("Open now")}<p class="m-0 text-fg-muted" data-file-dialog-fact="open-now">{facts.openNow}</p></section>{/if}
+				{#if facts.openNow}<section class="flex flex-col gap-1">{@render label("Open now")}<p class="m-0 text-(--text-2)" data-file-dialog-fact="open-now">{facts.openNow}</p></section>{/if}
 			</aside>
 		</div>
 
 		<footer class="flex flex-none flex-wrap items-center gap-2 border-t border-line px-4 py-2.5" data-file-dialog-foot>
 			{#if uses.length && onuse}
-				<span class="text-small text-fg-muted">Use it:</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Use it:</span>
 				{#each uses as use, i (use.id)}
 					<span class="flex" data-file-use={use.id}>
 						<Button size="sm" variant={i === 0 ? "primary" : "secondary"} onclick={() => onuse(use.id)}>
@@ -146,7 +146,7 @@
 			<span class="ml-auto flex items-center gap-1">
 				{#if oncopy}<span class="flex" data-file-copy-path><IconButton label="Copy path" onclick={oncopy}><Icon name="copy" size={16} /></IconButton></span>{/if}
 				{#if download}
-					<a class="grid size-8 place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" href={download.href} download={download.name} aria-label="Download" title="Download" data-file-download><Icon name="download" size={16} /></a>
+					<a class="grid size-8 place-items-center rounded-(--r-2) text-(--text-2) hover:bg-(--hover) hover:text-fg" href={download.href} download={download.name} aria-label="Download" title="Download" data-file-download><Icon name="download" size={16} /></a>
 				{/if}
 			</span>
 		</footer>

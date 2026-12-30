@@ -17,7 +17,7 @@
 		GitActionBar,
 		GitOperationDialog,
 		Icon,
-		ImageViewer,
+
 		TerminalFrame,
 		ZoomButtons,
 	} from "@yard/shared/ui";
@@ -222,10 +222,7 @@
 			}}
 		/>
 	</div>
-{:else if kind === "ImageViewer"}
-	<div class="flex h-[300px] w-full overflow-hidden rounded-panel border border-line">
-		<ImageViewer name={p.name} src={p.src || undefined} {zoom} />
-	</div>
+
 {:else if kind === "ZoomButtons"}
 	<div class="flex items-center gap-3">
 		<ZoomButtons {zoom} onzoomin={() => (zoom = Math.min(3, zoom + 0.25))} onzoomout={() => (zoom = Math.max(0.5, zoom - 0.25))} />

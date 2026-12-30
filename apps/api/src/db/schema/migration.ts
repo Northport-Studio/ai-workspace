@@ -34,3 +34,27 @@ export const dataMigration = pgTable(
 	},
 	(t) => [unique("data_migration_name_scope").on(t.name, t.scopeKind, t.scopeId).nullsNotDistinct(), index("data_migration_state_idx").on(t.state)],
 );
+
+/**
+ * A legacy or dead row set aside by the `legacy-archive` job (plan D, DM43): a copy of the row as it was and where its
+ * export was written (`.yard/archive/legacy/<file>.json` in the project's home). The row itself stays where it is;
+ * this is its mark. Nothing here is deleted before DM44, and no foreign key ties it to the row, so the copy outlives it.
+ */
+export const legacyArchive = pgTable(
+	"legacy_archive",
+	{
+		id: id("lga"),
+		orgId: text("org_id"),
+		projectId: text("project_id"),
+		/** `goal`, `cycle_goal`, `canvas_sheet`, `review_digest`, `review_read`, or a DM3 scan shape (`container.plan`). */
+		tableName: text("table_name").notNull(),
+		/** The row's id (for `review_read`, its key columns joined by `:`). */
+		rowId: text("row_id").notNull(),
+		reason: text("reason", { enum: ["dead", "leftover", "unreadable"] }).notNull(),
+		/** The file in the project's home its export went to; null while the home was not reachable. */
+		exportPath: text("export_path"),
+		data: jsonb("data").notNull(),
+		archivedAt: createdAt(),
+	},
+	(t) => [unique("legacy_archive_row").on(t.tableName, t.rowId), index("legacy_archive_project_idx").on(t.projectId)],
+);

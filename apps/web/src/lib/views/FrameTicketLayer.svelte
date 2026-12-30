@@ -52,7 +52,7 @@
 
 {#if ticket.picking && session}
 	{@const picking = ticket.picking}
-	<ContextDialog {session} title={picking.opts.title || "Add context"} initial={[]} more confirm={(count) => `Add ${count} ${count === 1 ? "item" : "items"}`} onconfirm={(refs) => ticket.picked(refs)} onclose={() => ticket.picked([])} />
+	<ContextDialog {session} title={picking.opts.title || "Add context"} initial={[]} more feedback={ticket.feedback} confirm={(count) => `Add ${count} ${count === 1 ? "item" : "items"}`} onconfirm={(refs) => ticket.picked(refs)} onclose={() => ticket.picked([])} />
 {/if}
 
 {#each ticket.docs as shown (shown)}

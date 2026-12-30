@@ -15,7 +15,8 @@ import { CanvasRequests } from "./canvas-ops.ts";
 import { b64, CanvasDoc, countEdges, describe, type DocStoreDeps, EDGES_FILE, edgesFileOf, filesDir, hash, measure, META_DIR, metaDirOf, place, safeJson, SETTINGS_FILE, settingsFileOf, snapshotFileOf, stateFileOf, withoutGeometry } from "./canvas-doc.ts";
 import { type DocWriter, materializeDocs, moveFiledFiles, pollDocs, reconcileDocs } from "./docs-sync.ts";
 import { bundleOfDocFile, DOC_BUNDLES_DIR, DOCS_DIR, DOCS_INDEX, parseDocIndex } from "./docs-files.ts";
-import { isMigrated, migrateTabsToDocs, type TabSource } from "./migrate-docs.ts";
+import { isMigrated, migrateTabsToDocs, type TabSource } from "../migrate/docs-to-ydoc.ts";
+import { LiveDocStore } from "./live-store.ts";
 import { DirWatch, type WatchTarget } from "./watch.ts";
 
 export { CanvasDoc, type DocStoreDeps } from "./canvas-doc.ts";
@@ -42,8 +43,12 @@ export class DocStore {
 	private readonly requests: CanvasRequests;
 	private readonly writer: DocWriter = { write: (entry, rel, content) => this.write(entry, rel, content), put: (entry, rel, content) => this.put(entry, rel, content) };
 
+	/** The docs' and extra canvases' own documents (refs with `live`), whose pages are mirrored into these. */
+	readonly live: LiveDocStore;
+
 	constructor(private readonly deps: DocStoreDeps) {
 		this.requests = new CanvasRequests(deps);
+		this.live = new LiveDocStore(deps, { open: (ref) => this.open(ref), current: (ref) => this.docs.get(this.key(this.ref(ref))) });
 	}
 
 	/** Only the identifying fields: callers pass whole RPC params. */
@@ -136,6 +141,7 @@ export class DocStore {
 		this.snapshotBaseline(entry);
 		this.attach(entry);
 		this.docs.set(this.key(ref), entry);
+		this.live.rebind(entry, "home");
 		return entry;
 	}
 
@@ -623,11 +629,13 @@ export class DocStore {
 	}
 
 	async state(ref: DocRef): Promise<{ state: string; fresh: boolean }> {
+		if (ref.live) return this.live.state(ref);
 		const entry = await this.open(ref);
 		return { state: b64(Y.encodeStateAsUpdate(entry.doc)), fresh: entry.fresh };
 	}
 
 	async apply(ref: DocRef, update: string, author?: GitAuthor): Promise<void> {
+		if (ref.live) return this.live.apply(ref, update);
 		const entry = await this.open(ref);
 		if (author) entry.lastAuthor = author;
 		Y.applyUpdate(entry.doc, Buffer.from(update, "base64"), "api");
@@ -635,6 +643,7 @@ export class DocStore {
 
 	/** Replaces the document wholesale with the API's replica. */
 	async adopt(ref: DocRef, state: string): Promise<void> {
+		if (ref.live) return this.live.adopt(ref, state);
 		const old = await this.open(ref);
 		this.close(old);
 		const entry = new CanvasDoc(old.ref, old.account, old.dir);
@@ -645,6 +654,7 @@ export class DocStore {
 		entry.dirty = old.dirty;
 		this.attach(entry);
 		this.docs.set(this.key(ref), entry);
+		this.live.rebind(entry, "live");
 		this.materialize(entry);
 	}
 
@@ -737,6 +747,8 @@ export class DocStore {
 
 	/** Writes out and forgets every document of a workspace (it is being archived or removed). */
 	async closeWorkspace(workspaceId: string): Promise<void> {
+		// First: they write their last edits into the documents below.
+		await this.live.closeWorkspace(workspaceId);
 		for (const [key, entry] of [...this.docs]) {
 			if (entry.ref.workspaceId !== workspaceId) continue;
 			try {
@@ -750,6 +762,7 @@ export class DocStore {
 	}
 
 	stop(): void {
+		this.live.stop();
 		for (const entry of this.docs.values()) {
 			try {
 				if (entry.materializeTimer) this.flush(entry);

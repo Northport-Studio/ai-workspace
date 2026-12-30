@@ -49,7 +49,7 @@ export async function legacyAutomationsOf(db: Db, projectId: string): Promise<Le
 }
 
 /** A slug not yet taken in the project (`site-up`, `site-up-2`…). */
-function freeSlug(want: string, taken: Set<string>): string {
+export function freeSlug(want: string, taken: Set<string>): string {
 	let slug = want;
 	for (let n = 2; taken.has(slug); n++) slug = `${want.slice(0, 60)}-${n}`;
 	taken.add(slug);
@@ -145,7 +145,7 @@ export async function listAutomations(db: Db, projectId: string): Promise<Automa
 	const rows = await db.select().from(automation).where(eq(automation.projectId, projectId)).orderBy(asc(automation.slug));
 	const hb = await heartbeatHealth(db, projectId);
 	const indexedIds = new Set(rows.flatMap((r) => r.legacyIds));
-	const out = rows.map((r) => automationSummary(r, r.legacyIds.map((id) => hb.get(id)).find(Boolean) ?? null));
+	const out = rows.map((r) => automationSummary(r, r.legacyIds.map((id) => hb.get(id)).find(Boolean) ?? r.lastHealth ?? null));
 	for (const l of await legacyAutomationsOf(db, projectId)) {
 		if (indexedIds.has(l.legacyId)) continue;
 		out.push({

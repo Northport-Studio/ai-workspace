@@ -49,7 +49,7 @@ export const covers = [
 	"SavePanel",
 	"FooterBar",
 	"FooterButton",
-	"BottomPanel",
+
 		"SidebarContainerRow",
 		"FilePeek",
 	"ImageLightbox",

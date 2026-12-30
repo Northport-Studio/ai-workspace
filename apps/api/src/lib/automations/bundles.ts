@@ -10,6 +10,7 @@ import { action, automation, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { RunnerCallError } from "../link-registry.ts";
 import { type AutomationRow, markBundle, pendingBundles } from "./index.ts";
+import { startAutomationTriggers } from "./triggers.ts";
 
 type Deps = Pick<AppDeps, "db" | "links">;
 
@@ -61,9 +62,13 @@ export async function writePendingBundles(deps: Deps, projectId: string): Promis
 	return { written, pending: rows.length - written };
 }
 
-/** Every 10 minutes (leader only): the projects with pending bundles get them written. */
-export function startFlowBundleWriter(deps: Pick<AppDeps, "db" | "links" | "scheduler">): () => void {
-	return deps.scheduler.every(
+/**
+ * Every 10 minutes (leader only): the projects with pending bundles get them written. Also starts the automations'
+ * schedule tick and event system (A56; started from the same place as the writer).
+ */
+export function startFlowBundleWriter(deps: AppDeps): () => void {
+	const stopTriggers = startAutomationTriggers(deps);
+	const stopWriter = deps.scheduler.every(
 		"flow-bundles",
 		10 * 60_000,
 		async () => {
@@ -79,4 +84,8 @@ export function startFlowBundleWriter(deps: Pick<AppDeps, "db" | "links" | "sche
 		},
 		{ firstMs: 5 * 60_000 },
 	);
+	return () => {
+		stopWriter();
+		stopTriggers();
+	};
 }

@@ -27,7 +27,6 @@ apps/web/src/lib/canvas/CanvasHead.svelte                                 F35  o
 apps/web/src/lib/canvas/CanvasPreview.svelte                              F35  old-theme
 apps/web/src/lib/canvas/ExpandOverlay.svelte                              F35  old-theme
 apps/web/src/lib/canvas/WorkspaceCanvas.svelte                            F35  old-theme
-apps/web/src/lib/catalog/sections/Dark.svelte                             F35  old-theme
 apps/web/src/lib/catalog/sections/Foundations.svelte                      F35  old-theme
 apps/web/src/lib/catalog/sections/Hierarchy.svelte                        F35  old-theme
 apps/web/src/lib/catalog/sections/LogoMarks.svelte                        F35  old-theme
@@ -406,7 +405,6 @@ packages/shared/ui/app/composer/ComposerAttachmentList.svelte             F31  o
 packages/shared/ui/app/composer/ComposerAttachMenu.svelte                 F33  old-theme
 packages/shared/ui/app/composer/ComposerChips.svelte                      F33  old-theme
 packages/shared/ui/app/composer/ComposerModeMenu.svelte                   F33  old-theme
-packages/shared/ui/app/composer/ComposerPicker.svelte                     F32  old-theme
 packages/shared/ui/app/composer/ContextBudgetBar.svelte                   F33  old-theme
 packages/shared/ui/app/composer/ConversationRange.svelte                  F33  old-theme
 packages/shared/ui/app/composer/PastedTextNotice.svelte                   F33  old-theme
@@ -417,7 +415,6 @@ packages/shared/ui/app/ComposerSuggest.svelte                             F33  o
 packages/shared/ui/app/ContextSwitcher.svelte                             F33  old-theme
 packages/shared/ui/app/ContextTray.svelte                                 F33  old-theme
 packages/shared/ui/app/DbTableView.svelte                                 F33  old-theme
-packages/shared/ui/app/DeviceLinkDialog.svelte                            F32  old-theme
 packages/shared/ui/app/DictationButton.svelte                             F33  old-theme
 packages/shared/ui/app/DnsRecordList.svelte                               F31  old-theme
 packages/shared/ui/app/DomainOptionRow.svelte                             F31  old-theme
@@ -425,11 +422,8 @@ packages/shared/ui/app/DomainStatus.svelte                                F33  o
 packages/shared/ui/app/Drawer.svelte                                      F33  old-theme
 packages/shared/ui/app/EnvEditor.svelte                                   F33  old-theme
 packages/shared/ui/app/EnvironmentRow.svelte                              F31  old-theme
-packages/shared/ui/app/FeedbackDialog.svelte                              F32  old-theme
 packages/shared/ui/app/FiledCard.svelte                                   F31  old-theme
-packages/shared/ui/app/FileDialog.svelte                                  F32  old-theme
 packages/shared/ui/app/FilePeek.svelte                                    F33  old-theme
-packages/shared/ui/app/FilingRulesDialog.svelte                           F32  old-theme
 packages/shared/ui/app/FindingsTable.svelte                               F33  old-theme
 packages/shared/ui/app/FirstRun.svelte                                    F33  old-theme
 packages/shared/ui/app/FooterBar.svelte                                   F33  old-theme
@@ -469,7 +463,6 @@ packages/shared/ui/app/RemoteSessionCard.svelte                           F31  o
 packages/shared/ui/app/ResourceCards.svelte                               F33  old-theme
 packages/shared/ui/app/RunnerBusyList.svelte                              F31  old-theme
 packages/shared/ui/app/RunnerDeviceChange.svelte                          F33  old-theme
-packages/shared/ui/app/RunnerPicker.svelte                                F32  old-theme
 packages/shared/ui/app/RunnerRow.svelte                                   F31  old-theme
 packages/shared/ui/app/RunnersPill.svelte                                 F33  old-theme
 packages/shared/ui/app/RunnerVaultApproval.svelte                         F33  old-theme
@@ -480,18 +473,14 @@ packages/shared/ui/app/SettingsMenu.svelte                                F33  o
 packages/shared/ui/app/Sheet.svelte                                       F33  old-theme
 packages/shared/ui/app/Sidebar.svelte                                     F33  old-theme
 packages/shared/ui/app/SidebarContainerRow.svelte                         F31  old-theme
-packages/shared/ui/app/SidebarCustomizeDialog.svelte                      F32  old-theme
 packages/shared/ui/app/SidePanel.svelte                                   F33  old-theme
 packages/shared/ui/app/StepsCard.svelte                                   F31  old-theme
 packages/shared/ui/app/SubagentList.svelte                                F31  old-theme
 packages/shared/ui/app/SubagentThread.svelte                              F33  old-theme
 packages/shared/ui/app/TopNav.svelte                                      F33  old-theme
-packages/shared/ui/Avatar.svelte                                          F35  old-theme
-packages/shared/ui/AvatarStack.svelte                                     F35  old-theme
 packages/shared/ui/board/BoardCard.svelte                                 F35  old-theme
 packages/shared/ui/board/BoardColumn.svelte                               F35  old-theme
 packages/shared/ui/board/ReportPanel.svelte                               F35  old-theme
-packages/shared/ui/Button.svelte                                          F35  old-theme
 packages/shared/ui/canvas/AddMenu.svelte                                  F34  old-theme
 packages/shared/ui/canvas/ArchivedList.svelte                             F34  old-theme
 packages/shared/ui/canvas/BlockActionBar.svelte                           F34  old-theme
@@ -552,7 +541,6 @@ packages/shared/ui/canvas/UploadDropzone.svelte                           F34  o
 packages/shared/ui/canvas/WebFrame.svelte                                 F34  old-theme
 packages/shared/ui/canvas/ZoomControl.svelte                              F34  old-theme
 packages/shared/ui/canvas/ZoomImage.svelte                                F34  old-theme
-packages/shared/ui/Checkbox.svelte                                        F35  old-theme
 packages/shared/ui/comments/CommentBadge.svelte                           F35  old-theme
 packages/shared/ui/comments/CommentList.svelte                            F35  old-theme
 packages/shared/ui/comments/CommentThread.svelte                          F35  old-theme
@@ -570,7 +558,6 @@ packages/shared/ui/container/DiffLines.svelte                             F33 W(
 packages/shared/ui/container/FilePathBar.svelte                           F33 W(items-detail)  old-theme
 packages/shared/ui/container/GitActionBar.svelte                          F33 W(items-detail)  old-theme
 packages/shared/ui/container/GitOperationDialog.svelte                    F33 W(items-detail)  old-theme
-packages/shared/ui/container/ImageViewer.svelte                           F33 W(items-detail)  old-theme
 packages/shared/ui/container/NeedsCard.svelte                             F33 W(items-detail)  old-theme
 packages/shared/ui/container/NextStepBar.svelte                           F33 W(items-detail)  old-theme
 packages/shared/ui/container/PaperPane.svelte                             F33 W(items-detail)  old-theme
@@ -588,44 +575,29 @@ packages/shared/ui/container/SpecSkeleton.svelte                          F33 W(
 packages/shared/ui/container/TerminalFrame.svelte                         F33 W(items-detail)  old-theme
 packages/shared/ui/container/WorktreeChecklist.svelte                     F33 W(items-detail)  old-theme
 packages/shared/ui/container/ZoomButtons.svelte                           F33 W(items-detail)  old-theme
-packages/shared/ui/controls/Banner.svelte                                 F30  old-theme
 packages/shared/ui/controls/BulkMenu.svelte                               F30  old-theme
 packages/shared/ui/controls/CodeInput.svelte                              F30  old-theme
 packages/shared/ui/controls/ConfirmDialog.svelte                          F30  old-theme
 packages/shared/ui/controls/DialogBody.svelte                             F30  old-theme
 packages/shared/ui/controls/DialogHeader.svelte                           F30  old-theme
 packages/shared/ui/controls/Divider.svelte                                F30  old-theme
-packages/shared/ui/controls/EmptyState.svelte                             F30  old-theme
 packages/shared/ui/controls/ExportMenu.svelte                             F30  old-theme
-packages/shared/ui/controls/Field.svelte                                  F30  old-theme
-packages/shared/ui/controls/Kbd.svelte                                    F30  old-theme
-packages/shared/ui/controls/Menu.svelte                                   F30  old-theme
-packages/shared/ui/controls/MenuItem.svelte                               F30  old-theme
 packages/shared/ui/controls/MessageActions.svelte                         F30  old-theme
 packages/shared/ui/controls/MessageReactions.svelte                       F30  old-theme
 packages/shared/ui/controls/PickerBar.svelte                              F30  old-theme
-packages/shared/ui/controls/Popover.svelte                                F30  old-theme
-packages/shared/ui/controls/RadioCard.svelte                              F30  old-theme
 packages/shared/ui/controls/RemovedRow.svelte                             F30  old-theme
-packages/shared/ui/controls/Segmented.svelte                              F30  old-theme
-packages/shared/ui/controls/Select.svelte                                 F30  old-theme
 packages/shared/ui/controls/SelectionBar.svelte                           F30  old-theme
 packages/shared/ui/controls/SettingRow.svelte                             F30  old-theme
-packages/shared/ui/controls/Skeleton.svelte                               F30  old-theme
-packages/shared/ui/controls/Toaster.svelte                                F30  old-theme
-packages/shared/ui/controls/Tooltip.svelte                                F30  old-theme
 packages/shared/ui/controls/UseInMenu.svelte                              F30  old-theme
 packages/shared/ui/controls/WindowHeader.svelte                           F30  old-theme
 packages/shared/ui/draft/AttachmentTable.svelte                           F31  old-theme
 packages/shared/ui/draft/EditProposalCard.svelte                          F31  old-theme
 packages/shared/ui/draft/ImplementDialog.svelte                           F31  old-theme
-packages/shared/ui/files/FileFinder.svelte                                F31  old-theme
 packages/shared/ui/files/FilesViewMenu.svelte                             F31  old-theme
 packages/shared/ui/files/FileTree.svelte                                  F31  old-theme
 packages/shared/ui/files/FileTreeSection.svelte                           F31  old-theme
 packages/shared/ui/files/RepoFileHead.svelte                              F31  old-theme
 packages/shared/ui/files/RepoMenu.svelte                                  F31  old-theme
-packages/shared/ui/IconButton.svelte                                      F35  old-theme
 packages/shared/ui/links/FileCard.svelte                                  F35  old-theme
 packages/shared/ui/links/ImageGallery.svelte                              F35  old-theme
 packages/shared/ui/links/LinkedPanel.svelte                               F35  old-theme
@@ -634,7 +606,6 @@ packages/shared/ui/links/QuotedMessage.svelte                             F35  o
 packages/shared/ui/links/ReferenceCard.svelte                             F35  old-theme
 packages/shared/ui/links/ReferencePicker.svelte                           F35  old-theme
 packages/shared/ui/links/StagedFileCard.svelte                            F35  old-theme
-packages/shared/ui/Logo.svelte                                            F35  old-theme
 packages/shared/ui/Modal.svelte                                           F35  old-theme
 packages/shared/ui/monitors/AssertionEditor.svelte                        F34  old-theme
 packages/shared/ui/monitors/BarChart.svelte                               F34  old-theme
@@ -672,35 +643,10 @@ packages/shared/ui/resource/SelectionMenu.svelte                          F31  o
 packages/shared/ui/resource/TabCard.svelte                                F31  old-theme
 packages/shared/ui/resource/Tabs.svelte                                   F31  old-theme
 packages/shared/ui/resource/UsagePopover.svelte                           F31  old-theme
-packages/shared/ui/settings/ApiKeySecret.svelte                           F32  old-theme
-packages/shared/ui/settings/ChartLegend.svelte                            F32  old-theme
-packages/shared/ui/settings/ChipListField.svelte                          F32  old-theme
-packages/shared/ui/settings/ColumnChart.svelte                            F32  old-theme
-packages/shared/ui/settings/ContainerUsageTable.svelte                    F32  old-theme
-packages/shared/ui/settings/DeltaBadge.svelte                             F32  old-theme
-packages/shared/ui/settings/LimitField.svelte                             F32  old-theme
-packages/shared/ui/settings/Meter.svelte                                  F32  old-theme
-packages/shared/ui/settings/ProcessTable.svelte                           F32  old-theme
-packages/shared/ui/settings/QrCode.svelte                                 F32  old-theme
-packages/shared/ui/settings/RecoveryCodes.svelte                          F32  old-theme
-packages/shared/ui/settings/SettingsDialogShell.svelte                    F32  old-theme
-packages/shared/ui/settings/SettingsHeading.svelte                        F32  old-theme
-packages/shared/ui/settings/SettingsPanel.svelte                          F32  old-theme
-packages/shared/ui/settings/SettingsSection.svelte                        F32  old-theme
-packages/shared/ui/settings/Sparkline.svelte                              F32  old-theme
-packages/shared/ui/settings/StackedBar.svelte                             F32  old-theme
-packages/shared/ui/settings/StatTile.svelte                               F32  old-theme
-packages/shared/ui/settings/TrendChart.svelte                             F32  old-theme
-packages/shared/ui/settings/UsageRow.svelte                               F32  old-theme
 packages/shared/ui/sizing/SizingTable.svelte                              F35  old-theme
-packages/shared/ui/Status.svelte                                          F35  old-theme
 packages/shared/ui/status/IncidentCard.svelte                             F31  old-theme
 packages/shared/ui/status/MaintenanceCard.svelte                          F31  old-theme
 packages/shared/ui/status/StatusComponentRow.svelte                       F31  old-theme
-packages/shared/ui/Tag.svelte                                             F35  old-theme
-packages/shared/ui/TextArea.svelte                                        F35  old-theme
-packages/shared/ui/TextField.svelte                                       F35  old-theme
-packages/shared/ui/Toggle.svelte                                          F35  old-theme
 packages/shared/ui/view/ViewCard.svelte                                   F34  old-theme
 packages/shared/ui/view/ViewFrame.svelte                                  F34  old-theme
 packages/shared/ui/view/ViewModule.svelte                                 F34  old-theme

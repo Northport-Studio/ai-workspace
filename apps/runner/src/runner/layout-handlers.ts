@@ -4,6 +4,7 @@ import type { WorkspaceAccount } from "@yard/shared/protocol";
 import { paths } from "../config.ts";
 import { isValidRepoSlug, itemBundles, layoutVersion, repoDir, WORKTREES_DIR } from "../fs/layout.ts";
 import { safeList } from "../fs/safe.ts";
+import { YARD_AUTHOR } from "../git/ops-util.ts";
 import { log } from "../log.ts";
 import { entryKind } from "../migrate/backup.ts";
 import { layoutBackupDir, migrateProjectLayout, projectLayoutStatus, rollbackProjectLayout } from "../migrate/layout-v2.ts";
@@ -45,10 +46,12 @@ export function registerLayoutHandlers(this: Runner): void {
 		// A run that moved files (a fresh one, or one finishing an interrupted run) records them; a home already on v2 has nothing new.
 		const moves = Object.entries(result.moved).map(([from, to]) => ({ from, to }));
 		if (result.migrated && moves.length) this.sync.recordMoves(p.workspaceId, moves);
+		// DM26: one home commit for the whole move, so git sees renames and every doc keeps its history.
+		const homeCommit = result.migrated && moves.length ? await commitLayoutMove(this, account).catch((err) => (log.warn("layout_commit_failed", { workspaceId: p.workspaceId, error: String(err) }), null)) : null;
 		this.sync.schedule(account);
 		// DM22: git's records of the moved worktrees name their old places until repaired, in the box as the user.
 		const repaired = await repairWorktrees(this, account);
-		log.info("layout_migrated", { workspaceId: p.workspaceId, migrated: result.migrated, resumed: result.resumed, incremental: result.incremental, moves: moves.length, ...repaired });
+		log.info("layout_migrated", { workspaceId: p.workspaceId, migrated: result.migrated, resumed: result.resumed, incremental: result.incremental, moves: moves.length, homeCommit, ...repaired });
 		return { migrated: result.migrated, resumed: result.resumed, moved: moves.length, version: layoutVersion(account.home), bundles: itemBundles(account.home), incremental: result.incremental, worktrees: repaired };
 	});
 	r.method("layout.status", (p) => {
@@ -66,6 +69,22 @@ export function registerLayoutHandlers(this: Runner): void {
 		this.sync.schedule(account);
 		return { reversed: result.reversed, restored: result.restored.length };
 	});
+}
+
+/** The message of the home commit that records a layout v2 move. */
+export const LAYOUT_COMMIT = "Move to layout v2";
+
+/**
+ * DM26: commits the moved home in one commit, so `git log --follow` walks each doc from its v2 path back to its old
+ * one, and announces the new head so history sync and push go on. A home without a history repo has nothing to keep.
+ * Returns the new head, or null when nothing was committed.
+ */
+export async function commitLayoutMove(runner: Pick<Runner, "boxes" | "commitHistory" | "committed">, account: WorkspaceAccount): Promise<string | null> {
+	if (entryKind(account.home, ".git") !== "dir") return null;
+	const spec = await runner.boxes.ensure(runner.boxes.spec(account, null));
+	const sha = await runner.commitHistory(spec, account.home, LAYOUT_COMMIT, YARD_AUTHOR);
+	if (sha) runner.committed(account, { workspaceId: account.workspaceId, scope: "workspace" }, sha);
+	return sha;
 }
 
 /**

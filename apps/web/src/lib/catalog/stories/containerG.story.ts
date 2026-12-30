@@ -341,16 +341,7 @@ export default [
 		args: { kind: "CommitBox", message: "", busy: false, disabled: false },
 		presets: { Empty: {}, Typed: { message: "Bulk bar with Undo" }, Busy: { message: "Bulk bar with Undo", busy: true }, "Nothing to commit": { disabled: true } },
 	}),
-	defineStory({
-		component: "ImageViewer",
-		title: "ImageViewer",
-		section: container,
-		note: "placeholder when there is no src; scaled by zoom",
-		render: ContainerGGit,
-		argTypes: { name: { control: "text" }, src: { control: "text", label: "Image URL (empty = placeholder)" }, zoom: { control: "range", min: 0.5, max: 3, step: 0.25 } },
-		args: { kind: "ImageViewer", name: "bulk-select-sketch.png", src: "", zoom: 1 },
-		presets: { Placeholder: {}, Picture: { src: "/icon-512.png" }, "Zoomed in": { src: "/icon-512.png", zoom: 2 } },
-	}),
+
 	defineStory({
 		component: "ZoomButtons",
 		title: "ZoomButtons",

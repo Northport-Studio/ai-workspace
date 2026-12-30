@@ -20,3 +20,14 @@ export * from "./board.ts";
 export * from "./view.ts";
 export { collapse, flip, reducedMotion, scrollBehavior, COLLAPSE_MS } from "./motion.ts";
 export * from "./actions.ts";
+// Pane's component sections (F16–F23): one entry file per catalog section.
+export * from "./feedback.ts";
+export * from "./inputs.ts";
+export * from "./menus.ts";
+export * from "./collections.ts";
+export * from "./navigation.ts";
+export * from "./objects.ts";
+// F22–F29: layout sheets, data (Kanban) and rich (editor chrome, canvas ground, viewers).
+export * from "./layout.ts";
+export * from "./data.ts";
+export * from "./rich.ts";

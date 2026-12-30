@@ -44,12 +44,12 @@
 	{#if items.length > 0}
 		<ul class="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={label}>
 			{#each items as item (item)}
-				<li class={cx("flex h-8 min-w-0 items-center gap-1 rounded-control border border-line-strong bg-surface font-mono text-small text-fg", disabled ? "px-2.5" : "pl-2.5 pr-1")} data-chip={item}>
+				<li class={cx("flex h-8 min-w-0 items-center gap-1 rounded-(--r-2) border border-line-strong bg-(--panel) font-mono text-(length:--text-sm)/(--lh) text-fg", disabled ? "px-2.5" : "pl-2.5 pr-1")} data-chip={item}>
 					<span class="min-w-0 truncate">{prefix ?? ""}{item}</span>
 					{#if !disabled}
 						<button
 							type="button"
-							class="grid h-6 w-6 flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-50"
+							class="grid h-6 w-6 flex-none place-items-center rounded-(--r-2) border-none bg-transparent p-0 text-(--text-2) hover:bg-(--hover) hover:text-fg disabled:opacity-50"
 							aria-label="Remove {prefix ?? ''}{item}"
 							title="Remove"
 							disabled={busy}
@@ -62,7 +62,7 @@
 			{/each}
 		</ul>
 	{:else if empty}
-		<p class="m-0 text-small text-fg-muted">{empty}</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{empty}</p>
 	{/if}
 	{#if !disabled}
 		<div class="flex min-w-0 flex-wrap items-start gap-2">

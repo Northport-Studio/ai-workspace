@@ -41,7 +41,7 @@
 	<DialogHeader title="Open {name} on a device" description="Install the development build first; scan with the phone's camera." />
 	<DialogBody class="items-center gap-3 py-4">
 		{#if pending || !shown}
-			<p class="m-0 self-stretch text-small text-fg-muted" data-device-links-pending>Starts with the apps. The code shows once {name} and the apps its link names are running.</p>
+			<p class="m-0 self-stretch text-(length:--text-sm)/(--lh) text-(--text-2)" data-device-links-pending>Starts with the apps. The code shows once {name} and the apps its link names are running.</p>
 		{:else}
 			{#if links.length > 1}
 				<Segmented role="tabs" size="sm" label="Device links" items={links.map((link, i) => ({ value: String(i), label: link.label }))} value={String(selected)} onchange={(value) => onselect?.(Number(value))} />
@@ -50,8 +50,8 @@
 				<QrCode modules={shown.modules} label="QR code that opens {shown.label} for {name}" size={208} />
 			{/if}
 			<div class="flex w-full min-w-0 flex-col gap-1">
-				<span class="text-small font-medium text-fg-muted">{shown.label}</span>
-				<code class="block w-full break-all rounded-control border border-line bg-bg px-2 py-1.5 font-mono text-small text-fg" data-device-link-url>{shown.url}</code>
+				<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{shown.label}</span>
+				<code class="block w-full break-all rounded-(--r-2) border border-line bg-bg px-2 py-1.5 font-mono text-(length:--text-sm)/(--lh) text-fg" data-device-link-url>{shown.url}</code>
 			</div>
 		{/if}
 	</DialogBody>

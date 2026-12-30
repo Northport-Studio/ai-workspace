@@ -20,7 +20,9 @@
 		dialogMode = "preview",
 		dirty = false,
 		empty = false,
+		finder = "field",
 	}: {
+		finder?: string;
 		kind?: string;
 		tone?: string;
 		folderOpen?: boolean;
@@ -203,7 +205,7 @@
 	</div>
 {:else if kind === "FileFinder"}
 	<div class="flex h-[260px] w-[460px] max-w-full items-start justify-end">
-		<FileFinder class="w-[260px]" query={finding} groups={finderGroups} onquery={(value) => (finding = value)} onpick={(id) => ((last = `open ${id}`), (finding = ""))} />
+		<FileFinder variant={finder === "palette" ? "palette" : "field"} inline class="w-[260px]" query={finding} groups={finderGroups} onquery={(value) => (finding = value)} onpick={(id) => ((last = `open ${id}`), (finding = ""))} />
 	</div>
 {:else}
 	<button type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => (shown = true)}>Open notes.md</button>

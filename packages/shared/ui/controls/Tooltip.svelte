@@ -5,16 +5,22 @@
 
 	interface Props {
 		text: string;
+		/** The keys that do the same ("⌘K"), drawn muted after the text (Pane's `.p-shortcut`). */
+		shortcut?: string;
 		placement?: Placement;
+		/** Longer text wraps (Pane's `.p-tooltip.wrap`) instead of staying on one line. */
+		wrap?: boolean;
 		/** The trigger: a button, icon button or any focusable element. */
 		children: Snippet;
 	}
 
-	let { text, placement = "top", children }: Props = $props();
+	let { text, shortcut, placement = "top", wrap = false, children }: Props = $props();
 
 	const uid = $props.id();
 	const DELAY = 400;
+	// ui-state: the trigger's wrapper, the tip is placed against it.
 	let host = $state<HTMLSpanElement | null>(null);
+	// ui-state: whether the tip shows (after a hover delay, or at once on keyboard focus).
 	let shown = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -36,7 +42,7 @@
 <span
 	bind:this={host}
 	role="presentation"
-	class="inline-flex"
+	style:display="inline-flex"
 	aria-describedby={shown ? uid : undefined}
 	onpointerenter={() => show(DELAY)}
 	onpointerleave={hide}
@@ -48,13 +54,7 @@
 </span>
 
 {#if shown && text}
-	<span
-		use:portal
-		use:floating={{ anchor: host, placement, gap: 6 }}
-		id={uid}
-		role="tooltip"
-		class="pointer-events-none z-[80] max-w-[280px] rounded-control bg-fg px-2 py-1 text-small font-medium text-bg shadow-overlay"
-	>
-		{text}
+	<span use:portal use:floating={{ anchor: host, placement, gap: 6 }} id={uid} role="tooltip" class={["p-tooltip", wrap && "wrap"]}>
+		{text}{#if shortcut}<span class="p-shortcut">{shortcut}</span>{/if}
 	</span>
 {/if}

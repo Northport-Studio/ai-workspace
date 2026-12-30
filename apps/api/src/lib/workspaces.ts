@@ -1,6 +1,6 @@
 import { type LoadLevel, RequestError, slugify, type WorkspaceRole } from "@yard/shared";
 import { CONTROL_ERRORS } from "@yard/shared/protocol";
-import { docIds, parseDocId } from "@yard/shared/canvas";
+import { docIdOf, parseAnyDocId } from "@yard/shared/doc";
 import type { Workspace } from "@yard/shared/contract";
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { boxOomKill, container, docPending, githubInstallation, orgMember, runner, user, workspace, workspaceRepo } from "../db/schema/index.ts";
@@ -702,7 +702,7 @@ export class Workspaces {
 		if (!workspaceIds.length) return points;
 		const docs = [...new Set((await db.select({ docId: docPending.docId }).from(docPending).where(inArray(docPending.workspaceId, workspaceIds))).map((r) => r.docId))];
 		for (const docId of docs) {
-			const ref = parseDocId(docId);
+			const ref = parseAnyDocId(docId);
 			if (!ref) continue;
 			const saved = await links
 				.call(runnerId, "history.save", { ...ref, message: "Before changes made while the computer was away", author: { name: "Yard", email: "yard@localhost" } }, { timeoutMs: 60_000 })
@@ -717,7 +717,7 @@ export class Workspaces {
 	private async deliverPending(runnerId: string, restorePoints: Map<string, string | null>): Promise<void> {
 		const { db, links, broker } = this.deps;
 		for (const [docId, restoreSha] of restorePoints) {
-			const ref = parseDocId(docId);
+			const ref = parseAnyDocId(docId);
 			if (!ref) continue;
 			const rows = await db.select().from(docPending).where(eq(docPending.docId, docId)).orderBy(docPending.createdAt);
 			let applied = 0;
@@ -774,7 +774,7 @@ export class Workspaces {
 
 		links.on("doc.update", async (runnerId, p) => {
 			if (!(await this.hostedBy(runnerId, p.workspaceId))) return;
-			rooms.applyFromRunner(p.container ? docIds.container(p.workspaceId, p.container) : docIds.sheet(p.workspaceId, p.sheet), p.update);
+			rooms.applyFromRunner(docIdOf(p), p.update);
 		});
 
 		links.on("canvas.dirty", async (runnerId, p) => {

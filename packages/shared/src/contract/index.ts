@@ -45,6 +45,7 @@ export * from "./migration.ts";
 export * from "./run-move.ts";
 export * from "./alias.ts";
 export * from "./project.ts";
+export * from "./project-template.ts";
 export * from "./run-settings.ts";
 export * from "./items.ts";
 export * from "./item-work.ts";

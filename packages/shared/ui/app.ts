@@ -109,7 +109,7 @@ export { default as FindingsTable, type FindingRow } from "./app/FindingsTable.s
 export { githubPillHtml, githubPillIcon, GITHUB_PILL_ICONS, type GithubPillKind, type GithubPillProps, type GithubPillState } from "./github-pill.ts";
 export { default as FooterBar } from "./app/FooterBar.svelte";
 export { default as FooterButton } from "./app/FooterButton.svelte";
-export { default as BottomPanel } from "./app/BottomPanel.svelte";
+
 export { default as PaneGrid, type PaneGridLeaf, type PaneGridNode, type PaneGridSplit } from "./app/PaneGrid.svelte";
 export { default as PaneTabs } from "./app/PaneTabs.svelte";
 export { default as PaneDropZone } from "./app/PaneDropZone.svelte";

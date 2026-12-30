@@ -1,0 +1,30 @@
+/** What the integrations page shows and checks, without state: the form's draft, names, the Tests column. */
+import type { BuiltIntegration } from "@yard/shared/contract";
+
+/** What the Build integration form holds. */
+export interface BuildDraft {
+	project: string;
+	name: string;
+	title: string;
+	prompt: string;
+}
+
+export const NAME = /^[a-z][a-z0-9-]{0,62}$/;
+
+/** `Shop orders` → `shop-orders`. */
+export function slugOf(title: string): string {
+	return title
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^[^a-z]+|-+$/g, "")
+		.slice(0, 63);
+}
+
+/** What the Tests column says: `8 of 8`, `1 of 6`, `2 flaky`, `writing`. */
+export function testsLabel(i: BuiltIntegration): { text: string; tone: "ok" | "bad" | "warn" | "muted" } {
+	const t = i.tests;
+	if (i.buildState === "building" || t.state === "writing") return { text: "writing", tone: "muted" };
+	if (t.state === "untested") return { text: "no tests", tone: "muted" };
+	if (t.state === "flaky") return { text: `${t.flaky} flaky`, tone: "warn" };
+	return { text: `${t.passed} of ${t.total}`, tone: t.state === "passing" ? "ok" : "bad" };
+}

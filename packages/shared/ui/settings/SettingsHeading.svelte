@@ -21,7 +21,7 @@
 <div class={cx("flex min-w-0 flex-col gap-1.5", !first && "mt-4")}>
 	<div class="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
 		<h2 {id} class="m-0 min-w-0 flex-1 scroll-mt-5 text-h3 font-semibold text-fg">{title}</h2>
-		{#if aside}<div class="flex flex-none items-center gap-2 text-small text-fg-muted">{@render aside()}</div>{/if}
+		{#if aside}<div class="flex flex-none items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)">{@render aside()}</div>{/if}
 	</div>
-	{#if description}<p class="m-0 text-body text-fg-muted">{description}</p>{/if}
+	{#if description}<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">{description}</p>{/if}
 </div>

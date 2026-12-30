@@ -53,9 +53,9 @@
 		background: var(--bg);
 		color: var(--text);
 		font-family: var(--font-sans);
-		/* App text is 16px; nothing is smaller than 14px. */
-		font-size: 1rem;
-		line-height: 1.5rem;
+		/* App text is Pane's body size: 13px, 14px at the Comfortable scale (`data-scale`). */
+		font-size: var(--text-md);
+		line-height: var(--lh);
 		-webkit-font-smoothing: antialiased;
 		text-rendering: optimizeLegibility;
 	}

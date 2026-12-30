@@ -16,4 +16,4 @@
 </script>
 
 <!-- A bordered group on an organization settings page. -->
-<svelte:element this={as} {...rest} class={cx("flex flex-col rounded-panel border border-line bg-surface", variant === "padded" ? "gap-3 p-4" : "m-0 list-none px-4 py-1", klass)}>{@render children()}</svelte:element>
+<svelte:element this={as} {...rest} class={cx("flex flex-col rounded-(--r-3) border border-line bg-(--panel)", variant === "padded" ? "gap-3 p-4" : "m-0 list-none px-4 py-1", klass)}>{@render children()}</svelte:element>

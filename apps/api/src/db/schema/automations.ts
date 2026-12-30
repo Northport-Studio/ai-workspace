@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
 import type { FlowBundle, FlowTrigger } from "@yard/shared/contract";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
+import { type AlertState, EMPTY_ALERT_STATE } from "./monitors.ts";
 import { user } from "./auth.ts";
 import { object } from "./object.ts";
 import { org } from "./org.ts";
@@ -46,6 +47,11 @@ export const automation = pgTable(
 		bundleState: text("bundle_state", { enum: ["pending", "written", "failed"] }).notNull().default("pending"),
 		bundleError: text("bundle_error"),
 		bundleWrittenAt: ts("bundle_written_at"),
+		/** What its last run's `health` block said (A62); null before a run on the merged engine. */
+		lastHealth: text("last_health", { enum: ["up", "degraded", "down", "unknown"] }),
+		lastRunAt: ts("last_run_at"),
+		/** Fail streak and whether an alert is out, as a health-check flow's (`flow.alert_state`). */
+		alertState: jsonb("alert_state").$type<AlertState>().notNull().default(EMPTY_ALERT_STATE),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
@@ -55,6 +61,36 @@ export const automation = pgTable(
 		index("automation_next_run_idx").on(t.nextRunAt),
 		index("automation_legacy_idx").using("gin", t.legacyIds),
 	],
+);
+
+/**
+ * One run of an automation on the merged engine (A55, runner `automations.run`). The outcomes are what the runner
+ * returned, secrets already masked; a `waiting` run keeps them so it resumes after the approval, wait or agent turn.
+ */
+export const automationRun = pgTable(
+	"automation_run",
+	{
+		id: id("atr"),
+		objectId: text("object_id")
+			.notNull()
+			.references(() => automation.objectId, { onDelete: "cascade" }),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => project.id, { onDelete: "cascade" }),
+		status: text("status", { enum: ["running", "passed", "failed", "waiting", "stopped", "error"] }).notNull().default("running"),
+		health: text("health", { enum: ["up", "degraded", "down", "unknown"] }),
+		test: boolean("test").notNull().default(false),
+		trigger: jsonb("trigger").$type<Record<string, unknown>>().notNull().default({}),
+		inputs: jsonb("inputs").$type<Record<string, unknown>>().notNull().default({}),
+		outcomes: jsonb("outcomes").$type<unknown[]>().notNull().default([]),
+		/** What it waits for (`an approval`), while `waiting`. */
+		waitingFor: text("waiting_for"),
+		error: text("error"),
+		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+		startedAt: ts("started_at").notNull().defaultNow(),
+		finishedAt: ts("finished_at"),
+	},
+	(t) => [index("automation_run_object_idx").on(t.objectId, t.startedAt), index("automation_run_project_idx").on(t.projectId, t.startedAt)],
 );
 
 /** Each saved `flow.yaml` of an automation (its history, as an action's versions were). */

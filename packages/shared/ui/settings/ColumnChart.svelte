@@ -74,23 +74,23 @@
 		<svg {width} {height} viewBox="0 0 {width} {height}" role="img" aria-label={label} class="block overflow-visible" onpointermove={move} onpointerleave={() => (hover = null)}>
 			{#each steps as s (s)}
 				<line x1={PAD.left} x2={width - PAD.right} y1={y(s) + 0.5} y2={y(s) + 0.5} class="stroke-line" stroke-width="1" />
-				<text x={PAD.left - 8} y={y(s) + 4} text-anchor="end" class="fill-fg-muted text-small tabular-nums">{(formatAxis ?? format)(s)}</text>
+				<text x={PAD.left - 8} y={y(s) + 4} text-anchor="end" class="fill-fg-muted text-(length:--text-sm)/(--lh) tabular-nums">{(formatAxis ?? format)(s)}</text>
 			{/each}
 			{#if hover !== null}<rect x={PAD.left + slot * hover} y={PAD.top} width={slot} height={y(0) - PAD.top} class="fill-surface-hover" />{/if}
 			{#each bars as b (b.key)}
 				{#if b.h > 0}<rect x={b.x} y={b.y} width={b.w} height={Math.max(b.h - (mode === "stacked" ? 1 : 0), 0.5)} rx="1.5" class={FILL[b.tone]} />{/if}
 			{/each}
-			{#if linePath}<path d={linePath} fill="none" class="stroke-gray-8" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" />{/if}
+			{#if linePath}<path d={linePath} fill="none" class="stroke-(--track)" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" />{/if}
 			{#each axisIndexes(n, width < 420 ? 3 : 5) as i (i)}
-				<text x={cx(i)} y={height - 6} text-anchor={i === 0 && n > 5 ? "start" : i === n - 1 && n > 5 ? "end" : "middle"} class="fill-fg-muted text-small">{ax[i]}</text>
+				<text x={cx(i)} y={height - 6} text-anchor={i === 0 && n > 5 ? "start" : i === n - 1 && n > 5 ? "end" : "middle"} class="fill-fg-muted text-(length:--text-sm)/(--lh)">{ax[i]}</text>
 			{/each}
 		</svg>
 		{#if hover !== null}
-			<div class="pointer-events-none absolute top-0 z-10 flex w-max -translate-x-1/2 flex-col gap-0.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-small shadow-overlay" style="left:{tipLeft}%" role="status">
+			<div class="pointer-events-none absolute top-0 z-10 flex w-max -translate-x-1/2 flex-col gap-0.5 rounded-(--r-2) border border-line bg-(--panel) px-2.5 py-1.5 text-(length:--text-sm)/(--lh) shadow-overlay" style="left:{tipLeft}%" role="status">
 				<span class="font-medium text-fg">{labels[hover]}</span>
 				{#each [...series].reverse() as s (s.name)}<span class="text-fg">{s.name}: {format(s.values[hover] ?? 0)}</span>{/each}
 				{#if mode === "stacked" && series.length > 1}<span class="text-fg">All: {format(totals[hover] ?? 0)}</span>{/if}
-				{#if line}<span class="text-fg-muted">{line.name}: {format(line.values[hover] ?? 0)}</span>{/if}
+				{#if line}<span class="text-(--text-2)">{line.name}: {format(line.values[hover] ?? 0)}</span>{/if}
 			</div>
 		{/if}
 	</div>

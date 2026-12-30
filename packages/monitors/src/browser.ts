@@ -7,3 +7,5 @@ export * from "./schema-assertion";
 export * from "./schedule";
 export * from "./sql";
 export { censorValue } from "./censor";
+export * from "./triggers";
+export { healthOfOutcomes, worstHealth, type FlowHealth } from "./flow-engine";

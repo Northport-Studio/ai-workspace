@@ -1,6 +1,6 @@
 import type { AskBefore, ProjectColour, ProjectRunSettings } from "@yard/shared/contract";
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
@@ -124,6 +124,10 @@ export const project = pgTable(
 		migrationState: text("migration_state", { enum: ["live", "pausing", "paused", "moving", "failed"] }).notNull().default("live"),
 		/** `yard.toml` `[runs]` as the runner parsed it (DM35; O29 fills it). Null: the org's run settings apply. */
 		runs: jsonb("runs").$type<ProjectRunSettings>(),
+		/** The template it was made from (O4); null: blank, or made before templates. */
+		templateId: text("template_id").references((): AnyPgColumn => projectTemplate.id, { onDelete: "set null" }),
+		/** The parts it was made with (New project → Parts); every part for projects from before. */
+		parts: text("parts").array().notNull().default(sql`'{items,docs,files,prototypes,channel,automations,app,photos}'::text[]`),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
@@ -132,6 +136,34 @@ export const project = pgTable(
 );
 /** @deprecated The old name of `project` (same table), until DM44. @alias */
 export const workspace = project;
+
+/** A repository a template asks for: a new one, a fork of `url`, or a worktree of one the org has. */
+export type ProjectTemplateRepo = { kind: "new" | "fork" | "worktree"; name?: string; url?: string; base?: string };
+
+/**
+ * What a new project starts with (plan O, O4): its parts, repositories, seed automations and seed items. `org_id` null:
+ * a built-in (`lib/project-templates.ts` keeps those rows in step with the code); else an org's own, made with "Save as
+ * template".
+ */
+export const projectTemplate = pgTable(
+	"project_template",
+	{
+		id: id("ptp"),
+		orgId: text("org_id").references(() => org.id, { onDelete: "cascade" }),
+		slug: text("slug").notNull(),
+		name: text("name").notNull(),
+		description: text("description").notNull().default(""),
+		parts: text("parts").array().notNull(),
+		repos: jsonb("repos").$type<ProjectTemplateRepo[]>().notNull().default([]),
+		/** `flow.yaml` seeds (plan A, automations). */
+		automations: jsonb("automations").$type<{ name: string; flow: string }[]>().notNull().default([]),
+		/** Seed items (plan W, items). */
+		items: jsonb("items").$type<{ title: string; kind?: string; body?: string }[]>().notNull().default([]),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [unique("project_template_org_slug").on(t.orgId, t.slug).nullsNotDistinct()],
+);
 
 /** The org of a project, as a value for an insert: rows that gained `org_id` (plan D, DM9) take it from their project. */
 export const projectOrgId = (projectId: string) => sql<string>`(select "org_id" from "project" where "id" = ${projectId})`;

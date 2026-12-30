@@ -53,10 +53,10 @@
 </script>
 
 <!-- Every container of an organization: whose it is, where it runs, and what it uses. Scrolls sideways on a phone. -->
-<div class="min-w-0 overflow-x-auto rounded-panel border border-line" data-usage-table data-stale={stale || undefined}>
-	<table class="w-full min-w-[760px] border-collapse text-left text-small" aria-label={label}>
+<div class="min-w-0 overflow-x-auto rounded-(--r-3) border border-line" data-usage-table data-stale={stale || undefined}>
+	<table class="w-full min-w-[760px] border-collapse text-left text-(length:--text-sm)/(--lh)" aria-label={label}>
 		<thead>
-			<tr class="border-b border-line bg-surface text-small text-fg-muted">
+			<tr class="border-b border-line bg-(--panel) text-(length:--text-sm)/(--lh) text-(--text-2)">
 				<th scope="col" class={TH}>Workspace</th>
 				<th scope="col" class={TH}>Project</th>
 				<th scope="col" class={TH}>Computer</th>
@@ -80,28 +80,28 @@
 						{/if}
 					</td>
 					<td class="{TD} max-w-[220px]">
-						<span class={cx("block truncate", row.project ? "text-fg" : "text-fg-muted")} title={row.project ?? undefined}>{row.project ?? "Workspace"}</span>
+						<span class={cx("block truncate", row.project ? "text-fg" : "text-(--text-2)")} title={row.project ?? undefined}>{row.project ?? "Workspace"}</span>
 					</td>
 					<td class="{TD} max-w-[160px]">
 						{#if row.runner}
 							<span class="flex min-w-0 items-center gap-1.5">
 								<Status variant="icon" tone={row.runnerOnline ? "ok" : "danger"} label={row.runnerOnline ? "Computer online" : "Computer offline"} />
-								<span class="min-w-0 truncate text-fg-muted">{row.runner}</span>
+								<span class="min-w-0 truncate text-(--text-2)">{row.runner}</span>
 							</span>
 						{:else}
-							<span class="text-fg-muted">None</span>
+							<span class="text-(--text-2)">None</span>
 						{/if}
 					</td>
 					<td class="{TD} whitespace-nowrap">
 						<Status variant="plain" tone={stale ? "neutral" : state.tone} label={state.text} />
 					</td>
 					{#if measured(row)}
-						<td class={TD}>{#if row.state === "running"}<Meter label="CPU of {row.project ?? row.workspace}" value={row.cpu} text={row.cpuText} {stale} />{:else}<span class="text-fg-muted">None</span>{/if}</td>
-						<td class={TD}>{#if row.state === "running"}<Meter label="Memory of {row.project ?? row.workspace}" value={row.memory} text={row.memoryText} {stale} />{:else}<span class="text-fg-muted">None</span>{/if}</td>
-						<td class="{TD} whitespace-nowrap text-right tabular-nums text-fg-muted">{row.diskText}</td>
+						<td class={TD}>{#if row.state === "running"}<Meter label="CPU of {row.project ?? row.workspace}" value={row.cpu} text={row.cpuText} {stale} />{:else}<span class="text-(--text-2)">None</span>{/if}</td>
+						<td class={TD}>{#if row.state === "running"}<Meter label="Memory of {row.project ?? row.workspace}" value={row.memory} text={row.memoryText} {stale} />{:else}<span class="text-(--text-2)">None</span>{/if}</td>
+						<td class="{TD} whitespace-nowrap text-right tabular-nums text-(--text-2)">{row.diskText}</td>
 					{:else}
-						<td colspan="2" class="{TD} text-fg-muted">{row.note ?? ""}</td>
-						<td class="{TD} whitespace-nowrap text-right tabular-nums text-fg-muted">{row.diskText}</td>
+						<td colspan="2" class="{TD} text-(--text-2)">{row.note ?? ""}</td>
+						<td class="{TD} whitespace-nowrap text-right tabular-nums text-(--text-2)">{row.diskText}</td>
 					{/if}
 				</tr>
 			{/each}

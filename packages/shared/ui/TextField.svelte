@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { cx } from "./cx.ts";
 	import Icon from "./Icon.svelte";
+	import type { IconName } from "./icons.ts";
 
 	interface Props {
 		value: string;
@@ -16,10 +16,16 @@
 		disabled?: boolean;
 		autocomplete?: HTMLInputElement["autocomplete"];
 		name?: string;
+		/** Pane's `.p-input` heights: `sm` the small row (toolbars), `md` the row, `lg` the large row (sign-in forms). */
 		size?: "sm" | "md" | "lg";
-		/** Darker inset background used inside cards and dialogs. */
+		/** Sunken background used inside cards and dialogs (Pane's `.p-input.sunken`); off draws the raised box. */
 		inset?: boolean;
 		autofocus?: boolean;
+		/** A leading icon (a Lucide id); `type="search"` shows the magnifier on its own. */
+		icon?: IconName;
+		readonly?: boolean;
+		/** The design system's state sheets: draw hover or focus without the pointer. */
+		show?: "hover" | "pressed" | "focus";
 		class?: string;
 		/** Its accessible name without a visible `label`. */
 		ariaLabel?: string;
@@ -46,6 +52,9 @@
 		size = "md",
 		inset = true,
 		autofocus = false,
+		icon,
+		readonly = false,
+		show,
 		class: klass = "",
 		ariaLabel,
 		data = {},
@@ -55,12 +64,7 @@
 		onblur,
 	}: Props = $props();
 
-	/** `sm` 32px for toolbars, `md` 40px, `lg` 44px for sign-in forms. A prefix uses the same text size as the value. */
-	const HEIGHT = { sm: "h-8", md: "h-10", lg: "h-11" };
-	const TEXT = { sm: "text-small", md: "text-body", lg: "text-body" };
-	const PX = { sm: "px-2.5", md: "px-3", lg: "px-3" };
-	const PREFIX_PL = { sm: "pl-2.5", md: "pl-3", lg: "pl-3" };
-	const PREFIX_PR = { sm: "pr-2.5", md: "pr-3", lg: "pr-3" };
+	const lead = $derived<IconName | undefined>(icon ?? (type === "search" ? "search" : undefined));
 
 	function keydown(event: KeyboardEvent) {
 		onkeydown?.(event);
@@ -72,26 +76,21 @@
 	}
 </script>
 
-<label class={cx("flex flex-col gap-1.5 text-small text-fg", klass)}>
-	{#if label}<span class="font-medium">{label}</span>{/if}
+<label class={["p-field", klass]}>
+	{#if label}<span class="p-field-label">{label}</span>{/if}
 	<span
 		data-field="box"
-		class={cx(
-			"flex items-center rounded-control border transition-colors duration-150",
-			error ? "border-danger ring-1 ring-danger ring-inset" : "border-gray-9",
-			inset ? "bg-surface" : "bg-surface",
-			// Disabled keeps the field's own shape and colour at half strength, as every control does.
-			disabled && "opacity-50",
-		)}
+		class={["p-input", size !== "md" && size, inset && "sunken", error && "is-error", disabled && "is-disabled", readonly && "is-readonly", show === "hover" && "is-hover", show === "focus" && "is-focus"]}
 	>
-		{#if type === "search"}<Icon name="search" size={size === "sm" ? 14 : 16} class={cx("flex-none text-fg-muted", size === "sm" ? "ml-2.5" : "ml-3")} />{/if}
-		{#if prefix}<span class={cx("flex-none select-none whitespace-nowrap text-fg-muted", PREFIX_PL[size], TEXT[size], mono && "font-mono")}>{prefix}</span>{/if}
+		{#if lead}<Icon name={lead} size={size === "sm" ? "sm" : "md"} class={size === "sm" ? "p-i sm" : "p-i"} />{/if}
+		{#if prefix}<span class={["p-affix", mono && "font-mono"]}>{prefix}</span>{/if}
 		<!-- svelte-ignore a11y_autofocus -->
 		<input
 			{type}
 			{name}
 			{placeholder}
 			{disabled}
+			{readonly}
 			{autocomplete}
 			{autofocus}
 			{value}
@@ -101,17 +100,17 @@
 			aria-invalid={error ? true : undefined}
 			aria-label={label ? undefined : ariaLabel}
 			{...data}
-			class={cx(
-				"min-w-0 flex-1 rounded-control border-none bg-transparent text-fg placeholder:text-fg-muted",
-				HEIGHT[size],
-				TEXT[size],
-				prefix ? `pl-0 ${PREFIX_PR[size]}` : type === "search" ? `pl-2 ${PREFIX_PR[size]}` : PX[size],
-				mono && "font-mono",
-				disabled && "cursor-not-allowed",
-			)}
+			class={[mono && "font-mono"]}
 		/>
 	</span>
 	{#if error}
-		<span class="flex items-start gap-1.5 text-small text-danger-text" role="alert"><Icon name="circle-alert" size={16} class="mt-0.5" />{error}</span>
-	{:else if hint}<span class="text-small text-fg-muted">{hint}</span>{/if}
+		<span class="p-field-error" role="alert"><Icon name="circle-alert" size="sm" class="p-i" />{error}</span>
+	{:else if hint}<span class="p-field-hint">{hint}</span>{/if}
 </label>
+
+<style>
+	/* Pane's `.p-input` draws the focus ring as an inset shadow; the box-level outline of `[data-field]` would double it. */
+	.p-input:focus-within {
+		outline: none;
+	}
+</style>

@@ -41,3 +41,5 @@ export * from "./views.ts";
 export * from "./inbox.ts";
 export * from "./runs.ts";
 export * from "./automations.ts";
+export * from "./integrations.ts";
+export * from "./doc-meta.ts";

@@ -1,13 +1,15 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { effectiveWorkspaceRole } from "@yard/shared";
-import { Project, ProjectKeyCheck, ProjectKeyCheckBody, ProjectList, UpdateProjectBody } from "@yard/shared/contract";
+import { effectiveWorkspaceRole, RequestError } from "@yard/shared";
+import { CreateProjectInput, CreateProjectResult, Project, ProjectKeyCheck, ProjectKeyCheckBody, ProjectList, UpdateProjectBody } from "@yard/shared/contract";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { project, projectMember, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { seedWorkspaceMods } from "../lib/mods/catalog.ts";
 import { checkKey, renameKey } from "../lib/project-key.ts";
-import { requireOrgMember } from "../lib/scope.ts";
+import { createProjectRows, finishProject } from "../lib/project-templates.ts";
+import { requireOrgEditor, requireOrgMember } from "../lib/scope.ts";
 import { personalPolicy, requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["projects"];
@@ -17,6 +19,15 @@ const list = createRoute({ method: "get", path: "/orgs/{org}/projects", tags, su
 const get = createRoute({ method: "get", path: "/projects/{project}", tags, summary: "One project", request: { params: ProjectParam }, responses: { 200: jsonRes(Project), ...errorResponses } });
 const update = createRoute({ method: "patch", path: "/projects/{project}", tags, summary: "Rename a project, or change its key or colour", request: { params: ProjectParam, body: jsonBody(UpdateProjectBody) }, responses: { 200: jsonRes(Project), ...errorResponses } });
 const keyCheck = createRoute({ method: "post", path: "/projects/{project}/key-check", tags, summary: "Whether a key is free for this project, and one that is", request: { params: ProjectParam, body: jsonBody(ProjectKeyCheckBody) }, responses: { 200: jsonRes(ProjectKeyCheck), ...errorResponses } });
+
+const create = createRoute({
+	method: "post",
+	path: "/orgs/{org}/projects",
+	tags,
+	summary: "Make a project, from a template or blank, with its repositories and grants in one transaction",
+	request: { params: z.object({ org: z.string() }), body: jsonBody(CreateProjectInput) },
+	responses: { 200: jsonRes(CreateProjectResult), ...errorResponses },
+});
 
 type Row = typeof project.$inferSelect;
 export const projectDto = (r: Row): Project => ({
@@ -50,6 +61,21 @@ export function registerProjectRoutes(v1: App, deps: AppDeps): void {
 			effectiveWorkspaceRole({ orgRole: scope.role, memberRole: grants.get(row.id) ?? null, orgAccess: row.orgAccess, personalRunner: personalPolicy(row.runnerId ? runners.get(row.runnerId) : null), userId: scope.auth.user.id }),
 		);
 		return c.json({ projects: projects.map(projectDto) }, 200);
+	});
+
+	v1.openapi(create, async (c) => {
+		const scope = await requireOrgEditor(c, c.req.valid("param").org);
+		const body = c.req.valid("json");
+		if (!deps.links.isOnline(body.runnerId)) {
+			await deps.workspaces.usableRunner(scope.org.id, body.runnerId, scope.auth.user.id);
+			throw new RequestError(409, "runner_offline", "That computer is offline. Pick one that is online.");
+		}
+		const made = await createProjectRows(deps, scope.org.id, scope.auth.user.id, body);
+		// Defaults any project gets, as `POST /orgs/{org}/workspaces` gives them; then the runner, after the commit.
+		await deps.crew.seed(made.row.id, scope.org.id);
+		await seedWorkspaceMods(db, scope.org.id, made.row.id, scope.auth.user.id, deps.env.NEW_WORKSPACE_MODS);
+		void finishProject(deps, made.row, made.repoIds, scope.auth.user.id).catch((err) => console.error(JSON.stringify({ tag: "project_create_finish_failed", workspaceId: made.row.id, error: err instanceof Error ? err.message : String(err) })));
+		return c.json({ project: projectDto(made.row), ...made.result }, 200);
 	});
 
 	v1.openapi(get, async (c) => {

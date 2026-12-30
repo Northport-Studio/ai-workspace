@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BottomPanel, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, type HealthTab } from "@yard/shared/ui";
+	import { FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, type HealthTab } from "@yard/shared/ui";
 
 	let p: {
 		kind?: string;
@@ -60,13 +60,6 @@
 {:else if p.kind === "FooterButton"}
 	<div class="flex flex-wrap items-center gap-2">
 		<FooterButton label={p.title || "Connected"} dot={p.variant === "status" ? "ok" : undefined} icon={p.variant === "action" ? "terminal" : undefined} tone={p.variant === "warn" ? "warn" : "default"} active={p.canRevert} onclick={() => {}} />
-	</div>
-{:else if p.kind === "BottomPanel"}
-	<div class="w-full rounded-panel border border-line">
-		<BottomPanel height={200} onclose={() => {}}>
-			{#snippet tabs()}<span class="px-2 text-small text-fg">Terminal</span>{/snippet}
-			<p class="m-0 p-3 font-mono text-small text-fg-muted">$ the panel's content scrolls here</p>
-		</BottomPanel>
 	</div>
 {:else if p.kind === "HistoryList"}
 	<div class="w-[380px] self-start rounded-panel border border-line-strong bg-surface p-[8px] shadow-overlay">

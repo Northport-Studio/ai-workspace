@@ -120,6 +120,11 @@ export const EnvSchema = z.object({
 			"Moving project folders to the new layout (DM24): off (only when a project's owner asks), rehearse (each project's move is tried on a copy, the folder untouched), on (rehearsed, then moved, a project at a time).",
 		set: true,
 	}),
+	AUTOMATIONS_ENGINE: z.enum(["off", "on"]).default("off").meta({
+		description:
+			"Dual run of automations (A55): off (actions, health-check flows and cron monitors run as before; an automation made from one runs on the merged engine only when someone starts it) or on (schedules, webhooks and events of those automations also run on the merged engine, beside the old rows, until cut-over).",
+		set: true,
+	}),
 	CUSTOMER_SECRETS_SEALED: bool(false, {
 		description: "1 once every organization's secrets moved into its vault (decision 22): the master-key store then refuses customer secrets.",
 	}),

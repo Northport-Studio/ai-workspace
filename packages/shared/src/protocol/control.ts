@@ -39,7 +39,7 @@ export const CONTROL_ERRORS = {
 } as const;
 
 /** Methods and streams that start work: refused while paused. Files stay readable. */
-export const STARTS_WORK = new Set(["agent.turn", "agent.terminal", "pty.open", "tests.run", "monitor.run", "box.ensure", "container.create", "preview.open", "insight.query"]);
+export const STARTS_WORK = new Set(["agent.turn", "agent.terminal", "pty.open", "tests.run", "monitor.run", "automations.run", "box.ensure", "container.create", "preview.open", "insight.query"]);
 
 /** Calls that put a workspace on the machine: at `approved` and `ask`, only for an approved workspace. */
 export const PLACES_WORKSPACE = new Set(["workspace.provision", "workspace.restore", "workspace.unarchive", "workspace.recover"]);

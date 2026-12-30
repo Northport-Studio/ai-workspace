@@ -22,6 +22,16 @@ import { covers as specsCovers } from "./sections/specs.covers.ts";
 import { covers as statsCovers } from "./sections/stats.covers.ts";
 import { covers as statusCovers } from "./sections/status.covers.ts";
 import { covers as viewsCovers } from "./sections/views.covers.ts";
+import { covers as paneActionsCovers } from "./sections/pane-actions.covers.ts";
+import { covers as paneFeedbackCovers } from "./sections/pane-feedback.covers.ts";
+import { covers as paneInputsCovers } from "./sections/pane-inputs.covers.ts";
+import { covers as paneMenusCovers } from "./sections/pane-menus.covers.ts";
+import { covers as paneCollectionsCovers } from "./sections/pane-collections.covers.ts";
+import { covers as paneNavigationCovers } from "./sections/pane-navigation.covers.ts";
+import { covers as paneObjectsCovers } from "./sections/pane-objects.covers.ts";
+import { covers as paneLayoutCovers } from "./sections/pane-layout.covers.ts";
+import { covers as paneDataCovers } from "./sections/pane-data.covers.ts";
+import { covers as paneRichCovers } from "./sections/pane-rich.covers.ts";
 
 export interface CatalogSection {
 	id: string;
@@ -59,6 +69,17 @@ const GROUPS: { id: string; covers: string[]; to: string }[] = [
 	// The workflow Actions page: `actions` is now the buttons' section, so this group keeps no alias.
 	{ id: "actions", covers: actionsCovers, to: "patterns" },
 	{ id: "views", covers: viewsCovers, to: "patterns" },
+	// The Pane components Yard had no version of (F16–F21), one group per section they were added to.
+	{ id: "pane-actions", covers: paneActionsCovers, to: "actions" },
+	{ id: "pane-feedback", covers: paneFeedbackCovers, to: "feedback" },
+	{ id: "pane-inputs", covers: paneInputsCovers, to: "inputs" },
+	{ id: "pane-menus", covers: paneMenusCovers, to: "menus" },
+	{ id: "pane-collections", covers: paneCollectionsCovers, to: "collections" },
+	{ id: "pane-navigation", covers: paneNavigationCovers, to: "navigation" },
+	{ id: "pane-objects", covers: paneObjectsCovers, to: "objects" },
+	{ id: "pane-layout", covers: paneLayoutCovers, to: "layout" },
+	{ id: "pane-data", covers: paneDataCovers, to: "data" },
+	{ id: "pane-rich", covers: paneRichCovers, to: "rich" },
 ];
 
 /** Components whose round-3 section differs from the one their old group moved to. */

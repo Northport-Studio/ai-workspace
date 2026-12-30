@@ -77,7 +77,7 @@ const checkSlug = (slug: string) => {
 };
 
 /** Env lines for the wrapper's stdin: values travel there, never on a command line the host can list. */
-function envLines(env: Record<string, string>): string {
+export function envLines(env: Record<string, string>): string {
 	let out = "";
 	for (const [k, v] of Object.entries(env)) {
 		if (!NAME.test(k)) throw new RpcError("invalid_params", `not a variable name: ${k}`);
@@ -87,7 +87,7 @@ function envLines(env: Record<string, string>): string {
 }
 
 /** Reads the env lines and exports them; then runs the rest of the script. */
-const READ_ENV = `while IFS=' ' read -r __n __v; do [ -z "$__n" ] && break; export "$__n=$(printf %s "$__v" | base64 -d)"; done`;
+export const READ_ENV = `while IFS=' ' read -r __n __v; do [ -z "$__n" ] && break; export "$__n=$(printf %s "$__v" | base64 -d)"; done`;
 
 interface ShResult {
 	code: number;
@@ -97,7 +97,7 @@ interface ShResult {
 
 /** Secrets of steps in flight, counted: two steps sharing a value must not unmask it when the first ends. */
 const inFlight = new Map<string, number>();
-function hold(values: string[]): () => void {
+export function hold(values: string[]): () => void {
 	const real = values.filter((v) => v.length >= 4);
 	for (const v of real) {
 		inFlight.set(v, (inFlight.get(v) ?? 0) + 1);

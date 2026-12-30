@@ -1,29 +1,43 @@
 <script lang="ts" module>
 	/**
-	 * `primary` is the one accent-filled action of a view: never more than one per view. `secondary` is bordered,
-	 * `ghost` has no border and keeps that shape when hovered or pressed, `danger` is a bordered button in the danger
-	 * colour for actions that destroy something.
+	 * Pane's `.p-btn` (packages/pane/web/css/components/actions.css). `primary` is the one accent-filled action of a
+	 * view: never more than one per view. `secondary` is Pane's default raised button, `ghost` has no edge, `danger`
+	 * is the filled danger button that confirms a destructive action, `danger-ghost` the quiet one in a row, and
+	 * `link` an inline text action in the accent text colour.
 	 */
-	export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-	/** `xs` 24px inline in a row, `sm` 32px bars, lists and toolbars, `md` 36px page actions and the composer row, `lg` 44px a phone's thumb bars and the public pages. */
-	export type ButtonSize = "xs" | "sm" | "md" | "lg";
+	export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost" | "link";
+	/** Pane's rows: `sm` 24px dense rows and toolbars, `md` 28px (the default), `lg` 32px page actions, `xl` 40px a phone's thumb bars and the public pages. `xs` is the old inline size, now `sm`. */
+	export type ButtonSize = "xs" | "sm" | "md" | "lg" | "xl";
 	/** A state drawn still, for the design system's state sheets. */
 	export type ControlState = "hover" | "pressed" | "focus";
+
+	/** Pane's class for a drawn state: `.is-hover`, `.is-press`, `.is-focus`. */
+	export const SHOW_CLASS: Record<ControlState, string> = { hover: "is-hover", pressed: "is-press", focus: "is-focus" };
+
+	/** The `.p-btn` classes for a variant and size (also used by SplitButton and links drawn as buttons). */
+	export function buttonClass(variant: ButtonVariant, size: ButtonSize): string[] {
+		const sz = size === "xs" ? "sm" : size === "md" ? "" : size;
+		return ["p-btn", variant === "secondary" || variant === "link" ? "" : variant, variant === "link" ? "p-btn-link" : "", sz].filter(Boolean);
+	}
 </script>
 
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { cx } from "./cx.ts";
-	import Spinner from "./Spinner.svelte";
+	import Icon from "./Icon.svelte";
+	import type { IconName } from "./icons.ts";
 
 	interface Props {
 		variant?: ButtonVariant;
 		size?: ButtonSize;
+		/** An icon before the text. */
+		icon?: IconName;
 		href?: string;
 		/** With `href`: open in a new tab (adds `rel="noopener noreferrer"`). */
 		external?: boolean;
 		type?: "button" | "submit";
 		disabled?: boolean;
+		/** Pane's `.is-loading`: the label stays for its width, a spinner draws over it. */
 		loading?: boolean;
 		/** Stretch to the container width. */
 		full?: boolean;
@@ -34,7 +48,7 @@
 		haspopup?: "menu" | "listbox" | "dialog" | true;
 		/** With `haspopup`: whether what it opens is open (`aria-expanded`). */
 		expanded?: boolean;
-		/** A toggle (a filter chip): `aria-pressed`, drawn chosen when true. */
+		/** A toggle (a filter chip): `aria-pressed`, drawn pressed in when true. */
 		pressed?: boolean;
 		/** The design system's state sheets: draw hover, pressed or focus without the pointer. */
 		show?: ControlState;
@@ -47,6 +61,7 @@
 	let {
 		variant = "secondary",
 		size = "md",
+		icon,
 		href,
 		external = false,
 		type = "button",
@@ -65,43 +80,13 @@
 		...rest
 	}: Props = $props();
 
-	/*
-	 * Hover and press change colour only. Pressed is a fill step with a stronger edge; a pressed primary keeps to the
-	 * lichen palette with a dark edge (no inner shadow: shadows are for overlays). A ghost keeps its borderless shape.
-	 */
-	const VARIANTS: Record<ButtonVariant, string> = {
-		primary: "border-accent bg-accent font-semibold text-accent-contrast hovered:border-accent-hover hovered:bg-accent-hover pressed:border-accent-contrast pressed:bg-accent-pressed",
-		secondary: "border-line-strong bg-surface font-medium text-fg hovered:bg-surface-hover pressed:border-gray-9 pressed:bg-surface-active",
-		ghost: "border-transparent font-medium text-fg hovered:bg-surface-hover pressed:bg-surface-active",
-		danger: "border-line-strong bg-surface font-medium text-danger-text hovered:bg-danger-bg pressed:border-danger pressed:bg-danger-bg",
-	};
-	/** A chosen toggle (`pressed`): a stronger edge and bold text, like a filter chip that is on. */
-	const CHOSEN = "border-gray-9 bg-surface font-semibold text-fg hovered:bg-surface-hover pressed:bg-surface-active";
-
-	const SIZES: Record<ButtonSize, string> = {
-		xs: "h-6 px-2 text-small",
-		sm: "h-8 px-3 text-small",
-		md: "h-9 px-3 text-small",
-		lg: "h-11 px-[18px] text-body",
-	};
-
-	/*
-	 * Disabled keeps the button's own shape and colour at half strength, as Checkbox does; a disabled main button also
-	 * loses its colour (a flat neutral fill) so it never reads as a live lichen one. Loading keeps the full colour.
-	 */
 	const off = $derived(disabled && !loading);
-	const classes = $derived(
-		cx(
-			"inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control border no-underline transition-colors select-none",
-			off && variant === "primary" ? "border-transparent bg-surface-active font-semibold text-fg-muted" : pressed && variant === "secondary" ? CHOSEN : VARIANTS[variant],
-			SIZES[size],
-			full && "w-full",
-			off && variant !== "primary" && "opacity-50",
-			loading && "pointer-events-none",
-			klass,
-		),
-	);
+	const classes = $derived(cx(...buttonClass(variant, size), full && "block", loading && "is-loading", pressed && "is-press", show && SHOW_CLASS[show], klass));
 </script>
+
+{#snippet body()}
+	{#if icon}<Icon name={icon} class="p-i" />{/if}{@render children()}
+{/snippet}
 
 {#if href}
 	<a
@@ -109,7 +94,7 @@
 		{href}
 		{title}
 		aria-label={label}
-		class={cx(classes, off && "pointer-events-none")}
+		class={cx(classes, off && "is-disabled")}
 		aria-disabled={off || undefined}
 		aria-haspopup={haspopup}
 		aria-expanded={haspopup ? !!expanded : undefined}
@@ -118,7 +103,7 @@
 		data-show-state={show}
 		{onclick}
 	>
-		{#if loading}<Spinner size={14} tone="current" />{/if}{@render children()}
+		{@render body()}
 	</a>
 {:else}
 	<button
@@ -135,6 +120,20 @@
 		data-show-state={show}
 		{onclick}
 	>
-		{#if loading}<Spinner size={14} tone="current" />{/if}{@render children()}
+		{@render body()}
 	</button>
 {/if}
+
+<style>
+	/* `link`: Pane's `.p-link` text on a button's box, with no raised edge. */
+	:global(.p-btn.p-btn-link) {
+		--_sh: 0 0 0 0 transparent;
+		background: transparent;
+		color: var(--accent-text);
+		padding: 0 var(--s1);
+	}
+	:global(.p-btn.p-btn-link:hover) {
+		text-decoration: underline;
+		background: transparent;
+	}
+</style>
