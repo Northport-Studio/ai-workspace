@@ -91,6 +91,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		if (env.NODE_ENV === "test") return;
 		deps.retention.start();
 		deps.vaultMigration.start();
+		deps.dataMigrations.start();
 		deps.workspaces.startSetupSweep();
 		deps.direct.startChecks();
 		deps.hosting.start();

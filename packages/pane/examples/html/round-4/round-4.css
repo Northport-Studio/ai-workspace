@@ -1,0 +1,9 @@
+/* Round-4 sheet layout: each [data-twin] cell is followed by its dark copy (round-4.js), two columns. */
+.pk-sheet { height: auto; min-height: 100vh; overflow: visible; }
+.pk-body.r4 { grid-template-columns: 1fr 1fr; overflow: visible; }
+.r4-col { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.r4 .pk-cell { overflow: visible; }
+.r4 .p-list { background: var(--raised); box-shadow: 0 0 0 1px var(--line); border-radius: var(--r-3); padding: 4px; }
+.r4-frame { height: 260px; display: flex; flex-direction: column; background: var(--bg); box-shadow: 0 0 0 1px var(--line); border-radius: var(--r-3); overflow: hidden; }
+.r4-frame .r4-main { flex: 1; min-height: 0; display: flex; }
+.r4-pane { padding: 8px 12px; color: var(--text-2); }

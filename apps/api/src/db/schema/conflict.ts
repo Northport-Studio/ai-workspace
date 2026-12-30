@@ -1,7 +1,7 @@
 import type { ConflictActor } from "@yard/shared/protocol";
 import { boolean, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { ts } from "./_columns.ts";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 
 /**
  * Two writers changed one file of a workspace and their changes could not be

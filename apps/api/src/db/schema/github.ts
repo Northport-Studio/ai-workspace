@@ -2,7 +2,7 @@ import { boolean, index, integer, pgTable, primaryKey, text, unique } from "driz
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 
 /** The GitHub App installed on a GitHub account, linked to one Yard organization. */
 export const githubInstallation = pgTable(
@@ -34,6 +34,33 @@ export const githubIdentity = pgTable("github_identity", {
 	email: text("email").notNull(),
 	updatedAt: updatedAt(),
 });
+
+/**
+ * One of a person's GitHub accounts (plan D, DM36): several per person, one `is_default`. Replaces `github_identity`
+ * (one per person), whose rows were copied here with `secret_name = 'github'` so the sealed token row stays where it
+ * is (its name is in its AAD); new connections seal theirs as `github:<ghc_id>`.
+ */
+export const githubConnection = pgTable(
+	"github_connection",
+	{
+		id: id("ghc"),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		kind: text("kind", { enum: ["app", "pat"] }).notNull(),
+		githubId: integer("github_id").notNull(),
+		login: text("login").notNull(),
+		name: text("name"),
+		email: text("email").notNull(),
+		isDefault: boolean("is_default").notNull().default(false),
+		/** The sealed row's name (user scope): `github` for connections copied from `github_identity`, else `github:<id>`. */
+		secretName: text("secret_name").notNull(),
+		expiresAt: ts("expires_at"),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [unique("github_connection_user_github").on(t.userId, t.githubId), index("github_connection_user_idx").on(t.userId)],
+);
 
 export const repo = pgTable(
 	"repo",

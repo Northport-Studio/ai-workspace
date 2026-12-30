@@ -10,11 +10,42 @@ export interface ManifestEntry {
 	sha256: string;
 }
 
+/** A path (a file or a whole directory) that moved on disk since the last manifest, as a migration records it. */
+export interface ManifestMove {
+	from: string;
+	to: string;
+}
+
+/**
+ * Version 2 adds `moves`: what moved since the manifest before, so a reader (and the bucket) can follow a file to its
+ * new key instead of seeing one file deleted and another one made.
+ */
 export interface Manifest {
-	version: 1;
+	version: 1 | 2;
 	workspaceId: string;
 	updatedAt: string;
 	files: ManifestEntry[];
+	moves?: ManifestMove[];
+}
+
+/** A file that only moved: its bytes are in the bucket at `from` already, and are copied there, not uploaded. */
+export interface MovedEntry {
+	from: string;
+	entry: ManifestEntry;
+}
+
+const MOVE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[^\0]+$/;
+/** A move as recorded: both sides relative, no `..`, no NUL. */
+export const validMove = (move: ManifestMove): boolean => MOVE_PATH.test(move.from) && MOVE_PATH.test(move.to) && move.from !== move.to;
+
+/** `path` after `moves` (applied in order; a move of a directory takes everything under it). */
+export function movedPath(path: string, moves: readonly ManifestMove[]): string {
+	let at = path;
+	for (const { from, to } of moves) {
+		if (at === from) at = to;
+		else if (at.startsWith(`${from}/`)) at = `${to}${at.slice(from.length)}`;
+	}
+	return at;
 }
 
 /** Directory names that are never backed up file-by-file (git data travels as bundles). */
@@ -68,11 +99,24 @@ export function walkFiles(home: string, dirs: string[]): { path: string; size: n
  * Builds the next manifest, hashing only files whose size or mtime changed
  * since `previous`. Returns the entries that need uploading.
  */
-export async function diffManifest(home: string, dirs: string[], previous: Manifest | null, workspaceId: string): Promise<{ manifest: Manifest; changed: ManifestEntry[]; skipped: string[] }> {
-	const before = new Map((previous?.files ?? []).map((f) => [f.path, f]));
+export async function diffManifest(
+	home: string,
+	dirs: string[],
+	previous: Manifest | null,
+	workspaceId: string,
+	moves: readonly ManifestMove[] = [],
+): Promise<{ manifest: Manifest; changed: ManifestEntry[]; skipped: string[]; moved: MovedEntry[] }> {
+	const valid = moves.filter(validMove);
+	// The previous entries at the paths they have now: a moved file whose size and mtime are the same is the same file.
+	const before = new Map<string, ManifestEntry & { from?: string }>();
+	for (const f of previous?.files ?? []) {
+		const path = movedPath(f.path, valid);
+		before.set(path, path === f.path ? f : { ...f, path, from: f.path });
+	}
 	const files: ManifestEntry[] = [];
 	const changed: ManifestEntry[] = [];
 	const skipped: string[] = [];
+	const moved: MovedEntry[] = [];
 	for (const file of walkFiles(home, dirs)) {
 		if (file.size > MAX_OBJECT_BYTES) {
 			skipped.push(file.path);
@@ -80,7 +124,9 @@ export async function diffManifest(home: string, dirs: string[], previous: Manif
 		}
 		const old = before.get(file.path);
 		if (old && old.size === file.size && old.mtimeMs === file.mtimeMs) {
-			files.push(old);
+			const { from, ...entry } = old;
+			files.push(entry);
+			if (from !== undefined) moved.push({ from, entry });
 			continue;
 		}
 		let sha256: string;
@@ -93,6 +139,9 @@ export async function diffManifest(home: string, dirs: string[], previous: Manif
 		const entry = { ...file, sha256 };
 		files.push(entry);
 		if (!old || old.sha256 !== entry.sha256) changed.push(entry);
+		// Moved and touched, same bytes: still only a copy.
+		else if (old.from !== undefined) moved.push({ from: old.from, entry });
 	}
-	return { manifest: { version: 1, workspaceId, updatedAt: new Date().toISOString(), files }, changed, skipped };
+	const manifest: Manifest = { version: 2, workspaceId, updatedAt: new Date().toISOString(), files, ...(valid.length ? { moves: [...valid] } : {}) };
+	return { manifest, changed, skipped, moved };
 }

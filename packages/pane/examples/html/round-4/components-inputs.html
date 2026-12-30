@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pane - Round 4 - Inputs</title>
+<link rel="stylesheet" href="../../../web/pane.css">
+<link rel="stylesheet" href="../../../web/pane-specimen.css">
+<link rel="stylesheet" href="round-4.css">
+</head>
+<body>
+<div class="pk-sheet">
+  <header class="pk-head">
+    <span class="pk-title"><span class="p-appmark"><img src="../../../assets/logo/yard-mark.svg" alt=""></span>Pane - Round 4 - Inputs</span>
+    <span class="pk-q">Radio, RadioCard, Slider, DatePicker, InlineEdit, Banner. Each row: light, then dark.</span>
+    <nav><a href="components-menus.html">Menus</a><a href="components-inputs.html" aria-current="page">Inputs</a><a href="components-layout.html">Layout</a><a href="../index.html">All examples</a></nav>
+  </header>
+  <main class="pk-body r4">
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Radio group</b> one Tab stop, arrows move - column and row</div>
+      <div class="pk-row" style="align-items:flex-start;gap:32px">
+        <div class="p-radios" role="radiogroup" aria-label="Run on">
+          <label class="p-radio"><input type="radio" name="r1" checked><span class="p-dot"></span><span>This machine<span class="p-sub">Uses your local runner</span></span></label>
+          <label class="p-radio is-hover"><input type="radio" name="r1"><span class="p-dot"></span><span>Cloud runner</span></label>
+          <label class="p-radio is-disabled"><input type="radio" name="r1" disabled><span class="p-dot"></span><span>Office mac (offline)</span></label>
+        </div>
+        <div class="p-radios row" role="radiogroup" aria-label="Density">
+          <label class="p-radio"><input type="radio" name="r2" checked><span class="p-dot"></span>Compact</label>
+          <label class="p-radio is-focus"><input type="radio" name="r2"><span class="p-dot"></span>Comfortable</label>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Radio card</b> the whole card is the label - checked gets the accent ring</div>
+      <div class="p-radiocards" role="radiogroup" aria-label="Font">
+        <label class="p-optcard"><input type="radio" name="r3" checked style="position:absolute;opacity:0"><span class="p-dot"></span><span><b>Geist</b><span class="p-sub">Default</span></span></label>
+        <label class="p-optcard"><input type="radio" name="r3" style="position:absolute;opacity:0"><span class="p-dot"></span><span><b>Atkinson Hyperlegible</b><span class="p-sub">Clear letter shapes</span></span></label>
+        <label class="p-optcard"><input type="radio" name="r3" style="position:absolute;opacity:0"><span class="p-dot"></span><span><b>OpenDyslexic</b><span class="p-sub">Weighted letter bottoms</span></span></label>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Slider</b> live value in output - ticks - disabled</div>
+      <div class="pk-row" style="gap:32px;align-items:flex-start">
+        <div class="p-slider" style="width:240px">
+          <div class="p-slider-head"><label for="s1">Panel opacity</label><output for="s1">40%</output></div>
+          <input class="p-range" id="s1" type="range" value="40" style="--v: 40%" aria-valuetext="40 percent">
+          <div class="p-slider-ticks" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+        </div>
+        <div class="p-slider" style="width:200px">
+          <div class="p-slider-head"><label for="s2">Max agents</label><output for="s2">3</output></div>
+          <input class="p-range" id="s2" type="range" min="1" max="8" value="3" style="--v: 28%" disabled>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Date picker</b> range with relative presets - today, out-of-month and disabled days</div>
+      <div class="r4-col">
+        <div class="p-input" style="width:238px"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-calendar"/></svg><input value="Jan 6 - Jan 9" aria-haspopup="dialog" aria-expanded="true" aria-label="Due dates"></div>
+        <div class="p-popover static" role="dialog" aria-label="Choose dates">
+          <div class="p-datepicker">
+            <div class="p-cal">
+              <div class="p-cal-head"><span class="p-cal-title">January 2027</span><button class="p-ib" aria-label="Previous month"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-chevron-left"/></svg></button><button class="p-ib" aria-label="Next month"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-chevron-right"/></svg></button></div>
+              <div class="p-cal-grid" role="grid" aria-label="January 2027">
+                <span class="p-cal-dow">Mo</span><span class="p-cal-dow">Tu</span><span class="p-cal-dow">We</span><span class="p-cal-dow">Th</span><span class="p-cal-dow">Fr</span><span class="p-cal-dow">Sa</span><span class="p-cal-dow">Su</span>
+                <button class="p-cal-day is-out">28</button><button class="p-cal-day is-out">29</button><button class="p-cal-day is-today" aria-current="date">30</button><button class="p-cal-day is-out">31</button><button class="p-cal-day">1</button><button class="p-cal-day">2</button><button class="p-cal-day">3</button>
+                <button class="p-cal-day">4</button><button class="p-cal-day">5</button><button class="p-cal-day is-start" aria-selected="true">6</button><button class="p-cal-day is-range">7</button><button class="p-cal-day is-range is-hover">8</button><button class="p-cal-day is-end" aria-selected="true">9</button><button class="p-cal-day" aria-disabled="true">10</button>
+                <button class="p-cal-day">11</button><button class="p-cal-day">12</button><button class="p-cal-day is-focus">13</button><button class="p-cal-day">14</button><button class="p-cal-day">15</button><button class="p-cal-day">16</button><button class="p-cal-day" aria-disabled="true">17</button>
+              </div>
+            </div>
+            <div class="p-cal-quick" role="menu" aria-label="Presets">
+              <div class="p-mi" role="menuitem">Today</div><div class="p-mi" role="menuitem">Tomorrow</div><div class="p-mi is-active" role="menuitem">In 3 days</div><div class="p-mi" role="menuitem">Next week</div><div class="p-mi" role="menuitem">No date</div>
+            </div>
+          </div>
+          <div class="p-cal-foot">Type a date or "in 3 days"<button class="p-btn sm primary">Done</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Inline edit</b> idle, hover, editing, saving, error, empty</div>
+      <div class="p-kv wide">
+        <span class="k">Idle</span><span class="v"><span class="p-inline-edit" tabindex="0" role="button" aria-label="Edit title">Capture overlay</span></span>
+        <span class="k">Hover</span><span class="v"><span class="p-inline-edit is-hover" tabindex="0" role="button">Capture overlay</span></span>
+        <span class="k">Editing</span><span class="v"><span class="p-inline-edit is-editing"><input value="Capture overlay v2" aria-label="Title"></span></span>
+        <span class="k">Saving</span><span class="v"><span class="p-inline-edit is-saving">Capture overlay v2</span><span class="p-spinner sm" aria-label="Saving"></span></span>
+        <span class="k">Error</span><span class="v"><span class="p-inline-edit is-editing is-error"><input value="" aria-label="Title" aria-invalid="true"></span><span class="p-t-danger">A title is required</span></span>
+        <span class="k">Empty</span><span class="v"><span class="p-inline-edit is-empty" tabindex="0" role="button">Add a description</span></span>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Banner</b> full width - tone icon plus wording - actions and dismiss</div>
+      <div class="r4-col" style="align-items:stretch">
+        <div class="p-banner warning" role="status"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-triangle-alert"/></svg><span class="p-banner-text"><b>You are offline.</b> Changes are saved here and sync when you reconnect.</span><span class="p-banner-actions"><button class="p-btn sm">Retry</button></span><button class="p-ib p-banner-x" aria-label="Dismiss"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-x"/></svg></button></div>
+        <div class="p-banner" role="status"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-info"/></svg><span class="p-banner-text">Yard 0.2 is ready. Restart to update.</span><span class="p-banner-actions"><button class="p-btn sm primary">Restart</button></span></div>
+        <div class="p-banner success" role="status"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-circle-check"/></svg><span class="p-banner-text">Import finished: 142 items.</span></div>
+        <div class="p-banner danger" role="alert"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-octagon-alert"/></svg><span class="p-banner-text">Sync failed for Ferry. Your last 3 edits are not on the server.</span><span class="p-banner-actions"><button class="p-btn sm">Details</button></span></div>
+        <div class="p-banner neutral" role="status"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-archive"/></svg><span class="p-banner-text">This project is archived and read-only.</span></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="round-4.js"></script>
+<script src="../../../web/pane.js"></script>
+</body>
+</html>

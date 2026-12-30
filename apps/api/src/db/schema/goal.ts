@@ -1,7 +1,7 @@
 import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 
 /**
  * A goal: one sentence an agent carries to the end, through a decision document (goal.md, the doc `docId` of the

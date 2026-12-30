@@ -6,8 +6,8 @@ import { container } from "./agent.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
 import { org } from "./org.ts";
-import { runner } from "./runner.ts";
-import { workspace } from "./workspace.ts";
+import { runner } from "./machine.ts";
+import { workspace } from "./project.ts";
 
 /**
  * One app of one repository, in one config layer (docs/hosting.md, Where

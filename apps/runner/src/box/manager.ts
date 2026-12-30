@@ -7,7 +7,7 @@ import { RpcError } from "../rpc.ts";
 import { orgRoot, type RunnerConfig } from "../config.ts";
 import { log } from "../log.ts";
 import { stateFile, type StateFile } from "../state.ts";
-import { USER_HOME_DIR } from "../fs/layout.ts";
+import { userHomeDir } from "../fs/layout.ts";
 import { boxHome } from "./docker.ts";
 import { type DockerSidecars, workspaceNetwork } from "./docker-sidecar.ts";
 import { asMember, type BoxDriver, type BoxMember, type BoxSpec } from "./driver.ts";
@@ -302,7 +302,7 @@ export class BoxManager {
 			peers: this.members?.(account.workspaceId) ?? [],
 			gpu: this.gpuAvailable && (options.gpu ?? !!this.prefs.get().gpu[account.workspaceId]),
 			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
-			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}), ...cacheEnv(this.driver.name === "docker" ? boxHome(account) : join(account.home, USER_HOME_DIR)), ...limitsEnv(limits) },
+			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}), ...cacheEnv(this.driver.name === "docker" ? boxHome(account) : join(account.home, userHomeDir(account.home))), ...limitsEnv(limits) },
 			hostname: this.prefs.get().hostnames?.[account.workspaceId],
 			limits: limitsFor(limits),
 			...(this.lxcfsDir ? { lxcfs: this.lxcfsDir } : {}),

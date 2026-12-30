@@ -25,6 +25,9 @@ export const ID_PREFIXES = [
 	"cyc", "cgl", "tsk", "cal",
 	"ent",
 	"mdi", "mdr", "mdd", "mda",
+	// The new model (plan D, section 3.1): items, aliases, named agents, machine pins, GitHub connections, secret
+	// names, data migration runs, sync peers. `ghi` was taken by `github_installation`, hence `ghc`.
+	"itm", "als", "agn", "pin", "ghc", "snm", "dmg", "syp",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

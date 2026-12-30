@@ -1,15 +1,16 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 
 /** What a runner's hosting reported about its machine (docs/hosting.md). */
 export type HostingCapabilities = { docker: boolean; maxApps: number; lastError: string | null };
 import { createdAt, id, ts } from "./_columns.ts";
 import { org } from "./org.ts";
+import { project } from "./project.ts";
 import { user } from "./auth.ts";
 
-export const runner = pgTable(
-	"runner",
+export const machine = pgTable(
+	"machine",
 	{
 		id: id("rnr"),
 		/** `official` runners are shared by every org; `org` runners belong to one; `personal` runners belong to one person, in every org they are in. */
@@ -105,10 +106,91 @@ export const runner = pgTable(
 		/** No longer read: a runner takes remote runs from the workspaces that allow it (`workspace_runner`). Kept so no data is dropped. */
 		acceptsRemoteRuns: boolean("accepts_remote_runs").notNull().default(false),
 		hostingCapabilities: jsonb("hosting_capabilities").$type<HostingCapabilities>(),
+		/** The name people see (plan D, DM29); null: `name`. */
+		displayName: text("display_name"),
+		kind: text("kind", { enum: ["computer", "box", "phone"] }).default("computer"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
 	(t) => [index("runner_org_idx").on(t.orgId), index("runner_owner_idx").on(t.ownerId)],
+);
+
+/** @deprecated The table `runner` was renamed `machine` with its rows and `rnr_` ids (plan D, DM29). @alias */
+export const runner = machine;
+
+/** How a machine serves an org: its role, what it does when its disk fills, when on-demand copies are evicted. */
+export const machineOrg = pgTable(
+	"machine_org",
+	{
+		machineId: text("machine_id")
+			.notNull()
+			.references(() => machine.id, { onDelete: "cascade" }),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		role: text("role", { enum: ["primary", "on_demand", "runner_only"] }).notNull().default("primary"),
+		fillPolicy: text("fill_policy", { enum: ["keep_newest", "stop_and_warn"] }).notNull().default("keep_newest"),
+		warnAtGb: integer("warn_at_gb").default(50),
+		/** On-demand only: 7, 14 or 30. */
+		evictAfterDays: integer("evict_after_days").default(14),
+		/** Phones: sync over cellular too. */
+		cellular: boolean("cellular").default(false),
+	},
+	(t) => [primaryKey({ columns: [t.machineId, t.orgId] })],
+);
+
+/** A project a machine holds a copy of; `keep`: it is never evicted. */
+export const machineProject = pgTable(
+	"machine_project",
+	{
+		machineId: text("machine_id")
+			.notNull()
+			.references(() => machine.id, { onDelete: "cascade" }),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => project.id, { onDelete: "cascade" }),
+		keep: boolean("keep").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.machineId, t.projectId] })],
+);
+
+/** A path of a project pinned to a machine: kept there even when on-demand copies are evicted. */
+export const machinePin = pgTable(
+	"machine_pin",
+	{
+		id: id("pin"),
+		machineId: text("machine_id")
+			.notNull()
+			.references(() => machine.id, { onDelete: "cascade" }),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => project.id, { onDelete: "cascade" }),
+		path: text("path").notNull(),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [unique("machine_pin_path").on(t.machineId, t.projectId, t.path)],
+);
+
+/** How far a machine's copy of a project has synced: its version vector, its disk, its state. */
+export const syncPeerState = pgTable(
+	"sync_peer_state",
+	{
+		id: id("syp"),
+		machineId: text("machine_id")
+			.notNull()
+			.references(() => machine.id, { onDelete: "cascade" }),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => project.id, { onDelete: "cascade" }),
+		/** `{v:1, clocks:{[machineId]: n}}`. */
+		vector: jsonb("vector").$type<{ v: 1; clocks: Record<string, number> }>().notNull(),
+		lastSeenAt: ts("last_seen_at"),
+		bytesUsed: bigint("bytes_used", { mode: "number" }),
+		bytesFree: bigint("bytes_free", { mode: "number" }),
+		state: text("state", { enum: ["synced", "catching_up", "uploading", "full", "offline"] }),
+	},
+	(t) => [unique("sync_peer_state_machine_project").on(t.machineId, t.projectId)],
 );
 
 /** A runner that connected from a machine other than the one it is pinned to, and what an admin decided. */

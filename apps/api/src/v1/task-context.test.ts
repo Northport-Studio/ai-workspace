@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ModRunResult, StoredEntity, TaskDto } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
-import { conversation, conversationMember, entityLink, modSource, repo, searchDocument, workspaceRepo } from "../db/schema/index.ts";
+import { conversation, conversationMember, entityLink, modSource, projectOrgId, repo, searchDocument, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const FILES = { "mod.json": JSON.stringify({ id: "notes", name: "Notes", version: "1.0.0", needs: ["read: task", "core.task.create"] }) };
@@ -64,7 +64,7 @@ describe("a ticket's doc and context", () => {
 	});
 
 	test("attach refuses a thing the person may not open, and attaches nothing of the batch", async () => {
-		const [dm] = await t.deps.db.insert(conversation).values({ workspaceId: wsId, kind: "dm", createdBy: alex.id }).returning();
+		const [dm] = await t.deps.db.insert(conversation).values({ orgId: projectOrgId(wsId), workspaceId: wsId, kind: "dm", createdBy: alex.id }).returning();
 		await t.deps.db.insert(conversationMember).values({ conversationId: dm!.id, userId: alex.id });
 		const refused = await approved(mia, "core.task.attach", { task: made.ref, items: [{ kind: "url", id: "https://example.com/new" }, { kind: "conversation", id: dm!.id }] });
 		expect(refused.status).toBe(404);

@@ -437,6 +437,8 @@ describe("apps in projects", () => {
 		expect(count("app.stop")).toBeGreaterThan(stopsBefore);
 		const resetsBefore = count("app.reset");
 		expect((await alex.request(`/v1/containers/${projectA.id}?force=true`, { method: "DELETE" })).status).toBe(200);
+		// The delete answers at once; removing the apps is part of its background half.
+		await stack.api.deps.containers.removed(projectA.id);
 		expect(count("app.reset")).toBeGreaterThanOrEqual(resetsBefore + 2);
 		expect(hosting.last("app.network.remove")).toMatchObject({ network: expect.stringContaining("yard-net-") });
 	}, 60_000);

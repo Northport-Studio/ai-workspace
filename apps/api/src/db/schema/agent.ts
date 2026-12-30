@@ -9,8 +9,10 @@ import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, prim
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
-import { canvasSheet, workspace } from "./workspace.ts";
-import { runner } from "./runner.ts";
+import { canvasSheet, workspace } from "./project.ts";
+import { item } from "./item.ts";
+import { org } from "./org.ts";
+import { runner } from "./machine.ts";
 
 /** `container.review`: the contract's `ProjectReview`, and the diffs it read (a hash) so an unchanged diff is not read twice. */
 export type ProjectReviewRow = import("@yard/shared/contract").ProjectReview & { fingerprint: string };
@@ -46,6 +48,15 @@ export const agentAccount = pgTable(
 		identityEmail: text("identity_email"),
 		identityId: text("identity_id"),
 		lastUsedAt: ts("last_used_at"),
+		/** The named agent this account serves (plan D, DM27); null until the `agent-accounts` job links it. */
+		agentId: text("agent_id").references((): AnyPgColumn => agent.id, { onDelete: "set null" }),
+		/** A person's own account, or one the org pays for. */
+		ownerKind: text("owner_kind", { enum: ["user", "org"] }).notNull().default("user"),
+		/** Spend cap per month in cents; null: no cap. At the cap: pause, or fall back to the next account. */
+		monthlyCapCents: integer("monthly_cap_cents"),
+		capAction: text("cap_action", { enum: ["pause", "fallback"] }).default("pause"),
+		expiresAt: ts("expires_at"),
+		lastError: text("last_error"),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
@@ -53,12 +64,49 @@ export const agentAccount = pgTable(
 );
 
 /**
+ * A named agent of an org ("Claude", "Codex"): a provider and model people pick by name, with accounts behind it
+ * (plan D, DM27). Crew agents (`workspace_agent` rows) map to ones with `is_crew`.
+ */
+export const agent = pgTable(
+	"agent",
+	{
+		id: id("agn"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+		provider: agentProvider().notNull(),
+		model: text("model").notNull(),
+		isCrew: boolean("is_crew").notNull().default(false),
+		createdAt: createdAt(),
+	},
+	(t) => [unique("agent_org_name").on(t.orgId, t.name)],
+);
+
+/** Which agent (and account) runs by default for an org, a project, a doc or an item. `scope_id` is null for the org. */
+export const agentDefault = pgTable(
+	"agent_default",
+	{
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		scopeKind: text("scope_kind", { enum: ["org", "project", "doc", "item"] }).notNull(),
+		scopeId: text("scope_id"),
+		agentId: text("agent_id")
+			.notNull()
+			.references(() => agent.id, { onDelete: "cascade" }),
+		accountId: text("account_id").references(() => agentAccount.id, { onDelete: "set null" }),
+	},
+	(t) => [unique("agent_default_scope").on(t.orgId, t.scopeKind, t.scopeId, t.agentId).nullsNotDistinct()],
+);
+
+/**
  * One person's agent account bound to a workspace (D3: accounts stay personal). A bound account runs only in the
  * workspaces it is bound to. There the person's accounts of a provider are tried in `position` order: the next one
  * takes over when one is signed out or out of usage (`lib/crew.ts`).
  */
-export const agentAccountWorkspace = pgTable(
-	"agent_account_workspace",
+export const agentAccountProject = pgTable(
+	"agent_account_project",
 	{
 		accountId: text("account_id")
 			.notNull()
@@ -295,8 +343,8 @@ export interface RepoStats {
 	removed?: boolean;
 }
 
-export const containerRepo = pgTable(
-	"container_repo",
+export const itemRepo = pgTable(
+	"item_repo",
 	{
 		/** Stands for this one worktree: a project can hold a repository twice, with a follow-up. */
 		id: text("id").notNull().default(sql`'crp_' || replace(gen_random_uuid()::text, '-', '')`),
@@ -314,6 +362,8 @@ export const containerRepo = pgTable(
 		containerId: text("container_id")
 			.notNull()
 			.references(() => container.id, { onDelete: "cascade" }),
+		/** The item this belongs to (plan D, DM10): set beside `container_id` while both are written; `container_id` goes in DM44. */
+		itemId: text("item_id").references(() => item.id, { onDelete: "cascade" }),
 		repoId: text("repo_id")
 			.notNull()
 			.references(() => repo.id, { onDelete: "cascade" }),
@@ -381,13 +431,15 @@ export const docEdit = pgTable(
 	(t) => [index("doc_edit_workspace_idx").on(t.workspaceId, t.docId), index("doc_edit_chat_idx").on(t.chatId), index("doc_edit_batch_idx").on(t.batchId)],
 );
 
-export const containerAttachment = pgTable(
-	"container_attachment",
+export const itemAttachment = pgTable(
+	"item_attachment",
 	{
 		id: id("catt"),
 		containerId: text("container_id")
 			.notNull()
 			.references(() => container.id, { onDelete: "cascade" }),
+		/** The item this belongs to (plan D, DM10): set beside `container_id` while both are written; `container_id` goes in DM44. */
+		itemId: text("item_id").references(() => item.id, { onDelete: "cascade" }),
 		/** Where the file is, under the project's directory. */
 		path: text("path").notNull(),
 		name: text("name").notNull(),
@@ -414,13 +466,15 @@ export type CommitShas = Record<string, string>;
  * runner's copy of spec.md: `Containers.reapplyTicks` ticks it again in a spec rebuilt from an older state. Keyed by
  * the criterion's text. `revokedAt`: someone unticked it since, so it is never ticked again by itself.
  */
-export const containerCriterion = pgTable(
-	"container_criterion",
+export const itemCriterion = pgTable(
+	"item_criterion",
 	{
 		id: id("crn"),
 		containerId: text("container_id")
 			.notNull()
 			.references(() => container.id, { onDelete: "cascade" }),
+		/** The item this belongs to (plan D, DM10): set beside `container_id` while both are written; `container_id` goes in DM44. */
+		itemId: text("item_id").references(() => item.id, { onDelete: "cascade" }),
 		text: text("text").notNull(),
 		tickedAt: ts("ticked_at").notNull().defaultNow(),
 		/** `agent`, or the id of the person who ticked it. */
@@ -434,13 +488,15 @@ export const containerCriterion = pgTable(
 );
 
 /** A check the agent ran with `yard check`: what it ran, how it ended, on which commits. The latest 20 per project are kept. */
-export const containerCheck = pgTable(
-	"container_check",
+export const itemCheck = pgTable(
+	"item_check",
 	{
 		id: id("chk"),
 		containerId: text("container_id")
 			.notNull()
 			.references(() => container.id, { onDelete: "cascade" }),
+		/** The item this belongs to (plan D, DM10): set beside `container_id` while both are written; `container_id` goes in DM44. */
+		itemId: text("item_id").references(() => item.id, { onDelete: "cascade" }),
 		command: text("command").notNull(),
 		exitCode: integer("exit_code").notNull(),
 		ok: boolean("ok").notNull(),
@@ -470,6 +526,8 @@ export const mergeQueueItem = pgTable(
 		containerId: text("container_id")
 			.notNull()
 			.references(() => container.id, { onDelete: "cascade" }),
+		/** The item this belongs to (plan D, DM10): set beside `container_id` while both are written; `container_id` goes in DM44. */
+		itemId: text("item_id").references(() => item.id, { onDelete: "cascade" }),
 		/** Order in the queue: one more than the last when it was queued (or retried). */
 		position: integer("position").notNull(),
 		state: text("state", { enum: MERGE_QUEUE_STATES }).notNull().default("queued"),
@@ -520,6 +578,8 @@ export const chat = pgTable(
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
 		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		/** The item this belongs to (plan D, DM10): set beside `container_id` while both are written; `container_id` goes in DM44. */
+		itemId: text("item_id").references(() => item.id, { onDelete: "cascade" }),
 		/** Whose chat this is. Null only for chats from before chats had owners, until boot assigns them one, or when the person was deleted. */
 		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
 		forkedFromId: text("forked_from_id").references((): AnyPgColumn => chat.id, { onDelete: "set null" }),
@@ -857,6 +917,8 @@ export const notification = pgTable(
 		userId: text("user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
+		/** The org it is in (plan D, DM9); null only for one with no workspace from before. */
+		orgId: text("org_id").references(() => org.id, { onDelete: "cascade" }),
 		workspaceId: text("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
 		kind: text("kind", { enum: ["needs_input", "done", "error", "monitor"] }).notNull(),
 		title: text("title").notNull(),
@@ -938,3 +1000,15 @@ export const boxOomKill = pgTable(
 	},
 	(t) => [index("box_oom_kill_workspace_at_idx").on(t.workspaceId, t.at)],
 );
+
+// The project page's tables were renamed `item_*` with their rows and ids (plan D, DM10); the old names stay until DM44.
+/** @deprecated Use `itemRepo`. @alias */
+export const containerRepo = itemRepo;
+/** @deprecated Use `itemAttachment`. @alias */
+export const containerAttachment = itemAttachment;
+/** @deprecated Use `itemCriterion`. @alias */
+export const containerCriterion = itemCriterion;
+/** @deprecated Use `itemCheck`. @alias */
+export const containerCheck = itemCheck;
+/** @deprecated Use `agentAccountProject` (plan D, DM27). @alias */
+export const agentAccountWorkspace = agentAccountProject;

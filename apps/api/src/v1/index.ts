@@ -2,6 +2,9 @@ import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { registerAdminRoutes } from "./admin.ts";
 import { registerAdminInsightRoutes } from "./admin-insights.ts";
+import { registerMigrationRoutes } from "./migrations.ts";
+import { registerAliasRoutes } from "./aliases.ts";
+import { registerProjectRoutes } from "./projects.ts";
 
 
 import { registerTestRoutes } from "./tests.ts";
@@ -130,5 +133,8 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerDirectRoutes(v1, deps);
 	registerAdminRoutes(v1, deps);
 	registerAdminInsightRoutes(v1, deps);
+	registerMigrationRoutes(v1, deps);
+	registerAliasRoutes(v1, deps);
+	registerProjectRoutes(v1, deps);
 	registerTestSupportRoutes(v1, deps);
 }

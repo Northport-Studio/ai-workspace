@@ -3,7 +3,8 @@ import { boolean, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex,
 import { createdAt, id, ts } from "./_columns.ts";
 import { chat, container } from "./agent.ts";
 import { user } from "./auth.ts";
-import { workspace } from "./workspace.ts";
+import { org } from "./org.ts";
+import { workspace } from "./project.ts";
 
 /**
  * Messages between people, kept apart from agent chats (`chat` / `chat_message`, one person and an agent). A
@@ -14,6 +15,14 @@ export const conversation = pgTable(
 	"conversation",
 	{
 		id: id("cnv"),
+		/** The org it belongs to (plan D, DM9): conversations are org-level. */
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		/**
+		 * The project it was started in (kept as `workspace_id`, Q3). Still required: a DM merged across projects keeps
+		 * its oldest one's. It becomes nullable for org-level conversations once the contract and the web take that.
+		 */
 		workspaceId: text("workspace_id")
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
@@ -28,7 +37,7 @@ export const conversation = pgTable(
 		createdAt: createdAt(),
 		archivedAt: ts("archived_at"),
 	},
-	(t) => [index("conversation_ws_idx").on(t.workspaceId), uniqueIndex("conversation_container_unique").on(t.containerId).where(sql`${t.containerId} is not null`)],
+	(t) => [index("conversation_ws_idx").on(t.workspaceId), index("conversation_org_idx").on(t.orgId, t.kind), uniqueIndex("conversation_container_unique").on(t.containerId).where(sql`${t.containerId} is not null`)],
 );
 
 /** Who is in a conversation, and how far they have read. */
@@ -153,6 +162,10 @@ export const subscription = pgTable(
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 		entityKey: text("entity_key").notNull(),
+		/** The org it is in (plan D, DM9): the inbox is org-level. */
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
 		workspaceId: text("workspace_id")
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),

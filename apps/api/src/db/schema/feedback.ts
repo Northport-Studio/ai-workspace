@@ -5,7 +5,7 @@ import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { container, feedback } from "./agent.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 
 /** A project, a prototype block or a ticket (a task of the workspace) made from an entry, as stored on it. */
 export interface FeedbackMade {

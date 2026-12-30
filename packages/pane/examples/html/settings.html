@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Org settings - Northport Studio - Yard</title>
+<link rel="stylesheet" href="../../web/pane.css">
+<style>
+/* layout only */
+.s-body { overflow: auto; }
+.s-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; align-items: start; padding: 14px 20px 20px; }
+.s-cols > .p-settings { padding: 0; gap: 16px; }
+.s-cols .p-setting { grid-template-columns: minmax(0, 1fr) minmax(0, 236px); }
+.s-cols .p-setting.wide { grid-template-columns: minmax(0, 1fr); }
+.s-radios { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.s-boxes { margin: 6px -14px -9px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.s-boxes .p-machine { grid-template-columns: 20px minmax(0, 1fr) auto 28px; height: 44px; padding: 0 14px; }
+.s-boxes .p-machine.ag { grid-template-columns: 22px minmax(0, 1fr) auto auto; }
+.s-save { display: flex; align-items: center; gap: 8px; }
+.s-lvl { display: flex; align-items: center; gap: 6px; }
+.s-lvl .p-c3 { font-weight: 400; }
+.s-proj .p-pdot { margin: 0 auto; }
+.s-lvl .p-pdot, .p-select-value .p-pdot, .p-menu .p-pdot { margin-right: 6px; vertical-align: 1px; }
+.s-link { display: flex; align-items: center; gap: 8px; }
+.s-model { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 14px; border-top: 1px solid var(--line); white-space: nowrap; min-width: 0; }
+.s-model:first-child { border-top: 0; }
+.s-model > .p-btn { margin-left: auto; }
+.s-model .s-for { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.s-acct { display: grid; grid-template-columns: minmax(0, 1fr) 150px 28px; align-items: center; gap: 12px; height: 40px; padding: 0 10px 0 44px; border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.s-acct:has(> .p-btn) { grid-template-columns: minmax(0, 1fr) 150px auto; }
+.s-acct .p-machine-name > :first-child { font-weight: 400; }
+.s-acct.is-default .p-machine-name > :first-child { font-weight: 500; }
+.s-acct.is-off .p-gauge { opacity: .6; }
+</style>
+</head>
+<body>
+<div class="p-shell">
+  <nav class="p-rail" aria-label="Apps">
+  <a class="p-appmark" href="index.html" aria-label="Yard"><img src="../../assets/logo/yard-mark.svg" alt=""></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Home" data-tip-side="right" aria-label="Home"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-layout-dashboard"/></svg></a>
+  <a class="p-rail-btn" href="inbox.html" data-tip="Inbox" data-tip-side="right" aria-label="Inbox"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg><span class="p-count">4</span></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Chat" data-tip-side="right" aria-label="Chat"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-messages-square"/></svg></a>
+  <span class="p-rail-sep"></span>
+  <a class="p-rail-btn" href="issues-board.html" data-tip="Items" data-tip-side="right" aria-label="Items"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg></a>
+  <a class="p-rail-btn" href="docs.html" data-tip="Docs" data-tip-side="right" aria-label="Docs"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg></a>
+  <a class="p-rail-btn" href="files.html" data-tip="Files" data-tip-side="right" aria-label="Files"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder"/></svg></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Photos" data-tip-side="right" aria-label="Photos"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-images"/></svg></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Prototypes" data-tip-side="right" aria-label="Prototypes"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Runs" data-tip-side="right" aria-label="Runs"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-activity"/></svg><span class="p-status danger"></span></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Automations" data-tip-side="right" aria-label="Automations"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-workflow"/></svg></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Apps" data-tip-side="right" aria-label="Apps"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-app-window"/></svg></a>
+  <div class="p-rail-foot">
+    <a class="p-rail-btn is-current" href="settings.html" aria-current="page" data-tip="Settings" data-tip-side="right" aria-label="Settings"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings"/></svg></a>
+    <span class="p-avatar p-hue2">AL</span>
+  </div>
+</nav>
+  <aside class="p-sidebar">
+    <div class="p-side-head"><button class="p-ws" data-menu="m-ws"><span class="p-avatar sm p-hue5 p-orgmark">NS</span>Northport Studio<svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevrons-up-down"/></svg></button><button class="p-ib sm" aria-label="Close settings" data-tip="Close settings"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></div>
+    <div class="p-search sm" style="margin:0 2px 6px"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-search"/></svg><input placeholder="Find a setting"></div>
+    <div class="p-side-label s-lvl">You<span class="p-c3">- Ada</span></div>
+    <nav class="p-nav" aria-label="Your settings">
+      <a class="p-nav-item" href="settings.html#account"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user"/></svg><span class="p-nav-label">Account and GitHub</span><span class="p-nav-count">2 linked</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-bell"/></svg><span class="p-nav-label">Notifications</span></a>
+    </nav>
+    <div class="p-side-label s-lvl">Org<span class="p-c3">- Northport Studio</span></div>
+    <nav class="p-nav" aria-label="Org settings">
+      <a class="p-nav-item is-current" aria-current="page" href="settings.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings"/></svg><span class="p-nav-label">General</span><span class="p-status danger" style="margin-left:auto" title="1 error"></span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-users"/></svg><span class="p-nav-label">Members</span><span class="p-nav-count">6</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-git-2"/></svg><span class="p-nav-label">GitHub app</span><span class="p-nav-count">northport-studio</span></a>
+      <a class="p-nav-item" href="settings.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-hard-drive"/></svg><span class="p-nav-label">Machines</span><span class="p-nav-count">6</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-sparkles"/></svg><span class="p-nav-label">Agents</span><span class="p-nav-count">7</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plug"/></svg><span class="p-nav-label">Integrations &amp; logins</span><span class="p-nav-count">6</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-credit-card"/></svg><span class="p-nav-label">Billing</span></a>
+    </nav>
+    <div class="p-side-label s-lvl">Project<span class="p-c3">- <span class="p-pdot p-hue5" aria-hidden="true"></span>Shed</span></div>
+    <nav class="p-nav" aria-label="Project settings">
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg><span class="p-nav-label">General</span></a>
+      <a class="p-nav-item" href="settings.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-git-branch"/></svg><span class="p-nav-label">Repos</span><span class="p-nav-count">4</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-key-round"/></svg><span class="p-nav-label">Access to org resources</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-workflow"/></svg><span class="p-nav-label">Automations</span><span class="p-nav-count">3</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-octagon-alert"/></svg><span class="p-nav-label">Danger zone</span></a>
+    </nav>
+  </aside>
+
+  <section class="p-main">
+    <div class="p-main-head">
+      <nav class="p-crumbs"><a href="index.html">Northport Studio</a><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg><a href="#">Settings</a><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg><span>General</span></nav>
+      <div class="p-main-actions s-save">
+        <span class="p-c3 p-sm">2 unsaved changes</span>
+        <button class="p-btn" data-toast="Changes discarded" data-toast-kind="info">Discard</button>
+        <button class="p-btn ghost p-ask" aria-pressed="false" data-tip="Ask about what is on this page, with it attached"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Ask Claude<kbd class="p-kbd">Cmd+J</kbd></button>
+        <button class="p-btn primary" disabled data-tip="Fix the org URL first">Save changes</button>
+      </div>
+    </div>
+    <div class="p-main-body s-body">
+      <div class="s-cols">
+        <div class="p-settings">
+          <section class="p-setgroup" aria-labelledby="g-gen">
+            <div class="p-setgroup-head"><h2 id="g-gen">General</h2><span class="p-c3">Seen by everyone in the org and by guests you invite</span></div>
+            <div class="p-setgroup-body">
+              <div class="p-setting"><div class="p-setting-text"><label class="p-setting-label" for="f-name">Org name</label></div>
+                <div class="p-setting-ctl"><div class="p-input is-hover"><input id="f-name" value="Northport Studio"></div></div></div>
+              <div class="p-setting"><div class="p-setting-text"><label class="p-setting-label" for="f-slug">Org URL</label><div class="p-setting-desc">Changing it breaks links guests have saved</div></div>
+                <div class="p-setting-ctl col"><div class="p-input"><span class="p-affix">yard.app/</span><input id="f-slug" value="Northport_Studio" aria-invalid="true" aria-describedby="f-slug-err"><svg class="p-i err" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-alert"/></svg></div>
+                  <div class="p-field-error" id="f-slug-err"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-alert"/></svg>Use lowercase letters, numbers and dashes, like northport-studio</div></div></div>
+              <div class="p-setting"><div class="p-setting-text"><label class="p-setting-label" for="f-about">Description</label></div>
+                <div class="p-setting-ctl"><div class="p-input is-focus"><input id="f-about" value="Design and build studio in Bergen" ></div></div></div>
+              <div class="p-setting"><div class="p-setting-text"><span class="p-setting-label">Org folder</span><div class="p-setting-desc">Every project is a folder in here, synced to the org's machines</div></div>
+                <div class="p-setting-ctl"><div class="p-input is-readonly"><input class="p-mono" value="~/Yard/northport-studio" readonly aria-label="Org folder"><button class="p-ib sm" aria-label="Show in Files" data-tip="Show in Files"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-open"/></svg></button></div></div></div>
+              <div class="p-setting"><div class="p-setting-text"><span class="p-setting-label">Start new members in</span><div class="p-setting-desc">The project they see first</div></div>
+                <div class="p-setting-ctl"><button class="p-select" data-menu="m-proj"><span class="p-select-value"><span class="p-pdot p-hue5" aria-hidden="true"></span>Shed</span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevrons-up-down"/></svg></button></div></div>
+              <div class="p-setting is-disabled"><div class="p-setting-text"><span class="p-setting-label">Time zone <svg class="p-i xs" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-lock"/></svg></span><div class="p-setting-desc">Only the owner, Ines Ruiz, can change this</div></div>
+                <div class="p-setting-ctl"><div class="p-input is-disabled"><input value="Europe/Oslo - UTC+1" disabled aria-label="Time zone"></div></div></div>
+            </div>
+          </section>
+
+          <section class="p-setgroup" aria-labelledby="g-proj">
+            <div class="p-setgroup-head"><h2 id="g-proj">Projects</h2><span class="p-c3">5 folders in Northport Studio</span></div>
+            <div class="p-setgroup-body">
+              <div class="p-setting wide"><div class="p-setting-text" style="display:flex;align-items:center;gap:8px"><span class="p-setting-desc" style="margin:0">Each project is a folder of plain files. Its docs, prototypes, items, automations and repos live in its .yard folder.</span>
+                  <button class="p-btn sm p-ml-auto"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New project...</button></div>
+                <div class="s-boxes s-proj">
+                  <div class="p-machine"><span class="p-pdot p-hue6" aria-hidden="true"></span><div class="p-machine-name"><span>Yard</span><span>yard/ - 3 repos - 6 members - 31 GB</span></div><span class="p-c3 p-sm">Owner: Ada</span><button class="p-ib sm" aria-label="Project settings"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg></button></div>
+                  <div class="p-machine"><span class="p-pdot p-hue5" aria-hidden="true"></span><div class="p-machine-name"><span>Shed<span class="p-badge accent">In sidebar</span></span><span>shed/ - 4 repos - 4 members - 18 GB</span></div><span class="p-c3 p-sm">Owner: Ines</span><button class="p-ib sm" aria-label="Project settings"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg></button></div>
+                  <div class="p-machine"><span class="p-pdot p-hue1" aria-hidden="true"></span><div class="p-machine-name"><span>Ferry</span><span>ferry/ - 2 repos - 4 members - 240 GB</span></div><span class="p-c3 p-sm">Owner: Ines</span><button class="p-ib sm" aria-label="Project settings"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg></button></div>
+                  <div class="p-machine"><span class="p-pdot p-hue4" aria-hidden="true"></span><div class="p-machine-name"><span>Harbor CMS</span><span>harbor-cms/ - 1 repo - 3 members - 9 GB</span></div><span class="p-c3 p-sm">Owner: Ines</span><button class="p-ib sm" aria-label="Project settings"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg></button></div>
+                  <div class="p-machine"><span class="p-pdot p-hue3" aria-hidden="true"></span><div class="p-machine-name"><span>Fjord Bikes<span class="p-badge">1 guest</span></span><span>fjord-bikes/ - no repos - 3 members - 114 GB</span></div><span class="p-c3 p-sm">Owner: Ada</span><button class="p-ib sm" aria-label="Project settings"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg></button></div>
+                </div></div>
+            </div>
+          </section>
+
+          <section class="p-setgroup" aria-labelledby="g-mach">
+            <div class="p-setgroup-head"><h2 id="g-mach">Run defaults</h2><span class="p-c3">Projects can override these</span></div>
+            <div class="p-setgroup-body">
+              <div class="p-setting wide"><div class="p-setting-text"><span class="p-setting-label">Default run location</span><div class="p-setting-desc">Where agent runs, builds and tests start</div>
+                <div class="s-radios" role="radiogroup" aria-label="Default run location">
+                  <div class="p-choice"><label class="p-radio"><input type="radio" name="loc" checked><span class="p-dot"></span><span>The member's own machine<span class="p-sub">Like Claude - ada-mbp - fastest for small runs, stops when the lid closes</span></span></label></div>
+                  <div class="p-choice"><label class="p-radio is-hover"><input type="radio" name="loc"><span class="p-dot"></span><span>Always a remote box<span class="p-sub">Like Codex - box-eu-2 - keeps going when people go offline</span></span></label></div>
+                </div></div></div>
+              <div class="p-setting"><div class="p-setting-text"><span class="p-setting-label">Wake offline boxes for runs</span><div class="p-setting-desc">Off: runs on gpu-box fail while it's offline, like Ferry #1191</div></div>
+                <div class="p-setting-ctl"><label class="p-switch is-focus"><input type="checkbox" role="switch" aria-label="Wake offline boxes for runs"><span class="p-track"></span></label></div></div>
+              <div class="p-setting"><div class="p-setting-text"><span class="p-setting-label">Machines</span><div class="p-setting-desc">6 connected - 2 primaries keep a full copy</div></div>
+                <div class="p-setting-ctl"><a class="p-btn" href="settings.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-hard-drive"/></svg>Manage machines</a></div></div>
+            </div>
+          </section>
+          <section class="p-setgroup p-danger-zone" aria-labelledby="g-danger">
+            <div class="p-setgroup-head"><h2 id="g-danger"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-octagon-alert"/></svg>Danger zone</h2></div>
+            <div class="p-setgroup-body">
+              <div class="p-setting"><div class="p-setting-text"><span class="p-setting-label">Transfer ownership</span><div class="p-setting-desc">Make another member the owner. You stay an admin.</div></div>
+                <div class="p-setting-ctl"><button class="p-btn">Transfer org...</button></div></div>
+              <div class="p-setting"><div class="p-setting-text"><span class="p-setting-label">Delete org</span><div class="p-setting-desc">Deletes Northport Studio for all 6 members and 1 guest: 5 project folders on every machine and all run history. Repos stay on GitHub.</div></div>
+                <div class="p-setting-ctl"><button class="p-btn danger" data-dialog="dlg-delws"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete org...</button></div></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="p-settings">
+          <section class="p-setgroup" aria-labelledby="account">
+            <div class="p-setgroup-head"><h2 id="account">Your account</h2><span class="p-c3">Only you see this - Ada Lind</span></div>
+            <div class="p-setgroup-body">
+              <div class="p-setting wide"><div class="p-setting-text s-link"><span class="p-setting-label">GitHub accounts</span><span class="p-c3 p-sm">Repos you add are added through one of these</span>
+                  <button class="p-btn sm p-ml-auto" data-toast="Opening GitHub to link an account" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>Link another...</button></div>
+                <div class="s-boxes">
+                  <div class="p-machine"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-git-2"/></svg><div class="p-machine-name"><span>@ada-lind<span class="p-badge accent">Default</span></span><span>Personal - 41 repos - added 4 repos to Yard and Shed</span></div><span class="p-where local"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg>Linked</span><button class="p-ib sm" aria-label="Account options" data-menu="m-gh"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></div>
+                  <div class="p-machine"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-git-2"/></svg><div class="p-machine-name"><span>@northport-games</span><span>Game jams - 9 repos - added ferry-jam to Ferry</span></div><span class="p-where local"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg>Linked</span><button class="p-ib sm" aria-label="Account options" data-menu="m-gh"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></div>
+                </div></div>
+            </div>
+          </section>
+
+          <section class="p-setgroup" aria-labelledby="g-agents">
+            <div class="p-setgroup-head"><h2 id="g-agents">Agents</h2><span class="p-c3">5 accounts on 4 models - usage this month - projects pick an account</span></div>
+            <div class="p-setgroup-body s-ag">
+              <div class="s-model"><span class="p-avatar agent ag-claude" title="Claude">Cl</span><b>Claude</b><span class="p-c3 p-sm">Anthropic - Claude Code</span><span class="p-badge accent">Org default</span><button class="p-btn sm ghost"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>Add account</button></div>
+              <div class="s-acct is-default"><div class="p-machine-name"><span>Team Max<span class="p-badge outline">Default</span></span><span>Org - Max plan - Yard, Shed, Ferry</span></div><div class="p-gauge"><span><b>148 runs</b> - 62% of plan</span><div class="p-progress" style="--v:62%"><span></span></div></div><button class="p-ib sm" aria-label="Account options" data-menu="m-acct"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></div>
+
+              <div class="s-acct"><div class="p-machine-name"><span>Personal Pro</span><span>Ines Ruiz - Pro plan - her runs only</span></div><div class="p-gauge"><span><b>96 runs</b> - 88% of plan</span><div class="p-progress warning" style="--v:88%"><span></span></div></div><button class="p-ib sm" aria-label="Account options" data-menu="m-acct"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></div>
+              <div class="s-model"><span class="p-avatar agent ag-codex" title="Codex">Cx</span><b>Codex</b><span class="p-c3 p-sm">OpenAI</span><span class="p-c3 p-sm s-for">Harbor CMS default</span><button class="p-btn sm ghost"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>Add account</button></div>
+              <div class="s-acct is-default"><div class="p-machine-name"><span>Team<span class="p-badge outline">Default</span></span><span>Org - Business plan - Harbor CMS</span></div><div class="p-gauge"><span><b>62 runs</b> - 21% of plan</span><div class="p-progress" style="--v:21%"><span></span></div></div><button class="p-ib sm" aria-label="Account options" data-menu="m-acct"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></div>
+
+              <div class="s-model"><span class="p-avatar agent ag-grok" title="Grok">Gk</span><b>Grok</b><span class="p-c3 p-sm">xAI</span><span class="p-c3 p-sm s-for">Research, inbox digests</span><button class="p-btn sm ghost"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>Add account</button></div>
+              <div class="s-acct is-default"><div class="p-machine-name"><span>Personal<span class="p-badge outline">Default</span></span><span>Mo Berg - API key xai-...f41c - pay per use</span></div><div class="p-gauge"><span><b>EUR 38.20</b> - cap EUR 100</span><div class="p-progress" style="--v:38%"><span></span></div></div><button class="p-ib sm" aria-label="Account options" data-menu="m-acct"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></div>
+              <div class="s-model"><span class="p-avatar agent ag-cursor" title="Cursor">Cu</span><b>Cursor</b><span class="p-c3 p-sm">Cursor agent</span><span class="p-c3 p-sm s-for">No project default</span><button class="p-btn sm ghost"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>Add account</button></div>
+              <div class="s-acct is-off"><div class="p-machine-name"><span>Team<span class="p-badge outline">Default</span></span><span style="color:var(--danger-text)">Org - Team plan - sign-in expired Dec 20</span></div><div class="p-gauge"><span><b>0 runs</b> since Dec 20</span><div class="p-progress" style="--v:0%"><span></span></div></div><button class="p-btn sm"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-key-round"/></svg>Reconnect</button></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+  <footer class="p-statusbar">
+  <button class="p-status-item ok"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg>Synced</button>
+  <button class="p-status-item"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-git-branch"/></svg>main</button>
+  <button class="p-status-item err"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-x"/></svg>1 test failing</button>
+  <span class="p-right">
+    <span class="p-status-item"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-sparkles"/></svg>2 agent runs</span>
+    <button class="p-runloc" data-loc="local" data-menu="m-loc" data-anchor><span class="p-status"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-laptop"/></svg><span class="p-runloc-label">Local - ada-mbp</span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-up"/></svg></button>
+  </span>
+</footer>
+</div>
+
+<div class="p-menu" id="m-proj" role="menu">
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-pdot p-hue6" aria-hidden="true"></span>Yard</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span><span class="p-pdot p-hue5" aria-hidden="true"></span>Shed</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-pdot p-hue1" aria-hidden="true"></span>Ferry</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-pdot p-hue4" aria-hidden="true"></span>Harbor CMS</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-pdot p-hue3" aria-hidden="true"></span>Fjord Bikes</div>
+</div>
+<div class="p-menu" id="m-gh" role="menu" data-align="end">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-star"/></svg>Make default for new repos</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-external-link"/></svg>Open on GitHub</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-git-branch"/></svg>Show repos added with it</div>
+  <div class="p-msep"></div>
+  <div class="p-mi danger" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-unlink"/></svg>Unlink...<span class="p-mi-meta">agents stop pushing</span></div>
+</div>
+<div class="p-menu" id="m-acct" role="menu" data-align="end">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-star"/></svg>Make default for Claude</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder"/></svg>Default in projects...<span class="p-mi-meta">Yard, Shed, Ferry</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-gauge"/></svg>Set a monthly cap...</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-activity"/></svg>Show runs on this account</div>
+  <div class="p-msep"></div>
+  <div class="p-mi danger" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-unlink"/></svg>Remove account...<span class="p-mi-meta">runs move to the default</span></div>
+</div>
+<div class="p-scrim" id="dlg-delws">
+  <div class="p-dialog" role="alertdialog" aria-labelledby="dlg-delws-t">
+    <div class="p-dialog-head"><span class="p-dialog-icon danger"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg></span><h2 class="p-dialog-title" id="dlg-delws-t">Delete Northport Studio?</h2></div>
+    <div class="p-dialog-body indent"><p>This deletes 5 project folders with their docs, prototypes, items and all run history for 6 members, on every machine. Mo Berg loses guest access to Fjord Bikes. Repos stay on GitHub. You can't undo this.</p>
+      <div class="p-field"><label class="p-field-label" for="f-confirm">Type <b>Northport Studio</b> to confirm</label><div class="p-input"><input id="f-confirm" autocomplete="off"></div></div></div>
+    <div class="p-dialog-foot"><button class="p-btn" data-close autofocus>Cancel</button><button class="p-btn danger" disabled>Delete org</button></div>
+  </div>
+</div>
+<div class="p-menu wide" id="m-loc" role="menu">
+  <div class="p-mhead">Run on</div>
+  <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="true" tabindex="-1" data-loc="local" data-label="Local - ada-mbp" data-icon="laptop"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-laptop"/></svg><span class="p-loc-text">Local - ada-mbp<small>This Mac - M3 - 3 runs today</small></span></div>
+  <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-loc="remote" data-label="Remote - box-eu-2" data-icon="server"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg><span class="p-loc-text">Remote - box-eu-2<small>Frankfurt - 2 runs</small></span></div>
+  <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-loc="remote" data-label="Remote - gpu-box" data-icon="server"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg><span class="p-loc-text">Remote - gpu-box<small>Oslo - offline</small></span></div>
+  <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-loc="web" data-label="Web" data-icon="globe"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-globe"/></svg><span class="p-loc-text">Web<small>No shell access</small></span></div>
+  <div class="p-msep"></div>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="settings.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg>Manage machines...</a>
+</div>
+<div class="p-menu" id="m-model" role="menu" data-align="end">
+  <div class="p-mhead">Run with</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-mi-meta">project default</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-codex sm" title="Codex">Cx</span>Codex</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-grok sm" title="Grok">Gk</span>Grok</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-cursor sm" title="Cursor">Cu</span>Cursor<span class="p-mi-meta">key expired</span></div>
+</div>
+<div class="p-menu" id="m-ws" role="menu">
+  <div class="p-mhead">Orgs</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar sm p-hue5 p-orgmark">NS</span>Northport Studio<span class="p-shortcut"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-git-2"/></svg>northport-studio</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar sm p-hue2 p-orgmark">AL</span>Ada (personal)</div>
+  <div class="p-msep"></div>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New project...</a>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="settings.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings"/></svg>Org settings</a>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user-plus"/></svg>Invite people</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-theme-toggle><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-contrast"/></svg>Switch light or dark<span class="p-shortcut">Shift+Cmd+L</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-log-out"/></svg>Sign out</div>
+</div>
+<script src="../../web/pane.js"></script>
+</body>
+</html>

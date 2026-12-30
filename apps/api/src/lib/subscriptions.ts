@@ -1,7 +1,7 @@
 import { isSubscribableKey, type SubscriptionReason, type UnreadItemDto } from "@yard/shared/contract";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { approvalRule, container, conversation, conversationMessage, entityActivity, entityLink, searchDocument, subscription } from "../db/schema/index.ts";
+import { approvalRule, container, conversation, conversationMessage, entityActivity, entityLink, projectOrgId, searchDocument, subscription } from "../db/schema/index.ts";
 
 /**
  * Unread state of what a person follows: docs, tasks and cycles they made, were mentioned in or subscribed to, and
@@ -34,7 +34,7 @@ export async function follow(db: Db, input: { workspaceId: string; userId: strin
 	if (!isSubscribableKey(input.key)) return;
 	await db
 		.insert(subscription)
-		.values({ userId: input.userId, workspaceId: input.workspaceId, entityKey: input.key, reason: input.reason, lastSeenAt: input.seen ? new Date() : null })
+		.values({ userId: input.userId, orgId: projectOrgId(input.workspaceId), workspaceId: input.workspaceId, entityKey: input.key, reason: input.reason, lastSeenAt: input.seen ? new Date() : null })
 		.onConflictDoNothing();
 }
 
@@ -113,7 +113,7 @@ export async function markSeen(db: Db, workspaceId: string, userId: string, key:
 	if (!key.startsWith("project:")) return false;
 	const reason = (await projectsOf(db, workspaceId, userId)).get(key);
 	if (!reason) return false;
-	await db.insert(subscription).values({ userId, workspaceId, entityKey: key, reason, lastSeenAt: now }).onConflictDoUpdate({ target: [subscription.userId, subscription.entityKey], set: { lastSeenAt: now } });
+	await db.insert(subscription).values({ userId, orgId: projectOrgId(workspaceId), workspaceId, entityKey: key, reason, lastSeenAt: now }).onConflictDoUpdate({ target: [subscription.userId, subscription.entityKey], set: { lastSeenAt: now } });
 	return true;
 }
 
@@ -129,7 +129,7 @@ export async function subscriptionOf(db: Db, workspaceId: string, userId: string
 export async function setSubscribed(db: Db, workspaceId: string, userId: string, key: string, on: boolean): Promise<void> {
 	await db
 		.insert(subscription)
-		.values({ userId, workspaceId, entityKey: key, reason: "subscribed", lastSeenAt: new Date(), muted: !on })
+		.values({ userId, orgId: projectOrgId(workspaceId), workspaceId, entityKey: key, reason: "subscribed", lastSeenAt: new Date(), muted: !on })
 		.onConflictDoUpdate({ target: [subscription.userId, subscription.entityKey], set: { muted: !on }, setWhere: eq(subscription.workspaceId, workspaceId) });
 }
 

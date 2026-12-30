@@ -1,6 +1,6 @@
 import type { EmailCategory, Notification } from "@yard/shared/contract";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { notification, user } from "../db/schema/index.ts";
+import { notification, projectOrgId, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { EMAIL_CATEGORIES } from "./email-preferences.ts";
 import { notificationEmail } from "./emails.ts";
@@ -43,7 +43,7 @@ export const subjects = {
 export async function notify(deps: AppDeps, input: { userId: string; workspaceId: string | null; kind: NotificationRow["kind"]; title: string; body: string; href: string; email?: EmailCategory; subject?: string }): Promise<void> {
 	const { email, ...values } = input;
 	if (input.subject) await settle(deps, input.subject, { userId: input.userId });
-	const [row] = await deps.db.insert(notification).values(values).returning();
+	const [row] = await deps.db.insert(notification).values({ ...values, orgId: values.workspaceId ? projectOrgId(values.workspaceId) : null }).returning();
 	if (!row) return;
 	deps.broker.publish(`user:${input.userId}`, "notification", toNotification(row));
 	if (!email) return;

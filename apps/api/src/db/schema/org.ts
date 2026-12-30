@@ -25,6 +25,10 @@ export const org = pgTable("org", {
 	/** An instance admin suspended every public name of this org on the edge. */
 	publicSuspendedAt: ts("public_suspended_at"),
 	publicSuspendedReason: text("public_suspended_reason"),
+	/** Where new runs go by default (plan D, DM29): a member's own machine, or a remote box. */
+	runDefault: text("run_default", { enum: ["own_machine", "remote_box"] }).notNull().default("own_machine"),
+	/** Wake a sleeping remote box when work needs it. */
+	wakeOfflineBoxes: boolean("wake_offline_boxes").notNull().default(true),
 	createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 	createdAt: createdAt(),
 });

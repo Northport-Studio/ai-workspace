@@ -15,6 +15,7 @@ import { requireOrgEditor, requireOrgMember } from "../lib/scope.ts";
 
 import { personalPolicy, requireWorkspace } from "../lib/workspace-scope.ts";
 import { createInvite } from "./invites.ts";
+import { assignKey } from "../lib/project-key.ts";
 
 const tags = ["workspaces"];
 const OrgParam = z.object({ org: z.string() });
@@ -113,6 +114,8 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			.insert(workspace)
 			.values({ orgId: scope.org.id, runnerId: target.id, name: body.name, slug: await workspaces.freeSlug(scope.org.id, body.name), useGpu: !!body.useGpu && gpu, createdBy: scope.auth.user.id, storageBucketId, closedProjectRetentionDays: body.closedProjectRetentionDays })
 			.returning();
+		// Its key (`YARD`), unique in the org (plan D, DM7).
+		row!.key = await assignKey(db, row!.id);
 		await deps.crew.seed(row!.id, scope.org.id);
 		await seedWorkspaceMods(db, scope.org.id, row!.id, scope.auth.user.id, deps.env.NEW_WORKSPACE_MODS);
 		void workspaces.provision(row!);

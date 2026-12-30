@@ -432,7 +432,7 @@ export function registerAdminInsightRoutes(v1: App, deps: AppDeps): void {
 			.select({
 				cur: s.inPeriod,
 				signedUp: count(),
-				inWorkspace: sql<number>`count(*) filter (where exists (select 1 from workspace_member m where m.user_id = ${who}) or exists (select 1 from workspace w where w.created_by = ${who}))`,
+				inWorkspace: sql<number>`count(*) filter (where exists (select 1 from project_member m where m.user_id = ${who}) or exists (select 1 from project w where w.created_by = ${who}))`,
 				ranAgent: sql<number>`count(*) filter (where ${turnBetween(0, 14)})`,
 				ranWeek1: sql<number>`count(*) filter (where ${turnBetween(0, 7)})`,
 				cameBack: sql<number>`count(*) filter (where ${turnBetween(7, 14)})`,

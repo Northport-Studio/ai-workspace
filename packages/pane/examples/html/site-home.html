@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yard - one linked workspace, agents that run where you do</title>
+<link rel="stylesheet" href="../../web/pane.css">
+</head>
+<body class="p-site">
+<header class="p-site-nav">
+  <div class="p-site-wrap">
+    <a class="p-site-brand" href="site-home.html"><span class="p-appmark"><img src="../../assets/logo/yard-mark.svg" alt=""></span>Yard</a>
+    <nav class="p-site-links" aria-label="Main">
+      <button class="p-site-link" data-menu="m-product" aria-haspopup="menu" aria-expanded="false">Product<svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button>
+      <button class="p-site-link" data-menu="m-resources" aria-haspopup="menu" aria-expanded="false">Resources<svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button>
+      <a class="p-site-link" href="#">Docs</a>
+      <a class="p-site-link" href="#">Pricing</a>
+      <a class="p-site-link" href="site-home.html#whats-new">Changelog</a>
+      <a class="p-site-link" href="site-home.html">Studio</a>
+    </nav>
+    <div class="p-site-nav-end">
+      <button class="p-ib" data-theme-toggle data-tip="Switch theme" aria-label="Switch theme"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-contrast"/></svg></button>
+      <a class="p-btn lg ghost" href="#">Sign in</a>
+      <a class="p-btn lg primary" href="#" data-toast="Downloading Yard 0.9 for macOS" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-download"/></svg>Download</a>
+    </div>
+  </div>
+</header>
+
+<!-- mega menu: Product -->
+<div class="p-menu p-site-mega" id="m-product" role="menu" aria-label="Product">
+  <div class="p-site-mega-col">
+    <div class="p-mhead">Apps - all linked to each other</div>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i o-issue" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg></span><span class="p-site-mi-text"><b>Items</b><small>Work agents do and you steer, linked to everything</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i o-doc" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg></span><span class="p-site-mi-text"><b>Docs</b><small>Specs and briefs that stay in sync with the work</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i o-message" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-message-square"/></svg></span><span class="p-site-mi-text"><b>Chat</b><small>Threads with people and agents in one place</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i o-file" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg></span><span class="p-site-mi-text"><b>Files</b><small>Storage with previews, versions and comments</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i o-prototype" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg></span><span class="p-site-mi-text"><b>Prototypes</b><small>Clickable builds people can comment on</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i o-run" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-activity"/></svg></span><span class="p-site-mi-text"><b>Runs</b><small>Every agent run, step by step, with its output</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i o-test" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-flask-conical"/></svg></span><span class="p-site-mi-text"><b>Tests</b><small>Results linked to the issue they cover</small></span></a>
+  </div>
+  <div class="p-site-mega-col">
+    <div class="p-mhead">Platform</div>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-sparkles"/></svg></span><span class="p-site-mi-text"><b>Agents</b><small>Work in every app and show each step</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-link"/></svg></span><span class="p-site-mi-text"><b>Linked objects</b><small>One chip for every thing, drag it anywhere</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg></span><span class="p-site-mi-text"><b>Run anywhere</b><small>Your Mac, a remote box or the web</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-square-terminal"/></svg></span><span class="p-site-mi-text"><b>CLI and API</b><small><code class="p-mono" style="font-size:11.5px">yard run</code>, webhooks, local socket</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-hard-drive"/></svg></span><span class="p-site-mi-text"><b>Storage</b><small>Every doc, item and flow is a folder you own</small></span></a>
+  </div>
+  <div class="p-site-mega-col">
+    <div class="p-mhead">Made for</div>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user"/></svg></span><span class="p-site-mi-text"><b>Solo builders</b><small>Free, local, every app. Bring your own model keys.</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-users"/></svg></span><span class="p-site-mi-text"><b>Teams</b><small>One shared org, a project per product, remote boxes</small></span></a>
+    <a class="p-mi" role="menuitem" tabindex="-1" href="#"><span class="p-site-mi-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-briefcase"/></svg></span><span class="p-site-mi-text"><b>Client work</b><small>Share a prototype, collect feedback as comments</small></span></a>
+    <div class="p-msep"></div>
+    <div class="p-mhead">Stories</div>
+    <a class="p-mi plain" role="menuitem" tabindex="-1" href="site-home.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-up-right"/></svg>Northport ships client portals</a>
+    <a class="p-mi plain" role="menuitem" tabindex="-1" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-up-right"/></svg>Fjord Bikes reviews checkout</a>
+    <a class="p-mi plain" role="menuitem" tabindex="-1" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-up-right"/></svg>Playtesting Ferry in Yard</a>
+  </div>
+  <div class="p-site-mega-feature">
+    <div class="p-scene" style="background:#e9eef8">
+      <svg viewBox="0 0 260 132" preserveAspectRatio="xMidYMid slice">
+        <rect width="260" height="132" fill="#e8edf7"/>
+        <g transform="translate(18 26)"><rect width="88" height="62" rx="4" fill="#fff" stroke="#cfd6e4"/><rect x="8" y="8" width="40" height="5" rx="2" fill="#2f63e0"/><rect x="8" y="19" width="70" height="4" rx="2" fill="#dfe3ea"/><rect x="8" y="27" width="56" height="4" rx="2" fill="#dfe3ea"/><rect x="8" y="35" width="62" height="4" rx="2" fill="#dfe3ea"/><circle cx="12" cy="52" r="3" fill="#b97900"/><rect x="18" y="50" width="40" height="4" rx="2" fill="#c9cfda"/><rect x="-6" y="64" width="100" height="5" rx="2" fill="#b9c2d3"/></g>
+        <g transform="translate(152 18)"><rect width="90" height="80" rx="4" fill="#1c1b19"/><rect x="8" y="9" width="30" height="4" rx="2" fill="#5b8cff"/><g fill="#3d3c39"><rect x="8" y="22" width="74" height="7" rx="2"/><rect x="8" y="34" width="74" height="7" rx="2"/><rect x="8" y="46" width="74" height="7" rx="2"/></g><circle cx="14" cy="25.5" r="2" fill="#45b97a"/><circle cx="14" cy="37.5" r="2" fill="#45b97a"/><circle cx="14" cy="49.5" r="2" fill="#e3a531"/><rect x="8" y="62" width="44" height="9" rx="2" fill="#3a6ff0"/></g>
+        <path d="M112 58 C 126 58, 132 54, 146 54" stroke="#2f63e0" stroke-width="2" fill="none" stroke-dasharray="3 3"/><path d="M142 50 l5 4 -5 4" stroke="#2f63e0" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <rect x="70" y="106" width="120" height="16" rx="3" fill="#fff" stroke="#cfd6e4"/><circle cx="80" cy="114" r="3" fill="#2f63e0"/><rect x="88" y="112" width="70" height="4" rx="2" fill="#9aa5b8"/>
+      </svg>
+    </div>
+    <span class="p-badge accent" style="width:fit-content">New in 0.9</span>
+    <div class="t">Move a run to a remote box while it is running</div>
+    <div class="d">Start on your laptop, hand the heavy test suite to box-eu-2, and keep the same run card, steps and logs.</div>
+    <a class="p-site-more" href="#whats-new" style="font-size:13px">Read the changelog<svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-right"/></svg></a>
+  </div>
+  <div class="p-site-mega-foot">
+    <span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-command"/></svg><span class="p-kbd">Cmd+K</span> search docs and changelog</span>
+    <span class="p-c3">-</span>
+    <span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-laptop"/></svg>macOS</span><span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-monitor"/></svg>Linux</span><span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-globe"/></svg>Web</span>
+    <span style="margin-left:auto"><span class="p-status ok"></span>All systems normal</span>
+  </div>
+</div>
+
+<!-- Resources: plain menu -->
+<div class="p-menu wide" id="m-resources" role="menu" aria-label="Resources">
+  <a class="p-mi" role="menuitem" tabindex="-1" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-book-open"/></svg>Docs</a>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-graduation-cap"/></svg>Guides<span class="p-mi-meta">24</span></a>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="#whats-new"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-newspaper"/></svg>Changelog<span class="p-mi-meta">0.9.0</span></a>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-square-terminal"/></svg>CLI reference</a>
+  <div class="p-msep"></div>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-messages-square"/></svg>Community chat</a>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-life-buoy"/></svg>Support</a>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-activity"/></svg>Status<span class="p-mi-meta">All normal</span></a>
+</div>
+
+
+<main>
+  <!-- hero -->
+  <section class="p-site-hero">
+    <div class="p-site-wrap">
+      <a class="p-site-pill" href="#whats-new"><span class="p-badge accent">0.9</span>Move a run between machines while it runs<svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-right"/></svg></a>
+      <h1 class="p-site-display">Every project, linked. <span class="soft">Agents that run where you do.</span></h1>
+      <p class="p-site-lede">Issues, docs, chat, files, prototypes and runs live in one place and link to each other. Agents work across all of it, on your Mac, on a remote box or in the browser.</p>
+      <div class="p-site-actions">
+        <a class="p-btn xl primary" href="#" data-toast="Downloading Yard 0.9 for macOS" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-download"/></svg>Download for macOS</a>
+        <a class="p-btn xl" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-globe"/></svg>Open in browser</a>
+      </div>
+      <div class="p-site-note"><span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg>Free for solo work</span><span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-laptop"/></svg>macOS and Linux</span><span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-lock"/></svg>Your files stay on your machine</span></div>
+    </div>
+  </section>
+
+  <div class="p-site-wrap">
+    <div class="p-site-stage">
+      <div class="p-site-shot">
+<div class="p-shell contained has-agent p-site-shot-shell">
+  <nav class="p-rail dense" aria-label="Apps">
+  <a class="p-appmark" href="index.html" aria-label="Yard"><img src="../../assets/logo/yard-mark.svg" alt=""></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Home" data-tip-side="right" aria-label="Home"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-layout-dashboard"/></svg></a>
+  <a class="p-rail-btn" href="inbox.html" data-tip="Inbox" data-tip-side="right" aria-label="Inbox"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg><span class="p-count">4</span></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Chat" data-tip-side="right" aria-label="Chat"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-messages-square"/></svg></a>
+  <span class="p-rail-sep"></span>
+  <a class="p-rail-btn is-current" href="issues-board.html" aria-current="page" data-tip="Items" data-tip-side="right" aria-label="Items"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg></a>
+  <a class="p-rail-btn" href="docs.html" data-tip="Docs" data-tip-side="right" aria-label="Docs"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg></a>
+  <a class="p-rail-btn" href="files.html" data-tip="Files" data-tip-side="right" aria-label="Files"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder"/></svg></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Photos" data-tip-side="right" aria-label="Photos"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-images"/></svg></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Prototypes" data-tip-side="right" aria-label="Prototypes"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Runs" data-tip-side="right" aria-label="Runs"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-activity"/></svg><span class="p-status danger"></span></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Automations" data-tip-side="right" aria-label="Automations"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-workflow"/></svg></a>
+  <a class="p-rail-btn" href="index.html" data-tip="Apps" data-tip-side="right" aria-label="Apps"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-app-window"/></svg></a>
+  <div class="p-rail-foot">
+    <a class="p-rail-btn" href="settings.html" data-tip="Settings" data-tip-side="right" aria-label="Settings"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings"/></svg></a>
+    <span class="p-avatar p-hue2">AL</span>
+  </div>
+</nav>
+  <aside class="p-sidebar">
+    <div class="p-side-head"><button class="p-ws" data-menu="m-ws"><span class="p-avatar sm p-hue5 p-orgmark">NS</span>Northport Studio<svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevrons-up-down"/></svg></button><button class="p-ib sm" aria-label="New item" data-tip="New item" data-tip-kbd="C"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-square-pen"/></svg></button></div><div class="p-side-scope"><button class="p-scope" data-menu="m-scope" data-tip="Project scope, kept across apps" data-tip-kbd="Cmd+P"><span class="p-pdot p-hue4" aria-hidden="true"></span><span class="p-scope-name">Harbor CMS</span><span class="p-scope-key">HAR</span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div>
+    <div class="p-search sm p-site-shot-search"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-search"/></svg><input placeholder="Search Harbor CMS"><span class="p-kbd">Cmd+K</span></div>
+    <div class="p-side-label">Harbor CMS</div>
+    <nav class="p-nav">
+      <a class="p-nav-item" href="#" aria-current="page"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-list"/></svg><span class="p-nav-label">All items</span><span class="p-nav-count">31</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-square-kanban"/></svg><span class="p-nav-label">Board</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg><span class="p-nav-label">Backlog</span><span class="p-nav-count">48</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-refresh-cw"/></svg><span class="p-nav-label">Cycle 12</span><span class="p-nav-count">9 days</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user"/></svg><span class="p-nav-label">My issues</span><span class="p-nav-count">7</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-sparkles"/></svg><span class="p-nav-label">Agent queue</span><span class="p-nav-count">2</span></a>
+    </nav>
+    <div class="p-side-label">Saved views</div>
+    <nav class="p-nav">
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-layers"/></svg><span class="p-nav-label">Image pipeline</span></a>
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-flask-conical"/></svg><span class="p-nav-label">Failing tests</span><span class="p-nav-count">1</span></a>
+    </nav>
+    <div class="p-side-foot">
+      <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg><span class="p-nav-label">Machines</span><span class="p-nav-count">3 online</span></a>
+    </div>
+  </aside>
+  <section class="p-main">
+    <div class="p-main-head">
+      <nav class="p-crumbs" aria-label="Location"><a href="index.html">Northport Studio</a><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg><a href="index.html" class="p-crumb-proj"><span class="p-pdot p-hue4" aria-hidden="true"></span>Harbor CMS</a><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg><span>Items</span></nav>
+      <div class="p-main-actions">
+        <div class="p-seg sm"><button class="p-seg-item" aria-pressed="true">List</button><button class="p-seg-item" aria-pressed="false">Board</button></div>
+        <button class="p-btn sm primary"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New item</button>
+      </div>
+    </div>
+    <div class="p-main-body">
+      <div class="p-list" data-selectable tabindex="0">
+        <div class="p-group-head"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg>In progress<span class="p-count muted">3</span></div>
+        <div class="p-row tall is-selected" draggable="true" data-obj-label="HAR-237"><svg class="p-i o-issue" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>
+          <div class="p-row-main"><span class="p-row-title">Image crops lose focal point</span><span class="p-row-sub">HAR-237 - Content model - v2</span></div>
+          <span class="p-badge warning">High</span><span class="p-avatar sm p-hue4">IR</span></div>
+        <div class="p-row tall" draggable="true" data-obj-label="HAR-214"><svg class="p-i o-issue" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>
+          <div class="p-row-main"><span class="p-row-title">Runs stall when the remote box sleeps</span><span class="p-row-sub">HAR-214 - Run #1179</span></div>
+          <span class="p-badge danger">Urgent</span><span class="p-avatar sm p-hue2">AL</span></div>
+        <div class="p-row tall" draggable="true" data-obj-label="HAR-226"><svg class="p-i o-issue" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>
+          <div class="p-row-main"><span class="p-row-title">Draft badge missing on preview pages</span><span class="p-row-sub">HAR-226 - used by <span class="p-proj" title="Fjord Bikes"><span class="p-pdot p-hue3" aria-hidden="true"></span>FJB</span> Checkout flow v3</span></div>
+          <span class="p-avatar sm p-hue3">MB</span></div>
+        <div class="p-group-head"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg>Todo<span class="p-count muted">5</span></div>
+        <div class="p-row tall" draggable="true" data-obj-label="HAR-231"><svg class="p-i p-c3" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg>
+          <div class="p-row-main"><span class="p-row-title">Slug field accepts spaces</span><span class="p-row-sub">HAR-231 - schema.ts</span></div>
+          <span class="p-avatar agent ag-claude sm" title="Claude">Cl</span></div>
+        <div class="p-row tall" draggable="true" data-obj-label="HAR-233"><svg class="p-i p-c3" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg>
+          <div class="p-row-main"><span class="p-row-title">Roles page shows deleted users</span><span class="p-row-sub">HAR-233 - Ines Ruiz</span></div>
+          <span class="p-avatar sm p-hue4">IR</span></div>
+        <div class="p-row tall" draggable="true" data-obj-label="HAR-235"><svg class="p-i p-c3" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg>
+          <div class="p-row-main"><span class="p-row-title">Agent summary cuts off long docs</span><span class="p-row-sub">HAR-235 - Runbook - deploying</span></div>
+          <span class="p-avatar sm p-hue3">MB</span></div>
+        <div class="p-row tall" draggable="true" data-obj-label="HAR-238"><svg class="p-i p-c3" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg>
+          <div class="p-row-main"><span class="p-row-title">Search index misses archived entries</span><span class="p-row-sub">HAR-238 - Search index</span></div>
+          <span class="p-avatar sm p-hue4">IR</span></div>
+        <div class="p-group-head"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg>Done this week<span class="p-count muted">12</span></div>
+        <div class="p-row tall" draggable="true" data-obj-label="HAR-229"><svg class="p-i p-site-ok" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg>
+          <div class="p-row-main"><span class="p-row-title">Preview links expire after 7 days</span><span class="p-row-sub">HAR-229 - Run #1176</span></div>
+          <span class="p-avatar agent ag-claude sm" title="Claude">Cl</span></div>
+      </div>
+    </div>
+  </section>
+  <aside class="p-agentpanel">
+    <div class="p-agentpanel-head"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span><span class="p-agent-name">Claude</span><a class="p-chip" data-type="issue" draggable="true" data-obj-label="HAR-237"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-chip-id">HAR-237</span></a><button class="p-ib sm" aria-label="History"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-history"/></svg></button><button class="p-ib sm" aria-label="Close panel"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-panel-right"/></svg></button></div>
+    <div class="p-agentpanel-body">
+      <div class="p-msg mine"><div class="p-msg-body"><p>Store the focal point with the crop, then run the tests on a remote box.</p></div></div>
+      <div class="p-msg"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span><div class="p-msg-body"><div class="p-msg-meta"><b>Claude</b><span class="p-c3">10:44</span></div>
+        <p>Added <span class="p-mono">focalX</span> and <span class="p-mono">focalY</span> to the image field, from <a class="p-chip inline" data-type="doc"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-chip-title">Content model - v2</span></a>.</p></div></div>
+      <div class="p-run is-running">
+        <div class="p-run-head"><svg class="p-i o-run" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-activity"/></svg><div style="min-width:0"><div class="p-run-title">Run #1184</div><div class="p-run-sub">Remote - box-eu-2 - 1 min 52 s</div></div><button class="p-ib sm" aria-label="Run options"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></div>
+        <div class="p-run-section"><ol class="p-steps">
+          <li class="p-step done"><span class="p-step-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg></span><div class="p-step-text"><div>Edit image field</div><div class="p-tool"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-pencil"/></svg><span class="p-tool-name">edit</span><span class="p-tool-arg">src/fields/image.ts +14 -3</span><span class="p-tool-res ok">ok</span></div></div><span class="p-step-time">21 s</span></li>
+          <li class="p-step running"><span class="p-step-ic"><svg class="p-i spin" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-loader-circle"/></svg></span><div class="p-step-text"><div>Run tests</div><div class="p-tool"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-terminal"/></svg><span class="p-tool-name">bash</span><span class="p-tool-arg">pnpm test --filter harbor</span></div></div><span class="p-step-time">38 s</span></li>
+          <li class="p-step pending"><span class="p-step-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg></span><div class="p-step-text"><div>Build prototype</div></div><span class="p-step-time">-</span></li>
+        </ol></div>
+        <div class="p-run-foot"><button class="p-btn sm"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-square"/></svg>Stop</button><button class="p-btn sm ghost"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-laptop"/></svg>Move to local</button></div>
+      </div>
+    </div>
+    <div class="p-agentpanel-foot"><div class="p-composer"><div contenteditable="true" data-placeholder="Ask the agent, # to link an object"></div><div class="p-composer-bar"><button class="p-ib sm" aria-label="Link object"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-hash"/></svg></button><button class="p-ib sm" aria-label="Attach"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-paperclip"/></svg></button><button class="p-btn sm primary">Send</button></div></div></div>
+  </aside>
+  <footer class="p-statusbar">
+    <button class="p-status-item ok"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg>Synced</button>
+    <button class="p-status-item"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-git-branch"/></svg>main</button>
+    <button class="p-status-item"><svg class="p-i spin" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-loader-circle"/></svg>Running 42 tests</button>
+    <span class="p-right">
+      <span class="p-status-item"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-sparkles"/></svg>2 agent runs</span>
+      <button class="p-runloc" data-loc="remote" data-menu="m-loc" data-anchor><span class="p-status"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg><span class="p-runloc-label">Remote - box-eu-2</span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-up"/></svg></button>
+    </span>
+  </footer>
+</div>
+</div>
+
+      <span class="p-site-callout at-tl"><svg class="p-i o-issue" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-link"/></svg><b>HAR-237</b> linked to 4 objects</span>
+      <span class="p-site-callout at-br"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg>Run moved to <b>Remote - box-eu-2</b></span>
+    </div>
+  </div>
+
+  <!-- logos -->
+  <div class="p-site-wrap">
+    <div class="p-site-logos">
+      <span class="lbl">Used by studios and their clients</span>
+      <div class="p-site-logo-row">
+        <span class="p-site-logo"><svg width="22" height="22" viewBox="0 0 22 22"><circle cx="6" cy="15" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="15" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 15 L10 6 L16 15 M9 6h4" fill="none" stroke="currentColor" stroke-width="2"/></svg>Fjord Bikes</span>
+        <span class="p-site-logo serif">Lattys Nails</span>
+        <span class="p-site-logo"><svg width="20" height="20" viewBox="0 0 20 20"><rect x="1" y="7" width="3" height="6" rx="1" fill="currentColor"/><rect x="16" y="7" width="3" height="6" rx="1" fill="currentColor"/><rect x="4" y="9" width="12" height="2" fill="currentColor"/></svg>GymTrack</span>
+        <span class="p-site-logo wide">MARRIK</span>
+        <span class="p-site-logo"><svg width="18" height="22" viewBox="0 0 18 22"><path d="M6 21h6l-1-13H7z M5 8h8 M7 4h4v4H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M1 3l4 2M17 3l-4 2" stroke="currentColor" stroke-width="2"/></svg>Lighthouse</span>
+        <span class="p-site-logo mono">ferry.gg</span>
+        <span class="p-site-logo serif" style="font-style:italic">Haldor &amp; Co</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- features -->
+  <section class="p-site-section" id="product">
+    <div class="p-site-wrap">
+      <div class="p-site-sechead">
+        <div><span class="p-site-index">01 - Linked objects</span><h2 class="p-site-h1">Everything is a thing <span class="soft">you can link, drag and talk about.</span></h2></div>
+        <p class="p-site-body">An issue, a doc paragraph, a test, a chat message and a prototype screen are all objects with a chip. Mention one, drop it on another, and both sides know.</p>
+      </div>
+
+      <div class="p-site-feature">
+        <div class="p-site-feature-text">
+          <span class="p-site-kicker"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-link"/></svg>Links both ways</span>
+          <h3 class="p-site-h2">Drop a file on a prototype. The issue sees it too.</h3>
+          <p class="p-site-body">Chips work the same in every app. Drag one onto a card, a row or a comment to attach it. Hover one to preview it without leaving what you are doing.</p>
+          <ul class="p-site-points">
+            <li><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg><span><b>Type # anywhere</b> to link an issue, doc, run or person</span></li>
+            <li><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg><span><b>Backlinks</b> on every object show where it is used</span></li>
+            <li><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg><span><b>Broken links</b> stay visible when a target is deleted</span></li>
+          </ul>
+          <a class="p-site-more" href="#">How linking works<svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-right"/></svg></a>
+        </div>
+        <div class="p-site-visual dots p-site-linkviz">
+          <div class="p-card p-site-linkviz-doc">
+            <div class="p-card-head"><svg class="p-i o-doc" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><b>Content model - v2</b><span class="p-c3 p-ml-auto" style="font-size:12px">Doc - edited 2h ago</span></div>
+            <div class="p-card-body p-site-prose-sm">
+              <p>Image fields store a crop as a ratio plus a focal point. See <a class="p-chip inline" data-type="issue" draggable="true" data-obj-label="HAR-237" tabindex="0"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-chip-id">HAR-237</span></a> for the bug that started this.</p>
+              <p>Built into <a class="p-chip inline" data-type="prototype" draggable="true" data-obj-label="Checkout flow v3" tabindex="0"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg><span class="p-pdot p-hue3" aria-hidden="true"></span><span class="p-chip-title">Checkout flow v3</span></a>, covered by <a class="p-chip inline" data-type="test" draggable="true" data-obj-label="crop keeps focal point" tabindex="0"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-flask-conical"/></svg><span class="p-chip-title">crop keeps focal point</span></a>.</p>
+            </div>
+            <div class="p-card-foot"><div class="p-chips"><a class="p-chip" data-type="person"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user"/></svg><span class="p-chip-title">Ines Ruiz</span></a><a class="p-chip" data-type="message"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-message-square"/></svg><span class="p-chip-title">Mo - 09:15</span></a></div></div>
+          </div>
+          <div class="p-drop is-armed p-site-linkviz-drop" data-drop="Checkout flow v3" data-force="over" data-drop-verb="Attached" data-drop-icon="paperclip" data-drop-hint="Attach to Checkout flow v3">
+            <div class="p-hstack" style="gap:6px;font-size:12px"><svg class="p-i o-prototype" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg><span class="p-c2">Prototype in <span class="p-proj" title="Fjord Bikes"><span class="p-pdot p-hue3" aria-hidden="true"></span>FJB</span></span><span class="p-badge success p-ml-auto">Built 10:46</span></div>
+            <div class="p-scene p-site-linkviz-scene">
+              <svg viewBox="0 0 300 96" preserveAspectRatio="xMidYMid slice"><rect width="300" height="96" fill="#f4efe6"/><rect x="0" y="0" width="300" height="14" fill="#1f3b33"/><rect x="10" y="5" width="34" height="4" rx="2" fill="#e8d9bd"/><rect x="14" y="24" width="120" height="62" rx="3" fill="#fff"/><path d="M30 72 l14 -22 l12 14 l8 -8 l16 16z" fill="#c7d8c9"/><circle cx="104" cy="40" r="7" fill="#e2b04a"/><rect x="146" y="26" width="90" height="6" rx="2" fill="#1f3b33"/><rect x="146" y="38" width="130" height="4" rx="2" fill="#d6cfc1"/><rect x="146" y="46" width="110" height="4" rx="2" fill="#d6cfc1"/><rect x="146" y="64" width="64" height="16" rx="3" fill="#198a7b"/><rect x="216" y="64" width="40" height="16" rx="3" fill="#fff" stroke="#d6cfc1"/></svg>
+            </div>
+            <div class="p-site-linkviz-title">Checkout flow v3</div>
+            <div class="p-chips" data-drop-list><a class="p-chip" data-type="issue"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-chip-id">FJB-212</span></a></div>
+            <span class="p-drop-hint"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-paperclip"/></svg>Attach to Checkout flow v3</span>
+          </div>
+          <div class="p-drag-ghost p-site-linkviz-ghost">
+            <span class="p-chip is-ghost" data-type="file"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg><span class="p-chip-title">hero-crop@2x.png</span><span class="p-count p-drag-badge">2</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-site-feature flip">
+        <div class="p-site-feature-text">
+          <span class="p-site-kicker"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-sparkles"/></svg>Agents in every app</span>
+          <h3 class="p-site-h2">Agents show their work, step by step.</h3>
+          <p class="p-site-body">Ask from a comment, an issue or the agent panel. Every run lists the files it read, the edits it made and the tests it ran, and links them back to the issue.</p>
+          <ul class="p-site-points">
+            <li><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg><span><b>Run cards</b> with steps, tool calls and test results</span></li>
+            <li><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg><span><b>Stop, retry or move</b> a run without losing its log</span></li>
+            <li><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg><span><b>Bring your own keys</b> or use the models included in Studio</span></li>
+          </ul>
+          <a class="p-site-more" href="#">Read about agents<svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-right"/></svg></a>
+        </div>
+        <div class="p-site-visual" style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start;min-height:0">
+          <div class="p-thread" style="background:var(--raised);border-radius:4px;box-shadow:0 0 0 1px var(--line), var(--shadow-1)">
+            <div class="p-thread-head"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-message-square"/></svg>Comments on <a class="p-chip" data-type="issue"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-chip-id">HAR-237</span></a></div>
+            <div class="p-comment">
+              <span class="p-avatar p-hue4">IR</span>
+              <div class="p-comment-meta"><b>Ines Ruiz</b><span class="p-c3">Today 10:42</span></div>
+              <div class="p-comment-body"><div class="p-comment-quote">Crops are stored as a ratio, not as pixels.</div><p>Can the agent keep the focal point when we re-crop?</p>
+                <div class="p-comment-actions"><button class="p-react on"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-thumbs-up"/></svg>2</button><button class="p-tbtn"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-reply"/></svg>Reply</button></div></div>
+            </div>
+            <div class="p-comment is-agent">
+              <span class="p-avatar agent"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-bot"/></svg></span>
+              <div class="p-comment-meta"><b>Claude</b><span class="p-c3">10:44 - Remote - box-eu-2</span></div>
+              <div class="p-comment-body"><p>Added <span class="p-mono">focalX</span> and <span class="p-mono">focalY</span>, rebuilt <a class="p-chip inline" data-type="prototype"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg><span class="p-pdot p-hue3" aria-hidden="true"></span><span class="p-chip-title">Checkout flow v3</span></a>. One test still fails.</p>
+                <div class="p-comment-actions"><button class="p-tbtn"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-activity"/></svg>Open run</button><button class="p-tbtn"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg>Resolve</button></div></div>
+            </div>
+          </div>
+          <div class="p-run is-failed" style="background:var(--raised)">
+            <div class="p-run-head"><svg class="p-i o-run" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-bot"/></svg><div style="min-width:0"><div class="p-run-title">Store focal point with crops</div><div class="p-run-sub">Run #1184 - Remote - box-eu-2 - 2 min 14 s</div></div></div>
+            <div class="p-run-section"><ol class="p-steps">
+              <li class="p-step done"><span class="p-step-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg></span><div class="p-step-text"><div>Read Content model - v2</div><div class="p-tool"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-tool-name">read</span><span class="p-tool-arg">docs/content-model.md</span><span class="p-tool-res ok">212 lines</span></div></div><span class="p-step-time">3 s</span></li>
+              <li class="p-step done"><span class="p-step-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg></span><div class="p-step-text"><div>Edit image field</div><div class="p-tool"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-pencil"/></svg><span class="p-tool-name">edit</span><span class="p-tool-arg">src/fields/image.ts +14 -3</span><span class="p-tool-res ok">ok</span></div></div><span class="p-step-time">21 s</span></li>
+              <li class="p-step failed"><span class="p-step-ic"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-x"/></svg></span><div class="p-step-text"><div>Run tests</div><div class="p-tool"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-terminal"/></svg><span class="p-tool-name">bash</span><span class="p-tool-arg">pnpm test --filter harbor</span><span class="p-tool-res err">exit 1</span></div></div><span class="p-step-time">1 min 32 s</span></li>
+            </ol></div>
+            <div class="p-run-section"><div class="p-tests">
+              <div class="p-tests-sum"><b>41 of 42 passed</b><span class="p-c3">1 failed</span></div>
+              <div class="p-tests-bar"><span class="pass" style="flex:41"></span><span class="fail" style="flex:1"></span></div>
+              <div class="p-test-row fail"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-x"/></svg>crop.test.ts > keeps focal point</div>
+            </div></div>
+            <div class="p-run-foot"><button class="p-btn sm primary" data-toast="Run #1185 started on Remote - box-eu-2" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Retry</button><button class="p-btn sm ghost" data-menu="m-loc"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg>Run elsewhere</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="p-site-section lined">
+    <div class="p-site-wrap">
+      <div class="p-site-sechead">
+        <div><span class="p-site-index">02 - Local and remote</span><h2 class="p-site-h1">Start on your laptop. <span class="soft">Finish on a box with 32 cores.</span></h2></div>
+        <p class="p-site-body">The same org and projects run locally, on your own remote machines or in the browser. The status bar always says where a run is happening, and you can move it mid-run.</p>
+      </div>
+      <div class="p-site-grid cols-2">
+        <div class="p-site-tile">
+          <span class="p-site-kicker"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg>Run location</span>
+          <h3 class="p-site-h3">Pick a machine per run, or for a whole project</h3>
+          <p class="p-site-body" style="font-size:14px">Runs, tests and builds go where you point them. Your editor and files stay local.</p>
+          <div class="p-site-visual p-site-locviz">
+            <div class="p-menu static wide" role="menu" aria-label="Run location">
+              <div class="p-mhead">Run on</div>
+              <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-loc="local" data-label="Local - ada-mbp" data-icon="laptop"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-laptop"/></svg><span class="p-loc-text">Local - ada-mbp<small>This Mac - 3 runs today</small></span></div>
+              <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="true" tabindex="-1" data-loc="remote" data-label="Remote - box-eu-2" data-icon="server"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg><span class="p-loc-text">Remote - box-eu-2<small>Frankfurt - 32 cores</small></span></div>
+              <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-loc="remote" data-label="Remote - box-us-1" data-icon="server"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg><span class="p-loc-text">Remote - box-us-1<small>Virginia - idle</small></span></div>
+              <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-loc="web" data-label="Web" data-icon="globe"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-globe"/></svg><span class="p-loc-text">Web<small>No shell access</small></span></div>
+            </div>
+            <div class="p-site-locviz-side">
+              <div class="p-list p-site-raised-list">
+                <div class="p-row"><svg class="p-i spin" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-loader-circle"/></svg><span class="p-row-title">Run #1186 - tests</span><span class="p-row-meta">box-eu-2</span></div>
+                <div class="p-row"><svg class="p-i p-site-ok" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg><span class="p-row-title">Run #1183 - build</span><span class="p-row-meta">ada-mbp</span></div>
+                <div class="p-row"><svg class="p-i p-t-danger" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-x"/></svg><span class="p-row-title">Run #1184 - tests</span><span class="p-row-meta">box-eu-2</span></div>
+                <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg><span class="p-row-title">Run #1187 - preview</span><span class="p-row-meta">Web</span></div>
+              </div>
+              <div class="p-statusbar p-site-statusbar-inset">
+                <span class="p-right"><button class="p-runloc" data-loc="remote" data-menu="m-loc" data-anchor><span class="p-status"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg><span class="p-runloc-label">Remote - box-eu-2</span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-up"/></svg></button></span>
+              </div>
+              <p class="p-site-locviz-note">Pick a machine on the left, the status bar follows.</p>
+            </div>
+          </div>
+        </div>
+        <div class="p-site-tile">
+          <span class="p-site-kicker"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg>Prototypes</span>
+          <h3 class="p-site-h3">Share a clickable build, get feedback as comments</h3>
+          <p class="p-site-body" style="font-size:14px">Agents build prototypes from issues and docs. Clients click through and drop pins, and every pin becomes a linked comment.</p>
+          <div class="p-site-visual p-site-visual-flush">
+            <div class="p-scene p-site-fill">
+              <svg viewBox="0 0 560 300" preserveAspectRatio="xMidYMid slice"><rect width="560" height="300" fill="#f4efe6"/><rect width="560" height="30" fill="#1f3b33"/><rect x="18" y="11" width="64" height="8" rx="2" fill="#e8d9bd"/><g fill="#c9d8cf"><rect x="380" y="12" width="34" height="6" rx="2"/><rect x="424" y="12" width="34" height="6" rx="2"/><rect x="468" y="12" width="34" height="6" rx="2"/></g><circle cx="530" cy="15" r="7" fill="#e2b04a"/><rect x="24" y="52" width="250" height="210" rx="4" fill="#fff"/><path d="M50 210 c 20 -40 40 -40 60 -10 c 14 -24 30 -26 48 0 l 30 0" stroke="#1f3b33" stroke-width="5" fill="none"/><circle cx="74" cy="214" r="26" fill="none" stroke="#1f3b33" stroke-width="5"/><circle cx="196" cy="214" r="26" fill="none" stroke="#1f3b33" stroke-width="5"/><path d="M74 214 L110 160 L170 160 L196 214 M110 160 L130 214 L170 160 M100 146 h24 M162 148 l10 -8" stroke="#198a7b" stroke-width="5" fill="none" stroke-linejoin="round"/><rect x="296" y="56" width="150" height="12" rx="3" fill="#1f3b33"/><rect x="296" y="76" width="220" height="6" rx="3" fill="#d6cfc1"/><rect x="296" y="88" width="190" height="6" rx="3" fill="#d6cfc1"/><rect x="296" y="110" width="110" height="18" rx="3" fill="#efe7da"/><rect x="296" y="140" width="240" height="40" rx="4" fill="#fff" stroke="#d6cfc1"/><rect x="308" y="154" width="60" height="6" rx="3" fill="#8a8274"/><rect x="460" y="152" width="64" height="16" rx="3" fill="#f4efe6"/><rect x="296" y="190" width="240" height="40" rx="4" fill="#fff" stroke="#d6cfc1"/><rect x="308" y="204" width="80" height="6" rx="3" fill="#8a8274"/><rect x="296" y="242" width="240" height="30" rx="4" fill="#198a7b"/><rect x="380" y="254" width="72" height="6" rx="3" fill="#e9f4f1"/></svg>
+            </div>
+            <span class="p-pin p-site-pin1">1</span>
+            <span class="p-pin p-site-pin2">2</span>
+            <div class="p-comment p-site-pincomment">
+              <span class="p-avatar sm p-hue3">MB</span>
+              <div class="p-comment-meta"><b>Mo Berg</b><span class="p-c3">client</span><span class="p-c3">2 min ago</span></div>
+              <div class="p-comment-body"><p>Can the frame size picker sit above the price?</p>
+                <div class="p-comment-actions"><button class="p-tbtn" data-toast="Created FJB-239 from comment"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Make issue</button><button class="p-tbtn"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-sparkles"/></svg>Ask agent</button></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="p-site-grid cols-4" style="margin-top:40px">
+        <div class="p-site-mini"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-command"/></svg><b>Keyboard first</b><p>Cmd+K opens any object, command or run. Every menu works with arrows.</p></div>
+        <div class="p-site-mini"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-wifi-off"/></svg><b>Works offline</b><p>Local projects sync when you are back. Nothing waits on a server.</p></div>
+        <div class="p-site-mini"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-message-square"/></svg><b>Comments on anything</b><p>Threads on issues, doc lines, files, test runs and prototype pins.</p></div>
+        <div class="p-site-mini"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-square-terminal"/></svg><b>CLI and API</b><p><span class="p-mono">yard run --on box-eu-2</span> from any shell, webhooks for the rest.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- what's new -->
+  <section class="p-site-section lined" id="whats-new">
+    <div class="p-site-wrap">
+      <div class="p-site-sechead">
+        <div><span class="p-site-index">03 - What's new</span><h2 class="p-site-h1">Shipped every week, <span class="soft">in public.</span></h2></div>
+        <div style="flex-direction:row;gap:8px;justify-content:flex-end;align-items:center">
+          <div class="p-seg" data-exclusive><button class="p-seg-item" aria-pressed="true">All</button><button class="p-seg-item" aria-pressed="false">New</button><button class="p-seg-item" aria-pressed="false">Fixed</button></div>
+          <a class="p-btn" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-rss"/></svg>Subscribe</a>
+        </div>
+      </div>
+      <div class="p-site-log">
+        <a class="p-site-log-row" href="#"><span class="date">Dec 22, 2026</span><span class="ver">0.9.0</span><span class="p-badge accent">New</span><span class="ttl">Move a running agent run between machines without losing steps or logs</span><span class="p-chips"><span class="p-chip" data-type="run"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-activity"/></svg><span class="p-chip-title">Runs</span></span></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></a>
+        <a class="p-site-log-row" href="#"><span class="date">Dec 22, 2026</span><span class="ver">0.9.0</span><span class="p-badge accent">New</span><span class="ttl">Prototype pins turn into linked comments, and comments into issues</span><span class="p-chips"><span class="p-chip" data-type="prototype"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg><span class="p-chip-title">Prototypes</span></span></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></a>
+        <a class="p-site-log-row" href="#"><span class="date">Dec 18, 2026</span><span class="ver">0.8.6</span><span class="p-badge">Improved</span><span class="ttl">Test results group by the issue they cover, with the failing assertion inline</span><span class="p-chips"><span class="p-chip" data-type="test"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-flask-conical"/></svg><span class="p-chip-title">Tests</span></span></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></a>
+        <a class="p-site-log-row" href="#"><span class="date">Dec 16, 2026</span><span class="ver">0.8.5</span><span class="p-badge danger">Security</span><span class="ttl">Remote boxes now require a signed session token for shell access</span><span class="p-chips"><span class="p-chip"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg><span class="p-chip-title">Machines</span></span></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></a>
+        <a class="p-site-log-row" href="#"><span class="date">Dec 15, 2026</span><span class="ver">0.8.5</span><span class="p-badge success">Fixed</span><span class="ttl">Runs no longer stall when a remote box goes to sleep mid-test</span><span class="p-chips"><span class="p-chip" data-type="issue"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-chip-id">HAR-214</span></span></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></a>
+        <a class="p-site-log-row" href="#"><span class="date">Dec 11, 2026</span><span class="ver">0.8.4</span><span class="p-badge">Improved</span><span class="ttl">Docs: drag a paragraph into chat to quote and link it</span><span class="p-chips"><span class="p-chip" data-type="doc"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-chip-title">Docs</span></span></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></a>
+        <a class="p-site-log-row" href="#"><span class="date">Dec 9, 2026</span><span class="ver">0.8.4</span><span class="p-badge accent">New</span><span class="ttl">Web runs: preview prototypes in the browser with no shell at all</span><span class="p-chips"><span class="p-chip"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-globe"/></svg><span class="p-chip-title">Web</span></span></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></a>
+        <a class="p-site-log-row" href="#"><span class="date">Dec 4, 2026</span><span class="ver">0.8.3</span><span class="p-badge success">Fixed</span><span class="ttl">Agent summaries no longer cut off long docs halfway</span><span class="p-chips"><span class="p-chip" data-type="issue"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-chip-id">HAR-235</span></span></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></a>
+        <a class="p-site-log-row" href="#"><span class="date">Dec 1, 2026</span><span class="ver">0.8.2</span><span class="p-badge">Improved</span><span class="ttl">Files: version history with side-by-side image diff</span><span class="p-chips"><span class="p-chip" data-type="file"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg><span class="p-chip-title">Files</span></span></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></a>
+        <a class="p-site-log-row" href="#"><span class="date">Nov 27, 2026</span><span class="ver">0.8.1</span><span class="p-badge accent">New</span><span class="ttl">Playtest sessions: run a game build locally and record every session</span><span class="p-chips"><span class="p-chip"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-gamepad-2"/></svg><span class="p-chip-title">Playtest</span></span></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></a>
+      </div>
+      <a class="p-site-more" href="#" style="margin-top:20px">Full changelog, 64 releases<svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-right"/></svg></a>
+    </div>
+  </section>
+
+  <section class="p-site-section tight">
+    <div class="p-site-wrap">
+      <div class="p-site-cta p-dark">
+        <div>
+          <h2 class="p-site-h2">Bring your issues, docs and agents into one yard.</h2>
+          <p class="p-site-body">Free for solo work, forever. Studio adds remote boxes, a shared org with projects and client sharing for EUR 14 per person.</p>
+        </div>
+        <div class="p-site-actions" style="margin:0">
+          <a class="p-btn xl primary" href="#" data-toast="Downloading Yard 0.9 for macOS" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-download"/></svg>Download</a>
+          <a class="p-btn xl" href="#">See pricing</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="p-site-footer">
+  <div class="p-site-wrap">
+    <div class="p-site-foot-grid">
+      <div class="p-site-foot-col">
+        <a class="p-site-brand" href="site-home.html"><span class="p-appmark"><img src="../../assets/logo/yard-mark.svg" alt=""></span>Yard</a>
+        <p>One linked org for your projects, chats, prototypes and the agents that work on them. Made by Northport Studio.</p>
+        <div class="p-hstack"><span class="p-site-avail"><span class="p-status ok"></span>All systems normal</span></div>
+      </div>
+      <div class="p-site-foot-col"><h4>Apps</h4><a href="#">Items</a><a href="#">Docs</a><a href="#">Chat</a><a href="#">Files</a><a href="#">Prototypes</a><a href="#">Runs and tests</a></div>
+      <div class="p-site-foot-col"><h4>Platform</h4><a href="#">Agents</a><a href="#">Linked objects</a><a href="#">Run anywhere</a><a href="#">CLI and API</a><a href="#">Storage</a></div>
+      <div class="p-site-foot-col"><h4>Resources</h4><a href="#">Docs</a><a href="site-home.html#whats-new">Changelog</a><a href="#">Guides</a><a href="#">Pricing</a><a href="#">Status</a></div>
+      <div class="p-site-foot-col"><h4>Company</h4><a href="site-home.html">Northport Studio</a><a href="#">Contact</a><a href="#">Privacy</a><a href="#">Terms</a><a href="#">Security</a></div>
+    </div>
+    <div class="p-site-foot-bottom">
+      <span>(c) 2026 Northport Studio</span><a href="#">Privacy</a><a href="#">Terms</a>
+      <span class="p-ml-auto p-hstack" style="gap:6px"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-laptop"/></svg>Yard 0.9.0 for macOS, Linux and Web</span>
+      <button class="p-btn sm" data-theme-toggle><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-contrast"/></svg>Theme</button>
+    </div>
+  </div>
+</footer>
+
+<!-- run location menu, same items as the app shell -->
+<div class="p-menu wide" id="m-loc" role="menu" aria-label="Run location">
+  <div class="p-mhead">Run on</div>
+  <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-loc="local" data-label="Local - ada-mbp" data-icon="laptop"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-laptop"/></svg><span class="p-loc-text">Local - ada-mbp<small>This Mac - M3 - 3 runs today</small></span></div>
+  <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="true" tabindex="-1" data-loc="remote" data-label="Remote - box-eu-2" data-icon="server"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg><span class="p-loc-text">Remote - box-eu-2<small>Frankfurt - 32 cores - 2 runs</small></span></div>
+  <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-loc="remote" data-label="Remote - box-us-1" data-icon="server"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg><span class="p-loc-text">Remote - box-us-1<small>Virginia - idle</small></span></div>
+  <div class="p-mi p-loc-mi" role="menuitemradio" aria-checked="false" tabindex="-1" data-loc="web" data-label="Web" data-icon="globe"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-globe"/></svg><span class="p-loc-text">Web<small>Runs in the browser, no shell access</small></span></div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-cloud-upload"/></svg>Move this run to remote...</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg>Manage machines...</div>
+</div>
+<div class="p-menu p-scope-menu" id="m-scope" role="menu">
+  <div class="p-search sm p-menu-search"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-search"/></svg><input placeholder="Find a project" value="" aria-label="Find a project"></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-pdot all" aria-hidden="true"></span>All projects<span class="p-shortcut">Cmd+0</span></div>
+  <div class="p-msep"></div>
+  <div class="p-mhead">Projects in Northport Studio</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-pdot p-hue6" aria-hidden="true"></span>Yard<span class="p-shortcut">YARD</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-pdot p-hue5" aria-hidden="true"></span>Shed<span class="p-shortcut">SHED</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-pdot p-hue1" aria-hidden="true"></span>Ferry<span class="p-shortcut">FERRY</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span><span class="p-pdot p-hue4" aria-hidden="true"></span>Harbor CMS<span class="p-shortcut">HAR</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-pdot p-hue3" aria-hidden="true"></span>Fjord Bikes<span class="p-shortcut">FJB</span></div>
+  <div class="p-msep"></div>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New project...</a>
+</div>
+
+<div class="p-menu" id="m-ws" role="menu">
+  <div class="p-mhead">Orgs</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar sm p-hue5 p-orgmark">NS</span>Northport Studio<span class="p-shortcut"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-git-2"/></svg>northport-studio</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar sm p-hue2 p-orgmark">AL</span>Ada (personal)</div>
+  <div class="p-msep"></div>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New project...</a>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="settings.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings"/></svg>Org settings</a>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user-plus"/></svg>Invite people</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-theme-toggle><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-contrast"/></svg>Switch light or dark<span class="p-shortcut">Shift+Cmd+L</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-log-out"/></svg>Sign out</div>
+</div>
+<script src="../../web/pane.js"></script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pane - Round 4 - Menus and overlays</title>
+<link rel="stylesheet" href="../../../web/pane.css">
+<link rel="stylesheet" href="../../../web/pane-specimen.css">
+<link rel="stylesheet" href="round-4.css">
+</head>
+<body>
+<div class="pk-sheet">
+  <header class="pk-head">
+    <span class="pk-title"><span class="p-appmark"><img src="../../../assets/logo/yard-mark.svg" alt=""></span>Pane - Round 4 - Menus and overlays</span>
+    <span class="pk-q">Popover, Kbd, ContextMenu, MenuBar, Palette, FileFinder. Each row: light, then dark.</span>
+    <nav><a href="components-menus.html" aria-current="page">Menus</a><a href="components-inputs.html">Inputs</a><a href="components-layout.html">Layout</a><a href="../index.html">All examples</a></nav>
+  </header>
+  <main class="pk-body r4">
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Popover</b> anchored, flips to the top when it does not fit - head, body, foot</div>
+      <div class="pk-row" style="align-items:flex-start">
+        <div class="r4-col">
+          <button class="p-btn" aria-expanded="true" aria-controls="pop1"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-user-plus"/></svg>Share</button>
+          <div class="p-popover static" id="pop1" role="dialog" aria-labelledby="pop1-t" data-side="bottom" style="width:300px">
+            <div class="p-popover-head"><span id="pop1-t">Share Ferry roadmap</span><button class="p-ib" aria-label="Close"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-x"/></svg></button></div>
+            <div class="p-popover-body"><div class="p-input"><input placeholder="Name or email" aria-label="Name or email"></div></div>
+            <div class="p-popover-foot"><button class="p-btn ghost">Copy link</button><button class="p-btn primary">Invite</button></div>
+          </div>
+        </div>
+        <div class="r4-col">
+          <span class="pk-state">Kbd - Mac and PC</span>
+          <span class="pk-row"><kbd class="p-kbd">Cmd</kbd><kbd class="p-kbd">K</kbd> <span class="pk-note">Mac</span></span>
+          <span class="pk-row"><kbd class="p-kbd">Ctrl</kbd><kbd class="p-kbd">K</kbd> <span class="pk-note">PC</span></span>
+          <span class="pk-row"><kbd class="p-kbd">Option</kbd><kbd class="p-kbd">Shift</kbd><kbd class="p-kbd">P</kbd></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Context menu</b> opens on the row (right click, Shift+F10, Menu key) - the row keeps a ring</div>
+      <div class="pk-row" style="align-items:flex-start">
+        <div class="p-list" style="width:240px">
+          <div class="p-row"><svg class="p-i o-doc" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-file-text"/></svg>Launch notes</div>
+          <div class="p-row is-context"><svg class="p-i o-issue" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-circle-dot"/></svg>YARD-142 Capture overlay</div>
+          <div class="p-row"><svg class="p-i o-flow" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-workflow"/></svg>Nightly sync</div>
+        </div>
+        <div class="p-menu p-ctx static" role="menu" aria-label="YARD-142">
+          <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-external-link"/></svg>Open<span class="p-shortcut">Enter</span></div>
+          <div class="p-mi is-active" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-panel-right"/></svg>Open to the side<span class="p-shortcut">Cmd+Enter</span></div>
+          <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-link"/></svg>Copy link</div>
+          <div class="p-msep"></div>
+          <div class="p-mi danger" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-trash-2"/></svg>Delete YARD-142</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Menu bar</b> one Tab stop - Left and Right move between menus</div>
+      <div class="r4-col">
+        <div class="p-menubar" role="menubar" aria-label="Main">
+          <button class="p-mbtn" role="menuitem" aria-haspopup="menu" aria-expanded="false">File</button>
+          <button class="p-mbtn" role="menuitem" aria-haspopup="menu" aria-expanded="true">Edit</button>
+          <button class="p-mbtn" role="menuitem" aria-haspopup="menu" aria-expanded="false">View</button>
+          <button class="p-mbtn is-hover" role="menuitem" aria-haspopup="menu" aria-expanded="false">Help</button>
+        </div>
+        <div class="p-menu static" role="menu" aria-label="Edit" style="margin-left:40px">
+          <div class="p-mi" role="menuitem">Undo<span class="p-shortcut">Cmd+Z</span></div>
+          <div class="p-mi is-active" role="menuitem">Redo<span class="p-shortcut">Shift+Cmd+Z</span></div>
+          <div class="p-mi" role="menuitem" aria-disabled="true">Paste<span class="p-shortcut">Cmd+V</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Palette</b> scopes as prefix chips - loading and empty states below</div>
+      <div class="p-palette" role="dialog" aria-label="Command palette">
+        <div class="p-palette-input"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-search"/></svg><span class="p-palette-scope">Commands</span><input value="new" aria-label="Search commands" role="combobox" aria-expanded="true"></div>
+        <div class="p-palette-list" role="listbox">
+          <div class="p-mi is-active" role="option" aria-selected="true"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-circle-dot"/></svg>New item<span class="p-shortcut">C</span></div>
+          <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-file-text"/></svg>New doc<span class="p-mi-type">Command</span></div>
+          <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-frame"/></svg>New canvas<span class="p-mi-type">Command</span></div>
+        </div>
+        <div class="p-palette-foot"><span><kbd class="p-kbd">Enter</kbd>run</span><span><kbd class="p-kbd">Cmd+Enter</kbd>new tab</span><span><kbd class="p-kbd">Esc</kbd>close</span></div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>File finder</b> Cmd+P - matched letters bold - path dimmed and cut from the left</div>
+      <div class="p-palette p-finder" role="dialog" aria-label="Open file">
+        <div class="p-palette-input"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-file"/></svg><input value="shell" aria-label="File name" role="combobox" aria-expanded="true"></div>
+        <div class="p-palette-list" role="listbox">
+          <div class="p-mi is-active" role="option" aria-selected="true"><svg class="p-i o-file" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-finder-name"><span class="p-hit">Shell</span>.svelte</span><span class="p-finder-path">apps/web/src/lib/shell/</span></div>
+          <div class="p-mi" role="option"><svg class="p-i o-file" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-finder-name"><span class="p-hit">shell</span>.css</span><span class="p-finder-path">packages/pane/web/css/layout/</span></div>
+          <div class="p-mi" role="option"><svg class="p-i o-doc" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-finder-name"><span class="p-hit">Shell</span> plan.ydoc</span><span class="p-finder-path">docs/</span></div>
+        </div>
+      </div>
+      <div class="p-palette" style="margin-top:8px"><div class="p-palette-empty">No files match "qq". Search everywhere with <kbd class="p-kbd">Cmd+K</kbd></div></div>
+    </section>
+  </main>
+</div>
+<script src="round-4.js"></script>
+<script src="../../../web/pane.js"></script>
+</body>
+</html>

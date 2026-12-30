@@ -6,14 +6,15 @@ import { newId, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from
 import { merge3 } from "@yard/shared/merge";
 import type { DocRef, GitAuthor } from "@yard/shared/protocol";
 import * as Y from "yjs";
+import { layoutVersion } from "../fs/layout.ts";
 import { safeList, safeMkdir, safeRead, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
 import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 import { CANVAS_REQUEST_DIR } from "./canvas-requests.ts";
 import { CanvasRequests } from "./canvas-ops.ts";
-import { b64, CanvasDoc, countEdges, describe, type DocStoreDeps, EDGES_FILE, filesDir, hash, measure, META_DIR, place, safeJson, SETTINGS_FILE, SNAPSHOT_FILE, STATE_FILE, withoutGeometry } from "./canvas-doc.ts";
+import { b64, CanvasDoc, countEdges, describe, type DocStoreDeps, EDGES_FILE, filesDir, hash, measure, META_DIR, place, safeJson, SETTINGS_FILE, snapshotFileOf, stateFileOf, withoutGeometry } from "./canvas-doc.ts";
 import { type DocWriter, materializeDocs, moveFiledFiles, pollDocs, reconcileDocs } from "./docs-sync.ts";
-import { DOCS_DIR, DOCS_INDEX } from "./docs-files.ts";
+import { bundleOfDocFile, DOC_BUNDLES_DIR, DOCS_DIR, DOCS_INDEX, parseDocIndex } from "./docs-files.ts";
 import { isMigrated, migrateTabsToDocs, type TabSource } from "./migrate-docs.ts";
 import { DirWatch, type WatchTarget } from "./watch.ts";
 
@@ -118,9 +119,9 @@ export class DocStore {
 		const { account, dir } = this.deps.dirFor(ref);
 		const entry = new CanvasDoc(ref, account, dir);
 		// `canvas/` too: the agent writes new notes there, and a sheet's could have been made by the runner before.
-		for (const d of ["canvas", ".yard", META_DIR, dirname(STATE_FILE)]) this.deps.chown(safeMkdir(dir, d), account);
+		for (const d of ["canvas", ".yard", META_DIR, dirname(stateFileOf(dir))]) this.deps.chown(safeMkdir(dir, d), account);
 
-		const saved = safeRead(dir, STATE_FILE, 256 * 1024 * 1024);
+		const saved = safeRead(dir, stateFileOf(dir), 256 * 1024 * 1024);
 		if (saved) {
 			try {
 				Y.applyUpdate(entry.doc, saved, "load");
@@ -186,7 +187,14 @@ export class DocStore {
 		const rels = new Set<string>(["canvas", CANVAS_REQUEST_DIR]);
 		// A project's spec.md is at its top, and its progress and report files in `.yard`.
 		if (entry.ref.container) rels.add(".").add(".yard");
-		else rels.add(DOCS_DIR);
+		else if (layoutVersion(dir) === 2) {
+			// Layout v2: each doc's page is in its own bundle folder.
+			rels.add(DOC_BUNDLES_DIR);
+			for (const { file } of parseDocIndex(entry.metas.get(DOCS_INDEX) ?? null) ?? []) {
+				const bundle = bundleOfDocFile(file);
+				if (bundle) rels.add(bundle);
+			}
+		} else rels.add(DOCS_DIR);
 		const blocks = readBlocks(entry.doc);
 		for (const block of blocks) if (hasNoteText(block)) rels.add(dirname(noteFilePath(block)));
 		const targets: WatchTarget[] = [...rels].map((rel) => ({ root: dir, rel }));
@@ -387,7 +395,7 @@ export class DocStore {
 			if (this.write(entry, "spec.md", spec)) changes.push("Edited spec.md");
 		}
 
-		this.put(entry, STATE_FILE, Y.encodeStateAsUpdate(doc));
+		this.put(entry, stateFileOf(entry.dir), Y.encodeStateAsUpdate(doc));
 		const snapshot: CanvasSnapshot = {
 			version: 1,
 			docId: entry.id,
@@ -396,7 +404,7 @@ export class DocStore {
 			notes: Object.fromEntries(readBlocks(doc).filter(hasNoteText).map((b) => [b.id, fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id)))])),
 			spec,
 		};
-		this.put(entry, SNAPSHOT_FILE, JSON.stringify(snapshot));
+		this.put(entry, snapshotFileOf(entry.dir), JSON.stringify(snapshot));
 		// Evicted by one of the writes above: nothing was saved, so there is nothing to report or autosave.
 		if (this.docs.get(this.key(entry.ref)) !== entry) return;
 		entry.fresh = false;

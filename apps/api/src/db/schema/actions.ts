@@ -4,8 +4,8 @@ import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { container } from "./agent.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
-import { runner } from "./runner.ts";
-import { workspace } from "./workspace.ts";
+import { runner } from "./machine.ts";
+import { workspace } from "./project.ts";
 
 /**
  * Actions (docs/public/features/actions.md): a workspace's repeatable scripts and workflows. The files live on the

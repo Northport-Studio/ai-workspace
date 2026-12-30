@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pane - Foundations</title>
+<link rel="stylesheet" href="../../web/pane.css">
+<link rel="stylesheet" href="../../web/pane-specimen.css">
+<style>
+.pk-body { grid-template-columns: 330px 330px 1fr 1fr; grid-template-rows: 452px 1fr; }
+.ts { display: grid; grid-template-columns: 58px 1fr; gap: 6px 10px; align-items: baseline; }
+.ts .n { font: 11px var(--font-mono); color: var(--text-3); white-space: nowrap; }
+.ts > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sw > div { height: 46px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); padding: 5px 7px; display: flex; flex-direction: column; justify-content: flex-end;
+  font: 10.5px/1.3 var(--font-mono); color: var(--text-2); }
+.sw > div b { font: 500 11.5px var(--font-ui); color: var(--text); }
+.sw > div.inv b, .sw > div.inv { color: #fff; }
+.sem { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.sem > div { border-radius: 3px; padding: 6px 8px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+.sem > div span { display: flex; align-items: center; gap: 5px; font-weight: 500; }
+.sem > div small { font: 10.5px var(--font-mono); opacity: .85; }
+.dk { background: var(--bg); color: var(--text); }
+.objs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.objs > div { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.objs .hx { font: 10.5px var(--font-mono); color: var(--text-3); margin-left: auto; }
+.lang { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.lang td { height: 26px; border-top: 1px solid var(--line); padding: 0 6px 0 0; white-space: nowrap; }
+.lang td:first-child { width: 22px; }
+.lang .p-c3 { font-size: 12px; }
+.rad { display: flex; gap: 10px; }
+.rad > div { flex: 1; height: 54px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); display: flex; flex-direction: column; justify-content: flex-end; padding: 5px 7px;
+  font-size: 11.5px; color: var(--text-2); }
+.rad > div b { font: 11px var(--font-mono); color: var(--text); font-weight: 400; }
+.elev { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 12px; border-radius: 4px; }
+.elev > div { height: 50px; border-radius: 4px; background: var(--raised); display: flex; flex-direction: column; justify-content: flex-end; padding: 5px 8px; font-size: 11.5px; color: var(--text-2); }
+.elev > div b { font: 11px var(--font-mono); color: var(--text); font-weight: 400; }
+.sp { display: grid; grid-template-columns: 54px 28px 1fr; gap: 5px 8px; align-items: center; font-size: 12px; }
+.sp .bar { height: 10px; background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 1px; }
+.sp .n { font: 11px var(--font-mono); color: var(--text-3); }
+.rows { display: flex; flex-direction: column; gap: 6px; }
+.rows .r { display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 3px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); font-size: 12.5px; white-space: nowrap; }
+.rows .r .n { font: 11px var(--font-mono); color: var(--text-3); margin-left: auto; }
+.phones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; flex: 1; min-height: 0; }
+.phone-frame { border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-2); min-height: 0; position: relative; display: flex; }
+.phone-frame .p-phone { height: 100%; }
+.detail-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.detail-body h3 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; }
+</style></head>
+<body>
+<div class="pk-sheet">
+  <header class="pk-head">
+    <span class="pk-title"><span class="p-appmark"><img src="../../assets/logo/yard-mark.svg" alt=""></span>Pane - Foundations</span>
+    <span class="pk-q">Geist, warm neutrals, one blue. Small radius, quiet shadows, 4px grid. Weights stop at 600.</span>
+    <nav><a href="foundations.html" aria-current="page">Foundations</a><a href="components-actions.html">Actions</a><a href="components-menus.html">Menus</a><a href="components-inputs.html">Inputs</a><a href="components-collections.html">Collections</a><a href="components-feedback.html">Feedback</a><a href="components-objects.html">Objects</a><a href="components-dark.html">Dark</a><a href="index.html">All examples</a></nav><button class="p-ib" data-theme-toggle data-tip="Switch theme"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-contrast"/></svg></button>
+  </header>
+  <main class="pk-body">
+
+    <!-- type -->
+    <section class="pk-cell" style="grid-column:1;grid-row:1">
+      <div class="pk-label"><b>Type</b> Geist and Geist Mono - sentence case everywhere</div>
+      <div class="ts">
+        <span class="n">32 - 600</span><div style="font-size:32px;font-weight:600;letter-spacing:-.02em;line-height:1.1">Harbor CMS</div>
+        <span class="n">24 - 600</span><div style="font-size:24px;font-weight:600;letter-spacing:-.01em">Content model - v2</div>
+        <span class="n">18 - 600</span><div style="font-size:18px;font-weight:600">Dealer map tiles</div>
+        <span class="n">15 - 500</span><div style="font-size:15px;font-weight:500">Dialog titles and phone rows</div>
+        <span class="n">13 - 400</span><div style="font-size:13px">Body, rows, menus, buttons</div>
+        <span class="n">12 - 400</span><div style="font-size:12px;color:var(--text-2)">Meta, labels, status bar, chips</div>
+        <span class="n">11 - 400</span><div style="font-size:11px;color:var(--text-3)">Counts in tight spots only</div>
+        <span class="n">mono 12</span><div class="p-mono" style="font-size:12px">HAR-237 - pnpm test - 38 s</div>
+      </div>
+      <div class="pk-label" style="margin-top:2px"><b>Weights</b></div>
+      <div class="ts">
+        <span class="n">400</span><div>Regular - text, values</div>
+        <span class="n">500</span><div style="font-weight:500">Medium - tabs, names</div>
+        <span class="n">600</span><div style="font-weight:600">Strong - titles, never bolder</div>
+      </div>
+      <div class="pk-label" style="margin-top:2px"><b>Text colours</b></div>
+      <div class="pk-row" style="gap:14px"><span>text</span><span class="p-c2">text-2 meta</span><span class="p-c3">text-3 hints</span><a href="#" style="color:var(--accent-text)">accent-text</a></div>
+    </section>
+
+    <!-- light colour -->
+    <section class="pk-cell alt" style="grid-column:2;grid-row:1">
+      <div class="pk-label"><b>Colour - light</b> warm paper, one blue</div>
+      <div class="sw">
+        <div style="background:var(--bg)"><b>bg</b>#fbfaf8</div>
+        <div style="background:var(--panel)"><b>panel</b>#f3f2ef</div>
+        <div style="background:var(--raised)"><b>raised</b>#ffffff</div>
+        <div style="background:var(--sunken)"><b>sunken</b>#ebe9e5</div>
+        <div style="background:var(--line)"><b>line</b>#e3e1dc</div>
+        <div style="background:var(--line-strong)"><b>line-strong</b>#cfccc5</div>
+        <div class="inv" style="background:var(--text)"><b>text</b>#1c1b19</div>
+        <div class="inv" style="background:var(--text-2)"><b>text-2</b>#5d5a54</div>
+        <div class="inv" style="background:var(--text-3)"><b>text-3</b>#75716a</div>
+        <div class="inv" style="background:var(--accent)"><b>accent - select</b>#2f63e0</div>
+        <div style="background:var(--select-soft)"><b>select-soft</b>#dfe7fb</div>
+        <div style="background:var(--bg);background-image:linear-gradient(var(--hover),var(--hover))"><b>hover</b>text 5.5%</div>
+      </div>
+      <div class="sem">
+        <div style="background:var(--info-soft);color:var(--info-text)"><span><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-info"/></svg>Info</span><small>#2f63e0</small></div>
+        <div style="background:var(--success-soft);color:var(--success-text)"><span><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg>Success</span><small>#23824f</small></div>
+        <div style="background:var(--warning-soft);color:var(--warning-text)"><span><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-triangle-alert"/></svg>Warning</span><small>#b97900</small></div>
+        <div style="background:var(--danger-soft);color:var(--danger-text)"><span><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-octagon-alert"/></svg>Danger</span><small>#cf3426</small></div>
+      </div>
+      <div class="pk-note">Solid accent means "selected where the keyboard is". Hover is never blue.</div>
+    </section>
+
+    <!-- dark colour -->
+    <section class="pk-cell dk" data-theme="dark" style="grid-column:3;grid-row:1">
+      <div class="pk-label"><b>Colour - dark</b> near-black, sunken lighter than raised so wells read</div>
+      <div class="sw">
+        <div style="background:var(--bg)"><b>bg</b>#141414</div>
+        <div style="background:var(--panel)"><b>panel</b>#1b1b1a</div>
+        <div style="background:var(--raised)"><b>raised</b>#232322</div>
+        <div style="background:var(--sunken)"><b>sunken</b>#363634 - 1.3:1</div>
+        <div style="background:var(--line)"><b>line</b>#2c2c2a</div>
+        <div style="background:var(--line-strong)"><b>line-strong</b>#3d3c39</div>
+        <div style="background:var(--text);color:#141414"><b style="color:#141414">text</b>#ecebe8</div>
+        <div style="background:var(--text-2);color:#141414"><b style="color:#141414">text-2</b>#a6a39c</div>
+        <div style="background:var(--text-3);color:#141414"><b style="color:#141414">text-3</b>#8c8981</div>
+        <div class="inv" style="background:var(--accent)"><b>accent</b>#5b8cff</div>
+        <div style="background:var(--select-soft)"><b>select-soft</b>#2a3756</div>
+        <div style="background:var(--bg);background-image:linear-gradient(var(--hover),var(--hover))"><b>hover</b>text 7%</div>
+      </div>
+      <div class="sem">
+        <div style="background:var(--info-soft);color:var(--info-text)"><span><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-info"/></svg>Info</span><small>#5b8cff</small></div>
+        <div style="background:var(--success-soft);color:var(--success-text)"><span><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg>Success</span><small>#45b97a</small></div>
+        <div style="background:var(--warning-soft);color:var(--warning-text)"><span><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-triangle-alert"/></svg>Warning</span><small>#e3a531</small></div>
+        <div style="background:var(--danger-soft);color:var(--danger-text)"><span><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-octagon-alert"/></svg>Danger</span><small>#f0604f</small></div>
+      </div>
+      <div class="pk-note">Switch with <span class="p-mono">data-theme="dark"</span> on &lt;html&gt; or any wrapper.</div>
+    </section>
+
+    <!-- objects + icon language -->
+    <section class="pk-cell" style="grid-column:4;grid-row:1">
+      <div class="pk-label"><b>Object colours</b> icon tint only - the chip stays neutral</div>
+      <div class="objs">
+        <div><a class="p-chip" data-type="issue"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-chip-title">Item</span></a><span class="hx">--o-issue</span></div>
+        <div><a class="p-chip" data-type="doc"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-chip-title">Doc</span></a><span class="hx">--o-doc</span></div>
+        <div><a class="p-chip" data-type="file"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file"/></svg><span class="p-chip-title">File</span></a><span class="hx">--o-file</span></div>
+        <div><a class="p-chip" data-type="message"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-message-square"/></svg><span class="p-chip-title">Message</span></a><span class="hx">--o-message</span></div>
+        <div><a class="p-chip" data-type="prototype"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg><span class="p-chip-title">Prototype</span></a><span class="hx">--o-prototype</span></div>
+        <div><a class="p-chip" data-type="person"><span class="p-avatar p-hue4">IR</span><span class="p-chip-title">Person</span></a><span class="hx">--o-person</span></div>
+        <div><a class="p-chip" data-type="run"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-activity"/></svg><span class="p-chip-title">Run</span></a><span class="hx">--o-run</span></div>
+        <div><a class="p-chip" data-type="test"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-test-tube"/></svg><span class="p-chip-title">Test</span></a><span class="hx">--o-test</span></div>
+      </div>
+      <div class="pk-label" style="margin-top:2px"><b>Icon language</b> one icon per meaning, in every component</div>
+      <table class="lang">
+        <tr><td><svg class="p-i p-t-danger" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg></td><td>Delete</td><td class="p-c3">trash-2 - danger - menus, toasts, dialogs</td></tr>
+        <tr><td><svg class="p-i p-t-warning" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-triangle-alert"/></svg></td><td>Warning</td><td class="p-c3">triangle-alert - needs attention, not broken</td></tr>
+        <tr><td><span style="color:var(--success)"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg></span></td><td>Success</td><td class="p-c3">circle-check - passed, synced, done</td></tr>
+        <tr><td><span style="color:var(--info)"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-info"/></svg></span></td><td>Info</td><td class="p-c3">info - neutral news</td></tr>
+        <tr><td><span style="color:var(--danger)"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-octagon-alert"/></svg></span></td><td>Blocking error</td><td class="p-c3">octagon-alert - outage, sync stopped</td></tr>
+        <tr><td><span style="color:var(--danger)"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-x"/></svg></span></td><td>Failed</td><td class="p-c3">circle-x - a run, step or test failed</td></tr>
+        <tr><td><span style="color:var(--danger)"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-alert"/></svg></span></td><td>Field error</td><td class="p-c3">circle-alert - next to the field</td></tr>
+        <tr><td><span style="color:var(--accent)"><svg class="p-i spin" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-loader-circle"/></svg></span></td><td>Running</td><td class="p-c3">loader-circle - spins - circle-dashed waits</td></tr>
+      </table>
+    </section>
+
+    <!-- shape -->
+    <section class="pk-cell alt" style="grid-column:1;grid-row:2">
+      <div class="pk-label"><b>Radius</b> 0-5 px, nothing rounder</div>
+      <div class="rad">
+        <div style="border-radius:0"><b>r-0 - 0</b>Bars</div>
+        <div style="border-radius:2px"><b>r-1 - 2</b>Kbd</div>
+        <div style="border-radius:3px"><b>r-2 - 3</b>Controls</div>
+        <div style="border-radius:5px"><b>r-3 - 5</b>Cards</div>
+      </div>
+      <div class="pk-label"><b>Elevation</b> light - dark</div>
+      <div class="elev" style="background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)">
+        <div style="box-shadow:var(--shadow-1),0 0 0 1px var(--line)"><b>shadow-1</b>Cards</div>
+        <div style="box-shadow:var(--shadow-2),var(--pop-ring)"><b>shadow-2</b>Menus</div>
+        <div style="box-shadow:var(--shadow-3)"><b>shadow-3</b>Dialogs</div>
+      </div>
+      <div class="elev" data-theme="dark" style="background:var(--bg)">
+        <div style="box-shadow:var(--shadow-1),0 0 0 1px var(--line)"><b>shadow-1</b>Cards</div>
+        <div style="box-shadow:var(--shadow-2)"><b>shadow-2</b>Menus</div>
+        <div style="box-shadow:var(--shadow-3)"><b>shadow-3</b>Dialogs</div>
+      </div>
+      <div class="pk-note">Dark lifts surfaces with a lighter fill and a 1px light ring, not bigger shadows.</div>
+    </section>
+
+    <!-- space -->
+    <section class="pk-cell" style="grid-column:2;grid-row:2">
+      <div class="pk-label"><b>Spacing</b> 4px grid with a 2 and 6 for tight spots</div>
+      <div class="sp">
+        <span>--s-1</span><span class="n">2</span><span class="bar" style="width:2px"></span>
+        <span>--s0</span><span class="n">4</span><span class="bar" style="width:4px"></span>
+        <span>--s1</span><span class="n">6</span><span class="bar" style="width:6px"></span>
+        <span>--s2</span><span class="n">8</span><span class="bar" style="width:8px"></span>
+        <span>--s3</span><span class="n">12</span><span class="bar" style="width:12px"></span>
+        <span>--s4</span><span class="n">16</span><span class="bar" style="width:16px"></span>
+        <span>--s5</span><span class="n">24</span><span class="bar" style="width:24px"></span>
+        <span>--s6</span><span class="n">32</span><span class="bar" style="width:32px"></span>
+      </div>
+      <div class="pk-label"><b>Row heights</b></div>
+      <div class="rows">
+        <div class="r" style="height:24px"><svg class="p-i o-issue sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Small controls, chips<span class="n">row-sm 24</span></div>
+        <div class="r" style="height:28px"><svg class="p-i o-issue sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Buttons, inputs, list rows<span class="n">row 28</span></div>
+        <div class="r" style="height:32px"><svg class="p-i o-issue sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Large buttons, toolbar<span class="n">row-lg 32</span></div>
+        <div class="r" style="height:48px;font-size:15px"><svg class="p-i o-issue" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Phone list rows<span class="n">phone 48</span></div>
+      </div>
+    </section>
+
+    <!-- phone -->
+    <section class="pk-cell alt" style="grid-column:3/5;grid-row:2">
+      <div class="pk-label"><b>Phone shell</b> top bar - bottom tabs - push list to detail - menus become bottom sheets - tap a row</div>
+      <div class="phones">
+        <div class="phone-frame">
+          <div class="p-phone">
+            <div class="p-push" id="ph-push">
+              <div class="p-view list">
+                <div class="p-topbar"><button class="p-ib" aria-label="Projects"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-menu"/></svg></button><div class="p-topbar-title">Harbor CMS<small>31 items</small></div><button class="p-ib" aria-label="Filter"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-list-filter"/></svg></button></div>
+                <div class="p-phone-body">
+                  <div class="p-list lined">
+                    <div class="p-row tall" data-push="d1"><svg class="p-i o-issue" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><div class="p-grow" style="min-width:0"><div class="p-row-title">Image crops lose focal point</div><div class="p-row-sub p-c3">HAR-237 - Ines</div></div><svg class="p-i p-c3" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+                    <div class="p-row tall" data-push="d1"><svg class="p-i o-issue" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><div class="p-grow" style="min-width:0"><div class="p-row-title">Runs stall when box sleeps</div><div class="p-row-sub p-c3">HAR-214 - Ada</div></div><svg class="p-i p-c3" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+                    <div class="p-row tall" data-push="d1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg><div class="p-grow" style="min-width:0"><div class="p-row-title">Draft badge missing</div><div class="p-row-sub p-c3">HAR-226 - Ines</div></div><svg class="p-i p-c3" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+                    <div class="p-row tall" data-push="d1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg><div class="p-grow" style="min-width:0"><div class="p-row-title">Slug field accepts spaces</div><div class="p-row-sub p-c3">HAR-240</div></div><svg class="p-i p-c3" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+                  </div>
+                </div>
+              </div>
+              <div class="p-view detail">
+                <div class="p-topbar"><button class="p-back" data-pop><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-left"/></svg>Items</button><div class="p-topbar-title"></div><button class="p-ib" data-sheet="sh-1" aria-label="More"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></div>
+                <div class="p-phone-body detail-body">
+                  <div class="p-mono p-c3" style="font-size:13px">HAR-237</div>
+                  <h3>Image crops lose focal point</h3>
+                  <div class="p-chips"><a class="p-chip" data-type="doc"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-chip-title">Content model - v2</span></a></div>
+                </div>
+              </div>
+            </div>
+            <nav class="p-tabbar">
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-layout-dashboard"/></svg>Home</a>
+    <a class="p-tabbar-item" href="inbox-phone.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg>Inbox<span class="p-count">4</span></a>
+    <a class="p-tabbar-item" href="inbox-phone.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Items</a>
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-messages-square"/></svg>Chat</a>
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg>More</a>
+  </nav>
+            <div class="p-sheet-scrim"></div>
+            <div class="p-sheet" id="sh-1" role="menu"><div class="p-sheet-grab"></div><div class="p-mi" role="menuitem" data-toast="Link copied"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-link"/></svg>Copy link</div><div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user-plus"/></svg>Assign</div><div class="p-msep"></div><div class="p-mi danger" role="menuitem" data-toast="Deleted HAR-237" data-toast-kind="delete"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete item</div></div>
+          </div>
+        </div>
+        <div class="phone-frame">
+          <div class="p-phone">
+            <div class="p-topbar"><button class="p-back"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-left"/></svg>Items</button><div class="p-topbar-title"></div><button class="p-ib" aria-label="More"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></div>
+            <div class="p-phone-body detail-body">
+              <div class="p-mono p-c3" style="font-size:13px">HAR-237</div>
+              <h3>Crops lose focal point</h3>
+              <div class="p-chips"><a class="p-chip" data-type="doc"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-chip-title">Content model - v2</span></a></div>
+              <div class="p-alert danger"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-x"/></svg><div class="p-alert-body"><div class="p-alert-text">1 of 42 tests failed</div></div></div>
+              <button class="p-btn primary"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run tests again</button>
+            </div>
+            <nav class="p-tabbar">
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-layout-dashboard"/></svg>Home</a>
+    <a class="p-tabbar-item" href="inbox-phone.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg>Inbox<span class="p-count">4</span></a>
+    <a class="p-tabbar-item" href="inbox-phone.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Items</a>
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-messages-square"/></svg>Chat</a>
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg>More</a>
+  </nav>
+          </div>
+        </div>
+        <div class="phone-frame">
+          <div class="p-phone">
+            <div class="p-topbar"><button class="p-back"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-left"/></svg>Items</button><div class="p-topbar-title"></div><button class="p-ib" aria-label="More"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></div>
+            <div class="p-phone-body detail-body">
+              <div class="p-mono p-c3" style="font-size:13px">HAR-237</div>
+              <h3>Image crops lose focal point</h3>
+            </div>
+            <nav class="p-tabbar">
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-layout-dashboard"/></svg>Home</a>
+    <a class="p-tabbar-item" href="inbox-phone.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg>Inbox<span class="p-count">4</span></a>
+    <a class="p-tabbar-item" href="inbox-phone.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Items</a>
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-messages-square"/></svg>Chat</a>
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg>More</a>
+  </nav>
+            <div class="p-sheet-scrim"></div>
+            <div class="p-sheet" id="sh-2" data-open role="menu">
+              <div class="p-sheet-grab"></div>
+              <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-link"/></svg>Copy link</div>
+              <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user-plus"/></svg>Assign</div>
+              <div class="p-mi is-press" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg>Run on remote</div>
+              <div class="p-msep"></div>
+              <div class="p-mi danger" role="menuitem" data-toast="Deleted HAR-237" data-toast-kind="delete"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete item</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="../../web/pane.js"></script>
+</body>
+</html>

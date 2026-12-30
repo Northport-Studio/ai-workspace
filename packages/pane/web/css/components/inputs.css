@@ -1,0 +1,194 @@
+/* ---------- 4 - inputs ---------------------------------------------------- */
+/* .p-field = label + control + hint stack - .p-input = the box (wrap an <input>, may hold icons/buttons)
+   states: :focus-within/.is-focus - .is-error / input[aria-invalid] - .is-disabled / input:disabled - .is-readonly */
+.p-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.p-field-label { font-size: var(--text-md); font-weight: 500; color: var(--text); display: flex; gap: 6px; align-items: baseline; }
+.p-field-label .p-opt { font-weight: 400; color: var(--text-3); font-size: var(--text-sm); }
+.p-field-hint { font-size: var(--text-sm); color: var(--text-3); }
+.p-field-error { font-size: var(--text-sm); color: var(--danger-text); display: flex; gap: 5px; align-items: center; }
+.p-field-error .p-i { width: 13px; height: 13px; stroke-width: 2; }
+.p-field.row { flex-direction: row; align-items: center; gap: var(--s3); }
+.p-field.row > .p-field-label { width: 120px; flex: none; font-weight: 400; color: var(--text-2); }
+.p-input { height: var(--row); display: flex; align-items: center; gap: 6px; padding: 0 var(--s2); border-radius: var(--r-2);
+  background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); min-width: 0;
+  transition: box-shadow var(--t-fast); }
+.p-input > .p-i { color: var(--text-3); }
+.p-input input, .p-input textarea { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; padding: 0;
+  font-size: var(--text-md); box-shadow: none; }
+.p-input input::placeholder, .p-input textarea::placeholder { color: var(--text-3); opacity: 1; }
+.p-input:hover, .p-input.is-hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 60%, var(--text-3)); }
+.p-input:focus-within, .p-input.is-focus { box-shadow: var(--focus-in); }
+.p-input.is-error, .p-input:has(input[aria-invalid="true"]) { box-shadow: inset 0 0 0 1px var(--danger); }
+.p-input.is-error:focus-within, .p-input.is-error.is-focus, .p-input:has(input[aria-invalid="true"]):focus-within {
+  box-shadow: inset 0 0 0 1px var(--danger), 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent); }
+.p-input.is-error > .p-i.err { color: var(--danger-text); }
+.p-input.is-disabled, .p-input:has(input:disabled) { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-3); pointer-events: none; }
+.p-input.is-readonly, .p-input:has(input[readonly]) { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.p-input.sunken { background: var(--sunken); box-shadow: none; }
+.p-input.sunken:focus-within, .p-input.sunken.is-focus { background: var(--raised); box-shadow: var(--focus-in); }
+.p-input.sm { height: var(--row-sm); font-size: var(--text-sm); }
+.p-input.lg { height: var(--row-lg); }
+.p-input .p-affix { color: var(--text-3); white-space: nowrap; }
+.p-input .p-ib { margin-right: -6px; }
+.p-input.area { height: auto; align-items: stretch; padding: 6px var(--s2); }
+.p-input.area textarea { resize: none; line-height: var(--lh); min-height: 60px; font-family: inherit; }
+.p-input.is-loading::after { content: ""; width: 12px; height: 12px; border-radius: 50%; flex: none;
+  border: 1.75px solid var(--line-strong); border-top-color: var(--text-2); animation: p-spin .7s linear infinite; }
+
+/* select trigger (button) - opens a .p-menu with menuitemradio items; pane.js copies the chosen label into .p-select-value */
+.p-select { height: var(--row); display: inline-flex; align-items: center; gap: 6px; padding: 0 6px 0 var(--s2); border-radius: var(--r-2);
+  background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-1); color: var(--text); min-width: 0;
+  white-space: nowrap; text-align: left; }
+.p-select .p-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.p-select > .p-i:last-child { color: var(--text-3); width: 14px; height: 14px; }
+.p-select > .p-i:first-child:not(:last-child) { color: var(--text-2); }
+.p-select:hover, .p-select.is-hover { background: color-mix(in srgb, var(--raised) 95%, var(--text)); }
+.p-select:focus-visible, .p-select.is-focus, .p-select[aria-expanded="true"] { box-shadow: var(--focus-in); }
+.p-select.is-error { box-shadow: inset 0 0 0 1px var(--danger); }
+.p-select[disabled], .p-select.is-disabled { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-3); pointer-events: none; }
+.p-select.ghost { background: transparent; box-shadow: none; }
+.p-select.ghost:hover { background: var(--hover); }
+
+/* checkbox / radio / switch - real inputs, visually replaced (keyboard + forms work) */
+.p-check, .p-radio, .p-switch { display: inline-flex; align-items: center; gap: var(--s2); min-height: 20px; position: relative;
+  color: var(--text); cursor: default; user-select: none; }
+.p-check > input, .p-radio > input, .p-switch > input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.p-box { width: 14px; height: 14px; flex: none; border-radius: var(--r-2); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong);
+  display: inline-grid; place-items: center; transition: background var(--t-fast), box-shadow var(--t-fast); }
+.p-box::after { content: ""; width: 8px; height: 4px; border: 1.75px solid var(--white); border-top: 0; border-right: 0;
+  transform: translateY(-1px) rotate(-45deg); opacity: 0; }
+.p-check:hover .p-box, .p-check.is-hover .p-box { box-shadow: inset 0 0 0 1px var(--text-3); }
+input:checked + .p-box, .p-box.on { background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-press); }
+input:checked + .p-box::after, .p-box.on::after { opacity: 1; }
+input:indeterminate + .p-box, .p-box.mixed { background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-press); }
+input:indeterminate + .p-box::after, .p-box.mixed::after { opacity: 1; width: 8px; height: 0; border-width: 0 0 2px 0; border-left: 0; transform: none; }
+input:focus-visible + .p-box, .p-check.is-focus .p-box, input:focus-visible + .p-dot, .p-radio.is-focus .p-dot { box-shadow: inset 0 0 0 1px var(--line-strong), var(--focus); }
+input:checked:focus-visible + .p-box, .p-check.is-focus input:checked + .p-box { box-shadow: inset 0 0 0 1px var(--accent-press), var(--focus); }
+.p-check.is-error .p-box { box-shadow: inset 0 0 0 1px var(--danger), 0 0 0 3px color-mix(in srgb, var(--danger) 15%, transparent); }
+.p-dot { width: 14px; height: 14px; flex: none; border-radius: 50%; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong);
+  display: inline-grid; place-items: center; }
+.p-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--white); opacity: 0; }
+.p-radio:hover .p-dot, .p-radio.is-hover .p-dot { box-shadow: inset 0 0 0 1px var(--text-3); }
+input:checked + .p-dot { background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-press); }
+input:checked + .p-dot::after { opacity: 1; }
+input:checked:focus-visible + .p-dot, .p-radio.is-focus input:checked + .p-dot { box-shadow: inset 0 0 0 1px var(--accent-press), var(--focus); }
+.p-track { width: 28px; height: 16px; flex: none; border-radius: var(--r-2); background: var(--track); position: relative;
+  box-shadow: inset 0 1px 1px color-mix(in srgb, var(--black) 8%, transparent); transition: background var(--t); }
+.p-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: var(--r-1); background: var(--white);
+  box-shadow: var(--shadow-1), 0 0 0 .5px color-mix(in srgb, var(--black) 10%, transparent); transition: left var(--t) var(--ease); }
+.p-switch:hover .p-track, .p-switch.is-hover .p-track { background: color-mix(in srgb, var(--track) 85%, var(--text)); }
+input:checked + .p-track { background: var(--accent); }
+.p-switch:hover input:checked + .p-track, .p-switch.is-hover input:checked + .p-track { background: var(--accent-hover); }
+input:checked + .p-track::after { left: 14px; }
+input:focus-visible + .p-track, .p-switch.is-focus .p-track { box-shadow: var(--focus); }
+.p-check:has(input:disabled), .p-radio:has(input:disabled), .p-switch:has(input:disabled),
+.p-check.is-disabled, .p-radio.is-disabled, .p-switch.is-disabled { color: var(--text-3); pointer-events: none; }
+input:disabled + .p-box, input:disabled + .p-dot, input:disabled + .p-track { opacity: .45; }
+.p-switch.is-loading .p-track::after { background: conic-gradient(var(--text-3) 0 25%, var(--white) 0); }
+.p-check .p-sub, .p-radio .p-sub, .p-switch .p-sub { display: block; font-size: var(--text-sm); color: var(--text-3); }
+.p-choice { display: flex; align-items: flex-start; gap: var(--s2); }
+.p-choice > .p-check, .p-choice > .p-radio { align-items: flex-start; } .p-choice .p-box, .p-choice .p-dot { margin-top: 2px; }
+
+/* range slider */
+.p-range { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; background: transparent; margin: 0; --v: 50%; }
+.p-range::-webkit-slider-runnable-track { height: 4px; border-radius: var(--r-1); background: linear-gradient(90deg, var(--accent) var(--v), var(--track) var(--v)); }
+.p-range::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: var(--r-2); background: var(--white);
+  box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-1); }
+.p-range:focus-visible { box-shadow: none; } .p-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--accent), var(--focus); }
+
+/* search with filter tokens */
+.p-search { height: var(--row); display: flex; align-items: center; gap: 4px; padding: 0 4px 0 var(--s2); border-radius: var(--r-2);
+  background: var(--sunken); color: var(--text-3); min-width: 0; transition: box-shadow var(--t-fast), background var(--t-fast); }
+.p-search > .p-i { color: var(--text-3); margin-right: 2px; }
+.p-search input { flex: 1; min-width: 60px; border: 0; outline: none; background: transparent; height: 100%; color: var(--text); padding: 0; }
+.p-search input::placeholder { color: var(--text-3); }
+.p-search:focus-within, .p-search.is-focus { background: var(--raised); box-shadow: var(--focus-in); }
+.p-search .p-kbd { margin-left: auto; }
+.p-search.lg { height: var(--row-lg); }
+.p-token { height: 20px; display: inline-flex; align-items: center; gap: 3px; padding: 0 2px 0 6px; border-radius: var(--r-1);
+  background: var(--raised); color: var(--text); font-size: var(--text-sm); white-space: nowrap; flex: none;
+  box-shadow: 0 0 0 1px var(--line); }
+.p-token b { font-weight: 500; } .p-token .p-tk-op { color: var(--text-3); }
+.p-token button { width: 16px; height: 16px; display: inline-grid; place-items: center; border-radius: var(--r-1); color: var(--text-3); }
+.p-token button:hover { background: var(--hover); color: var(--text); }
+.p-token button .p-i { width: 12px; height: 12px; stroke-width: 2; }
+.p-token.is-focus, .p-token:focus-visible { box-shadow: 0 0 0 1px var(--accent); }
+
+/* filter chip (outside the search box) */
+.p-filter { height: var(--row-sm); display: inline-flex; align-items: center; gap: 5px; padding: 0 var(--s2); border-radius: var(--r-2);
+  background: var(--sunken); color: var(--text); font-size: var(--text-sm); white-space: nowrap; flex: none; }
+.p-filter .p-c3 { color: var(--text-3); }
+.p-filter:hover, .p-filter.is-hover { background: color-mix(in srgb, var(--sunken) 85%, var(--text)); }
+.p-filter.add { background: transparent; color: var(--text-2); } .p-filter.add:hover { background: var(--hover); }
+
+/* inline text edit - [data-inline-edit] on .p-inline - editing state = .is-editing (box drawn with shadow: no layout shift) */
+.p-inline { display: inline-block; max-width: 100%; padding: 0 4px; margin: 0 -4px; border-radius: var(--r-2); outline: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; line-height: inherit; cursor: text; }
+.p-inline:hover, .p-inline.is-hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.p-inline:focus-visible { box-shadow: var(--focus); }
+.p-inline.is-editing { background: var(--raised); color: var(--text); box-shadow: var(--focus-in); text-overflow: clip; cursor: text; overflow: hidden; }
+.p-inline.is-editing::selection, .p-inline.is-editing *::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
+.p-inline.block { display: block; }
+.p-inline-hint { font: var(--text-xs)/1 var(--font-mono); color: var(--text-3); white-space: nowrap; }
+.p-row.is-selected .p-inline.is-editing { color: var(--text); }
+:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected .p-inline-hint { color: color-mix(in srgb, var(--white) 78%, transparent); }
+
+/* form layout */
+.p-form { display: flex; flex-direction: column; gap: var(--s3); }
+.p-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.p-form-actions { display: flex; gap: var(--s2); justify-content: flex-end; align-items: center; padding-top: var(--s1); }
+.p-fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.p-fieldset > legend { padding: 0; margin-bottom: var(--s1); font-weight: 500; }
+
+/* radio group - <div class="p-radios" role="radiogroup"> .p-radio x n; .row lays them out inline */
+.p-radios { display: flex; flex-direction: column; gap: 6px; }
+.p-radios.row { flex-direction: row; flex-wrap: wrap; gap: var(--s4); }
+/* radio card - .p-optcard (patterns/platform.css) inside .p-radiocards; selected card gets the accent ring */
+.p-radiocards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s2); }
+.p-optcard:has(input:checked) { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 1px var(--accent); }
+.p-optcard:has(input:focus-visible) { box-shadow: inset 0 0 0 1px var(--accent), var(--focus); }
+.p-optcard:has(input:disabled) { color: var(--text-3); pointer-events: none; }
+
+/* slider - .p-range with a label row and optional ticks.
+   <div class="p-slider"><div class="p-slider-head"><label>..</label><output>40%</output></div>
+   <input class="p-range" type="range" style="--v: 40%"><div class="p-slider-ticks"><span>0</span>...</div></div> */
+.p-slider { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.p-slider-head { display: flex; align-items: baseline; gap: var(--s2); font-size: var(--text-md); }
+.p-slider-head output { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.p-slider-ticks { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.p-range:disabled { opacity: .5; }
+
+/* date picker - .p-input trigger + a .p-popover holding .p-cal (one month) and .p-cal-quick (relative presets).
+   day states: .is-today .is-selected .is-range (inside a range) .is-start .is-end .is-out (other month) [aria-disabled] */
+.p-datepicker { display: flex; gap: 0; }
+.p-cal { width: 238px; padding: var(--s2); }
+.p-cal-head { display: flex; align-items: center; gap: var(--s1); height: 28px; margin-bottom: 4px; }
+.p-cal-head .p-cal-title { flex: 1; font-weight: 600; padding-left: 4px; }
+.p-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px 0; }
+.p-cal-grid > .p-cal-dow { height: 22px; display: grid; place-items: center; font-size: var(--text-xs); color: var(--text-3); }
+.p-cal-day { height: 30px; display: grid; place-items: center; border-radius: var(--r-2); color: var(--text); font-variant-numeric: tabular-nums;
+  background: transparent; border: 0; padding: 0; outline: none; cursor: default; }
+.p-cal-day:hover, .p-cal-day.is-hover { background: var(--hover); }
+.p-cal-day:focus-visible, .p-cal-day.is-focus { box-shadow: var(--focus); }
+.p-cal-day.is-today { font-weight: 600; color: var(--accent-text); }
+.p-cal-day.is-out { color: var(--text-3); }
+.p-cal-day.is-range { background: var(--select-soft); border-radius: 0; }
+.p-cal-day.is-start { border-radius: var(--r-2) 0 0 var(--r-2); } .p-cal-day.is-end { border-radius: 0 var(--r-2) var(--r-2) 0; }
+.p-cal-day.is-selected, .p-cal-day.is-start, .p-cal-day.is-end { background: var(--select); color: var(--select-text); }
+.p-cal-day[aria-disabled="true"] { color: var(--text-3); opacity: .5; pointer-events: none; }
+.p-cal-quick { width: 150px; padding: 4px; border-left: 1px solid var(--line); }
+.p-cal-quick .p-mi { height: 26px; }
+.p-cal-foot { display: flex; align-items: center; gap: var(--s2); padding: var(--s2); border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--text-3); }
+.p-cal-foot .p-btn { margin-left: auto; }
+
+/* inline edit - text that turns into an input in place. <span class="p-inline-edit" tabindex="0">Title</span>;
+   editing: .is-editing holds an <input>; .is-saving dims; .is-error shows the danger ring and a .p-hint below */
+.p-inline-edit { display: inline-flex; align-items: center; min-height: 24px; padding: 0 4px; margin: 0 -4px; border-radius: var(--r-2); cursor: text; outline: none; }
+.p-inline-edit:hover, .p-inline-edit.is-hover { background: var(--hover); }
+.p-inline-edit:focus-visible, .p-inline-edit.is-focus { box-shadow: var(--focus); }
+.p-inline-edit.is-editing { background: var(--raised); box-shadow: inset 0 0 0 1px var(--accent), var(--focus); cursor: auto; }
+.p-inline-edit > input { font: inherit; color: inherit; border: 0; outline: none; background: transparent; padding: 0; min-width: 4ch; width: 100%; }
+.p-inline-edit.is-saving { opacity: .6; }
+.p-inline-edit.is-error { box-shadow: inset 0 0 0 1px var(--danger); }
+.p-inline-edit.is-empty { color: var(--text-3); }
+

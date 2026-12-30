@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pane - Actions</title>
+<link rel="stylesheet" href="../../web/pane.css">
+<link rel="stylesheet" href="../../web/pane-specimen.css">
+<style>
+.pk-body { grid-template-columns: 900px 1fr; grid-template-rows: auto 1fr auto; }
+.matrix { display: grid; grid-template-columns: 90px repeat(6, max-content); gap: 10px 16px; align-items: center; justify-items: start; }
+.matrix .pk-state { text-align: left; }
+.sizes { display: grid; grid-template-columns: 90px 1fr; gap: 12px 16px; align-items: center; justify-items: start; }
+.ibrow { display: flex; gap: 18px; align-items: flex-end; }
+.ibrow > div { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.splitgrid { display: grid; grid-template-columns: 96px 1fr; gap: 14px 12px; align-items: center; }
+.tb-wrap { border-radius: 4px; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+.tb-wrap .p-toolbar:last-child { border-bottom: 0; }
+.cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+</style></head>
+<body>
+<div class="pk-sheet">
+  <header class="pk-head">
+    <span class="pk-title"><span class="p-appmark"><img src="../../assets/logo/yard-mark.svg" alt=""></span>Pane - Actions</span>
+    <span class="pk-q">Buttons, split buttons, toolbars, segmented controls and toggles - every state is live; hover and click anything.</span>
+    <nav><a href="foundations.html">Foundations</a><a href="components-actions.html" aria-current="page">Actions</a><a href="components-menus.html">Menus</a><a href="components-inputs.html">Inputs</a><a href="components-collections.html">Collections</a><a href="components-feedback.html">Feedback</a><a href="components-objects.html">Objects</a><a href="components-dark.html">Dark</a><a href="index.html">All examples</a></nav><button class="p-ib" data-theme-toggle data-tip="Switch theme"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-contrast"/></svg></button>
+  </header>
+  <main class="pk-body">
+    <!-- 1 - hierarchy x states -->
+    <section class="pk-cell">
+      <div class="pk-label"><b>Button hierarchy</b> one primary per area - danger only for destructive actions - states never change size</div>
+      <div class="matrix">
+        <span></span><span class="pk-state">Default</span><span class="pk-state">Hover</span><span class="pk-state">Pressed</span><span class="pk-state">Focus (keyboard)</span><span class="pk-state">Disabled</span><span class="pk-state">Loading</span>
+
+        <span class="pk-state">Primary</span>
+        <button class="p-btn primary" data-toast="Tests started on Local - Studio Mac" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run tests</button>
+        <button class="p-btn primary" data-force="hover"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run tests</button>
+        <button class="p-btn primary" data-force="press"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run tests</button>
+        <button class="p-btn primary" data-force="focus"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run tests</button>
+        <button class="p-btn primary" disabled><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run tests</button>
+        <button class="p-btn primary is-loading"><span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run tests</span></button>
+
+        <span class="pk-state">Default</span>
+        <button class="p-btn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-copy"/></svg>Duplicate</button>
+        <button class="p-btn" data-force="hover"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-copy"/></svg>Duplicate</button>
+        <button class="p-btn" data-force="press"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-copy"/></svg>Duplicate</button>
+        <button class="p-btn" data-force="focus"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-copy"/></svg>Duplicate</button>
+        <button class="p-btn" disabled><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-copy"/></svg>Duplicate</button>
+        <button class="p-btn is-loading"><span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-copy"/></svg>Duplicate</span></button>
+
+        <span class="pk-state">Ghost</span>
+        <button class="p-btn ghost">Cancel</button>
+        <button class="p-btn ghost" data-force="hover">Cancel</button>
+        <button class="p-btn ghost" data-force="press">Cancel</button>
+        <button class="p-btn ghost" data-force="focus">Cancel</button>
+        <button class="p-btn ghost" disabled>Cancel</button>
+        <button class="p-btn ghost is-loading"><span>Cancel</span></button>
+
+        <span class="pk-state">Danger</span>
+        <button class="p-btn danger" data-toast="Deleted <b>hero-landing@2x.png</b>" data-toast-kind="delete" data-toast-action="Undo" data-toast-undo="Restored hero-landing@2x.png"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete file...</button>
+        <button class="p-btn danger" data-force="hover"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete file...</button>
+        <button class="p-btn danger" data-force="press"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete file...</button>
+        <button class="p-btn danger" data-force="focus"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete file...</button>
+        <button class="p-btn danger" disabled><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete file...</button>
+        <button class="p-btn danger is-loading"><span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete file...</span></button>
+
+        <span class="pk-state">Danger ghost</span>
+        <button class="p-btn danger-ghost"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Remove</button>
+        <button class="p-btn danger-ghost" data-force="hover"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Remove</button>
+        <button class="p-btn danger-ghost" data-force="press"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Remove</button>
+        <button class="p-btn danger-ghost" data-force="focus"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Remove</button>
+        <button class="p-btn danger-ghost" disabled><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Remove</button>
+        <button class="p-btn danger-ghost is-loading"><span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Remove</span></button>
+      </div>
+
+    </section>
+    <section class="pk-cell" style="grid-column:1;grid-row:2">
+      <div class="pk-label"><b>Sizes, icon buttons, groups</b> 28px is the default control height; 24 in dense toolbars; 32/40 for page-level calls to action</div>
+      <div class="cols2">
+        <div class="sizes">
+          <span class="pk-state">Sizes</span>
+          <div class="pk-row">
+            <button class="p-btn primary sm"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New item</button>
+            <button class="p-btn primary"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New item</button>
+            <button class="p-btn primary lg"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New item</button>
+            <button class="p-btn primary xl"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New item</button>
+          </div>
+          <span class="pk-state">24 - 28 - 32 - 40</span>
+          <div class="pk-row">
+            <button class="p-btn sm">Share</button><button class="p-btn">Share</button><button class="p-btn lg">Share</button><button class="p-btn xl">Share</button>
+          </div>
+          <span class="pk-state">With shortcut</span>
+          <div class="pk-row">
+            <button class="p-btn primary">Send<span class="p-kbd">Cmd+Enter</span></button>
+            <button class="p-btn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-search"/></svg>Search<span class="p-kbd">Cmd+K</span></button>
+          </div>
+        </div>
+        <div class="sizes">
+          <span class="pk-state">Icon buttons</span>
+          <div class="pk-row">
+            <button class="p-btn icon sm" data-tip="Add"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg></button>
+            <button class="p-btn icon" data-tip="Settings"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings"/></svg></button>
+            <button class="p-btn icon lg" data-tip="Share"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-share"/></svg></button>
+            <button class="p-btn icon primary" data-tip="Run" data-tip-kbd="Cmd+R"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg></button>
+            <button class="p-btn icon danger" data-tip="Delete" data-tip-kbd="Cmd+Backspace"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg></button>
+          </div>
+          <span class="pk-state">Button group</span>
+          <div class="pk-row">
+            <div class="p-btngroup" data-exclusive>
+              <button class="p-btn" aria-pressed="false">Day</button><button class="p-btn" aria-pressed="true">Week</button><button class="p-btn" aria-pressed="false">Month</button>
+            </div>
+            <div class="p-btngroup">
+              <button class="p-btn icon" data-tip="Previous"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-left"/></svg></button><button class="p-btn">Today</button><button class="p-btn icon" data-tip="Next"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></button>
+            </div>
+          </div>
+          <span class="pk-state">Block</span>
+          <div style="width:260px"><button class="p-btn primary block"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-rocket"/></svg>Build prototype</button></div>
+        </div>
+      </div>
+      <div class="pk-label" style="margin-top:6px"><b>Agent actions</b> Start work is the only way to start an agent - Ask opens the right chat panel with the page attached</div>
+      <div class="cols2">
+        <div class="sizes">
+          <span class="pk-state">Start work</span>
+          <div class="pk-row"><div class="p-split sm p-startwork"><button class="p-btn sm primary" data-toast="Claude - Team Max started SHED-41 on gpu-box" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Start with Claude<span class="p-acct">- Team Max</span></button><button class="p-btn sm primary caret" data-menu="m-model" aria-label="Pick model and account"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div></div>
+          <span class="pk-state">Secondary</span>
+          <div class="pk-row"><div class="p-split sm p-startwork"><button class="p-btn sm"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-hammer"/></svg>Start work</button><button class="p-btn sm caret" data-menu="m-model" aria-label="Pick model and account"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div><span class="pk-state">doc head</span></div>
+        </div>
+        <div class="sizes">
+          <span class="pk-state">Ask - closed</span>
+          <div class="pk-row"><button class="p-btn ghost p-ask" aria-pressed="false" data-tip="Ask about what is on this page, with it attached"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Ask Claude<kbd class="p-kbd">Cmd+J</kbd></button></div>
+          <span class="pk-state">Panel open</span>
+          <div class="pk-row"><button class="p-btn ghost p-ask" aria-pressed="true" data-tip="Ask about what is on this page, with it attached"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Ask Claude<kbd class="p-kbd">Cmd+J</kbd></button><button class="p-btn ghost p-ask" aria-pressed="true" data-tip="Ask about what is on this page, with it attached"><span class="p-avatar agent ag-codex sm" title="Codex">Cx</span>Ask Codex<kbd class="p-kbd">Cmd+J</kbd></button></div>
+        </div>
+      </div>
+      <div class="pk-note">Ask sits last or last-but-one in every page head, in the same place. Dragging a card only moves it ("Moved by hand").</div>
+    </section>
+
+    <!-- 2 - split buttons -->
+    <section class="pk-cell alt" style="grid-column:2;grid-row:1/3">
+      <div class="pk-label"><b>Split buttons</b> left runs the default action - caret opens alternatives (menu forced open)</div>
+      <div class="splitgrid">
+        <span class="pk-state">Default</span>
+        <div class="pk-row">
+          <div class="p-split">
+            <button class="p-btn" data-toast="Building prototype - Fjord Bikes client portal" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-rocket"/></svg>Build prototype</button>
+            <button class="p-btn caret" data-menu="m-build" aria-label="Build options"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button>
+          </div>
+          <div class="p-split">
+            <button class="p-btn" data-force="hover"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-rocket"/></svg>Build prototype</button>
+            <button class="p-btn caret"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button>
+          </div>
+          <span class="pk-state">main hover</span>
+        </div>
+        <span class="pk-state">States</span>
+        <div class="pk-row">
+          <div class="p-split"><button class="p-btn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-download"/></svg>Export</button><button class="p-btn caret" data-force="hover"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div>
+          <span class="pk-state">caret hover</span>
+          <div class="p-split"><button class="p-btn" data-force="focus"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-download"/></svg>Export</button><button class="p-btn caret"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div>
+          <span class="pk-state">focus</span>
+          <div class="p-split"><button class="p-btn" disabled><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-download"/></svg>Export</button><button class="p-btn caret" disabled><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div>
+        </div>
+        <span class="pk-state">Small - danger</span>
+        <div class="pk-row">
+          <div class="p-split sm"><button class="p-btn primary"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-send"/></svg>Publish</button><button class="p-btn primary caret" data-menu="m-pub"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div>
+          <div class="p-split sm"><button class="p-btn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-git-merge"/></svg>Merge</button><button class="p-btn caret" data-menu="m-merge"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div>
+          <div class="p-split"><button class="p-btn danger" data-toast="Moved 12 builds to trash" data-toast-kind="delete" data-toast-action="Undo" data-toast-undo="Restored 12 builds"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Clean builds</button><button class="p-btn danger caret" data-menu="m-clean"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div>
+        </div>
+        <span class="pk-state">Primary, open</span>
+        <div class="pk-row">
+          <div class="p-split">
+            <button class="p-btn primary" data-toast="Running 42 tests on Local - Studio Mac" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run tests</button>
+            <button class="p-btn primary caret" data-menu="m-run" aria-label="More run options"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div style="height:300px"></div>
+      <div class="pk-label"><b>Segmented control</b> one choice - selected sits raised</div>
+      <div class="pk-row" style="flex-wrap:wrap">
+        <div class="p-seg"><button aria-pressed="true">List</button><button aria-pressed="false">Board</button><button aria-pressed="false">Timeline</button><button aria-pressed="false">Gallery</button></div>
+        <div class="p-seg icons"><button aria-pressed="false" data-tip="List"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-list"/></svg></button><button aria-pressed="true" data-tip="Grid"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-layout-grid"/></svg></button><button aria-pressed="false" data-tip="Columns"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-kanban"/></svg></button></div>
+        <div class="p-seg"><button aria-pressed="true"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-laptop"/></svg>Local</button><button aria-pressed="false"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg>Remote</button><button aria-pressed="false" disabled><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-globe"/></svg>Web</button></div>
+        <div class="p-seg sm"><button aria-pressed="false">1d</button><button aria-pressed="true">7d</button><button aria-pressed="false" data-force="hover">30d</button><button aria-pressed="false">All</button></div>
+      </div>
+    </section>
+
+    <!-- 3 - toolbar -->
+    <section class="pk-cell" style="grid-column:1/-1">
+      <div class="pk-label"><b>Toolbars</b> flat buttons on the panel colour - toggles press in (neutral, never blue) - separators group</div>
+      <div class="tb-wrap">
+        <div class="p-toolbar">
+          <button class="p-ib" data-tip="Back" data-tip-kbd="Cmd+["><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-left"/></svg></button>
+          <button class="p-ib" disabled><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-right"/></svg></button>
+          <span class="p-vsep"></span>
+          <nav class="p-crumbs" aria-label="Location"><a href="index.html">Northport Studio</a><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg><a href="index.html" class="p-crumb-proj"><span class="p-pdot p-hue4" aria-hidden="true"></span>Harbor CMS</a><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg><a href="#">Docs</a><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg><span>Content model - v2</span></nav>
+          <span class="p-grow"></span>
+          <button class="p-tbtn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-message-square"/></svg>Comments<span class="p-count muted">4</span></button>
+          <button class="p-tbtn" data-force="hover"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-history"/></svg>History</button>
+          <span class="p-vsep"></span>
+          <div class="p-split sm p-startwork"><button class="p-btn sm"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Start work</button><button class="p-btn sm caret" data-menu="m-model" aria-label="Pick model and account"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div>
+          <button class="p-btn sm"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-share-2"/></svg>Share</button>
+          <button class="p-btn ghost p-ask" aria-pressed="false" data-tip="Ask about what is on this page, with it attached"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Ask Claude<kbd class="p-kbd">Cmd+J</kbd></button>
+          <button class="p-ib" aria-label="Doc settings" data-tip="Doc settings"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button>
+        </div>
+        <div class="p-toolbar plain">
+          <div class="p-seg sm"><button aria-pressed="true">Text</button><button aria-pressed="false">Heading 1</button><button aria-pressed="false">Heading 2</button></div>
+          <span class="p-vsep"></span>
+          <button class="p-ib" data-toggle aria-pressed="true" data-tip="Bold" data-tip-kbd="Cmd+B"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-bold"/></svg></button>
+          <button class="p-ib" data-toggle aria-pressed="false" data-tip="Italic" data-tip-kbd="Cmd+I"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-italic"/></svg></button>
+          <button class="p-ib" data-toggle aria-pressed="false" data-force="hover" data-tip="Underline" data-tip-kbd="Cmd+U"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-underline"/></svg></button>
+          <button class="p-ib" data-toggle aria-pressed="false" data-tip="Strikethrough"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-strikethrough"/></svg></button>
+          <span class="p-vsep"></span>
+          <button class="p-ib" data-tip="Bulleted list"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-list"/></svg></button><button class="p-ib" data-tip="Numbered list"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-list-ordered"/></svg></button><button class="p-ib" data-tip="Checklist"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-list-checks"/></svg></button><button class="p-ib" data-tip="Quote"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-quote"/></svg></button>
+          <span class="p-vsep"></span>
+          <button class="p-tbtn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-link"/></svg>Link object</button>
+          <button class="p-tbtn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-paperclip"/></svg>Attach</button>
+          <span class="p-grow"></span>
+          <button class="p-tbtn danger"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete block</button>
+        </div>
+      </div>
+      <div class="pk-row" style="gap:20px">
+        <div class="pk-row" style="gap:6px"><span class="pk-state">Toggle</span>
+          <button class="p-tbtn" data-toggle aria-pressed="false"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-eye"/></svg>Show done</button>
+          <button class="p-tbtn" data-toggle aria-pressed="true"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-bell"/></svg>Subscribed</button>
+          <button class="p-tbtn" data-toggle aria-pressed="true" data-force="focus"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-pin"/></svg>Pinned</button>
+          <button class="p-tbtn" data-toggle aria-pressed="false" disabled><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-lock"/></svg>Locked</button>
+        </div>
+        <div class="pk-row" style="gap:6px"><span class="pk-state">Icon states</span>
+          <button class="p-ib"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-star"/></svg></button><button class="p-ib" data-force="hover"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-star"/></svg></button><button class="p-ib" data-force="press"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-star"/></svg></button><button class="p-ib" aria-pressed="true"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-star"/></svg></button><button class="p-ib" data-force="focus"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-star"/></svg></button><button class="p-ib" disabled><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-star"/></svg></button><button class="p-ib danger" data-force="hover"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg></button>
+          <button class="p-ib" data-tip="Notifications"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-bell"/></svg><span class="p-status danger"></span></button>
+        </div>
+      </div>
+      <div class="pk-note">Default - hover - pressed - on - focus - disabled - danger hover. A primary appears once per toolbar; destructive actions are red text, never a red fill in toolbars.</div>
+    </section>
+
+  </main>
+</div>
+
+<!-- menus -->
+<div class="p-menu" id="m-run" role="menu" data-open>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-toast="Running 42 tests on Local - Studio Mac" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run all tests<span class="p-shortcut">Cmd+R</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-force="hover" data-toast="Running 1 failed test" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-rotate-ccw"/></svg>Run failed only<span class="p-mi-meta">1</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-toast="Running checkout.spec.ts" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg>Run current file<span class="p-shortcut">Shift+Cmd+R</span></div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-loc="remote" data-label="Remote - gpu-box" data-icon="server"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg>Run on remote - gpu-box</div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-loc="web" data-label="Web" data-icon="globe"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-globe"/></svg>Run in web preview</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span>With coverage</div>
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span>Watch for changes</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg>Configure test runner...</div>
+</div>
+<div class="p-menu" id="m-build" role="menu">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-rocket"/></svg>Build prototype<span class="p-shortcut">Cmd+B</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-smartphone"/></svg>Build phone variant</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-moon"/></svg>Build dark variants</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-loc="remote" data-label="Remote - gpu-box" data-icon="server"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg>Build on remote</div>
+</div>
+<div class="p-menu" id="m-pub" role="menu">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-send"/></svg>Publish now</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-calendar"/></svg>Schedule...</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-eye"/></svg>Preview link</div>
+</div>
+<div class="p-menu" id="m-merge" role="menu">
+  <div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span>Merge commit</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span>Squash and merge</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span>Rebase and merge</div>
+</div>
+<div class="p-menu" id="m-clean" role="menu">
+  <div class="p-mi danger" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete builds older than 7 days...</div>
+  <div class="p-mi danger" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete all failed builds...</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-archive"/></svg>Archive instead</div>
+</div>
+<div class="p-menu p-model-menu" id="m-model" role="menu"><div class="p-mhead">Run with - model and account</div><div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Team Max</span><span class="p-mi-meta">Ada</span></div><div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Personal Pro</span><span class="p-mi-meta">Ines</span></div><div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-codex sm" title="Codex">Cx</span>Codex<span class="p-acct">- Team</span><span class="p-mi-meta">Org</span></div><div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-grok sm" title="Grok">Gk</span>Grok<span class="p-acct">- Personal</span><span class="p-mi-meta">Org</span></div><div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-cursor sm" title="Cursor">Cu</span>Cursor<span class="p-acct">- Team</span><span class="p-mi-meta">Org</span></div><div class="p-msep"></div><div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg>Project default: Claude<span class="p-acct">- Team Max</span></div><div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>Connect an account...</div></div>
+<script src="../../web/pane.js"></script>
+</body>
+</html>

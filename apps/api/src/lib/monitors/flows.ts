@@ -547,7 +547,7 @@ export class Flows {
 		const { db } = this.deps;
 		const res = await db.execute(sql`
 			delete from flow_run r
-			using workspace w
+			using project w
 			left join monitor_settings s on s.workspace_id = w.id
 			where r.workspace_id = w.id
 			  and r.started_at < ${now.toISOString()}::timestamptz - make_interval(days => coalesce(s.run_retention_days, 30))`);

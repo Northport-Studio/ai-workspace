@@ -1,0 +1,41 @@
+/* ---------- 8 - containers ------------------------------------------------ */
+.p-card { background: var(--raised); border-radius: var(--r-3); box-shadow: var(--shadow-1), 0 0 0 1px var(--line); min-width: 0; }
+[data-theme="dark"] .p-card { box-shadow: 0 0 0 1px var(--line); }
+.p-card-head { display: flex; align-items: center; gap: var(--s2); height: 38px; padding: 0 var(--s2) 0 var(--s3); font-weight: 500;
+  border-bottom: 1px solid var(--line); white-space: nowrap; min-width: 0; }
+.p-card-head .p-ib, .p-card-head .p-btn { margin-left: auto; }
+.p-card-head .p-ib + .p-ib { margin-left: 0; }
+.p-card-body { padding: var(--s3); }
+.p-card-foot { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border-top: 1px solid var(--line); }
+.p-card.interactive:hover, .p-card.interactive.is-hover { box-shadow: var(--shadow-2), 0 0 0 1px var(--line-strong); }
+.p-card.interactive.is-selected { box-shadow: 0 0 0 2px var(--accent); }
+.p-panel { background: var(--panel); }
+.p-section-head { display: flex; align-items: center; gap: var(--s2); height: 32px; font-weight: 600; white-space: nowrap; }
+.p-section-head .p-c3 { font-weight: 400; }
+.p-kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 7px 10px; align-items: center; font-size: var(--text-md); }
+.p-kv > dt, .p-kv > .k { color: var(--text-3); margin: 0; white-space: nowrap; }
+.p-kv > dd, .p-kv > .v { margin: 0; min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.p-scene { position: relative; overflow: hidden; background: var(--scene); border-radius: var(--r-2); }
+.p-scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.p-thumb { width: 36px; height: 28px; border-radius: var(--r-1); flex: none; overflow: hidden; position: relative; }
+
+/* sheet on desktop - side sheet from the right edge (phone bottom sheet is .p-sheet in layout/phone.css).
+   <div class="p-sidesheet" role="dialog" aria-modal="true"> .p-sidesheet-head - .p-sidesheet-body - .p-sidesheet-foot;
+   sits on a .p-scrim; .static renders it inline */
+.p-sidesheet { position: fixed; top: 8px; right: 8px; bottom: 8px; z-index: 71; width: min(420px, calc(100vw - 16px)); display: flex; flex-direction: column;
+  background: var(--raised); border-radius: var(--r-3); box-shadow: var(--shadow-3), var(--pop-ring); outline: none; }
+.p-sidesheet.static { position: relative; inset: auto; height: 100%; z-index: auto; }
+.p-sidesheet.is-open { animation: p-slide-in var(--t) var(--ease); }
+@keyframes p-slide-in { from { opacity: 0; transform: translateX(8px); } }
+.p-sidesheet-head { display: flex; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--s2) 0 var(--s4); border-bottom: 1px solid var(--line); font-weight: 600; flex: none; }
+.p-sidesheet-head > .p-ib { margin-left: auto; }
+.p-sidesheet-body { flex: 1; min-height: 0; overflow: auto; padding: var(--s4); }
+.p-sidesheet-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s2) var(--s4); border-top: 1px solid var(--line); flex: none; }
+
+/* key value - .p-kv modifiers: .wide (140px keys), .stack (key above value, for narrow inspectors), .mono values */
+.p-kv.wide { grid-template-columns: 140px minmax(0, 1fr); }
+.p-kv.stack { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.p-kv.stack > dd, .p-kv.stack > .v { margin-bottom: 8px; }
+.p-kv .v.mono, .p-kv dd.mono { font-family: var(--font-mono); font-size: var(--text-sm); }
+.p-kv > dd .p-inline-edit { margin-left: -4px; }
+

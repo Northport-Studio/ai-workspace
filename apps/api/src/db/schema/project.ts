@@ -1,13 +1,17 @@
-import type { AskBefore } from "@yard/shared/contract";
+import type { AskBefore, ProjectColour } from "@yard/shared/contract";
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
-import { runner } from "./runner.ts";
+import { runner } from "./machine.ts";
 
-export const workspace = pgTable(
-	"workspace",
+/**
+ * A project: what was a workspace, the same row under a new table name (plan D, DM6; ids keep `ws_`). The column names
+ * stay (`workspace_id` everywhere refers here); the contract calls it `projectId`. `workspace` below is the same table.
+ */
+export const project = pgTable(
+	"project",
 	{
 		/** The bucket this workspace's files sync to; null on instances without a registry entry for it yet. */
 		storageBucketId: text("storage_bucket_id"),
@@ -104,19 +108,37 @@ export const workspace = pgTable(
 		pinsRepointedAt: ts("pins_repointed_at"),
 		/** "Hide this guide" on the Quick start page; null shows it until every step is done. */
 		quickStartHiddenAt: ts("quick_start_hidden_at"),
+		/**
+		 * The project's key, `SHED` in `SHED-41`: 2–6 upper-case letters (a digit may end it), unique in the org
+		 * (`lib/project-key.ts`). Null only until the `project-key` job gave an older project one; NOT NULL in DM44.
+		 */
+		key: text("key"),
+		colour: text("colour").$type<ProjectColour>().notNull().default("blue"),
+		/** The last item number issued (`KEY-n`); started at the highest task number. */
+		itemSeq: integer("item_seq").notNull().default(0),
+		/** 2 once the runner moved the project's folder to the new layout (DM17). */
+		layoutVersion: integer("layout_version").notNull().default(1),
+		/** A move to the new layout in progress (`MigrationBanner`): editing is paused unless `live`. */
+		migrationState: text("migration_state", { enum: ["live", "pausing", "paused", "moving", "failed"] }).notNull().default("live"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
-	(t) => [unique("workspace_org_slug").on(t.orgId, t.slug), index("workspace_runner_idx").on(t.runnerId)],
+	(t) => [unique("workspace_org_slug").on(t.orgId, t.slug), index("workspace_runner_idx").on(t.runnerId), unique("project_org_key").on(t.orgId, t.key)],
 );
+/** @deprecated The old name of `project` (same table), until DM44. @alias */
+export const workspace = project;
 
-export const workspaceMember = pgTable(
-	"workspace_member",
+/** The org of a project, as a value for an insert: rows that gained `org_id` (plan D, DM9) take it from their project. */
+export const projectOrgId = (projectId: string) => sql<string>`(select "org_id" from "project" where "id" = ${projectId})`;
+
+/** Who may open a project beyond what `org_access` gives: renamed from `workspace_member`, same columns. */
+export const projectMember = pgTable(
+	"project_member",
 	{
 		workspaceId: text("workspace_id")
 			.notNull()
-			.references(() => workspace.id, { onDelete: "cascade" }),
+			.references(() => project.id, { onDelete: "cascade" }),
 		userId: text("user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
@@ -124,6 +146,25 @@ export const workspaceMember = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
+);
+/** @deprecated The old name of `projectMember` (same table), until DM44. @alias */
+export const workspaceMember = projectMember;
+
+/** A project's earlier keys: `OLD-12` keeps resolving after the key was changed (`lib/project-key.ts`). */
+export const projectKeyHistory = pgTable(
+	"project_key_history",
+	{
+		projectId: text("project_id")
+			.notNull()
+			.references(() => project.id, { onDelete: "cascade" }),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		key: text("key").notNull(),
+		/** When it stopped being the project's key. */
+		until: ts("until").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.projectId, t.key] }), index("project_key_history_org_key_idx").on(t.orgId, t.key)],
 );
 
 /**

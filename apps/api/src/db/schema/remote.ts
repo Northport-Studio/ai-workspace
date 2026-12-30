@@ -2,8 +2,8 @@ import { boolean, index, integer, jsonb, pgTable, primaryKey, text } from "drizz
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { container } from "./agent.ts";
-import { runner } from "./runner.ts";
-import { workspace } from "./workspace.ts";
+import { runner } from "./machine.ts";
+import { workspace } from "./project.ts";
 
 /** A file a remote run returned, as unpacked under the project's `.yard/remote/<run id>/`. */
 export type RemoteRunArtifact = { path: string; size: number };

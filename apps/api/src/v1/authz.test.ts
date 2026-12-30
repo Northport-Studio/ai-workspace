@@ -182,6 +182,7 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/admin/users/{id}/sessions": { policy: "instance.admin" },
 	"GET /v1/admin/runners": { policy: "instance.admin" },
 	"GET /v1/admin/usage/ai": { policy: "instance.admin" },
+	"GET /v1/admin/migrations": { policy: "instance.admin" },
 	"GET /v1/admin/insights/overview": { policy: "instance.admin" },
 	"GET /v1/admin/insights/usage": { policy: "instance.admin" },
 	"GET /v1/admin/insights/usage/compare": { policy: "instance.admin", query: "a=opus&b=sonnet" },
@@ -345,6 +346,13 @@ const ROUTES: Record<string, Route> = {
 
 	"GET /v1/workspaces/{ws}": { policy: "ws.view" },
 	"PATCH /v1/workspaces/{ws}": { policy: "ws.own", body: { deleteWorktreesWhenDone: true } },
+	"GET /v1/orgs/{org}/projects": { policy: "org.member" },
+	"GET /v1/projects/{project}": { policy: "ws.view" },
+	"PATCH /v1/projects/{project}": { policy: "ws.own", body: { colour: "teal" } },
+	"POST /v1/projects/{project}/key-check": { policy: "ws.own", body: { key: "ASSET" } },
+	"POST /v1/projects/{project}/migrations/retry": { policy: "ws.own" },
+	"GET /v1/orgs/{org}/migrations": { policy: "org.owner" },
+	"GET /v1/orgs/{org}/resolve": { policy: "org.member", query: "kind=workspace_slug&value=asset-library" },
 	"DELETE /v1/workspaces/{ws}": { policy: "ws.own" },
 	"POST /v1/workspaces/{ws}/retry": { policy: "ws.own" },
 	"POST /v1/workspaces/{ws}/reset-files": { policy: "ws.own", skipAllowed: true },
@@ -444,6 +452,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/containers/{id}/children": { policy: "ws.view" },
 	"DELETE /v1/containers/{id}": { policy: "ws.edit", skipAllowed: true },
 	"POST /v1/containers/{id}/retry": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/unmanaged-worktrees/check": { policy: "ws.edit", body: { path: "repos/none" }, skipAllowed: true },
+	"POST /v1/containers/{id}/unmanaged-worktrees/remove": { policy: "ws.edit", body: { path: "repos/none" }, skipAllowed: true },
 	"POST /v1/containers/{id}/repos": { policy: "ws.edit", body: { repos: [{ repoId: "repo_none", mode: "worktree" }] } },
 	"POST /v1/containers/{id}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/stop": { policy: "ws.edit" },
@@ -1028,7 +1038,7 @@ beforeAll(async () => {
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
 	const thread = await add(commentThread, { workspaceId: ws, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id });
 	// A channel of the member alone: everyone else is told it does not exist.
-	const cnv = await add(conversation, { workspaceId: ws, kind: "channel", name: "member-only", createdBy: member });
+	const cnv = await add(conversation, { orgId, workspaceId: ws, kind: "channel", name: "member-only", createdBy: member });
 	await db.insert(conversationMember).values({ conversationId: cnv, userId: member });
 	const cvm = await add(conversationMessage, { conversationId: cnv, seq: 1, userId: member, body: "First" });
 	// The member's agent's proposal in that channel, and the member's approval rule on the project.
@@ -1080,6 +1090,7 @@ beforeAll(async () => {
 		"id@actions": act,
 		org: orgId,
 		ws,
+		"project@v1-projects": ws,
 		userId: spare.id,
 		token: invite.url.split("/invite/")[1]!,
 		sha: "abc1234",

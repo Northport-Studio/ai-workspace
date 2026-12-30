@@ -40,3 +40,6 @@ export * from "./entity-store.ts";
 export * from "./mod.ts";
 export * from "./mod-files.ts";
 export * from "./mod-reauth.ts";
+export * from "./migration.ts";
+export * from "./alias.ts";
+export * from "./project.ts";

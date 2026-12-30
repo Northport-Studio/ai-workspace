@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pane - Round 4 - Layout</title>
+<link rel="stylesheet" href="../../../web/pane.css">
+<link rel="stylesheet" href="../../../web/pane-specimen.css">
+<link rel="stylesheet" href="round-4.css">
+</head>
+<body>
+<div class="pk-sheet">
+  <header class="pk-head">
+    <span class="pk-title"><span class="p-appmark"><img src="../../../assets/logo/yard-mark.svg" alt=""></span>Pane - Round 4 - Layout</span>
+    <span class="pk-q">SplitView, Resize, DocTabs, BottomPanel, RightPanel, Inspector, KeyValue, Sheet. Each row: light, then dark.</span>
+    <nav><a href="components-menus.html">Menus</a><a href="components-inputs.html">Inputs</a><a href="components-layout.html" aria-current="page">Layout</a><a href="../index.html">All examples</a></nav>
+  </header>
+  <main class="pk-body r4">
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Split view + doc tabs</b> focused pane has the accent top line - handle hover and focus</div>
+      <div class="r4-frame">
+        <div class="p-splitview" data-dir="row" style="--a: 55%">
+          <div class="is-focus-pane" role="region" aria-label="Left pane">
+            <div class="p-doctabs" role="tablist">
+              <div class="p-doctab" role="tab" aria-selected="true"><svg class="p-i o-doc" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-file-text"/></svg>Launch notes</div>
+              <div class="p-doctab" role="tab" aria-selected="false"><svg class="p-i o-issue" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-circle-dot"/></svg>YARD-142</div>
+            </div>
+            <div class="r4-pane">Editor</div>
+          </div>
+          <div class="p-resize is-focus" role="separator" aria-orientation="vertical" aria-valuenow="55" aria-valuemin="20" aria-valuemax="80" aria-label="Resize panes" tabindex="0"></div>
+          <div role="region" aria-label="Right pane">
+            <div class="p-doctabs" role="tablist">
+              <div class="p-doctab" role="tab" aria-selected="true"><svg class="p-i o-canvas" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-frame"/></svg>Board</div>
+            </div>
+            <div class="r4-pane">Canvas</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Bottom panel</b> terminal, output, problems - horizontal resize handle above</div>
+      <div class="r4-frame">
+        <div class="r4-main"><div class="r4-pane">Editor</div></div>
+        <div class="p-resize is-hover" role="separator" aria-orientation="horizontal" aria-label="Resize panel" tabindex="0"></div>
+        <div class="p-bpanel" role="region" aria-label="Panel" style="height:140px">
+          <div class="p-tabs" role="tablist">
+            <button class="p-tab" role="tab" aria-selected="true">Terminal</button>
+            <button class="p-tab" role="tab" aria-selected="false">Output</button>
+            <button class="p-tab" role="tab" aria-selected="false">Problems <span class="p-count">3</span></button>
+            <span class="p-right"><button class="p-ib" aria-label="Maximize panel"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-window-maximize"/></svg></button><button class="p-ib" aria-label="Close panel"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-x"/></svg></button></span>
+          </div>
+          <div class="r4-pane p-mono">bun test - 59 pass</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Right panel + inspector</b> tabs, collapsible sections, key value</div>
+      <div class="r4-frame" style="height:300px">
+        <div class="r4-main">
+          <div class="r4-pane" style="flex:1">Main</div>
+          <aside class="p-rpanel" aria-label="Details" style="--w: 300px">
+            <div class="p-tabs" role="tablist">
+              <button class="p-tab" role="tab" aria-selected="false">Chat</button>
+              <button class="p-tab" role="tab" aria-selected="true">Info</button>
+              <button class="p-tab" role="tab" aria-selected="false">History</button>
+            </div>
+            <div class="p-rpanel-body p-inspector">
+              <details class="p-inspector-sec" open>
+                <summary><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-chevron-right"/></svg>Details</summary>
+                <dl class="p-kv">
+                  <dt>Status</dt><dd><span class="p-badge accent">In progress</span></dd>
+                  <dt>Owner</dt><dd><span class="p-avatar p-hue2">AL</span>Ada Lind</dd>
+                  <dt>Title</dt><dd><span class="p-inline-edit" tabindex="0" role="button" aria-label="Edit title">Capture overlay</span></dd>
+                  <dt>Path</dt><dd class="mono">items/YARD-142.item</dd>
+                </dl>
+              </details>
+              <details class="p-inspector-sec">
+                <summary><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-chevron-right"/></svg>Links</summary>
+              </details>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Key value</b> stack layout for narrow panels</div>
+      <dl class="p-kv stack" style="width:220px">
+        <dt>Branch</dt><dd class="mono">yard-pane-rewrite</dd>
+        <dt>Runner</dt><dd>This machine</dd>
+      </dl>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Sheet</b> desktop side sheet - the phone bottom sheet is in inbox-phone.html</div>
+      <div style="height:280px;position:relative">
+        <div class="p-sidesheet static" role="dialog" aria-modal="true" aria-labelledby="sh1-t" style="width:340px">
+          <div class="p-sidesheet-head"><span id="sh1-t">New automation</span><button class="p-ib" aria-label="Close"><svg class="p-i" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-x"/></svg></button></div>
+          <div class="p-sidesheet-body"><div class="p-field"><label class="p-label" for="sh1-n">Name</label><div class="p-input"><input id="sh1-n" value="Nightly sync"></div></div></div>
+          <div class="p-sidesheet-foot"><button class="p-btn ghost">Cancel</button><button class="p-btn primary">Create</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="round-4.js"></script>
+<script src="../../../web/pane.js"></script>
+</body>
+</html>

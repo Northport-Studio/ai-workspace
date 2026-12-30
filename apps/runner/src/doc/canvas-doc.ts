@@ -4,6 +4,7 @@ import { boxOf, type Block, docIds, hasNoteText, type MeasureBlock, noteFilePath
 import type { ProjectProgress } from "@yard/shared";
 import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
 import * as Y from "yjs";
+import { runtimePath } from "../fs/layout.ts";
 import type { DirWatch } from "./watch.ts";
 
 export interface DocStoreDeps {
@@ -52,8 +53,11 @@ export const safeJson = (text: string | undefined): unknown => {
 		return undefined;
 	}
 };
-export const STATE_FILE = ".yard/docs/canvas.ybin";
-export const SNAPSHOT_FILE = ".yard/snapshot.json";
+/** v1 paths; use `stateFileOf` / `snapshotFileOf`, which follow the directory's layout (`.yard/runtime/` on v2). */
+const STATE_FILE = ".yard/docs/canvas.ybin";
+const SNAPSHOT_FILE = ".yard/snapshot.json";
+export const stateFileOf = (dir: string) => runtimePath(dir, "docs", "canvas.ybin");
+export const snapshotFileOf = (dir: string) => runtimePath(dir, "snapshot.json");
 
 const DEFAULT_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
 
@@ -112,7 +116,7 @@ export class CanvasDoc {
 	}
 
 	get stateFile(): string {
-		return join(this.dir, STATE_FILE);
+		return join(this.dir, stateFileOf(this.dir));
 	}
 }
 

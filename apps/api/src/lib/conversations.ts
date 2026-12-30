@@ -8,7 +8,7 @@ import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contr
 import { entityKey, quotedPassagesOf, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { container, conversation, conversationMember, conversationMessage, conversationReaction, searchDocument, user } from "../db/schema/index.ts";
+import { container, conversation, conversationMember, conversationMessage, conversationReaction, projectOrgId, searchDocument, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { entityChanged, entityRemoved } from "./entities/systems.ts";
 import { registerLinkGuard, syncLinks } from "./links.ts";
@@ -224,7 +224,7 @@ export async function insertMessage(deps: Pick<AppDeps, "db" | "broker">, conv: 
 export async function projectConversation(db: Db, input: { workspaceId: string; containerId: string; userId: string; onCreated?: (row: ConversationRow) => Promise<void> }): Promise<ConversationRow> {
 	const [existing] = await db.select().from(conversation).where(eq(conversation.containerId, input.containerId));
 	if (existing) return existing;
-	const made = await db.insert(conversation).values({ workspaceId: input.workspaceId, kind: "project", containerId: input.containerId, createdBy: input.userId }).onConflictDoNothing().returning();
+	const made = await db.insert(conversation).values({ orgId: projectOrgId(input.workspaceId), workspaceId: input.workspaceId, kind: "project", containerId: input.containerId, createdBy: input.userId }).onConflictDoNothing().returning();
 	const [row] = await db.select().from(conversation).where(eq(conversation.containerId, input.containerId));
 	if (made.length) await input.onCreated?.(row!);
 	return row!;

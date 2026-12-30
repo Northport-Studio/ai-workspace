@@ -6,8 +6,8 @@ import { appEnvironment } from "./apps.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
 import { org } from "./org.ts";
-import { runner } from "./runner.ts";
-import { workspace } from "./workspace.ts";
+import { runner } from "./machine.ts";
+import { workspace } from "./project.ts";
 
 /**
  * A domain a runner's hosting serves apps under (docs/hosting.md, Domains). It serves only once verified: Yard saw

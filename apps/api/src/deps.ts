@@ -18,6 +18,7 @@ import { LinkRegistry } from "./lib/link-registry.ts";
 import { RunnerDevices } from "./lib/runner-devices.ts";
 import { SealedStore, Vaults } from "./lib/vault.ts";
 import { isYardOwnSecret, VaultMigration } from "./lib/vault-migrate.ts";
+import { DataMigrations } from "./lib/migrate/index.ts";
 import { DirectTickets } from "./lib/direct-tickets.ts";
 import { StorageMigrations } from "./lib/storage-migration.ts";
 import { Hosting } from "./lib/hosting.ts";
@@ -68,6 +69,8 @@ export interface AppDeps {
 	sealed: SealedStore;
 	/** Moves customer secrets from the master key into org vaults (decision 22). */
 	vaultMigration: VaultMigration;
+	/** The data migrations of the model change, run in the background (plan D, `lib/migrate`). */
+	dataMigrations: DataMigrations;
 	storage: Storage;
 	/** Keys people and organizations connected for outside services (Mistral, …). */
 	integrations: Integrations;
@@ -182,6 +185,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		devices: null as never,
 		vaults: null as never,
 		vaultMigration: null as never,
+		dataMigrations: null as never,
 		direct: null as never,
 		storageMoves: null as never,
 		hosting: null as never,
@@ -248,6 +252,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.devices = new RunnerDevices(deps);
 	deps.vaults = new Vaults(deps);
 	deps.vaultMigration = new VaultMigration(deps);
+	deps.dataMigrations = new DataMigrations(deps);
 	// An org bucket's sealed key is opened only on a runner holding the org's vault, which signs for the API (decision 22).
 	deps.storage.remoteSigner = async (orgId, bucket, secret, requests) => {
 		const holder = await deps.vaults.onlineHolder(orgId);

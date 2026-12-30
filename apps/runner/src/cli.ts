@@ -13,6 +13,7 @@ import { hostingCommand } from "./cli/hosting.ts";
 import { isolateCommand } from "./cli/isolate.ts";
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { featureCommand, modCommand } from "./cli/mod.ts";
+import { layoutCommand } from "./cli/layout.ts";
 import { addRemoveOrgCommand, adoptDataDirCommand, orgLayoutCommand } from "./cli/orgs.ts";
 import { cliState, fail, jsonDone, say, selfArgv, startJson } from "./cli/runner-shared.ts";
 import { serverCommand } from "./cli/server.ts";
@@ -77,6 +78,8 @@ Usage:
   yard runner remove-org <org-id>                 Stop serving an organization; its data stays under <data-dir>/orgs/<org-id>
   yard runner org-layout rollback                 Restore the state taken before the per-org layout (stop Yard first,
                                                   then start the previous version)
+  yard runner layout status [<workspace-id>]      Which project homes are on layout v2, from their backups [--org <id>]
+  yard runner layout rollback <workspace-id>      Put a project home back to layout v1 from its backup (stop Yard first) [--org <id>]
   yard runner doctor                              Check this machine can host workspaces
   yard runner doctor --fix                        Check git, git-lfs and an agent CLI (direct mode), and offer to install what is missing
   yard runner check [--mode docker|direct] [--json]
@@ -223,6 +226,8 @@ async function main(): Promise<number> {
 			return adoptDataDirCommand();
 		case "org-layout":
 			return orgLayoutCommand();
+		case "layout":
+			return layoutCommand();
 		case "add-org":
 		case "remove-org":
 			return addRemoveOrgCommand(command);

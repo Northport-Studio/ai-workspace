@@ -112,7 +112,8 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 			.select({ conversation })
 			.from(conversation)
 			.innerJoin(conversationMember, and(eq(conversationMember.conversationId, conversation.id), eq(conversationMember.userId, me)))
-			.where(and(eq(conversation.workspaceId, scope.workspace.id), isNull(conversation.archivedAt)));
+			// DMs are org-level (plan D, DM9): mine show in every workspace of the org.
+			.where(and(or(eq(conversation.workspaceId, scope.workspace.id), and(eq(conversation.kind, "dm"), eq(conversation.orgId, scope.workspace.orgId))), isNull(conversation.archivedAt)));
 		const dtos = await conversationDtos(db, rows.map((row) => row.conversation), me);
 		dtos.sort((a, b) => (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt));
 		return c.json(dtos, 200);
@@ -128,12 +129,12 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 			if (userId !== me && !(await workspaceAccess(db, userId, scope.workspace.id))) throw new RequestError(400, "not_a_member", "Everyone in a conversation must be in the workspace.");
 		}
 		if (body.kind === "dm") {
-			// The same people again: the conversation they already have.
+			// The same people again: the conversation they already have, in any workspace of the org (DMs are org-level).
 			const mine = await db
 				.select({ id: conversation.id })
 				.from(conversation)
 				.innerJoin(conversationMember, eq(conversationMember.conversationId, conversation.id))
-				.where(and(eq(conversation.workspaceId, scope.workspace.id), eq(conversation.kind, "dm"), eq(conversationMember.userId, me)));
+				.where(and(eq(conversation.orgId, scope.workspace.orgId), eq(conversation.kind, "dm"), isNull(conversation.archivedAt), eq(conversationMember.userId, me)));
 			for (const { id } of mine) {
 				const members = await db.select({ userId: conversationMember.userId }).from(conversationMember).where(eq(conversationMember.conversationId, id));
 				const set = new Set(members.map((m) => m.userId));
@@ -143,7 +144,7 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 				}
 			}
 		}
-		const [row] = await db.insert(conversation).values({ workspaceId: scope.workspace.id, kind: body.kind, name: body.kind === "channel" ? body.name!.replace(/^#/, "") : null, createdBy: me }).returning();
+		const [row] = await db.insert(conversation).values({ orgId: scope.workspace.orgId, workspaceId: scope.workspace.id, kind: body.kind, name: body.kind === "channel" ? body.name!.replace(/^#/, "") : null, createdBy: me }).returning();
 		await db.insert(conversationMember).values(people.map((userId) => ({ conversationId: row!.id, userId })));
 		for (const userId of people) deps.broker.publish(`user:${userId}`, "conversation.changed", await dto(row!, userId));
 		await entityChanged(deps, { workspaceId: row!.workspaceId, id: `conversation:${row!.id}`, event: "entity.created" });

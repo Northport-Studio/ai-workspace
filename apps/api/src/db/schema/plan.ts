@@ -2,7 +2,7 @@ import { date, index, integer, jsonb, pgTable, smallint, text, uniqueIndex } fro
 import { createdAt, id, ts } from "./_columns.ts";
 import { container } from "./agent.ts";
 import { user } from "./auth.ts";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 import type { TaskAgent } from "@yard/shared/contract";
 
 /** A named key date of a cycle or event: COB, Onward, Code freeze, End, or any other. */

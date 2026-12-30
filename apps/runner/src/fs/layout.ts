@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { isValidContainerSlug } from "@yard/shared";
 import type { RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { RpcError } from "../rpc.ts";
+import { assertUnderRoot } from "./jail.ts";
+import { safeReadText } from "./safe.ts";
 
 /**
  * Layout of a workspace home (`~`):
@@ -56,6 +58,135 @@ export const WORKSPACE_EXCLUDE = [
 	// Dependencies (an agent's `npm install` under `.yard/sources/`) are installed again, never kept.
 	"node_modules/",
 ].join("\n");
+
+// Layout v2 (spec 3.7) ---------------------------------------------------------------------------------------------
+//
+// A project home on layout v2 has `.yard/layout.json` (`{"v":2,…}`, written last by the migration in
+// `migrate/layout-v2.ts`). Its objects are bundles under `.yard/` (`items/KEY-n.item`, `docs/<slug>.ydoc`,
+// `prototypes/<slug>.yproto`, `canvas/<name>.ycanvas`, `automations/<slug>.flow`), each with its meta in `.meta/`, and
+// everything that was runtime state directly under `.yard/` is in `.yard/runtime/` (out of history and sync).
+// A directory without the marker (a v1 home, a container's directory, a sheet's) keeps the v1 paths, so every helper
+// here answers for both.
+
+export type LayoutVersion = 1 | 2;
+export const LAYOUT_FILE = ".yard/layout.json";
+export const RUNTIME_DIR = ".yard/runtime";
+/** Bundles keep their meta (mirrors of the database: item.json, chat.jsonl, comments.jsonl, runs/) here. */
+export const META_DIR_NAME = ".meta";
+
+const versions = new Map<string, { version: LayoutVersion; at: number }>();
+const VERSION_TTL_MS = 2000;
+
+/** The layout `dir` is on: 2 when its `.yard/layout.json` says so, else 1. Read through the jail; cached briefly. */
+export function layoutVersion(dir: string): LayoutVersion {
+	const cached = versions.get(dir);
+	if (cached && Date.now() - cached.at < VERSION_TTL_MS) return cached.version;
+	let version: LayoutVersion = 1;
+	try {
+		const text = safeReadText(dir, LAYOUT_FILE);
+		if (text !== null && (JSON.parse(text) as { v?: unknown }).v === 2) version = 2;
+	} catch {
+		// Missing or broken: v1.
+	}
+	versions.set(dir, { version, at: Date.now() });
+	return version;
+}
+
+/** Drops the cached version of `dir` (the migration and its rollback call it). */
+export const forgetLayoutVersion = (dir: string) => versions.delete(dir);
+
+/**
+ * What was runtime state directly under `.yard/` on v1 and is under `.yard/runtime/` on v2 (A7). `.yard/run/` stays:
+ * the box's tools (`yard canvas`, generated context) write there by that name. `agent-sessions/` is inside `userhome/`.
+ */
+export const RUNTIME_ENTRIES = ["docs", "snapshot.json", "conflicts", "action-runs", "action-state", "action-tmp", "toolbox", "userhome"] as const;
+export type RuntimeEntry = (typeof RUNTIME_ENTRIES)[number];
+
+/** The directory runtime state is in, relative to `dir`: `.yard` on v1, `.yard/runtime` on v2. */
+export const runtimeDir = (dir: string): string => (layoutVersion(dir) === 2 ? RUNTIME_DIR : ".yard");
+/** One runtime entry's path relative to `dir`, for its layout (`.yard/conflicts` or `.yard/runtime/conflicts`). */
+export const runtimePath = (dir: string, entry: RuntimeEntry, ...rest: string[]): string => [runtimeDir(dir), entry, ...rest].join("/");
+/** The box user's `$HOME`, relative to the workspace home: `USER_HOME_DIR` on v1, `.yard/runtime/userhome` on v2. */
+export const userHomeDir = (home: string): string => runtimePath(home, "userhome");
+
+type BundleKind = "item" | "ydoc" | "yproto" | "ycanvas" | "flow";
+const BUNDLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(item|ydoc|yproto|ycanvas|flow)$/;
+/** A bundle's directory name: `<name>.<kind>`, no path separators, no `..`, no NUL. */
+export const isValidBundleName = (name: string): boolean => BUNDLE_NAME.test(name) && !name.includes("..");
+
+const ITEM_KEY = /^[A-Z][A-Z0-9]{0,9}$/;
+const invalidBundle = (why: string) => new RpcError("invalid_path", why);
+
+function bundle(parent: string, name: string): string {
+	if (!isValidBundleName(name)) throw invalidBundle(`invalid bundle name: ${JSON.stringify(name)}`);
+	return `${parent}/${name}`;
+}
+
+/** `.yard/items/KEY-n.item`, relative to the home. */
+export function itemBundlePath(key: string, n: number): string {
+	if (!ITEM_KEY.test(key) || !Number.isSafeInteger(n) || n < 1) throw invalidBundle("invalid item key");
+	return bundle(".yard/items", `${key}-${n}.item`);
+}
+export const docBundlePath = (slug: string) => bundle(".yard/docs", `${slug}.ydoc`);
+export const protoBundlePath = (slug: string) => bundle(".yard/prototypes", `${slug}.yproto`);
+export const canvasBundlePath = (name: string) => bundle(".yard/canvas", `${name}.ycanvas`);
+export const flowBundlePath = (slug: string) => bundle(".yard/automations", `${slug}.flow`);
+/** A file in a bundle's `.meta/`. */
+export const bundleMetaPath = (bundlePath: string, file: string) => `${bundlePath}/${META_DIR_NAME}/${file}`;
+
+/** `.yard/worktrees/KEY-n--<repo>[--f<part>]`, outside the item bundle so bundles stay small (A8). */
+export function worktreePath(key: string, n: number, repo: string, part?: number): string {
+	if (!ITEM_KEY.test(key) || !Number.isSafeInteger(n) || n < 1) throw invalidBundle("invalid item key");
+	if (!isValidRepoSlug(repo)) throw new RpcError("invalid_repo", "invalid repo");
+	if (part !== undefined && (!Number.isSafeInteger(part) || part < 1)) throw invalidBundle("invalid part");
+	return `.yard/worktrees/${key}-${n}--${repo}${part === undefined ? "" : `--f${part}`}`;
+}
+
+
+/**
+ * The absolute path of a bundle under `home`, proved inside it by the jail (a symlinked parent that leaves the home is
+ * refused). The name is checked first: a bundle path is always `<dir>/<valid bundle name>`.
+ */
+export function resolveBundle(home: string, bundlePath: string): string {
+	if (bundlePath.includes("\0")) throw invalidBundle("path contains a null byte");
+	const name = bundlePath.slice(bundlePath.lastIndexOf("/") + 1);
+	if (!isValidBundleName(name)) throw invalidBundle(`invalid bundle name: ${JSON.stringify(name)}`);
+	return assertUnderRoot(home, bundlePath);
+}
+
+/** The top-level directories of a v2 home that are the workspace's own (synced, in history). Legacy ones stay until their step moves them. */
+export const WORKSPACE_DIRS_V2 = [...["canvas", "uploads", "contexts", "sheets", "prototypes", "goals", "studio", ".yard"], "files"] as const;
+export const workspaceDirs = (version: LayoutVersion): readonly string[] => (version === 2 ? WORKSPACE_DIRS_V2 : WORKSPACE_DIRS);
+/** Entries of a v2 home's `.yard/` that are not backed up file by file: runtime state, and git that travels as git. */
+export const YARD_UNSYNCED_V2 = ["runtime", "repos", "worktrees"] as const;
+
+/** Layout v2's history allowlist: `.yard/runtime/` out, `.yard/repos/` and `.yard/worktrees/` out (their own git), `.meta/` in. */
+export const WORKSPACE_EXCLUDE_V2 = [
+	"/*",
+	"!/canvas",
+	"!/uploads",
+	"!/contexts",
+	"!/sheets",
+	"!/prototypes",
+	"!/studio",
+	"!/files",
+	"/studio/clips/",
+	"/studio/voice/",
+	"/studio/videos/*/*.mp4",
+	"/studio/videos/*/*.mov",
+	"!/.yard",
+	`/${RUNTIME_DIR}/`,
+	"/.yard/run/",
+	"/.yard/repos/",
+	"/.yard/worktrees/",
+	"/sheets/*/.yard/docs/",
+	"/sheets/*/.yard/run/",
+	"/sheets/*/.yard/snapshot.json",
+	"/sheets/*/.yard/conflicts/",
+	"node_modules/",
+].join("\n");
+
+export const workspaceExclude = (version: LayoutVersion): string => (version === 2 ? WORKSPACE_EXCLUDE_V2 : WORKSPACE_EXCLUDE);
 
 /** A sheet's directory, relative to the workspace home. The id is checked by the caller (`DocRef`). */
 export const sheetPath = (sheet: string) => `sheets/${sheet}`;

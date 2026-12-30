@@ -1,0 +1,74 @@
+# Upstream
+
+`packages/pane` is a vendored copy of the Pane design system.
+
+| | |
+|---|---|
+| Source repo | `Northport-Studio/design-system` |
+| Branch | `i-want-to-create-a-new-d` |
+| Commit | `1371706` (`13717063ab04464c1a01c87ac46858b39ce6b83e`, "Add Pane design system") |
+| Copied | everything except `.git` and `node_modules`: `docs`, `tokens`, `web`, `assets`, `examples`, `README.md`, `AGENTS.md`, `package.json`, `.gitignore` |
+| Not copied | `prototypes/`: the commit has no prototypes directory (the round-3 sheets live in `examples/html/`) |
+
+## How to sync
+
+1. In a checkout of the upstream repo at the new commit, list what changed since `1371706`:
+   `git diff --stat 1371706 <new>`.
+2. Copy the changed files over this directory, excluding `.git` and `node_modules`, for example
+   `tar --exclude=.git --exclude=node_modules -cf - . | (cd <ai-workspace>/packages/pane && tar -xf -)`.
+3. Re-apply the local changes below that upstream has not taken yet (the files most likely to conflict are
+   `tokens/tokens.json`, `web/css/tokens.css`, `package.json` and the CSS touched by the radius and colour work).
+4. Run `bun run build` then `bun run check` in this directory, and update the commit above.
+
+## Paths that differ from the F plan
+
+The plan names `web/tokens.json`, `web/components/`, `web/layout/`, `web/patterns/`, `web/fonts/` and
+`web/icons/`. Upstream keeps them at `tokens/tokens.json`, `web/css/components/`, `web/css/layout/`,
+`web/css/patterns/`, `assets/fonts/` and `assets/icons/`; this copy keeps the upstream layout. So `names.json`
+is `assets/icons/names.json`, and the round-4 sheets are in `examples/html/round-4/` (no `prototypes/`).
+
+## Local changes
+
+Marked F for "fundamental": should also go upstream as is.
+
+- (F) `package.json`: name `@yard/pane`, version `0.2.0-pre`, `type: module`, exports `./tokens.ts`,
+  `./tokens.css`, `./fonts.css`, `./fonts-a11y.css`, `./specimen.css`, `./themes/*` (empty until F9),
+  `./icons/names.json`; scripts `build`, `check:tokens`, `check:css`, `test`, `check`.
+- (F) `scripts/check-css.ts` + `scripts/check-css.test.ts`. Baseline 224 colour, 149 radius findings in 21 files.
+- (F) Radius fixes in `web/css/**` (149 declarations), `.p-count` no longer a pill, phone sheet/FAB on the scale;
+  `docs/shape.md` phone rule.
+- (F) `tokens/tokens.json` extended (see `CHANGELOG.md`); `scripts/build-tokens.ts` generates
+  `web/css/tokens.css` and the new `web/tokens.ts`; `tokens/tokens.test.ts` (sync, dark coverage, contrast).
+- (F) `--text-3` contrast fix (light `#6e6a63`, dark `#928f87`).
+- (F) Dark block repeats `var()`-based tokens (focus, shadows) so `.p-dark` subtrees are correct; `base.css`
+  gives `.p-dark` its text colour and `color-scheme`.
+- (F) Every colour literal in `web/css/{components,layout,patterns}` replaced by tokens; `--syn-*` and `--gm-*`
+  moved from `patterns/platform.css` into tokens; dark literal overrides removed.
+- `.p-hue1..10` now follow `--label-*` (lighter in dark; upstream hues were the same in both themes).
+- `web/css/layout/specimen.css` moved to `web/pane-specimen.css`; `pane.css` no longer imports it; the 8
+  `examples/html/components-*.html` and `foundations.html` pages and `examples/react/src/main.tsx` link it.
+- Removed `.p-avatar.agent.scout` / `.builder`; `.p-avatar.agent` takes `--ag-bg` / `--ag-fg`; `tokens/index.ts`
+  adds `AgentMark`, `ObjectState`, `agentMark()` and the new token groups.
+- `.p-chip.xproj` rule, chip types canvas/flow/app/photo, chip `data-state`.
+- `docs/component-api.md`: ObjectType, ObjectState, AgentMark, ObjectChip state, specs for the 20 F8
+  components; `docs/states.md` a11y notes; `docs/color.md`, `docs/typography.md`, `docs/icons.md`,
+  `docs/components.md`, `docs/markup.md` updated.
+- New CSS for the F8 components in `components/{menus,feedback,inputs,containers}.css` and `layout/shell.css`.
+- `examples/html/round-4/components-{menus,inputs,layout}.html` (+ `round-4.css`, `round-4.js`, which adds a dark
+  copy of each cell).
+- Fonts: `web/fonts-a11y.css`; `assets/fonts/` gains Atkinson Hyperlegible Next and Mono (latin, latin-ext,
+  400/500/600) and OpenDyslexic (400, 700) from `@fontsource` 5.3.0, with their OFL licence files.
+  `web/fonts.css` adds `unicode-range` and Geist subset faces. `data-scale` / `data-font` in `tokens.css`.
+- Icons: 11 symbols appended to `assets/icons/icons.svg` (path data from Yard's `packages/shared/ui/icons.ts`,
+  Lucide ISC; `window-maximize` and `window-restore` are Yard's own); `assets/icons/names.json`;
+  `assets/icons/icons.test.ts`; `docs/icons.md` Yard name map.
+
+## Missing binaries and open items
+
+- Geist and Geist Mono `latin-ext`, `cyrillic`, `greek`, `vietnamese` woff2 files are not available offline.
+  `web/fonts.css` points at `assets/fonts/geist{,-mono}-<subset>-wght-normal.woff2`; add those files
+  (`@fontsource-variable/geist` and `geist-mono`). Until then those characters fall back to the next font.
+- The Geist OFL licence file is missing from `assets/fonts/`; add `LICENSE-geist.txt` with the upstream text.
+- Lucide icons: every Yard name was sourced; none missing.
+- `examples/html` inline `<style>` blocks still hold some literal radii and colours; `check:css` covers
+  `web/` only.

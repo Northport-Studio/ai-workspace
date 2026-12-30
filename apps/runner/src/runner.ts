@@ -30,7 +30,7 @@ import { directToolsDir, orgRoot, paths, type RunnerConfig } from "./config.ts";
 import { QuotaLedger } from "./quota.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { safeMkdir, safeReadText, safeWrite } from "./fs/safe.ts";
-import { resolveRoot, sheetPath, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
+import { layoutVersion, resolveRoot, sheetPath, workspaceExclude } from "./fs/layout.ts";
 import type { Owner } from "./fs/ops.ts";
 import { GitOps } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
@@ -564,7 +564,7 @@ export class Runner {
 		this.accounts.chownTree(dir, account);
 		if (!this.sheetsTracked.has(account.workspaceId)) {
 			const current = safeReadText(account.home, ".git/info/exclude");
-			if (current !== null && !current.split("\n").includes("!/sheets")) safeWrite(account.home, ".git/info/exclude", `${WORKSPACE_EXCLUDE}\n`);
+			if (current !== null && !current.split("\n").includes("!/sheets")) safeWrite(account.home, ".git/info/exclude", `${workspaceExclude(layoutVersion(account.home))}\n`);
 			this.sheetsTracked.add(account.workspaceId);
 		}
 		return dir;

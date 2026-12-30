@@ -3,7 +3,7 @@ import type { CommentAnchor, CommentAttachmentDto } from "@yard/shared/contract"
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { workspaceAgent } from "./agent.ts";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 
 /**
  * A comment thread on a canvas block or a passage of a spec or note. Kept in

@@ -3,7 +3,7 @@ import { newId } from "@yard/shared";
 import { titleFromMarkdown } from "@yard/shared/doc";
 import type { ConflictActor, ConflictRecord, ConflictResolution, DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
 import { ConflictRecord as ConflictSchema } from "@yard/shared/protocol";
-import { containerDir } from "../fs/layout.ts";
+import { containerDir, runtimePath } from "../fs/layout.ts";
 import { statPath } from "../fs/ops.ts";
 import { assertChildOfRoot } from "../fs/jail.ts";
 import { safeList, safeRead, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
@@ -14,11 +14,11 @@ import { updateOriginBase, writeBlockBase } from "./bases.ts";
 
 /**
  * Open conflicts of a workspace, kept on the runner beside the files they
- * are about: `~/.yard/conflicts/<id>/` holds `meta.json` and the three
+ * are about: `~/.yard/conflicts/<id>/` (`~/.yard/runtime/conflicts/<id>/` on layout v2) holds `meta.json` and the three
  * versions (`base`, `ours`, `theirs`). Outside the history (it is
  * bookkeeping), but in the home, so it is synced and moves with it.
  */
-const DIR = ".yard/conflicts";
+const conflictsDir = (home: string) => runtimePath(home, "conflicts");
 const ID = /^cfl_[0-9a-z]{26}$/;
 const MAX = 64 * 1024 * 1024;
 
@@ -69,7 +69,7 @@ export class ConflictStore {
 	private meta(account: WorkspaceAccount, id: string): Meta | null {
 		if (!ID.test(id)) return null;
 		try {
-			const parsed = JSON.parse(safeReadText(account.home, `${DIR}/${id}/meta.json`) ?? "") as Meta;
+			const parsed = JSON.parse(safeReadText(account.home, `${conflictsDir(account.home)}/${id}/meta.json`) ?? "") as Meta;
 			const record = ConflictSchema.safeParse(parsed.record);
 			return record.success && record.data.workspaceId === account.workspaceId ? { record: record.data, key: typeof parsed.key === "string" ? parsed.key : null, followUp: parsed.followUp ?? {} } : null;
 		} catch {
@@ -78,7 +78,7 @@ export class ConflictStore {
 	}
 
 	private metas(account: WorkspaceAccount): Meta[] {
-		return safeList(account.home, DIR)
+		return safeList(account.home, conflictsDir(account.home))
 			.flatMap((id) => this.meta(account, id) ?? [])
 			.sort((a, b) => a.record.createdAt.localeCompare(b.record.createdAt));
 	}
@@ -120,7 +120,7 @@ export class ConflictStore {
 				hasBase: input.base !== null,
 				createdAt: new Date().toISOString(),
 			};
-			const dir = `${DIR}/${record.id}`;
+			const dir = `${conflictsDir(account.home)}/${record.id}`;
 			if (input.base !== null) this.write(account, `${dir}/base`, input.base);
 			this.write(account, `${dir}/ours`, input.oursData);
 			this.write(account, `${dir}/theirs`, input.theirsData);
@@ -132,10 +132,10 @@ export class ConflictStore {
 	}
 
 	private drop(account: WorkspaceAccount, id: string): void {
-		for (const name of ["base", "ours", "theirs", "proposal", "meta.json"]) safeRemove(account.home, `${DIR}/${id}/${name}`);
+		for (const name of ["base", "ours", "theirs", "proposal", "meta.json"]) safeRemove(account.home, `${conflictsDir(account.home)}/${id}/${name}`);
 		// The emptied directory itself: removed by name, never followed.
 		try {
-			const abs = assertChildOfRoot(account.home, `${DIR}/${id}`);
+			const abs = assertChildOfRoot(account.home, `${conflictsDir(account.home)}/${id}`);
 			rmdirSync(abs);
 		} catch {
 			// Not empty (something else was put there) or already gone: left alone.
@@ -143,7 +143,7 @@ export class ConflictStore {
 	}
 
 	private blob(account: WorkspaceAccount, id: string, side: "base" | "ours" | "theirs"): Buffer | null {
-		return safeRead(account.home, `${DIR}/${id}/${side}`, MAX);
+		return safeRead(account.home, `${conflictsDir(account.home)}/${id}/${side}`, MAX);
 	}
 
 	/** What is in the file now: `ours` is that, not what it was when the conflict began (someone may have edited it since). */
@@ -157,7 +157,7 @@ export class ConflictStore {
 		if (!meta) throw new RpcError("not_found", "That conflict is not open any more.");
 		const text = (side: "base" | "ours" | "theirs") => (meta.record.kind === "text" ? (this.blob(account, id, side)?.toString("utf8") ?? null) : null);
 		const now = meta.record.kind === "text" ? await this.current(account, meta.record) : null;
-		const proposal = meta.record.kind === "text" ? (safeRead(account.home, `${DIR}/${id}/proposal`, MAX)?.toString("utf8") ?? null) : null;
+		const proposal = meta.record.kind === "text" ? (safeRead(account.home, `${conflictsDir(account.home)}/${id}/proposal`, MAX)?.toString("utf8") ?? null) : null;
 		return { conflict: meta.record, base: text("base"), ours: now?.toString("utf8") ?? text("ours"), theirs: text("theirs"), proposal };
 	}
 

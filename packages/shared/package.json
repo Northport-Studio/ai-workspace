@@ -35,7 +35,9 @@
     "./markdown": "./src/markdown.ts",
     "./desktop": "./src/desktop.ts",
     "./vault": "./src/vault/index.ts",
-    "./s3": "./src/s3/index.ts"
+    "./s3": "./src/s3/index.ts",
+    "./normalize": "./src/normalize/index.ts",
+    "./item": "./src/item/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
