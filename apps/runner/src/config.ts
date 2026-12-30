@@ -150,6 +150,12 @@ export interface RunnerConfig {
 	/** Lets the process driver start. It runs commands with no isolation. */
 	unsafeNoIsolation: boolean;
 	enableFakeAgent: boolean;
+	/**
+	 * New project homes are made on layout v2 (`.yard/layout.json`, runtime state under `.yard/runtime/`, the canvas as
+	 * a `.ycanvas` bundle) instead of v1, which `layout.migrate` moves later. `RUNNER_LAYOUT_V2_NEW_HOMES=1`; off until
+	 * the migration has run on every home of the org (the plan's cut-over).
+	 */
+	layoutV2NewHomes?: boolean;
 	/** Hours a deleted container's directory stays in trash, and days an archived workspace's local copy is kept. 0 = never removed. */
 	trashHours: number;
 	archiveDays: number;
@@ -248,6 +254,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		// Direct mode is the same driver, switched on by a person who was told what it means.
 		unsafeNoIsolation: flag(env.RUNNER_UNSAFE_NO_ISOLATION) || direct,
 		enableFakeAgent: flag(env.RUNNER_ENABLE_FAKE_AGENT),
+		layoutV2NewHomes: flag(env.RUNNER_LAYOUT_V2_NEW_HOMES),
 		shareHostDisplay: flag(env.RUNNER_SHARE_HOST_DISPLAY),
 		trashHours: Number(env.RUNNER_TRASH_HOURS ?? 24),
 		archiveDays: Number(env.RUNNER_ARCHIVE_DAYS ?? 30),

@@ -27,12 +27,11 @@ export abstract class ContainersPulls extends ContainersSetup {
 
 	// ---- finishing ---------------------------------------------------------------------
 
-	/** Pushes every worktree branch that has commits, with the caller's own GitHub token. */
+	/** Pushes every worktree branch that has commits, authenticated as each repository's rules say (`Repos.pushAuth`). */
 	async push(row: ContainerRow, actor: UserRef): Promise<ContainerRow> {
-		const { links, githubUsers } = this.deps;
+		const { links, repos } = this.deps;
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
-		const { token } = await githubUsers.actor(actor);
 		const fresh = await this.refresh(row);
 		const locked = await this.readOnlyRepos(ws.id);
 		for (const { link, repo: r } of await this.reposOf(row.id)) {
@@ -40,6 +39,7 @@ export abstract class ContainersPulls extends ContainersSetup {
 			if ((link.mode !== "worktree" && link.mode !== "direct") || onWorkspaceBranch(link) || !link.stats || link.stats.commits === 0 || (link.stats.pushed && link.stats.unpushed === 0)) continue;
 			// Read-only in this workspace: its commits stay where they are.
 			if (locked.has(r.id)) continue;
+			const { token } = await repos.pushAuth(ws, r, actor);
 			this.notePush(row.id, r.id, actor.name);
 			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token }, url: r.cloneUrl }, { timeoutMs: 10 * 60_000 });
 			// GitHub looks at the pull request again after a push: what was known about merging it is not true any more.
@@ -55,7 +55,7 @@ export abstract class ContainersPulls extends ContainersSetup {
 	 * remote refuses (branch protection, newer commits there) is 409 `push_refused`.
 	 */
 	async pushDirect(row: ContainerRow, actor: UserRef, repoSlug: string, confirm: boolean): Promise<ContainerRow> {
-		const { links, githubUsers } = this.deps;
+		const { links, repos } = this.deps;
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const found = (await this.reposOf(row.id)).find(({ link, repo: r }) => r.slug === repoSlug && link.dir === "");
@@ -64,7 +64,7 @@ export abstract class ContainersPulls extends ContainersSetup {
 		if (!onWorkspaceBranch(link)) throw new RequestError(409, "not_direct", `${r.slug} is not checked out directly on the workspace branch: push it with the project's other branches.`);
 		if ((await this.readOnlyRepos(ws.id)).has(r.id)) throw readOnlyError(r.fullName);
 		if (!confirm && ws.askBefore.some((a) => a.kind === "merge")) throw new RequestError(409, "ask_before", `This workspace asks before merging to main. Confirm to push ${link.branch} of ${r.fullName}.`);
-		const { token } = await githubUsers.actor(actor);
+		const { token } = await repos.pushAuth(ws, r, actor);
 		this.notePush(row.id, r.id, actor.name);
 		try {
 			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token }, url: r.cloneUrl, branch: link.branch }, { timeoutMs: 10 * 60_000 });

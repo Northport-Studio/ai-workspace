@@ -9,6 +9,7 @@ import { agentNeeds, guardedNeeds, hostAllowed, hostOf, mayRead, networkHosts, p
 
 export * from "./diagnose.ts";
 export * from "./features.ts";
+export * from "./fold.ts";
 export * from "./lock.ts";
 export * from "./needs.ts";
 export * from "./rebase.ts";

@@ -55,7 +55,7 @@ import { disconnectOAuth, finishOAuth, MOD_OAUTH_CALLBACK, modOAuthStates, oauth
 import type { App, AppEnv } from "../app.ts";
 import { container, modInstall } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { activeDto, activeMods, allowedNeeds, setAllowedNeeds, clearKv, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, listKv, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
+import { activeDto, activeMods, allowedNeeds, setAllowedNeeds, clearKv, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, listKv, modItemId, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
 import { modRuns } from "../lib/mods/runs.ts";
 import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, pendingDraft, pendingDrafts, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
@@ -330,7 +330,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			await db
 				.insert(modInstall)
 				// A project's own mod (its repo's `.yard/mods`) is kept as a local one.
-				.values({ orgId: actor.orgId, modId: target.id, scope: body.scope, scopeId, source: target.source === "project" ? "local" : target.source, version, enabled: body.enabled, installedBy: actor.userId })
+				.values({ orgId: actor.orgId, modId: target.id, scope: body.scope, scopeId, itemId: modItemId(body.scope, scopeId), source: target.source === "project" ? "local" : target.source, version, enabled: body.enabled, installedBy: actor.userId })
 				.onConflictDoUpdate({ target: [modInstall.orgId, modInstall.modId, modInstall.scope, modInstall.scopeId], set: { enabled: body.enabled, version, updatedAt: new Date() } });
 			changed(actor, target.id);
 		}

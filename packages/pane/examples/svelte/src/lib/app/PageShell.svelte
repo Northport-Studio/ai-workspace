@@ -13,6 +13,7 @@
 
   let { context, sidebar, content }: Props = $props();
 
+  // ui-state: whether the Ask side panel is open
   let askOpen = $state(false);
   const toggleAsk = () => (askOpen = !askOpen);
 </script>

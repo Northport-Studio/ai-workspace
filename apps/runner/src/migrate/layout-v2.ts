@@ -10,7 +10,9 @@ import { join } from "node:path";
 import { forgetLayoutVersion } from "../fs/layout.ts";
 import { type MigrationResult, migrationStatus, rollbackMigration, runMigration } from "./index.ts";
 import { layoutV2Marker } from "./marker.ts";
+import { planCanvas } from "./steps/canvas.ts";
 import { planDocs } from "./steps/docs.ts";
+import { type ItemSpec, planItems } from "./steps/items.ts";
 import { planRuntime } from "./steps/runtime.ts";
 
 export const LAYOUT_V2_BACKUP = "backup-layout-v2";
@@ -22,6 +24,8 @@ export interface ProjectLayoutSpec {
 	home: string;
 	backupDir: string;
 	workspaceId?: string;
+	/** Containers to move to item bundles (DM21), with their item's key and number. Others stay where v1 has them. */
+	items?: readonly ItemSpec[];
 	chown?: (abs: string) => void;
 	now?: () => Date;
 }
@@ -36,10 +40,10 @@ export function migrateProjectLayout(spec: ProjectLayoutSpec): MigrationResult {
 			marker: layoutV2Marker(home, spec.now),
 			chown: spec.chown,
 			plan: () => {
-				// Both are planned before anything moves: the docs step reads `docs/` and the index as they are now.
-				const runtime = planRuntime(home);
-				const docs = planDocs(home);
-				return { ops: [...runtime.ops, ...docs.ops], backup: [...runtime.backup, ...docs.backup], meta: { home, workspaceId: spec.workspaceId ?? null, from: 1, to: 2 } };
+				// All are planned before anything moves: the docs step reads `docs/` and the index as they are now. The
+				// canvas step (DM19) moves only files of `.yard/canvas/`, and the runtime step nothing from there.
+				const steps = [planRuntime(home), planDocs(home), planCanvas(home), planItems(home, spec.items ?? [])];
+				return { ops: steps.flatMap((s) => s.ops), backup: steps.flatMap((s) => s.backup), meta: { home, workspaceId: spec.workspaceId ?? null, from: 1, to: 2 } };
 			},
 		});
 	} finally {

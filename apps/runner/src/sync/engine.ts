@@ -34,12 +34,17 @@ export function recordSyncMoves(stateDir: string, workspaceId: string, moves: re
 export interface SignedUrl {
 	path: string;
 	url: string;
+	/** Headers the request must carry (a server-side copy's `x-amz-copy-source`). */
+	headers?: Record<string, string>;
 }
+
+/** A bucket request to sign: `copy` is a server-side copy of `from` to `path`, `delete` removes `path`. */
+export type SignRequest = { op: "put" | "get" | "delete"; path: string } | { op: "copy"; path: string; from: string };
 
 export interface SyncDeps {
 	stateDir: string;
 	/** Asks the API for signed PUT URLs. `configured: false` means the org has no bucket. */
-	sign(workspaceId: string, items: { op: "put"; path: string }[]): Promise<{ urls: SignedUrl[]; configured: boolean }>;
+	sign(workspaceId: string, items: SignRequest[]): Promise<{ urls: SignedUrl[]; configured: boolean }>;
 	/** Git bundles to back up, for repositories whose head moved since the last successful sync. */
 	bundle?(account: WorkspaceAccount): Promise<Bundle[]>;
 	/** True while a recreated home waits to be refilled from the bucket: uploading its few files would hide the rest of the backup. */
@@ -56,6 +61,8 @@ export interface SyncDeps {
 	remove?(workspaceId: string, keys: string[]): Promise<void>;
 	fetch?: typeof fetch;
 	debounceMs?: number;
+	/** Told of every change `schedule` hears of (sync v2 scans for its peers on its own clock). */
+	scheduled?(account: WorkspaceAccount): void;
 }
 
 export interface Bundle {
@@ -109,7 +116,7 @@ export class SyncEngine {
 	 * person put beside them. Its worktrees are not: their work travels as git
 	 * branches.
 	 */
-	private trackedDirs(account: WorkspaceAccount): string[] {
+	trackedDirs(account: WorkspaceAccount): string[] {
 		// `.yard` is backed up, except the box user's own `$HOME` inside it (caches, tool settings), and on layout v2 its
 		// runtime state and the clones and worktrees (they travel as git).
 		const version = layoutVersion(account.home);
@@ -139,6 +146,7 @@ export class SyncEngine {
 	/** Marks the workspace as changed; a sync runs once things have been quiet for the debounce period. */
 	schedule(account: WorkspaceAccount): void {
 		this.accounts.set(account.workspaceId, account);
+		this.deps.scheduled?.(account);
 		const existing = this.timers.get(account.workspaceId);
 		if (existing) clearTimeout(existing);
 		this.timers.set(

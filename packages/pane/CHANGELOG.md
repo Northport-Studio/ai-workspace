@@ -1,12 +1,45 @@
 # Changelog
 
-## 0.2.0-pre
+## 0.2.0 - 2026-12-30
 
-Package renamed from `pane` to `@yard/pane`.
+Package renamed from `pane` to `@yard/pane`. Consumed by Yard as a workspace package (`workspace:*`); not
+published and not tagged.
+
+### Package
+
+- Exports add `./tokens-auto.css` and `./themes/*`. `bun pm pack` ships fonts, icons, `pane.css`, the themes and
+  `tokens.ts`, and nothing from `examples/` or `prototypes/`.
+- `web/pane.css` imports its parts with quoted relative `@import "./x.css"` (was `@import url(x.css)`), so
+  bundlers such as Tailwind inline them.
+- `bun run build` runs `build-tokens.ts` and `build-themes.ts`; `bun run test` covers `scripts`, `tokens` and
+  `assets` only.
+
+### Themes
+
+- `scripts/build-themes.ts` generates `web/themes/monaco-light.json`, `monaco-dark.json`, `hljs.css` and
+  `xterm.ts` from the syntax, ANSI and term tokens; `check:themes` (`--check`) fails when they are stale.
+- `web/css/tokens-auto.css`, generated: dark tokens under `prefers-color-scheme: dark` when the root has no
+  `data-theme="light"`, and a `.p-light` scope for light inside a dark page.
+- Chart palette `chart` 1..8 retuned in both themes: every pair is at least CIEDE2000 20 apart and every colour
+  reaches 3:1 on `--bg`.
+
+### Data, code and rich (F9)
+
+- New `web/css/patterns/code.css` and `rich.css`; `patterns/data.css` extended. Specs in
+  `docs/component-api.md` ("Data, code and rich added in 0.2"), a11y table in `docs/states.md`, sheets
+  `examples/html/round-4/components-{data,code,rich,patterns}.html`.
+
+### Svelte example (F7)
+
+- Every component takes `class` and forwards the rest of its props to its root (`TreeBranch` has no single root).
+  `Dialog` traps focus, closes on Escape and restores focus. `AgentMark` takes `{label, bg, fg, icon?}`. Every
+  `$state` carries a `// ui-state:` marker.
+- Imports through `@yard/pane/...`; Vite 8, `svelte-check`, a bun smoke test that compiles every component with
+  `svelte/compiler` and server-renders five, and a vitest spec. `package-lock.json` removed.
 
 ### Checks
 
-- `bun run check` runs `check:ascii`, `check:css`, `check:tokens` and `bun test`.
+- `bun run check` runs `check:ascii`, `check:css`, `check:tokens`, `check:themes` and `bun run test`.
 - `scripts/check-css.ts` (`bun run check:css`) fails on any hex, `rgb()` or `hsl()` literal outside
   `web/css/tokens.css` and on a `border-radius` that is not `var(--r-0..3)`, `0`, `50%` or `999px`.
   Baseline on the 0.1.0 CSS: 224 colour and 149 radius findings in 21 files. Now: 0 and 0.

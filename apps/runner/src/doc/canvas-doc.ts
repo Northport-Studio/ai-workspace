@@ -4,7 +4,7 @@ import { boxOf, type Block, docIds, hasNoteText, type MeasureBlock, noteFilePath
 import type { ProjectProgress } from "@yard/shared";
 import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
 import * as Y from "yjs";
-import { runtimePath } from "../fs/layout.ts";
+import { CANVAS_BUNDLE, layoutVersion, runtimePath } from "../fs/layout.ts";
 import type { DirWatch } from "./watch.ts";
 
 export interface DocStoreDeps {
@@ -42,9 +42,20 @@ export interface DocStoreDeps {
 // Everything below is relative to a canvas directory the workspace user controls, and is only ever
 // touched through `fs/safe.ts`: the runner usually runs as root and must not follow a planted symlink.
 export const META_DIR = ".yard/canvas";
-/** The canvas's connectors and settings, beside the block metadata (neither parses as a block). */
+/**
+ * The canvas's connectors and settings, beside the block metadata (neither parses as a block). These v1 paths are
+ * also the keys `CanvasDoc.metas` keeps them under; the files are at `edgesFileOf` / `settingsFileOf`.
+ */
 export const EDGES_FILE = `${META_DIR}/edges.json`;
 export const SETTINGS_FILE = `${META_DIR}/settings.json`;
+/**
+ * Where a canvas directory keeps its block metadata: `.yard/canvas/` on layout v1, the home's canvas bundle
+ * (`.yard/canvas/main.ycanvas/`, DM19) on v2. Notes stay in `canvas/` either way. Sheets and projects have no layout
+ * marker of their own, so they stay on v1.
+ */
+export const metaDirOf = (dir: string): string => (layoutVersion(dir) === 2 ? CANVAS_BUNDLE : META_DIR);
+export const edgesFileOf = (dir: string): string => `${metaDirOf(dir)}/edges.json`;
+export const settingsFileOf = (dir: string): string => `${metaDirOf(dir)}/settings.json`;
 /** A meta file's text as a value; undefined for none or a broken one. */
 export const safeJson = (text: string | undefined): unknown => {
 	try {
@@ -112,7 +123,7 @@ export class CanvasDoc {
 	}
 
 	get metaDir(): string {
-		return join(this.dir, META_DIR);
+		return join(this.dir, metaDirOf(this.dir));
 	}
 
 	get stateFile(): string {

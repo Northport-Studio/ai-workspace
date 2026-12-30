@@ -20,20 +20,29 @@
   import ThemeToggle from '../lib/app/ThemeToggle.svelte';
   import { accounts as seed, org, projects } from '../lib/data';
   import { toast } from '../lib/toast.svelte';
-  import { AGENTS, type AgentChoice, type AgentKey } from '../lib/types';
+  import { AGENTS, agentMark, type AgentChoice, type AgentKey } from '../lib/types';
 
   const usage = [62, 18, 41, 7, 26];
   const runs = [34, 6, 19, 3, 11];
   const vendors: Record<AgentKey, string> = { claude: 'Anthropic', codex: 'OpenAI', grok: 'xAI', cursor: 'Anysphere' };
 
+  // ui-state: connected model accounts with their usage, editable in the accounts table
   let accounts = $state(seed.map((a, i) => ({ ...a, usage: usage[i], runs: runs[i] })));
+  // ui-state: default account picked per model
   let defaults = $state<Record<AgentKey, string>>({ claude: 'Team Max', codex: 'Team', grok: 'Personal', cursor: 'Team' });
+  // ui-state: organisation-wide default model and account
   let orgDefault = $state<AgentChoice>({ agent: 'claude', account: 'Team Max' });
+  // ui-state: organisation name text field
   let orgName = $state(org.name);
+  // ui-state: project new work starts in
   let startIn = $state('SHED');
+  // ui-state: "ask before starting work" switch
   let askFirst = $state(true);
+  // ui-state: "hand moves start work" switch (off by design)
   let handMoves = $state(false);
+  // ui-state: whether the delete-organisation confirm dialog is open
   let deleting = $state(false);
+  // ui-state: unsaved changes exist (shows the save bar)
   let dirty = $state(false);
 
   const models = $derived(
@@ -168,7 +177,7 @@
           <div class="p-setgroup-body">
             {#each models as m (m)}
               <div class="s-model">
-                <AgentMark agent={m} />
+                <AgentMark {...agentMark(m)} />
                 <b>{AGENTS[m].name}</b>
                 <span class="p-c3 p-sm">{vendors[m]}</span>
                 {#if orgDefault.agent === m}<Badge tone="accent">Org default</Badge>{/if}

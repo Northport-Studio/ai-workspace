@@ -7,6 +7,7 @@ function parse(): Page {
   return PAGES.includes(name as Page) ? (name as Page) : 'gallery';
 }
 
+// ui-state: the page picked by the hash route.
 export const route = $state({ page: parse() });
 
 addEventListener('hashchange', () => {

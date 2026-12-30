@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { ObjectType } from '../types';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { ObjectType, Rest } from '../types';
   import { getListContext } from '../list-context';
   import Icon from './Icon.svelte';
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLDivElement>, 'title' | 'draggable'> {
     title?: string;
     sub?: string;
     icon?: string;
@@ -40,6 +41,8 @@
     lead,
     trailing,
     children,
+    class: cls,
+    ...rest
   }: Props = $props();
 
   // A focused row makes its list render the solid selection.
@@ -55,7 +58,8 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events (the parent List handles arrow keys) -->
 <div
-  class={['p-row', { multi, tall: !!sub && !children && !multi, unread, 'is-selected': selected, 'is-checked': checked }]}
+  {...rest}
+  class={['p-row', { multi, tall: !!sub && !children && !multi, unread, 'is-selected': selected, 'is-checked': checked }, cls]}
   role="option"
   aria-selected={selected}
   tabindex="-1"

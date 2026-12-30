@@ -12,8 +12,10 @@ import { RunnerControlState } from "./control.ts";
  * 1 for one release, unpinned.
  * 3: hosting on the runner link (`hosting.ts`): the app methods, `hosting.configure` and its events. A runner that
  * says 2 has no hosting.
+ * 4: sync v2 and layout v2 (`sync.ts`): `layout.*`, `sync.*`, the `sync.receive` stream and `sync.changed`. A runner
+ * that says 3 is left to the bucket sync, and its homes stay on layout v1.
  */
-export const LINK_PROTOCOL_VERSION = 3;
+export const LINK_PROTOCOL_VERSION = 4;
 /** The oldest protocol the API still accepts. */
 export const LINK_PROTOCOL_MIN = 1;
 

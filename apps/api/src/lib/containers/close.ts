@@ -160,6 +160,7 @@ export abstract class ContainersClose extends ContainersTurns {
 	private async liftAndAnnounce(row: ContainerRow, only?: { open?: boolean }): Promise<void> {
 		const moved = await liftChildren(this.deps.db, row, only);
 		for (const id of moved) {
+			await this.followItem(id);
 			const child = await this.byId(id);
 			if (child) this.announce(child);
 		}
@@ -453,11 +454,13 @@ export abstract class ContainersClose extends ContainersTurns {
 			return done;
 		});
 		for (const id of lifted) {
+			await this.followItem(id);
 			const child = await this.byId(id);
 			if (child) this.announce(child);
 		}
 		// Someone else started deleting it a moment ago.
 		if (!marked) return;
+		await this.followItem(marked.id);
 		this.announce(marked);
 		const job = this.finishInBackground(marked);
 		if (options.wait) await job;
@@ -507,6 +510,8 @@ export abstract class ContainersClose extends ContainersTurns {
 			return tx.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(and(eq(container.id, row.id), isNull(container.deletedAt))).returning();
 		});
 		if (gone) this.announce(gone, true);
+		// Its item goes to the trash with it (a task's item stays: the task is the one of record).
+		await this.followItem(row.id);
 		await this.settleAsks(row.id);
 	}
 

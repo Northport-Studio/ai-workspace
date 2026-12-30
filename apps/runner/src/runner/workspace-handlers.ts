@@ -48,6 +48,9 @@ const WHILE_FROZEN = new Set([
 	"container.pathsExist",
 	"repo.branches",
 	"repo.blobs",
+	"layout.status",
+	"sync.manifest",
+	"sync.status",
 ]);
 
 /** Refuses a call that could change a frozen workspace's files or start something in it. */
@@ -119,7 +122,9 @@ export function registerWorkspaceHandlers(this: Runner): void {
 		return this.load.settings;
 	});
 
-	r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a) }, p));
+	// A new home is made on layout v2 only when the runner is set to (`RUNNER_LAYOUT_V2_NEW_HOMES`); a recovered or
+	// reset one keeps v1, since what refills it from the bucket may be either.
+	r.method("workspace.provision", (p) => provisionWorkspace({ accounts: this.accounts, boxes: this.boxes, gitOps: this.gitOps, owner: (a) => this.owner(a), layoutV2: !!this.config.layoutV2NewHomes }, p));
 	// The sign-in sandbox has an account too, but it is not a workspace.
 	r.method("workspace.list", () => ({ workspaceIds: this.accounts.workspaceIds().filter((id) => !isInternalWorkspace(id)) }));
 	// Remote runs: a project of another workspace of this org runs a command here; its output comes back into the

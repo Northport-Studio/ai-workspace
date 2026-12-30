@@ -48,6 +48,7 @@ import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
 import { RemoteRuns } from "./lib/remote-runs.ts";
 import { DiffReviewer } from "./lib/diff-reviewer.ts";
+import { SyncPeers } from "./lib/sync-peers.ts";
 import { TestRuns } from "./lib/test-runs.ts";
 import { Monitors } from "./lib/monitors/index.ts";
 import { Actions } from "./lib/actions/index.ts";
@@ -287,6 +288,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.publishedPorts = new PublishedPorts(deps, masterKey);
 	deps.apps.install();
 	new DiffReviewer(deps).install();
+	new SyncPeers(deps).install();
 	deps.testBaselines = new TestBaselines(deps);
 	deps.testBaselines.install();
 	deps.remoteRuns = new RemoteRuns(deps);

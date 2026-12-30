@@ -4,7 +4,17 @@ import { and, eq, inArray, notInArray, or } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { entityLink, searchDocument, user } from "../db/schema/index.ts";
 
+import { dropObjectLinksOf, objectGone, replaceObjectLinks } from "./objects.ts";
 import { follow, noteActivity } from "./subscriptions.ts";
+
+/** The object registry (DM14) is written beside `entity_link`; a failure there never fails the write it follows. */
+async function mirror(tag: string, run: () => Promise<void>): Promise<void> {
+	try {
+		await run();
+	} catch (err) {
+		console.error(JSON.stringify({ tag: "object_link_mirror_failed", op: tag, error: String(err) }));
+	}
+}
 
 type LinkRow = typeof entityLink.$inferSelect;
 
@@ -47,6 +57,10 @@ export async function syncLinks(db: Db, input: { workspaceId: string; originKey:
 			.onConflictDoNothing();
 		await followFreshLinks(db, input, fresh);
 	}
+	// Always, not only on a change here: an end that had no object yet (a task before its item) is caught up.
+	await mirror("sync", () =>
+		replaceObjectLinks(db, { projectId: input.workspaceId, originKey: input.originKey, fromKey: input.fromKey, targets: [...wanted.values()].map((t) => ({ key: t.key, relation: t.relation ?? "mentions", quote: t.quote ?? null })), userId: input.userId }),
+	);
 	return { added: fresh.length, removed: stale.length };
 }
 
@@ -66,6 +80,7 @@ async function followFreshLinks(db: Db, input: { workspaceId: string; fromKey: s
 /** Removes everything an origin wrote (a comment that lost its subject). */
 export async function dropLinksOf(db: Db, workspaceId: string, originKey: string): Promise<void> {
 	await db.delete(entityLink).where(and(eq(entityLink.workspaceId, workspaceId), eq(entityLink.originKey, originKey)));
+	await mirror("drop", () => dropObjectLinksOf(db, workspaceId, originKey));
 }
 
 /**
@@ -74,6 +89,11 @@ export async function dropLinksOf(db: Db, workspaceId: string, originKey: string
  */
 export async function linksGone(db: Db, workspaceId: string, key: string): Promise<void> {
 	await db.delete(entityLink).where(and(eq(entityLink.workspaceId, workspaceId), or(eq(entityLink.originKey, key), eq(entityLink.fromKey, key), eq(entityLink.toKey, key))));
+	// The object stays, marked gone, so its backlinks can say so; what it wrote goes.
+	await mirror("gone", async () => {
+		await dropObjectLinksOf(db, workspaceId, key);
+		await objectGone(db, workspaceId, key);
+	});
 }
 
 

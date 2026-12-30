@@ -93,7 +93,10 @@ export function layoutVersion(dir: string): LayoutVersion {
 }
 
 /** Drops the cached version of `dir` (the migration and its rollback call it). */
-export const forgetLayoutVersion = (dir: string) => versions.delete(dir);
+export const forgetLayoutVersion = (dir: string) => {
+	versions.delete(dir);
+	itemIndexes.delete(dir);
+};
 
 /**
  * What was runtime state directly under `.yard/` on v1 and is under `.yard/runtime/` on v2 (A7). `.yard/run/` stays:
@@ -133,6 +136,8 @@ export const canvasBundlePath = (name: string) => bundle(".yard/canvas", `${name
 export const flowBundlePath = (slug: string) => bundle(".yard/automations", `${slug}.flow`);
 /** A file in a bundle's `.meta/`. */
 export const bundleMetaPath = (bundlePath: string, file: string) => `${bundlePath}/${META_DIR_NAME}/${file}`;
+/** The home's canvas on layout v2: its block metadata, connectors and settings (DM19). Its notes stay in `canvas/`. */
+export const CANVAS_BUNDLE = ".yard/canvas/main.ycanvas";
 
 /** `.yard/worktrees/KEY-n--<repo>[--f<part>]`, outside the item bundle so bundles stay small (A8). */
 export function worktreePath(key: string, n: number, repo: string, part?: number): string {
@@ -198,10 +203,48 @@ const REPO_SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 export const isValidRepoSlug = (slug: string) => REPO_SLUG.test(slug) && !slug.includes("..");
 
 export const repoDir = (account: Pick<WorkspaceAccount, "home">, repo: string) => join(account.home, "repos", repo);
-export const containerDir = (account: Pick<WorkspaceAccount, "home">, slug: string) => join(account.home, slug);
+
+/**
+ * Layout v2 (DM21): a container's own files (spec, canvas, history, …) are an item bundle `.yard/items/KEY-n.item/`,
+ * a closed one's `.yard/archive/items/KEY-n.item/`. Which slug is which bundle is `.yard/items/index.json`
+ * (`{"v":1,"items":{"<slug>":"KEY-n.item"}}`), written by the migration. Its worktrees stay at `<slug>/<repo>` until
+ * they move too (DM22). A slug the index does not name (a project made since) is where it was on v1.
+ */
+export const ITEMS_DIR = ".yard/items";
+export const ITEMS_INDEX = ".yard/items/index.json";
+export const ARCHIVED_ITEMS_DIR = ".yard/archive/items";
+
+const itemIndexes = new Map<string, { items: Record<string, string>; at: number }>();
+
+/** The item bundle names of a v2 home, by container slug; empty on v1. Read through the jail; cached briefly. */
+export function itemBundles(home: string): Record<string, string> {
+	if (layoutVersion(home) !== 2) return {};
+	const cached = itemIndexes.get(home);
+	if (cached && Date.now() - cached.at < VERSION_TTL_MS) return cached.items;
+	const items: Record<string, string> = {};
+	try {
+		const parsed = JSON.parse(safeReadText(home, ITEMS_INDEX) ?? "{}") as { items?: Record<string, unknown> };
+		for (const [slug, name] of Object.entries(parsed.items ?? {})) {
+			if (isValidContainerSlug(slug) && typeof name === "string" && name.endsWith(".item") && isValidBundleName(name)) items[slug] = name;
+		}
+	} catch {
+		// Missing or broken: every container is where v1 has it.
+	}
+	itemIndexes.set(home, { items, at: Date.now() });
+	return items;
+}
+
+
+export const containerDir = (account: Pick<WorkspaceAccount, "home">, slug: string) => {
+	const bundle = itemBundles(account.home)[slug];
+	return bundle ? join(account.home, ITEMS_DIR, bundle) : join(account.home, slug);
+};
 /** Where a closed container's directory waits to be reopened. Hidden, so it is neither a container nor on the canvas. */
 export const ARCHIVED_DIR = ".archived";
-export const archivedDir = (account: Pick<WorkspaceAccount, "home">, slug: string) => join(account.home, ARCHIVED_DIR, slug);
+export const archivedDir = (account: Pick<WorkspaceAccount, "home">, slug: string) => {
+	const bundle = itemBundles(account.home)[slug];
+	return bundle ? join(account.home, ARCHIVED_ITEMS_DIR, bundle) : join(account.home, ARCHIVED_DIR, slug);
+};
 export const worktreeDir = (account: Pick<WorkspaceAccount, "home">, slug: string, repo: string) => join(account.home, slug, repo);
 
 /**

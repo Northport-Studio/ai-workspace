@@ -32,6 +32,12 @@ const usage = (over: Partial<AgentAccountUsage>): AgentAccountUsage => ({
 	observedAt: "2026-12-07T11:00:00Z",
 	limited: false,
 	limitedUntil: null,
+	monthSpentCents: 0,
+	projectSpentCents: 0,
+	monthlyCapCents: null,
+	capAction: null,
+	capPercent: null,
+	overCap: false,
 	...over,
 });
 

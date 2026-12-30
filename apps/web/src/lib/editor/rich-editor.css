@@ -95,7 +95,7 @@
 /* The block being written in has the focus ring, with room between it and the text. */
 .paper-doc .block-editing {
 	border-radius: var(--radius-control);
-	outline: 2px solid var(--focus);
+	outline: 2px solid var(--focus-color);
 	outline-offset: 4px;
 }
 

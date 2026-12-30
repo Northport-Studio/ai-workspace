@@ -1,14 +1,14 @@
 <script lang="ts">
-  import type { Hue, Size } from '../types';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { Hue, Rest, Size } from '../types';
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLSpanElement>> {
     initials: string;
     hue: Hue;
     size?: Size | 'xl';
-    title?: string;
   }
 
-  let { initials, hue, size = 'md', title }: Props = $props();
+  let { initials, hue, size = 'md', class: cls, ...rest }: Props = $props();
 </script>
 
-<span class={['p-avatar', size !== 'md' && size, `p-hue${hue}`]} {title}>{initials}</span>
+<span {...rest} class={['p-avatar', size !== 'md' && size, `p-hue${hue}`, cls]}>{initials}</span>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { AgentKey, RunStatus, StepStatus } from '../types';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import { agentMark, type AgentKey, type Rest, type RunStatus, type StepStatus } from '../types';
   import AgentMark from './AgentMark.svelte';
   import Icon from './Icon.svelte';
 
@@ -10,7 +11,7 @@
     time?: string;
   }
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLDivElement>, 'title'> {
     agent: AgentKey;
     title: string;
     status: RunStatus;
@@ -19,7 +20,7 @@
     footer?: Snippet;
   }
 
-  let { agent, title, status, sub, steps = [], footer }: Props = $props();
+  let { agent, title, status, sub, steps = [], footer, class: cls, ...rest }: Props = $props();
 
   const STATUS: Record<RunStatus, string> = {
     running: 'Running',
@@ -35,9 +36,9 @@
   };
 </script>
 
-<div class={['p-run', `is-${status}`]}>
+<div {...rest} class={['p-run', `is-${status}`, cls]}>
   <div class="p-run-head">
-    <AgentMark {agent} />
+    <AgentMark {...agentMark(agent)} />
     <div style:min-width="0">
       <div class="p-run-title">{title}</div>
       <div class="p-run-sub">{STATUS[status]}{sub ? ` - ${sub}` : ''}</div>

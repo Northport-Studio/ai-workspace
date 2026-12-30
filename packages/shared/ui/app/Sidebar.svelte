@@ -776,7 +776,7 @@
 <style>
 	/* Dashed means one thing: you can drop here. The row a dragged item would be added to. */
 	.drop-on {
-		outline: 2px dashed var(--focus);
+		outline: 2px dashed var(--focus-color);
 		outline-offset: -2px;
 	}
 	/* In dark the stone and the page are close: the sidebar keeps a stronger edge, and the drop row a filled ground. */

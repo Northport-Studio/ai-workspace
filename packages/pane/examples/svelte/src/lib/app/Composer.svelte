@@ -12,6 +12,7 @@
 
   let { placeholder, model, onmodel, onsend }: Props = $props();
 
+  // ui-state: draft text of the composer
   let text = $state('');
 
   function send() {

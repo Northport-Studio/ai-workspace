@@ -27,12 +27,17 @@
   import ThemeToggle from '../lib/app/ThemeToggle.svelte';
   import { me, messages as seed, projectByKey, projects, type Message } from '../lib/data';
   import { toast } from '../lib/toast.svelte';
-  import { AGENTS } from '../lib/types';
+  import { AGENTS, agentMark } from '../lib/types';
 
+  // ui-state: inbox messages with read and done flags
   let list = $state(seed.map((m) => ({ ...m })));
+  // ui-state: id of the selected message
   let selectedId = $state('m1');
+  // ui-state: active view tab (all, unread, ...)
   let view = $state('all');
+  // ui-state: project filter, or null for all projects
   let project = $state<string | null>(null);
+  // ui-state: search field text
   let query = $state('');
 
   const shown = $derived(
@@ -72,7 +77,7 @@
 </script>
 
 {#snippet sender(m: Message)}
-  {#if 'agent' in m.from}<AgentMark agent={m.from.agent} />{:else}<Avatar initials={m.from.person.initials} hue={m.from.person.hue} />{/if}
+  {#if 'agent' in m.from}<AgentMark {...agentMark(m.from.agent)} />{:else}<Avatar initials={m.from.person.initials} hue={m.from.person.hue} />{/if}
 {/snippet}
 
 {#snippet sidebar()}

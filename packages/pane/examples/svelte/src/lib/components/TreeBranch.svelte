@@ -1,4 +1,5 @@
 <script lang="ts">
+  // Internal to Tree (renders a list of sibling rows, so there is no single root to forward rest props to).
   import type { TreeNode } from '../types';
   import Icon from './Icon.svelte';
   import TreeBranch from './TreeBranch.svelte';

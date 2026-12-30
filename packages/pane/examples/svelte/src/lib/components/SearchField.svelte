@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { Rest } from '../types';
   import Icon from './Icon.svelte';
 
   interface Token {
@@ -6,7 +8,7 @@
     value: string;
   }
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLDivElement>, 'onchange'> {
     value: string;
     tokens?: Token[];
     placeholder?: string;
@@ -16,11 +18,20 @@
     onremovetoken?: (key: string) => void;
   }
 
-  let { value, tokens = [], placeholder = 'Search', size = 'md', shortcut = 'Cmd+K', onchange, onremovetoken }: Props =
-    $props();
+  let {
+    value,
+    tokens = [],
+    placeholder = 'Search',
+    size = 'md',
+    shortcut = 'Cmd+K',
+    onchange,
+    onremovetoken,
+    class: cls,
+    ...rest
+  }: Props = $props();
 </script>
 
-<div class={['p-search', size === 'sm' && 'sm']}>
+<div {...rest} class={['p-search', size === 'sm' && 'sm', cls]}>
   <Icon name="search" />
   {#each tokens as t (t.key)}
     <span class="p-token"

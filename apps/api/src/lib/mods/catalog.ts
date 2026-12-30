@@ -15,7 +15,7 @@ import { RequestError } from "@yard/shared";
 import { type ActiveMod, type ModFiles, type ModInstallDto, type ModLink, type ModSummary, modProvider } from "@yard/shared/contract";
 import { agentNeeds, checkModFiles, rebaseModFiles, FEATURES, featureOfMod, grantedNeeds, guardedNeeds, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
 import { MODULE_PREFIX, modFrames } from "@yard/shared/view";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modInstall, modKv, modSource } from "../../db/schema/index.ts";
 import { registerStoreKind } from "../entities/store.ts";
@@ -238,6 +238,12 @@ export async function seedWorkspaceMods(db: Db, orgId: string, workspaceId: stri
 		.map((entry) => ({ orgId, modId: entry.id, scope: "workspace" as const, scopeId: workspaceId, source: "byyard" as const, version: entry.checked.manifest?.version ?? "0.0.0", enabled: false, installedBy: by }));
 	if (values.length) await db.insert(modInstall).values(values).onConflictDoNothing();
 }
+
+/**
+ * The item an old project (a container) became, as a value for an insert (plan D, DM42): `mod_install` and `mod_kv`
+ * rows of scope `project` carry it beside `scope_id`. Null for every other scope, and while the container has no item.
+ */
+export const modItemId = (scope: string, scopeId: string) => (scope === "project" ? sql<string | null>`(select "id" from "item" where "container_id" = ${scopeId})` : null);
 
 const installDto = (row: InstallRow): ModInstallDto => ({ scope: row.scope, scopeId: row.scopeId, enabled: row.enabled, version: row.version, settings: row.settings ?? null });
 
@@ -466,7 +472,7 @@ export async function setKv(db: Db, place: KvPlace, key: string, value: unknown,
 	const expiresAt = ttlSeconds ? new Date(Date.now() + ttlSeconds * 1000) : null;
 	await db
 		.insert(modKv)
-		.values({ orgId: place.orgId, modId: place.modId, scope: place.scope, scopeId: kvScopeId(place), key, value, expiresAt })
+		.values({ orgId: place.orgId, modId: place.modId, scope: place.scope, scopeId: kvScopeId(place), itemId: modItemId(place.scope, kvScopeId(place)), key, value, expiresAt })
 		.onConflictDoUpdate({ target: [modKv.orgId, modKv.modId, modKv.scope, modKv.scopeId, modKv.key], set: { value, expiresAt, updatedAt: new Date() } });
 }
 

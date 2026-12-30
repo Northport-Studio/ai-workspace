@@ -5,6 +5,7 @@ import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle
 import { canvasSheet, container, containerRepo, githubInstallation, org, orgMember, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { readScope } from "./github/app.ts";
+import { githubRest } from "./github/rest.ts";
 
 export type RepoRow = typeof repo.$inferSelect;
 
@@ -119,7 +120,8 @@ export class Repos {
 		return `${clean(name!)}-${Date.now().toString(36)}`;
 	}
 
-	async connect(orgId: string, userId: string, info: GithubRepoInfo): Promise<RepoRow> {
+	/** Connects a repository to the org; a new row records the connection or installation it came through (DM37). */
+	async connect(orgId: string, userId: string, info: GithubRepoInfo, via: { connectionId?: string | null; installationId?: string | null } = {}): Promise<RepoRow> {
 		const parent = info.fork && info.parent?.full_name ? info.parent.full_name : null;
 		const [existing] = await this.deps.db.select().from(repo).where(and(eq(repo.orgId, orgId), eq(repo.fullName, info.full_name)));
 		if (existing) {
@@ -130,7 +132,7 @@ export class Repos {
 		}
 		const [row] = await this.deps.db
 			.insert(repo)
-			.values({ orgId, slug: await this.freeSlug(orgId, info.full_name), fullName: info.full_name, cloneUrl: info.clone_url, description: info.description, private: info.private, defaultBranch: info.default_branch, parent, createdBy: userId })
+			.values({ orgId, slug: await this.freeSlug(orgId, info.full_name), fullName: info.full_name, cloneUrl: info.clone_url, description: info.description, private: info.private, defaultBranch: info.default_branch, parent, createdBy: userId, addedViaConnectionId: via.connectionId ?? null, addedViaInstallationId: via.installationId ?? null })
 			.returning();
 		return row!;
 	}
@@ -435,6 +437,7 @@ export class Repos {
 	}
 
 	#retryTimer: (() => void) | null = null;
+	#dailyTimer: (() => void) | null = null;
 
 	/** The last progress each running clone reported (`repo.progress`), by workspace and repository slug. Memory only. */
 	readonly #progress = new Map<string, { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number; at: Date }>();
@@ -449,6 +452,61 @@ export class Repos {
 	/** How far a running clone is, as its runner last said, and when it said it; null when it has not said. */
 	progressOf(workspaceId: string, slug: string): { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number; at: Date } | null {
 		return this.#progress.get(`${workspaceId}\n${slug}`) ?? null;
+	}
+
+	/**
+	 * How a push of a project's work to one of its repositories authenticates (DM37). Refused for a read-only one; when
+	 * the repository (or else the project) says edits need the person's own access, only someone whose own GitHub
+	 * account can write may push (403 `github_no_access`, which offers to ask for access). Otherwise the project's push
+	 * connection, else the person's own, else the org's Yard App. Commits stay the person's (`actor`).
+	 */
+	async pushAuth(ws: { id: string; orgId: string }, r: Pick<RepoRow, "id" | "fullName">, actor: { id: string; name: string; email: string }): Promise<{ token: string; via: "connection" | "own" | "app" }> {
+		const [link] = await this.deps.db
+			.select({ mode: workspaceRepo.mode, readOnly: workspaceRepo.readOnly, connectionId: workspaceRepo.connectionId, needOwn: workspaceRepo.editRequiresOwnAccess, projectNeedOwn: workspace.editRequiresOwnAccess })
+			.from(workspaceRepo)
+			.innerJoin(workspace, eq(workspace.id, workspaceRepo.workspaceId))
+			.where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, r.id)));
+		if (!link) throw new RequestError(404, "repo_not_found", "That repository is not in this project.");
+		if (link.readOnly || link.mode === "read_only") throw readOnlyError(r.fullName);
+		const { githubUsers } = this.deps;
+		if (link.needOwn ?? link.projectNeedOwn) {
+			const own = await githubUsers.actor(actor).catch(() => null);
+			if (!own || !(await this.canWrite(own.token, r.fullName))) throw new RequestError(403, "github_no_access", `Only people whose own GitHub account can write to ${r.fullName} may push to it from this project. Ask for access.`, { repoId: r.id });
+			return { token: own.token, via: "own" };
+		}
+		if (link.connectionId) {
+			const as = await githubUsers.pushAs(link.connectionId);
+			if (!as) throw new RequestError(412, "github_reconnect", `The GitHub connection this project pushes ${r.fullName} as needs to be renewed.`);
+			return { token: as.token, via: "connection" };
+		}
+		const own = await githubUsers.actor(actor).catch((err: unknown) => err as RequestError);
+		if (!(own instanceof Error)) return { token: own.token, via: "own" };
+		const app = await this.installationWriteToken(ws.orgId, r.fullName);
+		if (app) return { token: app, via: "app" };
+		throw own;
+	}
+
+	/** Whether a token may push to a repository, as GitHub says (`permissions.push`). */
+	async canWrite(token: string, fullName: string): Promise<boolean> {
+		const info = await githubRest<{ permissions?: { push?: boolean } }>(this.deps.env, `/repos/${fullName}`, { token }).catch(() => null);
+		return !!info?.permissions?.push;
+	}
+
+	/** Read-only public repositories are fetched once a day; nobody pushes to them, so no webhook says when they move. */
+	async pullPublicDaily(): Promise<number> {
+		const rows = await this.deps.db
+			.select({ ws: { id: workspace.id, orgId: workspace.orgId, runnerId: workspace.runnerId }, repo })
+			.from(workspaceRepo)
+			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
+			.innerJoin(workspace, eq(workspace.id, workspaceRepo.workspaceId))
+			.where(and(eq(repo.private, false), or(eq(workspaceRepo.readOnly, true), eq(workspaceRepo.mode, "read_only")), isNull(workspace.archivedAt)));
+		let n = 0;
+		for (const { ws, repo: row } of rows) {
+			if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) continue;
+			void this.sync(ws, row, null).catch(() => {});
+			n++;
+		}
+		return n;
 	}
 
 	install(): void {
@@ -477,6 +535,7 @@ export class Repos {
 		if (this.deps.env.NODE_ENV !== "test") {
 			// Not one that was just tried (someone pressed fetch a moment ago).
 			this.#retryTimer = this.deps.scheduler.every("repo-retry", RETRY_FAILED_MS, () => this.retryFailed(undefined, new Date(Date.now() - 60_000)));
+			this.#dailyTimer = this.deps.scheduler.every("repo-daily-pull", 24 * 60 * 60_000, () => this.pullPublicDaily());
 		}
 	}
 
@@ -484,6 +543,8 @@ export class Repos {
 	shutdown(): void {
 		this.#retryTimer?.();
 		this.#retryTimer = null;
+		this.#dailyTimer?.();
+		this.#dailyTimer = null;
 	}
 }
 

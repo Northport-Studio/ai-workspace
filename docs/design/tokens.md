@@ -1,42 +1,100 @@
 # Tokens
 
-Every value lives in [`packages/shared/ui/tokens.css`](../../packages/shared/ui/tokens.css).
-Components use the Tailwind utilities it generates (`bg-surface`,
-`text-fg-muted`, `border-line`, `rounded-control`, `text-small`, …) or, in a
-`<style>` block, the theme variables (`var(--surface)`). They never use raw
-hex, arbitrary sizes (`text-[13px]`) or arbitrary radii (`rounded-[8px]`):
-`bun run check:tokens` fails on them, and `--fix` maps old values onto the
-tokens.
+**Pane is the source.** Every value comes from Pane, the design system, vendored as the workspace package
+`@yard/pane` ([`packages/pane`](../../packages/pane), values in `packages/pane/tokens/tokens.json`; see its
+`UPSTREAM.md`). [`packages/shared/ui/tokens.css`](../../packages/shared/ui/tokens.css) is the bridge: it imports
+`@yard/pane/pane.css` (and `tokens-auto.css`, which follows the system theme) into the `base` layer and maps
+Yard's Tailwind names onto Pane variables, so every page renders with Pane colours, the 13px scale and the 2, 3
+and 5px radii with no change to the components. `bun run scripts/pane.ts verify` checks the package and its CSS
+exports are in place.
+
+Components use the Tailwind utilities (`bg-surface`, `text-fg-muted`, `border-line`, `rounded-control`,
+`text-small`, ...) or, in a `<style>` block, Pane's variables (`var(--panel)`, `var(--text-2)`). They never use
+raw hex, arbitrary sizes (`text-[13px]`) or arbitrary radii (`rounded-[8px]`): `bun run check:tokens` fails on
+them, and `--fix` maps old values onto the tokens.
+
+## The Pane bridge
+
+Rules of the bridge:
+
+- Pane names win. Yard declares none of Pane's names itself; the 15 Yard declarations that clashed (`--bg`
+  `--line` `--line-strong` `--accent` `--accent-hover` `--accent-text` `--danger` `--danger-text` `--info`
+  `--info-text` `--focus` `--font-ui` `--font-mono` `--scrim` `--text`) are gone, and so are Yard's copies of
+  `--brand-*` and `--avatar-*`, which Pane has with the same values.
+- Pane's `--text-*` sizes would clash with Tailwind's `--text-*` utility namespace, so `@theme inline` declares
+  only Yard's utility names (`text-small`, `text-body`, ...) and never redeclares a Pane variable. The one
+  exception is `--font-mono`: the `font-mono` utility needs that key, it is `var(--font-mono)`, and Pane's own
+  declaration (base layer) wins over Tailwind's theme layer.
+- Yard's colour `--focus` is now `--focus-color` (the accent). Pane's `--focus` is the ring's box-shadow; F12
+  moves the focus rings onto it.
+- Yard's older variable names (`--surface`, `--text-muted`, `--gray-1..12`, `--ok-*`, `--code-*`, ...) stay as
+  aliases onto Pane tokens, declared on every theme scope (`:root`, `[data-theme]`, `.p-dark`, `.p-light`), until
+  the codemods and ports retire them (F12-F54).
+
+Utilities:
+
+| Yard utility | Pane variable |
+| --- | --- |
+| `bg-bg` | `--bg` |
+| `bg-surface`, `bg-bg-subtle`, `bg-canvas` | `--panel` |
+| `bg-surface-hover` | `--hover` |
+| `bg-surface-active` | `--press` |
+| `bg-scrim` | `--scrim` |
+| `border-line` / `border-line-strong` / `border-line-overlay` | `--line` / `--line-strong` / `--line-strong` |
+| `text-fg` / `text-fg-muted` | `--text` / `--text-2` |
+| `bg-accent`, `-hover`, `-pressed` | `--accent`, `--accent-hover`, `--accent-press` |
+| `text-accent-contrast` | `--on-accent` |
+| `text-accent-text` / `bg-accent-subtle` | `--accent-text` / `--accent-soft` |
+| `outline-focus` | `--accent` (as `--focus-color`) |
+| `*-ok`, `*-ok-bg`, `*-ok-text` | `--success`, `--success-soft`, `--success-text` |
+| `*-warn`, `*-warn-bg`, `*-warn-text` | `--warning`, `--warning-soft`, `--warning-text` |
+| `*-danger`, `*-danger-bg`, `*-danger-text` | `--danger`, `--danger-soft`, `--danger-text` |
+| `*-info`, `*-info-bg`, `*-info-text` | `--info`, `--info-soft`, `--info-text` |
+| `*-avatar-1..6`, `*-avatar-fg` | `--avatar-1..6`, `--avatar-fg` |
+| `*-logo-claude`, `-openai`, `-cursor`, `-x` | `--provider-claude`, `-openai`, `-cursor`, `-x` |
+| `*-logo-word` / `*-logo-drop` | `--brand-ink` (cream in dark) / `--brand-tomato` |
+| `*-brand-*` (removed at F54) | `--brand-*` |
+| `*-gray-1..12` (removed at F54) | 1 `--bg`, 2 `--panel`, 3-4 `--sunken`, 5 `--line`, 6-7 `--line-strong`, 8 `--track`, 9-10 `--text-3`, 11 `--text-2`, 12 `--text` |
+| `text-tiny` (new) / `text-small` / `text-body` | `--text-xs` 11 / `--text-sm` 12 / `--text-md` 13, line height `--lh` |
+| `text-reading` / `text-h3` / `text-h2` / `text-h1` / `text-display` | `--text-lg` 15 / `--text-lg` 15 / `--text-xl` 18 / `--text-2xl` 24 / `--text-3xl` 32, headings `--lh-tight` |
+| `font-normal` / `font-medium` / `font-semibold`, `font-bold` | 400 / 500 / 600 |
+| `font-sans` / `font-mono` | `--font-ui` / `--font-mono` (Geist, Geist Mono) |
+| `rounded-control` / `rounded-panel` / `rounded-check` | `--r-2` 3px / `--r-3` 5px / `--r-1` 2px |
+| `shadow-overlay` / `shadow-selected` | `--shadow-2` / 2px `--accent` |
+| `transition-colors` default, `animate-rise-in` | `--t` 120ms, `--ease` |
+
+Raw variables kept as aliases: `--surface` `--bg-subtle` `--canvas` -> `--panel`; `--surface-hover` -> `--hover`;
+`--surface-active` -> `--press`; `--text-muted` -> `--text-2`; `--accent-pressed` -> `--accent-press`;
+`--accent-contrast` -> `--on-accent`; `--accent-subtle` -> `--accent-soft`; `--focus-color` -> `--accent`;
+`--ok*` `--warn*` `--danger-bg` `--info-bg` -> the Pane status tokens; `--line-overlay` `--grid-dot` ->
+`--line-strong`; `--overlay-shadow` -> `--shadow-2`; `--code-comment` `-keyword` `-string` `-number` `-title`
+`-tag` -> `--syn-com` `-kw` `-str` `-num` `-fn` `-type`.
+
+Known gaps of the bridge, closed by later steps: `.frame-stone` no longer recolours (Pane has no granite frame;
+the frame takes the page's theme until the new shell, F36); the `/design-system` samples' `.theme-light` /
+`.theme-dark` classes are not Pane scopes (use `.p-light` / `.p-dark`); Appearance's `data-font="dyslexic"` and
+`data-text-size="large"` are bridged in tokens.css until F12 moves them onto Pane's `data-font="opendyslexic"`
+and `data-scale="comfortable"`.
+
+The sections below describe the pre-Pane palette (lichen and stone) and the rules that still hold; where a value
+differs, the table above and Pane's `docs/` win.
 
 ## Fonts
 
 | Use | Family | Weights |
 | --- | --- | --- |
-| Interface and reading | Atkinson Hyperlegible Next | 400, 500, 700 |
-| Code, paths, hashes, branches, terminal | Atkinson Hyperlegible Mono | 400, 500, 700 |
+| Interface and reading | Geist (Pane `--font-ui`) | 400, 500, 600 |
+| Code, paths, hashes, branches, terminal | Geist Mono (Pane `--font-mono`) | 400, 500, 600 |
 | Interface, when Appearance, Font is "Dyslexia-friendly" | OpenDyslexic | 400, 700 |
 
-All are self-hosted through `@fontsource`. The Braille Institute designed
-Atkinson Hyperlegible so similar characters (I, l and 1; 0 and O) are easy
-to tell apart. The fallback is `system-ui` and `ui-monospace`. The interface
-font is the variable `--font-ui` (`font-sans`), which `data-font="dyslexic"`
-on the root switches; code keeps the mono font. Weights are `font-normal`
-(400), `font-medium` (500) and `font-semibold` (700: it renders as bold).
+Geist comes with Pane (`@yard/pane/fonts.css`, pulled in by `pane.css`). Atkinson Hyperlegible Next and Mono
+and OpenDyslexic stay self-hosted through `@fontsource` for the Appearance choices. The interface font is the
+variable `--font-ui` (`font-sans`), which `data-font="dyslexic"` on the root switches; code keeps the mono font.
 
 ## Type scale
 
-| Utility | Size / line height | Use |
-| --- | --- | --- |
-| `text-small` | 14 / 20 | The minimum: meta, code, table cells, tags |
-| `text-body` | 16 / 24 | App default |
-| `text-reading` | 18 / 28 | Docs, marketing, the spec |
-| `text-h3` | 20 / 28 | Section headings |
-| `text-h2` | 24 / 32 | Page sections |
-| `text-h1` | 32 / 40 | Page titles |
-| `text-display` | 44 / 52 | The landing hero only |
-
-Sizes are in rem, the root stays at 100%, and tracking is always normal. No
-size below 14px exists. Long text keeps a measure of about 72ch.
+Pane's 13px scale; see the bridge table for the mapping. Tracking is always normal. Long text keeps a measure
+of about 72ch.
 
 ## Colour
 
@@ -220,23 +278,22 @@ carry its shape.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `rounded-control` | 6px | Buttons, fields, tags, tiles |
-| `rounded-panel` | 12px | Panels, cards, dialogs, menus |
-| `rounded-check` | 4px | A checkbox's 16px box only: 6px reads as a circle there, and a checkbox never looks like a radio |
+| `rounded-control` | 3px (`--r-2`) | Buttons, fields, tags, tiles |
+| `rounded-panel` | 5px (`--r-3`) | Panels, cards, dialogs, menus |
+| `rounded-check` | 2px (`--r-1`) | A checkbox's box |
 | `rounded-full` | 9999px | Avatars and status dots only |
-| `shadow-overlay` | one soft shadow | Overlays only: menus, dialogs, the palette, the floating chat, the projects panel over the board, the selection bar |
-| `shadow-selected` | 2px `--focus` outline | A selected block (olive on light) |
+| `shadow-overlay` | Pane `--shadow-2` | Overlays only: menus, dialogs, the palette, the floating chat, the projects panel over the board, the selection bar |
+| `shadow-selected` | 2px `--accent` outline | A selected block |
 
 Spacing follows a 4px grid (Tailwind's `1` = 4px). There is no other
 shadow, no gradient, no glow and no blur.
 
 ## Themes
 
-`:root` carries the light values; `[data-theme="dark"]` the dark ones; and
-`@media (prefers-color-scheme: dark)` applies dark when no theme is chosen.
-`.theme-light` and `.theme-dark` set a theme on part of a page (the
-`/design-system` samples). `.frame-stone` is the granite frame in either
-theme (above). `app.html` sets `theme-color` to the granite of the top bar
+Pane's `:root` carries the light values and `[data-theme="dark"]` (or `.p-dark`) the dark ones;
+`@yard/pane/tokens-auto.css` applies dark under `@media (prefers-color-scheme: dark)` when no theme is chosen,
+and `.p-light` sets light on part of a dark page. `.theme-light` and `.theme-dark` (the `/design-system`
+samples) and `.frame-stone` no longer switch colours (see the bridge's known gaps). `app.html` sets `theme-color` to the granite of the top bar
 (`#1E2421`, dark `#0F1311`).
 
 The choice (System, Light or Dark) and the text size (Default or Large) are
@@ -279,8 +336,8 @@ icons and words on it to its dark text colour.
 
 ## Focus and motion
 
-- `:focus-visible` draws a 2px `--focus` outline 2px away from every
-  element: olive on light, lichen on stone and in dark. It is never removed.
+- `:focus-visible` draws a 2px `--focus-color` (accent) outline 2px away from every
+  element (Pane's base also draws its `--focus` ring until F12 settles on one). It is never removed.
 - Hover, press and select change colour only, over 140ms ease-out
   (`transition-colors`; the default duration and easing are tokens).
 - Menus, popovers, the bulk bar and toasts fade in and rise 4px over 120ms

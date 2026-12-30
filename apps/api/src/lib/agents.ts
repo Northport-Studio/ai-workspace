@@ -14,6 +14,7 @@ import type { AgentTurnParams, SealedBundle, SealedCopy } from "@yard/shared/pro
 import { forRunner, requireOpener as requireOpenerFor, type SealedRow } from "./vault.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 import { requestedBy } from "./requested-by.ts";
+import { enforceCap, releaseAccount } from "./agent-usage.ts";
 
 export type AgentAccountRow = typeof agentAccount.$inferSelect;
 
@@ -232,6 +233,14 @@ export class Agents {
 		return updated!;
 	}
 
+	/** Sets (or clears, with null) the account's monthly spend cap and what happens at it, and applies it at once. */
+	async setCap(userId: string, accountId: string, cap: { monthlyCapCents: number | null; capAction: "pause" | "fallback" }): Promise<AgentAccountRow> {
+		const row = await this.owned(userId, accountId);
+		const [updated] = await this.deps.db.update(agentAccount).set(cap).where(eq(agentAccount.id, row.id)).returning();
+		await enforceCap(this.deps.db, row.id);
+		return updated!;
+	}
+
 	async setActive(userId: string, accountId: string): Promise<AgentAccountRow> {
 		const row = await this.owned(userId, accountId);
 		if (row.status !== "active") throw new RequestError(409, "agent_account_not_signed_in", "Sign this account in first.");
@@ -246,6 +255,8 @@ export class Agents {
 		this.cancelLogin(row.id);
 		await this.deps.secrets.delete("user", userId, secretName(row.id));
 		await this.deps.sealed.delete("user", userId, secretName(row.id));
+		// What waits for it runs with the default instead (DM28).
+		await releaseAccount(this.deps.db, row.id);
 		await this.deps.db.delete(agentAccount).where(eq(agentAccount.id, row.id));
 		// Another signed-in account of the same provider takes over.
 		if (row.isActive) await this.promoteNext(userId, row.provider);

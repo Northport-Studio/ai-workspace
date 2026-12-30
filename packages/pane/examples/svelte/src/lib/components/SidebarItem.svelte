@@ -1,8 +1,9 @@
 <script lang="ts">
-  import type { Hue } from '../types';
+  import type { HTMLAnchorAttributes } from 'svelte/elements';
+  import type { Hue, Rest } from '../types';
   import Icon from './Icon.svelte';
 
-  interface Props {
+  interface Props extends Rest<HTMLAnchorAttributes> {
     label: string;
     icon?: string;
     count?: number | string;
@@ -13,7 +14,7 @@
     onpress?: () => void;
   }
 
-  let { label, icon, count, strong = false, active = false, dot, href, onpress }: Props = $props();
+  let { label, icon, count, strong = false, active = false, dot, href, onpress, class: cls, ...rest }: Props = $props();
 
   function onclick(e: MouseEvent) {
     if (!href) e.preventDefault();
@@ -21,7 +22,7 @@
   }
 </script>
 
-<a class="p-nav-item" href={href ?? '#'} aria-current={active ? 'page' : undefined} {onclick}>
+<a {...rest} class={['p-nav-item', cls]} href={href ?? '#'} aria-current={active ? 'page' : undefined} {onclick}>
   {#if dot}<span class="p-pdot p-hue{dot}" style:margin="0 4px" aria-hidden="true"></span>{:else if icon}<Icon
       name={icon}
     />{/if}

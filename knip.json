@@ -85,6 +85,9 @@
         "scripts/**/*.ts",
         "tokens/**/*.ts",
         "web/**/*.{ts,js}"
+      ],
+      "ignore": [
+        "examples/**"
       ]
     },
     "packages/monitors": {

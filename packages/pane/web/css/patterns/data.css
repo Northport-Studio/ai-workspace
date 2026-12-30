@@ -257,3 +257,72 @@ tr:not([aria-expanded]) .p-tname > .p-tw { visibility: hidden; }
 .p-player-lane .p-wave > i { opacity: .55; }
 .p-player-lane.is-voice .p-wave { color: var(--media-mark); }
 
+
+/* ---------- 0.2 data: DataGrid, Chart series, Timeline, Kanban column extras ----------
+   .p-grid (role=grid) > .p-grid-head + .p-grid-body > .p-grid-row > .p-grid-cell (.is-pinned, .is-active, .is-editing)
+   .p-chart .c1..c8 series - .p-chart .area - .p-donut - .p-timeline - .p-col.is-collapsed / .p-col-wip / .p-col.is-full */
+.p-grid { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; background: var(--bg); outline: none; font-variant-numeric: tabular-nums; }
+.p-grid-head, .p-grid-row { display: grid; grid-template-columns: var(--cols); min-width: max-content; }
+.p-grid-head { position: sticky; top: 0; z-index: 3; background: var(--panel); box-shadow: inset 0 -1px 0 var(--line); }
+.p-grid-body { position: relative; height: var(--total, auto); }
+.p-grid-row { height: var(--row); box-shadow: inset 0 -1px 0 var(--line); }
+.p-grid-row:hover, .p-grid-row.is-hover { background: var(--hover); }
+.p-grid-row.is-selected { background: var(--select-soft); }
+.p-grid-cell, .p-grid-hcell { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-grid-cell.end, .p-grid-hcell.end { justify-content: flex-end; }
+.p-grid-hcell { height: var(--row); color: var(--text-2); font-size: var(--text-sm); font-weight: 500; user-select: none; }
+.p-grid-hcell[aria-sort] { color: var(--text); }
+.p-grid-hcell .p-i { width: 12px; height: 12px; }
+.p-grid-hcell:hover, .p-grid-hcell.is-hover { background: var(--hover); }
+.p-grid-hcell.is-dragging { opacity: .5; }
+.p-grid-cell.is-pinned, .p-grid-hcell.is-pinned { position: sticky; left: var(--pin, 0); z-index: 2; background: inherit; }
+.p-grid-row > .p-grid-cell.is-pinned { background: var(--bg); }
+.p-grid-row:hover > .p-grid-cell.is-pinned { background: color-mix(in srgb, var(--text) 5%, var(--bg)); }
+.p-grid-row.is-selected > .p-grid-cell.is-pinned { background: var(--select-soft); }
+.p-grid-cell.is-pinned.last, .p-grid-hcell.is-pinned.last { box-shadow: inset -1px 0 0 var(--line-strong); }
+.p-grid-cell.is-active { box-shadow: inset 0 0 0 2px var(--accent); }
+.p-grid-cell.is-editing { padding: 0; box-shadow: inset 0 0 0 2px var(--accent); background: var(--raised); }
+.p-grid-cell.is-editing > input { width: 100%; height: 100%; padding: 0 8px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
+.p-grid-cell.is-invalid { box-shadow: inset 0 0 0 2px var(--danger); }
+.p-grid-resize { position: absolute; top: 0; right: -3px; bottom: 0; width: 6px; cursor: col-resize; z-index: 1; }
+.p-grid-resize::after { content: ""; position: absolute; left: 2px; top: 6px; bottom: 6px; width: 2px; border-radius: var(--r-1); background: transparent; }
+.p-grid-hcell:hover .p-grid-resize::after, .p-grid-resize.is-dragging::after { background: var(--accent); }
+
+.p-chart .c1 { --c: var(--chart-1); } .p-chart .c2 { --c: var(--chart-2); } .p-chart .c3 { --c: var(--chart-3); } .p-chart .c4 { --c: var(--chart-4); }
+.p-chart .c5 { --c: var(--chart-5); } .p-chart .c6 { --c: var(--chart-6); } .p-chart .c7 { --c: var(--chart-7); } .p-chart .c8 { --c: var(--chart-8); }
+.p-chart .line { fill: none; stroke: var(--c, var(--chart-1)); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.p-chart .area { fill: color-mix(in srgb, var(--c, var(--chart-1)) 16%, transparent); stroke: none; }
+.p-chart .bar { fill: var(--c, var(--chart-1)); }
+.p-chart .dot { fill: var(--c, var(--chart-1)); stroke: var(--bg); stroke-width: 2; }
+.p-chart .is-dim { opacity: .3; }
+.p-chart .cursor { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 3 3; }
+.p-legend .sw.c1 { background: var(--chart-1); } .p-legend .sw.c2 { background: var(--chart-2); } .p-legend .sw.c3 { background: var(--chart-3); }
+.p-legend .sw.c4 { background: var(--chart-4); } .p-legend .sw.c5 { background: var(--chart-5); } .p-legend .sw.c6 { background: var(--chart-6); }
+.p-legend .sw.c7 { background: var(--chart-7); } .p-legend .sw.c8 { background: var(--chart-8); }
+.p-donut { display: block; width: var(--size, 120px); height: var(--size, 120px); }
+.p-donut .seg { fill: none; stroke: var(--c, var(--chart-1)); stroke-width: 14; }
+.p-donut .track { fill: none; stroke: var(--sunken); stroke-width: 14; }
+.p-donut .val { fill: var(--text); font-size: var(--text-lg); font-weight: 600; text-anchor: middle; }
+.p-donut .sub { fill: var(--text-3); font-size: var(--text-xs); text-anchor: middle; }
+
+.p-timeline { position: relative; display: grid; grid-template-columns: 140px minmax(0, 1fr); min-width: 0; font-size: var(--text-sm); }
+.p-tl-axis { grid-column: 2; position: relative; height: 24px; box-shadow: inset 0 -1px 0 var(--line); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.p-tl-axis > span { position: absolute; left: var(--x); top: 5px; transform: translateX(-50%); white-space: nowrap; }
+.p-tl-name { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; color: var(--text-2); white-space: nowrap; overflow: hidden; box-shadow: inset 0 -1px 0 var(--line); }
+.p-tl-lane { position: relative; height: 28px; box-shadow: inset 0 -1px 0 var(--line); }
+.p-tl-lane:hover, .p-tl-lane.is-hover { background: var(--hover); }
+.p-tl-range { position: absolute; top: 6px; height: 16px; left: var(--x); width: var(--w); border-radius: var(--r-2); background: color-mix(in srgb, var(--c, var(--accent)) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--accent)) 55%, transparent); color: var(--text); padding: 0 6px; font-size: var(--text-xs); line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-tl-ev { position: absolute; top: 9px; left: var(--x); width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--c, var(--accent)); box-shadow: 0 0 0 2px var(--bg); }
+.p-tl-range.success, .p-tl-ev.success { --c: var(--success); } .p-tl-range.danger, .p-tl-ev.danger { --c: var(--danger); }
+.p-tl-range.warning, .p-tl-ev.warning { --c: var(--warning); }
+.p-tl-range.is-selected, .p-tl-ev.is-selected { box-shadow: 0 0 0 2px var(--accent); }
+.p-tl-now { position: absolute; top: 0; bottom: 0; left: calc(140px + var(--x)); width: 0; border-left: 1px solid var(--danger); pointer-events: none; }
+.p-tl-now::before { content: ""; position: absolute; top: 0; left: -4px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+
+.p-col.is-collapsed { flex: 0 0 36px; min-width: 36px; }
+.p-col.is-collapsed > .p-col-head { writing-mode: vertical-rl; height: auto; padding: 10px 0; justify-content: flex-start; }
+.p-col.is-collapsed > .p-col-body { display: none; }
+.p-col-wip { font-size: var(--text-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.p-col.is-full .p-col-wip { color: var(--warning-text); font-weight: 500; }
+.p-col.is-full { box-shadow: inset 0 2px 0 var(--warning); }

@@ -1,22 +1,24 @@
 /* Pane for the web. Link this one file; it pulls in every layer in order.
    Order matters: tokens, then base, then components, then layout, then patterns. */
-@import url(fonts.css);
-@import url(css/tokens.css);
-@import url(css/base.css);
-@import url(css/components/actions.css);
-@import url(css/components/menus.css);
-@import url(css/components/inputs.css);
-@import url(css/components/collections.css);
-@import url(css/components/navigation.css);
-@import url(css/components/feedback.css);
-@import url(css/components/containers.css);
-@import url(css/components/objects.css);
-@import url(css/components/storage.css);
-@import url(css/components/agents.css);
-@import url(css/layout/shell.css);
-@import url(css/layout/phone.css);
+@import "./fonts.css";
+@import "./css/tokens.css";
+@import "./css/base.css";
+@import "./css/components/actions.css";
+@import "./css/components/menus.css";
+@import "./css/components/inputs.css";
+@import "./css/components/collections.css";
+@import "./css/components/navigation.css";
+@import "./css/components/feedback.css";
+@import "./css/components/containers.css";
+@import "./css/components/objects.css";
+@import "./css/components/storage.css";
+@import "./css/components/agents.css";
+@import "./css/layout/shell.css";
+@import "./css/layout/phone.css";
 
-@import url(css/patterns/work.css);
-@import url(css/patterns/data.css);
-@import url(css/patterns/platform.css);
-@import url(css/patterns/site.css);
+@import "./css/patterns/work.css";
+@import "./css/patterns/data.css";
+@import "./css/patterns/platform.css";
+@import "./css/patterns/site.css";
+@import "./css/patterns/code.css";
+@import "./css/patterns/rich.css";

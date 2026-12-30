@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pane - Round 4 - Rich</title>
+<link rel="stylesheet" href="../../../web/pane.css">
+<link rel="stylesheet" href="../../../web/pane-specimen.css">
+<link rel="stylesheet" href="round-4.css">
+</head>
+<body>
+<div class="pk-sheet">
+  <header class="pk-head">
+    <span class="pk-title"><span class="p-appmark"><img src="../../../assets/logo/yard-mark.svg" alt=""></span>Pane - Round 4 - Rich</span>
+    <span class="pk-q">Editor toolbar, bubble menu, slash menu, block handle, table controls, Markdown source, CanvasGround, ImageViewer, MediaPlayer. Each row: light, then dark.</span>
+    <nav><a href="components-menus.html">Menus</a><a href="components-inputs.html">Inputs</a><a href="components-layout.html">Layout</a><a href="components-data.html">Data</a><a href="components-code.html">Code</a><a href="components-rich.html" aria-current="page">Rich</a><a href="components-patterns.html">Patterns</a><a href="../index.html">All examples</a></nav>
+  </header>
+  <main class="pk-body r4">
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Editor toolbar + bubble menu</b> pressed marks, mode switch at the end</div>
+      <div class="r4-col" style="width:100%">
+        <div class="p-edtoolbar" role="toolbar" aria-label="Formatting">
+          <button class="p-tbtn">Paragraph <svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-chevron-down"/></svg></button><span class="p-vsep"></span>
+          <button class="p-ib" aria-label="Bold" aria-pressed="true"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-bold"/></svg></button><button class="p-ib" aria-label="Italic" aria-pressed="false"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-italic"/></svg></button><button class="p-ib" aria-label="Strikethrough"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-strikethrough"/></svg></button><button class="p-ib" aria-label="Code"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-code"/></svg></button><span class="p-vsep"></span>
+          <button class="p-ib" aria-label="Bulleted list"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-list"/></svg></button><button class="p-ib" aria-label="Numbered list"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-list-ordered"/></svg></button><button class="p-ib" aria-label="Checklist"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-list-checks"/></svg></button><button class="p-ib" aria-label="Quote"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-quote"/></svg></button><button class="p-ib" aria-label="Table"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-table"/></svg></button>
+          <span class="p-right"><button class="p-tbtn" aria-pressed="false"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-code-xml"/></svg>Markdown</button></span>
+        </div>
+        <div style="position:relative;height:56px;width:100%">
+          <div class="p-floatbar" role="toolbar" aria-label="Selection" style="left:40px;top:8px">
+            <button class="p-ib" aria-label="Bold" aria-pressed="true"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-bold"/></svg></button><button class="p-ib" aria-label="Italic"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-italic"/></svg></button><button class="p-ib" aria-label="Link"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-link"/></svg></button><span class="p-vsep"></span><button class="p-tbtn agent"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-sparkles"/></svg>Ask</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Slash menu + block handle + drop line</b></div>
+      <div class="pk-row" style="align-items:flex-start;gap:16px">
+        <div class="p-doc" style="width:300px;padding-left:56px;position:relative">
+          <p class="is-hover" style="position:relative"><span class="p-blockh"><button class="p-ib" aria-label="Add block below"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-plus"/></svg></button><button class="p-ib" aria-label="Drag block"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-grip-vertical"/></svg></button></span>Pane is the source of every token.</p>
+          <div class="p-drop-line" aria-hidden="true"></div>
+          <p class="p-doc-slash">/tab<span class="p-doc-caret"></span></p>
+        </div>
+        <div class="p-menu static" role="listbox" aria-label="Insert block" style="width:240px">
+          <div class="p-mhead">Basic</div>
+          <div class="p-mi is-active" role="option" aria-selected="true"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-table"/></svg>Table<span class="p-shortcut">/table</span></div>
+          <div class="p-mi" role="option"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-heading-2"/></svg>Heading 2</div>
+          <div class="p-mhead">Objects</div>
+          <div class="p-mi" role="option"><svg class="p-i o-issue" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-circle-dot"/></svg>Link an issue</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Table controls + Markdown source mode</b></div>
+      <div class="pk-row" style="align-items:flex-start;gap:16px">
+        <div class="p-tablectl">
+          <button class="p-tablectl-grip col is-hover" aria-label="Column options" style="--x: 100px; --w: 88px"></button>
+          <button class="p-tablectl-grip row" aria-label="Row options" style="--y: 40px; --h: 28px"></button>
+          <table><tr><th>Token</th><th>Pane</th></tr><tr><td>surface</td><td class="is-active">--panel</td></tr><tr><td>fg-muted</td><td class="is-sel">--text-2</td></tr></table>
+          <button class="p-tablectl-add" aria-label="Add row" style="left:50%;bottom:-9px"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-plus"/></svg></button>
+        </div>
+        <pre class="p-mdsource" aria-label="Markdown source"><span class="md-h"><span class="md-mark">## </span>Bridge</span>
+Pane names <span class="md-mark">**</span>win<span class="md-mark">**</span>. See <span class="md-link">[tokens](docs/design/tokens.md)</span>.
+<span class="md-quote">&gt; Stage 1 reverts one import.</span>
+Use <span class="md-code">`var(--panel)`</span>.</pre>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>CanvasGround</b> dot grid, selected block with handles, connector, box selection, zoom, minimap</div>
+      <div class="r4-frame" style="height:240px">
+        <div class="p-canvas" role="application" aria-label="Canvas" style="flex:1;--zoom:1">
+          <svg class="p-canvas-conn" aria-hidden="true"><path class="is-selected" d="M190 60 C240 60 240 140 290 140"/><circle class="end" cx="290" cy="140" r="3"/></svg>
+          <div class="p-canvas-block is-selected" role="group" aria-label="Note" style="--x: 30px; --y: 40px; --w: 160px">Launch notes<div class="p-canvas-handles"><i></i><i></i><i></i><i></i></div></div>
+          <div class="p-canvas-block" role="group" aria-label="Issue" style="--x: 290px; --y: 120px; --w: 150px">YARD-142</div>
+          <div class="p-canvas-sel" style="--x: 270px; --y: 100px; --w: 200px; --h: 80px"></div>
+          <div class="p-minimap"><div class="p-minimap-view" style="--top: 10px; --h: 40px"></div></div>
+          <div class="p-canvas-zoom"><button class="p-ib" aria-label="Zoom out"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-minus"/></svg></button><button class="p-tbtn" aria-label="Zoom 100 percent, fit">100%</button><button class="p-ib" aria-label="Zoom in"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-plus"/></svg></button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>ImageViewer</b> zoom control and before/after compare (inside the lightbox stage); MediaPlayer reuses .p-player</div>
+      <div class="pk-row" style="align-items:flex-start;gap:16px">
+        <div class="r4-col" style="background:var(--media-bg);padding:12px;border-radius:var(--r-3)">
+          <div class="p-compare" style="width:260px;height:150px;--v: 45%">
+            <div class="p-scene" style="position:absolute;inset:0"></div>
+            <div class="after p-scene" style="filter:grayscale(1)"></div>
+            <span class="p-compare-handle" role="slider" aria-label="Compare" aria-valuenow="45" tabindex="0"></span>
+            <span class="p-compare-label l">Before</span><span class="p-compare-label r">After</span>
+          </div>
+          <div class="p-imgzoom"><button class="p-ib" aria-label="Zoom out"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-minus"/></svg></button><span class="v">150%</span><button class="p-ib" aria-label="Zoom in"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-zoom-in"/></svg></button><button class="p-ib" aria-label="Fit"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-maximize-2"/></svg></button></div>
+        </div>
+        <div class="p-player" style="width:320px">
+          <div class="p-player-stage"><div class="p-scene"></div></div>
+          <div class="p-player-bar"><button class="p-ib" aria-label="Play"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-play"/></svg></button><span>1:05</span><div class="p-scrub" role="slider" aria-label="Seek" aria-valuetext="1:05 of 3:20" style="--v: 33%"></div><span class="p-c3">3:20</span><button class="p-ib" aria-label="Captions"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-captions"/></svg></button><button class="p-ib" aria-label="Mute"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-volume-2"/></svg></button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="round-4.js"></script>
+<script src="../../../web/pane.js"></script>
+</body>
+</html>

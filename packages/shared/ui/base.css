@@ -105,7 +105,7 @@
 	 */
 	:focus-visible:not([tabindex="-1"]),
 	[data-show-state="focus"] {
-		outline: 2px solid var(--focus) !important;
+		outline: 2px solid var(--focus-color) !important;
 		outline-offset: 2px;
 	}
 
@@ -127,7 +127,7 @@
 	}
 
 	[data-field]:has(:is(input, textarea):focus-visible) {
-		outline: 2px solid var(--focus);
+		outline: 2px solid var(--focus-color);
 		outline-offset: 0;
 	}
 
@@ -257,7 +257,7 @@
 		border-color: var(--info);
 	}
 	.mention-chip:focus-visible {
-		outline: 2px solid var(--focus);
+		outline: 2px solid var(--focus-color);
 		outline-offset: 1px;
 	}
 	.mention-chip > svg {

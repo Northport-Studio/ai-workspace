@@ -133,7 +133,7 @@ export async function taskBoxOp(deps: AppDeps, caller: Caller, request: TaskOp):
 					.set({ status: request.status, doneAt: request.status === "done" ? new Date() : null })
 					.where(eq(task.id, row.id))
 					.returning()) as [TaskRow];
-				await taskWritten(db, next, caller.userId);
+				await taskWritten(db, next, caller.userId, deps.broker);
 			}
 			if (request.note) await comment(next, request.note);
 			deps.broker.publish(`ws:${row.workspaceId}`, "plan.changed", { cycleId: row.cycleId ?? undefined, taskId: row.id });

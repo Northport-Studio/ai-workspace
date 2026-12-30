@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item } from "../db/schema/index.ts";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
@@ -101,6 +101,11 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/github/me": { policy: "user" },
 	"GET /v1/github/me/disconnect-preview": { policy: "user" },
 	"PUT /v1/github/pat": { policy: "user", body: { token: "ghp_0123456789abcdefghij" }, skipAllowed: true },
+	// One's own connections only: anyone else's id is not found (asserted in github-connections.test.ts).
+	"GET /v1/github/connections": { policy: "user" },
+	"PUT /v1/github/connections/{id}/default": { policy: "user" },
+	"GET /v1/github/connections/{id}/repos": { policy: "user" },
+	"DELETE /v1/github/connections/{id}": { policy: "user" },
 	"GET /v1/agent/catalog": { policy: "user" },
 	"GET /v1/agent-accounts": { policy: "user" },
 	"POST /v1/agent-accounts": { policy: "user", body: { provider: "claude" } },
@@ -140,6 +145,7 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/agent-accounts/{id}": { policy: "mine", skipAllowed: true },
 	"PATCH /v1/agent-accounts/{id}": { policy: "mine", body: { label: "Work" } },
 	"PUT /v1/agent-accounts/{id}/active": { policy: "mine" },
+	"PUT /v1/agent-accounts/{id}/cap": { policy: "mine", body: { monthlyCapCents: 5000, capAction: "fallback" } },
 	"POST /v1/agent-accounts/{id}/login": { policy: "mine", body: {} },
 	"GET /v1/agent-accounts/{id}/login": { policy: "mine" },
 	"POST /v1/agent-accounts/{id}/login/code": { policy: "mine", body: { code: "abc" } },
@@ -294,6 +300,12 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/orgs/{org}/vault/grants/{runner}": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/vault/rotate": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/vault/reset": { policy: "org.admin", body: {} },
+	// Named secrets (DM38): members list the names shared with them and ask for one; admins name, rename and set values.
+	"GET /v1/orgs/{org}/secret-names": { policy: "org.member" },
+	"POST /v1/orgs/{org}/secret-names": { policy: "org.admin", body: { name: "AUTHZ_CREATED", value: "authz-secret-value" } },
+	"PATCH /v1/orgs/{org}/secret-names/{id}": { policy: "org.admin", body: { visibility: "members" } },
+	"PUT /v1/orgs/{org}/secret-names/{id}/value": { policy: "org.admin", body: { value: "authz-secret-value" } },
+	"POST /v1/orgs/{org}/secret-names/requests": { policy: "org.member", body: { name: "AUTHZ_REQUESTED" } },
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
@@ -343,6 +355,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/repos/new": { policy: "org.member", body: { name: "new-repo", private: true } },
 	"DELETE /v1/orgs/{org}/repos/{id}": { policy: "org.admin" },
 	"PUT /v1/orgs/{org}/repos/{id}/pulls-to": { policy: "org.member", body: { parent: false } },
+	// Past the gate it asks GitHub without a token.
+	"POST /v1/orgs/{org}/repos/public": { policy: "org.member", body: { fullName: "northport/atlas" }, skipAllowed: true },
 
 	"GET /v1/workspaces/{ws}": { policy: "ws.view" },
 	"PATCH /v1/workspaces/{ws}": { policy: "ws.own", body: { deleteWorktreesWhenDone: true } },
@@ -374,6 +388,12 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/repos": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/repos": { policy: "ws.edit", body: { repoId: "rpo_none" } },
 	"PUT /v1/workspaces/{ws}/repos/{id}/read-only": { policy: "ws.edit", body: { readOnly: true } },
+	"PUT /v1/workspaces/{ws}/repos/{id}/settings": { policy: "ws.edit", body: { isMain: false } },
+	"POST /v1/workspaces/{ws}/repos/contribute": { policy: "ws.edit", body: { fullName: "northport/atlas" } },
+	"POST /v1/workspaces/{ws}/repos/{id}/access-request": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/repo-access-requests": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/repo-access-requests/{rid}": { policy: "ws.own", body: { state: "dismissed" } },
+	"POST /v1/workspaces/{ws}/repo-access-requests/{rid}/remind": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/logo": { policy: "ws.edit", body: { source: "upload", dataUrl: "data:image/png;base64,iVBORw0KGgo=" } },
 	"DELETE /v1/workspaces/{ws}/logo": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/github/peek": { policy: "ws.view", query: "url=https%3A%2F%2Fgithub.com%2Fnorthport%2Fatlas%2Fpull%2F1", skipAllowed: true },
@@ -983,6 +1003,61 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/investigations/{id}/continue": { policy: "ws.edit", body: { as: "work", suggestion: "Cache the thumbnails" } },
 	// A running sign-in's CLI as a terminal: its person's own (no sign-in runs here, so the allowed call is a 409).
 	"POST /v1/agent-accounts/{id}/login/terminal": { policy: "mine" },
+	// Saved views and pins (plan W, W5): a personal view is its person's alone; pins likewise.
+	"GET /v1/orgs/{org}/views": { policy: "org.member" },
+	"POST /v1/orgs/{org}/views": { policy: "org.member", body: { name: "Mine", app: "items" } },
+	"PATCH /v1/views/{id}": { policy: "mine", body: { name: "Renamed" } },
+	"DELETE /v1/views/{id}": { policy: "mine" },
+	"GET /v1/orgs/{org}/pins": { policy: "org.member" },
+	"POST /v1/orgs/{org}/pins": { policy: "org.member", body: { entityKey: "item:itm_authz" } },
+	"POST /v1/pins/reorder": { policy: "org.member" },
+	"DELETE /v1/pins/{id}": { policy: "mine" },
+	// The inbox (plan W, W27/W30): an org-wide thread filed in the project; changing it needs project edit rights.
+	"GET /v1/orgs/{org}/inbox": { policy: "org.member" },
+	"GET /v1/inbox/{thread}": { policy: "org.member" },
+	"PATCH /v1/inbox/{thread}": { policy: "ws.edit", body: { labels: ["client"] } },
+	"POST /v1/inbox/{thread}/read": { policy: "org.member" },
+	"POST /v1/inbox/{thread}/unread": { policy: "org.member" },
+	"POST /v1/inbox/{thread}/archive": { policy: "org.member" },
+	"POST /v1/inbox/{thread}/unarchive": { policy: "org.member" },
+	"POST /v1/inbox/{thread}/snooze": { policy: "org.member", body: { until: "2099-01-01T08:00:00Z" } },
+	"POST /v1/inbox/{thread}/unsnooze": { policy: "org.member" },
+	"POST /v1/inbox/{thread}/folder": { policy: "org.member", body: { folderId: null } },
+	// Threads the caller cannot see are skipped, not refused.
+	"POST /v1/inbox/bulk": { policy: "user" },
+	"POST /v1/inbox/{thread}/offers/{offer}": { policy: "ws.edit", body: {} },
+	// Not a mail thread: the allowed call is a 409.
+	"POST /v1/inbox/{thread}/reply": { policy: "ws.edit", body: { body: "Thanks!" } },
+	"POST /v1/inbox/{thread}/item": { policy: "ws.edit", body: {} },
+	"POST /v1/inbox/{thread}/links": { policy: "ws.edit", body: { add: ["run:run_x"] } },
+	"GET /v1/orgs/{org}/inbox/sources": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/inbox/sources": { policy: "org.admin", body: { name: "Support", address: "support@mail.northport.dev" } },
+	"PATCH /v1/inbox/sources/{id}": { policy: "org.admin", body: { name: "Help" } },
+	"DELETE /v1/inbox/sources/{id}": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/inbox/rules": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/inbox/rules": { policy: "org.admin", body: { match: { senderDomain: "client.example" }, actions: { label: "client" } } },
+	"PATCH /v1/inbox/rules/{id}": { policy: "org.admin", body: { enabled: false } },
+	"DELETE /v1/inbox/rules/{id}": { policy: "org.admin" },
+	"POST /v1/inbox/rules/test": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/inbox/folders": { policy: "org.member" },
+	"POST /v1/orgs/{org}/inbox/folders": { policy: "org.member", body: { name: "Later" } },
+	"DELETE /v1/inbox/folders/{id}": { policy: "mine" },
+	// Org-scoped conversations (plan W, W34): the member's own channel; agents are one's own accounts.
+	"GET /v1/orgs/{org}/conversations": { policy: "org.member" },
+	"POST /v1/orgs/{org}/conversations": { policy: "org.member", body: { kind: "channel", name: "general" } },
+	"PATCH /v1/conversations/{id}": { policy: "mine", body: { description: "Design talk" } },
+	"GET /v1/conversations/{id}/agents": { policy: "mine" },
+	"POST /v1/conversations/{id}/agents": { policy: "mine" },
+	"DELETE /v1/conversations/{id}/agents/{account}": { policy: "mine" },
+	// Items (plan W, W2): read with the project, written by its editors; a key resolves only inside the org.
+	"GET /v1/orgs/{org}/items": { policy: "org.member" },
+	"GET /v1/projects/{project}/items": { policy: "ws.view" },
+	"POST /v1/projects/{project}/items": { policy: "ws.edit", body: { title: "Authz item" } },
+	"GET /v1/orgs/{org}/items/{ref}": { policy: "ws.view" },
+	"PATCH /v1/items/{id}": { policy: "ws.edit", body: { priority: "high" } },
+	"POST /v1/items/{id}/move-project": { policy: "ws.edit" },
+	"DELETE /v1/items/{id}": { policy: "ws.edit" },
+	"POST /v1/items/{id}/restore": { policy: "ws.edit" },
 };
 
 /** Not in the document and not behind a session: each authenticates its caller another way. */
@@ -996,7 +1071,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found"]);
+const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found", "view_not_found", "pin_not_found", "thread_not_found", "offer_not_found", "folder_not_found", "item_not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -1083,6 +1158,7 @@ beforeAll(async () => {
 	await db.update(action).set({ currentVersionId: acv });
 	ids["id@action-runs"] = await add(actionRun, { workspaceId: ws, actionId: act, versionId: acv, number: 1, status: "failed", triggeredBy: "manual", inputs: {} });
 	ids["id@action-secrets"] = await add(actionSecret, { orgId, workspaceId: ws, name: "STEAM_USER", scope: "workspace" });
+	ids["id@secret-names"] = await add(secretName, { id: "snm_authzfixture", orgId, name: "AUTHZ_NAMED", sealedScope: "org", sealedOwner: orgId, sealedName: "secret:snm_authzfixture" });
 	ids["id@action-toolbox-tools"] = await add(actionTool, { workspaceId: ws, name: "godot", installScript: "actions/.toolbox/godot.sh" });
 	ids["id@action-toolbox-folders"] = await add(actionFolder, { workspaceId: ws, path: "files/menus/" });
 
@@ -1151,6 +1227,8 @@ beforeAll(async () => {
 		"id@runner-promotions": "rpr_none",
 		"id@invites": invite.invite.id,
 		"id@repos": rp,
+		"id@github-connections": "ghc_none",
+		rid: "rar_none",
 		"id@terminals": "trm_none",
 		"id@uploads": "upl_none",
 		"id@status-pages": stp.id,
@@ -1181,6 +1259,22 @@ beforeAll(async () => {
 	await db.insert(modRevision).values({ orgId, modId: "authz", rev: 1, files: authzMod, message: "First" });
 	ids["draft@drafts"] = await add(modDraft, { orgId, modId: "authz", workspaceId: ws, summary: "Shorter rules", baseRev: 1, changes: { "rules.md": "Be very brief." } });
 	ids["id@investigations"] = await add(canvasSheet, { workspaceId: ws, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" });
+	// Plan W: the member's own view, pin and folder; an org-wide inbox thread filed in the project with one offer; a source and a rule.
+	ids["id@views"] = await add(savedView, { orgId, ownerKind: "user", userId: member, app: "items", name: "Mine", query: { q: "", group: null, sort: null, dir: "desc", columns: [], boardColumns: [] }, createdBy: member });
+	ids["id@pins"] = await add(pin, { orgId, userId: member, entityKey: "item:itm_pinned", label: "Pinned" });
+	ROUTES["POST /v1/pins/reorder"]!.body = { orgId, ids: [] };
+	ids["id@inbox-folders"] = await add(inboxFolder, { orgId, userId: member, name: "Mine" });
+	ids.thread = await add(inboxThread, { orgId, projectId: ws, source: "agent", subject: "May I merge?", audience: "org", offers: [{ id: "ofr_authz", kind: "open", label: "Open" }] });
+	ids.offer = "ofr_authz";
+	ROUTES["POST /v1/inbox/bulk"]!.body = { threadIds: [ids.thread], action: "read" };
+	ids["id@inbox-sources"] = await add(inboxSource, { orgId, kind: "mail", name: "Sales", address: "sales@mail.northport.dev", createdBy: owner.id });
+	ids["id@inbox-rules"] = await add(inboxRule, { orgId, name: "Clients", match: { senderDomain: "client.example" }, actions: { label: "client" }, createdBy: owner.id });
+	ROUTES["POST /v1/inbox/rules/test"]!.body = { orgId, sample: { from: "a@client.example" } };
+	ROUTES["POST /v1/conversations/{id}/agents"]!.body = { agentAccountId: account.id };
+	ids.account = account.id;
+	ids["id@items"] = await add(item, { orgId, projectId: ws, number: 900, title: "Authz item" });
+	ids.ref = ids["id@items"];
+	ROUTES["POST /v1/items/{id}/move-project"]!.body = { projectId: ws };
 	// Some sixty rows and calls: a few seconds, more when every core runs a test file.
 }, 30_000);
 afterAll(() => t.close());

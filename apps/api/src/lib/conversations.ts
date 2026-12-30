@@ -8,7 +8,7 @@ import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contr
 import { entityKey, quotedPassagesOf, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { container, conversation, conversationMember, conversationMessage, conversationReaction, projectOrgId, searchDocument, user } from "../db/schema/index.ts";
+import { agent, agentAccount, container, conversation, conversationAgentMember, conversationMember, conversationMessage, conversationReaction, projectOrgId, searchDocument, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { entityChanged, entityRemoved } from "./entities/systems.ts";
 import { registerLinkGuard, syncLinks } from "./links.ts";
@@ -21,15 +21,18 @@ export type MessageRow = typeof conversationMessage.$inferSelect;
 
 const messageKey = (id: string) => `conversation-message:${id}`;
 
-/** The conversations of `ids` the person may read: theirs, and the project conversations of the workspace. */
+/**
+ * The conversations of `ids` the person may read: theirs, the project conversations of the workspace, and those open
+ * beyond their members (`visibility` project / org / client_shared, W34). Callers check the workspace (or org) first.
+ */
 export async function readableConversations(db: Db, userId: string, ids: string[]): Promise<Set<string>> {
 	if (!ids.length) return new Set();
 	const rows = await db
-		.select({ id: conversation.id, kind: conversation.kind, member: conversationMember.userId })
+		.select({ id: conversation.id, kind: conversation.kind, visibility: conversation.visibility, member: conversationMember.userId })
 		.from(conversation)
 		.leftJoin(conversationMember, and(eq(conversationMember.conversationId, conversation.id), eq(conversationMember.userId, userId)))
 		.where(inArray(conversation.id, ids));
-	return new Set(rows.filter((row) => row.kind === "project" || row.member).map((row) => row.id));
+	return new Set(rows.filter((row) => row.kind === "project" || row.visibility !== "members" || row.member).map((row) => row.id));
 }
 
 /** A conversation the person may read, or 404 (never 403: a conversation of others does not exist for them). */
@@ -87,6 +90,12 @@ export async function conversationDtos(db: Db, rows: ConversationRow[], viewer: 
 		.where(inArray(conversationMessage.conversationId, ids))
 		.groupBy(conversationMessage.conversationId);
 	const lastOf = new Map(last.map((row) => [row.conversationId, row]));
+	const agents = await db
+		.select({ conversationId: conversationAgentMember.conversationId, agentAccountId: conversationAgentMember.agentAccountId, agentId: conversationAgentMember.agentId, label: agentAccount.label, provider: agentAccount.provider, agentName: agent.name })
+		.from(conversationAgentMember)
+		.innerJoin(agentAccount, eq(agentAccount.id, conversationAgentMember.agentAccountId))
+		.leftJoin(agent, eq(agent.id, conversationAgentMember.agentId))
+		.where(inArray(conversationAgentMember.conversationId, ids));
 	return Promise.all(
 		rows.map(async (row) => {
 			const people = members.filter((member) => member.conversationId === row.id);
@@ -107,6 +116,11 @@ export async function conversationDtos(db: Db, rows: ConversationRow[], viewer: 
 				muted: me?.muted ?? false,
 				lastMessageAt: at ? new Date(at).toISOString() : null,
 				createdAt: row.createdAt.toISOString(),
+				orgId: row.orgId,
+				visibility: row.visibility,
+				description: row.description,
+				itemId: row.itemId,
+				agents: agents.filter((a) => a.conversationId === row.id).map((a) => ({ agentAccountId: a.agentAccountId, agentId: a.agentId, name: a.agentName ?? a.label, provider: a.provider })),
 			};
 		}),
 	);

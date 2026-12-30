@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
-  import { AGENTS, type MenuItem } from '../types';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import { AGENTS, agentMark, type MenuItem, type Rest } from '../types';
   import Icon from './Icon.svelte';
   import AgentMark from './AgentMark.svelte';
 
@@ -9,7 +10,8 @@
     toggle: (e: MouseEvent) => void;
   }
 
-  interface Props {
+  // Rest props and `class` go to the `.p-menu` element (the trigger is the caller's snippet).
+  interface Props extends Rest<HTMLAttributes<HTMLDivElement>, 'onselect'> {
     trigger?: Snippet<[TriggerArgs]>;
     items: MenuItem[];
     onselect?: (id: string) => void;
@@ -17,16 +19,19 @@
     wide?: boolean;
     inline?: boolean;
     label?: string;
-    class?: string;
   }
 
-  let { trigger, items, onselect, align = 'start', wide = false, inline = false, label, class: cls = '' }: Props =
+  let { trigger, items, onselect, align = 'start', wide = false, inline = false, label, class: cls, ...rest }: Props =
     $props();
 
+  // ui-state: whether the menu is open.
   let open = $state(false);
+  // ui-state: the menu element, measured to place it.
   let menu: HTMLDivElement | undefined = $state();
   let anchor: HTMLElement | null = null;
+  // ui-state: the menu position in px (fixed), next to the trigger and kept on screen.
   let left = $state(0);
+  // ui-state: see left.
   let top = $state(0);
 
   async function toggle(e: MouseEvent) {
@@ -113,6 +118,7 @@
 
 {@render trigger?.({ open, toggle })}
 <div
+  {...rest}
   bind:this={menu}
   class={['p-menu', cls, { wide, static: inline, 'is-open': open }]}
   role="menu"
@@ -139,7 +145,7 @@
       >
         {#if item.checked !== undefined}<span class="p-mcheck">{#if !item.radio}<Icon name="check" />{/if}</span>{/if}
         {#if item.agent}
-          <AgentMark agent={item.agent} size="sm" />{AGENTS[item.agent].name}
+          <AgentMark {...agentMark(item.agent)} size="sm" />{AGENTS[item.agent].name}
           {#if item.acct}<span class="p-acct">- {item.acct}</span>{/if}
         {:else}
           {#if item.icon}<Icon name={item.icon} />{/if}{item.label}

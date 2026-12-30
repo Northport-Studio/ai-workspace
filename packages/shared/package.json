@@ -37,7 +37,8 @@
     "./vault": "./src/vault/index.ts",
     "./s3": "./src/s3/index.ts",
     "./normalize": "./src/normalize/index.ts",
-    "./item": "./src/item/index.ts"
+    "./item": "./src/item/index.ts",
+    "./views": "./src/views/builtin.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -48,6 +49,7 @@
     "@fontsource/atkinson-hyperlegible-next": "^5.3.0",
     "@fontsource/opendyslexic": "^5.3.0",
     "@tiptap/core": "^3.31.4",
+    "@yard/pane": "workspace:*",
     "@tiptap/extension-list": "^3.31.4",
     "@tiptap/extension-table": "^3.31.4",
     "@tiptap/pm": "^3.31.4",

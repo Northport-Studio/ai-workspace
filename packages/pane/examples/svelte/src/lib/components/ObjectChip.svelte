@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { OBJECT_ICONS, type Hue, type ObjectType } from '../types';
+  import type { HTMLAnchorAttributes } from 'svelte/elements';
+  import { OBJECT_ICONS, type Hue, type ObjectType, type Rest } from '../types';
   import Icon from './Icon.svelte';
 
-  interface Props {
+  interface Props extends Rest<HTMLAnchorAttributes, 'type' | 'id' | 'title'> {
     type: ObjectType;
     id?: string;
     title?: string;
@@ -13,14 +14,15 @@
     onremove?: () => void;
   }
 
-  let { type, id, title, ext, project, icon, href, onremove }: Props = $props();
+  let { type, id, title, ext, project, icon, href, onremove, class: cls, ...rest }: Props = $props();
 </script>
 
 <a
-  class="p-chip"
+  draggable="true"
+  {...rest}
+  class={['p-chip', cls]}
   data-type={type}
   href={href ?? '#'}
-  draggable="true"
   onclick={(e) => !href && e.preventDefault()}
 >
   <Icon name={icon ?? OBJECT_ICONS[type]} />

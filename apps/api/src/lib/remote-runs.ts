@@ -19,6 +19,7 @@ import { and, desc, eq, inArray, or } from "drizzle-orm";
 import type { AppDeps } from "../deps.ts";
 import { container, remoteRun, runner, runnerNeedCheck, user, workspace, workspaceRunner } from "../db/schema/index.ts";
 import { keys } from "./storage.ts";
+import { OVER_RUN_MINUTES, runLimit } from "./runs-on.ts";
 import { runnerKind } from "./workspace-scope.ts";
 
 type ContainerRow = typeof container.$inferSelect;
@@ -66,6 +67,8 @@ export class RemoteRuns {
 	/** Writes to one run, in order: log lines and its status arrive as separate events. */
 	private readonly chains = new Map<string, Promise<unknown>>();
 	private readonly watchdogs = new Map<string, ReturnType<typeof setTimeout>>();
+	/** Runs whose time limit is their project's `max_minutes` (DM35): stopping at it reads "Over run-minutes". */
+	private readonly capped = new Set<string>();
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -331,7 +334,9 @@ export class RemoteRuns {
 		const outputPut = await storage.sign(where, "PUT", keys.remoteOutput(ws.orgId, runId), 3 * 3600);
 		if (!outputPut) throw new RequestError(409, "storage_required", "Remote runs travel through a storage bucket: set one up in Settings → Storage.");
 
-		const timeoutMinutes = input.timeoutMinutes ?? REMOTE_RUN_DEFAULT_MINUTES;
+		const limit = runLimit(ws.runs ?? null, input.timeoutMinutes, REMOTE_RUN_DEFAULT_MINUTES);
+		const timeoutMinutes = limit.minutes;
+		if (limit.capped) this.capped.add(runId);
 		const [row] = await db
 			.insert(remoteRun)
 			.values({ id: runId, workspaceId: ws.id, containerId: ctr.id, runnerId: target.id, runnerName: target.name, needKey: need ? needKey(need) : "run:any", command: probe ? "(probe)" : input.command, probe, startedBy: actor.userId, state: "queued" })
@@ -445,6 +450,7 @@ export class RemoteRuns {
 		// The output comes back before the run counts as ended, so whoever waits on it finds the files in place.
 		let artifacts: { files: { path: string; size: number }[]; screenshots: string[] } | null = null;
 		let error = p.error;
+		if (this.capped.delete(row.id) && error?.startsWith("Stopped after")) error = `${OVER_RUN_MINUTES}: ${error}`;
 		if (p.outputBytes) {
 			artifacts = await this.fetchOutput(row).catch((err) => {
 				error = `${error ? `${error}; ` : ""}its output could not be brought back: ${String(err instanceof Error ? err.message : err)}`;

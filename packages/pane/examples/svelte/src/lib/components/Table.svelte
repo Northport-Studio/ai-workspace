@@ -1,10 +1,11 @@
 <script lang="ts" generics="Row extends { id: string }">
   import type { Snippet } from 'svelte';
-  import type { Column, Sort } from '../types';
+  import type { HTMLTableAttributes } from 'svelte/elements';
+  import type { Column, Rest, Sort } from '../types';
   import { moveSelection } from '../list-context';
   import Icon from './Icon.svelte';
 
-  interface Props {
+  interface Props extends Rest<HTMLTableAttributes, 'onselect'> {
     columns: Column[];
     rows: Row[];
     selected?: string[];
@@ -15,14 +16,15 @@
     cell?: Snippet<[Row, Column]>;
   }
 
-  let { columns, rows, selected = [], sort, label, onsort, onselect, cell }: Props = $props();
+  let { columns, rows, selected = [], sort, label, onsort, onselect, cell, class: cls, ...rest }: Props = $props();
 
   const ariaSort = (c: Column) =>
     sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined;
 </script>
 
 <table
-  class="p-table"
+  {...rest}
+  class={['p-table', cls]}
   role="grid"
   tabindex="0"
   aria-label={label}

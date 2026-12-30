@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pane - Round 4 - Patterns</title>
+<link rel="stylesheet" href="../../../web/pane.css">
+<link rel="stylesheet" href="../../../web/pane-specimen.css">
+<link rel="stylesheet" href="round-4.css">
+</head>
+<body>
+<div class="pk-sheet">
+  <header class="pk-head">
+    <span class="pk-title"><span class="p-appmark"><img src="../../../assets/logo/yard-mark.svg" alt=""></span>Pane - Round 4 - Patterns</span>
+    <span class="pk-q">CommentThread, HoverPreview, Backlinks, BulkBar, DropTarget, UndoToast. Each row: light, then dark.</span>
+    <nav><a href="components-menus.html">Menus</a><a href="components-inputs.html">Inputs</a><a href="components-layout.html">Layout</a><a href="components-data.html">Data</a><a href="components-code.html">Code</a><a href="components-rich.html">Rich</a><a href="components-patterns.html" aria-current="page">Patterns</a><a href="../index.html">All examples</a></nav>
+  </header>
+  <main class="pk-body r4">
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>CommentThread</b> quote anchor, agent reply, resolved comment</div>
+      <div class="p-thread" role="region" aria-label="Thread on line 23" style="width:340px;background:var(--raised);box-shadow:0 0 0 1px var(--line);border-radius:var(--r-3)">
+        <div class="p-thread-head"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-message-square"/></svg>Line 23<span class="p-c3">2 comments</span></div>
+        <article class="p-comment"><span class="p-avatar sm" style="background:var(--avatar-1);color:var(--avatar-fg)">MK</span><div class="p-comment-meta"><b>Mira</b><span class="p-c3">2h</span></div><div class="p-comment-body"><div class="p-comment-quote">--color-surface: var(--panel)</div><p>Panel or raised for cards?</p><div class="p-comment-actions"><button class="p-tbtn">Reply</button><button class="p-tbtn">Resolve</button></div></div></article>
+        <article class="p-comment is-agent"><span class="p-avatar agent sm" style="--ag-bg: var(--provider-claude); --ag-fg: var(--on-accent)">Cl</span><div class="p-comment-meta"><b>Claude</b><span class="p-c3">1h</span></div><div class="p-comment-body"><p>Panel, per the F11 alias table.</p></div></article>
+        <article class="p-comment is-resolved" aria-label="Resolved"><span class="p-avatar sm" style="background:var(--avatar-3);color:var(--avatar-fg)">JT</span><div class="p-comment-meta"><b>Jo</b><span class="p-c3">Resolved</span></div><div class="p-comment-body"><p>Done.</p></div></article>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>HoverPreview + Backlinks</b></div>
+      <div class="pk-row" style="align-items:flex-start;gap:16px">
+        <div class="p-preview static" role="tooltip"><div class="p-preview-head"><svg class="p-i o-issue" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-circle-dot"/></svg>YARD-142</div><div class="p-preview-title">Theme generation</div><div class="p-preview-body">Monaco, highlight.js and xterm themes from tokens.json.</div><div class="p-preview-meta"><span class="p-c3">Todo</span><span class="p-c3">Mira</span></div></div>
+        <section class="p-backlinks" aria-label="Backlinks" style="width:300px">
+          <div class="p-group-head">Backlinks <span class="p-c3">3</span></div>
+          <a class="p-backlink" href="#"><svg class="p-i o-doc" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-backlink-title">Launch notes</span><span class="p-backlink-snip">... ship <mark>YARD-142</mark> before the bridge lands ...</span></a>
+          <a class="p-backlink is-hover" href="#"><svg class="p-i o-message" aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-message-square"/></svg><span class="p-backlink-title">#design</span><span class="p-backlink-snip">Can <mark>YARD-142</mark> also cover hljs?</span></a>
+        </section>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>BulkBar + DropTarget</b> inline bulk bar; drop zone idle, armed, over, rejected</div>
+      <div class="r4-col" style="width:100%">
+        <div class="p-bulkbar inline" role="toolbar" aria-label="3 selected"><span class="p-bulk-count">3 selected</span><button class="p-tbtn"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-archive"/></svg>Archive</button><button class="p-tbtn"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-tag"/></svg>Label</button><button class="p-tbtn danger"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-trash-2"/></svg>Delete</button><button class="p-ib" aria-label="Clear selection" style="margin-left:auto"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-x"/></svg></button></div>
+        <div class="pk-row" style="gap:8px;width:100%">
+          <div class="p-drop" style="flex:1"><div class="p-dropzone"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-upload"/></svg>Drop files</div></div>
+          <div class="p-drop is-armed" style="flex:1"><div class="p-dropzone"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-upload"/></svg>Drop files</div></div>
+          <div class="p-drop is-over" style="flex:1"><div class="p-dropzone"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-upload"/></svg>Release to attach</div></div>
+          <div class="p-drop is-reject" style="flex:1;min-height:44px"><span class="p-drop-hint mid"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-ban"/></svg>Folders are not accepted</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>UndoToast</b> action and timer; pauses on hover</div>
+      <div class="p-toasts static" style="position:static">
+        <div class="p-toast" role="status" style="position:relative"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-archive"/></svg><span class="p-toast-text"><b>3 issues</b> archived</span><button class="p-toast-action">Undo</button><button class="p-toast-close" aria-label="Dismiss"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-x"/></svg></button><span class="p-toast-timer" style="width:60%"></span></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="round-4.js"></script>
+<script src="../../../web/pane.js"></script>
+</body>
+</html>

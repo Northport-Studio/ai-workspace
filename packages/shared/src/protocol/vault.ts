@@ -85,7 +85,7 @@ export const vaultMethods = {
 			bucket: z.object({ endpoint: z.string().url().max(500), region: z.string().max(64), bucket: z.string().max(255), accessKeyId: z.string().max(256), virtualHost: z.boolean().optional() }),
 			secret: SealedValue,
 			requests: z
-				.array(z.object({ method: z.enum(["GET", "PUT", "DELETE", "HEAD"]), key: z.string().max(2048), expiresIn: z.number().int().min(1).max(7 * 24 * 3600), query: z.record(z.string(), z.string().max(2048)).optional() }))
+				.array(z.object({ method: z.enum(["GET", "PUT", "DELETE", "HEAD"]), key: z.string().max(2048), expiresIn: z.number().int().min(1).max(7 * 24 * 3600), query: z.record(z.string(), z.string().max(2048)).optional(), headers: z.record(z.string().max(64), z.string().max(2048)).optional() }))
 				.min(1)
 				.max(500),
 		}),

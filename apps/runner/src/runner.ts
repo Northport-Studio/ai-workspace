@@ -66,7 +66,10 @@ import { setNetworkPool } from "./net-pool.ts";
 import { type LiveTurn, registerAgentHandlers } from "./runner/agent-sessions.ts";
 import { registerContainerHandlers } from "./runner/container-handlers.ts";
 import { registerFileHandlers } from "./runner/file-handlers.ts";
-import { createConflictStore, createDocStore, createSyncEngine } from "./runner/stores.ts";
+import { registerLayoutHandlers } from "./runner/layout-handlers.ts";
+import { registerSyncHandlers } from "./runner/sync-handlers.ts";
+import type { PeerSync } from "./sync/peer/index.ts";
+import { createConflictStore, createDocStore, createPeerSync, createSyncEngine } from "./runner/stores.ts";
 import { registerWorkspaceHandlers } from "./runner/workspace-handlers.ts";
 
 /** Memory kills kept while the link is down. */
@@ -145,6 +148,8 @@ export class Runner {
 		},
 	};
 	readonly sync: SyncEngine;
+	/** Sync v2 between this org's Primary machines (the API runs the rounds). */
+	readonly peer: PeerSync;
 	/** Workspaces whose home was recreated empty while a bucket copy exists; their sync waits for `workspace.restore`. */
 	readonly recovery: StateFile<{ held: Record<string, string> }>;
 	readonly docs: DocStore;
@@ -243,6 +248,7 @@ export class Runner {
 		this.sync = createSyncEngine.call(this, dirs.state);
 		this.docs = createDocStore.call(this, options.docTimings);
 		this.conflicts = createConflictStore.call(this);
+		this.peer = createPeerSync.call(this, dirs.state);
 		this.turns = new TurnRunner({
 			driver: this.driver,
 			chown: (path) => this.chownAsRoot(path),
@@ -367,6 +373,8 @@ export class Runner {
 		this.vault.register(this.registry);
 		registerWorkspaceHandlers.call(this);
 		registerFileHandlers.call(this);
+		registerLayoutHandlers.call(this);
+		registerSyncHandlers.call(this);
 		registerContainerHandlers.call(this);
 		registerAgentHandlers.call(this);
 

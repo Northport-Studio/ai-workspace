@@ -19,6 +19,11 @@ export interface PresignInput {
 	expiresIn: number;
 	/** Extra query parameters to sign (e.g. `list-type`, `prefix`). */
 	query?: Record<string, string>;
+	/**
+	 * Headers the request must carry, signed with it (e.g. `x-amz-copy-source` for a server-side copy). The holder must
+	 * send exactly these values; the request is refused otherwise.
+	 */
+	headers?: Record<string, string>;
 	/** Override "now"; used by tests. */
 	now?: Date;
 }
@@ -49,23 +54,31 @@ export function presign(config: BucketConfig, input: PresignInput): string {
 	const basePath = endpoint.pathname.replace(/\/$/, "");
 	const path = `${basePath}${config.virtualHost ? "" : `/${encode(config.bucket)}`}${input.key ? `/${encode(input.key, true)}` : config.virtualHost ? "/" : ""}`;
 
+	const signed: Record<string, string> = { host: endpoint.host };
+	for (const [k, v] of Object.entries(input.headers ?? {})) signed[k.toLowerCase()] = v.trim();
+	const headerNames = Object.keys(signed).sort();
 	const query: Record<string, string> = {
 		...input.query,
 		"X-Amz-Algorithm": "AWS4-HMAC-SHA256",
 		"X-Amz-Credential": `${config.accessKeyId}/${scope}`,
 		"X-Amz-Date": amzDate,
 		"X-Amz-Expires": String(expires),
-		"X-Amz-SignedHeaders": "host",
+		"X-Amz-SignedHeaders": headerNames.join(";"),
 	};
 	const canonicalQuery = Object.keys(query)
 		.sort()
 		.map((k) => `${encode(k)}=${encode(query[k]!)}`)
 		.join("&");
 
-	const canonicalRequest = [input.method, path, canonicalQuery, `host:${endpoint.host}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");
+	const canonicalRequest = [input.method, path, canonicalQuery, `${headerNames.map((h) => `${h}:${signed[h]}`).join("\n")}\n`, headerNames.join(";"), "UNSIGNED-PAYLOAD"].join("\n");
 	const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
 	const signingKey = hmac(hmac(hmac(hmac(`AWS4${config.secretAccessKey}`, date), config.region), "s3"), "aws4_request");
 	const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
 
 	return `${endpoint.protocol}//${endpoint.host}${path}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
+/** The `x-amz-copy-source` value that names `key` in `config`'s bucket: a server-side copy's source. */
+export function copySource(config: Pick<BucketConfig, "bucket">, key: string): string {
+	return `/${encode(config.bucket)}/${encode(key, true)}`;
 }

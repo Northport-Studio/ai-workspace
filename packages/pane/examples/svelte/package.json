@@ -7,14 +7,18 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "test:smoke": "bun test src",
     "preview": "vite preview"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "5.1.1",
-    "@tsconfig/svelte": "5.0.4",
-    "svelte": "5.63.0",
-    "svelte-check": "4.8.2",
-    "typescript": "5.9.3",
-    "vite": "6.4.6"
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@testing-library/svelte": "^5.2.8",
+    "jsdom": "^26.1.0",
+    "svelte": "^5.57.1",
+    "svelte-check": "^4.7.6",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.2",
+    "vitest": "^4.0.0"
   }
 }

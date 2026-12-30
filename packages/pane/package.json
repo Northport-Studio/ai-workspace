@@ -1,6 +1,6 @@
 {
   "name": "@yard/pane",
-  "version": "0.2.0-pre",
+  "version": "0.2.0",
   "private": true,
   "description": "Pane, the design system for Yard",
   "type": "module",
@@ -10,21 +10,24 @@
     "./tokens.json": "./tokens/tokens.json",
     "./tokens.ts": "./web/tokens.ts",
     "./tokens.css": "./web/css/tokens.css",
+    "./tokens-auto.css": "./web/css/tokens-auto.css",
     "./pane.css": "./web/pane.css",
     "./pane.js": "./web/pane.js",
     "./fonts.css": "./web/fonts.css",
     "./fonts-a11y.css": "./web/fonts-a11y.css",
     "./specimen.css": "./web/pane-specimen.css",
+    "./themes/*": "./web/themes/*",
     "./icons.svg": "./assets/icons/icons.svg",
     "./icons/names.json": "./assets/icons/names.json",
     "./yard-mark.svg": "./assets/logo/yard-mark.svg"
   },
   "scripts": {
-    "build": "bun run scripts/build-tokens.ts",
+    "build": "bun run scripts/build-tokens.ts && bun run scripts/build-themes.ts",
     "check:tokens": "bun run scripts/build-tokens.ts --check",
+    "check:themes": "bun run scripts/build-themes.ts --check",
     "check:css": "bun run scripts/check-css.ts",
     "check:ascii": "! LC_ALL=C grep -rnP '[^\\x00-\\x7F]' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=dist --exclude='*.woff2' --exclude='*.png' .",
-    "test": "bun test",
-    "check": "bun run check:ascii && bun run check:css && bun run check:tokens && bun test"
+    "test": "bun test ./scripts ./tokens ./assets",
+    "check": "bun run check:ascii && bun run check:css && bun run check:tokens && bun run check:themes && bun run test"
   }
 }

@@ -56,7 +56,7 @@
 			<h1 class="truncate text-body font-medium text-fg">{shown?.title ?? (chatId ? "Chat" : "New chat")}</h1>
 			<p class="truncate text-small text-fg-muted">Just write. It makes tickets, projects, mods or research when it needs to.</p>
 		</div>
-		<button type="button" class="flex flex-none items-center gap-1 rounded-control px-2 py-1 text-small text-fg-muted hover:bg-hover hover:text-fg" aria-haspopup="menu" aria-expanded={!!history} data-workspace-chat-history onclick={(event) => (history = history ? null : event.currentTarget)}>
+		<button type="button" class="flex flex-none items-center gap-1 rounded-control px-2 py-1 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" aria-haspopup="menu" aria-expanded={!!history} data-workspace-chat-history onclick={(event) => (history = history ? null : event.currentTarget)}>
 			History <Icon name="chevron-down" size={12} />
 		</button>
 		<IconButton label="New chat" disabled={!chatId} onclick={() => open(null)}><Icon name="plus" size={16} /></IconButton>

@@ -8,6 +8,7 @@ import type { AppDeps } from "../deps.ts";
 import { attachThings } from "../lib/attached.ts";
 import { docTextListeners, registerDocLinkWriter } from "../lib/doc-links.ts";
 import { linksOf, visibleKeys } from "../lib/links.ts";
+import { mirrorAttached } from "../lib/objects.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
 
@@ -47,6 +48,7 @@ export function registerLinkRoutes(v1: App, deps: AppDeps): void {
 		if (!visible.has(row.fromKey) || !visible.has(row.toKey)) throw notFound("not_found");
 		if (row.relation !== "attached") throw new RequestError(409, "not_attached", "Only attached things can be detached; remove the mention where it was made.");
 		await db.delete(entityLink).where(eq(entityLink.id, row.id));
+		await mirrorAttached(db, row.workspaceId, row.fromKey, [row.toKey], false, scope.auth.user.id);
 		broker.publish(`ws:${row.workspaceId}`, "link.changed", { keys: [row.fromKey, row.toKey] });
 		return c.json({ ok: true as const }, 200);
 	});

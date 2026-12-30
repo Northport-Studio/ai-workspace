@@ -4,8 +4,17 @@ import { z } from "zod";
  * Messages between people (Inbox): direct messages, channels and a project's shared chat. Kept apart from agent
  * chats. Only members read a conversation; a project's conversation is open to everyone in the workspace.
  */
-export const ConversationKind = z.enum(["dm", "channel", "project"]).meta({ id: "ConversationKind" });
+/** `item`: an item's people conversation; `inbox`: an inbox thread's internal chat (plan W, W34). */
+export const ConversationKind = z.enum(["dm", "channel", "project", "item", "inbox"]).meta({ id: "ConversationKind" });
 export type ConversationKind = z.infer<typeof ConversationKind>;
+
+/** Who reads it beyond its members: anyone in the project, every org member, or also the project's client guests. */
+export const ConversationVisibility = z.enum(["members", "project", "org", "client_shared"]).meta({ id: "ConversationVisibility" });
+export type ConversationVisibility = z.infer<typeof ConversationVisibility>;
+
+/** An agent in a conversation: a named agent on an account. */
+export const ConversationAgent = z.object({ agentAccountId: z.string(), agentId: z.string().nullable(), name: z.string(), provider: z.string() }).meta({ id: "ConversationAgent" });
+export type ConversationAgent = z.infer<typeof ConversationAgent>;
 
 export const ConversationPerson = z.object({ id: z.string(), name: z.string(), image: z.string().nullable() }).meta({ id: "ConversationPerson" });
 export type ConversationPerson = z.infer<typeof ConversationPerson>;
@@ -26,6 +35,12 @@ export const ConversationDto = z
 		muted: z.boolean(),
 		lastMessageAt: z.string().nullable(),
 		createdAt: z.string(),
+		/** Org scope (W34); absent from older answers. */
+		orgId: z.string().optional(),
+		visibility: ConversationVisibility.optional(),
+		description: z.string().nullable().optional(),
+		itemId: z.string().nullable().optional(),
+		agents: z.array(ConversationAgent).optional(),
 	})
 	.meta({ id: "Conversation" });
 export type ConversationDto = z.infer<typeof ConversationDto>;
@@ -40,6 +55,28 @@ export const CreateConversationBody = z
 	})
 	.meta({ id: "CreateConversationBody" });
 export type CreateConversationBody = z.infer<typeof CreateConversationBody>;
+
+/** Org-scoped conversations (plan W, W34): `GET /orgs/{org}/conversations`. */
+export const OrgConversationQuery = z
+	.object({ kind: ConversationKind.optional(), project: z.string().optional(), archived: z.enum(["true", "false"]).optional() })
+	.meta({ id: "OrgConversationQuery" });
+
+/** A DM or channel started at the org level; `projectId` files it (default: the first project the caller can open). */
+export const CreateOrgConversationBody = CreateConversationBody.extend({
+	projectId: z.string().optional(),
+	visibility: ConversationVisibility.default("members"),
+	description: z.string().trim().max(500).optional(),
+	linkedRefs: z.array(z.string().max(200)).max(50).optional(),
+}).meta({ id: "CreateOrgConversationBody" });
+export type CreateOrgConversationBody = z.infer<typeof CreateOrgConversationBody>;
+
+export const ConversationPatch = z
+	.object({ name: z.string().trim().min(1).max(80).optional(), description: z.string().trim().max(500).nullable().optional(), visibility: ConversationVisibility.optional(), archived: z.boolean().optional(), linkedRefs: z.array(z.string().max(200)).max(50).optional() })
+	.meta({ id: "ConversationPatch" });
+export type ConversationPatch = z.infer<typeof ConversationPatch>;
+
+export const AddConversationAgentBody = z.object({ agentAccountId: z.string() }).meta({ id: "AddConversationAgentBody" });
+export const ConversationAgentList = z.object({ agents: z.array(ConversationAgent) }).meta({ id: "ConversationAgentList" });
 
 export const ConversationReactionDto = z.object({ emoji: z.string(), count: z.number().int(), mine: z.boolean() }).meta({ id: "ConversationReaction" });
 

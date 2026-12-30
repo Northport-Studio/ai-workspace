@@ -18,6 +18,18 @@ export const AgentAccountUsage = z
 		limited: z.boolean(),
 		/** When the provider said usage comes back; null when it did not say (or the account is not limited). */
 		limitedUntil: z.string().nullable(),
+		/** What it cost this calendar month (UTC), in cents, over every project; 0 for a key-less agent (plan D, DM28). */
+		monthSpentCents: z.number().int().default(0),
+		/** Of that, in this project. */
+		projectSpentCents: z.number().int().default(0),
+		/** Its monthly cap in cents; null: none. */
+		monthlyCapCents: z.number().int().nullable().default(null),
+		/** At the cap: its turns wait for the month to turn (`pause`), or the next account takes over (`fallback`). */
+		capAction: z.enum(["pause", "fallback"]).nullable().default(null),
+		/** Percent of the cap spent (may pass 100); null without a cap. */
+		capPercent: z.number().int().nullable().default(null),
+		/** At or past its cap this month. */
+		overCap: z.boolean().default(false),
 	})
 	.meta({ id: "AgentAccountUsage" });
 export type AgentAccountUsage = z.infer<typeof AgentAccountUsage>;
@@ -44,6 +56,12 @@ export const AgentUsageWaiting = z
 	})
 	.meta({ id: "AgentUsageWaiting" });
 export type AgentUsageWaiting = z.infer<typeof AgentUsageWaiting>;
+
+/** An agent account's monthly spend cap (cents; null: none) and what happens when it is reached. */
+export const SetAgentCapBody = z
+	.object({ monthlyCapCents: z.number().int().min(0).max(100_000_000).nullable(), capAction: z.enum(["pause", "fallback"]).default("pause") })
+	.meta({ id: "SetAgentCapBody" });
+export type SetAgentCapBody = z.infer<typeof SetAgentCapBody>;
 
 export const AgentUsageView = z.object({ accounts: z.array(AgentAccountUsage), waiting: z.array(AgentUsageWaiting) }).meta({ id: "AgentUsageView" });
 export type AgentUsageView = z.infer<typeof AgentUsageView>;

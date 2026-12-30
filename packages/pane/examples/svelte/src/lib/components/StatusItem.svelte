@@ -1,18 +1,21 @@
 <script lang="ts">
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { Rest } from '../types';
   import Icon from './Icon.svelte';
 
-  interface Props {
+  // The root is a button when `onpress` is set, else a span; rest props go to either.
+  interface Props extends Rest<HTMLAttributes<HTMLElement>> {
     icon: string;
     label: string;
     tone?: 'ok' | 'warn' | 'err';
     onpress?: () => void;
   }
 
-  let { icon, label, tone, onpress }: Props = $props();
+  let { icon, label, tone, onpress, class: cls, ...rest }: Props = $props();
 </script>
 
 {#if onpress}
-  <button type="button" class={['p-status-item', tone]} onclick={onpress}><Icon name={icon} />{label}</button>
+  <button {...rest} type="button" class={['p-status-item', tone, cls]} onclick={onpress}><Icon name={icon} />{label}</button>
 {:else}
-  <span class={['p-status-item', tone]}><Icon name={icon} />{label}</span>
+  <span {...rest} class={['p-status-item', tone, cls]}><Icon name={icon} />{label}</span>
 {/if}

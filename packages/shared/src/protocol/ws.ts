@@ -152,6 +152,30 @@ export const ServerEventName = z.enum([
 	"block-chat.changed",
 	/** Internal, between API processes (`lib/access-changed.ts`): someone's access changed. Never sent to a browser. */
 	"access.changed",
+	// Topics of the new model (plan F55, sub-plan W 3.5): `project:<id>`, `org:<id>` and `user:<id>` beside `ws:<id>`.
+	// Payloads are described in `realtime/topics.ts`.
+	/** On a project's channel: an item was created, `{ projectId, item }` (an `ItemSummary`). */
+	"item.created",
+	/** On a project's channel: an item changed, `{ projectId, itemId, key, changed, item }`: the fields that changed, and the row as it is now. */
+	"item.changed",
+	/** On a project's channel: a person moved an item to a status by hand, `{ projectId, itemId, key, status }`. */
+	"item.moved",
+	/** On a project's channel: an item went to the trash (or was moved to another project), `{ projectId, itemId, key }`. */
+	"item.deleted",
+	/** On a project's channel: an item's relations changed, `{ projectId, itemId }`. */
+	"item.relation",
+	/** On a project's channel: its queue of items waiting for an agent changed, `{ projectId }`. */
+	"queue.changed",
+	/** On an org's channel (shared views) or a person's own (theirs): saved views changed, `{ orgId, app }`; read them again. */
+	"views.changed",
+	/** On a person's own channel: their pins changed, `{ orgId }`. */
+	"pins.changed",
+	/** On a person's own channel: their copy of an inbox thread is new or changed, `{ orgId, threadId, entry }`. */
+	"inbox.entry",
+	/** On a person's own channel: an inbox thread they can see changed (status, owner, a message), `{ orgId, threadId }`. */
+	"inbox.thread",
+	/** On a conversation's members' channels: a reaction was added or taken back, `{ conversationId, messageId }`. */
+	"conversation.reaction",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 
@@ -204,6 +228,8 @@ export type ServerMessage = z.infer<typeof ServerMessage>;
 export const channels = {
 	org: (id: string) => `org:${id}`,
 	workspace: (id: string) => `ws:${id}`,
+	/** A project's items, queue and conflicts (plan F55): for people who may open the project. Same id as `ws:`. */
+	project: (id: string) => `project:${id}`,
 	container: (id: string) => `ctr:${id}`,
 	user: (id: string) => `user:${id}`,
 	doc: (id: string) => `doc:${id}`,

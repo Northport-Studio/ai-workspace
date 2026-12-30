@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { agentLimitSnapshot, agentUsage, agentUsageLimit, chatMessage, chatQueue, container, workspace } from "../../../db/schema/index.ts";
 import type { ResolvedAgent } from "../../agents.ts";
 import { redact } from "@yard/shared/redact";
+import { enforceCap } from "../../agent-usage.ts";
 import { ChatEngineQueue } from "./queue.ts";
 import { type ChatRow, type QueueRow, usageKey, ASK_PREFIX, askText, usageText, usageCarryOn, type LiveTurn, type TurnEnd, withStatsLine, ranModel, shownModel } from "./helpers.ts";
 
@@ -221,6 +222,7 @@ export abstract class ChatEngineUsage extends ChatEngineQueue {
 			// "auto"/"default" say nothing; otherwise what the CLI ran beats the alias it was given (or none, for the default).
 			model: ranModel(turn),
 			accountKind: turn.agent.apiKey || turn.agent.sealed?.kind === "apiKey" ? "key" : "signin",
+			accountId: turn.agent.accountId,
 			inputTokens: Math.round(turn.usage.inputTokens),
 			outputTokens: Math.round(turn.usage.outputTokens),
 			cacheReadTokens: Math.round(turn.usage.cacheReadTokens),
@@ -229,5 +231,7 @@ export abstract class ChatEngineUsage extends ChatEngineQueue {
 			durationMs: Date.now() - turn.startedAt,
 			ok,
 		});
+		// The turn that crossed a cap has finished; the next one picks again (a fallback, or it waits for the month).
+		if (turn.agent.accountId) await enforceCap(db, turn.agent.accountId);
 	}
 }

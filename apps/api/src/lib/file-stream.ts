@@ -84,8 +84,16 @@ export async function readRunnerFile(links: LinkRegistry, runnerId: string, root
  * Writes `size` bytes from `body` to a file on the runner, in chunks and atomically: the file appears only once every
  * byte arrived. Resolves with the size written. Fails `incomplete` when the body holds other than `size` bytes.
  */
-export async function writeRunnerFile(links: LinkRegistry, runnerId: string, root: RootRef, path: string, size: number, body: ReadableStream<Uint8Array>): Promise<number> {
-	const stream = await links.openStream(runnerId, "fs.writeStream", { root, path, size }, { timeoutMs: 60_000 });
+export function writeRunnerFile(links: LinkRegistry, runnerId: string, root: RootRef, path: string, size: number, body: ReadableStream<Uint8Array>): Promise<number> {
+	return streamToRunner(links, runnerId, { method: "fs.writeStream", params: { root, path, size } }, size, body);
+}
+
+/** Where `streamToRunner` sends the bytes: a file of a workspace, or a peer sync's staging file (`sync.receive`). */
+export type RunnerUpload = { method: "fs.writeStream"; params: { root: RootRef; path: string; size: number } } | { method: "sync.receive"; params: { workspaceId: string; receipt: string; size: number } };
+
+/** `writeRunnerFile` for any stream that takes a file in chunks the same way (`data`, `end`; `ack`s back). */
+export async function streamToRunner(links: LinkRegistry, runnerId: string, target: RunnerUpload, size: number, body: ReadableStream<Uint8Array>): Promise<number> {
+	const stream = target.method === "fs.writeStream" ? await links.openStream(runnerId, "fs.writeStream", target.params, { timeoutMs: 60_000 }) : await links.openStream(runnerId, "sync.receive", target.params, { timeoutMs: 60_000 });
 	let acked = 0;
 	let outcome: { bytes: number } | Error | null = null;
 	let wake: (() => void) | null = null;

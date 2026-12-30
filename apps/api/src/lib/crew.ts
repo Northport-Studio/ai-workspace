@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, agentUsageLimit, crewRule, crewRuleOverride, org, workspace, workspaceAgent } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { workspaceModAgents } from "./mods/agents.ts";
+import { monthSpend, overCap } from "./agent-usage.ts";
 
 type AccountRow = typeof agentAccount.$inferSelect;
 export type WorkspaceAgentRow = typeof workspaceAgent.$inferSelect;
@@ -186,6 +187,8 @@ export class Crew {
 		const here = links.filter((l) => l.workspaceId === workspaceId).sort((a, b) => a.position - b.position);
 		const limits = await db.select().from(agentUsageLimit).where(eq(agentUsageLimit.userId, userId));
 		const limited = (key: string) => limits.some((l) => l.key === key && (!l.resetsAt || l.resetsAt.getTime() > Date.now()));
+		// This month's spend against each capped account's cap (DM28).
+		const spend = await monthSpend(db, all.filter((a) => a.monthlyCapCents != null).map((a) => a.id));
 
 		const [ws] = workspaceId ? await db.select({ noOneLeft: workspace.crewNoOneLeft, orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, workspaceId)) : [];
 		// The mods' agents here (their mod on, the agent allowed): they need no account, the mod holds their key.
@@ -267,6 +270,7 @@ export class Crew {
 		});
 		let firstLimited: { candidate: Candidate; account: AccountRow } | null = null;
 		let signedOutBound: AccountRow | null = null;
+		let capped: AccountRow | null = null;
 		for (const c of candidates) {
 			if (c.agent && !c.agent.enabled) {
 				skipped.push({ name: nameOf(c), why: "disabled" });
@@ -290,6 +294,13 @@ export class Crew {
 					if (bound && !except.has(account.id)) signedOutBound ??= account;
 					continue;
 				}
+				if (overCap(account, spend.get(account.id) ?? 0)) {
+					// At its monthly cap: falls back to the next account in order, or (pause) its turns wait for the month to turn.
+					if (account.capAction !== "fallback") return made(c, account, "wait");
+					capped ??= account;
+					why = "out_of_usage";
+					continue;
+				}
 				if (limited(account.id)) {
 					firstLimited ??= { candidate: c, account };
 					why = "out_of_usage";
@@ -302,6 +313,7 @@ export class Crew {
 		if (firstLimited) return made(firstLimited.candidate, firstLimited.account, ws?.noOneLeft ?? "wait");
 		// Tests and demos: a scripted agent that needs no account.
 		if (env.YARD_ENABLE_FAKE_AGENT && (!wanted || wanted === "fake") && (!choice.agentId || agents.find((a) => a.id === choice.agentId)?.provider === "fake") && !choice.accountId && !except.size) return made({ provider: "fake", agent: agents.find((a) => a.provider === "fake" && a.enabled) ?? null, model: null, effort: null }, null, null);
+		if (capped) throw new RequestError(412, "agent_over_cap", `The ${capped.label} account reached its monthly cap, and no other account can take over (Account → Agents).`);
 		if (signedOutBound) throw new RequestError(412, "agent_not_connected", `The ${signedOutBound.label} account pinned to this workspace needs signing in again (Account → Agents).`);
 		if (except.size) throw new RequestError(412, "agent_not_connected", "That agent account needs signing in again (Account → Agents).");
 		const wantedMod = [wanted, choice.agentId ? agents.find((a) => a.id === choice.agentId)?.provider : undefined].find(isModProvider);

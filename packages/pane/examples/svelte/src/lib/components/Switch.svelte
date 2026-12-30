@@ -1,5 +1,8 @@
 <script lang="ts">
-  interface Props {
+  import type { HTMLLabelAttributes } from 'svelte/elements';
+  import type { Rest } from '../types';
+
+  interface Props extends Rest<HTMLLabelAttributes, 'onchange'> {
     checked: boolean;
     label?: string;
     ariaLabel?: string;
@@ -7,10 +10,10 @@
     onchange?: (checked: boolean) => void;
   }
 
-  let { checked, label, ariaLabel, disabled = false, onchange }: Props = $props();
+  let { checked, label, ariaLabel, disabled = false, onchange, class: cls, ...rest }: Props = $props();
 </script>
 
-<label class={['p-switch', { 'is-disabled': disabled }]}>
+<label {...rest} class={['p-switch', { 'is-disabled': disabled }, cls]}>
   <input
     type="checkbox"
     role="switch"

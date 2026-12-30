@@ -1,3 +1,13 @@
+import type { AgentMark as AgentMarkData } from '@yard/pane/tokens';
+
+export type { AgentMarkData };
+
+/**
+ * Props a component forwards to its root element (`...rest`), minus the names the component defines itself.
+ * `A` is the root's attribute type from `svelte/elements`; it already carries `class` (a `ClassValue`).
+ */
+export type Rest<A, K extends PropertyKey = never> = Omit<A, K | 'children'>;
+
 export type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'info';
 export type Size = 'sm' | 'md' | 'lg';
 export type IconSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -63,12 +73,18 @@ export interface TreeNode {
 export type StepStatus = 'done' | 'failed' | 'running' | 'pending';
 export type RunStatus = 'running' | 'done' | 'failed' | 'waiting';
 
-export const AGENTS: Record<AgentKey, { name: string; glyph: string }> = {
-  claude: { name: 'Claude', glyph: 'Cl' },
-  codex: { name: 'Codex', glyph: 'Cx' },
-  grok: { name: 'Grok', glyph: 'Gk' },
-  cursor: { name: 'Cursor', glyph: 'Cu' },
+export const AGENTS: Record<AgentKey, { name: string; glyph: string; provider: string }> = {
+  claude: { name: 'Claude', glyph: 'Cl', provider: 'claude' },
+  codex: { name: 'Codex', glyph: 'Cx', provider: 'openai' },
+  grok: { name: 'Grok', glyph: 'Gk', provider: 'x' },
+  cursor: { name: 'Cursor', glyph: 'Cu', provider: 'cursor' },
 };
+
+/** The data-driven mark of a built-in agent: provider colour, white glyph, and its name as the title. */
+export function agentMark(key: AgentKey): AgentMarkData & { title: string } {
+  const a = AGENTS[key];
+  return { label: a.glyph, bg: `var(--provider-${a.provider})`, fg: 'var(--on-accent)', title: a.name };
+}
 
 export const OBJECT_ICONS: Record<ObjectType, string> = {
   issue: 'circle-dot',

@@ -6,8 +6,13 @@
 import type { DataMigrationScope } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { dmMergeJob } from "./jobs/dm-merge.ts";
+import { modsRekeyJob } from "./jobs/mods-rekey.ts";
 import { projectKeyJob } from "./jobs/project-key.ts";
+import { agentsNamedJob } from "./jobs/agents-named.ts";
 import { secretNamesJob } from "./jobs/secret-names.ts";
+import { itemMergeJob } from "./jobs/item-merge.ts";
+import { normalizeScanJob } from "./jobs/normalize-scan.ts";
+import { objectBackfillJob } from "./jobs/object-backfill.ts";
 
 export type MigrationDeps = Pick<AppDeps, "db">;
 
@@ -29,6 +34,7 @@ export interface MigrationJob {
 	run(ctx: JobContext): Promise<void>;
 }
 
-export const JOBS: readonly MigrationJob[] = [projectKeyJob, dmMergeJob, secretNamesJob];
+// The DM3 scan gates the item backfill (DM11), whose items `mods-rekey` (DM42) and `object-backfill` (DM14) read.
+export const JOBS: readonly MigrationJob[] = [projectKeyJob, dmMergeJob, secretNamesJob, agentsNamedJob, normalizeScanJob, itemMergeJob, modsRekeyJob, objectBackfillJob];
 
 export const jobByName = (name: string): MigrationJob | undefined => JOBS.find((j) => j.name === name);

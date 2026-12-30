@@ -50,7 +50,7 @@
   import { accounts, issues, people, projects } from '../lib/data';
   import { theme, setDark } from '../lib/theme.svelte';
   import { toast } from '../lib/toast.svelte';
-  import type { AgentChoice, AgentKey, BundleType, MenuItem, ObjectType, Sort } from '../lib/types';
+  import { agentMark, type AgentChoice, type AgentKey, type BundleType, type MenuItem, type ObjectType, type Sort } from '../lib/types';
 
   const variants = ['default', 'primary', 'ghost', 'danger', 'dangerGhost'] as const;
   const agents: AgentKey[] = ['claude', 'codex', 'grok', 'cursor'];
@@ -70,22 +70,39 @@
     { id: 'del', label: 'Delete', icon: 'trash-2', danger: true, shortcut: 'Del' },
   ];
 
+  // ui-state: selected segment of the Segmented demo
   let seg = $state('board');
+  // ui-state: TextField demo value
   let text = $state('Recorder drops frames');
+  // ui-state: Checkbox demo value
   let checked = $state(true);
+  // ui-state: Switch demo value
   let on = $state(true);
+  // ui-state: Select demo value
   let select = $state('SHED');
+  // ui-state: SearchField demo text
   let search = $state('');
+  // ui-state: SearchField demo filter tokens
   let tokens = $state([{ key: 'project', value: 'Shed' }, { key: 'status', value: 'review' }]);
+  // ui-state: active Tabs demo tab
   let tab = $state('activity');
+  // ui-state: selected List demo row
   let listSel = $state('a');
+  // ui-state: Table demo sort column and direction
   let sort = $state<Sort>({ key: 'key', dir: 'asc' });
+  // ui-state: selected Table demo row
   let tableSel = $state('SHED-41');
+  // ui-state: expanded Tree demo branches
   let expanded = $state(['shed', 'src']);
+  // ui-state: selected Tree demo node
   let treeSel = $state('timeline');
+  // ui-state: whether the modal Dialog demo is open
   let dialog = $state(false);
+  // ui-state: ModelPicker demo choice
   let model = $state<AgentChoice>({ agent: 'claude', account: 'Team Max' });
+  // ui-state: active tab of the phone shell demo
   let phoneTab = $state('inbox');
+  // ui-state: pressed state of the toggle ToolbarButton demo
   let pressed = $state(true);
 
   const rows = $derived(
@@ -260,8 +277,8 @@
           <Avatar initials="AL" hue={2} size="sm" /><Avatar initials="NS" hue={5} size="lg" />
         </div>
         <div class="gl-row">
-          {#each agents as a (a)}<AgentMark agent={a} />{/each}
-          {#each agents as a (a)}<AgentMark agent={a} size="sm" />{/each}
+          {#each agents as a (a)}<AgentMark {...agentMark(a)} />{/each}
+          {#each agents as a (a)}<AgentMark {...agentMark(a)} size="sm" />{/each}
         </div>
       </section>
 
@@ -376,7 +393,7 @@
         <div class="gl-phone">
           <PhoneShell title="Inbox" sub="Northport Studio" tab={phoneTab} ontab={(v) => (phoneTab = v)} tabs={[{ value: 'inbox', label: 'Inbox', icon: 'inbox' }, { value: 'board', label: 'Board', icon: 'square-kanban' }, { value: 'me', label: 'Me', icon: 'user' }]}>
             <List label="Phone list">
-              <ListRow title="Diff ready for SHED-41" sub="Claude - Team Max" unread>{#snippet lead()}<AgentMark agent="claude" size="sm" />{/snippet}</ListRow>
+              <ListRow title="Diff ready for SHED-41" sub="Claude - Team Max" unread>{#snippet lead()}<AgentMark {...agentMark('claude')} size="sm" />{/snippet}</ListRow>
               <ListRow title="Can we ship Friday?" sub="Mo Berg">{#snippet lead()}<Avatar initials="MB" hue={3} size="sm" />{/snippet}</ListRow>
             </List>
           </PhoneShell>

@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { ButtonVariant, Size } from '../types';
+  import type { HTMLButtonAttributes } from 'svelte/elements';
+  import type { ButtonVariant, Rest, Size } from '../types';
   import Icon from './Icon.svelte';
 
-  interface Props {
+  interface Props extends Rest<HTMLButtonAttributes> {
     variant?: ButtonVariant;
     size?: Size;
     icon?: string;
@@ -14,8 +15,6 @@
     pressed?: boolean;
     caret?: boolean;
     expanded?: boolean;
-    class?: string;
-    title?: string;
     onpress?: (e: MouseEvent) => void;
     children?: Snippet;
   }
@@ -31,10 +30,10 @@
     pressed,
     caret = false,
     expanded,
-    class: cls = '',
-    title,
+    class: cls,
     onpress,
     children,
+    ...rest
   }: Props = $props();
 
   const variantClass = $derived(variant === 'default' ? '' : variant === 'dangerGhost' ? 'danger-ghost' : variant);
@@ -44,6 +43,7 @@
 
 <button
   type="button"
+  {...rest}
   class={flat
     ? ['p-ib', size === 'sm' && 'sm', loading && 'is-loading', cls]
     : ['p-btn', variantClass, size !== 'md' && size, iconOnly && 'icon', caret && 'caret', loading && 'is-loading', cls]}
@@ -51,7 +51,6 @@
   aria-expanded={expanded}
   aria-label={iconOnly ? label : undefined}
   aria-busy={loading || undefined}
-  {title}
   {disabled}
   onclick={onpress}
 >

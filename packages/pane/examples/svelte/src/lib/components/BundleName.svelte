@@ -1,13 +1,14 @@
 <script lang="ts">
-  import type { BundleType } from '../types';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { BundleType, Rest } from '../types';
   import Icon from './Icon.svelte';
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLSpanElement>> {
     type: BundleType;
     name: string;
   }
 
-  let { type, name }: Props = $props();
+  let { type, name, class: cls, ...rest }: Props = $props();
 
   const KINDS: Record<BundleType, { icon: string; ext: string }> = {
     doc: { icon: 'file-text', ext: '.ydoc' },
@@ -17,7 +18,7 @@
   };
 </script>
 
-<span class="p-bundle" data-type={type}
+<span {...rest} class={['p-bundle', cls]} data-type={type}
   ><Icon name={KINDS[type].icon} /><span class="p-bundle-name">{name}</span><span class="p-ext">{KINDS[type].ext}</span
   ></span
 >

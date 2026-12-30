@@ -1,19 +1,20 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { Hue } from '../types';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { Hue, Rest } from '../types';
   import Breadcrumbs from './Breadcrumbs.svelte';
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLDivElement>, 'title'> {
     title?: string;
     crumbs?: { label: string; href?: string; hue?: Hue }[];
     lead?: Snippet;
     actions?: Snippet;
   }
 
-  let { title, crumbs, lead, actions }: Props = $props();
+  let { title, crumbs, lead, actions, class: cls, ...rest }: Props = $props();
 </script>
 
-<div class="p-main-head">
+<div {...rest} class={['p-main-head', cls]}>
   {#if crumbs}
     <Breadcrumbs items={crumbs} />
   {:else}

@@ -12,3 +12,4 @@ export * from "./route-check.ts";
 export * from "./hosting-doctor.ts";
 export * from "./remote.ts";
 export * from "./mods.ts";
+export * from "./sync.ts";

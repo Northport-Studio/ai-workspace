@@ -20,6 +20,43 @@ export const GithubIdentity = z
 	.meta({ id: "GithubIdentity" });
 export type GithubIdentity = z.infer<typeof GithubIdentity>;
 
+/** One of a person's GitHub accounts (DM36): several per person, one the default. */
+export const GithubConnection = z
+	.object({
+		id: z.string(),
+		login: z.string(),
+		name: z.string().nullable(),
+		/** Git author email for commits made through it. */
+		email: z.string(),
+		kind: z.enum(["app", "pat"]),
+		/** Used for new repositories and for pushes no repository names a connection for. */
+		isDefault: z.boolean(),
+		/** False: its token expired or cannot be opened: Reconnect. */
+		usable: z.boolean(),
+		/** When its refresh token runs out (ISO time); null: it does not. */
+		expiresAt: z.string().nullable(),
+		createdAt: z.string(),
+		/** Repositories added with it, or pushed as it in a project. */
+		repoCount: z.number().int().optional(),
+	})
+	.meta({ id: "GithubConnection" });
+export type GithubConnection = z.infer<typeof GithubConnection>;
+
+export const GithubConnections = z
+	.object({
+		connections: z.array(GithubConnection),
+		/** "Change Yard app access on GitHub": where to send the browser; null without a GitHub App. */
+		manageUrl: z.string().nullable(),
+	})
+	.meta({ id: "GithubConnections" });
+
+/** A repository a connection added or pushes as, in the organizations the caller belongs to. */
+export const GithubConnectionRepo = z
+	.object({ id: z.string(), fullName: z.string(), orgSlug: z.string(), projects: z.array(z.object({ slug: z.string(), name: z.string() })) })
+	.meta({ id: "GithubConnectionRepo" });
+/** Unlinking: these repositories stop being pushed to as this connection. */
+export const GithubConnectionRepos = z.object({ repos: z.array(GithubConnectionRepo) }).meta({ id: "GithubConnectionRepos" });
+
 export const OrgGithub = z
 	.object({
 		/** Whether this Yard instance has a GitHub App set up at all. */
@@ -55,7 +92,7 @@ export const GithubDisconnectResult = z
 	.meta({ id: "GithubDisconnectResult" });
 
 export const InstallUrl = z.object({ url: z.string() }).meta({ id: "InstallUrl" });
-export const SetPatBody = z.object({ token: z.string().trim().min(20).max(300) }).meta({ id: "SetPatBody" });
+export const SetPatBody = z.object({ token: z.string().trim().min(20).max(300), /** Make this connection the default (a second account). */ makeDefault: z.boolean().optional() }).meta({ id: "SetPatBody" });
 
 export const GithubRepo = z
 	.object({
@@ -100,6 +137,7 @@ export const CreateRepoBody = z
 	})
 	.meta({ id: "CreateRepoBody" });
 
+export const RepoMode = z.enum(["edit", "read_only", "contribute"]).meta({ id: "RepoMode" });
 export const WorkspaceRepo = z
 	.object({
 		repo: Repo,
@@ -127,9 +165,49 @@ export const WorkspaceRepo = z
 		branch: z.string(),
 		/** A reference repository: no worktree of it, no writes, no pushes in this workspace. */
 		readOnly: z.boolean(),
+		/** How the project works on it (DM37): `edit`, `read_only` (same as `readOnly`), or `contribute` (a fork of the caller's; pull requests open upstream). */
+		mode: RepoMode.optional(),
+		/** The GitHub connection agents push as; null pushes as the person who asked, else the org's Yard App. */
+		connectionId: z.string().nullable().optional(),
+		/** Only people whose own GitHub account can write may have agents push; null follows the project's setting. */
+		editRequiresOwnAccess: z.boolean().nullable().optional(),
+		/** The project's main repository (shown first, the default for new work). */
+		isMain: z.boolean().optional(),
+		/** The fork pushed to in `contribute` mode. */
+		forkFullName: z.string().nullable().optional(),
 	})
 	.meta({ id: "WorkspaceRepo" });
 export const SetRepoReadOnlyBody = z.object({ readOnly: z.boolean() }).meta({ id: "SetRepoReadOnlyBody" });
+/** Changes how a project works on one of its repositories (DM37); fields left out stay. */
+export const SetProjectRepoBody = z
+	.object({
+		mode: z.enum(["edit", "read_only"]).optional(),
+		/** One of the caller's own connections, or null for none. */
+		connectionId: z.string().nullable().optional(),
+		editRequiresOwnAccess: z.boolean().nullable().optional(),
+		isMain: z.boolean().optional(),
+	})
+	.meta({ id: "SetProjectRepoBody" });
+/** Fork a repository to the caller's GitHub account and add the fork to the project, its pull requests opening upstream. */
+export const ContributeRepoBody = z.object({ fullName: z.string().regex(/^[\w.-]+\/[\w.-]+$/), connectionId: z.string().optional() }).meta({ id: "ContributeRepoBody" });
+/** Add a public GitHub repository without any GitHub connection: read-only, pulled daily. */
+export const PublicRepoBody = z.object({ fullName: z.string().regex(/^[\w.-]+\/[\w.-]+$/) }).meta({ id: "PublicRepoBody" });
+/** A member asking for write access to a project's repository on GitHub, so their agents can push to it. */
+export const RepoAccessRequest = z
+	.object({
+		id: z.string(),
+		repoId: z.string(),
+		fullName: z.string(),
+		user: z.object({ id: z.string(), name: z.string() }),
+		state: z.enum(["open", "granted", "dismissed"]),
+		createdAt: z.string(),
+		remindedAt: z.string().nullable(),
+		resolvedAt: z.string().nullable(),
+	})
+	.meta({ id: "RepoAccessRequest" });
+export type RepoAccessRequest = z.infer<typeof RepoAccessRequest>;
+export const RepoAccessRequests = z.object({ requests: z.array(RepoAccessRequest) }).meta({ id: "RepoAccessRequests" });
+export const ResolveRepoAccessBody = z.object({ state: z.enum(["granted", "dismissed"]) }).meta({ id: "ResolveRepoAccessBody" });
 /** A fork's pull requests open on its parent (`true`: contributions) or on the fork itself (`false`). */
 export const SetRepoPullsToBody = z.object({ parent: z.boolean() }).meta({ id: "SetRepoPullsToBody" });
 /** A branch of a repository's remote with its last commit, for picking one to start a project from or work on. */
@@ -177,7 +255,7 @@ export const RepoIssues = z.object({ issues: z.array(RepoIssue), unavailable: z.
 export const SetRepoBranchBody = z.object({ branch: z.string().min(1).max(200) }).meta({ id: "SetRepoBranchBody" });
 export type WorkspaceRepo = z.infer<typeof WorkspaceRepo>;
 
-export const MountRepoBody = z.object({ repoId: z.string() }).meta({ id: "MountRepoBody" });
+export const MountRepoBody = z.object({ repoId: z.string(), /** Added read-only (a reference) instead of editable. */ mode: z.enum(["edit", "read_only"]).optional() }).meta({ id: "MountRepoBody" });
 /**
  * What became of the workspace's copy of a repository once its last block left the workspace's documents. `kept` says
  * why it is still there: a project works in it, or a canvas or the docs' library (one the caller cannot open, perhaps)

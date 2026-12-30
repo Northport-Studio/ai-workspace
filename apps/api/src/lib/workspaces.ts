@@ -11,6 +11,7 @@ import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import { runnerKind, type WorkspaceRow } from "./workspace-scope.ts";
 import { liveSharesOf, revokeShares } from "./doc-share/shares.ts";
 import { requestedBy } from "./requested-by.ts";
+import { isSyncPeer } from "./sync-peers.ts";
 
 /** How the error of a workspace its runner does not know starts; such a workspace turns ready again once the runner has it back. */
 const MISSING_ON_RUNNER = "This workspace's files are not on the computer";
@@ -556,6 +557,8 @@ export class Workspaces {
 				// Still being moved here by a copy in flight: that is not stale.
 				if (row.runnerId === runnerId || row.status === "provisioning") continue;
 				if (row.runnerId === null && row.status !== "archived") continue;
+				// A Primary machine that keeps the project holds a sync v2 copy on purpose: never released.
+				if (row.status !== "archived" && (await isSyncPeer(this.deps, runnerId, row.id))) continue;
 				// Let go of this copy only when the runner the workspace is placed on holds a healthy one: a runner that
 				// lost its mapping (a data directory changed or shared by mistake) would otherwise leave no copy anywhere.
 				if (row.runnerId !== null) {
@@ -747,16 +750,26 @@ export class Workspaces {
 		links.handle("storage.sign", async (runnerId, params) => {
 			const place = await this.where(params.workspaceId);
 			if (!place || place.runnerId !== runnerId) throw new RequestError(403, "forbidden", "This computer does not host that workspace.");
-			for (const item of params.items) if (item.path.includes("..") || item.path.startsWith("/")) throw new RequestError(400, "invalid_path");
+			const bad = (path: string) => path.includes("..") || path.startsWith("/");
+			for (const item of params.items) {
+				if (bad(item.path) || (item.from !== undefined && bad(item.from))) throw new RequestError(400, "invalid_path");
+				if (item.op === "copy" && !item.from) throw new RequestError(400, "invalid_request", "A copy names the key it copies from.");
+			}
 			if (!params.items.length) return { urls: [], configured: !!(await storage.resolve({ orgId: place.orgId, workspaceId: params.workspaceId })) };
-			// All at once: a bucket whose key is sealed is signed on a runner holding the vault, in one round trip.
-			const signed = await storage.signMany(
+			// All at once: a bucket whose key is sealed is signed on a runner holding the vault, in one round trip. A copy
+			// and its source are both keys of this workspace: a runner can never copy another workspace's files in.
+			const method = { put: "PUT", copy: "PUT", get: "GET", delete: "DELETE" } as const;
+			const signed = await storage.signRequests(
 				{ orgId: place.orgId, workspaceId: params.workspaceId },
-				params.items.map((item) => ({ method: item.op === "put" ? ("PUT" as const) : ("GET" as const), key: keys.workspace(place.orgId, params.workspaceId, item.path) })),
+				params.items.map((item) => ({
+					method: method[item.op],
+					key: keys.workspace(place.orgId, params.workspaceId, item.path),
+					...(item.op === "copy" ? { copyFrom: keys.workspace(place.orgId, params.workspaceId, item.from!) } : {}),
+				})),
 				RUNNER_URL_SECONDS,
 			);
 			if (!signed) return { urls: [], configured: false };
-			return { urls: params.items.map((item, i) => ({ path: item.path, url: signed[i]! })), configured: true };
+			return { urls: params.items.map((item, i) => ({ path: item.path, ...signed[i]! })), configured: true };
 		});
 
 		links.on("doc.update", async (runnerId, p) => {

@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { Rest } from '../types';
   import Icon from './Icon.svelte';
 
   interface PhoneTab {
@@ -8,7 +10,7 @@
     icon: string;
   }
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLDivElement>, 'title'> {
     title: string;
     sub?: string;
     tabs?: PhoneTab[];
@@ -17,10 +19,10 @@
     children: Snippet;
   }
 
-  let { title, sub, tabs, tab, ontab, children }: Props = $props();
+  let { title, sub, tabs, tab, ontab, children, class: cls, ...rest }: Props = $props();
 </script>
 
-<div class="p-phone" style:height="100%">
+<div {...rest} class={['p-phone', cls]} style:height="100%">
   <div class="p-topbar">
     <button type="button" class="p-ib" aria-label="Menu"><Icon name="menu" /></button>
     <div class="p-topbar-title">{title}{#if sub}<small>{sub}</small>{/if}</div>

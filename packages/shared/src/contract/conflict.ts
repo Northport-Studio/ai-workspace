@@ -28,8 +28,8 @@ export const FileConflict = z
 		/** What people call it: a note's title. Null for files, which go by their name. */
 		title: z.string().nullable(),
 		kind: z.enum(["text", "image", "binary"]),
-		/** What brought the other version: saving a file, "Take into workspace", copying files back, or the canvas and a file changed on disk. */
-		source: z.enum(["save", "sync-back", "transfer", "canvas"]),
+		/** What brought the other version: saving a file, "Take into workspace", copying files back, the canvas and a file changed on disk, or another machine's copy (sync). */
+		source: z.enum(["save", "sync-back", "transfer", "canvas", "sync"]),
 		/** The canvas block showing the file, when there is one. */
 		blockId: z.string().nullable(),
 		ours: ConflictSide,

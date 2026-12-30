@@ -122,9 +122,14 @@ const NEVER: Rule[] = [
 	{ method: "PATCH", path: "/v1/agent-accounts/*", exact: true },
 	{ path: "/v1/github/connect-url" },
 	{ path: "/v1/github/pat" },
+	// A person's GitHub connections: linking, unlinking and the default are theirs, in the app (DM36).
+	{ writes: true, path: "/v1/github/connections" },
 	// Connecting a mod's OAuth account stores a person's or the org's token (plan 16).
 	{ path: "/v1/workspaces/*/mods/*/oauth" },
 	{ path: "/v1/cli/login" },
+	// An inbox source holds the token a mail provider posts with (plan W, W30): created, rotated and removed in the app.
+	{ path: "/v1/orgs/*/inbox/sources" },
+	{ path: "/v1/inbox/sources" },
 	// Connecting a runner mints its tokens: confirmed by a person in the app, never with a key.
 	{ path: "/v1/runners/connect" },
 	{ path: "/v1/admin/claim" },
@@ -139,6 +144,12 @@ const NEVER: Rule[] = [
 	{ writes: true, path: "/v1/orgs/*/integrations" },
 	// Who may open the org's secrets: setting up the vault, granting and revoking runners (decision 22).
 	{ writes: true, path: "/v1/orgs/*/vault" },
+	// Naming the org's secrets, entering their values, who sees them (DM38). Asking for one (`…/requests`) holds no value.
+	{ method: "POST", path: "/v1/orgs/*/secret-names", exact: true },
+	{ method: "PATCH", path: "/v1/orgs/*/secret-names/*", exact: true },
+	{ method: "PUT", path: "/v1/orgs/*/secret-names/*/value", exact: true },
+	// A spend cap is a person's to set, in the app (DM28).
+	{ method: "PUT", path: "/v1/agent-accounts/*/cap", exact: true },
 	{ writes: true, path: "/v1/admin/storage" },
 	{ writes: true, path: "/v1/admin/users" },
 	{ writes: true, path: "/v1/admin/settings" },
@@ -153,6 +164,7 @@ const PERSONAL: Rule[] = [
 	{ path: "/v1/agent-accounts" },
 	{ path: "/v1/notifications" },
 	{ path: "/v1/github/me" },
+	{ path: "/v1/github/connections" },
 	{ path: "/v1/invites/*/accept" },
 	{ path: "/v1/admin" },
 	{ path: "/v1/orgs", exact: true },

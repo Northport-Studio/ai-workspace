@@ -12,7 +12,7 @@ import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 import { CANVAS_REQUEST_DIR } from "./canvas-requests.ts";
 import { CanvasRequests } from "./canvas-ops.ts";
-import { b64, CanvasDoc, countEdges, describe, type DocStoreDeps, EDGES_FILE, filesDir, hash, measure, META_DIR, place, safeJson, SETTINGS_FILE, snapshotFileOf, stateFileOf, withoutGeometry } from "./canvas-doc.ts";
+import { b64, CanvasDoc, countEdges, describe, type DocStoreDeps, EDGES_FILE, edgesFileOf, filesDir, hash, measure, META_DIR, metaDirOf, place, safeJson, SETTINGS_FILE, settingsFileOf, snapshotFileOf, stateFileOf, withoutGeometry } from "./canvas-doc.ts";
 import { type DocWriter, materializeDocs, moveFiledFiles, pollDocs, reconcileDocs } from "./docs-sync.ts";
 import { bundleOfDocFile, DOC_BUNDLES_DIR, DOCS_DIR, DOCS_INDEX, parseDocIndex } from "./docs-files.ts";
 import { isMigrated, migrateTabsToDocs, type TabSource } from "./migrate-docs.ts";
@@ -119,7 +119,7 @@ export class DocStore {
 		const { account, dir } = this.deps.dirFor(ref);
 		const entry = new CanvasDoc(ref, account, dir);
 		// `canvas/` too: the agent writes new notes there, and a sheet's could have been made by the runner before.
-		for (const d of ["canvas", ".yard", META_DIR, dirname(stateFileOf(dir))]) this.deps.chown(safeMkdir(dir, d), account);
+		for (const d of ["canvas", ".yard", META_DIR, metaDirOf(dir), dirname(stateFileOf(dir))]) this.deps.chown(safeMkdir(dir, d), account);
 
 		const saved = safeRead(dir, stateFileOf(dir), 256 * 1024 * 1024);
 		if (saved) {
@@ -229,10 +229,11 @@ export class DocStore {
 	private reconcileFromFiles(entry: CanvasDoc, origin: string): void {
 		const { doc, dir } = entry;
 		const onDisk = new Map<string, Block>();
-		for (const name of safeList(dir, META_DIR)) {
+		const metaDir = metaDirOf(dir);
+		for (const name of safeList(dir, metaDir)) {
 			if (!name.endsWith(".json")) continue;
 			try {
-				const parsed = Block.safeParse(JSON.parse(safeReadText(dir, `${META_DIR}/${name}`) ?? ""));
+				const parsed = Block.safeParse(JSON.parse(safeReadText(dir, `${metaDir}/${name}`) ?? ""));
 				if (parsed.success) onDisk.set(parsed.data.id, parsed.data);
 			} catch {
 				// A half-written or hand-broken metadata file is ignored, not fatal.
@@ -275,7 +276,7 @@ export class DocStore {
 	 */
 	private reconcileEdges(entry: CanvasDoc, origin: string): void {
 		const { doc, dir } = entry;
-		const edgesText = safeReadText(dir, EDGES_FILE);
+		const edgesText = safeReadText(dir, edgesFileOf(dir));
 		if (edgesText !== null) {
 			let parsed: unknown = [];
 			try {
@@ -295,7 +296,7 @@ export class DocStore {
 			doc.transact(() => edgesMap(doc).clear(), origin);
 			entry.metas.delete(EDGES_FILE);
 		}
-		const settingsText = safeReadText(dir, SETTINGS_FILE);
+		const settingsText = safeReadText(dir, settingsFileOf(dir));
 		if (settingsText !== null) {
 			try {
 				const settings = CanvasSettings.parse(JSON.parse(settingsText));
@@ -337,7 +338,7 @@ export class DocStore {
 			const serialized = JSON.stringify(current);
 			const previous = entry.metas.get(block.id);
 			if (previous === serialized) continue;
-			if (!this.put(entry, `${META_DIR}/${block.id}.json`, `${JSON.stringify(current, null, 2)}\n`)) continue;
+			if (!this.put(entry, `${metaDirOf(entry.dir)}/${block.id}.json`, `${JSON.stringify(current, null, 2)}\n`)) continue;
 			entry.metas.set(block.id, serialized);
 			if (!previous) {
 				changes.push(`Added ${describe(current)}`);
@@ -353,7 +354,7 @@ export class DocStore {
 		for (const [id, serialized] of [...entry.metas]) {
 			if (seen.has(id) || id === EDGES_FILE || id === SETTINGS_FILE || id === DOCS_INDEX) continue;
 			const gone = JSON.parse(serialized) as Block;
-			safeRemove(entry.dir, `${META_DIR}/${id}.json`);
+			safeRemove(entry.dir, `${metaDirOf(entry.dir)}/${id}.json`);
 			if (hasNoteText(gone)) {
 				safeRemove(entry.dir, noteFilePath(gone));
 				entry.files.delete(noteFilePath(gone));
@@ -371,7 +372,7 @@ export class DocStore {
 		const edges = readEdges(doc).sort((a, b) => a.id.localeCompare(b.id));
 		const edgesText = `${JSON.stringify(edges, null, 2)}\n`;
 		const hadEdges = entry.metas.get(EDGES_FILE);
-		if ((edges.length || hadEdges !== undefined) && hadEdges !== edgesText && this.put(entry, EDGES_FILE, edgesText)) {
+		if ((edges.length || hadEdges !== undefined) && hadEdges !== edgesText && this.put(entry, edgesFileOf(entry.dir), edgesText)) {
 			const before = countEdges(hadEdges);
 			entry.metas.set(EDGES_FILE, edgesText);
 			if (edges.length > before) changes.push(`Connected ${edges.length - before} pair${edges.length - before === 1 ? "" : "s"} of blocks`);
@@ -381,7 +382,7 @@ export class DocStore {
 		const settings = settingsMap(doc).size ? readSettings(doc) : null;
 		const settingsText = settings ? `${JSON.stringify(settings, null, 2)}\n` : null;
 		const settingsBefore = entry.metas.get(SETTINGS_FILE);
-		if (settingsText && settingsBefore !== settingsText && this.put(entry, SETTINGS_FILE, settingsText)) {
+		if (settingsText && settingsBefore !== settingsText && this.put(entry, settingsFileOf(entry.dir), settingsText)) {
 			entry.metas.set(SETTINGS_FILE, settingsText);
 			// Which setting it was: the layout, or the filing rules.
 			const was = CanvasSettings.safeParse(safeJson(settingsBefore)).data ?? null;

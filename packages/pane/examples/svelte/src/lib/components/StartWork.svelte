@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { AGENTS, type Account, type AgentChoice, type AgentKey } from '../types';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import { AGENTS, type Account, type AgentChoice, type AgentKey, type Rest } from '../types';
   import { accountItems } from '../accounts';
   import Icon from './Icon.svelte';
   import Menu from './Menu.svelte';
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLDivElement>> {
     agent: AgentKey;
     account: string;
     accounts: Account[];
@@ -13,12 +14,12 @@
     onpick?: (choice: AgentChoice) => void;
   }
 
-  let { agent, account, accounts, primary = false, onstart, onpick }: Props = $props();
+  let { agent, account, accounts, primary = false, onstart, onpick, class: cls, ...rest }: Props = $props();
 
   const items = $derived(accountItems(accounts, { agent, account }));
 </script>
 
-<div class="p-split sm p-startwork">
+<div {...rest} class={['p-split sm p-startwork', cls]}>
   <button type="button" class={['p-btn sm', { primary }]} onclick={onstart}>
     <Icon name="play" />Start with {AGENTS[agent].name}<span class="p-acct"> - {account}</span>
   </button>

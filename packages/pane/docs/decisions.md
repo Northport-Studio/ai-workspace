@@ -96,8 +96,8 @@ be changed.
 | D-54 | Logo in the app and site | logo marks | Decided | E: D's banded flat sun with grass bands at the bottom, like the current mark. In use on every page and the site | The owner, round 3: "do banded flat with grass though in the bottom (like current)" |
 | D-55 | Objects are files | files, hidden files, raw view, open bundle | Decided | Every doc, prototype, item and automation is a typed folder (.ydoc, .yproto, .item, .flow) in project storage, in an open format. Round 3: they live in the project's hidden .yard/ folder (docs, prototypes, items, automations, repos); plain files stay at the project root; each bundle keeps its own meta in .meta/. A bundle opens in its own view; Raw shows the files. A prototype can be pages, images, video or audio. | The owner, round 2 and 3 comments, 2026-12-29 |
 | D-56 | Agents are named models | hierarchy, everywhere | Decided | No generic house agent: Claude, Codex, Grok, Cursor, each with its own avatar, picked per run. Round 3: several accounts of one model (for example Claude - Personal Pro and Claude - Team Max); Ask Claude in every app's top bar opens a right chat panel | The owner, 2026-12-29 |
-| D-57 | Items are agentic work | issues, issues board | Proposed | Items grouped by agent state (Needs you, Agents working, Queued, Planned, Done) and opened conversation-first; the rail says Items; the Code app becomes an item's worktree view plus editing in Files. Round 3: moving a card by hand never starts an agent; Start work (with a model menu) on planned items and on docs does | The owner: "very Jira-like, a bit dated"; round 3: "if you drag it its manual, and on them there is a button to start work" |
-| D-58 | Primary machines and per-user GitHub | settings: machines, repos | Proposed | Primary machines always keep a full copy unless out of space; each person links their own GitHub and adds repos through it. Round 3: per-repo "edit only with own GitHub access", a link to change the app's access on GitHub, public repos read only or to contribute through a fork. Yard Cloud backup is a paid add-on; sync between your own machines is free | The owner, round 2 and 3 comments |
+| D-57 | Items are agentic work | issues, issues board | Decided | Items grouped by agent state (Needs you, Agents working, Queued, Planned, Done) and opened conversation-first; the rail says Items; the Code app becomes an item's worktree view plus editing in Files. Round 3: moving a card by hand never starts an agent; Start work (with a model menu) on planned items and on docs does | The owner: "very Jira-like, a bit dated"; round 3: "if you drag it its manual, and on them there is a button to start work" |
+| D-58 | Primary machines and per-user GitHub | settings: machines, repos | Decided | Primary machines always keep a full copy unless out of space; each person links their own GitHub and adds repos through it. Round 3: per-repo "edit only with own GitHub access", a link to change the app's access on GitHub, public repos read only or to contribute through a fork. Yard Cloud backup is a paid add-on; sync between your own machines is free | The owner, round 2 and 3 comments |
 | D-59 | Attachments in every composer | inputs, all composers | Decided | Paperclip, paste and drop; chips above the text | The owner, 2026-12-29 |
 | D-60 | Bundle suffixes | files | Decided | .ydoc / .yproto / .item / .flow. .doc is Word's, .proto is Protocol Buffers' | The owner, round 3: ".doc is a reserved file extension for word docx" |
 
@@ -116,6 +116,45 @@ row above uses the final suffixes.
   under the org switcher and is kept when switching apps, to fix context switching.
 - **D-53 note:** a project has any number of repos (0..n). Repos are one part of a project, next to issues, docs,
   prototypes, files, automations and apps, not its core.
+- **D-57 Items are agentic work** and **D-58 Primary machines and per-user GitHub:** accepted for 0.2.0, as written
+  in the table (Yard's F plan builds on both).
+- **Corners (0.2.0):** every radius is a token, `--r-0..3` (0, 2, 3, 5px), nothing above 5px. Controls use
+  `--r-2`, floating surfaces and cards `--r-3`; `0`, `50%` and `999px` only for dots, avatars and the switch.
+  `check:css` enforces it. D-10 stays open for a different value on the same tokens.
+- **Scale (0.2.0):** 13px base (`--text-xs..3xl` 11, 12, 13, 15, 18, 24, 32), weights 400/500/600, row heights
+  from the density tokens; `data-scale="comfortable"` adds 1px to text and 2px to rows. D-04, D-05 and D-13 stay
+  open.
+- **Fonts (0.2.0):** Geist and Geist Mono are the defaults; `data-font="atkinson|opendyslexic"` switches the
+  interface font for accessibility (`fonts-a11y.css`). D-02 and D-03 stay open.
+
+## Open decisions and the step waiting on each
+
+Step numbers are Yard's F plan (`F-foundation-shell`). An open decision can still change the tokens or a component
+after its step ships; the step then takes the change through a Pane release.
+
+| Decisions | Waiting step |
+|---|---|
+| D-02 UI font, D-03 mono font | F12 (appearance and data attributes) |
+| D-04 type scale, D-05 weights, D-13 density | F12; then F30-F35 (component ports) |
+| D-06 neutral, D-07 accent, D-09 dark base | F54 (ratchet; the bridge stays until then) |
+| D-08 selection style | F19 (collections) |
+| D-10 corners, D-11 borders, D-12 elevation | F30-F35 (component ports) |
+| D-14 control "XP nod" | F16 (actions and feedback primitives) |
+| D-15 icon set and stroke | F13 (icons switch) |
+| D-16 semantic language | F16, F44 (notifications and toasts) |
+| D-20 buttons, D-21 split button, D-22 toolbar | F16 |
+| D-23 menus, D-24 submenus | F18 (menus and overlays) |
+| D-25 command palette | F23, F40 (command registry and palette) |
+| D-26 text field, D-27 inline edit, D-28 checkbox/radio/switch | F17 (inputs) |
+| D-29 list rows, D-30 multi-select and bulk bar | F19; F52 (bulk bar wired) |
+| D-31 table / data grid | F25 (DataGrid) |
+| D-32 cards, D-33 gallery and lightbox | F19; F29 (ImageViewer) |
+| D-34 alerts and toasts | F16, F44 |
+| D-35 delete confirmation, D-36 empty and loading | F16 |
+| D-37 window chrome, D-38 sidebar and tabs | F20 (navigation), F36 (shell frame), F38 (rail and sidebar) |
+| D-39 website top nav and mega menu | F53 (hierarchy, journeys and design docs) |
+| D-51 app shell | F36-F41 (shell frame through status bar) |
+| D-52 marketing site style | F53 |
 
 ## Change history
 
@@ -129,3 +168,5 @@ row above uses the final suffixes.
 - 2026-12-29: Round 3 of the prototype: D-54 logo decided (E, banded with grass) and D-60 suffixes decided (.ydoc,
   .yproto). D-55 moved objects into the project's .yard/; D-56 added agent accounts and the Ask panel; D-57 added
   Start work and manual moves; D-58 added repo access rules, public repos and paid Yard Cloud backup.
+- 2026-12-30: Release 0.2.0: D-57 and D-58 accepted; corner, scale and font choices for 0.2.0 recorded; each open
+  decision listed with the F step waiting on it.

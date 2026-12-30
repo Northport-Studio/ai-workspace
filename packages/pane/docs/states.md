@@ -82,3 +82,29 @@ A drop always ends with a toast that has Undo.
 - Disable, do not hide: commands that do not apply stay in place, dimmed, with a tooltip saying why.
 - Never hand-colour a selected row; give the list `tabindex="0"` and let it take focus, or force `.is-focus`.
 - A forced `.is-focus` scope keeps its look until another `[data-selectable]` gets real focus.
+
+## Accessibility notes (0.2 data, code and rich)
+
+| Component | Role and names | Notes |
+|---|---|---|
+| DataGrid | `role="grid"` with `aria-rowcount`/`aria-colcount` (virtual rows keep `aria-rowindex`); headers `role="columnheader"` with `aria-sort`; one roving active cell (`tabindex="0"`) | Selection and the active cell are shown by fill and ring, never colour alone. Resize handles are `role="separator"` labelled "Resize <column>". Edits announce errors via `aria-describedby`. |
+| Kanban | each column a `role="group"` labelled "<title>, <n> cards"; cards are `button`-like `article`s | Keyboard move (Space lift, arrows, Space drop) is announced in a polite live region ("Moved to Review, position 2"). WIP over limit says "over limit" in text. |
+| Chart | the `svg` has `role="img"` and a summary `aria-label`; the hover column is mirrored in a visually hidden table or `aria-live` tip | Series are told apart by colour plus legend order and line style or labels; `--chart-*` pairs are colour-blind distinct (dE >= 20, `scripts/build-themes.test.ts`). |
+| Timeline | lanes are `role="list"` with items labelled with time and label | Zoom buttons labelled; the `now` line is labelled "Now". |
+| DiffView | file is a `region` named by the path; lines are a `table` with "Line N added/removed" in hidden text | Added and removed lines carry `+` / `-` markers, not only green/red. Comment gutter button labelled "Comment on line N". |
+| ConflictEditor | three `region`s ("Ours", "Theirs", "Result"); accept buttons labelled "Accept ours for conflict 2" | Remaining conflicts counted in a live region; Done is disabled with a reason until all are resolved. |
+| BranchPicker, CommitRow, ChangeList, GraphLane | picker as Palette (combobox + listbox); commit rows and changes as `List`/`Tree`; GraphLane `aria-hidden` | Status letters (A M D R U) are text with a full-word `title`/label ("Modified"). |
+| Terminal and code themes | - | ANSI and syntax tokens meet 3:1 against `--term-bg`/`--bg` for UI text; comments use `--syn-com`. |
+| EditorToolbar, BubbleMenu | `role="toolbar"` with `aria-label`; toggles use `aria-pressed` | Roving tabindex; shortcuts in each button's label/tooltip. The bubble never steals focus from the selection until Alt+F10. |
+| SlashMenu | `role="listbox"` driven by `aria-activedescendant` from the editor | The editor keeps focus; Esc leaves the typed text. |
+| BlockHandle, TableControls | buttons labelled "Drag block", "Add block below", "Row options" | Every drag has a keyboard command (Mod+Alt+Up/Down, the row menu). |
+| Markdown source mode | the editor keeps the same label; mode switch is a labelled toggle | Mode announced on change. |
+| CanvasGround | `role="application"` with `aria-label` "Canvas"; blocks are focusable `group`s | Zoom level announced; selection count in a live region; every gesture has a keyboard path. |
+| ImageViewer | `role="dialog"`, `aria-modal`, labelled by the image name; compare slider is a labelled `input type="range"` | Alt text required; focus trapped and returned. |
+| MediaPlayer | native `audio`/`video` semantics; buttons labelled; scrubber a `slider` with `aria-valuetext` "1:05 of 3:20" | Captions toggle visible when tracks exist; no autoplay with sound. |
+| CommentThread | `article` per comment with author and time in the label; thread is a `region` | Resolved is said in text ("Resolved"), not only by dimming. |
+| HoverPreview | `role="tooltip"`-like card referenced by `aria-describedby`; never focusable content only | All content is reachable on the opened object's page too. |
+| Backlinks | `region` "Backlinks" with a heading and `list` per type | Count in the heading. |
+| BulkBar | `role="toolbar"` labelled "<n> selected" | Count announced politely on change. |
+| DropTarget | the zone has a label and `aria-dropeffect` is not used; state shown with text in `.p-drop-hint` | Rejected drops say why. |
+| UndoToast | `role="status"` (polite) | Timer pauses on hover and focus; the toast stays at least 6s; Undo also available from Mod+Z and the Edit menu. |

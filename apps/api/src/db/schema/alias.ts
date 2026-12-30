@@ -3,7 +3,7 @@ import { createdAt, id } from "./_columns.ts";
 import { org } from "./org.ts";
 
 /** The old identifiers an alias may stand for (plan D, DM4). */
-export const ALIAS_KINDS = ["workspace_slug", "project_key", "container_slug", "task_number", "task_id", "container_id", "conversation_id", "doc_path", "sheet_id", "runner_slug", "branch", "action_slug", "prototype_slug"] as const;
+export const ALIAS_KINDS = ["workspace_slug", "project_key", "container_slug", "task_number", "task_id", "container_id", "conversation_id", "doc_path", "sheet_id", "runner_slug", "branch", "action_slug", "prototype_slug", "goal_id", "item_number"] as const;
 export type AliasKind = (typeof ALIAS_KINDS)[number];
 
 /**

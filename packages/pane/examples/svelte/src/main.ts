@@ -1,4 +1,4 @@
-import '../../../web/pane.css';
+import '@yard/pane/pane.css';
 import './app.css';
 import { mount } from 'svelte';
 import App from './App.svelte';

@@ -12,6 +12,8 @@ import type { AppDeps } from "../deps.ts";
 import { commentWritten } from "./search-index.ts";
 import { notify, settle, subjects } from "./notify.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
+import { normalizeCommentAnchor } from "@yard/shared/normalize";
+import { readStored } from "./normalized.ts";
 
 export type ThreadRow = typeof commentThread.$inferSelect;
 
@@ -32,7 +34,7 @@ export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow): Prom
 		id: row.id,
 		workspaceId: row.workspaceId,
 		containerId: row.containerId,
-		anchor: row.anchor,
+		anchor: (readStored(normalizeCommentAnchor, row.anchor) as typeof row.anchor | null | undefined) ?? row.anchor,
 		resolved: !!row.resolvedAt,
 		resolvedBy,
 		createdAt: row.createdAt.toISOString(),

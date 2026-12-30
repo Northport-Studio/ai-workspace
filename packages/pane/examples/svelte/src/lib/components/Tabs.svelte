@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { Rest } from '../types';
   import Icon from './Icon.svelte';
 
   interface TabItem {
@@ -8,14 +10,14 @@
     count?: number;
   }
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLDivElement>, 'onchange' | 'onkeydown'> {
     items: TabItem[];
     value: string;
     label?: string;
     onchange?: (value: string) => void;
   }
 
-  let { items, value, label, onchange }: Props = $props();
+  let { items, value, label, onchange, class: cls, ...rest }: Props = $props();
 
   function onkeydown(e: KeyboardEvent) {
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -29,7 +31,7 @@
   }
 </script>
 
-<div class="p-tabs" role="tablist" aria-label={label} tabindex="-1" {onkeydown}>
+<div {...rest} class={['p-tabs', cls]} role="tablist" aria-label={label} tabindex="-1" {onkeydown}>
   {#each items as t (t.value)}
     <button
       type="button"

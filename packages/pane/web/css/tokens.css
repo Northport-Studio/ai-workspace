@@ -38,7 +38,7 @@
   --label-1: #c2418b; --label-2: #2c74d6; --label-3: #198a7b; --label-4: #6b4fd8; --label-5: #b4532a;
   --label-6: #23824f; --label-7: #8a5a00; --label-8: #5f6b7a; --label-9: #6f7d1c; --label-10: #3d52c9;
   /* chart */
-  --chart-1: #2f63e0; --chart-2: #c2418b; --chart-3: #198a7b; --chart-4: #b4532a; --chart-5: #6b4fd8;
+  --chart-1: #418dfa; --chart-2: #c2418b; --chart-3: #0d9296; --chart-4: #c43b10; --chart-5: #734749;
   --chart-6: #8a5a00; --chart-7: #23824f; --chart-8: #5f6b7a;
   /* syntax */
   --syn-kw: #a1328f; --syn-str: #1f7a3f; --syn-num: #b0560f; --syn-fn: #2f5fc4; --syn-type: #0b7a85; --syn-com: #8a867e;
@@ -90,7 +90,7 @@
   --label-1: #ec7ab8; --label-2: #6aa5f5; --label-3: #4cc2b0; --label-4: #a08cff; --label-5: #f08a5a;
   --label-6: #6fd59b; --label-7: #e3b04a; --label-8: #9aa5b3; --label-9: #b5c45a; --label-10: #8f9dff;
   /* chart */
-  --chart-1: #5b8cff; --chart-2: #ec7ab8; --chart-3: #4cc2b0; --chart-4: #f08a5a; --chart-5: #a08cff;
+  --chart-1: #0081e7; --chart-2: #ec7ab8; --chart-3: #2ea29f; --chart-4: #f08a5a; --chart-5: #9b5dd3;
   --chart-6: #e3b04a; --chart-7: #6fd59b; --chart-8: #9aa5b3;
   /* syntax */
   --syn-kw: #d78ad0; --syn-str: #94d18c; --syn-num: #e9a46a; --syn-fn: #82b2ff; --syn-type: #62c9cf; --syn-com: #7f7c74;

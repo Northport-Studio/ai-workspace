@@ -35,3 +35,6 @@ export * from "./mod.ts";
 export * from "./migration.ts";
 export * from "./alias.ts";
 export * from "./item.ts";
+export * from "./object.ts";
+export * from "./views.ts";
+export * from "./inbox.ts";

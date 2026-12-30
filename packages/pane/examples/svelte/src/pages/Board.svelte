@@ -19,7 +19,7 @@
   import ThemeToggle from '../lib/app/ThemeToggle.svelte';
   import { accounts, issues as seed, projectByKey, projects, type Issue, type Status } from '../lib/data';
   import { toast } from '../lib/toast.svelte';
-  import { AGENTS, type AgentChoice, type AgentKey } from '../lib/types';
+  import { AGENTS, agentMark, type AgentChoice, type AgentKey } from '../lib/types';
 
   const columns: { status: Status; label: string; icon: string; tint: string }[] = [
     { status: 'planned', label: 'Planned', icon: 'circle-dashed', tint: '' },
@@ -28,8 +28,11 @@
     { status: 'done', label: 'Done', icon: 'circle-check', tint: 'st-done' },
   ];
 
+  // ui-state: board cards with their status and chosen model account
   let cards = $state(seed.map((i) => ({ ...i, choice: { ...accounts[0] } as AgentChoice })));
+  // ui-state: key of the card being dragged, or null
   let dragKey = $state<string | null>(null);
+  // ui-state: column the drag is hovering, or null
   let over = $state<Status | null>(null);
 
   const busy = (a: AgentKey) => cards.filter((c) => c.agent === a && c.status === 'working').length;
@@ -97,7 +100,7 @@
     }}
   >
     <div class="p-kcard-top">
-      {#if c.agent}<AgentMark agent={c.agent} size="sm" />{/if}
+      {#if c.agent}<AgentMark {...agentMark(c.agent)} size="sm" />{/if}
       <span class="p-mono">{c.key}</span>
       {#if proj}<ProjectTag key={proj.key} hue={proj.hue} name={proj.name} />{/if}
       {#if c.person && !c.agent}<Avatar initials={c.person.initials} hue={c.person.hue} size="sm" title={c.person.name} />{/if}
@@ -166,7 +169,7 @@
       <span class="p-label">Agents</span>
       {#each Object.keys(AGENTS) as AgentKey[] as a (a)}
         <div class="wk-agent">
-          <AgentMark agent={a} />
+          <AgentMark {...agentMark(a)} />
           <span class="wk-agent-text"><b>{AGENTS[a].name}</b><small>{busy(a) ? `${busy(a)} running` : 'idle'}</small></span>
         </div>
       {/each}

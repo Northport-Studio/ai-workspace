@@ -1,12 +1,13 @@
 <script lang="ts">
-  import type { Size } from '../types';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { Rest, Size } from '../types';
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLSpanElement>> {
     size?: Size;
     label?: string;
   }
 
-  let { size = 'md', label = 'Loading' }: Props = $props();
+  let { size = 'md', label = 'Loading', class: cls, ...rest }: Props = $props();
 </script>
 
-<span class={['p-spinner', size !== 'md' && size]} role="status" aria-label={label}></span>
+<span {...rest} class={['p-spinner', size !== 'md' && size, cls]} role="status" aria-label={label}></span>

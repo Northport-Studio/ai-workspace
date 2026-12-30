@@ -1,4 +1,4 @@
-import type { AskBefore, ProjectColour } from "@yard/shared/contract";
+import type { AskBefore, ProjectColour, ProjectRunSettings } from "@yard/shared/contract";
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
@@ -67,6 +67,8 @@ export const project = pgTable(
 		autoApproveSpec: boolean("auto_approve_spec").notNull().default(false),
 		autoPush: boolean("auto_push").notNull().default(false),
 		autoOpenPr: boolean("auto_open_pr").notNull().default(false),
+		/** "Edit only with own GitHub access" for repositories that do not say (`project_repo.edit_requires_own_access`, DM37). */
+		editRequiresOwnAccess: boolean("edit_requires_own_access").notNull().default(false),
 		/** Pull requests Yard opens say where they come from: the project's link, the agent's summary from the chat and the spec. Off: only the change itself. */
 		prProjectContext: boolean("pr_project_context").notNull().default(false),
 		/** A chat whose turn was cut off by its runner going offline carries on by itself when the runner is back. */
@@ -120,6 +122,8 @@ export const project = pgTable(
 		layoutVersion: integer("layout_version").notNull().default(1),
 		/** A move to the new layout in progress (`MigrationBanner`): editing is paused unless `live`. */
 		migrationState: text("migration_state", { enum: ["live", "pausing", "paused", "moving", "failed"] }).notNull().default("live"),
+		/** `yard.toml` `[runs]` as the runner parsed it (DM35; O29 fills it). Null: the org's run settings apply. */
+		runs: jsonb("runs").$type<ProjectRunSettings>(),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),

@@ -1,0 +1,53 @@
+/**
+ * Realtime topics of the new model (plan F55, sub-plan W 3.5), beside `ws:<id>`:
+ *
+ * | Topic | Who may subscribe | Events |
+ * |---|---|---|
+ * | `project:<id>` | people who may open the project (same id and rule as `ws:<id>`) | `item.*`, `queue.changed`, `conflict.*` |
+ * | `org:<id>` | members of the org | `views.changed` (shared views), `conversation.*` of org channels, runs |
+ * | `user:<id>` | that person | `inbox.entry`, `inbox.thread`, `pins.changed`, `views.changed` (theirs) |
+ *
+ * The API publishes with `apps/api/src/lib/realtime.ts`; the web subscribes with `apps/web/src/lib/realtime/topics.ts`.
+ * Framework-free: no socket here, only names and payload shapes.
+ */
+import { channels, type ServerEventName } from "../protocol/ws.ts";
+
+export type TopicKind = "project" | "org" | "user";
+
+/** The channel of a topic. */
+export const topic = (kind: TopicKind, id: string): string => (kind === "project" ? channels.project(id) : kind === "org" ? channels.org(id) : channels.user(id));
+
+/** Reads `project:<id>`, `org:<id>` or `user:<id>`; null for any other channel. */
+export function parseTopic(channel: string): { kind: TopicKind; id: string } | null {
+	const at = channel.indexOf(":");
+	if (at <= 0) return null;
+	const kind = channel.slice(0, at);
+	const id = channel.slice(at + 1);
+	if (!id || (kind !== "project" && kind !== "org" && kind !== "user")) return null;
+	return { kind, id };
+}
+
+/** Payloads of the topic events, by name. Unknown fields may be added later: readers ignore them. */
+export interface TopicPayloads {
+	"item.created": { projectId: string; itemId: string; key: string; item: unknown };
+	"item.changed": { projectId: string; itemId: string; key: string; changed: string[]; item?: unknown };
+	"item.moved": { projectId: string; itemId: string; key: string; status: string };
+	"item.deleted": { projectId: string; itemId: string; key: string; movedTo?: string | null };
+	"item.relation": { projectId: string; itemId: string };
+	"queue.changed": { projectId: string };
+	"views.changed": { orgId: string; app: string };
+	"pins.changed": { orgId: string };
+	"inbox.entry": { orgId: string; threadId: string; entry?: unknown };
+	"inbox.thread": { orgId: string; threadId: string };
+	"conversation.changed": unknown;
+	"conversation.message": unknown;
+	"conversation.reaction": { conversationId: string; messageId: string };
+}
+export type TopicEventName = keyof TopicPayloads & ServerEventName;
+
+/** Which topic kind each event goes out on. `views.changed` goes on `org` for shared views and `user` for a person's own. */
+export const TOPIC_EVENTS: Record<TopicKind, readonly TopicEventName[]> = {
+	project: ["item.created", "item.changed", "item.moved", "item.deleted", "item.relation", "queue.changed"],
+	org: ["views.changed", "conversation.changed", "conversation.message", "conversation.reaction"],
+	user: ["inbox.entry", "inbox.thread", "pins.changed", "views.changed", "conversation.changed", "conversation.message", "conversation.reaction"],
+};

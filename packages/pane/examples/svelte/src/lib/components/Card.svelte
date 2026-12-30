@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { Rest } from '../types';
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLDivElement>, 'title'> {
     title?: string;
     interactive?: boolean;
     head?: Snippet;
@@ -9,10 +11,10 @@
     footer?: Snippet;
   }
 
-  let { title, interactive = false, head, children, footer }: Props = $props();
+  let { title, interactive = false, head, children, footer, class: cls, ...rest }: Props = $props();
 </script>
 
-<div class={['p-card', { interactive }]}>
+<div {...rest} class={['p-card', { interactive }, cls]}>
   {#if title || head}
     <div class="p-card-head">{title}{@render head?.()}</div>
   {/if}

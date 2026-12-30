@@ -8,6 +8,7 @@ export interface ToastEntry {
 
 let next = 1;
 
+// ui-state: toasts on screen, oldest first; each leaves after 4 s or when dismissed.
 export const toasts = $state<ToastEntry[]>([]);
 
 export function toast(title: string, tone: Tone = 'neutral'): void {

@@ -20,6 +20,7 @@ import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts"
 import { actionEvents, actionMethods } from "./actions.ts";
 import { RemoteSessionParams, remoteEvents, remoteMethods } from "./remote.ts";
 import { modsMethods } from "./mods.ts";
+import { syncEvents, syncMethods, syncStreams } from "./sync.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -174,8 +175,11 @@ export const ConflictRecord = z.object({
 	/** What people call it: a note's title. Null for files, which go by their name. */
 	title: z.string().max(200).nullable().optional(),
 	kind: z.enum(["text", "image", "binary"]),
-	/** What brought the other version: saving a file, "Take into workspace", copying files back, or the canvas and a file on disk. */
-	source: z.enum(["save", "sync-back", "transfer", "canvas"]),
+	/**
+	 * What brought the other version: saving a file, "Take into workspace", copying files back, the canvas and a file
+	 * on disk, or another machine's copy (sync v2, both changed apart).
+	 */
+	source: z.enum(["save", "sync-back", "transfer", "canvas", "sync"]),
 	/** The canvas block that shows the file (a note, an image), when there is one. */
 	blockId: z.string().nullable(),
 	ours: ConflictActor,
@@ -254,6 +258,8 @@ export const runnerMethods = {
 	...remoteMethods,
 	/** Mods step 3 (0.64.0+): `script` steps and OAuth tokens. */
 	...modsMethods,
+	/** Sync v2 and layout v2 (link protocol 4, `sync.ts`). */
+	...syncMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
@@ -990,6 +996,7 @@ export type FileStreamOut = z.infer<typeof FileStreamOut>;
 export const FileStreamAck = z.object({ type: z.literal("ack"), n: z.number().int().min(0) });
 
 export const runnerStreams = {
+	...syncStreams,
 	/**
 	 * Reads a file in chunks, for files too large for one `fs.read` frame (downloads). Opening fails with `not_found`,
 	 * `not_a_file`, `invalid_path`, or `too_large` above `maxBytes`. Chunks out (`FileStreamOut`): `head`, then `data`
@@ -1086,7 +1093,11 @@ export const PtyServerChunk = z.discriminatedUnion("type", [
 export type PtyClientChunk = z.infer<typeof PtyClientChunk>;
 export type PtyServerChunk = z.infer<typeof PtyServerChunk>;
 
-export const SignItem = z.object({ op: z.enum(["put", "get"]), path: z.string(), contentType: z.string().optional() });
+/**
+ * One bucket request a runner's sync asks to have signed. `copy` is a server-side copy of `from` to `path` (both in
+ * this workspace): its URL is a PUT that must carry the answer's `headers`. `delete` removes `path`.
+ */
+export const SignItem = z.object({ op: z.enum(["put", "get", "copy", "delete"]), path: z.string(), from: z.string().optional(), contentType: z.string().optional() });
 
 export const apiMethods = {
 	...hostingApiMethods,
@@ -1100,7 +1111,7 @@ export const apiMethods = {
 	/** A runner asks for signed bucket URLs for files of a workspace it hosts. The API builds the keys. */
 	"storage.sign": defineMethod(
 		z.object({ workspaceId: z.string(), items: z.array(SignItem).max(500) }),
-		z.object({ urls: z.array(z.object({ path: z.string(), url: z.string() })), configured: z.boolean() }),
+		z.object({ urls: z.array(z.object({ path: z.string(), url: z.string(), headers: z.record(z.string(), z.string()).optional() })), configured: z.boolean() }),
 	),
 	/**
 	 * Tokens an agent CLI refreshed during a turn, for the account the turn ran with. `from` is the SHA-256 (hex) of the
@@ -1139,6 +1150,7 @@ export const runnerEvents = {
 	...hostingEvents,
 	...actionEvents,
 	...remoteEvents,
+	...syncEvents,
 	/** `stoppedBy` says who stopped it, and `paused` that the runner stopped it under load and starts it again once load is back to normal. */
 	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean(), stoppedBy: StoppedBy.nullable().optional(), paused: z.boolean().optional(), restarted: z.boolean().optional() }),
 	/**

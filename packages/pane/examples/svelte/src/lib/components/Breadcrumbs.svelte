@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Hue } from '../types';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { Hue, Rest } from '../types';
   import Icon from './Icon.svelte';
 
   interface Crumb {
@@ -8,14 +9,14 @@
     hue?: Hue;
   }
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLElement>> {
     items: Crumb[];
   }
 
-  let { items }: Props = $props();
+  let { items, class: cls, ...rest }: Props = $props();
 </script>
 
-<nav class="p-crumbs" aria-label="Location">
+<nav aria-label="Location" {...rest} class={['p-crumbs', cls]}>
   {#each items as c, i (i)}
     {#if i > 0}<Icon name="chevron-right" />{/if}
     {#if c.href && i < items.length - 1}

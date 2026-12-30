@@ -85,7 +85,8 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 			const [member] = await deps.db.select({ role: orgMember.role }).from(orgMember).where(and(eq(orgMember.orgId, id), eq(orgMember.userId, user.id)));
 			return member ? { kind: "plain" } : null;
 		}
-		if (prefix === "ws") return (await workspaceAccess(deps.db, user.id, id)) ? { kind: "plain" } : null;
+		// `project:<id>` (plan F55) is the same row as `ws:<id>`: items, queue and conflicts, for whoever may open the project.
+		if (prefix === "ws" || prefix === "project") return (await workspaceAccess(deps.db, user.id, id)) ? { kind: "plain" } : null;
 		// One runner's hosting: for those who may open its settings (its owner, its org's admins, instance admins).
 		if (prefix === "runner") {
 			const [r] = await deps.db.select({ scope: runner.scope, orgId: runner.orgId, ownerId: runner.ownerId }).from(runner).where(eq(runner.id, id));

@@ -1,15 +1,16 @@
 <script lang="ts">
-  import type { Tone } from '../types';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { Rest, Tone } from '../types';
   import Icon from './Icon.svelte';
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLDivElement>, 'title'> {
     tone?: Tone;
     title: string;
     action?: { label: string; onpress: () => void };
     ondismiss?: () => void;
   }
 
-  let { tone = 'neutral', title, action, ondismiss }: Props = $props();
+  let { tone = 'neutral', title, action, ondismiss, class: cls, ...rest }: Props = $props();
 
   const ICONS: Record<Tone, string> = {
     neutral: 'info',
@@ -21,7 +22,7 @@
   };
 </script>
 
-<div class={['p-toast', tone !== 'neutral' && tone !== 'accent' && tone]} role="status">
+<div {...rest} class={['p-toast', tone !== 'neutral' && tone !== 'accent' && tone, cls]} role="status">
   <Icon name={ICONS[tone]} />
   <span class="p-toast-text">{title}</span>
   {#if action}<button type="button" class="p-toast-action" onclick={action.onpress}>{action.label}</button>{/if}

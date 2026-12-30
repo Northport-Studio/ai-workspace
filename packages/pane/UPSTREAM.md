@@ -31,9 +31,24 @@ is `assets/icons/names.json`, and the round-4 sheets are in `examples/html/round
 
 Marked F for "fundamental": should also go upstream as is.
 
-- (F) `package.json`: name `@yard/pane`, version `0.2.0-pre`, `type: module`, exports `./tokens.ts`,
-  `./tokens.css`, `./fonts.css`, `./fonts-a11y.css`, `./specimen.css`, `./themes/*` (empty until F9),
-  `./icons/names.json`; scripts `build`, `check:tokens`, `check:css`, `test`, `check`.
+- (F) `package.json`: name `@yard/pane`, version `0.2.0`, `type: module`, exports `./tokens.ts`,
+  `./tokens.css`, `./tokens-auto.css`, `./fonts.css`, `./fonts-a11y.css`, `./specimen.css`, `./themes/*`,
+  `./icons/names.json`; scripts `build` (tokens + themes), `check:tokens`, `check:css`, `check:themes`, `test`
+  (scoped to `scripts`, `tokens`, `assets`), `check`. `CHANGELOG.md` 0.2.0 entry.
+- (F) `web/pane.css` uses quoted relative `@import "./x.css"` instead of `@import url(x.css)`, so Tailwind
+  inlines it (Yard imports it into `layer(base)`).
+- (F) `scripts/build-tokens.ts` also writes `web/css/tokens-auto.css` (`buildAutoCss`: dark under
+  `prefers-color-scheme` when no `data-theme="light"`, plus `.p-light`); `scripts/check-css.ts` exempts it.
+- (F) `scripts/build-themes.ts` + `build-themes.test.ts` generate `web/themes/` (Monaco light/dark JSON,
+  `hljs.css`, `xterm.ts`).
+- (F) `chart` 1..8 retuned in `tokens/tokens.json` (CIEDE2000 >= 20 per pair, >= 3:1 on bg, both themes).
+- F9 gap specs: `web/css/patterns/code.css`, `rich.css` (imported in `pane.css`), `patterns/data.css` additions;
+  `docs/component-api.md` "Data, code and rich added in 0.2", `docs/states.md` a11y table;
+  `examples/html/round-4/components-{data,code,rich,patterns}.html`, nav added to the other round-4 sheets.
+- F7 `examples/svelte`: class and rest forwarding, `Dialog` focus trap, data-driven `AgentMark`, `// ui-state:`
+  markers, `@yard/pane/...` imports via Vite aliases, Vite 8 / svelte-check / vitest devDeps, `smoke.test.ts`
+  (bun, `svelte/compiler`), `components.spec.ts` (vitest), `package-lock.json` removed.
+- `docs/decisions.md`: D-57/D-58 accepted, 0.2.0 corner, scale and font choices, open decisions mapped to F steps.
 - (F) `scripts/check-css.ts` + `scripts/check-css.test.ts`. Baseline 224 colour, 149 radius findings in 21 files.
 - (F) Radius fixes in `web/css/**` (149 declarations), `.p-count` no longer a pill, phone sheet/FAB on the scale;
   `docs/shape.md` phone rule.

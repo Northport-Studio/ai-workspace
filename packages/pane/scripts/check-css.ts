@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // Lint for Pane's CSS: colours come from tokens and corners from the radius scale.
-// - A colour literal (hex, rgb(), rgba(), hsl(), hsla()) is allowed only in web/css/tokens.css.
+// - A colour literal (hex, rgb(), rgba(), hsl(), hsla()) is allowed only in the generated web/css/tokens.css
+//   and web/css/tokens-auto.css.
 // - A border radius must be var(--r-0..3), 0, 50% or 999px (each part of a shorthand).
 // Usage: bun run scripts/check-css.ts [--summary] [files...]
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -9,7 +10,7 @@ import { join, relative } from "node:path";
 export type Finding = { file: string; line: number; kind: "colour" | "radius"; text: string };
 
 const ROOT = join(import.meta.dir, "..");
-const EXEMPT = new Set(["web/css/tokens.css"]);
+const EXEMPT = new Set(["web/css/tokens.css", "web/css/tokens-auto.css"]);
 const COLOUR = /#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z_-])|\b(?:rgba?|hsla?)\(/;
 const RADIUS_PROP = /^border(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius$/;
 const RADIUS_OK = /^(?:var\(--r-[0-3]\)|0|0px|50%|999px|inherit|initial|unset)$/;

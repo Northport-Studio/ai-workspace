@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { HTMLButtonAttributes } from 'svelte/elements';
+  import type { Rest } from '../types';
   import Icon from './Icon.svelte';
 
-  interface Props {
+  interface Props extends Rest<HTMLButtonAttributes> {
     icon?: string;
     label?: string;
     iconOnly?: boolean;
@@ -13,12 +15,24 @@
     children?: Snippet;
   }
 
-  let { icon, label, iconOnly = false, pressed, expanded, disabled = false, onpress, children }: Props = $props();
+  let {
+    icon,
+    label,
+    iconOnly = false,
+    pressed,
+    expanded,
+    disabled = false,
+    onpress,
+    children,
+    class: cls,
+    ...rest
+  }: Props = $props();
 </script>
 
 <button
   type="button"
-  class={iconOnly ? 'p-ib' : 'p-tbtn'}
+  {...rest}
+  class={[iconOnly ? 'p-ib' : 'p-tbtn', cls]}
   aria-label={iconOnly ? label : undefined}
   aria-pressed={pressed}
   aria-expanded={expanded}

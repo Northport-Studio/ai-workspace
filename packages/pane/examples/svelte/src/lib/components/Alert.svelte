@@ -1,17 +1,19 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
+  import type { Rest } from '../types';
   import Icon from './Icon.svelte';
 
   type AlertTone = 'info' | 'success' | 'warning' | 'danger';
 
-  interface Props {
+  interface Props extends Rest<HTMLAttributes<HTMLDivElement>, 'title'> {
     tone?: AlertTone;
     title: string;
     children?: Snippet;
     action?: Snippet;
   }
 
-  let { tone = 'info', title, children, action }: Props = $props();
+  let { tone = 'info', title, children, action, class: cls, ...rest }: Props = $props();
 
   const ICONS: Record<AlertTone, string> = {
     info: 'info',
@@ -21,7 +23,7 @@
   };
 </script>
 
-<div class="p-alert {tone}" role={tone === 'danger' ? 'alert' : 'status'}>
+<div {...rest} class={['p-alert', tone, cls]} role={tone === 'danger' ? 'alert' : 'status'}>
   <Icon name={ICONS[tone]} />
   <div class="p-alert-body">
     <div class="p-alert-title">{title}</div>

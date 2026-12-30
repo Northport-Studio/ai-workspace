@@ -28,6 +28,12 @@ export const ID_PREFIXES = [
 	// The new model (plan D, section 3.1): items, aliases, named agents, machine pins, GitHub connections, secret
 	// names, data migration runs, sync peers. `ghi` was taken by `github_installation`, hence `ghc`.
 	"itm", "als", "agn", "pin", "ghc", "snm", "dmg", "syp",
+	// A member asking for GitHub access to a project's repository (DM37).
+	"rar",
+	// Work apps (plan W): saved views, inbox threads, messages, sources, rules, folders. Pins reuse `pin`.
+	"svw", "inb", "ibm", "ibs", "ibr", "ibf",
+	// The object registry (DM14): one row per thing a link can point at.
+	"obj",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

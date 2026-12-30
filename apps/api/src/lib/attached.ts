@@ -10,6 +10,7 @@ import type { Db } from "../db/client.ts";
 import { entityLink, feedbackEntry, searchDocument } from "../db/schema/index.ts";
 import type { Broker } from "../ws/broker.ts";
 import { visibleKeys } from "./links.ts";
+import { mirrorAttached } from "./objects.ts";
 
 type LinkRow = typeof entityLink.$inferSelect;
 
@@ -54,6 +55,7 @@ export async function attachThings(db: Db, broker: Broker, at: At, to: string, t
 		.onConflictDoUpdate({ target: [entityLink.workspaceId, entityLink.fromKey, entityLink.toKey, entityLink.relation, entityLink.originKey], set: { createdBy: at.userId } })
 		.returning();
 	broker.publish(`ws:${at.workspaceId}`, "link.changed", { keys: [to, ...keys] });
+	await mirrorAttached(db, at.workspaceId, to, keys, true, at.userId);
 	return rows;
 }
 
@@ -66,6 +68,7 @@ export async function detachThing(db: Db, broker: Broker, at: At, to: string, th
 		.where(and(eq(entityLink.workspaceId, at.workspaceId), eq(entityLink.fromKey, to), eq(entityLink.toKey, thing), eq(entityLink.relation, "attached")))
 		.returning({ id: entityLink.id });
 	if (gone.length) broker.publish(`ws:${at.workspaceId}`, "link.changed", { keys: [to, thing] });
+	if (gone.length) await mirrorAttached(db, at.workspaceId, to, [thing], false, at.userId);
 	return gone.length > 0;
 }
 

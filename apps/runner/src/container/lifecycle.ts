@@ -13,7 +13,7 @@ import { decide, kindOf } from "../conflicts/reconcile.ts";
 import type { ConflictStore } from "../conflicts/store.ts";
 import type { DocStore } from "../doc/store.ts";
 import { safeCopy, safeList, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
-import { ARCHIVED_DIR, archivedDir, checkoutDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
+import { archivedDir, checkoutDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
 import { assertEntryUnderRoot } from "../fs/jail.ts";
 import { ownTree } from "../posix/accounts.ts";
@@ -33,8 +33,9 @@ export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!
  */
 export function ensureScratch(account: WorkspaceAccount, slug: string, owner: Owner): void {
 	assertSlug(slug);
-	ensureDir(account.home, join(slug, SCRATCH_DIR), owner);
 	const dir = containerDir(account, slug);
+	// `<slug>/` on v1, its item bundle on v2.
+	ensureDir(account.home, join(relative(account.home, dir), SCRATCH_DIR), owner);
 	const exclude = safeReadText(dir, ".git/info/exclude");
 	if (exclude !== null && !exclude.split("\n").includes(`/${SCRATCH_DIR}/`)) safeWrite(dir, ".git/info/exclude", `${CONTAINER_EXCLUDE}\n`);
 }
@@ -502,7 +503,7 @@ export async function createContainer(
 	assertSlug(input.slug);
 	const owner = deps.owner(account);
 	const dir = containerDir(account, input.slug);
-	for (const sub of ["", "canvas", ".yard", ".yard/canvas", ".yard/docs", ".yard/attachments", SCRATCH_DIR]) ensureDir(account.home, join(input.slug, sub), owner);
+	for (const sub of ["", "canvas", ".yard", ".yard/canvas", ".yard/docs", ".yard/attachments", SCRATCH_DIR]) ensureDir(account.home, join(relative(account.home, dir), sub), owner);
 
 	for (const path of input.attachments) {
 		try {
@@ -840,7 +841,8 @@ export async function closeContainer(deps: ContainerDeps, account: WorkspaceAcco
 	await deps.boxes.remove(deps.boxes.spec(account, input.slug).id).catch(() => {});
 	if (!existsSync(dir)) return;
 	const target = archivedDir(account, input.slug);
-	ensureDir(account.home, ARCHIVED_DIR, deps.owner(account));
+	// `.archived/` on v1; `.yard/archive/items/` for an item bundle of a v2 home.
+	ensureDir(account.home, relative(account.home, dirname(target)), deps.owner(account));
 	// A leftover from an earlier close under the same name goes to trash rather than being merged into.
 	if (existsSync(target)) {
 		mkdirSync(deps.trashDir, { recursive: true });
