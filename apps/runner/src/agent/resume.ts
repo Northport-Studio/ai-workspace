@@ -1,5 +1,5 @@
 /**
- * The target half of moving a live run (DM34, W46): `run.resume`, after `run.unpack` put the source's archive at
+ * The target half of moving a live run (DM34, W46): `run.restore`, after `run.unpack` put the source's archive at
  * `.yard/run/moves/<moveId>.tgz`. In the workspace's box, as its user:
  *
  * - each checkout is put on the branch and commit it had: an existing checkout must have nothing uncommitted (it is

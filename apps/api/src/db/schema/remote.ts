@@ -85,7 +85,7 @@ export const workspaceRunner = pgTable(
 
 export const RUN_MOVE_STATES = ["requested", "checkpointing", "transferring", "resuming", "done", "cancelled", "failed"] as const;
 export type RunMoveState = (typeof RUN_MOVE_STATES)[number];
-/** What a move restored, per checkout (`run.resume`'s answer). */
+/** What a move restored, per checkout (`run.restore`'s answer). */
 export type RunMoveRepo = { repo: string; branch: string | null; head: string; wip: string; dirty: boolean };
 
 /**

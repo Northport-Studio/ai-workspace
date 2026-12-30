@@ -41,7 +41,7 @@ beforeAll(async () => {
 			await gate;
 			return { checkouts: [checkout], session: true, bytes: 100 };
 		}
-		if (method === "run.resume") return { restored: [{ repo: "app", made: false }], session: true };
+		if (method === "run.restore") return { restored: [{ repo: "app", made: false }], session: true };
 		return { ok: true };
 	}) as never;
 	t.deps.links.openStream = (async (id: string, method: string) => {
@@ -90,7 +90,7 @@ describe("run move (DM34, W46)", () => {
 	test("checkpoints on A, relays the archive, resumes on B, and the chat runs on B from then on", async () => {
 		const row = await moves.start({ id: chatId, workspaceId: ws, containerId: null }, b, { userId: owner.id });
 		await moves.settled(chatId);
-		expect(calls).toEqual(["run.checkpoint@A", "run.pack@A", "run.unpack@B", "run.resume@B", "run.discard@A", "run.discard@B"]);
+		expect(calls).toEqual(["run.checkpoint@A", "run.pack@A", "run.unpack@B", "run.restore@B", "run.discard@A", "run.discard@B"]);
 		const [done] = await t.deps.db.select().from(runMove).where(eq(runMove.id, row.id));
 		expect(done).toMatchObject({ state: "done", fromName: "studio", toName: "gpu-box", wipRef: `refs/yard/wip/chat/${row.id}` });
 		expect(done!.repos).toEqual([checkout]);
@@ -119,7 +119,7 @@ describe("run move (DM34, W46)", () => {
 	test("a failure leaves the run on A", async () => {
 		const call = t.deps.links.call;
 		t.deps.links.call = (async (id: string, method: string, ...rest: unknown[]) => {
-			if (method === "run.resume") throw new Error("no space left");
+			if (method === "run.restore") throw new Error("no space left");
 			return (call as never as (...a: unknown[]) => unknown)(id, method, ...rest);
 		}) as never;
 		try {

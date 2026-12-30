@@ -7,7 +7,7 @@
  *    them, packed into one archive under the home's `.yard/run/moves/`. (`.meta` mirrors are rewritten from the database.)
  * 2. `run.pack` there and `run.unpack` on the target: the archive, relayed by the API in chunks (as `workspace.export`
  *    / `workspace.import` do).
- * 3. `run.resume` on the target: each checkout is put on the branch and commit it had, with the work in progress in
+ * 3. `run.restore` on the target: each checkout is put on the branch and commit it had, with the work in progress in
  *    its working tree (uncommitted again), and the session folder is unpacked, so the next turn resumes the CLI session.
  *
  * Runners that can do this report `capabilities.runMove`; on others Move is disabled ("Update <machine> to move runs").
@@ -28,7 +28,7 @@ export const WipRef = z
 const Sha = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/);
 const Branch = z.string().max(250).regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/).refine((b) => !b.includes("..") && !b.endsWith(".lock") && !b.includes("//"), "a branch name");
 
-/** One checkout as the checkpoint left it: what `run.resume` puts back. */
+/** One checkout as the checkpoint left it: what `run.restore` puts back. */
 export const RunMoveCheckout = z.object({
 	repo: RepoSlug,
 	branch: Branch.nullable(),
@@ -59,7 +59,7 @@ export const runMoveMethods = {
 		z.object({ checkouts: z.array(RunMoveCheckout), session: z.boolean(), bytes: z.number().int() }),
 	),
 	/** Puts back what `run.unpack` received: the checkouts on their branch and commit with the work in progress, and the session. */
-	"run.resume": defineMethod(
+	"run.restore": defineMethod(
 		RunMoveTarget.extend({ ref: WipRef, checkouts: z.array(RunMoveCheckout).max(50) }),
 		z.object({ restored: z.array(z.object({ repo: RepoSlug, made: z.boolean() })), session: z.boolean() }),
 	),
@@ -70,6 +70,6 @@ export const runMoveMethods = {
 export const runMoveStreams = {
 	/** The checkpoint's archive, out in chunks (`data` … `end`, acked like `workspace.export`). */
 	"run.pack": z.object({ workspaceId: WorkspaceId, moveId: RunMoveId }),
-	/** The archive in, as `workspace.import` takes one; kept for `run.resume`. */
+	/** The archive in, as `workspace.import` takes one; kept for `run.restore`. */
 	"run.unpack": z.object({ workspaceId: WorkspaceId, moveId: RunMoveId }),
 } as const;

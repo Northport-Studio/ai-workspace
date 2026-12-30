@@ -2,7 +2,7 @@
  * Moving a chat's live run from one machine to another (DM34, W46; `protocol/run-move.ts`). The chat is held and its
  * agent stopped; the machine it ran on commits each checkout's work in progress to a WIP ref and packs it with the
  * CLI's session (`run.checkpoint`, `run.pack`); the API relays the archive into the target (`run.unpack`), which puts
- * the checkouts back with the work uncommitted again and the session unpacked (`run.resume`). From then on the chat's
+ * the checkouts back with the work uncommitted again and the session unpacked (`run.restore`). From then on the chat's
  * turns run there: the newest `done` move of a chat is where it runs (`runLocation`). The project must be on both
  * machines (the home and its synced Primary copies), and both must report `capabilities.runMove`.
  *
@@ -243,7 +243,7 @@ export class RunMoves {
 			resuming = true;
 			await this.set(row.id, { state: "resuming" });
 			const checkouts: RunMoveCheckout[] = point.checkouts;
-			await links.call(to, "run.resume", { ...target, ref, checkouts }, { timeoutMs: 5 * 60_000 });
+			await links.call(to, "run.restore", { ...target, ref, checkouts }, { timeoutMs: 5 * 60_000 });
 			await this.set(row.id, { state: "done", finishedAt: new Date() });
 			void links.call(from, "run.discard", base).catch(() => {});
 			void links.call(to, "run.discard", base).catch(() => {});

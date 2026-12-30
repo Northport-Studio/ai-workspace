@@ -9,7 +9,7 @@ import { exportWorkspace, importWorkspace } from "../workspace/transfer.ts";
 
 /**
  * Moving a live run between machines (DM34, W46; `protocol/run-move.ts`): `run.checkpoint` and `run.pack` on the
- * machine the run was on, `run.unpack` and `run.resume` on the one it goes to. All of it runs in the workspace's box
+ * machine the run was on, `run.unpack` and `run.restore` on the one it goes to. All of it runs in the workspace's box
  * (which sees the whole home), held for the length of the call so it is not stopped halfway.
  */
 export function registerRunMoveHandlers(this: Runner): void {
@@ -39,7 +39,7 @@ export function registerRunMoveHandlers(this: Runner): void {
 		}
 	});
 
-	r.method("run.resume", async (p) => {
+	r.method("run.restore", async (p) => {
 		checkContainer(p.container, p.checkouts.map((c) => c.repo));
 		const { account, spec, release } = await box(p.workspaceId);
 		try {
