@@ -35,8 +35,8 @@
 				{/if}
 			{/each}
 		</nav>
-		{#if onexpand}<span class="flex flex-none" data-pane-expand><IconButton label="Expand to its own tab" size={32} onclick={onexpand}><Icon name="expand" size={16} /></IconButton></span>{/if}
-		<span class="flex flex-none" data-pane-close><IconButton label="Close" size={32} onclick={onclose}><Icon name="close" size={16} /></IconButton></span>
+		{#if onexpand}<span class="flex flex-none" data-pane-expand><IconButton label="Expand to its own tab" size={32} onclick={onexpand}><Icon name="maximize-2" size={16} /></IconButton></span>{/if}
+		<span class="flex flex-none" data-pane-close><IconButton label="Close" size={32} onclick={onclose}><Icon name="x" size={16} /></IconButton></span>
 	</div>
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-pane-body>{@render children()}</div>
 </div>

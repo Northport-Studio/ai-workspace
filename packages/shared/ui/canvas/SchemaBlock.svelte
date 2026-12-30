@@ -139,11 +139,11 @@
 			{#each tables as table, t (t)}
 				<div class={cx("flex flex-col", t > 0 && "border-t border-line")} role="table" aria-label={table.name || "Table"} data-schema-table={table.name}>
 					<div class="group flex min-w-0 items-center gap-2.5 bg-bg-subtle/60 px-3 py-1.5">
-						<Icon name="grid" size={14} class="shrink-0 text-fg-muted" />
+						<Icon name="layout-grid" size={14} class="shrink-0 text-fg-muted" />
 						{@render text(table.name, "Table name", "flex-none font-mono font-bold text-fg", (name) => editTable(t, { name }))}
 						{@render text(table.note, "Table note", "flex-1 text-fg-muted placeholder:opacity-0 group-hover:placeholder:opacity-100 focus:placeholder:opacity-100", (note) => editTable(t, { note }), "What it holds")}
 						{#if editable}
-							<IconButton label="Remove table" size={24} class="ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onclick={() => removeTable(t)}><Icon name="trash" size={14} /></IconButton>
+							<IconButton label="Remove table" size={24} class="ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onclick={() => removeTable(t)}><Icon name="trash-2" size={14} /></IconButton>
 						{/if}
 					</div>
 					{#if table.fields.length}
@@ -187,7 +187,7 @@
 							<span role="cell" class="flex min-w-0 items-center">
 								{@render text(field.note, "Note", "flex-1 text-fg-muted", (note) => editField(t, f, { note }), "")}
 								{#if editable}
-									<IconButton label="Remove field" size={24} class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onclick={() => removeField(t, f)}><Icon name="close" size={14} /></IconButton>
+									<IconButton label="Remove field" size={24} class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onclick={() => removeField(t, f)}><Icon name="x" size={14} /></IconButton>
 								{/if}
 							</span>
 						</div>

@@ -50,11 +50,11 @@
 					onclick={() => onsteerqueued(message.id)}
 					class="flex min-h-6 flex-none items-center gap-1 rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg"
 				>
-					<Icon name="steer" size={14} /><span class="max-sm:hidden">Steer</span>
+					<Icon name="corner-down-right" size={14} /><span class="max-sm:hidden">Steer</span>
 				</button>
 			{/if}
 			{#if onremovequeued && message.removable !== false && !message.steering}
-				<button type="button" aria-label="Remove queued message" onclick={() => onremovequeued(message.id)} class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg"><Icon name="close" size={14} /></button>
+				<button type="button" aria-label="Remove queued message" onclick={() => onremovequeued(message.id)} class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg"><Icon name="x" size={14} /></button>
 			{/if}
 		</div>
 	{/each}

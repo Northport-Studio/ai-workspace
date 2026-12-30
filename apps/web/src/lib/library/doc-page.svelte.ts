@@ -371,7 +371,7 @@ export class DocPageState {
 			}
 			case "repo": {
 				const repo = repoOf(ref.target);
-				return { id: ref.target, kind: "repo", icon: "repo", label: "Repository", tag: "Repo", title: repo?.title || ref.title || ref.target, meta: repo ? `Repository · read-only clone at ${repo.branch}` : "Repository" };
+				return { id: ref.target, kind: "repo", icon: "book-marked", label: "Repository", tag: "Repo", title: repo?.title || ref.title || ref.target, meta: repo ? `Repository · read-only clone at ${repo.branch}` : "Repository" };
 			}
 			case "doc": {
 				const doc = this.library.docs.find((meta) => meta.id === ref.target);

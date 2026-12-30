@@ -40,15 +40,15 @@
 		{ key: "a", icon: "layers", label: "Bulk select for assets", href: "#", status: { label: "Asks a question", tone: "warn" }, who: "Claude Code", action: { label: "Answer", onclick: () => (note = "answer") } },
 		{ key: "b", icon: "layers", label: "Rename buckets to spaces", href: "#", status: { label: "Spec waits for review", tone: "warn" }, who: "Claude Code", action: { label: "Review spec", onclick: () => (note = "review spec") } },
 
-		{ key: "h", icon: "note", label: "Pricing page copy", href: "#", status: { label: "Asks a question", tone: "warn" }, who: "Doc", action: { label: "Answer", onclick: () => (note = "answer doc") } },
+		{ key: "h", icon: "sticky-note", label: "Pricing page copy", href: "#", status: { label: "Asks a question", tone: "warn" }, who: "Doc", action: { label: "Answer", onclick: () => (note = "answer doc") } },
 		{ key: "d", icon: "layers", label: "Search across sheets", href: "#", status: { label: "Ready to review", tone: "ok" }, who: "Codex", action: { label: "Review", onclick: () => (note = "review") } },
 	];
 	const FILES: HomeListRow[] = [
-		{ key: "tab:doc:doc_limits", ref: { kind: "doc", id: "doc_limits", label: "Upload limits" }, icon: "note", label: "Upload limits", href: "#", kind: "Doc", when: "Open tab", note: "You wrote something and did not send it" },
+		{ key: "tab:doc:doc_limits", ref: { kind: "doc", id: "doc_limits", label: "Upload limits" }, icon: "sticky-note", label: "Upload limits", href: "#", kind: "Doc", when: "Open tab", note: "You wrote something and did not send it" },
 		{ key: "tab:project:bulk", ref: { kind: "project", id: "bulk", label: "Bulk select for assets" }, icon: "layers", label: "Bulk select for assets", href: "#", kind: "Project", when: "Open tab", note: "You selected “Reuse the action bar from the users…”" },
-		{ key: "e", ref: { kind: "doc", id: "doc_mainspec", label: "Main spec" }, icon: "note", label: "Main spec", href: "#", kind: "Doc · opened often", who: "Hannah", when: "2 min ago" },
+		{ key: "e", ref: { kind: "doc", id: "doc_mainspec", label: "Main spec" }, icon: "sticky-note", label: "Main spec", href: "#", kind: "Doc · opened often", who: "Hannah", when: "2 min ago" },
 		{ key: "f", icon: "monitor", label: "Bulk bar", href: "#", kind: "Prototype", who: "Claude Code", when: "1 h ago" },
-		{ key: "g", icon: "repo", label: "atlas", href: "#", kind: "Repository", who: "Alex", when: "today" },
+		{ key: "g", icon: "book-marked", label: "atlas", href: "#", kind: "Repository", who: "Alex", when: "today" },
 	];
 	const START: HomeListRow[] = [
 		{ key: "repo", label: "Connect a repository", detail: "Agents work on its code, each in its own container. Ask, Project and Prototype need one.", action: { label: "Connect GitHub", primary: true, onclick: () => (note = "connect") } },
@@ -68,8 +68,8 @@
 {:else if kind === "ComposerPicker"}
 	<div class="flex flex-wrap items-center gap-2">
 		<ComposerPicker label="Project" icon="layers" onpick={() => (note = "mode")} />
-		<ComposerPicker label="atlas" detail="main" icon="repo" ariaLabel="Repository: atlas main" {open} onpick={() => (note = "repository")} />
-		<ComposerPicker label="Choose a repository" icon="repo" disabled={look === "disabled"} onpick={() => (note = "repository")} />
+		<ComposerPicker label="atlas" detail="main" icon="book-marked" ariaLabel="Repository: atlas main" {open} onpick={() => (note = "repository")} />
+		<ComposerPicker label="Choose a repository" icon="book-marked" disabled={look === "disabled"} onpick={() => (note = "repository")} />
 	</div>
 {:else if kind === "HomeList"}
 	<div class="w-full max-w-[1016px]">

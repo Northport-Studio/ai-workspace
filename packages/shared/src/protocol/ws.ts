@@ -176,6 +176,10 @@ export const ServerEventName = z.enum([
 	"inbox.thread",
 	/** On a conversation's members' channels: a reaction was added or taken back, `{ conversationId, messageId }`. */
 	"conversation.reaction",
+	/** On an org's channel: a run of any kind entered the run index or started, `{ orgId, runId, projectId, kind, status }`. */
+	"run.started",
+	/** On an org's channel: an indexed run ended (or moved), `{ orgId, runId, projectId, kind, status }`. */
+	"run.ended",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

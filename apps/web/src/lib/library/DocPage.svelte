@@ -199,9 +199,9 @@
 			{/if}
 		{/if}
 		{#if chatHidden && !phone}
-			<span class="flex-none" data-doc-show-chat><Button title="Show the chat (⌘.)" onclick={chatHidden.onshow}><Icon name="chat" size={16} /><span class="pane-compact:sr-only">Chat</span><span class="font-normal text-fg-muted">{chatHidden.count}</span></Button></span>
+			<span class="flex-none" data-doc-show-chat><Button title="Show the chat (⌘.)" onclick={chatHidden.onshow}><Icon name="message-square" size={16} /><span class="pane-compact:sr-only">Chat</span><span class="font-normal text-fg-muted">{chatHidden.count}</span></Button></span>
 		{/if}
-		<IconButton label="More doc actions" variant={phone ? "bare" : "outline"} size={phone ? 44 : 36} haspopup="menu" expanded={!!menu} onclick={(event) => (menu = menu ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={16} /></IconButton>
+		<IconButton label="More doc actions" variant={phone ? "bare" : "outline"} size={phone ? 44 : 36} haspopup="menu" expanded={!!menu} onclick={(event) => (menu = menu ? null : (event.currentTarget as HTMLElement))}><Icon name="ellipsis" size={16} /></IconButton>
 	</div>
 	{#if meta && !isPaneFrame()}
 		<!-- The doc's context: what it refers to, so what an agent reads when work starts from it. Add mentions more at its end. -->
@@ -223,7 +223,7 @@
 		>
 			{#snippet extra()}
 				{#if !library.readOnly}
-					<span class="flex-none" data-doc-add-repo><Button variant="ghost" title="Mention a repository of the workspace at the end of the doc: work started from the doc begins with the repositories it references" onclick={() => pageEditor?.pickRepoAtEnd()}><Icon name="repo" size={16} />Add repo</Button></span>
+					<span class="flex-none" data-doc-add-repo><Button variant="ghost" title="Mention a repository of the workspace at the end of the doc: work started from the doc begins with the repositories it references" onclick={() => pageEditor?.pickRepoAtEnd()}><Icon name="book-marked" size={16} />Add repo</Button></span>
 				{/if}
 			{/snippet}
 		</ProjectContextBar>
@@ -261,7 +261,7 @@
 							{#each meta.suggestions ?? [] as name, i (i)}
 								<button type="button" class={["inline-flex h-6 items-center rounded-control border px-2 text-small", i === 0 ? "border-accent-text bg-accent-subtle font-medium text-accent-text" : "border-line bg-surface text-fg hover:bg-surface-hover"]} data-doc-suggestion={i} onclick={() => library.rename(meta.id, name)}>{name}</button>
 							{/each}
-							<IconButton label="Other names" size={24} onclick={() => void library.suggest(meta.id)}><Icon name="refresh" size={12} /></IconButton>
+							<IconButton label="Other names" size={24} onclick={() => void library.suggest(meta.id)}><Icon name="refresh-cw" size={12} /></IconButton>
 							{#if meta.suggestions?.length}<span title="If you don't pick one, the first is used after 5 minutes" data-doc-auto>· auto in {autoIn} min</span>{:else}<span>· names come as you write</span>{/if}
 						</div>
 					{/if}
@@ -320,7 +320,7 @@
 			<div class="flex w-full max-w-[720px] flex-col gap-2" bind:clientHeight={composerHeight}>
 				{#if unsent}
 					<div class="pointer-events-auto flex min-w-0 items-center gap-2 rounded-panel border border-accent-text bg-surface py-2 pl-3 pr-2 shadow-overlay" role="status" data-doc-unsent-answers={unsent}>
-						<Icon name="question" size={14} class="flex-none text-accent-text" />
+						<Icon name="message-circle-question" size={14} class="flex-none text-accent-text" />
 						<span class="min-w-0 flex-1 truncate text-small text-fg">
 							{unsent} answer{unsent === 1 ? "" : "s"} not sent yet{#if stillOpen}<span class="text-fg-muted"> · {stillOpen} question{stillOpen === 1 ? "" : "s"} still open</span>{/if}
 						</span>

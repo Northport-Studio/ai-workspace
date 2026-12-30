@@ -26,7 +26,7 @@ export function messagesSection(conversations: ConversationDto[], inboxHref: str
 		...(start && {
 			add: { label: "New message", onselect: () => start("dm") },
 			menu: [
-				{ id: "dm", label: "New direct message", icon: "at" as const, onselect: () => start("dm") },
+				{ id: "dm", label: "New direct message", icon: "at-sign" as const, onselect: () => start("dm") },
 				{ id: "channel", label: "New channel", icon: "hash" as const, onselect: () => start("channel") },
 			],
 		}),

@@ -110,7 +110,7 @@
 				{/if}
 				{#if onbeside}<span class="flex flex-none" data-file-dialog-beside><IconButton label="Open beside" onclick={onbeside}><Icon name="panel-right" size={16} /></IconButton></span>{/if}
 				{#if more.length && onmore}
-					<span class="flex flex-none" bind:this={moreButton} data-file-dialog-more><IconButton label="More" active={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Icon name="dots" size={16} /></IconButton></span>
+					<span class="flex flex-none" bind:this={moreButton} data-file-dialog-more><IconButton label="More" active={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Icon name="ellipsis" size={16} /></IconButton></span>
 				{/if}
 			{/snippet}
 		</WindowHeader>

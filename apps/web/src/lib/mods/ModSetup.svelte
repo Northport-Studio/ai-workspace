@@ -119,7 +119,7 @@
 						{:else if step.type === "text"}
 							<p class="m-0 max-w-[68ch] whitespace-pre-line text-body">{step.text}</p>
 						{:else if step.type === "link"}
-							<a href={step.url} target="_blank" rel="noopener noreferrer" class="flex w-fit items-center gap-1.5 text-body">{step.label}<Icon name="external" size={16} /></a>
+							<a href={step.url} target="_blank" rel="noopener noreferrer" class="flex w-fit items-center gap-1.5 text-body">{step.label}<Icon name="external-link" size={16} /></a>
 						{:else if step.type === "secret"}
 							{@const s = setup.secrets.find((x) => x.name === step.name)}
 							{@const scope = s?.scope === "org" ? "org" : "person"}

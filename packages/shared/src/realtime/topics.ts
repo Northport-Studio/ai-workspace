@@ -31,7 +31,8 @@ export function parseTopic(channel: string): { kind: TopicKind; id: string } | n
 export interface TopicPayloads {
 	"item.created": { projectId: string; itemId: string; key: string; item: unknown };
 	"item.changed": { projectId: string; itemId: string; key: string; changed: string[]; item?: unknown };
-	"item.moved": { projectId: string; itemId: string; key: string; status: string };
+	/** `by`: the person who moved it by hand (W3); absent when the derived status moved by itself. */
+	"item.moved": { projectId: string; itemId: string; key: string; status: string; by?: string | null; stored?: string | null };
 	"item.deleted": { projectId: string; itemId: string; key: string; movedTo?: string | null };
 	"item.relation": { projectId: string; itemId: string };
 	"queue.changed": { projectId: string };
@@ -42,12 +43,14 @@ export interface TopicPayloads {
 	"conversation.changed": unknown;
 	"conversation.message": unknown;
 	"conversation.reaction": { conversationId: string; messageId: string };
+	"run.started": { orgId: string; runId: string; projectId: string | null; kind: string; status: string };
+	"run.ended": { orgId: string; runId: string; projectId: string | null; kind: string; status: string };
 }
 export type TopicEventName = keyof TopicPayloads & ServerEventName;
 
 /** Which topic kind each event goes out on. `views.changed` goes on `org` for shared views and `user` for a person's own. */
 export const TOPIC_EVENTS: Record<TopicKind, readonly TopicEventName[]> = {
 	project: ["item.created", "item.changed", "item.moved", "item.deleted", "item.relation", "queue.changed"],
-	org: ["views.changed", "conversation.changed", "conversation.message", "conversation.reaction"],
+	org: ["views.changed", "conversation.changed", "conversation.message", "conversation.reaction", "run.started", "run.ended"],
 	user: ["inbox.entry", "inbox.thread", "pins.changed", "views.changed", "conversation.changed", "conversation.message", "conversation.reaction"],
 };

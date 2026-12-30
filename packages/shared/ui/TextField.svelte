@@ -112,6 +112,6 @@
 		/>
 	</span>
 	{#if error}
-		<span class="flex items-start gap-1.5 text-small text-danger-text" role="alert"><Icon name="alert" size={16} class="mt-0.5" />{error}</span>
+		<span class="flex items-start gap-1.5 text-small text-danger-text" role="alert"><Icon name="circle-alert" size={16} class="mt-0.5" />{error}</span>
 	{:else if hint}<span class="text-small text-fg-muted">{hint}</span>{/if}
 </label>

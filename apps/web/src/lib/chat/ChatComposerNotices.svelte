@@ -33,7 +33,7 @@
 			{chat.problem.message}
 			{#if chat.problem.code === "vault_missing" && vaultHref}<a href={vaultHref} class="underline hover:text-fg" data-chat-vault-approve>Approve it on the Computers page</a>{/if}
 			{#snippet action()}
-				<IconButton label="Dismiss" size={24} onclick={() => chat.dismissProblem()}><Icon name="close" size={16} /></IconButton>
+				<IconButton label="Dismiss" size={24} onclick={() => chat.dismissProblem()}><Icon name="x" size={16} /></IconButton>
 			{/snippet}
 		</Banner>
 	{/if}
@@ -48,10 +48,10 @@
 		<div role="status" class="flex flex-none items-center gap-2 rounded-control bg-warn-bg px-3 py-2 text-small text-warn-text" data-chat-elsewhere>
 			<Icon name="file-text" size={14} class="flex-none" />
 			<span class="min-w-0 flex-1"><strong>Not attached to {docTitle}.</strong> {detached.title ? `This chat is on ${detached.title}.` : "This chat is not on any doc."}</span>
-			<button type="button" class="inline-flex h-7 flex-none items-center gap-1 rounded-control border border-line bg-bg px-2 text-small text-fg hover:bg-surface-hover max-sm:h-11" data-open-doc-chats onclick={onshowdocchats}><Icon name="chat" size={12} />{docTitle}'s chats</button>
+			<button type="button" class="inline-flex h-7 flex-none items-center gap-1 rounded-control border border-line bg-bg px-2 text-small text-fg hover:bg-surface-hover max-sm:h-11" data-open-doc-chats onclick={onshowdocchats}><Icon name="message-square" size={12} />{docTitle}'s chats</button>
 		</div>
 	{/if}
 	{#if oneditcontext}
-		<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={oneditcontext}><Icon name="sliders" size={16} class="text-fg-muted" />Edit context</button>
+		<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={oneditcontext}><Icon name="sliders-horizontal" size={16} class="text-fg-muted" />Edit context</button>
 	{/if}
 </div>

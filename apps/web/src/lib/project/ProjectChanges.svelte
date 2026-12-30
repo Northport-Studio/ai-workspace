@@ -20,7 +20,6 @@
 	import type { CommentThread as Thread } from "#lib/comments/comments.svelte.ts";
 	import type { GitFileChange } from "#lib/code/git.svelte.ts";
 	import { filesToResolve } from "#lib/code/resolve-files.ts";
-	import "#lib/code/highlight.css";
 	import { operationName } from "#lib/container/git-ladder.ts";
 	import type { Hotkey } from "#lib/hotkeys.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
@@ -203,7 +202,7 @@
 		<ul class="m-0 flex list-none flex-col border-b border-line px-5 py-2 max-sm:px-4" data-changes-removed>
 			{#each changes.removed as gone (gone.linkId)}
 				<li class="flex min-h-9 flex-wrap items-center gap-x-2 text-small" data-worktree={gone.slug}>
-					<Icon name="branch" size={14} class="text-fg-muted" />
+					<Icon name="git-branch" size={14} class="text-fg-muted" />
 					<span class="min-w-0 flex-1 truncate"><span class="font-mono">{gone.branch}</span>, worktree removed</span>
 					{#if gone.additions || gone.deletions}<span class="font-mono"><span class="text-ok-text">+{gone.additions}</span> <span class="text-danger-text">-{gone.deletions}</span></span>{/if}
 					{#if gone.pr}<a href={gone.pr.url} target="_blank" rel="noopener noreferrer" class="text-accent-text underline underline-offset-2" data-git-pr={gone.pr.state}>PR #{gone.pr.number} {gone.pr.state === "merged" ? "Merged" : gone.pr.state === "closed" ? "Closed" : "Open"}</a>{/if}
@@ -234,7 +233,7 @@
 						</div>
 						<ul class="m-0 flex list-none flex-col p-0" data-changes-saved>
 							{#each saved as one (one.linkId)}
-								<li class="flex min-h-9 items-center gap-2 text-small" data-changes-saved-repo={one.slug}><Icon name="branch" size={14} class="text-fg-muted" /><span class="min-w-0 flex-1 truncate font-mono">{one.branch}</span><span class="font-mono"><span class="text-ok-text">+{one.additions}</span> <span class="text-danger-text">−{one.deletions}</span></span><span class="text-fg-muted">{plural(one.commits, "commit")}</span></li>
+								<li class="flex min-h-9 items-center gap-2 text-small" data-changes-saved-repo={one.slug}><Icon name="git-branch" size={14} class="text-fg-muted" /><span class="min-w-0 flex-1 truncate font-mono">{one.branch}</span><span class="font-mono"><span class="text-ok-text">+{one.additions}</span> <span class="text-danger-text">−{one.deletions}</span></span><span class="text-fg-muted">{plural(one.commits, "commit")}</span></li>
 							{/each}
 						</ul>
 					</section>
@@ -326,7 +325,7 @@
 								{#if git.files.length}<span class="text-small text-fg-muted max-sm:hidden" data-changes-viewed>{changes.viewedCount} of {git.files.length} viewed</span>{/if}
 								{#if container.review}<ReviewerStatus state={container.review.state} agent={container.review.agent} comments={container.review.comments} summary={container.review.summary} error={container.review.error} />{/if}
 								{#if review && toSend.length && !readOnly}
-									<span class="flex" data-diff-send-all><Button size="xs" variant="secondary" loading={review.sending === `all:${repo.slug}`} onclick={() => void review.sendAll(repo.slug, git.files.map((file) => file.path))}><Icon name="chat" size={14} />Send {plural(toSend.length, "comment")} to {review.agent}</Button></span>
+									<span class="flex" data-diff-send-all><Button size="xs" variant="secondary" loading={review.sending === `all:${repo.slug}`} onclick={() => void review.sendAll(repo.slug, git.files.map((file) => file.path))}><Icon name="message-square" size={14} />Send {plural(toSend.length, "comment")} to {review.agent}</Button></span>
 								{/if}
 								{#if review && sentBefore}<span class="text-small text-fg-muted" data-diff-sent-before>{sentBefore} sent to {review.agent}, not answered yet</span>{/if}
 								<span class={["min-w-0 truncate text-small text-fg-muted", !changes.selectedCommit && "sr-only"]} data-git-heading>{heading}</span>

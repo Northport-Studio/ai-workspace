@@ -13,12 +13,12 @@ export type WorkMode = "ask" | "work" | "prototype" | "investigate" | "refine";
 
 /** Each mode, with `hint`: what it does in a word or two, at the end of its row in the mode menu. */
 export const WORK_MODES: { value: WorkMode; label: string; icon: IconName; hint?: string }[] = [
-	{ value: "ask", label: "Ask", icon: "chat", hint: "Answers only" },
+	{ value: "ask", label: "Ask", icon: "message-square", hint: "Answers only" },
 	{ value: "work", label: "Project", icon: "layers", hint: "Changes code" },
 	{ value: "prototype", label: "Prototype", icon: "monitor", hint: "Mocks screens" },
 
 	{ value: "investigate", label: "Research project", icon: "search" },
-	{ value: "refine", label: "Refine", icon: "refresh" },
+	{ value: "refine", label: "Refine", icon: "refresh-cw" },
 ];
 
 /** The primary button's word: it follows the mode, and for Work whether a spec is written first. */

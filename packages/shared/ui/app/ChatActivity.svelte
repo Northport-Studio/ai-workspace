@@ -84,7 +84,7 @@
 		{#if running}
 			<Spinner size={14} />
 		{:else}
-			<Icon name="terminal" size={16} class="flex-none" />
+			<Icon name="square-terminal" size={16} class="flex-none" />
 		{/if}
 		<span class="min-w-0 flex-1 truncate">{headline}</span>
 		{#if lines && (lines.added || lines.removed)}

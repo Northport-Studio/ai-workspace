@@ -85,8 +85,15 @@ const MARKETING_LIBRARY: Mocks[number] = {
 	},
 };
 
-/** The design system's sections (`catalog/registry.ts`), each drawn whole under `?section=`. */
-const SECTIONS = ["primitives", "controls", "app", "canvas", "container", "files", "conflicts", "settings", "apps", "monitors", "status", "boards", "navigation", "specs", "stats", "prototypes", "resources", "actions"];
+/** The design system's sections made of stories (`catalog/registry.ts`, round 3), each drawn whole under `?section=`. */
+const SECTIONS = ["actions", "menus", "inputs", "collections", "navigation", "feedback", "objects", "layout", "data", "code", "rich"];
+/** The sections that are sheets of their own, with what each waits for. */
+const SHEETS: [id: string, waitFor: string][] = [
+	["foundations", "[data-foundations-colour]"],
+	["hierarchy", "[data-hierarchy-levels]"],
+	["logo-marks", "[data-agent-marks] [data-agent-logo]"],
+	["dark", "[data-dark-sheet] [data-theme-copy='dark']"],
+];
 
 /** A signed-in page of the seeded workspace: `[id, path, waitFor]`. */
 const PAGES: [id: string, path: string, waitFor: string][] = [
@@ -171,10 +178,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 
 	// ── The design system: its front page, then each section whole ──
 	{ id: "design-system", path: "/design-system", waitFor: "[data-section='overview'] a" },
-	{ id: "design-system-tokens", path: "/design-system?section=tokens", waitFor: "[data-gray-scale]" },
+	...SHEETS.map(([id, waitFor]): CaptureTarget => ({ id: `design-system-${id}`, path: `/design-system?section=${id}`, waitFor })),
 	// It waits for the frame's document too (`data-frame-ready`), so the custom element is drawn, not blank.
-	{ id: "design-system-views", path: "/design-system?section=views", waitFor: "[data-view-frame][data-frame-ready]" },
+	{ id: "design-system-patterns", path: "/design-system?section=patterns", waitFor: "[data-view-frame][data-frame-ready]" },
 	...SECTIONS.map((id): CaptureTarget => ({ id: `design-system-${id}`, path: `/design-system?section=${id}`, waitFor: `[data-section='${id}'] [data-component]` })),
+	...SHEETS.map(([id, waitFor]): CaptureTarget => ({ id: `design-system-${id}-comfortable`, path: `/design-system?section=${id}&scale=comfortable`, waitFor })),
 
 	// ── Marketing, docs and auth: static pages that need no API ──
 	{ id: "home", path: "/", waitFor: "#hero" },

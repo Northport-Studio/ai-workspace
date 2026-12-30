@@ -39,7 +39,7 @@
 	{#if repo && onremove}
 		<MenuDivider />
 		<span class="contents" data-menu-remove-repo>
-			<MenuItem tone="danger" onselect={onremove}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}Remove from workspace…</MenuItem>
+			<MenuItem tone="danger" onselect={onremove}>{#snippet leading()}<Icon name="trash-2" size={16} class="flex-none" />{/snippet}Remove from workspace…</MenuItem>
 		</span>
 	{/if}
 </Menu>

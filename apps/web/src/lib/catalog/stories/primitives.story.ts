@@ -70,8 +70,8 @@ export default [
 			disabled: { control: "boolean" },
 			toggle: { control: "boolean" },
 		},
-		args: { label: "Workspace settings", icon: "gear", variant: "outline", size: 32, active: false, disabled: false, toggle: false },
-		presets: { Outline: {}, Bare: { variant: "bare", label: "Close", icon: "close" }, Active: { active: true, toggle: true, label: "Show the panel", icon: "panel-right" }, Disabled: { disabled: true } },
+		args: { label: "Workspace settings", icon: "settings", variant: "outline", size: 32, active: false, disabled: false, toggle: false },
+		presets: { Outline: {}, Bare: { variant: "bare", label: "Close", icon: "x" }, Active: { active: true, toggle: true, label: "Show the panel", icon: "panel-right" }, Disabled: { disabled: true } },
 	}),
 	defineStory({
 		component: "Icon",

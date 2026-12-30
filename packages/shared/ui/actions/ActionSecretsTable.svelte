@@ -49,7 +49,7 @@
 			<span class="min-w-0 truncate text-small text-fg-muted" role="cell"><span class="md:hidden">Last used </span>{secret.lastUsed}</span>
 			<span class="min-w-0 truncate text-small" role="cell">{secret.scope}</span>
 			<span class="max-md:absolute max-md:right-2 max-md:top-2" role="cell">
-				<IconButton label={`More for ${secret.name}`} variant="bare" size={28} active={open === secret.id} onclick={(event) => onmenu(secret.id, event.currentTarget as HTMLElement)}><Icon name="dots" size={14} /></IconButton>
+				<IconButton label={`More for ${secret.name}`} variant="bare" size={28} active={open === secret.id} onclick={(event) => onmenu(secret.id, event.currentTarget as HTMLElement)}><Icon name="ellipsis" size={14} /></IconButton>
 			</span>
 		</div>
 	{/each}

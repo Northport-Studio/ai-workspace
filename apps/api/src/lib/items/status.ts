@@ -8,7 +8,7 @@ import { type DerivedItemStatus, deriveItemStatus, type ItemQueueEntry, type Ite
 import { normalizeLifecycle, tryNormalize } from "@yard/shared/normalize";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
-import { chat, chatQueue, container, item, itemRepo, project, task } from "../../db/schema/index.ts";
+import { chat, chatQueue, container, item, itemQueue, itemRepo, project, task } from "../../db/schema/index.ts";
 import type { Broker } from "../../ws/broker.ts";
 import { publishProject } from "../realtime.ts";
 
@@ -24,7 +24,10 @@ export async function itemStatusInput(db: Db, row: ItemRow): Promise<{ input: It
 	const [c] = row.containerId ? await db.select({ status: container.status, agentState: container.agentState, unstarted: container.unstarted }).from(container).where(eq(container.id, row.containerId)) : [];
 	const [t] = row.taskId ? await db.select({ status: task.status }).from(task).where(eq(task.id, row.taskId)) : [];
 	const chatOf = row.containerId ? or(eq(chat.itemId, row.id), eq(chat.containerId, row.containerId)) : eq(chat.itemId, row.id);
-	const queue = await db.select({ heldBy: chatQueue.heldBy }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(chatOf);
+	const chatQueued = await db.select({ heldBy: chatQueue.heldBy }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(chatOf);
+	// A Start work waiting in the project's queue (W4) is queued too; one waiting out a usage limit is held.
+	const startQueued = await db.select({ heldUntil: itemQueue.heldUntil }).from(itemQueue).where(and(eq(itemQueue.itemId, row.id), eq(itemQueue.state, "pending")));
+	const queue = [...chatQueued, ...startQueued.map((q) => ({ heldBy: q.heldUntil && q.heldUntil > new Date() ? "item_queue" : null }))];
 	const repoOf = row.containerId ? or(eq(itemRepo.itemId, row.id), eq(itemRepo.containerId, row.containerId)) : eq(itemRepo.itemId, row.id);
 	const [conflicts] = await db
 		.select({ n: sql<number>`count(*)::int` })
@@ -39,6 +42,7 @@ export async function itemStatusInput(db: Db, row: ItemRow): Promise<{ input: It
 			containerStatus: c?.status ?? null,
 			taskStatus: t?.status ?? null,
 			lifecycle: life.ok ? life.value : null,
+			planState: row.planState,
 			openConflicts: conflicts?.n ?? 0,
 			unstarted: c ? c.unstarted : row.unstarted,
 		},
@@ -57,8 +61,9 @@ export async function itemStatusOf(db: Db, row: ItemRow): Promise<DerivedItemSta
  * when there is no such item. Safe to call as often as anything changes: an unchanged status writes nothing.
  */
 export async function refreshItemStatus(deps: ItemStatusDeps, itemId: string, options: { quiet?: boolean } = {}): Promise<DerivedItemStatus | null> {
-	const [row] = await deps.db.select().from(item).where(eq(item.id, itemId));
+	let [row] = await deps.db.select().from(item).where(eq(item.id, itemId));
 	if (!row) return null;
+	row = await planWaits(deps.db, row);
 	const derived = await itemStatusOf(deps.db, row);
 	const [changed] = await deps.db
 		.update(item)
@@ -67,6 +72,20 @@ export async function refreshItemStatus(deps: ItemStatusDeps, itemId: string, op
 		.returning({ projectId: item.projectId, number: item.number });
 	if (changed && !options.quiet) await publishItemMoved(deps, changed.projectId, itemId, changed.number, derived.status);
 	return derived;
+}
+
+/**
+ * Plan first (W4): the spec turn ended and the spec waits as a draft, so the plan waits for a person's approval
+ * (Needs you). Runs on every refresh; a plan already waiting, or one still being written, is left as it is.
+ */
+async function planWaits(db: Db, row: ItemRow): Promise<ItemRow> {
+	if (row.planState !== "drafting" || !row.containerId) return row;
+	const [c] = await db.select({ status: container.status, agentState: container.agentState, unstarted: container.unstarted }).from(container).where(eq(container.id, row.containerId));
+	if (!c || c.unstarted || c.status !== "draft" || c.agentState === "running" || c.agentState === "background") return row;
+	const [queued] = await db.select({ n: sql<number>`count(*)::int` }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(eq(chat.containerId, row.containerId));
+	if ((queued?.n ?? 0) > 0) return row;
+	const [next] = await db.update(item).set({ planState: "waiting_approval" }).where(and(eq(item.id, row.id), eq(item.planState, "drafting"))).returning();
+	return next ?? row;
 }
 
 /** Refreshes the items of containers (a chat's queue changed, a container's agent moved). */
@@ -84,7 +103,7 @@ export async function refreshItemStatusOfChat(deps: ItemStatusDeps, chatId: stri
 }
 
 /** Where item events go: the project topic (F55). One place, so a new topic for items is one change. */
-export async function publishItemMoved(deps: ItemStatusDeps, projectId: string, itemId: string, number: number, status: string): Promise<void> {
+export async function publishItemMoved(deps: ItemStatusDeps, projectId: string, itemId: string, number: number, status: string, manual?: { by: string; stored: string | null }): Promise<void> {
 	const [p] = await deps.db.select({ key: project.key }).from(project).where(eq(project.id, projectId));
-	publishProject(deps.broker, projectId, "item.moved", { projectId, itemId, key: itemKey(p?.key ?? null, number), status });
+	publishProject(deps.broker, projectId, "item.moved", { projectId, itemId, key: itemKey(p?.key ?? null, number), status, ...(manual ? { by: manual.by, stored: manual.stored } : {}) });
 }

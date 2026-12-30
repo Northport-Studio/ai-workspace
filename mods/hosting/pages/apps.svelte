@@ -87,7 +87,7 @@
 			<div class="flex min-h-11 flex-wrap items-center gap-2" data-page-header="page">
 				<h1 class="m-0 min-w-0 flex-1 text-h1 font-bold text-fg max-sm:text-h2">Apps</h1>
 				{#if apps.canEdit && onlyGroup}
-					<IconButton label="More for {onlyGroup.repo}" variant="outline" haspopup="menu" expanded={repoMenu?.repo === onlyGroup.repo} onclick={(event) => toggleRepoMenu(onlyGroup.repo, event)}><Icon name="dots" size={16} /></IconButton>
+					<IconButton label="More for {onlyGroup.repo}" variant="outline" haspopup="menu" expanded={repoMenu?.repo === onlyGroup.repo} onclick={(event) => toggleRepoMenu(onlyGroup.repo, event)}><Icon name="ellipsis" size={16} /></IconButton>
 				{/if}
 				{#if apps.canEdit}
 					<span class="flex flex-none" data-add-app><Button variant="primary" disabled={apps.repos.length === 0} title={apps.repos.length === 0 ? "Add a repository to the workspace first." : undefined} onclick={() => apps.add()}><Icon name="plus" size={16} class="flex-none" />Add app</Button></span>
@@ -118,7 +118,7 @@
 							<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
 								<h2 class="m-0 min-w-0 flex-1 truncate text-body font-bold">{group.title}</h2>
 								{#if apps.canEdit}
-									<IconButton label="More for {group.repo}" variant="outline" haspopup="menu" expanded={repoMenu?.repo === group.repo} onclick={(event) => toggleRepoMenu(group.repo, event)}><Icon name="dots" size={16} /></IconButton>
+									<IconButton label="More for {group.repo}" variant="outline" haspopup="menu" expanded={repoMenu?.repo === group.repo} onclick={(event) => toggleRepoMenu(group.repo, event)}><Icon name="ellipsis" size={16} /></IconButton>
 								{/if}
 							</div>
 						{/if}
@@ -285,7 +285,7 @@
 						{/if}
 						{#if proxied && hostedOn}
 							<div class="flex items-start gap-3 bg-warn-bg px-4 py-2.5" role="status" data-apps-proxied={proxied.proxiedBy}>
-								<Icon name="alert" size={16} class="mt-1 flex-none text-warn-text" />
+								<Icon name="circle-alert" size={16} class="mt-1 flex-none text-warn-text" />
 								<p class="m-0 min-w-0 flex-1 text-body"><span class="font-mono text-small">*.{proxied.domain}</span> belongs to {proxied.runnerName} and this workspace runs on {hostedOn.name}, so {proxied.proxiedBy} passes every request on. That extra hop can make the apps slower.</p>
 							</div>
 						{/if}
@@ -450,7 +450,7 @@
 {#if envs.terminalOf}
 	{@const ref = envs.terminalOf}
 	<Modal width={820} height={560} sheet label="Terminal of {ref.name} in {ref.envName}" onclose={() => (envs.terminalOf = null)}>
-		<WindowHeader icon="terminal" title="Terminal of {ref.name}" subtitle="{ref.envName}: {ref.repo}/{ref.name}" onclose={() => (envs.terminalOf = null)} />
+		<WindowHeader icon="square-terminal" title="Terminal of {ref.name}" subtitle="{ref.envName}: {ref.repo}/{ref.name}" onclose={() => (envs.terminalOf = null)} />
 		<div class="flex min-h-0 flex-1 flex-col" data-dialog="environment-app-terminal">
 			<Terminal workspaceId={workspace.id} container={null} terminalId={() => envs.terminalId(ref)} active />
 		</div>
@@ -495,7 +495,7 @@
 {#if apps.terminalOf}
 	{@const ref = apps.terminalOf}
 	<Modal width={820} height={560} sheet label="Terminal of {ref.name}" onclose={() => apps.closeTerminal()}>
-		<WindowHeader icon="terminal" title="Terminal of {ref.name}" subtitle="{ref.repo}/{ref.name}" onclose={() => apps.closeTerminal()} />
+		<WindowHeader icon="square-terminal" title="Terminal of {ref.name}" subtitle="{ref.repo}/{ref.name}" onclose={() => apps.closeTerminal()} />
 		<div class="flex min-h-0 flex-1 flex-col" data-dialog="app-terminal">
 			<Terminal workspaceId={workspace.id} container={null} terminalId={() => apps.terminalId(ref)} active />
 		</div>

@@ -160,7 +160,7 @@
 </script>
 
 {#snippet inTag()}
-	<span class="inline-flex h-6 flex-none items-center gap-1 whitespace-nowrap rounded-control bg-surface-active px-2 text-small text-fg" data-picker-taken><Icon name="check-circle" size={14} class="flex-none text-ok-text" />{takenLabel}</span>
+	<span class="inline-flex h-6 flex-none items-center gap-1 whitespace-nowrap rounded-control bg-surface-active px-2 text-small text-fg" data-picker-taken><Icon name="circle-check" size={14} class="flex-none text-ok-text" />{takenLabel}</span>
 {/snippet}
 
 {#snippet selectAllButton(all: boolean, total: number, onclick: () => void)}

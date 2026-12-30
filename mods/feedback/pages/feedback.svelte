@@ -243,7 +243,7 @@
 			<PageHeader bold title="Feedback" description="What people sent from the form and the API, and the follow-ups closed projects left open.">
 				{#snippet action()}
 					{#if form}<span data-feedback-form-state={form.published ? "published" : "draft"}><Status label={form.published ? "Form published" : "Form draft"} tone={form.published ? "ok" : "neutral"} variant="plain" /></span>{/if}
-					<span data-feedback-settings><Button variant="secondary" size="sm" onclick={() => (settingsOpen = true)}><Icon name="gear" size={16} />Settings</Button></span>
+					<span data-feedback-settings><Button variant="secondary" size="sm" onclick={() => (settingsOpen = true)}><Icon name="settings" size={16} />Settings</Button></span>
 				{/snippet}
 			</PageHeader>
 
@@ -371,7 +371,7 @@
 										<div class="flex flex-none items-center gap-[2px] max-sm:w-full max-sm:pl-[40px]" data-feedback-actions>
 											{#if makes([e])}<span data-feedback-make><Button variant="secondary" size="sm" class={menu?.kind === "make" && menu.entry.id === e.id ? "bg-surface-active" : ""} onclick={(event) => openMenu("make", e, event)}>Make<Icon name="chevron-down" size={14} /></Button></span>{/if}
 											{#if e.status !== "done"}<IconButton label="Mark done" disabled={inbox.busy !== null} onclick={() => void inbox.setStatus(e.id, "done")}><Icon name="check" size={16} /></IconButton>{/if}
-											<span class="flex" data-feedback-more><IconButton label="More" active={menu?.kind === "more" && menu.entry.id === e.id} onclick={(event) => openMenu("more", e, event)}><Icon name="dots" size={16} /></IconButton></span>
+											<span class="flex" data-feedback-more><IconButton label="More" active={menu?.kind === "more" && menu.entry.id === e.id} onclick={(event) => openMenu("more", e, event)}><Icon name="ellipsis" size={16} /></IconButton></span>
 										</div>
 									{/if}
 								{/if}
@@ -434,7 +434,7 @@
 		{#if entry.status !== "new"}<MenuItem disabled={inbox.busy !== null} onselect={() => void inbox.setStatus(entry.id, "new")}>{#snippet leading()}<Icon name="circle" size={16} class="flex-none text-fg-muted" />{/snippet}Mark new</MenuItem>{/if}
 		<MenuItem disabled={inbox.busy !== null} onselect={() => void inbox.setArchived(entry.id, !entry.archivedAt)}>{#snippet leading()}<Icon name="archive" size={16} class="flex-none text-fg-muted" />{/snippet}{entry.archivedAt ? "Restore" : "Archive"}</MenuItem>
 		<MenuDivider />
-		<MenuItem tone="danger" onselect={() => inbox.remove(entry.id)}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}Delete</MenuItem>
+		<MenuItem tone="danger" onselect={() => inbox.remove(entry.id)}>{#snippet leading()}<Icon name="trash-2" size={16} class="flex-none" />{/snippet}Delete</MenuItem>
 	</Menu>
 {/if}
 

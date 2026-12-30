@@ -74,7 +74,7 @@
 	];
 	const WORKSPACE_ACTIONS: NavMenuAction[] = [
 		{ id: "new", label: "New workspace", icon: "plus" },
-		{ id: "all", label: "All workspaces", icon: "grid" },
+		{ id: "all", label: "All workspaces", icon: "layout-grid" },
 	];
 	const PROJECT_GROUPS: NavMenuGroup[] = [
 		{ heading: "Needs you", items: [{ id: "p1", name: "Upload retry with backoff", detail: "Answer 1 question", meta: "ctr/upload-retry", mono: true, status: { label: "Needs input", tone: "warn" } }] },
@@ -117,7 +117,7 @@
 		{ label: "Files", href: "#TopNav" },
 	];
 	const WORKSPACE_VIEWS: ViewTab[] = [
-		{ id: "board", label: "Board", icon: "board", key: "1" },
+		{ id: "board", label: "Board", icon: "frame", key: "1" },
 		{ id: "files", label: "Files", icon: "folder", key: "2" },
 	];
 	const PROJECT_VIEWS: ViewTab[] = [
@@ -125,12 +125,12 @@
 		{ id: "context", label: "Context", icon: "layers", key: "2" },
 		{ id: "progress", label: "Progress", icon: "list", count: "4 of 9", key: "3" },
 		{ id: "files", label: "Files", icon: "folder", key: "4" },
-		{ id: "git", label: "Git", icon: "branch", count: "#214" },
+		{ id: "git", label: "Git", icon: "git-branch", count: "#214" },
 		{ id: "apps", label: "Apps", icon: "server" },
 	];
 	const entry = (id: string, label: string, detail: string, icon: SettingsScope["entries"][number]["icon"]) => ({ id, label, detail, icon, href: "#SettingsMenu" });
 	const SETTINGS_SCOPES: SettingsScope[] = [
-		{ id: "workspace", label: "This workspace", detail: "useyard.app", mono: true, icon: "grid", entries: [entry("general", "General", "Name, description, archive", "gear"), entry("repositories", "Repositories", "Connected repositories", "repo"), entry("runner", "Computer", "hel-1, move to another", "server"), entry("resources", "Resources", "CPU, memory, /dev/shm", "sliders")] },
+		{ id: "workspace", label: "This workspace", detail: "useyard.app", mono: true, icon: "layout-grid", entries: [entry("general", "General", "Name, description, archive", "gear"), entry("repositories", "Repositories", "Connected repositories", "repo"), entry("runner", "Computer", "hel-1, move to another", "server"), entry("resources", "Resources", "CPU, memory, /dev/shm", "sliders")] },
 		{ id: "runner", label: "Computer", detail: "hel-1", mono: true, icon: "server", entries: [entry("general", "General", "Name, kind, version", "gear"), entry("hosting", "Hosting", "Apps, domain, ports", "globe")] },
 		{ id: "org", label: "Organisation", detail: "Northport Studio", avatar: { name: "Northport Studio", seed: "o1" }, entries: [entry("general", "General", "Name, address, logo", "gear"), entry("members", "Members", "People and invitations", "users"), entry("billing", "Billing", "Plan and invoices", "key")] },
 		{ id: "account", label: "Your account", detail: "Hannah Lee", avatar: { name: "Hannah Lee", seed: "u1", round: true }, entries: [entry("profile", "Profile", "Name, email, password", "user"), entry("appearance", "Appearance", "Theme and text size", "sun")] },

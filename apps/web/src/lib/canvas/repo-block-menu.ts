@@ -34,14 +34,14 @@ export function repoMenuActions(input: RepoMenuInput): BlockAction[] {
 	return [
 		{ id: "explore", label: "Explore files", icon: "folder" },
 		input.ask,
-		...(input.canSwitch && !input.snapshot ? [{ id: "branch-reads", label: "Main branch", icon: "branch", section: board, hint: input.branch, hintMono: true, submenu: true, overflow: true, disabled: input.readOnly } satisfies BlockAction] : []),
+		...(input.canSwitch && !input.snapshot ? [{ id: "branch-reads", label: "Main branch", icon: "git-branch", section: board, hint: input.branch, hintMono: true, submenu: true, overflow: true, disabled: input.readOnly } satisfies BlockAction] : []),
 		...(edit && input.canFlag ? [input.repoReadOnly ? ({ id: "allow-edits", label: "Allow edits", icon: "unlock", section: board, overflow: true } satisfies BlockAction) : ({ id: "read-only", label: "Mark as read-only", icon: "lock", section: board, overflow: true } satisfies BlockAction)] : []),
-		...(edit && !input.snapshot ? [{ id: "refresh-baseline", label: "Refresh test baseline", icon: "refresh", section: board, overflow: true, ...(input.baseline ? { hint: input.baseline.text, hintTone: input.baseline.tone } : {}) } satisfies BlockAction] : []),
+		...(edit && !input.snapshot ? [{ id: "refresh-baseline", label: "Refresh test baseline", icon: "refresh-cw", section: board, overflow: true, ...(input.baseline ? { hint: input.baseline.text, hintTone: input.baseline.tone } : {}) } satisfies BlockAction] : []),
 		// Shown, not set here: projects merge into the main branch, which "Main branch" sets.
-		...(input.mainBranch ? [{ id: "merge-into", label: "Projects merge into", icon: "merge", section: github, hint: input.mainBranch, hintMono: true, disabled: true, overflow: true } satisfies BlockAction] : []),
-		{ id: "open-github", label: "Open on GitHub", icon: "external", section: github, overflow: true },
+		...(input.mainBranch ? [{ id: "merge-into", label: "Projects merge into", icon: "git-merge", section: github, hint: input.mainBranch, hintMono: true, disabled: true, overflow: true } satisfies BlockAction] : []),
+		{ id: "open-github", label: "Open on GitHub", icon: "external-link", section: github, overflow: true },
 		...input.more,
-		...(edit ? [{ id: "delete", label: "Remove from canvas…", icon: "trash", tone: "danger", overflow: true } satisfies BlockAction] : []),
+		...(edit ? [{ id: "delete", label: "Remove from canvas…", icon: "trash-2", tone: "danger", overflow: true } satisfies BlockAction] : []),
 	];
 }
 

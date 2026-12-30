@@ -68,7 +68,7 @@
 	<span class={cx(COUNT, behind > 0 ? "text-warn-text" : "text-fg-muted")} title={`${behind} commit(s) on ${base} that this branch does not have (as last fetched)`} data-git-behind={behind}>↓ {behind}</span>
 	<span class={cx(COUNT, changed > 0 ? "text-fg" : "text-fg-muted")} title="Uncommitted files" data-git-changed={changed}>{changed} changed</span>
 	{#if pr}
-		<a href={pr.url} target="_blank" rel="noopener noreferrer" class="flex flex-none items-center gap-1 whitespace-nowrap text-small text-accent-text underline underline-offset-2" data-git-pr={pr.state}>PR #{pr.number}, {pr.state}<Icon name="external" size={14} /></a>
+		<a href={pr.url} target="_blank" rel="noopener noreferrer" class="flex flex-none items-center gap-1 whitespace-nowrap text-small text-accent-text underline underline-offset-2" data-git-pr={pr.state}>PR #{pr.number}, {pr.state}<Icon name="external-link" size={14} /></a>
 		{#if mergeable}<span class={cx("flex-none whitespace-nowrap text-small", mergeable.tone)} data-git-mergeable={pr.mergeable}>{mergeable.label}</span>{/if}
 	{/if}
 	{#if status}

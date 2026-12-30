@@ -51,7 +51,7 @@
 		},
 		...(unread
 			? [
-					{ id: "messages", label: "Messages", add: { label: "New message", onselect: () => {} }, menu: [{ id: "dm", label: "New direct message", icon: "at", onselect: () => {} }, { id: "channel", label: "New channel", icon: "hash", onselect: () => {} }], items: [row("m1", "#design", "hash", { menu: false, ...news.m1 }), row("m2", "Mia Chen", "user", { menu: false, ...news.m2 })] } satisfies NavKindSection,
+					{ id: "messages", label: "Messages", add: { label: "New message", onselect: () => {} }, menu: [{ id: "dm", label: "New direct message", icon: "at-sign", onselect: () => {} }, { id: "channel", label: "New channel", icon: "hash", onselect: () => {} }], items: [row("m1", "#design", "hash", { menu: false, ...news.m1 }), row("m2", "Mia Chen", "user", { menu: false, ...news.m2 })] } satisfies NavKindSection,
 					{ id: "unread", label: "Unread", items: [row("t1", "T-12 Checkout copy", "check-circle", { menu: false, unread: true, mentions: 1 }), row("y1", "Cycle 14", "refresh", { menu: false, unread: true })] } satisfies NavKindSection,
 				]
 			: []),
@@ -96,9 +96,9 @@
 		{#snippet foot()}
 			<div class="flex items-center gap-1 pr-2">
 				<button type="button" class="mx-2 mr-0 flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover" onclick={() => (navNote = "settings")}>
-					<Icon name="gear" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Workspace settings</span>
+					<Icon name="settings" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Workspace settings</span>
 				</button>
-				<IconButton label="More in workspace" onclick={() => (navNote = "more")}><Icon name="dots" size={16} /></IconButton>
+				<IconButton label="More in workspace" onclick={() => (navNote = "more")}><Icon name="ellipsis" size={16} /></IconButton>
 			</div>
 			<div class="mx-2 flex items-center gap-1">
 				<button type="button" class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover" onclick={() => (navNote = "account")}>

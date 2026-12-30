@@ -19,7 +19,6 @@
 	import { Button, ConfirmDialog, FileFinder, FilePreview, FileTree, FileTreeSection, Icon, RepoFileHead, RepoMenu, setItemDrag, type FileTreeNode, PageHeader } from "@yard/shared/ui";
 	import MarkdownPictures from "@yard/web/lib/chat/MarkdownPictures.svelte";
 	import FileWorkbench from "@yard/web/lib/code/FileWorkbench.svelte";
-	import "@yard/web/lib/code/highlight.css";
 	import { fileTarget, type CodeRoot } from "@yard/web/lib/code/roots.ts";
 	import { WorkbenchState } from "@yard/web/lib/code/workbench.svelte.ts";
 	import { useFiles } from "@yard/web/lib/files/context.ts";

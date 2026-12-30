@@ -76,7 +76,7 @@
 					{:else}
 						<span class="flex-none text-small text-fg-muted">Unchanged</span>
 					{/if}
-					{#if canEdit && onunlink}<IconButton label="Unlink {file.path}" variant="bare" disabled={busyId === file.id} onclick={() => onunlink(file.id)}><Icon name="close" size={16} /></IconButton>{/if}
+					{#if canEdit && onunlink}<IconButton label="Unlink {file.path}" variant="bare" disabled={busyId === file.id} onclick={() => onunlink(file.id)}><Icon name="x" size={16} /></IconButton>{/if}
 				</li>
 			{/each}
 		</ul>

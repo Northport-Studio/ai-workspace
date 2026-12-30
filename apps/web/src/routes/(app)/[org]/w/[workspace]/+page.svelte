@@ -83,12 +83,12 @@
 
 	// ── Recent files ────────────────────────────────────────────────
 	const KIND: Record<string, { word: string; icon: IconName }> = {
-		doc: { word: "Doc", icon: "note" },
+		doc: { word: "Doc", icon: "sticky-note" },
 		prototype: { word: "Prototype", icon: "monitor" },
 		project: { word: "Project", icon: "layers" },
 		research: { word: "Research", icon: "search" },
 		canvas: { word: "Sheet", icon: "sheet" },
-		repo: { word: "Repository", icon: "repo" },
+		repo: { word: "Repository", icon: "book-marked" },
 		file: { word: "File", icon: "file" },
 	};
 	const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
@@ -170,7 +170,7 @@
 		const account = draft?.agent.accounts.accounts.find((row) => row.status === "active");
 		return [
 			{ id: "machine", title: "A machine", text: "Where the agents run", icon: "server", done: workspace.runner?.online ? workspace.runner.name : null, action: workspace.runner ? "See its state" : "Connect a machine" },
-			{ id: "agent", title: "An agent", text: "Your Claude, Codex or Cursor account", icon: "terminal", done: account ? account.label : null, action: "Sign in an agent" },
+			{ id: "agent", title: "An agent", text: "Your Claude, Codex or Cursor account", icon: "square-terminal", done: account ? account.label : null, action: "Sign in an agent" },
 			{ id: "repos", title: "Your repositories", text: "Agents only work in the ones you pick", icon: "github", done: workspace.quickStart.steps.repo ? "Connected" : null, action: "Connect GitHub" },
 		];
 	});
@@ -194,7 +194,7 @@
 				{#if !loading && !empty}<OverviewTiles tiles={overview.tiles} variant="line" onnavigate={open} />{/if}
 			</div>
 			<span class="max-sm:hidden"><Button variant="secondary" size="md" onclick={() => (shareRequest.open = true)}><Icon name="users" size={16} />{people.count === undefined ? "People" : `${people.count} ${people.count === 1 ? "person" : "people"}`}</Button></span>
-			{#if canAct}<span class="max-sm:hidden"><IconButton label="Workspace settings" variant="outline" size={36} onclick={() => void openSettings("general")}><Icon name="gear" size={16} /></IconButton></span>{/if}
+			{#if canAct}<span class="max-sm:hidden"><IconButton label="Workspace settings" variant="outline" size={36} onclick={() => void openSettings("general")}><Icon name="settings" size={16} /></IconButton></span>{/if}
 		</header>
 
 		{#if firstRun}
@@ -266,7 +266,7 @@
 					{#if session.canEdit}
 						<input bind:this={uploadPicker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={(event) => void overview.upload([...(event.currentTarget.files ?? [])])} />
 						<Button variant="secondary" loading={overview.uploading} onclick={() => uploadPicker?.click()}><Icon name="paperclip" size={16} />Upload</Button>
-						{#if !hasRepo}<Button variant="secondary" onclick={() => void openConnectRepos()}><Icon name="repo" size={16} />Connect a repository</Button>{/if}
+						{#if !hasRepo}<Button variant="secondary" onclick={() => void openConnectRepos()}><Icon name="book-marked" size={16} />Connect a repository</Button>{/if}
 					{/if}
 				</div>
 			{/if}

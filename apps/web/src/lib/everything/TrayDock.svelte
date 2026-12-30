@@ -30,7 +30,7 @@
 			<section class="pointer-events-auto flex max-h-[60vh] w-[320px] flex-col rounded-lg border border-line bg-bg shadow-overlay max-sm:w-[calc(100vw-32px)]" aria-label="Tray" data-tray-panel>
 				<header class="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
 					<h2 class="m-0 text-body font-semibold">Tray <span class="font-normal text-fg-muted">{count}</span></h2>
-					<IconButton label="Close the tray" size={28} onclick={() => (tray.open = false)}><Icon name="close" size={14} /></IconButton>
+					<IconButton label="Close the tray" size={28} onclick={() => (tray.open = false)}><Icon name="x" size={14} /></IconButton>
 				</header>
 				<ul class="m-0 flex min-h-0 flex-1 list-none flex-col overflow-y-auto p-1">
 					{#each tray.items as item (`${item.kind}:${item.id}`)}
@@ -41,12 +41,12 @@
 							{:else}
 								<span class="min-w-0 flex-1 truncate text-body">{item.label}</span>
 							{/if}
-							<IconButton label={`Remove ${item.label} from the tray`} size={24} onclick={() => tray.remove(item)}><Icon name="close" size={12} /></IconButton>
+							<IconButton label={`Remove ${item.label} from the tray`} size={24} onclick={() => tray.remove(item)}><Icon name="x" size={12} /></IconButton>
 						</li>
 					{/each}
 				</ul>
 				<footer class="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2">
-					<Button size="sm" variant="primary" disabled={!chatCount || !session.work} onclick={toChat} data-tray-chat><Icon name="at" size={13} />Add to chat</Button>
+					<Button size="sm" variant="primary" disabled={!chatCount || !session.work} onclick={toChat} data-tray-chat><Icon name="at-sign" size={13} />Add to chat</Button>
 					<Button size="sm" variant="secondary" disabled={!chatCount || !session.work} onclick={startProject} data-tray-project><Icon name="play" size={13} />Start a project</Button>
 					<Button size="sm" variant="ghost" onclick={() => tray.clear()} data-tray-clear>Clear</Button>
 				</footer>

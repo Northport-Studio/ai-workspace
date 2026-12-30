@@ -15,7 +15,6 @@
 	import { untrack } from "svelte";
 	import { reportFollowUps, reportParts, type ReportFollowUp } from "@yard/shared";
 	import { Button, ChatMessage, Checkbox, ExportMenu, Icon, ImageLightbox, Card, SelectionBar, Spinner } from "@yard/shared/ui";
-	import "#lib/code/highlight.css";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { type OpenPictures, imagesAround, openPictures } from "#lib/chat/image-viewer.svelte.ts";
 	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
@@ -234,7 +233,7 @@
 							running={followUps.creating ? "create" : followUps.pending ? "continue" : null}
 							actions={[
 								{ id: "create", label: `Create ${pickedItems.length === 1 ? "1 sub-project" : `${pickedItems.length} sub-projects`}`, icon: "layers", data: { "data-report-create-sub-projects": String(pickedItems.length) } },
-								{ id: "continue", label: pickedItems.length === 1 ? "Continue here" : `Continue all ${pickedItems.length} here`, icon: "chat" },
+								{ id: "continue", label: pickedItems.length === 1 ? "Continue here" : `Continue all ${pickedItems.length} here`, icon: "message-square" },
 							]}
 							onaction={(id) => (id === "create" ? void createSubProjects(pickedItems) : continueHere(pickedItems))}
 							onclear={() => (followUps.picked = [])}

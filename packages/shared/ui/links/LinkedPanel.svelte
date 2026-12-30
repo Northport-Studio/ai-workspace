@@ -81,7 +81,7 @@
 							<span class="flex-none text-small text-fg-subtle">{row.label}</span>
 						</button>
 						{#if row.detachable && canEdit && ondetach}
-							<IconButton label={`Detach ${row.title}`} size={24} variant="bare" class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onclick={() => ondetach(row)}><Icon name="close" size={12} /></IconButton>
+							<IconButton label={`Detach ${row.title}`} size={24} variant="bare" class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onclick={() => ondetach(row)}><Icon name="x" size={12} /></IconButton>
 						{/if}
 					</li>
 				{/each}

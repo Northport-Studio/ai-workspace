@@ -53,7 +53,7 @@
 			<span class="min-w-0 flex-1"></span>
 			{#if onopen}
 				<button type="button" class="grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Open the spec" title="Open the spec" data-nodrag data-spec-open onclick={() => onopen()}>
-					<Icon name="expand" size={16} />
+					<Icon name="maximize-2" size={16} />
 				</button>
 			{/if}
 		</div>

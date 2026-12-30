@@ -3,7 +3,6 @@
 
 	/* A commit of the canvas history, large over the page: what it changed, file by file. */
 	import { Button, DiffLines, Icon, IconButton, Modal, Spinner, Tag, WindowHeader, type HistoryCommit } from "@yard/shared/ui";
-	import "#lib/code/highlight.css";
 	import type { CommitDiff, CommitFile } from "#lib/state/commit-diff.svelte.ts";
 
 	interface Props {
@@ -21,7 +20,7 @@
 
 <Modal label={`Changes in ${commit.short}`} width={1100} height={860} sheet {onclose}>
 	<div class="contents" data-commit-diff={commit.sha}>
-		<WindowHeader icon="commit" title={commit.message} {onclose}>
+		<WindowHeader icon="git-commit-horizontal" title={commit.message} {onclose}>
 			{#snippet subtitle()}
 				<span class="font-mono text-accent-text">{commit.short}</span>
 				{#if commit.author}<span>{commit.author}</span>{/if}

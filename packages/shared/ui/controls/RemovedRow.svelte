@@ -103,7 +103,7 @@
 		data-removed-undo
 		onclick={onundo}
 	>
-		<Icon name="undo" size={16} />Undo{#if keys}<span class="font-normal text-fg-muted max-sm:hidden" aria-hidden="true">{keys}</span>{/if}
+		<Icon name="undo-2" size={16} />Undo{#if keys}<span class="font-normal text-fg-muted max-sm:hidden" aria-hidden="true">{keys}</span>{/if}
 	</button>
 	<span class="removed-bar pointer-events-none absolute bottom-0 left-0 h-0.5 w-full origin-left bg-line-strong" style:animation-duration="{ms}ms" style:animation-play-state={held.size ? "paused" : "running"} aria-hidden="true" data-removed-bar></span>
 </svelte:element>

@@ -154,7 +154,7 @@
 	const WAYS = [
 		{ id: "hand", icon: "pencil", menu: "Write one by hand", run: () => view.open("hand") },
 		{ id: "openapi", icon: "file-text", menu: "Write from an OpenAPI file", run: () => view.open("import", { format: "openapi" }) },
-		{ id: "repository", icon: "repo", menu: "Draft from the repositories", run: () => monitorUi.draftMonitors() },
+		{ id: "repository", icon: "book-marked", menu: "Draft from the repositories", run: () => monitorUi.draftMonitors() },
 	] as const;
 
 	async function turnOnTab(row: { sheetId: string | null; docId: string; name: string }) {
@@ -253,7 +253,7 @@
 						<div class="flex flex-col gap-4">
 							<ListSection label="Drafts" count={waiting?.sheets.reduce((sum, row) => sum + row.count, 0) ?? 0} open={!foldedDrafts.has("drafts")} ontoggle={() => foldDrafts("drafts")} data={{ "data-monitors-group": "drafts" }}>
 								{#each waiting?.sheets ?? [] as row (row.docId)}
-									<MonitorRow icon="grid" name={placeOf(row)} detail={waitingLine(kindCounts(drafts.filter((d) => d.docId === row.docId && !d.containerId)), row.count, row.ready)} data={{ "data-drafts-tab": row.sheetId ?? "first" }}>
+									<MonitorRow icon="layout-grid" name={placeOf(row)} detail={waitingLine(kindCounts(drafts.filter((d) => d.docId === row.docId && !d.containerId)), row.count, row.ready)} data={{ "data-drafts-tab": row.sheetId ?? "first" }}>
 										{#snippet actions()}
 											<Button variant="secondary" size="sm" href={tabHref(base, row.sheetId)}>{row.sheetId ? "Open canvas" : "Open docs"}</Button>
 											{#if canEdit && row.ready > 0}<Button variant="secondary" size="sm" loading={busy === row.docId} disabled={busy !== null} onclick={() => void turnOnTab(row)}>Turn on {row.ready}</Button>{/if}
@@ -265,10 +265,10 @@
 							</ListSection>
 							<ListSection label="Waiting in projects" count={waiting?.projects.reduce((sum, row) => sum + row.count, 0) ?? 0} open={!foldedDrafts.has("projects")} ontoggle={() => foldDrafts("projects")} data={{ "data-monitors-group": "projects" }}>
 								{#each waiting?.projects ?? [] as row (row.id)}
-									<MonitorRow icon="branch" name={row.title} detail={waitingLine(kindCounts(drafts.filter((d) => d.containerId === row.id)), row.count, row.ready)} data={{ "data-waiting-project": row.slug }}>
+									<MonitorRow icon="git-branch" name={row.title} detail={waitingLine(kindCounts(drafts.filter((d) => d.containerId === row.id)), row.count, row.ready)} data={{ "data-waiting-project": row.slug }}>
 										{#snippet actions()}
 											<Button variant="secondary" size="sm" href="{base}/c/{row.slug}">Open project</Button>
-											{#if canEdit && row.ready > 0}<Button variant="secondary" size="sm" loading={busy === row.id} disabled={busy !== null} onclick={() => void mergeProject(row)}><Icon name="merge" size={16} />Merge {row.ready}</Button>{/if}
+											{#if canEdit && row.ready > 0}<Button variant="secondary" size="sm" loading={busy === row.id} disabled={busy !== null} onclick={() => void mergeProject(row)}><Icon name="git-merge" size={16} />Merge {row.ready}</Button>{/if}
 										{/snippet}
 									</MonitorRow>
 								{:else}
@@ -311,7 +311,7 @@
 										<span class="flex flex-none" data-check-investigate><Button variant="secondary" loading={checks.investigating === flow.id} disabled={checks.investigating !== null} data-tip={FIX_TIP} onclick={() => void checks.investigate(flow)}>Fix with an agent</Button></span>
 									{/if}
 									<Button variant="secondary" href={flowHref(flow)}>Open</Button>
-									<IconButton label="More for {flow.name}" variant="outline" haspopup="menu" expanded={rowMenu?.kind === "flow" && rowMenu.flow.id === flow.id} onclick={(event) => openRowMenu(event, { kind: "flow", flow })}><Icon name="dots" size={16} /></IconButton>
+									<IconButton label="More for {flow.name}" variant="outline" haspopup="menu" expanded={rowMenu?.kind === "flow" && rowMenu.flow.id === flow.id} onclick={(event) => openRowMenu(event, { kind: "flow", flow })}><Icon name="ellipsis" size={16} /></IconButton>
 								{/snippet}
 								{#snippet details()}
 									{@const steps = problem ? [] : checks.steps(flow)}
@@ -336,7 +336,7 @@
 								<CheckRow ref={{ kind: "monitor", id: monitor.id, label: monitor.name }} kind="Cron" name={monitor.name} href="{base}/monitors/cron/{monitor.id}" line={cronCheckLine(monitor)} source={checkSource(monitor.sources)} changed={monitor.changedCount} status={state.status} statusKey={state.key} runs={cronRuns(monitor)} result={cronResult(monitor)} actions={cronActions} data={{ "data-cron-row": monitor.id, "data-cron-name": monitor.name }} />
 								{#snippet cronActions()}
 									<Button variant="secondary" href="{base}/monitors/cron/{monitor.id}">Open</Button>
-									<IconButton label="More for {monitor.name}" variant="outline" haspopup="menu" expanded={rowMenu?.kind === "cron" && rowMenu.id === monitor.id} onclick={(event) => openRowMenu(event, { kind: "cron", id: monitor.id, pingUrl: monitor.pingUrl })}><Icon name="dots" size={16} /></IconButton>
+									<IconButton label="More for {monitor.name}" variant="outline" haspopup="menu" expanded={rowMenu?.kind === "cron" && rowMenu.id === monitor.id} onclick={(event) => openRowMenu(event, { kind: "cron", id: monitor.id, pingUrl: monitor.pingUrl })}><Icon name="ellipsis" size={16} /></IconButton>
 								{/snippet}
 							{/each}
 							{#if shownFlows.length + shownCrons.length === 0}

@@ -41,7 +41,7 @@
 </script>
 
 <Card layout="item" data={{ "data-open-criteria": String(open), "data-expanded": String(expanded) }}>
-	{#snippet details()}<span class="flex items-start gap-2 text-body text-fg"><Icon name="alert" size={16} class="mt-1 flex-none text-warn-text" /><span><b class="font-semibold text-warn-text">{open} of {total} {unit} {open === 1 ? "is" : "are"} not ticked.</b> The agent finished, but did not meet or verify {open === 1 ? "this one" : "these"}.</span></span>{/snippet}
+	{#snippet details()}<span class="flex items-start gap-2 text-body text-fg"><Icon name="circle-alert" size={16} class="mt-1 flex-none text-warn-text" /><span><b class="font-semibold text-warn-text">{open} of {total} {unit} {open === 1 ? "is" : "are"} not ticked.</b> The agent finished, but did not meet or verify {open === 1 ? "this one" : "these"}.</span></span>{/snippet}
 	{#if expanded && items.length > 0}
 		<ul class="m-0 flex list-none flex-col gap-1.5 p-0 text-small" data-open-criteria-items>
 			{#each items.slice(0, SHOWN) as item, i (i)}

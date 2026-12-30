@@ -643,7 +643,7 @@
 			onpointercancel={handles.release}
 			onclick={handles.gripClick}
 		>
-			<Icon name="grip" size={gripSize.icon} />
+			<Icon name="grip-vertical" size={gripSize.icon} />
 		</button>
 	{/if}
 

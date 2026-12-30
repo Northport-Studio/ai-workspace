@@ -31,7 +31,7 @@ export class RepoFileState {
 	readonly worktrees = $derived.by(() => this.#session.containers.filter((c) => c.repos.some((repo) => repo.slug === this.slug && repo.mode === "worktree" && !repo.worktreeRemoved)));
 
 	readonly places = $derived.by<PickerItem[]>(() => [
-		...this.branches.map((name) => ({ value: `branch:${name}`, label: name, icon: "branch" as const, group: "Branches", mono: true })),
+		...this.branches.map((name) => ({ value: `branch:${name}`, label: name, icon: "git-branch" as const, group: "Branches", mono: true })),
 		...this.worktrees.map((c) => ({ value: `worktree:${c.slug}`, label: c.title || c.slug, hint: c.repos.find((repo) => repo.slug === this.slug)?.branch ?? undefined, icon: "layers" as const, group: "Worktrees" })),
 	]);
 

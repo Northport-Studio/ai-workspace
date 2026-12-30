@@ -64,7 +64,7 @@
 		<span class="flex-1"></span>
 		<div class="flex flex-wrap items-center gap-2">
 			{#if (mod.copiedFrom || mod.origin) && mod.canEdit}<Button variant="secondary" size="sm" loading={busy === "update"} onclick={onupdate}>Update</Button>{/if}
-			<Button variant="secondary" size="sm" onclick={onreport} data-mod-report><Icon name="x-circle" size={16} />Report broken</Button>
+			<Button variant="secondary" size="sm" onclick={onreport} data-mod-report><Icon name="circle-x" size={16} />Report broken</Button>
 			{#if mod.canEdit && mod.home !== "project"}
 				<Button variant="secondary" size="sm" href={`${base}/mods/${mod.id}/edit`} data-mod-edit><Icon name={mod.source === "byyard" ? "copy" : "pencil"} size={16} />{mod.source === "byyard" ? "Copy and change" : mod.pending ? "Open editor" : "Edit"}</Button>
 			{/if}

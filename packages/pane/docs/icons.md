@@ -94,7 +94,7 @@ both are not listed. `names.json` keeps this map as `yard`.
 | `external` | `external-link` | `repo` | `book-marked` |
 | `comment` | `message-circle` | `help` | `circle-help` |
 | `question` | `message-circle-question` | `warning` | `triangle-alert` |
-| `feedback` | `message-square-text` | | |
+| `feedback` | `message-square-text` | `trash` | `trash-2` |
 
 Added in 0.2 for Yard: `target`, `message-square-text`, `megaphone`, `rows-2`, `github`, `book-marked`, `sheet`,
 `dot`, `ticket` (Lucide, ISC) and `window-maximize`, `window-restore` (Yard's window buttons).

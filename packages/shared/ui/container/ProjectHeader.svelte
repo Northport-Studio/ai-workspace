@@ -83,7 +83,7 @@
 		<span class="flex-1"></span>
 		{#if chat}
 			<span class="flex flex-none" data-project-chat-toggle={chat.open ? "open" : "closed"}>
-				<Button variant="secondary" pressed={chat.open} label={chat.waiting ? "Chat, a question waits" : "Chat"} onclick={chat.ontoggle}><Icon name="chat" size={16} /><span class="pane-compact:sr-only">Chat</span>{#if chat.waiting}<Dot tone="warn" />{/if}</Button>
+				<Button variant="secondary" pressed={chat.open} label={chat.waiting ? "Chat, a question waits" : "Chat"} onclick={chat.ontoggle}><Icon name="message-square" size={16} /><span class="pane-compact:sr-only">Chat</span>{#if chat.waiting}<Dot tone="warn" />{/if}</Button>
 			</span>
 		{/if}
 		{#if actions}{@render actions()}{/if}

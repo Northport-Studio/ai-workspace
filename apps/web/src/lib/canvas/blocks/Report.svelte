@@ -5,7 +5,6 @@
 	 */
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { ChatMessage, Icon, Spinner } from "@yard/shared/ui";
-	import "#lib/code/highlight.css";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 

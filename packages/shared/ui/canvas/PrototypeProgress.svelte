@@ -49,7 +49,7 @@
 	</div>
 {:else if progress.kind === "asking"}
 	<div class="flex min-w-0 flex-wrap items-start gap-3 rounded-lg border border-line bg-warn-bg px-3 py-2.5" role="status" data-prototype-progress="asking">
-		<span class="mt-0.5 flex-none text-warn-text"><Icon name="alert" size={16} /></span>
+		<span class="mt-0.5 flex-none text-warn-text"><Icon name="circle-alert" size={16} /></span>
 		<span class="flex min-w-0 flex-1 basis-[260px] flex-col gap-1">
 			<span class="text-small font-semibold text-fg">{first ? "The agent needs your answers before the first round" : `The agent has a question before round ${progress.round}`}</span>
 			{#if progress.questions.length}
@@ -60,11 +60,11 @@
 			{/if}
 			<span class="text-small text-fg-muted">Nothing is made until you answer. The answers go in the prototype's chat{progress.questions.length ? "" : ", where it waits"}.</span>
 		</span>
-		{#if canEdit && onanswer}<span class="flex-none"><Button variant="primary" size="sm" onclick={() => onanswer()}><Icon name="chat" size={16} />Answer</Button></span>{/if}
+		{#if canEdit && onanswer}<span class="flex-none"><Button variant="primary" size="sm" onclick={() => onanswer()}><Icon name="message-square" size={16} />Answer</Button></span>{/if}
 	</div>
 {:else}
 	<div class="flex min-w-0 flex-wrap items-start gap-3 rounded-lg border border-line bg-danger-bg px-3 py-2.5" role="alert" data-prototype-progress="stopped">
-		<span class="mt-0.5 flex-none text-danger-text"><Icon name="x-circle" size={16} /></span>
+		<span class="mt-0.5 flex-none text-danger-text"><Icon name="circle-x" size={16} /></span>
 		<span class="flex min-w-0 flex-1 basis-[260px] flex-col gap-0.5">
 			<span class="text-small font-semibold text-fg">{first ? "The first round was not made" : `Round ${progress.round} was not made`}</span>
 			<span class="min-w-0 break-words text-small text-fg-muted">{progress.error}</span>

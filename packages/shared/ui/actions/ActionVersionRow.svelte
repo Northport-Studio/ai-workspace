@@ -37,7 +37,7 @@
 	<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
 		<span class="text-body font-semibold">{number !== null ? `v${number}` : status === "discarded" ? "Discarded" : "Proposed"}</span>
 		{#if current}<Status label="Current" tone="ok" />{:else if status === "proposed"}<Status label="Proposed" tone="info" />{:else if status === "discarded"}<Status label="Discarded" tone="neutral" />{/if}
-		<span class="flex min-w-0 items-center gap-1 font-mono text-small text-fg-muted"><Icon name="branch" size={12} class="flex-none" /><span class="truncate">{branch}</span></span>
+		<span class="flex min-w-0 items-center gap-1 font-mono text-small text-fg-muted"><Icon name="git-branch" size={12} class="flex-none" /><span class="truncate">{branch}</span></span>
 		<span class="min-w-0 flex-1 text-small text-fg-muted">{by} · {when}</span>
 	</div>
 	{#if summary}<p class="m-0 min-w-0 text-body">{summary}</p>{/if}
@@ -53,7 +53,7 @@
 	{/if}
 	{#if problems.length}
 		<ul class="m-0 flex min-w-0 list-none flex-col gap-0.5 p-0 text-small text-danger-text" data-action-version-problems>
-			{#each problems as problem (problem)}<li class="flex items-start gap-1.5"><Icon name="alert" size={12} class="mt-1 flex-none" /><span class="min-w-0 break-words">{problem}</span></li>{/each}
+			{#each problems as problem (problem)}<li class="flex items-start gap-1.5"><Icon name="circle-alert" size={12} class="mt-1 flex-none" /><span class="min-w-0 break-words">{problem}</span></li>{/each}
 		</ul>
 	{/if}
 	<div class="flex min-w-0 flex-wrap gap-2">

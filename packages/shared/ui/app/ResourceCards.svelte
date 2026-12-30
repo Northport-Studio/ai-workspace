@@ -112,7 +112,7 @@
 								ondragstart={row.ref ? (event) => setRefDrag(event.dataTransfer, row.ref!) : undefined}
 								onclick={(event) => go(event, row.href)}
 							>
-								{#if row.ref}<span class="mt-0.5 flex flex-none cursor-grab text-fg-muted" aria-hidden="true"><Icon name="grip" size={12} /></span>{/if}
+								{#if row.ref}<span class="mt-0.5 flex flex-none cursor-grab text-fg-muted" aria-hidden="true"><Icon name="grip-vertical" size={12} /></span>{/if}
 								<Icon name={row.icon} size={16} class="mt-0.5 flex-none text-fg-muted" />
 								<span class="flex min-w-0 flex-1 flex-col">
 									<span class={["truncate text-body", row.mono && "font-mono"]} title={row.title}>{row.title}</span>

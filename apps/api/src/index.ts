@@ -11,6 +11,7 @@ import { terminalRoute } from "./ws/terminal.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
 import { forwardedClient } from "./lib/client-ip.ts";
 import { startSearchBackfill } from "./lib/search-index.ts";
+import { startFlowBundleWriter } from "./lib/automations/bundles.ts";
 import { startOutboxWorker } from "./lib/entities/systems.ts";
 import { startModWorker } from "./lib/mods/webhooks.ts";
 
@@ -92,6 +93,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		deps.retention.start();
 		deps.vaultMigration.start();
 		deps.dataMigrations.start();
+		// DM20: indexed automations written out as `.flow` bundles.
+		startFlowBundleWriter(deps);
 		deps.workspaces.startSetupSweep();
 		deps.direct.startChecks();
 		deps.hosting.start();

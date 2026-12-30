@@ -70,11 +70,11 @@
 						ondragstart={(event) => setItemDrag(event.dataTransfer, repoDragItem(ref, mount.repo.slug))}
 						data-repo-row={mount.repo.slug}
 					>
-						<Icon name="repo" size={20} class="flex-none text-fg-muted" />
+						<Icon name="book-marked" size={20} class="flex-none text-fg-muted" />
 						<a class="flex min-w-0 flex-1 flex-col gap-0.5 text-fg no-underline" href={`${base}/repos/${encodeURIComponent(mount.repo.slug)}`}>
 							<span class="truncate text-body font-semibold">{mount.repo.fullName}</span>
 							<span class="flex min-w-0 flex-wrap items-center gap-x-3 text-small text-fg-muted">
-								<span class="inline-flex items-center gap-1"><Icon name="branch" size={12} />{mount.branch || mount.repo.defaultBranch}</span>
+								<span class="inline-flex items-center gap-1"><Icon name="git-branch" size={12} />{mount.branch || mount.repo.defaultBranch}</span>
 								<span data-repo-pulls>{pulls.loaded ? `${pulls.items.length} open pull request${pulls.items.length === 1 ? "" : "s"}` : "…"}</span>
 								{#if last?.subject}<span class="min-w-0 truncate">{last.subject}{last.date ? ` · ${relativeTime(last.date)}` : ""}</span>{/if}
 								{#if projects}<span>{projects} project{projects === 1 ? "" : "s"}</span>{/if}
@@ -85,7 +85,7 @@
 							<Icon name="pin" size={16} class={session.pins.isPinned(ref) ? "text-accent-text" : "text-fg-muted"} />
 						</IconButton>
 						{#if shell.canEdit}
-							<IconButton label={`Remove ${name} from the workspace`} onclick={() => state.askRemove(mount.repo.slug)}><Icon name="trash" size={16} class="text-fg-muted" /></IconButton>
+							<IconButton label={`Remove ${name} from the workspace`} onclick={() => state.askRemove(mount.repo.slug)}><Icon name="trash-2" size={16} class="text-fg-muted" /></IconButton>
 						{/if}
 					</li>
 				{/each}

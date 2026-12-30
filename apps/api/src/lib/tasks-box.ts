@@ -156,7 +156,7 @@ export async function taskBoxOp(deps: AppDeps, caller: Caller, request: TaskOp):
 			const agentId = request.agent ? byName(await db.select({ id: workspaceAgent.id, name: workspaceAgent.name }).from(workspaceAgent).where(eq(workspaceAgent.workspaceId, caller.workspace.id)), request.agent, "agent").id : undefined;
 			const ruleId = request.rule ? byName(await db.select({ id: crewRule.id, name: crewRule.name }).from(crewRule).where(eq(crewRule.workspaceId, caller.workspace.id)), request.rule, "rule").id : undefined;
 			const handed = agentId || ruleId ? { ...(agentId ? { agentId } : {}), ...(ruleId ? { ruleId } : {}), ...(request.whenFree ? { whenFree: true } : {}) } : undefined;
-			const row = await createTask(db, caller.workspace.id, caller.userId, CreateTaskBody.parse({ title: request.title, body: request.body, agent: handed }));
+			const row = await createTask(db, caller.workspace.id, caller.userId, CreateTaskBody.parse({ title: request.title, body: request.body, agent: handed }), deps.broker);
 			deps.broker.publish(`ws:${row.workspaceId}`, "plan.changed", { cycleId: row.cycleId ?? undefined, taskId: row.id });
 			return show(row);
 		}

@@ -145,7 +145,7 @@
 				{#if projectName}
 					<p class="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted" data-mods-project>
 						As {projectName} sees them, with the mods in its repo's <code>.yard/mods</code>. <a href={`${base}/mods`}>All of the workspace's</a>
-						<Button variant="ghost" size="sm" loading={list.reloading} onclick={() => void list.reload()} data-mods-reload><Icon name="refresh" size={16} />Reload</Button>
+						<Button variant="ghost" size="sm" loading={list.reloading} onclick={() => void list.reload()} data-mods-reload><Icon name="refresh-cw" size={16} />Reload</Button>
 					</p>
 				{/if}
 

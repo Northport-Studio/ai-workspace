@@ -27,14 +27,14 @@
 			<span class="text-small font-semibold text-fg">Port {port} is listening in the box</span>
 			<span class="text-small text-fg-muted">It opens privately for people of this project. Publish it to give it an address of its own on a hosting computer, for your team or for anyone.</span>
 		</div>
-		<button type="button" class="flex size-7 flex-none cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Dismiss" data-port-notice-dismiss onclick={ondismiss}><Icon name="close" size={14} /></button>
+		<button type="button" class="flex size-7 flex-none cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Dismiss" data-port-notice-dismiss onclick={ondismiss}><Icon name="x" size={14} /></button>
 	</div>
 	<div class="flex flex-wrap items-center gap-2 pl-6">
 		{#if onpublish}
 			<span class="contents" data-port-notice-publish><Button size="sm" onclick={onpublish}><Icon name="globe" size={14} />Publish…</Button></span>
 		{/if}
 		{#if onopen}
-			<span class="contents" data-port-notice-open><Button size="sm" variant="ghost" onclick={onopen}><Icon name="external" size={14} />Open privately</Button></span>
+			<span class="contents" data-port-notice-open><Button size="sm" variant="ghost" onclick={onopen}><Icon name="external-link" size={14} />Open privately</Button></span>
 		{/if}
 		<span class="flex-1"></span>
 		<button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg" data-port-notice-quiet onclick={onquiet}>Don't ask in this project</button>

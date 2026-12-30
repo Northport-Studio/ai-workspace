@@ -81,10 +81,10 @@
 			</div>
 		</div>
 		{#if person.where}
-			<p class="m-0 flex items-start gap-2 rounded-control bg-bg-subtle p-2.5 text-small text-fg"><Icon name="pointer" size={14} class="mt-0.5 flex-none text-fg-muted" />{person.where}</p>
+			<p class="m-0 flex items-start gap-2 rounded-control bg-bg-subtle p-2.5 text-small text-fg"><Icon name="mouse-pointer-2" size={14} class="mt-0.5 flex-none text-fg-muted" />{person.where}</p>
 		{/if}
 		{#if person.href}
-			<Button variant="secondary" size="md" href={person.href} onclick={() => ((hovered = null), ontoggle(false))}><Icon name="pointer" size={16} />Go to {person.name.split(" ")[0]}</Button>
+			<Button variant="secondary" size="md" href={person.href} onclick={() => ((hovered = null), ontoggle(false))}><Icon name="mouse-pointer-2" size={16} />Go to {person.name.split(" ")[0]}</Button>
 		{/if}
 	</div>
 {/snippet}

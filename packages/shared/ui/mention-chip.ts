@@ -6,7 +6,7 @@
  */
 import { entityKey, type EntityRef } from "../src/entity/index.ts";
 import { escapeHtml as escape } from "../src/html.ts";
-import { ICONS, type IconName } from "./icons.ts";
+import { iconSvg, type IconName } from "./icons.ts";
 import { resourceView } from "./resource/view.ts";
 
 export interface MentionChipProps {
@@ -75,7 +75,7 @@ export function mentionChipAttrs(p: MentionChipProps): Record<string, string> {
 
 /** The glyph, as markup (the same drawing as `<Icon>`). */
 export function mentionIcon(icon: IconName, size = 14): string {
-	return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${(1.5 * 24) / size}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[icon] ?? ICONS.file}</svg>`;
+	return iconSvg(icon, size);
 }
 
 /** The chip as markup, for text rendered to HTML (agent replies). */

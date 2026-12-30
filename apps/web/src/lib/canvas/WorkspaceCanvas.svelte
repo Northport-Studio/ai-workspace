@@ -304,11 +304,11 @@
 		...(onrequestmode
 			? [
 					{ id: "project", label: "Start a project", short: "Project…", icon: "layers" as const, keep: true, title: "A new project with the selected blocks as its context", data: { "data-selection-project": "" } },
-					{ id: "chat", label: "Add to a chat…", short: "Chat…", icon: "at" as const, title: "Ask in a chat with the selected blocks", data: { "data-selection-chat": "" } },
+					{ id: "chat", label: "Add to a chat…", short: "Chat…", icon: "at-sign" as const, title: "Ask in a chat with the selected blocks", data: { "data-selection-chat": "" } },
 				]
 			: []),
 		...(navPinnable ? [{ id: "pin-nav", label: navPins!.isPinned(navPinnable) ? "Unpin" : "Pin", icon: "pin" as const, title: navPins!.isPinned(navPinnable) ? "Unpin from the sidebar" : "Pin to the sidebar" }] : []),
-		{ id: "remove", label: "Remove from sheet", short: "Remove", icon: "trash", danger: true, keep: true, title: "Linked items stay in the workspace", data: { "data-selection-remove": "" } },
+		{ id: "remove", label: "Remove from sheet", short: "Remove", icon: "trash-2", danger: true, keep: true, title: "Linked items stay in the workspace", data: { "data-selection-remove": "" } },
 		...sheetActions.map((action) => ({ id: action.id, label: action.label, title: action.title, more: true })),
 	]);
 	function dockAction(id: string, anchor: HTMLElement) {
@@ -818,7 +818,7 @@
 							data-project-pr={pr.number}
 						>
 							<span class="min-w-0 flex-1 truncate">PR #{pr.number}, {pr.state}</span>
-							<Icon name="external" size={16} class="flex-none text-fg-muted" />
+							<Icon name="external-link" size={16} class="flex-none text-fg-muted" />
 						</a>
 					{/each}
 				{/each}

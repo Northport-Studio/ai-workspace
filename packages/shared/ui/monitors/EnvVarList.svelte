@@ -97,15 +97,15 @@
 				/>
 			{/if}
 			{#if editable && panel}
-				<IconButton label="Remove {v.name}" variant="bare" size={28} onclick={() => ondelete?.(v.name)}><Icon name="trash" size={16} /></IconButton>
+				<IconButton label="Remove {v.name}" variant="bare" size={28} onclick={() => ondelete?.(v.name)}><Icon name="trash-2" size={16} /></IconButton>
 			{:else if editable && !compact}
 				<!-- A secret stays one: its value never comes back to be shown again. -->
 				<span class="flex items-center gap-1 text-small text-fg-muted max-sm:hidden"><Checkbox checked={v.secret} label="Secret" disabled={v.secret} onchange={(on) => on && onset?.(v.name, v.value ?? "", true)} />Secret</span>
-				<IconButton label="Remove {v.name}" variant="bare" onclick={() => ondelete?.(v.name)}><Icon name="trash" size={16} /></IconButton>
+				<IconButton label="Remove {v.name}" variant="bare" onclick={() => ondelete?.(v.name)}><Icon name="trash-2" size={16} /></IconButton>
 			{/if}
 		</div>
 		{#if needs[v.name]}
-			<p class={cx("m-0 flex items-center gap-1.5 text-small text-warn-text", panel && "pl-[calc(6rem+0.5rem)] max-sm:pl-0")} data-env-needs={v.name}><Icon name="alert" size={14} class="flex-none" />{needs[v.name]}</p>
+			<p class={cx("m-0 flex items-center gap-1.5 text-small text-warn-text", panel && "pl-[calc(6rem+0.5rem)] max-sm:pl-0")} data-env-needs={v.name}><Icon name="circle-alert" size={14} class="flex-none" />{needs[v.name]}</p>
 		{/if}
 	{:else}
 		<p class="m-0 text-small text-fg-muted">No variables yet. A step names one as <code class="font-mono">{"{{env.HOST}}"}</code>.</p>

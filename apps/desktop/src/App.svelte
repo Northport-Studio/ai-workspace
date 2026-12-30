@@ -27,7 +27,7 @@
 		{ id: "control", label: "Privacy & control", icon: "shield" },
 		{ id: "activity", label: "Activity", icon: "history" },
 		{ id: "logs", label: "Logs", icon: "file-text" },
-		{ id: "settings", label: "Settings", icon: "gear" },
+		{ id: "settings", label: "Settings", icon: "settings" },
 	];
 	const pending = $derived(s?.control?.pending.length ?? 0);
 	const pill = $derived(!s?.runner ? { label: "Not running", tone: "neutral" as const } : s.problem || pending ? { label: "Needs you", tone: "danger" as const } : s.runner.control.paused ? { label: "Paused", tone: "warn" as const } : s.runner.connected ? { label: "Online", tone: "ok" as const } : { label: "Offline", tone: "danger" as const });

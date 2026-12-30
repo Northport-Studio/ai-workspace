@@ -1,0 +1,18 @@
+schema: yard/app@1
+name: storefront
+title: Storefront
+source:
+  repo: shop
+  ref: main
+build:
+  kind: service
+  start: bun run start
+  ports:
+    - port: 3000
+subdomain: storefront
+access: link
+persistence: reset_daily
+seed: seed
+stopAfterDays: 14
+madeBy:
+  item: SHOP-12

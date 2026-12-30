@@ -341,7 +341,7 @@
 	{@const band = { project: { name: "Fix invite emails", path: ["useyard.app", "Work", "Fix invite emails"] }, doc: { name: "Pricing notes", path: ["useyard.app", "Docs", "Pricing notes"] }, prototype: { name: "Onboarding flow", path: ["useyard.app", "Dev canvas", "Onboarding flow"] }, canvas: { name: "Dev", path: ["useyard.app", "Canvases", "Dev"] } }[scope]}
 	<div class="w-[380px] self-start overflow-hidden rounded-panel border border-line">
 		<ChatHead kind={scope} name={band.name} path={band.path.map((label) => ({ label }))} onback={scope === "prototype" ? () => {} : undefined}>
-			{#snippet actions()}<IconButton label="More chat actions" onclick={() => {}}><Icon name="dots" size={20} /></IconButton><IconButton label="Collapse the chat" onclick={() => {}}><Icon name="panel-right" size={16} /></IconButton>{/snippet}
+			{#snippet actions()}<IconButton label="More chat actions" onclick={() => {}}><Icon name="ellipsis" size={20} /></IconButton><IconButton label="Collapse the chat" onclick={() => {}}><Icon name="panel-right" size={16} /></IconButton>{/snippet}
 		</ChatHead>
 	</div>
 {:else if p.kind === "BackgroundWorkList"}
@@ -387,9 +387,9 @@
 {:else if p.kind === "MentionPeek"}
 	<div class="flex min-w-0 flex-wrap items-start gap-[14px] [&>*]:max-w-full">
 		{#if p.status === "loading"}
-			<MentionPeek inline anchor={null} kindLabel="Note" icon="note" heading="" state="loading" />
+			<MentionPeek inline anchor={null} kindLabel="Note" icon="sticky-note" heading="" state="loading" />
 		{:else if p.status === "missing"}
-			<MentionPeek inline anchor={null} kindLabel="Note" icon="note" heading="Launch plan" location="Workspace canvas" state="missing" />
+			<MentionPeek inline anchor={null} kindLabel="Note" icon="sticky-note" heading="Launch plan" location="Workspace canvas" state="missing" />
 		{:else if p.variant === "monitor"}
 			<MentionPeek inline anchor={null} kindLabel="Flow" icon="activity" heading="Sign in" location="Monitors" status={{ tone: "danger", label: "Failing" }} details={["4 steps"]} state="ready" onopen={() => {}} />
 		{:else}
@@ -412,7 +412,7 @@
 {:else if p.kind === "ComposerSuggest"}
 	<div class="flex w-[340px] flex-col gap-[12px]">
 		{#if p.variant === "resources"}
-			<div class="relative h-[1px]"><ComposerSuggest id="demo-resources" placement={(p.placement ?? "below") as "below"} items={[{ kind: "ref" as const, ref: { id: "doc:1", label: "Product roadmap", group: "Docs", icon: "file-text" as const } }, { kind: "ref" as const, ref: { id: "prototype:2", label: "Bulk bar in the asset library", group: "Prototypes", icon: "monitor" as const } }, { kind: "ref" as const, ref: { id: "canvas:3", label: "Launch board", group: "Sheets", icon: "grid" as const } }, { kind: "ref" as const, ref: { id: "repo:4", label: "atlas", group: "Repos", icon: "repo" as const } }, { kind: "ref" as const, ref: { id: "research:5", label: "Competitors' onboarding", group: "Research", icon: "search" as const } }, ...files.slice(0, 2).map((path) => ({ kind: "file" as const, path }))]} active={p.active ?? 0} onpick={() => {}} onhover={() => {}} /></div>
+			<div class="relative h-[1px]"><ComposerSuggest id="demo-resources" placement={(p.placement ?? "below") as "below"} items={[{ kind: "ref" as const, ref: { id: "doc:1", label: "Product roadmap", group: "Docs", icon: "file-text" as const } }, { kind: "ref" as const, ref: { id: "prototype:2", label: "Bulk bar in the asset library", group: "Prototypes", icon: "monitor" as const } }, { kind: "ref" as const, ref: { id: "canvas:3", label: "Launch board", group: "Sheets", icon: "layout-grid" as const } }, { kind: "ref" as const, ref: { id: "repo:4", label: "atlas", group: "Repos", icon: "book-marked" as const } }, { kind: "ref" as const, ref: { id: "research:5", label: "Competitors' onboarding", group: "Research", icon: "search" as const } }, ...files.slice(0, 2).map((path) => ({ kind: "file" as const, path }))]} active={p.active ?? 0} onpick={() => {}} onhover={() => {}} /></div>
 			<div class="h-[250px]"></div>
 		{:else if p.variant === "files"}
 			<div class="relative h-[1px]"><ComposerSuggest id="demo-files" placement={(p.placement ?? "below") as "below"} items={files.map((path) => ({ kind: "file" as const, path }))} active={p.active ?? 0} onpick={() => {}} onhover={() => {}} /></div>

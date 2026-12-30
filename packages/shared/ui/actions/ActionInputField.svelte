@@ -94,7 +94,7 @@
 						{#each paths as path (path)}
 							<li class="flex min-w-0 max-w-full items-center gap-1 rounded-control border border-line bg-surface py-0.5 pl-2 pr-0.5 font-mono text-small">
 								<Icon name="file" size={12} class="flex-none text-fg-muted" /><span class="min-w-0 truncate" title={path}>{path}</span>
-								<IconButton label={`Remove ${path}`} variant="bare" size={24} {disabled} onclick={() => onchange(paths.filter((p) => p !== path))}><Icon name="close" size={12} /></IconButton>
+								<IconButton label={`Remove ${path}`} variant="bare" size={24} {disabled} onclick={() => onchange(paths.filter((p) => p !== path))}><Icon name="x" size={12} /></IconButton>
 							</li>
 						{/each}
 					</ul>

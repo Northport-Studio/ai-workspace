@@ -62,7 +62,7 @@
 <!-- The provider's page opens in a new tab. -->
 {#snippet open(label: string, primary = true)}
 	{#if login.url}
-		<Button variant={primary ? "primary" : "secondary"} size="md" href={login.url} external>{label}<Icon name="external" size={16} /></Button>
+		<Button variant={primary ? "primary" : "secondary"} size="md" href={login.url} external>{label}<Icon name="external-link" size={16} /></Button>
 	{/if}
 {/snippet}
 
@@ -110,7 +110,7 @@
 		</div>
 	{:else if phase === "authorized"}
 		<div class="flex items-center gap-2.5 rounded-panel bg-ok-bg px-3.5 py-3 text-body text-ok-text">
-			<Icon name="check-circle" size={20} class="flex-none" />
+			<Icon name="circle-check" size={20} class="flex-none" />
 			<span>Signed in to {agentName}. Its chats and projects now run as you.</span>
 		</div>
 	{:else}

@@ -24,7 +24,7 @@
 	const tabs = $derived<Tab[]>([
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
 		...rows.map((row) => ({ id: row.id, label: row.label, icon: row.icon, href: row.href, current: row.current, count: row.badge?.count })),
-		{ id: "ask", label: "Ask AI", icon: "chat", href: `${base}/inbox?filter=messages`, current: place === "inbox" && chats },
+		{ id: "ask", label: "Ask AI", icon: "message-square", href: `${base}/inbox?filter=messages`, current: place === "inbox" && chats },
 	]);
 
 	const TAB = "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 border-none bg-transparent px-1 text-small no-underline";

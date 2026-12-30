@@ -57,6 +57,8 @@ export const inboxThread = pgTable(
 		lastActivityAt: ts("last_activity_at").notNull().defaultNow(),
 		settledAt: ts("settled_at"),
 		subjectKey: text("subject_key"),
+		/** Set on threads the `w-inbox` job made: the old row (`notification:<id>`, `thread:<id>`). */
+		migratedFrom: text("migrated_from").unique("inbox_thread_migrated_from_unique"),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},

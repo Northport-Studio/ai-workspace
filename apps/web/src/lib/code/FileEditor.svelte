@@ -75,7 +75,6 @@
 			path={opened}
 			reveal={bench.reveal?.path === opened ? bench.reveal : null}
 			readOnly={locked}
-			theme="paper"
 			onchange={(text) => bench.edit(text)}
 			onsave={() => !locked && void bench.save()}
 			onnavigate={(found) => void bench.navigate(found, opened)}

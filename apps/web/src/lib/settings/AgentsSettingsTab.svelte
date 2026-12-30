@@ -136,7 +136,7 @@
 					{#if canEdit}
 						<IconButton label="Move {agent.name} up" size={28} disabled={at === 0 || crew.busy} onclick={() => move(agent, -1)}><Icon name="chevron-up" size={14} /></IconButton>
 						<IconButton label="Move {agent.name} down" size={28} disabled={at === crew.agents.length - 1 || crew.busy} onclick={() => move(agent, 1)}><Icon name="chevron-down" size={14} /></IconButton>
-						<IconButton label="Remove {agent.name}" size={28} disabled={crew.busy} onclick={() => void crew.removeAgent(agent.id)}><Icon name="close" size={14} /></IconButton>
+						<IconButton label="Remove {agent.name}" size={28} disabled={crew.busy} onclick={() => void crew.removeAgent(agent.id)}><Icon name="x" size={14} /></IconButton>
 					{/if}
 				</div>
 				<div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
@@ -160,7 +160,7 @@
 									<span class="min-w-0 flex-1 truncate text-small text-fg">{account.label}{account.status === "expired" ? " (signed out)" : ""}</span>
 									<IconButton label="Try {account.label} sooner" size={24} disabled={crew.busy} onclick={() => void crew.moveAccount(account.accountId, -1)}><Icon name="chevron-up" size={12} /></IconButton>
 									<IconButton label="Try {account.label} later" size={24} disabled={crew.busy} onclick={() => void crew.moveAccount(account.accountId, 1)}><Icon name="chevron-down" size={12} /></IconButton>
-									<IconButton label="Unbind {account.label}" size={24} disabled={crew.busy} onclick={() => void crew.unbind(account.accountId)}><Icon name="close" size={12} /></IconButton>
+									<IconButton label="Unbind {account.label}" size={24} disabled={crew.busy} onclick={() => void crew.unbind(account.accountId)}><Icon name="x" size={12} /></IconButton>
 								</div>
 								<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 									<span class="text-small text-fg-muted">Serves</span>

@@ -585,9 +585,9 @@ export abstract class ContainersSetup extends ContainersCriteria {
 	 * Work: the agent implements the spec. `open-criteria` ("Continue working" on a done project with criteria still
 	 * unticked): the turn is told which criteria are open and to work on those.
 	 */
-	async start(row: ContainerRow, actor: UserRef, body: AgentChoice & { focus?: "open-criteria" }): Promise<ContainerRow> {
+	async start(row: ContainerRow, actor: UserRef, body: AgentChoice & { focus?: "open-criteria"; /** What the turn is told first (a hand-over note, W4). */ text?: string }): Promise<ContainerRow> {
 		const { chats, agents } = this.deps;
-		const { focus, ...choice } = body;
+		const { focus, text, ...choice } = body;
 		// Made from an old chat: its directory is made first.
 		if (row.convertedAt) {
 			await this.begin(row, actor);
@@ -615,7 +615,7 @@ export abstract class ContainersSetup extends ContainersCriteria {
 		const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id, unstarted: false, ...(choice.provider ? { provider: choice.provider, model: choice.model ?? null, effort: choice.effort ?? null } : {}) });
 		await this.syncBlock(next);
 		const open = focus === "open-criteria" ? (await this.criteriaNow(row)).open : [];
-		await chats.send(chatRow, actor, { text: open.length ? openCriteriaMessage(open) : "", ...choice }, "implement");
+		await chats.send(chatRow, actor, { text: open.length ? openCriteriaMessage(open) : (text ?? ""), ...choice }, "implement");
 		return next;
 	}
 

@@ -555,7 +555,7 @@
 					data-doc-menu={doc.id}
 					onclick={(event) => (itemOpen = itemOpen?.item.id === doc.id ? null : { item: doc, anchor: event.currentTarget, section })}
 				>
-					<Icon name="dots" size={14} />
+					<Icon name="ellipsis" size={14} />
 				</button>
 			{/if}
 		{/if}
@@ -680,7 +680,7 @@
 
 {#snippet headActions(section: NavKindSection)}
 	{#if section.add}<span class={["flex flex-none", !section.menu?.length && "mr-1"]} data-nav-folder-add={section.id}><IconButton label={section.add.label} size={roomy ? 44 : 24} onclick={section.add.onselect}><Icon name="plus" size={14} /></IconButton></span>{/if}
-	{#if section.menu?.length}<span class="mr-1 flex flex-none" data-nav-folder-menu={section.id}><IconButton label={`More for ${section.label}`} size={roomy ? 44 : 24} active={folderMenu?.section.id === section.id} onclick={(event: MouseEvent) => (folderMenu = folderMenu?.section.id === section.id ? null : { section, anchor: event.currentTarget as HTMLElement })}><Icon name="dots" size={14} /></IconButton></span>{/if}
+	{#if section.menu?.length}<span class="mr-1 flex flex-none" data-nav-folder-menu={section.id}><IconButton label={`More for ${section.label}`} size={roomy ? 44 : 24} active={folderMenu?.section.id === section.id} onclick={(event: MouseEvent) => (folderMenu = folderMenu?.section.id === section.id ? null : { section, anchor: event.currentTarget as HTMLElement })}><Icon name="ellipsis" size={14} /></IconButton></span>{/if}
 {/snippet}
 
 {#snippet placeInner(place: NavPlace)}
@@ -710,7 +710,7 @@
 >
 	<div class={["flex flex-none items-center gap-1 pl-2", roomy ? "h-12 pr-1" : "h-12 pr-2"]} data-sidebar-head>
 		<div class="flex min-w-0 flex-1">{@render switcher()}</div>
-		{#if onclose}<span class="flex" data-sidebar-toggle><IconButton label="Close the sidebar" size={44} onclick={onclose}><Icon name="close" size={20} /></IconButton></span>{/if}
+		{#if onclose}<span class="flex" data-sidebar-toggle><IconButton label="Close the sidebar" size={44} onclick={onclose}><Icon name="x" size={20} /></IconButton></span>{/if}
 	</div>
 	{#if context}{@render context()}{/if}
 	{#if onnew}

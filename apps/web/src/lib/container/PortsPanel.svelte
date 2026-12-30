@@ -73,7 +73,7 @@
 								{#if previews.enabled}
 									<!-- A phone has no room for a frame beside the list: it opens a tab. -->
 									<button type="button" class={[BUTTON, "max-sm:hidden"]} disabled={previews.opening === port.port} aria-pressed={current} data-preview-show={port.port} onclick={() => void previews.show(port.port)}><Icon name="panel-right" size={14} />Show here</button>
-									<button type="button" class={BUTTON} disabled={previews.opening === port.port} title="Open in a new tab, signed in as you" data-preview-open={port.port} onclick={() => void previews.openInTab(port.port)}><Icon name="external" size={14} />Open in tab</button>
+									<button type="button" class={BUTTON} disabled={previews.opening === port.port} title="Open in a new tab, signed in as you" data-preview-open={port.port} onclick={() => void previews.openInTab(port.port)}><Icon name="external-link" size={14} />Open in tab</button>
 								{/if}
 								{#if !published && canPublish}
 									<button type="button" class={BUTTON} title="Give it an address of its own on the hosting computer" data-preview-publish={port.port} onclick={() => previews.openDialog(port.port, "ports")}><Icon name="globe" size={14} />Publish…</button>
@@ -102,9 +102,9 @@
 				<div class="flex flex-none items-center gap-[6px] border-b border-line px-[12px] py-[6px]">
 					<span class="min-w-0 flex-1 truncate font-mono text-small text-fg-muted" title={shown.url}>{shown.url}</span>
 					{#if shownGone}<span class="flex-none text-small text-warn-text" data-preview-gone>Nothing listens on :{shown.port} any more</span>{/if}
-					<IconButton label="Reload" size={28} onclick={() => previews.reload()}><Icon name="refresh" size={16} /></IconButton>
-					<IconButton label="Open in a new tab" size={28} onclick={() => void previews.openInTab(shown.port)}><Icon name="external" size={16} /></IconButton>
-					<IconButton label="Close the preview" size={28} onclick={() => previews.hide()}><Icon name="close" size={16} /></IconButton>
+					<IconButton label="Reload" size={28} onclick={() => previews.reload()}><Icon name="refresh-cw" size={16} /></IconButton>
+					<IconButton label="Open in a new tab" size={28} onclick={() => void previews.openInTab(shown.port)}><Icon name="external-link" size={16} /></IconButton>
+					<IconButton label="Close the preview" size={28} onclick={() => previews.hide()}><Icon name="x" size={16} /></IconButton>
 				</div>
 				{#key shown.key}
 					<!-- Another origin (the port's own host): its scripts run there, never on Yard's page. -->
@@ -145,7 +145,7 @@
 		<span class="flex-1"></span>
 		{#if canPublish}
 			<button type="button" class={BUTTON} data-preview-change={published.port} onclick={() => previews.openDialog(published.port, "ports")}><Icon name="chevron-down" size={14} />Change</button>
-			<button type="button" class={BUTTON} disabled={previews.publishingPort === published.port} data-preview-unpublish={published.port} onclick={() => void previews.unpublish(published.port)}><Icon name="x-circle" size={14} />Unpublish</button>
+			<button type="button" class={BUTTON} disabled={previews.publishingPort === published.port} data-preview-unpublish={published.port} onclick={() => void previews.unpublish(published.port)}><Icon name="circle-x" size={14} />Unpublish</button>
 		{/if}
 	</div>
 	<span class="pl-6 text-small text-fg-muted" data-preview-published-by>{[`On ${published.runner.name}`, published.publishedBy ? `published by ${published.publishedBy.name} ${relativeTime(published.publishedAt)}` : `published ${relativeTime(published.publishedAt)}`, UNTIL[published.until]].join(" · ")}</span>

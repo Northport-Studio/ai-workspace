@@ -71,7 +71,7 @@
 {/snippet}
 
 {#snippet menu()}
-	<span class="flex flex-none" data-project-more><IconButton label="More project actions" variant="outline" size={36} haspopup="menu" expanded={!!project.menuAnchor} onclick={(event) => (project.menuAnchor = project.menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
+	<span class="flex flex-none" data-project-more><IconButton label="More project actions" variant="outline" size={36} haspopup="menu" expanded={!!project.menuAnchor} onclick={(event) => (project.menuAnchor = project.menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="ellipsis" size={20} /></IconButton></span>
 {/snippet}
 
 {#snippet actions()}
@@ -87,7 +87,7 @@
 	{#if project.narrow}
 		<div class="flex min-h-12 items-center gap-2 border-b border-line px-4 font-bold" data-project-chat-head>
 			<span class="flex-1">Chat</span>
-			<IconButton label="Close the chat" size={36} onclick={() => (project.pane = "work")}><Icon name="close" size={20} /></IconButton>
+			<IconButton label="Close the chat" size={36} onclick={() => (project.pane = "work")}><Icon name="x" size={20} /></IconButton>
 		</div>
 	{/if}
 {/snippet}
@@ -131,7 +131,7 @@
 			/>
 			{#if project.narrow && project.pane !== "chat" && project.question}
 				<div class="mx-6 my-2 flex flex-none items-center gap-2 rounded-panel border border-warn bg-warn-bg py-2 pl-3 pr-2 text-small max-sm:mx-4" role="status" data-project-question>
-					<Icon name="question" size={16} class="flex-none" />
+					<Icon name="message-circle-question" size={16} class="flex-none" />
 					<span class="min-w-0 flex-1"><b>{project.agentLabel} asks:</b> {project.question} Merge waits for your answer.</span>
 					<Button variant="secondary" onclick={() => (project.pane = "chat")}>Answer</Button>
 				</div>
@@ -162,13 +162,13 @@
 						<!-- Folded to a rail: the chat stays mounted (its draft is kept), and the rail opens it again. -->
 						<button type="button" class="flex min-h-0 flex-1 flex-col items-center gap-3 border-none bg-transparent pt-3 text-fg-muted hover:bg-surface hover:text-fg" aria-expanded="false" aria-label="Open the chat" data-tip="Open the chat" onclick={() => project.toggleChatFold(false)} data-project-chat-fold>
 							<Icon name="chevron-left" size={14} />
-							<Icon name="chat" size={16} />
+							<Icon name="message-square" size={16} />
 							{#if project.question}<span class="size-2 rounded-full bg-warn" aria-label={`${project.agentLabel} asks a question`}></span>{/if}
 						</button>
 					{:else}
 						<ResizeHandle direction="horizontal" overlay class="absolute inset-y-0 -left-[3px] z-10 w-[5px]" label="Resize chat and work" value={chatWidth} min={CHAT_COLUMN.min} max={Math.round(rowWidth * CHAT_COLUMN.max)} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "left" }} ondragstart={() => (origin = chatWidth)} ondrag={(dx) => project.setChatWidth(origin - dx)} onreset={() => project.setChatWidth(null)} />
 						<div class="flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-small" data-project-chat-bar>
-							<Icon name="chat" size={14} class="flex-none text-fg-muted" />
+							<Icon name="message-square" size={14} class="flex-none text-fg-muted" />
 							<span class="font-semibold">Chat</span>
 							<span class="min-w-0 flex-1 truncate text-fg-muted">{project.agentLabel}{project.question ? " asks a question" : ""}</span>
 							<IconButton label="Fold the chat to the side" size={28} variant="bare" expanded={true} onclick={() => project.toggleChatFold(true)} data-project-chat-fold><Icon name="chevron-right" size={14} /></IconButton>

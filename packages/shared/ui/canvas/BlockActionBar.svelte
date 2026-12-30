@@ -93,7 +93,7 @@
 			class={cx("flex h-8 w-8 items-center justify-center rounded-control border-none text-fg transition-colors duration-150 hover:bg-surface-hover", moreOpen ? "bg-surface-active" : "bg-transparent")}
 			onclick={(event) => onaction("more", event.currentTarget)}
 		>
-			<Icon name="dots" size={16} />
+			<Icon name="ellipsis" size={16} />
 		</button>
 	{/if}
 	{#each trailing as action (action.id)}

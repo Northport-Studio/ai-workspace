@@ -128,7 +128,7 @@
 				{#if showSaved}<span class="text-small text-fg-muted" role="status">{saved}</span>{/if}
 				{#if session.everyone.length}<AvatarStack people={session.everyone} />{/if}
 				{#if phone}
-					<button type="button" class="inline-flex h-11 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover" aria-label="Chats, {chatCount}" data-phone-chats onclick={() => (chatsOpen = true)}><Icon name="chat" size={18} />{chatCount}</button>
+					<button type="button" class="inline-flex h-11 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover" aria-label="Chats, {chatCount}" data-phone-chats onclick={() => (chatsOpen = true)}><Icon name="message-square" size={18} />{chatCount}</button>
 				{/if}
 			</div>
 		{/if}

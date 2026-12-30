@@ -101,7 +101,7 @@
 				<Button variant="secondary" size="sm" onclick={(e) => (alertsAnchor = alertsAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="bell" size={16} />{flow.alerts.enabled ? `Alerts after ${flow.alerts.failThreshold}` : "Alerts off"}</Button>
 			</span>
 			<span class={ACTIONS}>
-				<IconButton label="More" onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="dots" size={18} /></IconButton>
+				<IconButton label="More" onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="ellipsis" size={18} /></IconButton>
 				{#if canEdit}<Button variant="primary" size="sm" loading={editor.running} disabled={editor.running || editor.steps.length === 0} onclick={() => void editor?.run()}><Icon name="play" size={16} /><span class="max-sm:sr-only">Run flow</span></Button>{/if}
 			</span>
 		{/if}
@@ -162,7 +162,7 @@
 								<IconButton label="Move up" variant="bare" disabled={editor.selected === 0} onclick={() => editor?.moveStep(editor.selected, -1)}><Icon name="chevron-up" size={16} /></IconButton>
 								<IconButton label="Move down" variant="bare" disabled={editor.selected === editor.steps.length - 1} onclick={() => editor?.moveStep(editor.selected, 1)}><Icon name="chevron-down" size={16} /></IconButton>
 								<IconButton label="Duplicate step" variant="bare" onclick={() => editor?.duplicateStep(editor.selected)}><Icon name="copy" size={16} /></IconButton>
-								<IconButton label="Delete step" variant="bare" onclick={() => editor?.removeStep(editor.selected)}><Icon name="trash" size={16} /></IconButton>
+								<IconButton label="Delete step" variant="bare" onclick={() => editor?.removeStep(editor.selected)}><Icon name="trash-2" size={16} /></IconButton>
 							</span>
 						{/if}
 					</div>
@@ -182,7 +182,7 @@
 									<div class="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] items-center gap-2">
 										<input class="h-10 min-w-0 rounded-control border border-gray-9 bg-surface px-3 font-mono text-small text-fg" aria-label="Header name" value={name} disabled={!canEdit} onchange={(e) => editor?.setHeaders(headers.map(([k, v], j) => (j === i ? [e.currentTarget.value, v] : [k, v])))} />
 										<TemplatedField label="Value of {name}" hideLabel value={value} suggestions={editor.suggestions} disabled={!canEdit} oninput={(v) => editor?.setHeaders(headers.map(([k, old], j) => (j === i ? [k, v] : [k, old])))} />
-										{#if canEdit}<IconButton label="Remove {name}" variant="bare" onclick={() => editor?.setHeaders(headers.filter((_, j) => j !== i))}><Icon name="close" size={16} /></IconButton>{/if}
+										{#if canEdit}<IconButton label="Remove {name}" variant="bare" onclick={() => editor?.setHeaders(headers.filter((_, j) => j !== i))}><Icon name="x" size={16} /></IconButton>{/if}
 									</div>
 								{/each}
 								{#if canEdit}
@@ -215,7 +215,7 @@
 								<div class="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-center gap-2">
 									<input class="h-10 min-w-0 rounded-control border border-gray-9 bg-surface px-3 font-mono text-small text-fg" aria-label="Capture name" value={capture.name} disabled={!canEdit} onchange={(e) => setCapture(i, { name: e.currentTarget.value.replace(/[^A-Za-z0-9_]/g, "_") || "value" })} />
 									<input class="h-10 min-w-0 rounded-control border border-gray-9 bg-surface px-3 font-mono text-small text-fg" aria-label="From" value={capture.path} disabled={!canEdit} onchange={(e) => setCapture(i, { path: e.currentTarget.value || "body" })} />
-									{#if canEdit}<IconButton label="Remove capture {capture.name}" variant="bare" onclick={() => editor?.setCaptures(step.captures.filter((_, j) => j !== i))}><Icon name="close" size={16} /></IconButton>{/if}
+									{#if canEdit}<IconButton label="Remove capture {capture.name}" variant="bare" onclick={() => editor?.setCaptures(step.captures.filter((_, j) => j !== i))}><Icon name="x" size={16} /></IconButton>{/if}
 								</div>
 							{/each}
 							{#if canEdit}<div><Button variant="secondary" size="sm" onclick={() => editor?.setCaptures([...step.captures, { name: `value${step.captures.length + 1}`, path: "body.id" }])}><Icon name="plus" size={16} />Add capture</Button></div>{/if}

@@ -112,7 +112,7 @@
 
 {#if (proposal.state === "cancelled" || proposal.state === "declined") && !isChange}
 	<p class="flex items-center gap-1.5 text-small text-fg-muted" data-proposal={proposal.id} data-proposal-state={proposal.state}>
-		<Icon name="x-circle" size={13} />Proposal “{text(p.title)}” {proposal.state === "declined" ? "declined" : "cancelled"}
+		<Icon name="circle-x" size={13} />Proposal “{text(p.title)}” {proposal.state === "declined" ? "declined" : "cancelled"}
 	</p>
 {:else}
 	<section class="mt-1.5 max-w-[520px] rounded-panel border border-line bg-surface p-3 font-sans" data-proposal={proposal.id} data-proposal-state={proposal.state} aria-label={isChange ? "Suggested change" : "Project proposal"}>
@@ -200,7 +200,7 @@
 					<Button variant="ghost" size="sm" disabled={busy} onclick={() => ondecide?.("decline", "once")}>Decline</Button>
 				{/if}
 				{#if proposal.mayUndo}
-					<Button variant="secondary" size="sm" disabled={busy} onclick={() => onundo?.()}><Icon name="undo" size={14} />Undo</Button>
+					<Button variant="secondary" size="sm" disabled={busy} onclick={() => onundo?.()}><Icon name="undo-2" size={14} />Undo</Button>
 				{/if}
 			</footer>
 		{/if}

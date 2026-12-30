@@ -121,18 +121,29 @@ describe("connecting GitHub", () => {
 		expect(await hop(await hop(evil.url), evil.cookie)).toStartWith("http://localhost:5173/account?");
 
 		expect((await mallory.request("/v1/github/pat", { method: "PUT", json: { token: "ghp_definitely-not-a-user-token" } })).status).toBe(400);
+		// Mallory's GitHub account is already connected (she installed the App above): a token adds a second connection
+		// (DM36), which becomes her default only when she asks for it.
 		gh.addUser("mallory-personal-token", { name: "Mallory" });
-		expect(await mallory.json("/v1/github/pat", { method: "PUT", json: { token: "ghp_mallory-personal-token" } })).toMatchObject({ connected: true, login: "mallory-personal-token", kind: "pat" });
+		expect(await mallory.json("/v1/github/pat", { method: "PUT", json: { token: "ghp_mallory-personal-token" } })).toMatchObject({ connected: true, login: "mallory", kind: "app" });
+		expect(await mallory.json("/v1/github/pat", { method: "PUT", json: { token: "ghp_mallory-personal-token", makeDefault: true } })).toMatchObject({ connected: true, login: "mallory-personal-token", kind: "pat" });
+		const mine = await mallory.json<{ connections: { login: string; kind: string; isDefault: boolean }[] }>("/v1/github/connections");
+		expect(mine.connections.map((c) => [c.login, c.kind, c.isDefault])).toEqual([
+			["mallory-personal-token", "pat", true],
+			["mallory", "app", false],
+		]);
 		// Tokens are sealed: nothing in the database contains them.
-		const rows = [...(await stack.api.deps.db.query.secret.findMany()), ...(await stack.api.deps.db.query.githubIdentity.findMany())];
+		const rows = [...(await stack.api.deps.db.query.secret.findMany()), ...(await stack.api.deps.db.query.githubConnection.findMany()), ...(await stack.api.deps.db.query.githubIdentity.findMany())];
 		expect(JSON.stringify(rows)).not.toContain("ghu_");
 		expect(JSON.stringify(rows)).not.toContain("ghp_");
 	});
 
 	test("an expired token is refreshed once and reused", async () => {
 		const secrets = stack.api.deps.secrets;
-		const stored = await secrets.getJson<Record<string, unknown>>("user", hannah.id, "github");
-		await secrets.putJson("user", hannah.id, "github", { ...stored, expiresAt: Date.now() - 1000 });
+		// Each connection's tokens are sealed under its own name (`github:<ghc_id>` for a new one, DM36).
+		const conn = await stack.api.deps.githubUsers.defaultConnection(hannah.id);
+		const stored = await secrets.getJson<Record<string, unknown>>("user", hannah.id, conn!.secretName);
+		expect(stored).not.toBeNull();
+		await secrets.putJson("user", hannah.id, conn!.secretName, { ...stored, expiresAt: Date.now() - 1000 });
 		const before = gh.refreshes;
 		const [a, b] = await Promise.all([stack.api.deps.githubUsers.token(hannah.id), stack.api.deps.githubUsers.token(hannah.id)]);
 		expect(a).toBe(b);

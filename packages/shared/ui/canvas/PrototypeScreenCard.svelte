@@ -87,7 +87,7 @@
 					data-screen-comments-button={card.id}
 					onclick={oncomments}
 				>
-					{#if card.comments}<Icon name="chat" size={16} />{card.comments}{:else}No comments{/if}
+					{#if card.comments}<Icon name="message-square" size={16} />{card.comments}{:else}No comments{/if}
 				</button>
 			{/if}
 			{#if keepable}

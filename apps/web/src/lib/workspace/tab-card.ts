@@ -28,7 +28,7 @@ const PAGE_SUMMARY: Record<string, string> = {
 const KIND: Record<string, { label: string; icon: IconName }> = {
 	project: { label: "Project", icon: "layers" },
 	doc: { label: "Doc", icon: "file-text" },
-	canvas: { label: "Sheet", icon: "grid" },
+	canvas: { label: "Sheet", icon: "layout-grid" },
 
 	prototype: { label: "Prototype", icon: "monitor" },
 	file: { label: "File", icon: "file" },

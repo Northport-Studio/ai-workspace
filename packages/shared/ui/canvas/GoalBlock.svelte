@@ -21,7 +21,7 @@
 		<span class="min-w-0 flex-1 truncate">Goal (removed)</span>
 		{#if onmore}
 			<button type="button" aria-label="More" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={(e) => onmore?.(e.currentTarget)}>
-				<Icon name="dots" size={14} />
+				<Icon name="ellipsis" size={14} />
 			</button>
 		{/if}
 	</div>

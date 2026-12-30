@@ -26,7 +26,7 @@
 		<AgentLogo provider={from.provider} size={18} /><span class="truncate font-medium text-fg">{from.name}</span>
 		<span class="flex-none text-fg-muted">to</span>
 		<AgentLogo provider={to.provider} size={18} /><span class="min-w-0 flex-1 truncate font-medium text-fg">{to.name}</span>
-		{#if onmenu}<button type="button" aria-label="More" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg" onclick={(event) => onmenu(event.currentTarget)}><Icon name="dots" size={14} /></button>{/if}
+		{#if onmenu}<button type="button" aria-label="More" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg" onclick={(event) => onmenu(event.currentTarget)}><Icon name="ellipsis" size={14} /></button>{/if}
 	</header>
 	<div class="flex flex-col gap-2 px-3 py-2.5">
 		{@render children()}

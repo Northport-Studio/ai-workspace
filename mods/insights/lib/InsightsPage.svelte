@@ -115,7 +115,7 @@
 							>
 								{#snippet more()}
 									<span data-insight-more>
-										<IconButton label={`More for ${view.title}`} size={28} active={page.menu?.cardId === card.id} onclick={(event) => (page.menu = page.menu?.cardId === card.id ? null : { cardId: card.id, anchor: event.currentTarget as HTMLElement })}><Icon name="dots" size={16} /></IconButton>
+										<IconButton label={`More for ${view.title}`} size={28} active={page.menu?.cardId === card.id} onclick={(event) => (page.menu = page.menu?.cardId === card.id ? null : { cardId: card.id, anchor: event.currentTarget as HTMLElement })}><Icon name="ellipsis" size={16} /></IconButton>
 									</span>
 								{/snippet}
 							</StatBlock>

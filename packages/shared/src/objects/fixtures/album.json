@@ -1,0 +1,8 @@
+{
+  "schema": "yard/album@1",
+  "title": "Site visit",
+  "photos": [{ "path": "photos/2026/site-1.jpg", "caption": "North wall" }, { "path": "photos/2026/site-2.jpg" }],
+  "cover": "photos/2026/site-1.jpg",
+  "order": "taken",
+  "smart": null
+}

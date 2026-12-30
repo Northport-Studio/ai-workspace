@@ -18,14 +18,14 @@
 
 <FooterBar>
 	{#snippet left()}
-		<FooterButton data={{ "data-footer-history": "" }} icon="branch" code={bar.headHash ?? undefined} label={bar.headHash ? (bar.phone ? "" : "on main") : "No history"} tip={bar.headHash && bar.phone ? `${bar.headHash} on main` : undefined} active={open?.what === "history"} onclick={bar.fromEvent("history")} />
+		<FooterButton data={{ "data-footer-history": "" }} icon="git-branch" code={bar.headHash ?? undefined} label={bar.headHash ? (bar.phone ? "" : "on main") : "No history"} tip={bar.headHash && bar.phone ? `${bar.headHash} on main` : undefined} active={open?.what === "history"} onclick={bar.fromEvent("history")} />
 		{#if bar.canSave}
 			<FooterButton data={{ "data-footer-unsaved": "", "data-waiting": bar.away ? "" : undefined }} tip={bar.away ? bar.AWAY_TEXT : undefined} label={bar.unsavedLabel} tone="warn" active={open?.what === "save"} onclick={bar.fromEvent("save")} />
 		{/if}
 		{#if bar.phone}
 			<span class="flex flex-none" data-footer-more>
 				<IconButton label={bar.conflictCount ? `More, ${conflictWord}` : "More"} size={44} active={open?.what === "more"} class="relative" onclick={(event: MouseEvent) => bar.toggle("more", (bar.moreButton = event.currentTarget as HTMLElement))}>
-					<Icon name="dots" size={20} />
+					<Icon name="ellipsis" size={20} />
 					{#if bar.conflictCount > 0}<Dot tone="danger" class="absolute right-2 top-2" />{/if}
 				</IconButton>
 			</span>
@@ -34,13 +34,13 @@
 				<!-- Two changes to one file that could not be merged wait for someone to decide. -->
 				<FooterButton data={{ "data-footer-conflicts": "" }} label={conflictWord} dot="danger" active={place === "conflicts"} onclick={() => session.openConflict()} />
 			{/if}
-			<FooterButton data={{ "data-footer-git": "" }} label="Git" icon="branch" active={panel === "git"} onclick={() => bar.layout.togglePanel("git")} />
-			{#if canTerminal}<FooterButton data={{ "data-footer-terminal": "" }} label="Terminal" icon="terminal" active={panel === "terminal"} onclick={() => bar.layout.togglePanel("terminal")} />{/if}
+			<FooterButton data={{ "data-footer-git": "" }} label="Git" icon="git-branch" active={panel === "git"} onclick={() => bar.layout.togglePanel("git")} />
+			{#if canTerminal}<FooterButton data={{ "data-footer-terminal": "" }} label="Terminal" icon="square-terminal" active={panel === "terminal"} onclick={() => bar.layout.togglePanel("terminal")} />{/if}
 		{/if}
 	{/snippet}
 	{#snippet right()}
 		{#if !bar.phone && chats}
-			<FooterButton data={{ "data-chat-button": "", "data-chat-button-unread": chats.unread ? String(chats.unread) : undefined, "aria-expanded": String(chats.open) }} icon="chat" label={chats.unread ? `Chats · ${chats.unread} unread` : "Chats"} active={chats.open} onclick={chats.toggle} />
+			<FooterButton data={{ "data-chat-button": "", "data-chat-button-unread": chats.unread ? String(chats.unread) : undefined, "aria-expanded": String(chats.open) }} icon="message-square" label={chats.unread ? `Chats · ${chats.unread} unread` : "Chats"} active={chats.open} onclick={chats.toggle} />
 		{/if}
 		{#if !bar.phone && bar.downloads}
 			<FooterButton data={{ "data-footer-desktop": "" }} icon="download" label="Desktop app" active={open?.what === "desktop"} onclick={bar.fromEvent("desktop")} />

@@ -660,7 +660,7 @@
 		<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.subtitle} live={!!chat?.running}>
 			{#snippet actions()}
 				{@render chatActions()}
-				{#if onclose}<IconButton label="Close chats" onclick={onclose}><Icon name="close" size={20} /></IconButton>{/if}
+				{#if onclose}<IconButton label="Close chats" onclick={onclose}><Icon name="x" size={20} /></IconButton>{/if}
 			{/snippet}
 		</ChatHead>
 		<DocChatsHead chats={doc.chats} library={doc.library} {session} {oncollapse} {collapseShortcut} top={headHeight} />

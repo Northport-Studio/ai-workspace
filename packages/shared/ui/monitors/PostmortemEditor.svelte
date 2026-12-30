@@ -86,7 +86,7 @@
 								<span class="sr-only">Due date</span>
 								<input type="date" class="h-full min-w-0 flex-1 rounded-control border-none bg-transparent px-2.5 text-small text-fg" value={item.dueDate ?? ""} oninput={(e) => setItem(i, { dueDate: e.currentTarget.value || null })} />
 							</label>
-							<IconButton label="Remove action item" size={32} variant="bare" onclick={() => removeItem(i)}><Icon name="trash" size={16} /></IconButton>
+							<IconButton label="Remove action item" size={32} variant="bare" onclick={() => removeItem(i)}><Icon name="trash-2" size={16} /></IconButton>
 						{/if}
 					</li>
 				{/each}

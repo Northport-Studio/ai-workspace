@@ -193,7 +193,7 @@
 				</div>
 				<div class="flex flex-wrap gap-2">
 					{#if !task.project}<Button size="xs" variant="secondary" disabled={starting === task.id} onclick={() => startProject(task)}><Icon name="play" size={12} />Start a project</Button>{/if}
-					<Button size="xs" variant="ghost" onclick={() => plan.removeTask(task)}><Icon name="trash" size={12} />Delete</Button>
+					<Button size="xs" variant="ghost" onclick={() => plan.removeTask(task)}><Icon name="trash-2" size={12} />Delete</Button>
 				</div>
 				{#if taskLinked?.key === `task:${task.id}`}
 					<EntityLinkedPanel state={taskLinked} title={task.title} canEdit={session.canEdit} me={session.user.id} own={ownItems} onopen={openLinked} class="-mx-2 border-t border-line" />
@@ -257,7 +257,7 @@
 							<div class="flex items-center gap-2">
 								<TextField size="sm" ariaLabel="Key date name" value={date.label} oninput={(value) => (dates[i]!.label = value)} />
 								<input type="date" aria-label="Day" class="h-8 rounded-control border border-line bg-bg px-2 text-small text-fg" bind:value={dates[i]!.on} />
-								<IconButton label="Remove" size={24} onclick={() => (dates = dates.filter((_, j) => j !== i))}><Icon name="close" size={14} /></IconButton>
+								<IconButton label="Remove" size={24} onclick={() => (dates = dates.filter((_, j) => j !== i))}><Icon name="x" size={14} /></IconButton>
 							</div>
 						{/each}
 						<div class="flex gap-2">
@@ -292,7 +292,7 @@
 									<td class="py-1.5 whitespace-nowrap">
 										<IconButton label="Move up" size={24} disabled={i === 0} onclick={() => plan.moveGoal(cycle, goal.id, -1)}><Icon name="chevron-up" size={14} /></IconButton>
 										<IconButton label="Move down" size={24} disabled={i === cycle.goals.length - 1} onclick={() => plan.moveGoal(cycle, goal.id, 1)}><Icon name="chevron-down" size={14} /></IconButton>
-										<IconButton label="Remove goal" size={24} onclick={() => plan.removeGoal(goal.id)}><Icon name="trash" size={14} /></IconButton>
+										<IconButton label="Remove goal" size={24} onclick={() => plan.removeGoal(goal.id)}><Icon name="trash-2" size={14} /></IconButton>
 									</td>
 								</tr>
 							{/each}
@@ -333,7 +333,7 @@
 								{#if done && (done.tasks.length || done.pulls.length)}
 									<div class="flex flex-col gap-1 border-t border-line pt-2 text-small text-fg-muted" data-plan-week-done>
 										<span>Done: {done.tasks.map((t) => t.ref).join(", ") || "—"}</span>
-										{#each done.pulls as pull (pull.url)}<a class="hover:text-fg" href={pull.url} target="_blank" rel="noreferrer"><Icon name="merge" size={12} /> #{pull.number} merged · {pull.task}</a>{/each}
+										{#each done.pulls as pull (pull.url)}<a class="hover:text-fg" href={pull.url} target="_blank" rel="noreferrer"><Icon name="git-merge" size={12} /> #{pull.number} merged · {pull.task}</a>{/each}
 									</div>
 								{/if}
 								{#if !week.past}{@render adder({ cycleId: cycle.id, plannedOn: week.from < now && week.current ? now : week.from }, "Add a task")}{/if}

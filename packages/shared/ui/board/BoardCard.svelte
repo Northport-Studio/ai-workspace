@@ -85,7 +85,7 @@
 	<div class="flex min-w-0 items-center gap-2 text-fg-muted">
 		<Icon name={card.icon} size={16} class="flex-none" />
 		<span class="min-w-0 flex-1 truncate">{card.label}</span>
-		{#if movable}<Icon name="grip" size={14} class="flex-none" />{/if}
+		{#if movable}<Icon name="grip-vertical" size={14} class="flex-none" />{/if}
 	</div>
 	{#if card.openable && onopen}
 		<button type="button" class="m-0 min-w-0 cursor-pointer border-none bg-transparent p-0 text-left text-body font-bold text-fg [overflow-wrap:anywhere] hover:underline max-sm:min-h-11" data-board-card-open onclick={onopen}>{card.title}</button>

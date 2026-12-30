@@ -23,7 +23,7 @@
 
 <div class="flex w-full max-w-[440px] flex-col gap-1.5 rounded-control border border-line bg-surface px-3 py-2" data-reference-card="conversation-message" aria-busy={loading || undefined}>
 	<div class="flex min-w-0 items-center gap-2 text-small text-fg-muted">
-		<Icon name="comment" size={14} class="shrink-0" />
+		<Icon name="message-circle" size={14} class="shrink-0" />
 		<span class="min-w-0 flex-1 truncate">Message in <span class="font-medium text-fg">{where}</span>{#if when}&nbsp;· {when}{/if}</span>
 		<a class="shrink-0 rounded-control border border-line px-2 py-0.5 text-small text-fg hover:bg-surface-hover" {href}>Go to</a>
 	</div>

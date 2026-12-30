@@ -72,7 +72,7 @@ export class HoldSheet {
 			{ id: "context", label: "Add to context of…", icon: "paperclip", more: true, onselect: attach.some((target) => target.kind !== "project") ? () => (this.level = "context") : undefined },
 			{ id: "project", label: "Use in a project…", icon: "play", more: true, onselect: attach.some((target) => target.kind === "project") || model.onstartwork ? () => (this.level = "project") : undefined },
 			{ id: "open-beside", label: "Open beside", icon: "panel-right", onselect: this.#then(model.onopenbeside) },
-			{ id: "comment", label: "Comment", icon: "comment", onselect: this.#then(COMMENTED.has(model.kind) ? () => this.host.navigate(item.href) : undefined) },
+			{ id: "comment", label: "Comment", icon: "message-circle", onselect: this.#then(COMMENTED.has(model.kind) ? () => this.host.navigate(item.href) : undefined) },
 			{ id: "share", label: "Share to…", icon: "upload", hint: share ? undefined : "Not offered by this browser", onselect: this.#then(share ? () => void navigator.share({ title: item.title, url }).catch(() => undefined) : undefined) },
 			...(select ? [{ id: "select", label: item.selected ? "Deselect" : "Select", icon: "check" as const, onselect: this.#then(select) }] : []),
 		];

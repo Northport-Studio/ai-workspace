@@ -47,14 +47,14 @@
 		</nav>
 		{#if action}
 			<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted" data-editor-branch={editor.branch}>
-				<Icon name="branch" size={14} class="flex-none" /><span class="min-w-0 truncate font-mono">{editor.branch}</span>
+				<Icon name="git-branch" size={14} class="flex-none" /><span class="min-w-0 truncate font-mono">{editor.branch}</span>
 				<span class="flex-none" data-editor-changed={editor.changed.length}>· {editor.changed.length} changed</span>
 			</span>
 			<div class="flex min-w-0 flex-wrap items-center gap-2">
 				<TextField size="sm" ariaLabel="Commit message" placeholder="What changed" value={editor.message} disabled={!canEdit} oninput={(value) => (editor.message = value)} onenter={() => void editor.commit()} class="w-56 max-sm:w-full" />
 				<Button variant="secondary" size="sm" disabled={!editor.dirty || editor.committing} onclick={() => editor.discard()}>Discard</Button>
 				<Button variant="secondary" size="sm" loading={editor.testing} disabled={!canEdit || (!editor.dirty && !editor.proposed)} title={!editor.dirty && !editor.proposed ? "Change a file first" : "Commits the change and runs it as a test"} onclick={() => void editor.testRun()}><Icon name="play" size={14} />Test run</Button>
-				<Button variant="primary" size="sm" loading={editor.committing} disabled={!canEdit || !editor.dirty} onclick={() => void editor.commit()}><Icon name="commit" size={14} /><span data-editor-commit>Commit as v{editor.nextVersion}</span></Button>
+				<Button variant="primary" size="sm" loading={editor.committing} disabled={!canEdit || !editor.dirty} onclick={() => void editor.commit()}><Icon name="git-commit-horizontal" size={14} /><span data-editor-commit>Commit as v{editor.nextVersion}</span></Button>
 			</div>
 		{/if}
 	</header>
@@ -95,7 +95,7 @@
 						<span class="flex-none text-small text-fg-muted">{language(editor.open)}{editor.changed.includes(editor.open) ? " · edited by you" : ""}</span>
 						<span class="flex-1"></span>
 						{#if editor.changed.includes(editor.open)}<Button variant="ghost" size="sm" onclick={() => editor.discard(editor.open!)}>Undo changes</Button>{/if}
-						{#if onask}<Button variant="secondary" size="sm" onclick={() => onask(editor.open!)}><Icon name="chat" size={14} />Ask an agent about this file</Button>{/if}
+						{#if onask}<Button variant="secondary" size="sm" onclick={() => onask(editor.open!)}><Icon name="message-square" size={14} />Ask an agent about this file</Button>{/if}
 					{/if}
 				</div>
 				<div class="relative min-h-[320px] min-w-0 flex-1">

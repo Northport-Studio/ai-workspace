@@ -421,7 +421,7 @@
 			? [
 					{ id: "computer", label: "Upload from computer", icon: "upload", hint: "⌘U", run: () => uploadInput?.click() },
 					{ id: "workspace", label: "From workspace files", icon: "folder", detail: "uploads/, canvas notes, docs", run: () => attachSources.open("workspace") },
-					{ id: "project", label: "From a project", icon: "repo", detail: "A file in a project's checkout", run: () => attachSources.open("project") },
+					{ id: "project", label: "From a project", icon: "book-marked", detail: "A file in a project's checkout", run: () => attachSources.open("project") },
 					{ id: "block", label: "A canvas block", icon: "layers", detail: "Sends the block as a card", run: () => attachSources.open("block") },
 					{ id: "app", label: "Screenshot of an app", icon: "monitor", detail: "Captures a running app's page", run: () => attachSources.open("app") },
 				]
@@ -581,7 +581,7 @@
 				<Button size="xs" variant={fileFilter === chip.id ? "secondary" : "ghost"} pressed={fileFilter === chip.id} onclick={() => (fileFilter = chip.id)} data-file-filter={chip.id}>{chip.label}{#if fileCounts[chip.id]}<span class="ml-1 text-fg-muted">{fileCounts[chip.id]}</span>{/if}</Button>
 			{/each}
 			<span class="ml-auto flex gap-0.5" role="group" aria-label="Layout">
-				<IconButton label="Grid" size={24} toggle active={fileLayout === "grid"} onclick={() => (fileLayout = "grid")} data-file-layout="grid"><Icon name="grid" size={13} /></IconButton>
+				<IconButton label="Grid" size={24} toggle active={fileLayout === "grid"} onclick={() => (fileLayout = "grid")} data-file-layout="grid"><Icon name="layout-grid" size={13} /></IconButton>
 				<IconButton label="List" size={24} toggle active={fileLayout === "list"} onclick={() => (fileLayout = "list")} data-file-layout="list"><Icon name="list" size={13} /></IconButton>
 			</span>
 		</div>
@@ -814,7 +814,7 @@
 		<aside class={cx("flex min-h-0 shrink-0 flex-col border-l border-line bg-surface max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-auto @max-2xl/pane:absolute @max-2xl/pane:inset-0 @max-2xl/pane:z-20 @max-2xl/pane:w-auto", tab === "files" ? "w-[460px]" : "w-[380px]")} aria-label={title} data-side-panel={thread ? "thread" : about ? "message" : tab}>
 			<header class="flex items-center gap-2 border-b border-line px-4 py-3">
 				<h2 class="min-w-0 flex-1 truncate text-base font-semibold">{title} <span class="font-normal text-fg-muted">· {where}</span></h2>
-				<IconButton label="Close" size={24} onclick={() => side("t", null)}><Icon name="close" size={14} /></IconButton>
+				<IconButton label="Close" size={24} onclick={() => side("t", null)}><Icon name="x" size={14} /></IconButton>
 			</header>
 			{#if tab === "files"}
 				{@render filesPanel()}

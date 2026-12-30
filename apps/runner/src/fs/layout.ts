@@ -112,8 +112,8 @@ export const runtimePath = (dir: string, entry: RuntimeEntry, ...rest: string[])
 /** The box user's `$HOME`, relative to the workspace home: `USER_HOME_DIR` on v1, `.yard/runtime/userhome` on v2. */
 export const userHomeDir = (home: string): string => runtimePath(home, "userhome");
 
-type BundleKind = "item" | "ydoc" | "yproto" | "ycanvas" | "flow";
-const BUNDLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(item|ydoc|yproto|ycanvas|flow)$/;
+type BundleKind = "item" | "ydoc" | "yproto" | "ycanvas" | "flow" | "app" | "yalbum";
+const BUNDLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(item|ydoc|yproto|ycanvas|flow|app|yalbum)$/;
 /** A bundle's directory name: `<name>.<kind>`, no path separators, no `..`, no NUL. */
 export const isValidBundleName = (name: string): boolean => BUNDLE_NAME.test(name) && !name.includes("..");
 

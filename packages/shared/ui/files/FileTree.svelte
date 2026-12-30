@@ -207,7 +207,7 @@
 						<span class="flex-none text-fg-muted" title="Pinned" data-file-pinned><Icon name="pin" size={14} label="Pinned" /></span>
 					{/if}
 					{#if node.onCanvas}
-						<span class="flex-none text-fg-muted" title="On the canvas"><Icon name="board" size={14} label="On the canvas" /></span>
+						<span class="flex-none text-fg-muted" title="On the canvas"><Icon name="frame" size={14} label="On the canvas" /></span>
 					{/if}
 					{#if node.badge}
 						<span class={cx("flex-none rounded-control px-1.5 font-mono text-small font-semibold", BADGES[node.badge])} title={BADGE_LABELS[node.badge]} aria-label={BADGE_LABELS[node.badge]}>{node.badge}</span>
@@ -243,7 +243,7 @@
 								aria-haspopup="menu"
 								onclick={(event) => onmenu(node, rowOf(event.currentTarget))}
 							>
-								<Icon name="dots" size={14} />
+								<Icon name="ellipsis" size={14} />
 							</button>
 						{/if}
 					</span>

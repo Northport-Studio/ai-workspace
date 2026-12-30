@@ -23,7 +23,7 @@
 	const label = (t: Parameters<DocChatsState["label"]>[0]) => chats.label(t);
 	const headHeight = $derived(top);
 	const tabList = $derived<ChatTab[]>([
-		...(chats.active === NEW_CHAT ? [{ id: NEW_CHAT, label: "New chat", owner: session.user.name, ownerId: me, mine: true, icon: "chat" as const }] : []),
+		...(chats.active === NEW_CHAT ? [{ id: NEW_CHAT, label: "New chat", owner: session.user.name, ownerId: me, mine: true, icon: "message-square" as const }] : []),
 		...chats.tabs.map((t): ChatTab => {
 			const l = label(t);
 			return { id: tabKey(t), label: l.text, owner: session.user.name, ownerId: me, mine: true, closable: true, icon: l.icon, spin: l.spin, badge: l.badge, fresh: l.dot };

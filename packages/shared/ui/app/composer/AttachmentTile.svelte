@@ -51,7 +51,7 @@
 			aria-label="Remove {name}"
 			onclick={onremove}
 			class="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full border border-line bg-surface p-0 text-fg opacity-90 transition-opacity duration-150 hover:bg-surface-hover hover:opacity-100 focus-visible:opacity-100"
-		><Icon name="close" size={12} /></button>
+		><Icon name="x" size={12} /></button>
 	{/if}
 	{#if error && onretry}
 		<button type="button" class="absolute inset-x-0.5 bottom-0.5 rounded-control border-none bg-danger-bg px-1 py-0 text-small font-medium text-danger-text hover:bg-surface-hover" data-attachment-retry onclick={onretry}>Retry</button>

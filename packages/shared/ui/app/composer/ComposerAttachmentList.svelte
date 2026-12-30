@@ -96,7 +96,7 @@
 			{#if file.error}<span class="min-w-0 truncate opacity-80">· {file.error}</span>{/if}
 			{#if pending}<span class="flex-none tabular-nums text-fg-muted">{Math.round((file.progress ?? 0) * 100)}%</span>{/if}
 			{#if file.error && onretry}<button type="button" class="flex-none rounded-control border-none bg-transparent px-1 text-small font-medium text-current hover:bg-surface-hover" data-attachment-retry onclick={() => onretry(file.id)}>Retry</button>{/if}
-			<button type="button" aria-label="Remove {file.name}" onclick={() => remove(file.id)} class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 transition-colors duration-150 hover:bg-surface-hover hover:opacity-100"><Icon name="close" size={14} /></button>
+			<button type="button" aria-label="Remove {file.name}" onclick={() => remove(file.id)} class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 transition-colors duration-150 hover:bg-surface-hover hover:opacity-100"><Icon name="x" size={14} /></button>
 			{#if pending}
 				<span
 					class="absolute bottom-0 left-0 h-[2px] bg-info"

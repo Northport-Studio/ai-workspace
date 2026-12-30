@@ -132,7 +132,7 @@
 			<MenuItem onselect={() => void files.copyPath(root, node.path)}>{#snippet leading()}<Icon name="copy" size={16} class="flex-none text-fg-muted" />{/snippet}Copy path</MenuItem>
 			{#if files.canEdit && !undeletable}
 				<span class="contents" data-menu-delete>
-					<MenuItem tone="danger" onselect={() => files.askRemove(root, [node.path])}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}{node.dir ? "Delete folder…" : "Delete…"}</MenuItem>
+					<MenuItem tone="danger" onselect={() => files.askRemove(root, [node.path])}>{#snippet leading()}<Icon name="trash-2" size={16} class="flex-none" />{/snippet}{node.dir ? "Delete folder…" : "Delete…"}</MenuItem>
 				</span>
 			{/if}
 		{/if}

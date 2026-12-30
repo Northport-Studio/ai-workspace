@@ -75,7 +75,7 @@
 			<Select value={env.id} options={environments.map((item) => ({ value: item.id, label: item.name, hint: item.isDefault ? "Default" : undefined }))} label="Environment" hideLabel size="sm" class="min-w-0 flex-1 [&>button]:!h-9" full onchange={(id) => (checks.environmentId = id)} />
 			{#if canEdit}
 				<Button variant="secondary" onclick={onnew}><Icon name="plus" size={16} class="text-fg-muted" />New</Button>
-				<span class="flex flex-none" data-environment-menu><IconButton label="Rename or delete {env.name}" size={36} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={16} /></IconButton></span>
+				<span class="flex flex-none" data-environment-menu><IconButton label="Rename or delete {env.name}" size={36} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="ellipsis" size={16} /></IconButton></span>
 			{/if}
 		</div>
 

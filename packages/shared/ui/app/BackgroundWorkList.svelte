@@ -201,7 +201,7 @@
 									title="Run this command again on {branch}, to tell which failures were there before this change"
 									aria-label="Check {row.command} on {branch}"
 									data-test-check-base
-									onclick={() => oncheckbase(runId)}><Icon name="branch" size={14} />{asked ? "Starting…" : test.base?.state === "no_result" ? `Try again on ${branch}` : `Check on ${branch}`}</button
+									onclick={() => oncheckbase(runId)}><Icon name="git-branch" size={14} />{asked ? "Starting…" : test.base?.state === "no_result" ? `Try again on ${branch}` : `Check on ${branch}`}</button
 								>
 							{/if}
 							{#if test.failed > 0 && test.failures.length > 0}
@@ -246,7 +246,7 @@
 						title="Stop this process only; the others go on"
 						aria-label="Stop {row.command}"
 						data-background-stop
-						onclick={() => onstop(row.id)}><Icon name="stop" size={14} />Stop</button
+						onclick={() => onstop(row.id)}><Icon name="square" size={14} />Stop</button
 					>
 				{/if}
 			</li>
@@ -275,6 +275,6 @@
 		title="Open port {port} in a new tab, signed in as you"
 		aria-label="Open port {port} of {what}"
 		data-background-open={port}
-		onclick={() => onopen?.(port)}><Icon name="external" size={14} />:{port}</button
+		onclick={() => onopen?.(port)}><Icon name="external-link" size={14} />:{port}</button
 	>
 {/snippet}

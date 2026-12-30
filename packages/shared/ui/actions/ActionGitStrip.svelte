@@ -24,7 +24,7 @@
 {#if enabled}
 	<div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-panel border border-line bg-bg-subtle px-4 py-3" data-action-git="on">
 		<span class="flex min-w-0 flex-[1_1_16rem] items-start gap-2 text-body">
-			<Icon name="branch" size={16} class="mt-0.5 flex-none text-fg-muted" />
+			<Icon name="git-branch" size={16} class="mt-0.5 flex-none text-fg-muted" />
 			<span class="min-w-0 [overflow-wrap:anywhere]"><b class="font-semibold">Versioned with git</b>{#if remote} · <span class="font-mono">{remote}</span>{/if} · <span class="font-mono">{branch}</span></span>
 		</span>
 		{#if pushError}
@@ -42,7 +42,7 @@
 	</div>
 {:else}
 	<p class="m-0 flex min-w-0 flex-wrap items-center gap-x-1 text-small text-fg-muted" data-action-git="off">
-		<Icon name="branch" size={14} class="flex-none" />Yard keeps every version of your actions. They can also be kept in a git repository and pushed to a remote:
+		<Icon name="git-branch" size={14} class="flex-none" />Yard keeps every version of your actions. They can also be kept in a git repository and pushed to a remote:
 		<button type="button" class="border-none bg-transparent p-0 text-small text-accent-text underline" onclick={onsettings}>turn it on in Settings</button>.
 	</p>
 {/if}

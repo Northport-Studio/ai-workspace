@@ -234,7 +234,7 @@
 			/>
 			{#if defaultBranch}
 				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-repo-merge-note>
-					<Icon name="merge" size={14} class="mt-0.5 flex-none" /><span>Pick another branch and new projects start from it and open their pull requests into it. GitHub's default is <span class="font-mono text-fg">{defaultBranch}</span>.</span>
+					<Icon name="git-merge" size={14} class="mt-0.5 flex-none" /><span>Pick another branch and new projects start from it and open their pull requests into it. GitHub's default is <span class="font-mono text-fg">{defaultBranch}</span>.</span>
 				</p>
 			{/if}
 		</div>

@@ -121,6 +121,9 @@ describe("AI usage limits and retry", () => {
 	test("a usage limit holds the account's turns instead of failing them; other people's carry on; Resume runs them", async () => {
 		const chatId = await workspaceChat(alex);
 		const project = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "@@say project work", flow: "direct" } });
+		// The project's first message is queued only once its setup is done: until then its chat reads as settled with
+		// nothing in it, so wait for the answer itself (else the usage limit below holds it too, and it answers last).
+		await until(async () => lastAgent(await chatOf(alex, project.chatId))?.text === "project work", 30_000, "the project's first turn");
 		await settled(alex, project.chatId, 30_000);
 
 		await say(alex, chatId, "@@usagelimitonce .limit-flag\n@@say made it");

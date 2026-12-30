@@ -18,10 +18,10 @@ export interface View {
 }
 
 /** The icon (from `packages/shared/ui/icons.ts`) that goes with a tone, next to its word. */
-export const TONE_ICON: Record<Tone, "check-circle" | "alert" | "x-circle" | "clock" | "circle"> = {
-	ok: "check-circle",
-	warn: "alert",
-	danger: "x-circle",
+export const TONE_ICON: Record<Tone, "circle-check" | "circle-alert" | "circle-x" | "clock" | "circle"> = {
+	ok: "circle-check",
+	warn: "circle-alert",
+	danger: "circle-x",
 	info: "clock",
 	neutral: "circle",
 };

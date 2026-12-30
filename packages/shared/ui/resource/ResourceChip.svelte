@@ -108,11 +108,11 @@
 	</span>
 	{#if trailing}{@render trailing()}{/if}
 	{#if state === "failed" && onretry}
-		<button type="button" draggable="false" aria-label="Retry {view.label}" data-tip="Retry" class="inline-grid size-6 flex-none cursor-pointer place-items-center rounded-control border-none bg-transparent text-current hover:bg-surface-active" data-attachment-retry onclick={onretry}><Icon name="refresh" size={14} /></button>
+		<button type="button" draggable="false" aria-label="Retry {view.label}" data-tip="Retry" class="inline-grid size-6 flex-none cursor-pointer place-items-center rounded-control border-none bg-transparent text-current hover:bg-surface-active" data-attachment-retry onclick={onretry}><Icon name="refresh-cw" size={14} /></button>
 	{/if}
 	{#if removable}
 		<button type="button" aria-label={removeLabel ?? `Remove ${view.label}`} data-tip="Remove" draggable="false" class="inline-grid size-6 flex-none cursor-pointer place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg" onclick={() => onremove?.(target)}>
-			<Icon name="close" size={14} />
+			<Icon name="x" size={14} />
 		</button>
 	{/if}
 	{#if uploading}

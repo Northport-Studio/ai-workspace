@@ -4,7 +4,7 @@ import type { BlockAction } from "@yard/shared/ui";
 import { branchTags, matchBranches, orderBranches } from "./repo-branch-tags.ts";
 import { menuOrder, repoMenuActions, type RepoMenuInput } from "./repo-block-menu.ts";
 
-const ask: BlockAction = { id: "ask", label: "Ask the agent", icon: "chat" };
+const ask: BlockAction = { id: "ask", label: "Ask the agent", icon: "message-square" };
 const more: BlockAction[] = [
 	{ id: "comment", label: "Comment", overflow: true },
 	{ id: "rename", label: "Rename", overflow: true },

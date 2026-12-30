@@ -54,7 +54,7 @@
 		<div class="flex min-w-0 flex-col gap-0.5">
 			<a {href} class="min-w-0 truncate text-body font-semibold text-fg no-underline hover:underline" data-action-title>{title}</a>
 			<span class="min-w-0 text-small text-fg-muted">{line}</span>
-			{#if commit}<span class="flex min-w-0 items-center gap-1 font-mono text-small text-fg-muted" data-action-commit><Icon name="commit" size={12} class="flex-none" /><span class="truncate">{commit}</span></span>{/if}
+			{#if commit}<span class="flex min-w-0 items-center gap-1 font-mono text-small text-fg-muted" data-action-commit><Icon name="git-commit-horizontal" size={12} class="flex-none" /><span class="truncate">{commit}</span></span>{/if}
 		</div>
 	</div>
 	<div class="flex min-w-0 flex-[1_1_12rem] items-center gap-1.5 text-small text-fg-muted" data-action-trigger><Icon name={trigger.icon} size={14} class="flex-none" /><span class="min-w-0">{trigger.text}</span></div>
@@ -68,7 +68,7 @@
 			{#if onedit}<IconButton label={`Edit ${title}`} variant="bare" size={28} disabled={!canEdit} onclick={onedit}><Icon name="pencil" size={14} /></IconButton>{/if}
 			{#if onmenu}
 				<span bind:this={more} data-action-more>
-					<IconButton label={`More for ${title}`} variant="bare" size={28} active={menuOpen} onclick={(event) => onmenu(event.currentTarget as HTMLElement)}><Icon name="dots" size={14} /></IconButton>
+					<IconButton label={`More for ${title}`} variant="bare" size={28} active={menuOpen} onclick={(event) => onmenu(event.currentTarget as HTMLElement)}><Icon name="ellipsis" size={14} /></IconButton>
 				</span>
 			{/if}
 		</span>

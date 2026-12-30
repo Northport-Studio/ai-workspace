@@ -116,7 +116,7 @@
 					{/if}
 					{#if clip.outdated && studio.canEdit}
 						<div class="flex flex-wrap gap-1.5 border-t border-line p-3">
-							<Button variant="primary" size="sm" onclick={() => studio.ask(`Re-capture “${clip.title}” on ${studio.newest}${clip.source.recipe ? ` with its recipe (${clip.source.recipe})` : ""}, with the same trim and crop, and swap it in every unpublished video that uses it.`)}><span class="inline-flex items-center gap-1" data-studio-recapture><Icon name="refresh" size={14} />Re-capture on {studio.newest}</span></Button>
+							<Button variant="primary" size="sm" onclick={() => studio.ask(`Re-capture “${clip.title}” on ${studio.newest}${clip.source.recipe ? ` with its recipe (${clip.source.recipe})` : ""}, with the same trim and crop, and swap it in every unpublished video that uses it.`)}><span class="inline-flex items-center gap-1" data-studio-recapture><Icon name="refresh-cw" size={14} />Re-capture on {studio.newest}</span></Button>
 							<Button variant="secondary" size="sm" loading={studio.busy === clip.id} onclick={() => void studio.keepClip(clip.id)}><span data-studio-keep>Keep as is</span></Button>
 						</div>
 					{/if}

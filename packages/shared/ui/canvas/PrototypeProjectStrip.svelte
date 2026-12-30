@@ -72,9 +72,9 @@
 		</span>
 		<span class="ml-auto flex flex-none">
 			{#if many}
-				<Button size="sm" onclick={(event: MouseEvent) => (menu = event.currentTarget as HTMLElement)}><Icon name="external" size={14} class="text-fg-muted" />{open.length || done.length} projects</Button>
+				<Button size="sm" onclick={(event: MouseEvent) => (menu = event.currentTarget as HTMLElement)}><Icon name="external-link" size={14} class="text-fg-muted" />{open.length || done.length} projects</Button>
 			{:else}
-				<Button size="sm" onclick={() => onopen(first.slug)}><Icon name="external" size={14} class="text-fg-muted" />Open project</Button>
+				<Button size="sm" onclick={() => onopen(first.slug)}><Icon name="external-link" size={14} class="text-fg-muted" />Open project</Button>
 			{/if}
 		</span>
 	{:else}
@@ -102,7 +102,7 @@
 			<span class="px-2.5 pb-1 pt-1.5 text-small text-fg-muted">Done</span>
 			{#each done as p (p.slug)}
 				<MenuItem onselect={() => pick(p.slug)}>
-					{#snippet leading()}<Icon name="check-circle" size={14} class="text-ok-text" />{/snippet}
+					{#snippet leading()}<Icon name="circle-check" size={14} class="text-ok-text" />{/snippet}
 					<span class="flex min-w-0 flex-1 items-center gap-3" data-strip-menu-project={p.slug}><span class="min-w-0 flex-1 truncate">{p.title || "Project"}</span><span class="flex-none text-small text-ok-text">{p.statusLabel}</span></span>
 				</MenuItem>
 			{/each}

@@ -42,7 +42,7 @@
 	// ── A mod's peek: a bar the page's height just right of the sidebar, or a card by the row ──
 	const PEEK_MODES: SegmentedItem[] = [
 		{ value: "bar", label: "Bar", icon: "panel-left", title: "Show as a bar beside the sidebar" },
-		{ value: "card", label: "Card", icon: "columns", title: "Show as a card by the row" },
+		{ value: "card", label: "Card", icon: "columns-2", title: "Show as a card by the row" },
 	];
 	/** Where the bar starts: the sidebar's right edge (the row's sidebar), over the page. */
 	const barLeft = (anchor: HTMLElement): number => Math.round((anchor.closest("aside") ?? anchor).getBoundingClientRect().right);
@@ -121,7 +121,7 @@
 	</button>
 	<div class="flex items-center gap-1 pr-2">
 		<button type="button" class={[FOOT_ROW, "mr-0 min-w-0 flex-1", variant === "drawer" ? "min-h-10" : "min-h-8"]} data-sidebar-foot="settings" onclick={() => host.openSettings("general")}>
-			<Icon name="gear" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Workspace settings</span>
+			<Icon name="settings" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Workspace settings</span>
 		</button>
 		<span class="relative flex" data-sidebar-more-wrap>
 			<button
@@ -134,7 +134,7 @@
 				data-sidebar-more
 				onclick={(event) => (host.moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}
 			>
-				<Icon name="dots" size={16} />
+				<Icon name="ellipsis" size={16} />
 				{#if host.moreNew}<Dot tone="info" class="absolute right-1 top-1" />{/if}
 			</button>
 		</span>
@@ -265,7 +265,7 @@
 			<span class="min-w-0 flex-1 truncate font-medium">{shown.label}</span>
 		{/if}
 		<Segmented size="sm" compact label="Show as" role="radio" value={mode} items={PEEK_MODES} onchange={(value) => host.peek.setMode(shown.view, value as PeekMode)} data-peek-switch />
-		<IconButton label="Close" size={24} onclick={() => host.peek.close()}><Icon name="close" size={14} /></IconButton>
+		<IconButton label="Close" size={24} onclick={() => host.peek.close()}><Icon name="x" size={14} /></IconButton>
 	</header>
 	<div class="min-h-0 flex-1 overflow-y-auto p-3">
 		<ViewSlot {registry} workspaceId={workspace.id} slot="nav.hover" only={shown.view} context={{ me: session.user }} dragRows open={openPeekRow} />
@@ -316,12 +316,12 @@
 			<span data-place-choice="top">Show in the sidebar</span>
 		</MenuItem>
 		<MenuItem checked={target.where === "more"} hint={target.defaultWhere === "more" ? "Default" : undefined} onselect={() => place("more")}>
-			{#snippet leading()}<Icon name="dots" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="ellipsis" size={16} class="flex-none text-fg-muted" />{/snippet}
 			<span data-place-choice="more">Only in More in workspace</span>
 		</MenuItem>
 		<MenuDivider />
 		<MenuItem onselect={() => ((host.placeMenu = null), (host.customizing = true))}>
-			{#snippet leading()}<Icon name="sliders" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="sliders-horizontal" size={16} class="flex-none text-fg-muted" />{/snippet}
 			Customize sidebar…
 		</MenuItem>
 	</Menu>

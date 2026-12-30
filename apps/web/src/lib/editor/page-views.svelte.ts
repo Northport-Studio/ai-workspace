@@ -256,7 +256,7 @@ class CanvasNodeView implements NodeView {
 	readonly dom: HTMLElement;
 	#node = $state.raw<PmNode | null>(null);
 	#props = $state<{ data: DocEmbedData; onopen?: () => void; collapsed: boolean; ontoggle?: (collapsed: boolean) => void; full: boolean; onfull?: (full: boolean) => void; view: CanvasPreviewState | null; oncount?: (count: number) => void }>({
-		data: { id: "", kind: "missing", icon: "grid", label: "", title: "" },
+		data: { id: "", kind: "missing", icon: "layout-grid", label: "", title: "" },
 		collapsed: true,
 		full: false,
 		view: null,
@@ -281,7 +281,7 @@ class CanvasNodeView implements NodeView {
 			const ref = referenceOf(this.#node!);
 			if (!ref) return;
 			const page = host();
-			const data = page?.card?.(ref) ?? { id: ref.target, kind: "missing", icon: "grid", label: "Canvas", tag: "Canvas", title: ref.title || "Canvas", meta: "Not available" };
+			const data = page?.card?.(ref) ?? { id: ref.target, kind: "missing", icon: "layout-grid", label: "Canvas", tag: "Canvas", title: ref.title || "Canvas", meta: "Not available" };
 			this.#props.data = data;
 			const refs = references();
 			this.#props.onopen = refs && data.kind !== "missing" ? () => refs.open(ref) : undefined;

@@ -26,10 +26,10 @@
 </script>
 
 {#if chat && (canTerminal || (chat.inTerminal && chat.mine))}
-	<span data-chat-open-terminal><IconButton label={chat.inTerminal ? "Show the terminal" : chat.terminalPending ? "Terminal opens after this turn" : "Open in terminal"} disabled={chat.openingTerminal} active={chat.inTerminal || chat.terminalPending} onclick={() => void onterminal()}><Icon name="terminal" size={18} /></IconButton></span>
+	<span data-chat-open-terminal><IconButton label={chat.inTerminal ? "Show the terminal" : chat.terminalPending ? "Terminal opens after this turn" : "Open in terminal"} disabled={chat.openingTerminal} active={chat.inTerminal || chat.terminalPending} onclick={() => void onterminal()}><Icon name="square-terminal" size={18} /></IconButton></span>
 {/if}
 {#if more}
-	<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
+	<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="ellipsis" size={20} /></IconButton></span>
 {/if}
 {#if oncollapse}
 	<span class="flex" data-chat-collapse><IconButton label="Collapse the chat" shortcut={collapseShortcut} onclick={oncollapse}><Icon name="panel-right" size={16} /></IconButton></span>
@@ -42,5 +42,5 @@
 	<IconButton label={expanded ? "Shrink chat" : "Expand chat"} onclick={ontogglefull}><Icon name={expanded ? "restore" : "maximize"} size={18} /></IconButton>
 {/if}
 {#if onclosesheet}
-	<IconButton label="Close chat" size={44} onclick={onclosesheet}><Icon name="close" size={20} /></IconButton>
+	<IconButton label="Close chat" size={44} onclick={onclosesheet}><Icon name="x" size={20} /></IconButton>
 {/if}

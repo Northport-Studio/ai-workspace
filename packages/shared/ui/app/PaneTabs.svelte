@@ -62,23 +62,23 @@
 	{/if}
 	{@render end?.()}
 	<span class="flex flex-none items-center px-1" bind:this={anchor}>
-		<IconButton label="Pane options" size={28} variant="bare" haspopup="menu" expanded={open} onclick={() => (open = !open)} data-pane-menu={pane}><Icon name="dots" size={16} /></IconButton>
+		<IconButton label="Pane options" size={28} variant="bare" haspopup="menu" expanded={open} onclick={() => (open = !open)} data-pane-menu={pane}><Icon name="ellipsis" size={16} /></IconButton>
 	</span>
 	{#if open}
 		<Menu {anchor} placement="bottom-end" width={220} label="Pane" onclose={() => (open = false)} data={{ "data-pane-options": pane }}>
-			<MenuItem icon="columns" disabled={!canSplit} onselect={pick(() => onsplit?.("right"))}>Split right</MenuItem>
-			<MenuItem icon="rows" disabled={!canSplit} onselect={pick(() => onsplit?.("bottom"))}>Split down</MenuItem>
-			{#if onmove}<MenuItem icon="external" disabled={!canSplit} onselect={pick(onmove)}>Move to new pane</MenuItem>{/if}
+			<MenuItem icon="columns-2" disabled={!canSplit} onselect={pick(() => onsplit?.("right"))}>Split right</MenuItem>
+			<MenuItem icon="rows-2" disabled={!canSplit} onselect={pick(() => onsplit?.("bottom"))}>Split down</MenuItem>
+			{#if onmove}<MenuItem icon="external-link" disabled={!canSplit} onselect={pick(onmove)}>Move to new pane</MenuItem>{/if}
 			{#if onzoom}
 				<MenuItem icon="plus" disabled={zoom >= 200} onselect={pick(() => onzoom?.(1))} hint="⌘+">Zoom in</MenuItem>
 				<MenuItem icon="minus" disabled={zoom <= 50} onselect={pick(() => onzoom?.(-1))} hint="⌘−">Zoom out</MenuItem>
 				<MenuItem disabled={zoom === 100} onselect={pick(() => onzoom?.(0))} hint={`${zoom} %`}>Zoom 100 %</MenuItem>
 			{/if}
-			{#if onreload}<MenuItem icon="refresh" onselect={pick(onreload)}>Reload</MenuItem>{/if}
-			{#if onwindow}<MenuItem icon="external" onselect={pick(onwindow)}>Open in a new window</MenuItem>{/if}
+			{#if onreload}<MenuItem icon="refresh-cw" onselect={pick(onreload)}>Reload</MenuItem>{/if}
+			{#if onwindow}<MenuItem icon="external-link" onselect={pick(onwindow)}>Open in a new window</MenuItem>{/if}
 			{#if oncloseothers}<MenuItem onselect={pick(oncloseothers)}>Close others</MenuItem>{/if}
-			<MenuItem icon="close" disabled={!canClose} onselect={pick(onclosepane)}>Close pane</MenuItem>
-			{#if onreset}<MenuItem icon="refresh" onselect={pick(onreset)}>Reset layout</MenuItem>{/if}
+			<MenuItem icon="x" disabled={!canClose} onselect={pick(onclosepane)}>Close pane</MenuItem>
+			{#if onreset}<MenuItem icon="refresh-cw" onselect={pick(onreset)}>Reset layout</MenuItem>{/if}
 		</Menu>
 	{/if}
 </div>

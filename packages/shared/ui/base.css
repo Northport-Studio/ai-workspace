@@ -3,6 +3,9 @@
  * on a component always win over these.
  */
 
+/* highlight.js token colours for every code view (`.hljs-*` spans), on Pane's `--syn-*` tokens: light and dark alike. */
+@import "@yard/pane/themes/hljs.css" layer(components);
+
 /*
  * Control states (docs/design/tokens.md, States). `hovered:` and `pressed:` are hover and press of an enabled
  * control only, so a disabled one never takes a hover or pressed fill. `data-show-state` draws a state still, for
@@ -674,46 +677,6 @@
 		color: inherit;
 		font: inherit;
 	}
-
-	/* Highlighted code (highlight.js token classes) */
-	.hljs-host .hljs-comment,
-	.hljs-host .hljs-quote {
-		color: var(--code-comment);
-		font-style: italic;
-	}
-
-	.hljs-host .hljs-keyword,
-	.hljs-host .hljs-selector-tag,
-	.hljs-host .hljs-literal,
-	.hljs-host .hljs-built_in {
-		color: var(--code-keyword);
-	}
-
-	.hljs-host .hljs-string,
-	.hljs-host .hljs-attr,
-	.hljs-host .hljs-template-string {
-		color: var(--code-string);
-	}
-
-	.hljs-host .hljs-number,
-	.hljs-host .hljs-symbol,
-	.hljs-host .hljs-variable {
-		color: var(--code-number);
-	}
-
-	.hljs-host .hljs-title,
-	.hljs-host .hljs-function,
-	.hljs-host .hljs-class,
-	.hljs-host .hljs-type {
-		color: var(--code-title);
-	}
-
-	.hljs-host .hljs-tag,
-	.hljs-host .hljs-name,
-	.hljs-host .hljs-deletion {
-		color: var(--code-tag);
-	}
-
 }
 
 @layer components {

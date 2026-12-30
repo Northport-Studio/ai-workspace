@@ -37,9 +37,9 @@
 		{ value: "grok", label: "Grok 5", provider: "grok", hint: "Experimental", group: "Grok" },
 	];
 	const BRANCHES: PickerItem[] = [
-		{ value: "main", label: "main", icon: "branch", mono: true },
-		{ value: "uploads", label: "project/resumable-uploads", icon: "branch", mono: true },
-		{ value: "old", label: "legacy/uploads", icon: "branch", mono: true, disabled: true, hint: "Already merged" },
+		{ value: "main", label: "main", icon: "git-branch", mono: true },
+		{ value: "uploads", label: "project/resumable-uploads", icon: "git-branch", mono: true },
+		{ value: "old", label: "legacy/uploads", icon: "git-branch", mono: true, disabled: true, hint: "Already merged" },
 	];
 	const AREAS = ["assets", "users", "billing", "search", "canvas", "settings", "auth", "monitors"];
 	const FILES: PickerItem[] = AREAS.flatMap((area) =>

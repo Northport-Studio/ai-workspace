@@ -56,13 +56,13 @@
 		</div>
 		{#if lastMove}
 			<div class="flex min-h-11 items-center gap-3 border-b border-line px-4 py-2 text-small text-fg">
-				<Icon name="refresh" size={16} class="flex-none text-fg-muted" />
+				<Icon name="refresh-cw" size={16} class="flex-none text-fg-muted" />
 				<span class="min-w-0 flex-1">{lastMove}</span>
 				{#if onsee}<Button variant="secondary" size="sm" onclick={onsee}>See what moved</Button>{/if}
 			</div>
 		{/if}
 		<div class="flex min-h-11 items-center gap-3 px-4 py-2 text-small text-fg">
-			<Icon name="pull-request" size={16} class="flex-none text-fg-muted" />
+			<Icon name="git-pull-request" size={16} class="flex-none text-fg-muted" />
 			<span class="min-w-0 flex-1">When part 1 merges, the follow-up moves onto the base</span>
 		</div>
 	</div>

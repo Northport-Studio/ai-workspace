@@ -70,8 +70,8 @@
 		</div>
 		{#if repo}
 			<span class="flex min-w-0 items-center gap-3 text-fg-muted" data-project-state-repo>
-				<span class="flex min-w-0 items-center gap-1"><Icon name="repo" size={12} class="flex-none" /><span class="truncate">{repo.name}</span></span>
-				<span class="flex min-w-0 items-center gap-1"><Icon name="branch" size={12} class="flex-none" /><span class="truncate font-mono">{repo.branch}</span></span>
+				<span class="flex min-w-0 items-center gap-1"><Icon name="book-marked" size={12} class="flex-none" /><span class="truncate">{repo.name}</span></span>
+				<span class="flex min-w-0 items-center gap-1"><Icon name="git-branch" size={12} class="flex-none" /><span class="truncate font-mono">{repo.branch}</span></span>
 			</span>
 		{/if}
 	</div>
@@ -85,9 +85,9 @@
 			<ul class="m-0 flex list-none flex-col gap-1 p-0">
 				{#each shown as { step, i } (i)}
 					<li class={["flex min-w-0 items-center gap-2", step.state === "active" || step.state === "blocked" ? "font-medium text-fg" : "text-fg-muted"]} data-step-state={step.state}>
-						{#if step.state === "done"}<Icon name="check-circle" size={14} class="flex-none text-ok-text" label="Done" />
-						{:else if step.state === "active"}<Icon name="loader" size={14} class="flex-none text-info-text" label="In progress" />
-						{:else if step.state === "blocked"}<Icon name="alert" size={14} class="flex-none text-warn-text" label="Blocked" />
+						{#if step.state === "done"}<Icon name="circle-check" size={14} class="flex-none text-ok-text" label="Done" />
+						{:else if step.state === "active"}<Icon name="loader-circle" size={14} class="flex-none text-info-text" label="In progress" />
+						{:else if step.state === "blocked"}<Icon name="circle-alert" size={14} class="flex-none text-warn-text" label="Blocked" />
 						{:else}<Icon name="circle" size={14} class="flex-none" label="To do" />{/if}
 						<span class="min-w-0 truncate" title={step.text}>{step.text}</span>
 					</li>

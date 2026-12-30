@@ -274,13 +274,13 @@
 <!-- Outside the zoomed layer, from where the pin is on screen: readable at any zoom. -->
 {#snippet floating(at: ZoomPlace)}
 	{#if hover && !openPin}
-		<span class="pointer-events-none absolute z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-control bg-accent px-2 py-1 text-small font-medium text-accent-contrast shadow-overlay" style={`left:${hover.x + 14}px;top:${hover.y + 14}px`} data-screen-pin-cursor><Icon name="comment" size={12} />Click to comment</span>
+		<span class="pointer-events-none absolute z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-control bg-accent px-2 py-1 text-small font-medium text-accent-contrast shadow-overlay" style={`left:${hover.x + 14}px;top:${hover.y + 14}px`} data-screen-pin-cursor><Icon name="message-circle" size={12} />Click to comment</span>
 	{/if}
 	{#if popover && !phone && (openPin || commentsOpen)}{@render popover(openPin ? placed(openPin, at) : commentsPlace)}{/if}
 {/snippet}
 
 {#snippet actions()}
-	<button type="button" aria-expanded={commentsOpen} aria-label={comments ? `${comments} comment${comments === 1 ? "" : "s"} on ${name}` : `Comment on ${name}`} class={["inline-flex h-8 flex-none items-center gap-1 rounded-control border px-2 text-small font-medium", commentsOpen ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line bg-transparent text-fg hover:bg-surface-hover"]} data-screen-comments-button={currentId} onclick={oncomments}><Icon name="chat" size={14} />{comments || "+"}</button>
+	<button type="button" aria-expanded={commentsOpen} aria-label={comments ? `${comments} comment${comments === 1 ? "" : "s"} on ${name}` : `Comment on ${name}`} class={["inline-flex h-8 flex-none items-center gap-1 rounded-control border px-2 text-small font-medium", commentsOpen ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line bg-transparent text-fg hover:bg-surface-hover"]} data-screen-comments-button={currentId} onclick={oncomments}><Icon name="message-square" size={14} />{comments || "+"}</button>
 	<button type="button" aria-pressed={kept} disabled={!canEdit} title={kept ? "Kept: click to leave it out of the next round" : "Not kept: click to keep it"} class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line bg-transparent px-2 text-small font-medium", kept ? "text-fg" : "text-fg-muted", canEdit && "hover:bg-surface-hover"]} data-screen-kept={currentId} onclick={() => onkept(!kept)}>
 		{#if kept}<Icon name="check" size={14} class="text-ok-text" />Kept{:else}<Icon name="ban" size={14} />Not kept{/if}
 	</button>
@@ -288,5 +288,5 @@
 		<button type="button" aria-pressed={comparing} class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border px-2 text-small font-medium", comparing ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line bg-transparent text-fg hover:bg-surface-hover"]} data-screen-compare={comparing ? "on" : "off"} onclick={oncompare}><Icon name="eye" size={14} />{phone && comparing ? "Back to the screen" : "Compare with today"}</button>
 	{/if}
 	{#if phone}<span class="flex-1"></span>{/if}
-	{#if pageHref}<a href={pageHref} target="_blank" rel="noopener noreferrer" class="grid size-8 flex-none place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Open page" title="Open page"><Icon name="external" size={16} /></a>{/if}
+	{#if pageHref}<a href={pageHref} target="_blank" rel="noopener noreferrer" class="grid size-8 flex-none place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Open page" title="Open page"><Icon name="external-link" size={16} /></a>{/if}
 {/snippet}

@@ -362,7 +362,7 @@
 {:else if kind === "CheckRow"}
 	<div class="flex w-full max-w-[1016px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
 		{#if a.failing}
-			<CheckRow kind="API flow" name={a.name} href="#" line={a.line} source={{ icon: "repo", label: "atlas" }} changed={a.changed || undefined} status={{ label: "Failing", tone: "danger" }} statusKey="Failing" runs={bars("oooooxxxxx")} result={{ label: "Step 3: expected 201, got 500", tone: "danger" }} open={checkOpen ?? a.open} ontoggle={() => (checkOpen = !(checkOpen ?? a.open))} actions={checkActions}>
+			<CheckRow kind="API flow" name={a.name} href="#" line={a.line} source={{ icon: "book-marked", label: "atlas" }} changed={a.changed || undefined} status={{ label: "Failing", tone: "danger" }} statusKey="Failing" runs={bars("oooooxxxxx")} result={{ label: "Step 3: expected 201, got 500", tone: "danger" }} open={checkOpen ?? a.open} ontoggle={() => (checkOpen = !(checkOpen ?? a.open))} actions={checkActions}>
 				{#snippet details()}
 					<div role="list" class="flex flex-col">
 						<StepRow variant="line" number={1} method="POST" target={"{{env.HOST}}/auth/login"} status={{ label: "200", tone: "ok" }} />
@@ -373,22 +373,22 @@
 				{/snippet}
 			</CheckRow>
 		{:else}
-			<CheckRow kind="Health check" name={a.name} href="#" line={a.line} source={{ icon: "repo", label: "atlas" }} changed={a.changed || undefined} status={{ label: "Passing", tone: "ok" }} runs={bars("oooooooooo")} result={{ label: "200 in 84 ms" }} actions={checkActions} />
+			<CheckRow kind="Health check" name={a.name} href="#" line={a.line} source={{ icon: "book-marked", label: "atlas" }} changed={a.changed || undefined} status={{ label: "Passing", tone: "ok" }} runs={bars("oooooooooo")} result={{ label: "200 in 84 ms" }} actions={checkActions} />
 		{/if}
 	</div>
 	{#snippet checkActions()}
 		{#if a.failing}<Button variant="secondary" data-tip="Starts a project that reads the failing run and the flow">Fix with an agent</Button>{/if}
 		<Button variant="secondary" href="#">Open</Button>
-		<IconButton label="More for {a.name}" variant="outline" haspopup="menu" expanded={false} onclick={noop}><Icon name="dots" size={16} /></IconButton>
+		<IconButton label="More for {a.name}" variant="outline" haspopup="menu" expanded={false} onclick={noop}><Icon name="ellipsis" size={16} /></IconButton>
 	{/snippet}
 {:else if kind === "MonitorRow"}
 	<div class="flex w-full max-w-[720px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
 		{#if a.row === "tab"}
-			<MonitorRow icon="grid" name="Dev, tab Monitors" detail="2 flows, 1 cron monitor, 1 environment. 2 ready, 2 need values.">
+			<MonitorRow icon="layout-grid" name="Dev, tab Monitors" detail="2 flows, 1 cron monitor, 1 environment. 2 ready, 2 need values.">
 				{#snippet actions()}<Button variant="secondary" size="sm">Open board</Button><Button variant="secondary" size="sm">Turn on 2</Button>{/snippet}
 			</MonitorRow>
 		{:else if a.row === "project"}
-			<MonitorRow icon="branch" name="Monitors for atlas" detail="2 flows, 2 cron monitors, 2 environments. 4 ready, 2 need values.">
+			<MonitorRow icon="git-branch" name="Monitors for atlas" detail="2 flows, 2 cron monitors, 2 environments. 4 ready, 2 need values.">
 				{#snippet actions()}<Button variant="secondary" size="sm">Open project</Button><Button variant="secondary" size="sm">Merge 4</Button>{/snippet}
 			</MonitorRow>
 		{:else if a.row === "flow failing"}

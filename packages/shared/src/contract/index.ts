@@ -48,3 +48,4 @@ export * from "./items.ts";
 export * from "./item-work.ts";
 export * from "./views.ts";
 export * from "./inbox.ts";
+export * from "./automations.ts";

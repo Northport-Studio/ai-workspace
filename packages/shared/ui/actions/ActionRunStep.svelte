@@ -47,7 +47,7 @@
 	const EVENT: Record<string, { icon: IconName; class: string }> = {
 		ok: { icon: "check", class: "text-ok-text" },
 		wait: { icon: "shield", class: "text-ok-text" },
-		error: { icon: "close", class: "text-danger-text" },
+		error: { icon: "x", class: "text-danger-text" },
 		info: { icon: "info", class: "text-fg-muted" },
 	};
 </script>

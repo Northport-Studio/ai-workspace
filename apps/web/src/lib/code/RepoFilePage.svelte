@@ -38,7 +38,7 @@
 		{#if branchRef}<span data-file-branch-chip><ResourceChip ref={branchRef} size="sm" /></span>{/if}
 		<Picker items={places} value={at} label="Read at" search width={300} placement="bottom-end" onchange={(value) => onpick(value)}>
 			{#snippet trigger({ toggle })}
-				<span data-file-place><Button variant="secondary" onclick={toggle}><Icon name="branch" size={16} /><span class="max-w-[200px] truncate font-mono font-normal">{placeLabel}</span><Icon name="chevron-down" size={14} /></Button></span>
+				<span data-file-place><Button variant="secondary" onclick={toggle}><Icon name="git-branch" size={16} /><span class="max-w-[200px] truncate font-mono font-normal">{placeLabel}</span><Icon name="chevron-down" size={14} /></Button></span>
 			{/snippet}
 		</Picker>
 		<Button variant="secondary" onclick={onask}>Ask</Button>

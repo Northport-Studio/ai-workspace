@@ -81,7 +81,7 @@
 			data-spec-close
 			onclick={() => onclose()}
 		>
-			<Icon name="close" size={16} />
+			<Icon name="x" size={16} />
 		</button>
 	</header>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -112,7 +112,7 @@
 								</button>
 								{#if onunlink}
 									<button type="button" class="grid h-full w-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Unlink {link.title}" title="Unlink" data-spec-unlink={link.id} onclick={() => onunlink(link.id)}>
-										<Icon name="close" size={14} />
+										<Icon name="x" size={14} />
 									</button>
 								{/if}
 							</span>

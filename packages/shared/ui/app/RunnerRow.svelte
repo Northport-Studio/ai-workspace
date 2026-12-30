@@ -82,8 +82,8 @@
 		</span>
 		<span class="truncate text-small text-fg-muted">{!online && lastSeen ? `Seen ${lastSeen} · ` : ""}{spec}{note ? ` · ${note}` : ""}</span>
 		{#if notice}<span class="text-small text-warn-text" data-runner-notice>{notice}</span>{/if}
-		{#if vaultProblem}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-vault-problem><Icon name="alert" size={16} class="mt-0.5 flex-none" />{vaultProblem}</span>{/if}
-		{#if warning}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-warning><Icon name="alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}
+		{#if vaultProblem}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-vault-problem><Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />{vaultProblem}</span>{/if}
+		{#if warning}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-warning><Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}
 		{#if problem}<span role="alert" class="mt-1 rounded-control border border-danger bg-danger-bg px-2.5 py-1.5 text-small text-danger-text" data-runner-problem>{problem}</span>{/if}
 	</span>
 	{#if !hideState}<span class="flex-none" data-runner-state><Status variant="plain" label={online ? "Online" : "Offline"} tone={online ? "ok" : "neutral"} /></span>{/if}
@@ -116,8 +116,8 @@
 				{compose.text}{#if compose.href}. <a class="text-accent-text underline-offset-2 hover:underline" href={compose.href} target="_blank" rel="noreferrer">Get the new file</a>{/if}
 			</span>
 		{/if}
-		{#if vaultProblem}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-vault-problem><Icon name="alert" size={16} class="mt-0.5 flex-none" />{vaultProblem}</span>{/if}
-		{#if warning}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-warning><Icon name="alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}
+		{#if vaultProblem}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-vault-problem><Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />{vaultProblem}</span>{/if}
+		{#if warning}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-warning><Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}
 		{#if problem}<span role="alert" class="mt-1 rounded-control border border-danger bg-danger-bg px-2.5 py-1.5 text-small text-danger-text" data-runner-problem>{problem}</span>{/if}
 	</div>
 	{#if (!hostingOnly && !edge) || workspaces > 0}<span class="text-small text-fg-muted">{workspaces} {workspaces === 1 ? "workspace" : "workspaces"}</span>{/if}

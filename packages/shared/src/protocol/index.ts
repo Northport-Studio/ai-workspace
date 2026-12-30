@@ -13,3 +13,7 @@ export * from "./hosting-doctor.ts";
 export * from "./remote.ts";
 export * from "./mods.ts";
 export * from "./sync.ts";
+export * from "./meta.ts";
+export * from "./objects.ts";
+export * from "./run-move.ts";
+export * from "./automations.ts";

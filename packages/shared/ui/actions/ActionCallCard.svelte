@@ -79,7 +79,7 @@
 				{#if state.canApprove && onapprove}<Button variant="primary" size="sm" loading={busy} onclick={onapprove}>Approve</Button>{/if}
 			</span>
 		{:else}
-			<Icon name="x-circle" size={14} class="flex-none" /><span class="font-semibold">Failed</span><span class="min-w-0 break-words">· {state.error}</span>
+			<Icon name="circle-x" size={14} class="flex-none" /><span class="font-semibold">Failed</span><span class="min-w-0 break-words">· {state.error}</span>
 			<a href={runHref} class="ml-auto text-current underline underline-offset-2">{runLabel}</a>
 		{/if}
 	</div>

@@ -45,7 +45,7 @@ export function checkSource(sources: readonly Pick<MonitorSource, "path" | "repo
 	if (sources.length === 1 && isDocument(first.path)) return { icon: "file-text", label: fileName(first.path), mono: true, title: `${first.path} in ${first.repoFullName}` };
 	const repos = [...new Set(sources.map((source) => source.repoFullName))];
 	const files = `${sources.slice(0, 3).map((source) => source.path).join(", ")}${sources.length > 3 ? ` and ${sources.length - 3} more` : ""}`;
-	return repos.length === 1 ? { icon: "repo", label: repoName(first), title: `${files} in ${first.repoFullName}` } : { icon: "repo", label: `${repos.length} repositories`, title: repos.join(", ") };
+	return repos.length === 1 ? { icon: "book-marked", label: repoName(first), title: `${files} in ${first.repoFullName}` } : { icon: "book-marked", label: `${repos.length} repositories`, title: repos.join(", ") };
 }
 
 /** What the drafts were written from, for the one line that announces them: a file's name (`mono`), a repository's, "2 repositories", or nothing known. */

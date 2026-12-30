@@ -5,10 +5,10 @@
 	const ENTRIES: PickerEntry[] = [
 		{ id: "d1", kind: "docs", group: "Docs", icon: "file-text", label: "Launch plan", meta: "Doc · edited by Mara 2h ago", preview: { title: "Launch plan", meta: "Doc · 6 sections · edited by Mara 2h ago", blocks: [{ heading: "Pricing", text: "The new prices go live on the 16th. Checkout shows them from the first visit." }, { heading: "Rollout", text: "EU first, then everyone a day later." }], chipsLabel: "Sections", chips: ["Goals", "Pricing", "Rollout", "Risks"], access: "People in #launch can open it." } },
 		{ id: "d2", kind: "docs", group: "Docs", icon: "file-text", label: "Launch plan › Pricing", meta: "Doc section", preview: { title: "Pricing", meta: "Section of Launch plan", blocks: [{ text: "The new prices go live on the 16th." }], access: "People in #launch can open it." } },
-		{ id: "t1", kind: "tasks", group: "Tasks", icon: "check-circle", prefix: "T-51", label: "Launch checklist", meta: "Task · Jonas", status: { label: "In progress", tone: "info" }, preview: { title: "T-51 Launch checklist", meta: "Task · Jonas · due 16 Dec", blocks: [{ text: "Everything that has to be true before the switch." }] } },
-		{ id: "t2", kind: "tasks", group: "Tasks", icon: "check-circle", prefix: "T-44", label: "Launch pricing copy", meta: "Task · Mara", status: { label: "Done", tone: "done" } },
-		{ id: "p1", kind: "prs", group: "Pull requests · atlas", icon: "pull-request", prefix: "#445", label: "Launch banner", meta: "Pull request · alex", status: { label: "Open", tone: "ok" } },
-		{ id: "m1", kind: "messages", group: "Messages", icon: "comment", label: "“Launch moves to the 16th”", meta: "Mara Lind in #launch · Tue" },
+		{ id: "t1", kind: "tasks", group: "Tasks", icon: "circle-check", prefix: "T-51", label: "Launch checklist", meta: "Task · Jonas", status: { label: "In progress", tone: "info" }, preview: { title: "T-51 Launch checklist", meta: "Task · Jonas · due 16 Dec", blocks: [{ text: "Everything that has to be true before the switch." }] } },
+		{ id: "t2", kind: "tasks", group: "Tasks", icon: "circle-check", prefix: "T-44", label: "Launch pricing copy", meta: "Task · Mara", status: { label: "Done", tone: "done" } },
+		{ id: "p1", kind: "prs", group: "Pull requests · atlas", icon: "git-pull-request", prefix: "#445", label: "Launch banner", meta: "Pull request · alex", status: { label: "Open", tone: "ok" } },
+		{ id: "m1", kind: "messages", group: "Messages", icon: "message-circle", label: "“Launch moves to the 16th”", meta: "Mara Lind in #launch · Tue" },
 	];
 
 	let kind = $state<PickerKind | "all">("all"); // ui-state: the story's tab

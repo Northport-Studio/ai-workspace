@@ -142,7 +142,7 @@
 				{@render row("Lag", lag, "warn")}
 			{/if}
 			{#if sizeWarning && runner === "online"}
-				<span class="flex items-start gap-1.5 text-warn-text" data-health-size-warning><Icon name="alert" size={16} class="mt-0.5 flex-none" />{sizeWarning}</span>
+				<span class="flex items-start gap-1.5 text-warn-text" data-health-size-warning><Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />{sizeWarning}</span>
 			{/if}
 			{#if loaded}
 				<span class="contents" data-health-load={load?.level} data-load-source={source}>{@render row("Load", loadText(load), "warn", true)}</span>

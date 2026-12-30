@@ -22,7 +22,8 @@ const YARD_OWN_USER = new Set(["totp", "totp:pending", "totp:recovery", "2fa:ema
 /** Whether a `secret` row is Yard's own (it stays) rather than a customer's (it moves to a vault). Instance rows are all Yard's. */
 export function isYardOwnSecret(scope: "user" | "org" | "instance", name: string): boolean {
 	if (scope === "instance") return true;
-	if (scope === "user") return YARD_OWN_USER.has(name);
+	// Each GitHub connection's tokens are `github:<ghc_id>` (DM36); the one copied from `github_identity` keeps `github`.
+	if (scope === "user") return YARD_OWN_USER.has(name) || name.startsWith("github:");
 	return false;
 }
 

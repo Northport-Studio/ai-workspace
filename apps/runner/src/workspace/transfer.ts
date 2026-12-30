@@ -65,9 +65,9 @@ const WINDOW = 16;
 export type ExportChunk = { type: "data"; data: string } | { type: "end"; bytes: number } | { type: "error"; message: string };
 export type ImportChunk = { type: "ack"; n: number } | { type: "done"; bytes: number } | { type: "error"; message: string };
 
-/** Streams the home out. Chunks in are `{ type: "ack", n }`: how many data chunks the target has written. */
-export function exportWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void): void {
-	const handle = driver.exec(spec, exportArgs(home));
+/** Streams the home out (or what `argv` prints: a run move's archive). Chunks in are `{ type: "ack", n }`: how many data chunks the target has written. */
+export function exportWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void, argv: string[] = exportArgs(home)): void {
+	const handle = driver.exec(spec, argv);
 	let sent = 0;
 	let acked = 0;
 	let bytes = 0;
@@ -226,8 +226,11 @@ const CLEAR_HOME = `
 find . -mindepth 1 -depth ! -path ./.yard ! -path ./${USER_HOME_DIR} ! -path ./${USER_HOME_DIR}/workspace ! -path './${USER_HOME_DIR}/workspace/*' ! -path ./${RUNTIME_DIR} ! -path ./${V2_USER_HOME} ! -path ./${V2_USER_HOME}/workspace ! -path './${V2_USER_HOME}/workspace/*' -delete
 `;
 
-/** Unpacks what an export sends. Chunks in are `{ type: "data", data }` then `{ type: "end" }`. */
-export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void): void {
+/**
+ * Unpacks what an export sends. Chunks in are `{ type: "data", data }` then `{ type: "end" }`. With `argv`, the bytes go
+ * to that command's stdin instead (a run move's archive), and the home is neither emptied first nor repaired after.
+ */
+export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void, argv?: string[]): void {
 	let handle: ExecHandle | null = null;
 	let written = 0;
 	let bytes = 0;
@@ -235,10 +238,10 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 	let stderr = "";
 
 	const start = async () => {
-		const cleared = await runInBox(driver, spec, ["sh", "-c", CLEAR_HOME, "sh", home], { timeoutMs: 10 * 60_000 });
+		const cleared = argv ? { code: 0, stderr: "" } : await runInBox(driver, spec, ["sh", "-c", CLEAR_HOME, "sh", home], { timeoutMs: 10 * 60_000 });
 		if (cleared.code !== 0) throw new Error(`could not empty the new home before unpacking: ${cleared.stderr.trim().split("\n")[0]?.slice(0, 300) ?? ""}`);
 		if (finished) return;
-		const tar = driver.exec(spec, importArgs(home), { interactive: true });
+		const tar = driver.exec(spec, argv ?? importArgs(home), { interactive: true });
 		handle = tar;
 		void (async () => {
 			for await (const part of tar.stderr as unknown as AsyncIterable<Uint8Array>) if (stderr.length < 2000) stderr += Buffer.from(part).toString("utf8");
@@ -277,7 +280,7 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 				handle.closeStdin?.();
 				const code = await handle.exited;
 				if (code !== 0) return finish({ type: "error", message: `unpacking failed (tar exit ${code}): ${tarError(stderr)}` });
-				await runInBox(driver, spec, ["sh", "-c", REPAIR_WORKTREES, "sh", home], { timeoutMs: 120_000 });
+				if (!argv) await runInBox(driver, spec, ["sh", "-c", REPAIR_WORKTREES, "sh", home], { timeoutMs: 120_000 });
 				finish({ type: "done", bytes });
 			});
 		}

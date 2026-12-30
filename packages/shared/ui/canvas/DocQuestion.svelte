@@ -40,7 +40,7 @@
 
 <section role="group" aria-label="Question from the agent" class="flex min-w-0 flex-col gap-2 rounded-panel border border-accent-text bg-surface p-3 shadow-overlay" data-doc-question>
 	<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
-		<Icon name="question" size={14} class="flex-none" />
+		<Icon name="message-circle-question" size={14} class="flex-none" />
 		<span class="min-w-0 flex-1 truncate">The agent asks · from chat “{from}”</span>
 		{#if data.of}<span class="flex-none">{data.of}</span>{/if}
 	</span>

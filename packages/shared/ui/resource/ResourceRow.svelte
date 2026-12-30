@@ -106,7 +106,7 @@
 		<span class="flex min-w-0 flex-1 items-center gap-2">
 			<span class="min-w-0 truncate">{name}</span>
 			<Tag class="gap-1">{#if tagIcon}<Icon name={tagIcon} size={14} />{/if}{tag}</Tag>
-			{#if taken}<span class="inline-flex h-6 flex-none items-center gap-1 whitespace-nowrap rounded-control bg-surface-active px-2 text-small text-fg" data-picker-taken><Icon name="check-circle" size={14} class="flex-none text-ok-text" />{taken}</span>{/if}
+			{#if taken}<span class="inline-flex h-6 flex-none items-center gap-1 whitespace-nowrap rounded-control bg-surface-active px-2 text-small text-fg" data-picker-taken><Icon name="circle-check" size={14} class="flex-none text-ok-text" />{taken}</span>{/if}
 			{#if aside[0]}<span class="min-w-0 truncate text-small text-fg-muted max-sm:hidden">{aside[0]}</span>{/if}
 		</span>
 	{/snippet}
@@ -114,7 +114,7 @@
 	{#if pickMode === "button"}
 		<button type="button" {...rest} class={cx(PICK_ROW, pickTone)} aria-pressed={taken ? undefined : picked} aria-disabled={taken ? true : undefined} aria-label="{name}{taken ? `, ${taken.toLowerCase()}` : ''}" draggable={pickDrag} ondragstart={ondragstart} onclick={() => !taken && ontoggle?.(target)}>
 			{#if taken}
-				<Icon name="check-circle" size={16} class="flex-none text-fg-muted" />
+				<Icon name="circle-check" size={16} class="flex-none text-fg-muted" />
 			{:else}
 				<span class={cx("box-border inline-grid size-4 flex-none place-items-center rounded-control border-[1.5px]", picked ? "border-accent-text bg-accent-text text-bg" : "border-gray-9 bg-surface")} aria-hidden="true">
 					{#if picked}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20 6 9 17l-5-5" /></svg>{/if}
@@ -125,7 +125,7 @@
 	{:else}
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<div {...rest} role="listitem" class={cx(PICK_ROW, pickTone)} draggable={pickDrag} ondragstart={ondragstart} onclick={(event) => !taken && !(event.target as Element).closest("[role='checkbox']") && ontoggle?.(target)}>
-			{#if taken}<Icon name="check-circle" size={16} class="flex-none text-fg-muted" label={taken} />{:else}<Checkbox checked={picked} label={name} onchange={() => ontoggle?.(target)} />{/if}
+			{#if taken}<Icon name="circle-check" size={16} class="flex-none text-fg-muted" label={taken} />{:else}<Checkbox checked={picked} label={name} onchange={() => ontoggle?.(target)} />{/if}
 			{@render pickBody()}
 		</div>
 	{/if}

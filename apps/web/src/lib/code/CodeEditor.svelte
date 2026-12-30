@@ -11,10 +11,10 @@
 	 * ⌘/Ctrl+Shift+F and ⌘/Ctrl+click on an import are handed to the owner.
 	 */
 	import { onMount, untrack } from "svelte";
-	import { followAppearance } from "./code-editor-theme.svelte.ts";
+	import { followAppearance, shownTheme } from "./code-editor-theme.svelte.ts";
 	import { Spinner } from "@yard/shared/ui";
 	import { freshLoad } from "#lib/stale-reload.ts";
-	import type { Monaco, MonacoTheme } from "./monaco.ts";
+	import type { Monaco } from "./monaco.ts";
 	import type { SpecifierHit } from "./navigation.ts";
 
 	/** Lines `from`–`to`, 1-based and inclusive. */
@@ -30,7 +30,6 @@
 		/** A line to scroll to and put the caret on (1-based), and the text found there to mark. A new object scrolls again. */
 		reveal?: { line: number; query?: string } | null;
 		readOnly?: boolean;
-		theme?: MonacoTheme;
 		onchange?: (value: string) => void;
 		/** ⌘/Ctrl+S inside the editor. */
 		onsave?: () => void;
@@ -48,7 +47,7 @@
 		onsearch?: (selected: string) => void;
 	}
 
-	let { value, path, reveal = null, readOnly = false, theme = "paper", onchange, onsave, selection = null, onselectionchange, marked = [], onnavigate, onquickopen, onsearch }: Props = $props();
+	let { value, path, reveal = null, readOnly = false, onchange, onsave, selection = null, onselectionchange, marked = [], onnavigate, onquickopen, onsearch }: Props = $props();
 
 	type Editor = ReturnType<Monaco["editor"]["create"]>;
 	type Api = typeof import("./monaco.ts");
@@ -81,7 +80,7 @@
 				module.defineThemes();
 				created = module.monaco.editor.create(host, {
 					model: null,
-					theme: module.themeName(theme),
+					theme: module.themeName(shownTheme()),
 					readOnly,
 					readOnlyMessage: { value: "This file is read-only here." },
 					automaticLayout: true,
@@ -236,11 +235,8 @@
 	});
 
 	$effect(() => editor?.updateOptions({ readOnly }));
-	$effect(() => {
-		if (editor && api) api.monaco.editor.setTheme(api.themeName(theme));
-	});
-	// Light or dark changed: the theme is rebuilt from the new variables.
-	followAppearance(() => api, () => editor, () => theme);
+	// Light or dark changed: the editor takes Pane's other theme.
+	followAppearance(() => api, () => editor);
 </script>
 
 <div class="relative min-h-0 min-w-0 flex-1" data-code-editor data-ready={editor ? "true" : "false"}>

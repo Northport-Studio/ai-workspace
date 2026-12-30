@@ -106,7 +106,7 @@
 	{#if docs && message.context.some((c) => c.type === "doc")}
 		<!-- A doc's chat: what the composer sent it with, in a word; the context is the doc and what it places. -->
 		<p class="m-0 flex items-center gap-1.5 text-small text-fg-muted" data-chat-from-composer title={`Context: ${message.context.map(contextName).join(", ")}`}>
-			<Icon name="chat" size={12} />Asked<span class="flex-1"></span>from the composer · {message.context.filter((c) => c.type === "doc").map((c) => c.title).join(", ")}
+			<Icon name="message-square" size={12} />Asked<span class="flex-1"></span>from the composer · {message.context.filter((c) => c.type === "doc").map((c) => c.title).join(", ")}
 		</p>
 	{/if}
 	<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->

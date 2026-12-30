@@ -115,7 +115,7 @@
 	data-settings-menu
 	onclick={() => ontoggle(!open)}
 >
-	<Icon name="gear" size={16} class="flex-none" />Settings<Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />
+	<Icon name="settings" size={16} class="flex-none" />Settings<Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />
 </button>
 
 {#snippet entryLink(entry: SettingsEntry, scopeId: string)}

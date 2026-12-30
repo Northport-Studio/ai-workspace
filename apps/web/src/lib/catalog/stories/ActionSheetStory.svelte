@@ -15,7 +15,7 @@
 		{ id: "context", label: "Add to context of…", icon: "paperclip", more: true, onselect: act },
 		{ id: "project", label: "Use in a project…", icon: "play", more: true, onselect: act },
 		{ id: "open-beside", label: "Open beside", icon: "panel-right", onselect: act },
-		{ id: "comment", label: "Comment", icon: "comment", onselect: act },
+		{ id: "comment", label: "Comment", icon: "message-circle", onselect: act },
 		{ id: "share", label: "Share to…", icon: "upload", hint: share ? undefined : "Not offered by this browser", onselect: share ? act : undefined },
 	]);
 	const places: ActionSheetItem[] = [

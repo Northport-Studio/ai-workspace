@@ -51,7 +51,7 @@
 
 {#snippet head()}
 	<div class="flex min-h-14 flex-none items-center gap-2 border-b border-line px-4 py-2" data-workspace-chat-head>
-		<Icon name="chat" size={16} class="flex-none text-fg-muted" />
+		<Icon name="message-square" size={16} class="flex-none text-fg-muted" />
 		<div class="min-w-0 flex-1">
 			<h1 class="truncate text-body font-medium text-fg">{shown?.title ?? (chatId ? "Chat" : "New chat")}</h1>
 			<p class="truncate text-small text-fg-muted">Just write. It makes tickets, projects, mods or research when it needs to.</p>
@@ -73,7 +73,7 @@
 	<Menu anchor={history} placement="bottom-end" width={320} label="Your workspace chats" onclose={() => (history = null)}>
 		{#each chats.entries as entry (entry.id)}
 			<MenuItem checked={entry.id === chatId} hint={entry.detail} onselect={() => ((history = null), open(entry.id))}>
-				{#snippet leading()}{#if entry.working}<Spinner size={12} />{:else}<Icon name="chat" size={14} class="text-fg-muted" />{/if}{/snippet}
+				{#snippet leading()}{#if entry.working}<Spinner size={12} />{:else}<Icon name="message-square" size={14} class="text-fg-muted" />{/if}{/snippet}
 				<span class="min-w-0 flex-1 truncate" data-workspace-chat-entry={entry.id}>{entry.title}</span>
 			</MenuItem>
 		{:else}

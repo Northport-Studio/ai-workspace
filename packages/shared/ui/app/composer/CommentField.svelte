@@ -377,7 +377,7 @@
 			<span class={cx("flex flex-none items-center gap-1", !inline && "-mb-0.5 -mr-1.5 justify-end")}>
 				{#if onfiles}
 					<span class="contents" data-comment-attach bind:this={attachButton}><IconButton label="Attach a file, doc or block" size={24} {disabled} onclick={() => (menu ? (attachMenu = !attachMenu) : picker?.click())}><Icon name="paperclip" size={12} /></IconButton></span>
-					{#if refs.length}<span class="contents" data-comment-mention><IconButton label="Name a person or add a thing (@)" size={24} {disabled} onclick={() => void typeAt("@")}><Icon name="at" size={12} /></IconButton></span>{/if}
+					{#if refs.length}<span class="contents" data-comment-mention><IconButton label="Name a person or add a thing (@)" size={24} {disabled} onclick={() => void typeAt("@")}><Icon name="at-sign" size={12} /></IconButton></span>{/if}
 					{#if commands.length}<span class="contents" data-comment-commands><IconButton label="Commands (/)" size={24} {disabled} onclick={() => void typeAt("/")}><span class="text-xs">/</span></IconButton></span>{/if}
 					<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-comment-picker onchange={picked} />
 					{#if attachMenu}<ComposerAttachMenu anchor={attachButton?.querySelector("button") ?? null} {sources} find={attachFind} onclose={() => (attachMenu = false)} />{/if}

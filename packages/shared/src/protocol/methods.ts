@@ -21,6 +21,10 @@ import { actionEvents, actionMethods } from "./actions.ts";
 import { RemoteSessionParams, remoteEvents, remoteMethods } from "./remote.ts";
 import { modsMethods } from "./mods.ts";
 import { syncEvents, syncMethods, syncStreams } from "./sync.ts";
+import { metaMethods } from "./meta.ts";
+import { objectMethods } from "./objects.ts";
+import { runMoveMethods, runMoveStreams } from "./run-move.ts";
+import { automationMethods } from "./automations.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -260,6 +264,14 @@ export const runnerMethods = {
 	...modsMethods,
 	/** Sync v2 and layout v2 (link protocol 4, `sync.ts`). */
 	...syncMethods,
+	/** `.meta` mirrors of the database in bundles (DM23, `meta.ts`). */
+	...metaMethods,
+	/** Object bundles (plan A3, `objects.ts`). */
+	...objectMethods,
+	/** Moving a live run between machines (DM34, `run-move.ts`). */
+	...runMoveMethods,
+	/** `.flow` bundles of indexed automations (DM20, `automations.ts`). */
+	...automationMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
@@ -997,6 +1009,7 @@ export const FileStreamAck = z.object({ type: z.literal("ack"), n: z.number().in
 
 export const runnerStreams = {
 	...syncStreams,
+	...runMoveStreams,
 	/**
 	 * Reads a file in chunks, for files too large for one `fs.read` frame (downloads). Opening fails with `not_found`,
 	 * `not_a_file`, `invalid_path`, or `too_large` above `maxBytes`. Chunks out (`FileStreamOut`): `head`, then `data`

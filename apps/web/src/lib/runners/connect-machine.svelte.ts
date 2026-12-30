@@ -16,7 +16,7 @@ export type InstallWay = "desktop" | "unix" | "windows" | "docker";
 
 export const INSTALL_WAYS: { value: InstallWay; label: string; icon: "monitor" | "terminal" | "code" | "layers" }[] = [
 	{ value: "desktop", label: "Desktop app", icon: "monitor" },
-	{ value: "unix", label: "macOS, Linux", icon: "terminal" },
+	{ value: "unix", label: "macOS, Linux", icon: "square-terminal" },
 	{ value: "windows", label: "Windows", icon: "code" },
 	{ value: "docker", label: "Docker", icon: "layers" },
 ];

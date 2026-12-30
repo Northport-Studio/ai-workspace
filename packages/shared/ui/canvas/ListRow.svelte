@@ -140,7 +140,7 @@
 		{ondrop}
 	>
 		{#if ondragstart}
-			<span class="pointer-events-none absolute top-1/2 left-1 flex -translate-y-1/2 text-fg-muted opacity-0 group-hover/row:opacity-100 max-sm:hidden" aria-hidden="true" data-list-grip><Icon name="grip" size={16} /></span>
+			<span class="pointer-events-none absolute top-1/2 left-1 flex -translate-y-1/2 text-fg-muted opacity-0 group-hover/row:opacity-100 max-sm:hidden" aria-hidden="true" data-list-grip><Icon name="grip-vertical" size={16} /></span>
 		{/if}
 		{#if oncheck}
 			<!-- The row is the option and carries the state; the box is its picture, pressed with the pointer. -->
@@ -168,7 +168,7 @@
 			{#if onmenu}
 				<!-- At the right edge, in the gutter every row and the head keep for it, while the row is hovered or focused (a phone keeps it beside the cell). -->
 				<button type="button" class={["grid size-6 flex-none place-items-center rounded-control border-none text-fg-muted hover:bg-surface-active hover:text-fg sm:absolute sm:top-1/2 sm:right-2 sm:-translate-y-1/2 max-sm:-my-1 max-sm:-mr-1", selected ? "sm:bg-accent-subtle" : "sm:bg-surface-hover", !menuOpen && "sm:opacity-0 sm:group-focus-within/row:opacity-100 sm:group-hover/row:opacity-100"]} aria-label={`Actions for ${item.title}`} aria-haspopup="menu" aria-expanded={menuOpen} data-tip={`Actions for ${item.title}`} data-list-menu onclick={(event) => (event.stopPropagation(), onmenu(event.currentTarget))}>
-					<Icon name="dots" size={16} />
+					<Icon name="ellipsis" size={16} />
 				</button>
 			{/if}
 		</span>

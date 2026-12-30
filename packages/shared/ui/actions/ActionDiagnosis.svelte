@@ -23,12 +23,12 @@
 </script>
 
 <section class="flex min-w-0 flex-col rounded-panel border border-line bg-surface" data-action-diagnosis>
-	<h3 class="m-0 flex items-center gap-2 border-b border-line px-4 py-3 text-body font-semibold"><Icon name="chat" size={16} class="flex-none" />{agent} looked at it</h3>
+	<h3 class="m-0 flex items-center gap-2 border-b border-line px-4 py-3 text-body font-semibold"><Icon name="message-square" size={16} class="flex-none" />{agent} looked at it</h3>
 	<div class="flex min-w-0 flex-col gap-3 px-4 py-3">
 		<p class="m-0 min-w-0 whitespace-pre-line break-words text-body leading-relaxed">{#each parts as part, i (i)}{#if part.code}<code class="rounded-control border border-line bg-bg-subtle px-1 font-mono text-small">{part.text}</code>{:else}{part.text}{/if}{/each}</p>
 		{#if proposed}<p class="m-0 text-small text-fg-muted">{proposed}</p>{/if}
 		<div class="flex flex-wrap gap-2">
-			<Button variant="primary" size="sm" disabled={!canEdit} onclick={onfix}><Icon name="chat" size={14} />Let the agent fix it</Button>
+			<Button variant="primary" size="sm" disabled={!canEdit} onclick={onfix}><Icon name="message-square" size={14} />Let the agent fix it</Button>
 			<Button variant="secondary" size="sm" disabled={!canEdit} onclick={onedit}><Icon name="pencil" size={14} />Edit myself</Button>
 		</div>
 	</div>

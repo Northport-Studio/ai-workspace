@@ -61,7 +61,7 @@
 							<span>{#if canEdit}<Checkbox checked={picked} label={`Select ${child.title}`} onchange={() => subs.pick(child.id, false)} />{/if}</span>
 							<a class="min-w-0 truncate text-body font-medium text-fg no-underline hover:underline" href={hrefOf(child)}>{child.title || child.slug}</a>
 							<span class="flex min-w-0"><Status variant="plain" label={child.unstarted ? "Not started" : status.label} tone={child.unstarted ? "neutral" : status.tone} class="min-w-0 shrink" /></span>
-							<span class="flex min-w-0 items-center gap-1 text-small text-fg-muted">{#if worktree}<Icon name="branch" size={14} class="flex-none" /><span class="truncate font-mono" title={`${worktree.branch} → ${worktree.base.replace(/^origin\//, "")}`}>{worktree.branch}</span>{:else}None{/if}</span>
+							<span class="flex min-w-0 items-center gap-1 text-small text-fg-muted">{#if worktree}<Icon name="git-branch" size={14} class="flex-none" /><span class="truncate font-mono" title={`${worktree.branch} → ${worktree.base.replace(/^origin\//, "")}`}>{worktree.branch}</span>{:else}None{/if}</span>
 						</div>
 					{/each}
 				</div>

@@ -45,7 +45,7 @@
 								: undefined}
 						>
 							{#if tab.agent}
-								<span class="inline-flex h-6 flex-none items-center gap-[4px] rounded-control border border-line px-[6px] text-small text-fg-muted" data-terminal-agent-badge><Icon name="terminal" size={14} />Agent</span>
+								<span class="inline-flex h-6 flex-none items-center gap-[4px] rounded-control border border-line px-[6px] text-small text-fg-muted" data-terminal-agent-badge><Icon name="square-terminal" size={14} />Agent</span>
 								<span class="max-w-[220px] truncate">{name}</span>
 								{#if view.agentWorking(tab)}<Status variant="icon" tone="info" label="Agent working" />{/if}
 							{:else}
@@ -53,10 +53,10 @@
 							{/if}
 						</button>
 						{#if tab.agent}
-							<button type="button" aria-label="Agent terminal actions" aria-haspopup="menu" title="Agent terminal actions" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" data-terminal-agent-menu onclick={(event) => view.openAgentMenu(event.currentTarget as HTMLElement, tab)}><Icon name="dots" size={14} /></button>
+							<button type="button" aria-label="Agent terminal actions" aria-haspopup="menu" title="Agent terminal actions" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" data-terminal-agent-menu onclick={(event) => view.openAgentMenu(event.currentTarget as HTMLElement, tab)}><Icon name="ellipsis" size={14} /></button>
 						{/if}
 						{#if closable}
-							<button type="button" aria-label="Close {name}" aria-hidden="true" tabindex="-1" title={tab.agent ? "Close the tab (the agent keeps running)" : "Close terminal"} class="mr-[3px] grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" data-terminal-tab-close onclick={() => void list.close(tab.key)}><Icon name="close" size={14} /></button>
+							<button type="button" aria-label="Close {name}" aria-hidden="true" tabindex="-1" title={tab.agent ? "Close the tab (the agent keeps running)" : "Close terminal"} class="mr-[3px] grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" data-terminal-tab-close onclick={() => void list.close(tab.key)}><Icon name="x" size={14} /></button>
 						{/if}
 					</span>
 				{/each}

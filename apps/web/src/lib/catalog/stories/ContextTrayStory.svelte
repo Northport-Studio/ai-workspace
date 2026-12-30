@@ -8,8 +8,8 @@
 	let { count = 3, dragging = false }: Props = $props();
 
 	const ALL: ContextTrayItem[] = [
-		{ key: "repo:r1@pr:445", label: "#445", title: "#445 Right-click context menu on canvas blocks", icon: "pull-request" },
-		{ key: "repo:r1", label: "ai-workspace", title: "Northport-Studio/ai-workspace", icon: "repo" },
+		{ key: "repo:r1@pr:445", label: "#445", title: "#445 Right-click context menu on canvas blocks", icon: "git-pull-request" },
+		{ key: "repo:r1", label: "ai-workspace", title: "Northport-Studio/ai-workspace", icon: "book-marked" },
 		{ key: "doc:d1", label: "Release notes", title: "Release notes", icon: "file-text" },
 	];
 	let removed = $state<string[]>([]);

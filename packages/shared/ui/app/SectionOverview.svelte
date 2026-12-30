@@ -112,7 +112,7 @@
 							</a>
 							{#if item.menu && itemMenu}
 								<button type="button" class="absolute right-2 bottom-2 grid size-7 place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Menu for {item.title}" aria-haspopup="menu" data-overview-menu={item.id} onclick={(event) => (menu = menu?.item.id === item.id ? null : { item, anchor: event.currentTarget })}>
-									<Icon name="dots" size={14} />
+									<Icon name="ellipsis" size={14} />
 								</button>
 							{/if}
 						</li>

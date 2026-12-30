@@ -436,8 +436,8 @@ export class FilesList {
 		const n = (id: FilesBulkId) => this.#targets(id, rows).length;
 		const label = (id: FilesBulkId, text: string) => countedLabel(text, n(id), rows.length);
 		const list: (SelectionAction & { id: FilesBulkId })[] = [
-			{ id: "open", label: "Open", icon: "external", count: n("open") },
-			{ id: "chat", label: "Add to a chat…", short: "Chat…", icon: "at", keep: true, count: n("chat") },
+			{ id: "open", label: "Open", icon: "external-link", count: n("open") },
+			{ id: "chat", label: "Add to a chat…", short: "Chat…", icon: "at-sign", keep: true, count: n("chat") },
 			{ id: "newfolder", label: "New folder with these", short: "New folder", icon: "folder", count: n("newfolder") },
 			{ id: "folder", label: "Add to a folder…", short: "Folder…", icon: "folder", menu: true, expanded: this.picking?.id === "folder", count: n("folder") },
 			{ id: "tag", label: "Tag…", short: "Tag", icon: "tag", menu: true, expanded: !!this.tagging, count: n("tag") },
@@ -446,7 +446,7 @@ export class FilesList {
 			{ id: "project", label: "Add to a project…", short: "Project…", icon: "layers", menu: true, expanded: this.picking?.id === "project", count: n("project") },
 			{ id: "pin", label: label("pin", "Pin"), icon: "pin", count: n("pin") },
 			{ id: "move", label: label("move", "Move"), icon: "folder", menu: true, expanded: this.picking?.id === "move", count: n("move") },
-			{ id: "delete", label: label("delete", "Delete"), icon: "trash", danger: true, keep: true, count: n("delete") },
+			{ id: "delete", label: label("delete", "Delete"), icon: "trash-2", danger: true, keep: true, count: n("delete") },
 			{ id: "unpin", label: label("unpin", "Unpin"), more: true, count: n("unpin") },
 			{ id: "work", label: "New project from them", more: true, count: n("work") },
 			{ id: "archive", label: label("archive", "Archive"), more: true, count: n("archive") },

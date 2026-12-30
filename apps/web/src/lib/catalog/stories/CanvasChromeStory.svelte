@@ -122,7 +122,7 @@
 					: a.variant === "strip"
 						? [
 								{ id: "move", label: "Move to…", icon: "folder" },
-								{ id: "delete", label: "Delete", icon: "trash" },
+								{ id: "delete", label: "Delete", icon: "trash-2" },
 							]
 						: [
 								{ id: "queue", label: `Queue ${a.count} for merge`, wide: true },

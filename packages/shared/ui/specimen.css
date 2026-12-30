@@ -1,0 +1,2 @@
+/* Pane's specimen sheet styles (`.pk-*`), for the /design-system page only (apps/web has no direct `@yard/pane` dependency). */
+@import "@yard/pane/specimen.css";

@@ -5,7 +5,7 @@
  * No runes: `mods-list.svelte.ts` keeps the state, this only reads it.
  */
 import type { ModSummary } from "@yard/shared/contract";
-import { ICON_NAMES, type IconName } from "@yard/shared/ui/icons.ts";
+import { isIconName, type IconName } from "@yard/shared/ui/icons.ts";
 
 /**
  * The kind chips, in the order the Mods page shows them. A kind lists the surfaces (`ModSummary.surfaces`: view slots,
@@ -143,7 +143,7 @@ export function onOffCounts(mods: Pick<ModSummary, "on">[]): { on: number; off: 
 }
 
 export function modIcon(mod: Pick<ModSummary, "icon">): IconName {
-	return mod.icon && (ICON_NAMES as string[]).includes(mod.icon) ? (mod.icon as IconName) : "puzzle";
+	return isIconName(mod.icon) ? mod.icon : "puzzle";
 }
 
 /** The line after a row's name. */

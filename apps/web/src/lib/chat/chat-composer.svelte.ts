@@ -111,7 +111,7 @@ export function chatComposerModel(options: ChatComposerOptions) {
 				...chat.context.map((b) => ({ id: b.id, label: b.label, icon: "square-dashed" as const, ...(b.from ? { linked: { from: b.from } } : {}) })),
 				...chat.dropped.map((d): ComposerChip =>
 					d.kind === "conversation"
-						? { id: d.id, ref: { kind: d.kind, id: d.id, label: d.label, ...(d.range ? { range: d.range } : {}) }, label: conversationChipLabel(d), icon: "chat", choose: true }
+						? { id: d.id, ref: { kind: d.kind, id: d.id, label: d.label, ...(d.range ? { range: d.range } : {}) }, label: conversationChipLabel(d), icon: "message-square", choose: true }
 						: d.kind === "entity"
 							? // A store entity; with personal fields, choosing it opens the popover of choices for them.
 								{

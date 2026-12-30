@@ -98,7 +98,7 @@
 						title="Stop this subagent only; the agent carries on"
 						aria-label="Stop {row.description}"
 						data-subagent-stop
-						onclick={() => onstop(row.id)}><Icon name="stop" size={14} />Stop</button
+						onclick={() => onstop(row.id)}><Icon name="square" size={14} />Stop</button
 					>
 				{/if}
 			</li>
@@ -112,7 +112,7 @@
 			data-subagents-completed
 			onclick={oncompleted}
 		>
-			<Icon name="check-circle" size={16} class="flex-none text-ok-text" />
+			<Icon name="circle-check" size={16} class="flex-none text-ok-text" />
 			<span class="flex-none">{completed.label}</span>
 			<span class="min-w-0 flex-1 truncate text-right font-normal text-fg-muted">{completed.tally ?? ""}</span>
 			<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />

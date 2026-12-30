@@ -227,13 +227,13 @@
 		{/each}
 		{#if hasMore}
 			<button type="button" class={cx(DOCK_BUTTON, "border-line-strong bg-transparent text-fg hovered:bg-surface-hover pressed:bg-surface-active max-sm:w-11 max-sm:px-0")} aria-haspopup="menu" aria-expanded={!!moreAt} aria-label="More bulk actions" data-tip={phone ? "More bulk actions" : undefined} data-selection-more onclick={(event) => (moreAt = moreAt ? null : event.currentTarget)}>
-				<Icon name="dots" size={16} class="flex-none" /><span class="max-sm:hidden">More</span>
+				<Icon name="ellipsis" size={16} class="flex-none" /><span class="max-sm:hidden">More</span>
 			</button>
 		{/if}
 		{#if onclear && !phone}<button type="button" class={cx(DOCK_BUTTON, "border-transparent bg-transparent text-fg-muted hovered:bg-surface-hover hovered:text-fg")} data-selection-clear onclick={onclear}>Clear</button>{/if}
 		{#if shortcuts && !phone}
 			<button type="button" class={cx(DOCK_BUTTON, "border-transparent bg-transparent text-fg-muted hovered:bg-surface-hover hovered:text-fg")} aria-label={`Shortcuts: ${shortcuts}`} data-tip={shortcuts} data-selection-shortcuts>
-				<Icon name="help" size={16} class="flex-none" />Shortcuts
+				<Icon name="circle-help" size={16} class="flex-none" />Shortcuts
 			</button>
 		{/if}
 	</div>

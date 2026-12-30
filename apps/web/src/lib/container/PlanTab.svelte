@@ -195,7 +195,7 @@
 					{#if holding > 0 && criteria.total > 0}
 						<div class="flex min-w-0 flex-col gap-2 rounded-control bg-warn-bg px-2.5 py-2 text-small text-warn-text" role="group" aria-label="Open criteria" data-plan-holding={holding} data-plan-must-note={mustView ? "" : undefined}>
 							<p class="m-0 flex items-start gap-2">
-								<Icon name="alert" size={16} class="mt-0.5 flex-none" />
+								<Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />
 								<span><b class="font-semibold">{holdingWords(holding, statusCriteria(container))} {holding === 1 ? "holds" : "hold"} up the merge.</b> Continue working to let the agent take {holding === 1 ? "it" : "them"} on, or accept the project as it is.</span>
 							</p>
 							{#if canEdit && oncontinue && onaccept}
@@ -212,7 +212,7 @@
 						<!-- The strip above says what holds the merge and what to do about it. -->
 					{:else if mustView}
 						<p class="m-0 flex items-start gap-2 rounded-control bg-warn-bg px-2.5 py-2 text-small text-warn-text" data-plan-must-note>
-							<Icon name="alert" size={16} class="mt-0.5 flex-none" />
+							<Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />
 							<span><b class="font-semibold">These hold up the merge.</b> The agent works on them first; everything else is should or nice to have.</span>
 						</p>
 					{:else if summary.ranked}
@@ -267,7 +267,7 @@
 										</span>
 										{#if canEdit && isOpen(row)}
 											<span class="flex flex-none" data-criterion-menu>
-												<IconButton label="More for this criterion" size={phone ? 44 : 28} variant="bare" disabled={busy} onclick={(event) => (menu = { text: row.text, anchor: event.currentTarget as HTMLElement })}><Icon name="dots" size={16} /></IconButton>
+												<IconButton label="More for this criterion" size={phone ? 44 : 28} variant="bare" disabled={busy} onclick={(event) => (menu = { text: row.text, anchor: event.currentTarget as HTMLElement })}><Icon name="ellipsis" size={16} /></IconButton>
 											</span>
 										{:else if canEdit && row.state === "skipped"}
 											<span class="flex flex-none" data-criterion-restore><Button variant="ghost" size="sm" disabled={busy} onclick={() => onrestore(row.text)}>Restore</Button></span>

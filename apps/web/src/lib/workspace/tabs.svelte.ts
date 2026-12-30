@@ -53,21 +53,21 @@ function capped(tabs: OpenTab[]): OpenTab[] {
 
 const MAX_TABS = 40;
 const PAGES: Record<string, { label: string; icon: IconName }> = {
-	repos: { label: "Repositories", icon: "repo" },
+	repos: { label: "Repositories", icon: "book-marked" },
 	monitors: { label: "Monitors", icon: "activity" },
 	insights: { label: "Insights", icon: "table" },
 	apps: { label: "Apps", icon: "globe" },
-	feedback: { label: "Feedback", icon: "feedback" },
+	feedback: { label: "Feedback", icon: "message-square-text" },
 	history: { label: "History", icon: "clock" },
-	conflicts: { label: "Conflicts", icon: "alert" },
+	conflicts: { label: "Conflicts", icon: "circle-alert" },
 	projects: { label: "All projects", icon: "layers" },
 	uploads: { label: "Uploads", icon: "upload" },
 	prototypes: { label: "Prototypes", icon: "square-dashed" },
 	files: { label: "Files", icon: "folder" },
 	everything: { label: "Everything", icon: "folder" },
 	inbox: { label: "Inbox", icon: "inbox" },
-	chat: { label: "Chat", icon: "chat" },
-	plan: { label: "Plan", icon: "sliders" },
+	chat: { label: "Chat", icon: "message-square" },
+	plan: { label: "Plan", icon: "sliders-horizontal" },
 	calendar: { label: "Calendar", icon: "calendar" },
 	docs: { label: "Docs", icon: "file-text" },
 	mods: { label: "Mods", icon: "puzzle" },
@@ -110,7 +110,7 @@ export function tabOf(href: string): Omit<OpenTab, "href"> | null {
 	// A conversation (a channel or a direct message) is a tab of its own, apart from the Inbox.
 	if (first === "inbox" && url.searchParams.get("c")) {
 		const id = url.searchParams.get("c")!;
-		return { key: `conversation:${id}`, ref: { kind: "conversation", id, label: "Conversation" }, icon: "chat", label: "Conversation" };
+		return { key: `conversation:${id}`, ref: { kind: "conversation", id, label: "Conversation" }, icon: "message-square", label: "Conversation" };
 	}
 	// A mod's own page (Tickets, Studio, Running…) is a tab like any other, so every screen can go in a pane.
 	if (first === "mods" && second && second !== "add") return { key: `page:mods/${second}`, icon: "puzzle", label: wordsOf(second) };

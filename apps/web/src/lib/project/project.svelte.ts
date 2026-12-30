@@ -532,7 +532,7 @@ export class ProjectPage {
 			const removable = this.canEdit && (block ? this.linkedIds.has(block.id) : !!attachment);
 			return { id: row.key, ref: row.ref, label: row.label, kind, ...(row.href ? { href: row.href } : {}), removable };
 		});
-		for (const repo of this.repos) chips.push({ id: `repo:${repo.linkId}`, ref: { kind: "repo", id: repo.repoId, label: repo.slug }, label: repo.slug, kind: repo.mode === "readonly" ? "read-only" : baseName(repo.base), icon: "repo", removable: false });
+		for (const repo of this.repos) chips.push({ id: `repo:${repo.linkId}`, ref: { kind: "repo", id: repo.repoId, label: repo.slug }, label: repo.slug, kind: repo.mode === "readonly" ? "read-only" : baseName(repo.base), icon: "book-marked", removable: false });
 		return chips;
 	});
 	removeContext = (id: string) => {

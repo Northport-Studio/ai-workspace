@@ -93,7 +93,7 @@
 	<div class="flex flex-none items-center gap-0.5" data-round-switcher>
 		{#if !phone}<IconButton label="Previous round" disabled={at <= 0} onclick={() => onround(rounds[at - 1]!)}><Icon name="chevron-left" size={16} /></IconButton>{/if}
 		<button type="button" class={["inline-flex items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg hover:bg-surface-hover", phone ? "h-8" : "h-9"]} aria-haspopup="menu" aria-expanded={!!menu} data-round={round} onclick={(event) => (menu = menu ? null : (event.currentTarget as HTMLElement))}>
-			{#if making === round}<Icon name="loader" size={14} class="animate-spin text-fg-muted" />{:else}<Icon name="history" size={14} class="text-fg-muted" />{/if}
+			{#if making === round}<Icon name="loader-circle" size={14} class="animate-spin text-fg-muted" />{:else}<Icon name="history" size={14} class="text-fg-muted" />{/if}
 			Round {round}<span class="font-normal text-fg-muted">of {last}</span><Icon name="chevron-down" size={14} class="text-fg-muted" />
 		</button>
 		{#if !phone}<IconButton label="Next round" disabled={at < 0 || at >= rounds.length - 1} onclick={() => onround(rounds[at + 1]!)}><Icon name="chevron-right" size={16} /></IconButton>{/if}
@@ -120,9 +120,9 @@
 		{#if canEdit && oncompose}<IconButton label={composeLabel} size={36} onclick={oncompose}><Icon name="play" size={16} /></IconButton>{/if}
 		{#if canEdit && onstart}<IconButton label="New project" size={36} onclick={onstart}><Icon name="play" size={16} /></IconButton>{/if}
 		{#if oncompare}<span class="inline-flex" data-prototype-compare><IconButton label="Compare with today" size={36} onclick={oncompare}><Icon name="eye" size={16} /></IconButton></span>{/if}
-		{#if canEdit && onrefine}<IconButton label={refineLabel} size={36} disabled={refining} onclick={onrefine}><Icon name="refresh" size={16} /></IconButton>{/if}
+		{#if canEdit && onrefine}<IconButton label={refineLabel} size={36} disabled={refining} onclick={onrefine}><Icon name="refresh-cw" size={16} /></IconButton>{/if}
 		{#if onfiles}<IconButton label="Files" size={36} onclick={onfiles}><Icon name="folder" size={16} /></IconButton>{/if}
-		{#if canEdit && ondelete}<IconButton label="Delete prototype" size={36} onclick={ondelete}><Icon name="trash" size={16} /></IconButton>{/if}
+		{#if canEdit && ondelete}<IconButton label="Delete prototype" size={36} onclick={ondelete}><Icon name="trash-2" size={16} /></IconButton>{/if}
 	</div>
 {:else}
 	<div class="flex flex-col gap-2" data-prototype-header>
@@ -131,7 +131,7 @@
 			<h1 class="m-0 min-w-0 truncate text-h2 font-bold" data-prototype-title>{title}</h1>
 			{#if stage}<span class="flex flex-none" data-prototype-stage={stage.label}><Status label={stage.label} tone={stage.tone} title={stage.detail} /></span>{/if}
 			{#if comments !== undefined}
-				<span class="inline-flex flex-none items-center gap-2 text-small text-fg-muted" data-prototype-comments={comments}><Icon name="chat" size={16} />{comments === 0 ? "No open comments" : comments === 1 ? "1 open comment" : `${comments} open comments`}</span>
+				<span class="inline-flex flex-none items-center gap-2 text-small text-fg-muted" data-prototype-comments={comments}><Icon name="message-square" size={16} />{comments === 0 ? "No open comments" : comments === 1 ? "1 open comment" : `${comments} open comments`}</span>
 			{/if}
 			<span class="flex-1"></span>
 			<span class="flex flex-none flex-wrap items-center gap-2">
@@ -141,7 +141,7 @@
 					{#if oncompose}<span class="inline-flex" data-start-work><Button variant={onrefine ? "secondary" : "primary"} onclick={oncompose}><Icon name="layers" size={16} />{composeLabel}</Button></span>{/if}
 					{#if onrefine}<span class="inline-flex" data-prototype-refine><Button variant="primary" loading={refining} label={refineLabel} onclick={onrefine}>Refine with comments</Button></span>{/if}
 				{/if}
-				{#if hasMore}<IconButton label="More prototype actions" variant="outline" size={36} haspopup="menu" expanded={!!more} onclick={(event) => (more = more ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={16} /></IconButton>{/if}
+				{#if hasMore}<IconButton label="More prototype actions" variant="outline" size={36} haspopup="menu" expanded={!!more} onclick={(event) => (more = more ? null : (event.currentTarget as HTMLElement))}><Icon name="ellipsis" size={16} /></IconButton>{/if}
 			</span>
 		</div>
 		<span class="truncate text-small text-fg-muted" data-prototype-subtitle title={subtitle}>{subtitle}</span>

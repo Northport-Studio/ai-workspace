@@ -127,7 +127,7 @@
 				{/if}
 			</div>
 			{#if !disabled}
-				<IconButton label="Remove check {i + 1}" size={40} variant="bare" onclick={() => remove(i)}><Icon name="close" size={16} /></IconButton>
+				<IconButton label="Remove check {i + 1}" size={40} variant="bare" onclick={() => remove(i)}><Icon name="x" size={16} /></IconButton>
 			{/if}
 		</div>
 	{:else}

@@ -71,7 +71,7 @@
 					<span class="flex-none">{hunk.lines}</span>{#if hunk.rest}<span class="min-w-0 truncate font-mono">{hunk.rest}</span>{/if}
 					{#if onrevert}
 						<span class="flex-1"></span>
-						<span class="flex flex-none" data-diff-revert><Button size="xs" variant="secondary" class="bg-surface" loading={reverting === i} disabled={reverting !== null && reverting !== i} onclick={() => onrevert(i)}><Icon name="undo" size={14} />Revert this change</Button></span>
+						<span class="flex flex-none" data-diff-revert><Button size="xs" variant="secondary" class="bg-surface" loading={reverting === i} disabled={reverting !== null && reverting !== i} onclick={() => onrevert(i)}><Icon name="undo-2" size={14} />Revert this change</Button></span>
 					{/if}
 				</div>
 			{:else}

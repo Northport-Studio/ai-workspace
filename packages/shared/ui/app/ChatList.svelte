@@ -92,7 +92,7 @@
 						data-chat-list-close={tab.id}
 						onclick={() => onclose?.(tab.id)}
 					>
-						<Icon name="close" size={14} />
+						<Icon name="x" size={14} />
 					</button>
 				{/if}
 			<DragHandle />

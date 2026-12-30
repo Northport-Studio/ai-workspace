@@ -35,7 +35,7 @@
 	{@const list = commits[repo.slug]}
 	<section class="flex flex-col gap-3 border-b border-line px-5 py-4 max-sm:px-4" aria-labelledby={`push-main-${repo.slug}`} data-push-to-main={repo.slug}>
 		<div class="flex flex-wrap items-center gap-2">
-			<Icon name="branch" size={14} class="text-fg-muted" />
+			<Icon name="git-branch" size={14} class="text-fg-muted" />
 			<h3 id={`push-main-${repo.slug}`} class="m-0 min-w-0 flex-1 truncate text-body font-bold">
 				<span class="font-mono">{repo.branch}</span> of {repo.fullName}
 			</h3>

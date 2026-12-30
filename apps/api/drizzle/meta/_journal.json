@@ -1121,6 +1121,27 @@
       "when": 1798591877381,
       "tag": "0159_youthful_hedge_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1798595370137,
+      "tag": "0160_wild_scarecrow",
+      "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1798595402436,
+      "tag": "0161_chief_rick_jones",
+      "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1798595572679,
+      "tag": "0162_romantic_impossible_man",
+      "breakpoints": true
     }
   ]
 }

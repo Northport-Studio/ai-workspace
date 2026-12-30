@@ -97,7 +97,7 @@
 				{#if trailingKind === "buttons"}
 					<Button variant="primary" size="sm">Update</Button><Button variant="ghost" size="sm">Settings</Button>
 				{:else if trailingKind === "menu"}
-					<IconButton label="Computer actions" variant="bare"><Icon name="dots" size={15} /></IconButton>
+					<IconButton label="Computer actions" variant="bare"><Icon name="ellipsis" size={15} /></IconButton>
 				{:else if trailingKind === "remove"}
 					<Button size="sm" variant="secondary">Remove</Button>
 				{/if}

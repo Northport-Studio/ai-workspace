@@ -107,7 +107,7 @@
 			ondragover={(event) => over(event, index, event.currentTarget)}
 		>
 			{#if canEdit}
-				<span class="mt-0.5 flex flex-none cursor-grab text-fg-muted" aria-hidden="true" data-pinned-grip><Icon name="grip" size={12} /></span>
+				<span class="mt-0.5 flex flex-none cursor-grab text-fg-muted" aria-hidden="true" data-pinned-grip><Icon name="grip-vertical" size={12} /></span>
 			{/if}
 			<a
 				href={card.href}
@@ -130,7 +130,7 @@
 					aria-haspopup="menu"
 					data-pinned-menu={card.key}
 					onclick={(event) => (menu = { card, anchor: event.currentTarget })}
-				><Icon name="dots" size={14} /></button>
+				><Icon name="ellipsis" size={14} /></button>
 			{/if}
 		</div>
 	{/each}
@@ -168,7 +168,7 @@
 	{@const card = menu.card}
 	<Menu anchor={menu.anchor} placement="bottom-end" width={200} label={card.title} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => close((picked) => onnavigate(picked.href))}>
-			{#snippet leading()}<Icon name="external" size={14} />{/snippet}
+			{#snippet leading()}<Icon name="external-link" size={14} />{/snippet}
 			Open
 		</MenuItem>
 		<MenuItem onselect={() => close((picked) => onunpin?.(picked))}>

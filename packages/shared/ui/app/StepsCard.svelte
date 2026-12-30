@@ -100,10 +100,10 @@
 					ondragend={() => (dragging = null)}
 				>
 					{#if editable && step.state === "proposed"}
-						<Icon name="grip" size={14} class="flex-none cursor-grab text-fg-muted" />
+						<Icon name="grip-vertical" size={14} class="flex-none cursor-grab text-fg-muted" />
 						<input class="h-8 min-w-[120px] flex-1 rounded-control border border-transparent bg-transparent px-1 text-small text-fg hover:border-line focus:border-focus" value={step.title} placeholder="What should be done" aria-label="Step" data-step-title oninput={(event) => put(step.id, { title: event.currentTarget.value, task: step.task && step.task !== step.title ? step.task : event.currentTarget.value })} />
 						<span class="w-[150px] flex-none" data-step-agent><Select label="Who does {step.title}" hideLabel full value={step.agent ?? ""} options={agents} onchange={(value) => put(step.id, { agent: value || undefined })} /></span>
-						<IconButton label="Remove {step.title}" size={28} onclick={() => remove(step.id)}><Icon name="close" size={14} /></IconButton>
+						<IconButton label="Remove {step.title}" size={28} onclick={() => remove(step.id)}><Icon name="x" size={14} /></IconButton>
 					{:else}
 						<span class="min-w-0 flex-1 truncate text-small text-fg">{step.title}</span>
 						{#if step.agent}<span class="flex-none text-small text-fg-muted">{step.agent}</span>{/if}

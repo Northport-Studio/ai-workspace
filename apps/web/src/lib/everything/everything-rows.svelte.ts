@@ -73,7 +73,7 @@ export function rowOfEntity(entity: StoredEntity, base: string): ExtraRow | null
 		case "chat": {
 			const conversationId = String(data("Chat")?.conversationId ?? rawId);
 			const chatRef = { kind: "conversation" as const, id: conversationId, label: title };
-			return { key: entity.id, kind: "chat", title, href, icon: "chat", at, status: status === "unread" ? "unread" : undefined, project, ref: chatRef, link: chatRef };
+			return { key: entity.id, kind: "chat", title, href, icon: "message-square", at, status: status === "unread" ? "unread" : undefined, project, ref: chatRef, link: chatRef };
 		}
 		case "monitor":
 			return { key: entity.id, kind: "monitor", title, href, icon: "activity", at, status: data("Status")?.label as string | undefined, ref: { kind: "monitor", id: rawId, label: title }, link };

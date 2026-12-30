@@ -40,6 +40,6 @@
 				<a class="text-small font-medium text-current underline" href="/account#agents">Sign an account in</a>
 			{/if}
 		</span>
-		{#snippet action()}<IconButton label="Not now" onclick={close}><Icon name="close" size={16} /></IconButton>{/snippet}
+		{#snippet action()}<IconButton label="Not now" onclick={close}><Icon name="x" size={16} /></IconButton>{/snippet}
 	</Banner>
 {/if}

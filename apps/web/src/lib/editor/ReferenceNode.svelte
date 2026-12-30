@@ -97,7 +97,7 @@
 			</span>
 		{/snippet}
 		{#snippet actions()}
-			{#if onopen && !missing}<Icon name="expand" size={16} class="flex-none text-fg-muted" />{/if}
+			{#if onopen && !missing}<Icon name="maximize-2" size={16} class="flex-none text-fg-muted" />{/if}
 		{/snippet}
 	</Card>
 {/if}

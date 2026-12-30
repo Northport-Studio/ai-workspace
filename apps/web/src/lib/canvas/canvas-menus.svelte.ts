@@ -253,8 +253,8 @@ export abstract class CanvasMenus extends CanvasAdd {
 		// On a container canvas a block linked from the workspace can be let go without deleting the original.
 		const unlink: BlockAction[] = !this.readOnly && this.host.container && block.origin && this.host.unlinkBlock ? [{ id: "unlink", label: "Unlink", overflow: true }] : [];
 		const edit = !this.readOnly;
-		const expand = (label = "Expand"): BlockAction => ({ id: "expand", label, icon: "expand" });
-		const ask: BlockAction = { id: "ask", label: "Ask the agent", icon: "chat" };
+		const expand = (label = "Expand"): BlockAction => ({ id: "expand", label, icon: "maximize-2" });
+		const ask: BlockAction = { id: "ask", label: "Ask the agent", icon: "message-square" };
 		// Destructive, so never one click away in the bar: it is the last entry of the "…" menu, and it asks first.
 		const del: BlockAction[] = this.readOnly ? [] : [{ id: "delete", label: "Delete…", tone: "danger", overflow: true }];
 		// On the workspace canvas a block goes into a project from here (there is no frame to drop it on); on a project's canvas a block made there goes back.
@@ -279,14 +279,14 @@ export abstract class CanvasMenus extends CanvasAdd {
 					const prototype = source?.type === "prototype" && this.host.prototypeHref;
 					return [
 						...(open ? [expand(source?.type === "note" && edit && view.status === "ok" && view.canEdit ? "Edit" : open)] : []),
-						...(prototype ? [{ id: "open-prototype", label: "Open prototype", icon: "expand" } satisfies BlockAction] : []),
+						...(prototype ? [{ id: "open-prototype", label: "Open prototype", icon: "maximize-2" } satisfies BlockAction] : []),
 						...(file ? [{ id: "open-file", label: "Open in Files", icon: "folder" } satisfies BlockAction] : []),
 						...(source ? [ask, ...comment, ...sheets] : []),
 						...(this.readOnly ? [] : [{ id: "delete", label: "Remove from this canvas…", tone: "danger", overflow: true } satisfies BlockAction]),
 					];
 				}
 				return [
-					...(view.status === "ok" ? [{ id: "go-to-original", label: "Go to original", icon: "expand" } satisfies BlockAction, ask] : []),
+					...(view.status === "ok" ? [{ id: "go-to-original", label: "Go to original", icon: "maximize-2" } satisfies BlockAction, ask] : []),
 					...(edit ? [block.hidden ? ({ id: "show-here", label: "Turn on on this sheet", overflow: true } satisfies BlockAction) : ({ id: "hide-here", label: "Turn off on this sheet", overflow: true } satisfies BlockAction)] : []),
 					...(view.status === "ok" ? sheets : []),
 					...(this.readOnly ? [] : [{ id: "delete", label: "Remove from this sheet…", tone: "danger", overflow: true } satisfies BlockAction]),
@@ -305,7 +305,7 @@ export abstract class CanvasMenus extends CanvasAdd {
 			case "environment":
 				// What the block stands for is edited in the Monitors view; a flow also runs from here.
 				return [
-					{ id: "open-monitor", label: block.type === "flow" ? "Open editor" : block.type === "environment" ? "Open environments" : "Open", icon: "expand" },
+					{ id: "open-monitor", label: block.type === "flow" ? "Open editor" : block.type === "environment" ? "Open environments" : "Open", icon: "maximize-2" },
 					...(block.type === "flow" && edit ? [{ id: "run-flow", label: "Run now", icon: "play" } satisfies BlockAction] : []),
 					ask,
 					...more,
@@ -364,14 +364,14 @@ export abstract class CanvasMenus extends CanvasAdd {
 				return [expand(edit ? "Edit" : "Expand"), ask, ...more, ...del];
 			case "prototype":
 				// Its own actions (Refine, Create spec, Start work) are in its footer; the bar only opens, asks and deletes.
-				return [{ id: "expand", label: "Open review", icon: "expand" }, ask, ...more, ...del];
+				return [{ id: "expand", label: "Open review", icon: "maximize-2" }, ask, ...more, ...del];
 			case "stat":
 				// A stat is changed from its menu: the question, the query, how it is drawn, when it runs.
 				return this.stats.actions(block, { ask, more, del });
 			case "spec": {
 				// A spec opens in its panel; the one next step (Write spec, or its project) is on the block itself.
 				const project = this.specs.projectOf(block);
-				return [{ id: "expand", label: "Open spec", icon: "expand" }, ask, ...(project ? [{ id: "open-project", label: "Open project", overflow: true } satisfies BlockAction] : edit && this.host.writeSpec ? [{ id: "write-spec", label: "Write spec", overflow: true } satisfies BlockAction] : []), ...more, ...del];
+				return [{ id: "expand", label: "Open spec", icon: "maximize-2" }, ask, ...(project ? [{ id: "open-project", label: "Open project", overflow: true } satisfies BlockAction] : edit && this.host.writeSpec ? [{ id: "write-spec", label: "Write spec", overflow: true } satisfies BlockAction] : []), ...more, ...del];
 			}
 			default:
 				return [expand(), ask, ...more, ...del];

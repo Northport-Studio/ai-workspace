@@ -167,7 +167,7 @@
 	<!-- A random address whose certificate is issued for that host alone: certificate logs make it public. -->
 	{#if linkWarning}
 		<div class="flex items-start gap-2 text-small text-warn-text" data-app-link-warning>
-			<Icon name="alert" size={14} class="mt-[2px] flex-none" />
+			<Icon name="circle-alert" size={14} class="mt-[2px] flex-none" />
 			<span class="min-w-0 break-words">{linkWarning}</span>
 		</div>
 	{/if}
@@ -177,7 +177,7 @@
 	<!-- An address that looks like a domain: kept as it is until someone renames it, because the old one stops working. -->
 	{#if hostRename}
 		<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-warn-text" data-app-host-rename={hostRename.to}>
-			<Icon name="alert" size={14} class="flex-none" />
+			<Icon name="circle-alert" size={14} class="flex-none" />
 			<span class="min-w-0 break-words">This address looks like a domain, so browsers may warn about it: <span class="font-mono">{hostRename.from}</span>. A rename gives <span class="font-mono">{hostRename.to}</span>; the old address stops working.</span>
 			{#if onrename && !readOnly}<Button variant="secondary" size="sm" disabled={!!busy || blocked} onclick={() => onrename?.()}>Rename</Button>{/if}
 		</div>
@@ -188,10 +188,10 @@
 	<!-- What the app's env still lacks; opens its Environment when the row can be edited. -->
 	{#if onenv && !readOnly}
 		<button type="button" class="inline-flex min-h-6 items-center gap-1 rounded-control border-none bg-transparent p-0 text-left text-small text-warn-text underline-offset-2 hover:underline" data-app-env-issues={envIssues} onclick={() => onenv()}>
-			<Icon name="alert" size={14} class="flex-none" />{envIssues} {envIssues === 1 ? "needs" : "need"} a value
+			<Icon name="circle-alert" size={14} class="flex-none" />{envIssues} {envIssues === 1 ? "needs" : "need"} a value
 		</button>
 	{:else}
-		<span class="inline-flex items-center gap-1 text-small text-warn-text" data-app-env-issues={envIssues}><Icon name="alert" size={14} class="flex-none" />{envIssues} {envIssues === 1 ? "needs" : "need"} a value</span>
+		<span class="inline-flex items-center gap-1 text-small text-warn-text" data-app-env-issues={envIssues}><Icon name="circle-alert" size={14} class="flex-none" />{envIssues} {envIssues === 1 ? "needs" : "need"} a value</span>
 	{/if}
 {/snippet}
 
@@ -243,7 +243,7 @@
 						{/if}
 						{#if hasMenu}
 							<span bind:this={more} class="inline-flex" data-app-more>
-								<IconButton label="More for {name}" variant="outline" haspopup="menu" expanded={menuOpen} onclick={() => ((point = undefined), (menuOpen = !menuOpen))}><Icon name="dots" size={16} /></IconButton>
+								<IconButton label="More for {name}" variant="outline" haspopup="menu" expanded={menuOpen} onclick={() => ((point = undefined), (menuOpen = !menuOpen))}><Icon name="ellipsis" size={16} /></IconButton>
 							</span>
 						{/if}
 					</span>

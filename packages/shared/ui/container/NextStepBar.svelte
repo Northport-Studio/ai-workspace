@@ -166,7 +166,7 @@
 		{#if shown}{@render actionButton(shown, true)}{/if}
 		{#if hasMore}
 			<span class="relative flex flex-none" data-next-more data-attention={attention ? "" : undefined}>
-				<IconButton label="More next steps" variant="outline" size={44} active={open} onclick={() => (open = !open)}><Icon name="dots" size={16} /></IconButton>
+				<IconButton label="More next steps" variant="outline" size={44} active={open} onclick={() => (open = !open)}><Icon name="ellipsis" size={16} /></IconButton>
 				{#if attention}<Dot tone="warn" class="pointer-events-none absolute right-1.5 top-1.5" />{/if}
 			</span>
 		{/if}

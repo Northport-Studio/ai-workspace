@@ -1,0 +1,189 @@
+/**
+ * The automation index (A54, DM20): one `automation` row per `.yard/automations/<slug>.flow` bundle. Indexing turns
+ * what there was (actions, health-check flows, cron monitors) into flows; until cut-over the old rows stay the ones that
+ * run (webhooks `/v1/hooks/flows/<token>` and pings `/v1/ping/<token>` still read `flow` and `cron_monitor`), and the
+ * list reads both (dual read): indexed rows, then legacy rows not indexed yet.
+ */
+import { type AutomationSummary, FlowBundle, flowBundleDir, flowFromAction, flowFromCronMonitor, flowFromMonitorFlow, healthOfHeartbeat, type FlowBundle as Flow, type HealthStatus } from "@yard/shared/contract";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import type { Db } from "../../db/client.ts";
+import { action, actionVersion, automation, automationVersion, cronMonitor, flow, project } from "../../db/schema/index.ts";
+import { ensureObject } from "../objects.ts";
+
+export type AutomationRow = typeof automation.$inferSelect;
+
+/** The legacy row an automation was made from, and the flow made of it. */
+interface Legacy {
+	legacyId: string;
+	flow: Flow;
+	enabled: boolean;
+	ownerId: string | null;
+	webhookToken?: string | null;
+	pingToken?: string | null;
+	nextRunAt?: Date | null;
+	runsOn?: string | null;
+}
+
+/** The actions, health-check flows and cron monitors of a project as flows, in a stable order. */
+export async function legacyAutomationsOf(db: Db, projectId: string): Promise<Legacy[]> {
+	const out: Legacy[] = [];
+	const actions = await db
+		.select({ a: action, manifest: actionVersion.manifest })
+		.from(action)
+		.leftJoin(actionVersion, eq(actionVersion.id, action.currentVersionId))
+		.where(and(eq(action.workspaceId, projectId), isNull(action.archivedAt)))
+		.orderBy(asc(action.createdAt), asc(action.id));
+	for (const { a, manifest } of actions) {
+		// An action that never had a valid manifest applied has nothing to run; it is listed as it is (dual read).
+		if (!manifest) continue;
+		const f = flowFromAction(manifest, { id: a.id, slug: a.slug, tool: { enabled: a.toolEnabled, name: a.toolName, description: a.toolDescription } });
+		out.push({ legacyId: a.id, flow: f, enabled: !a.pausedAt, ownerId: a.createdBy, runsOn: a.runnerId });
+	}
+	for (const r of await db.select().from(flow).where(eq(flow.workspaceId, projectId)).orderBy(asc(flow.createdAt), asc(flow.id))) {
+		out.push({ legacyId: r.id, flow: flowFromMonitorFlow(r), enabled: r.active, ownerId: r.createdBy, webhookToken: r.webhookToken, nextRunAt: r.nextRunAt });
+	}
+	for (const r of await db.select().from(cronMonitor).where(eq(cronMonitor.workspaceId, projectId)).orderBy(asc(cronMonitor.createdAt), asc(cronMonitor.id))) {
+		out.push({ legacyId: r.id, flow: flowFromCronMonitor(r), enabled: r.active, ownerId: r.createdBy, pingToken: r.pingToken, nextRunAt: r.nextExpectedAt });
+	}
+	return out;
+}
+
+/** A slug not yet taken in the project (`site-up`, `site-up-2`…). */
+function freeSlug(want: string, taken: Set<string>): string {
+	let slug = want;
+	for (let n = 2; taken.has(slug); n++) slug = `${want.slice(0, 60)}-${n}`;
+	taken.add(slug);
+	return slug;
+}
+
+/**
+ * Indexes one legacy row: its `object` (kind `automation`, ref the legacy id, as the object backfill made actions'),
+ * its `automation` row (pending a bundle) and version 1. Nothing is written for a row indexed before.
+ */
+async function indexOne(db: Db, orgId: string, projectId: string, l: Legacy, taken: Set<string>): Promise<boolean> {
+	const [had] = await db.select({ id: automation.objectId }).from(automation).where(sql`${automation.legacyIds} @> array[${l.legacyId}]::text[]`);
+	if (had) return false;
+	const slug = freeSlug(l.flow.name, taken);
+	const spec = FlowBundle.parse({ ...l.flow, name: slug });
+	const objectId = await ensureObject(db, { kind: "automation", refId: l.legacyId, orgId, projectId, title: spec.title, path: flowBundleDir(slug) });
+	const inserted = await db
+		.insert(automation)
+		.values({
+			objectId,
+			orgId,
+			projectId,
+			slug,
+			kind: spec.kind,
+			enabled: l.enabled,
+			trigger: spec.triggers,
+			spec,
+			nextRunAt: l.nextRunAt ?? null,
+			runsOn: l.runsOn ?? null,
+			ownerId: l.ownerId,
+			webhookToken: l.webhookToken ?? null,
+			pingToken: l.pingToken ?? null,
+			button: spec.button ?? null,
+			legacyIds: [l.legacyId],
+			path: flowBundleDir(slug),
+		})
+		.onConflictDoNothing()
+		.returning({ id: automation.objectId });
+	if (!inserted.length) return false;
+	await db.insert(automationVersion).values({ objectId, number: 1, spec, createdBy: l.ownerId }).onConflictDoNothing();
+	return true;
+}
+
+/** Indexes every not-yet-indexed action, flow and cron monitor of a project; how many it added. Idempotent. */
+export async function indexLegacyAutomations(db: Db, projectId: string, onEach?: (done: number, total: number) => Promise<void>): Promise<number> {
+	const [p] = await db.select({ orgId: project.orgId }).from(project).where(eq(project.id, projectId));
+	if (!p) return 0;
+	const legacy = await legacyAutomationsOf(db, projectId);
+	const taken = new Set((await db.select({ slug: automation.slug }).from(automation).where(eq(automation.projectId, projectId))).map((r) => r.slug));
+	let added = 0;
+	for (const [i, l] of legacy.entries()) {
+		if (await indexOne(db, p.orgId, projectId, l, taken)) added++;
+		await onEach?.(i + 1, legacy.length);
+	}
+	return added;
+}
+
+const legacyOf = (ids: readonly string[]): AutomationSummary["legacy"] => {
+	const out: AutomationSummary["legacy"] = {};
+	for (const id of ids) {
+		if (id.startsWith("act_")) out.action = id;
+		else if (id.startsWith("flw_")) out.flow = id;
+		else if (id.startsWith("cmon_")) out.cron = id;
+	}
+	return out;
+};
+
+export function automationSummary(r: AutomationRow, health: HealthStatus | null = null): AutomationSummary {
+	return {
+		id: r.objectId,
+		indexed: true,
+		slug: r.slug,
+		title: r.spec.title,
+		kind: r.kind,
+		enabled: r.enabled,
+		triggers: r.trigger,
+		path: r.path,
+		bundleState: r.bundleState,
+		legacy: legacyOf(r.legacyIds),
+		health,
+		nextRunAt: r.nextRunAt?.toISOString() ?? null,
+	};
+}
+
+/** Heartbeat health from the cron monitors (the old rows keep running until cut-over). */
+async function heartbeatHealth(db: Db, projectId: string): Promise<Map<string, HealthStatus>> {
+	const rows = await db.select({ id: cronMonitor.id, status: cronMonitor.status }).from(cronMonitor).where(eq(cronMonitor.workspaceId, projectId));
+	return new Map(rows.map((r) => [r.id, healthOfHeartbeat(r.status)]));
+}
+
+/** A project's automations: the index, then what is not indexed yet (dual read). */
+export async function listAutomations(db: Db, projectId: string): Promise<AutomationSummary[]> {
+	const rows = await db.select().from(automation).where(eq(automation.projectId, projectId)).orderBy(asc(automation.slug));
+	const hb = await heartbeatHealth(db, projectId);
+	const indexedIds = new Set(rows.flatMap((r) => r.legacyIds));
+	const out = rows.map((r) => automationSummary(r, r.legacyIds.map((id) => hb.get(id)).find(Boolean) ?? null));
+	for (const l of await legacyAutomationsOf(db, projectId)) {
+		if (indexedIds.has(l.legacyId)) continue;
+		out.push({
+			id: l.legacyId,
+			indexed: false,
+			slug: l.flow.name,
+			title: l.flow.title,
+			kind: l.flow.kind,
+			enabled: l.enabled,
+			triggers: l.flow.triggers,
+			path: flowBundleDir(l.flow.name),
+			bundleState: null,
+			legacy: l.flow.legacy ?? {},
+			health: hb.get(l.legacyId) ?? null,
+			nextRunAt: l.nextRunAt?.toISOString() ?? null,
+		});
+	}
+	return out;
+}
+
+/** An automation by its object id, or by a legacy id (`act_…`, `flw_…`, `cmon_…`) it was made from. */
+export async function automationById(db: Db, id: string): Promise<AutomationRow | null> {
+	const [row] = await db
+		.select()
+		.from(automation)
+		.where(id.startsWith("obj_") ? eq(automation.objectId, id) : sql`${automation.legacyIds} @> array[${id}]::text[]`);
+	return row ?? null;
+}
+
+/** Index rows whose bundle the runner has not written yet. */
+export async function pendingBundles(db: Db, projectId: string): Promise<AutomationRow[]> {
+	return db.select().from(automation).where(and(eq(automation.projectId, projectId), eq(automation.bundleState, "pending"))).orderBy(asc(automation.slug));
+}
+
+/** Records what the runner did with a bundle. */
+export async function markBundle(db: Db, objectId: string, outcome: { ok: true } | { ok: false; error: string }): Promise<void> {
+	await db
+		.update(automation)
+		.set(outcome.ok ? { bundleState: "written", bundleError: null, bundleWrittenAt: new Date() } : { bundleState: "failed", bundleError: outcome.error.slice(0, 500) })
+		.where(eq(automation.objectId, objectId));
+}

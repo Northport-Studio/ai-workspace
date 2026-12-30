@@ -52,7 +52,7 @@ export interface AskingItem {
 }
 
 const ASKING: Record<AskingItem["kind"], { word: string; icon: NonNullable<HomeListRow["icon"]>; ref: EntityRef["kind"] }> = {
-	doc: { word: "Doc", icon: "note", ref: "doc" },
+	doc: { word: "Doc", icon: "sticky-note", ref: "doc" },
 	prototype: { word: "Prototype", icon: "monitor", ref: "prototype" },
 	research: { word: "Research", icon: "search", ref: "canvas" },
 	canvas: { word: "Sheet", icon: "sheet", ref: "canvas" },

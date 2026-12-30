@@ -64,7 +64,7 @@
 			{#if badge}<ActionBadge kind={badge.kind} label={badge.label} />{/if}
 			{#if onmenu}
 				<span bind:this={more} class={cx(menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100")}>
-					<IconButton label={`More for ${title}`} variant="bare" size={24} active={menuOpen} onclick={(event) => onmenu(event.currentTarget as HTMLElement)}><Icon name="dots" size={14} /></IconButton>
+					<IconButton label={`More for ${title}`} variant="bare" size={24} active={menuOpen} onclick={(event) => onmenu(event.currentTarget as HTMLElement)}><Icon name="ellipsis" size={14} /></IconButton>
 				</span>
 			{/if}
 		</div>

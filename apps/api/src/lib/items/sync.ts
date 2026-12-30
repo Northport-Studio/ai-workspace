@@ -130,7 +130,7 @@ export async function syncItem(db: Db, ref: { containerId?: string | null; taskI
 			}
 			await txDb
 				.update(item)
-				.set({ ...fields, number, ...(parentId !== undefined ? { parentId } : {}) })
+				.set({ ...followed(fields, existing, !!t), number, ...(parentId !== undefined ? { parentId } : {}) })
 				.where(eq(item.id, existing.id));
 			row = { id: existing.id, number };
 		} else {
@@ -146,6 +146,45 @@ export async function syncItem(db: Db, ref: { containerId?: string | null; taskI
 		if (created || mergedFrom) await addAliases(txDb, aliasesOf(p.orgId, projectId, row.id, c, t));
 		if (c) await fillItemRefs(txDb, c.id, row.id);
 		return { itemId: row.id, projectId, number: row.number, created, mergedFrom };
+	});
+}
+
+/** The person fields an item that owns them (`owns_fields`, W4) keeps whatever its container says. */
+export const OWNED_FIELDS = ["title", "kind", "assigneeUserId", "milestoneId", "dueOn", "body", "createdBy"] as const;
+
+/**
+ * What a sync writes over an existing item: everything the legacy rows decide, less the person fields of an item that
+ * owns them, and less the stored status when no task decides it (a container has no status of its own: a person's
+ * manual move, W3, or an agent event set it, and the sync must not clear it).
+ */
+function followed(fields: ReturnType<typeof itemFromLegacy>, existing: { ownsFields: boolean }, hasTask: boolean): Partial<typeof fields> {
+	const out: Partial<typeof fields> = { ...fields };
+	if (existing.ownsFields) for (const k of OWNED_FIELDS) delete out[k];
+	if (!hasTask) delete out.status;
+	return out;
+}
+
+/**
+ * Start work made a container for an item that had none (W4): the container's own sync made a second item for it.
+ * The work item takes the container (and owns its person fields from now on); the extra one goes to the trash with an
+ * alias from its number, like a merge. Returns the trashed item's id, or null when there was nothing to fold.
+ */
+export async function adoptContainer(db: Db, itemId: string, containerId: string): Promise<string | null> {
+	return db.transaction(async (tx) => {
+		const txDb = tx as unknown as Db;
+		const [extra] = await txDb.select().from(item).where(and(eq(item.containerId, containerId), ne(item.id, itemId)));
+		if (extra) {
+			await txDb.update(item).set({ containerId: null, deletedAt: sql`coalesce(${item.deletedAt}, now())` }).where(eq(item.id, extra.id));
+			await repoint(txDb, extra.id, itemId);
+			await addAliases(txDb, [{ orgId: extra.orgId, kind: "item_number", scopeId: extra.projectId, oldValue: String(extra.number), targetKind: "item", targetId: itemId }]);
+		}
+		const [own] = await txDb.update(item).set({ containerId, ownsFields: true }).where(eq(item.id, itemId)).returning({ orgId: item.orgId, projectId: item.projectId });
+		if (own) {
+			const [c] = await txDb.select().from(container).where(eq(container.id, containerId));
+			if (c) await addAliases(txDb, aliasesOf(own.orgId, own.projectId, itemId, c, null));
+		}
+		await fillItemRefs(txDb, containerId, itemId);
+		return extra?.id ?? null;
 	});
 }
 

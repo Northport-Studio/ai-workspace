@@ -1,0 +1,17 @@
+{
+  "schema": "yard/proto@2",
+  "title": "Onboarding walkthrough",
+  "rounds": [
+    {
+      "round": 1,
+      "tracks": [
+        { "id": "screen", "kind": "screen", "clips": [
+          { "id": "welcome", "kind": "html", "src": "round-1/welcome.html", "startMs": 0, "durationMs": 4000 },
+          { "id": "setup", "kind": "image", "src": "round-1/setup.png", "startMs": 4000, "durationMs": 6000 }
+        ] },
+        { "id": "voice", "kind": "voice", "clips": [{ "id": "vo1", "kind": "audio", "src": "round-1/voice.mp3", "startMs": 0, "durationMs": 9000, "transcript": "Welcome to Yard." }] }
+      ]
+    }
+  ],
+  "madeBy": { "item": "SHED-7" }
+}

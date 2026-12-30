@@ -129,7 +129,7 @@
 			{#if working}<Status label="Working" tone="info" />{:else if asking}<Status label={has ? "Needs you" : "Needs your answers"} tone="warn" />{:else if error}<Status label="Error" tone="danger" />{:else if has}<Status label="Ready to review" tone="ok" variant="plain" />{/if}
 			{#if onopen && has}
 				<button type="button" class="grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Open the review" title="Open the review" data-nodrag data-prototype-open onclick={() => onopen()}>
-					<Icon name="expand" size={16} />
+					<Icon name="maximize-2" size={16} />
 				</button>
 			{/if}
 		</div>
@@ -221,7 +221,7 @@
 											{/if}
 											{#if screen.comments > 0}
 												<span class="absolute right-1.5 top-1.5 inline-flex h-6 items-center gap-1 rounded-full bg-info px-2 text-small font-semibold text-accent-contrast shadow-sm" aria-label={plural(screen.comments, "open comment", "open comments")} data-prototype-screen-comments={screen.comments}>
-													<Icon name="comment" size={12} />{screen.comments}
+													<Icon name="message-circle" size={12} />{screen.comments}
 												</span>
 											{/if}
 										</span>

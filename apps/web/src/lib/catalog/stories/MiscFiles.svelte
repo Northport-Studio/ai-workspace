@@ -91,7 +91,7 @@
 		{ path: "notes.md", name: "notes.md", depth: 0, dir: false, icon: "file-text", onCanvas: true },
 	];
 	const repoNodes = $derived<FileTreeNode[]>([
-		{ path: "atlas", name: "atlas", depth: 0, dir: true, open: folded.has("atlas"), icon: "repo", meta: "main" },
+		{ path: "atlas", name: "atlas", depth: 0, dir: true, open: folded.has("atlas"), icon: "book-marked", meta: "main" },
 		...(folded.has("atlas")
 			? [
 					{ path: "atlas/apps", name: "apps", depth: 1, dir: true, open: false },
@@ -106,10 +106,10 @@
 				]
 			: []),
 		...(repoState === "cloning" || repoState === "all"
-			? [{ path: "design-system", name: "design-system", depth: 0, dir: true, open: true, icon: "repo" as const, meta: "Cloning…" }, { path: "design-system/", name: "Listing files…", depth: 1, dir: false, note: "plain" as const }]
+			? [{ path: "design-system", name: "design-system", depth: 0, dir: true, open: true, icon: "book-marked" as const, meta: "Cloning…" }, { path: "design-system/", name: "Listing files…", depth: 1, dir: false, note: "plain" as const }]
 			: []),
 		...(repoState === "offline" || repoState === "all"
-			? [{ path: "billing", name: "billing", depth: 0, dir: true, open: true, icon: "repo" as const, meta: "release/2" }, { path: "billing/", name: "The computer is offline.", depth: 1, dir: false, note: "error" as const }]
+			? [{ path: "billing", name: "billing", depth: 0, dir: true, open: true, icon: "book-marked" as const, meta: "release/2" }, { path: "billing/", name: "The computer is offline.", depth: 1, dir: false, note: "error" as const }]
 			: []),
 	]);
 
@@ -122,7 +122,7 @@
 		{ path: "uploads", name: "uploads", depth: 0, dir: true, open: true },
 		{ path: "uploads/sketch.png", name: "sketch.png", depth: 1, dir: false, meta: "182 KB" },
 		{ path: "repos", name: "repos", depth: 0, dir: true, open: true },
-		{ path: "repos/ai-workspace", name: "ai-workspace", depth: 1, dir: true, open: false, icon: "repo", meta: "read-only" },
+		{ path: "repos/ai-workspace", name: "ai-workspace", depth: 1, dir: true, open: false, icon: "book-marked", meta: "read-only" },
 		{ path: "monitors", name: "monitors", depth: 0, dir: true, open: false },
 		{ path: "sources", name: "sources", depth: 0, dir: true, open: false },
 	];

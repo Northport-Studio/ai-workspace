@@ -234,7 +234,6 @@
 								value={explorer.text}
 								path={opened}
 								readOnly
-								theme="dark"
 								reveal={explorer.reveal}
 								selection={explorer.selection}
 								marked={explorer.marked}

@@ -23,7 +23,7 @@
 	<p class="m-0 text-small text-fg-muted">Questions you send from the composer are answered here. Reply here to keep a thread going.</p>
 	<div class="flex flex-col items-start gap-1.5 pt-1">
 		{#each docSuggestions as text (text)}
-			<button type="button" class="inline-flex min-h-8 items-center gap-2 rounded-control border border-line bg-bg px-2.5 py-1 text-left text-small text-fg hover:bg-surface-hover" data-chat-suggestion onclick={() => onask(text)}><Icon name="chat" size={12} class="flex-none text-fg-muted" />{text}</button>
+			<button type="button" class="inline-flex min-h-8 items-center gap-2 rounded-control border border-line bg-bg px-2.5 py-1 text-left text-small text-fg hover:bg-surface-hover" data-chat-suggestion onclick={() => onask(text)}><Icon name="message-square" size={12} class="flex-none text-fg-muted" />{text}</button>
 		{/each}
 	</div>
 </div>

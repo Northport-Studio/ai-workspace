@@ -21,8 +21,8 @@
 	});
 
 	const ALL_TILES: AddTile[] = [
-		{ id: "note", name: "Note, upload or link", icon: "note", detail: "Anything you want to keep. Pasting onto the board does the same.", more: [{ id: "upload", label: "Upload files" }, { id: "link", label: "Link" }] },
-		{ id: "repo", name: "Repository", icon: "repo", detail: "A repository of this workspace, to read or to give projects as a worktree." },
+		{ id: "note", name: "Note, upload or link", icon: "sticky-note", detail: "Anything you want to keep. Pasting onto the board does the same.", more: [{ id: "upload", label: "Upload files" }, { id: "link", label: "Link" }] },
+		{ id: "repo", name: "Repository", icon: "book-marked", detail: "A repository of this workspace, to read or to give projects as a worktree." },
 		{ id: "prototype", name: "Prototype", icon: "layers", detail: "The agent mocks a change on your own pages. You review the screens, then make a spec from them." },
 		{ id: "spec", name: "Spec", icon: "file-text", detail: "A document for one piece of work. Link blocks to it, then make a project from it." },
 		{ id: "stat", name: "Stat", icon: "table", detail: "Ask a question of a database. It stays on the board as a number, graph or table." },

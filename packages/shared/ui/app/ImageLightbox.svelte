@@ -106,7 +106,7 @@
 							</span>
 						{/if}
 						{#if oncomment}
-							<span data-lightbox-comment><Button size="sm" variant="primary" disabled={!comment.trim()} title="Adds the comment and the image to your message (⌘↵)" onclick={() => oncomment(at)}><Icon name="comment" size={16} />Add comment</Button></span>
+							<span data-lightbox-comment><Button size="sm" variant="primary" disabled={!comment.trim()} title="Adds the comment and the image to your message (⌘↵)" onclick={() => oncomment(at)}><Icon name="message-circle" size={16} />Add comment</Button></span>
 						{/if}
 					</div>
 				</div>

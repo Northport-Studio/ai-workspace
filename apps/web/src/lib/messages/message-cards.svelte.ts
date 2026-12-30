@@ -237,7 +237,7 @@ export class MessageCards {
 
 	#taskCard(target: Extract<CardTarget, { kind: "task" }>): ReferenceCardProps {
 		const read = this.#read(this.#tasks, target.id, async () => (await unwrap(api.GET("/v1/tasks/{id}", { params: { path: { id: target.id } } }))) as TaskRead);
-		const base = { kind: "task", icon: "check-circle" as const, kindLabel: "Task", href: this.host.taskHref(target.id) };
+		const base = { kind: "task", icon: "circle-check" as const, kindLabel: "Task", href: this.host.taskHref(target.id) };
 		if (read === undefined) return { ...base, title: target.label || "Task", loading: true };
 		if (read === null) return { ...base, title: target.label || "Task", missing: true, href: null };
 		const details = [read.assignee?.name || "Unassigned"];
@@ -248,7 +248,7 @@ export class MessageCards {
 	#pullCard(target: Extract<CardTarget, { kind: "pr" }>): ReferenceCardProps {
 		const repo = this.host.github.repos.find((r) => r.slug.toLowerCase() === target.repo.toLowerCase() || r.id === target.repo || r.fullName.toLowerCase().endsWith(`/${target.repo.toLowerCase()}`));
 		const url = target.url ?? (repo ? `https://github.com/${repo.fullName}/pull/${target.number}` : null);
-		const base = { kind: "pr", icon: "pull-request" as const, kindLabel: `Pull request · ${repo?.slug ?? target.repo}`, href: url, external: true };
+		const base = { kind: "pr", icon: "git-pull-request" as const, kindLabel: `Pull request · ${repo?.slug ?? target.repo}`, href: url, external: true };
 		const fallback = `#${target.number}${target.label ? ` ${target.label.replace(/^#\d+\s*/, "")}` : ""}`;
 		if (!url) return { ...base, title: fallback, missing: !this.host.github.loaded ? false : true, loading: !this.host.github.loaded };
 		const peek = this.host.github.peekOf(url);

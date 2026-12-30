@@ -95,7 +95,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
 <section bind:this={root} tabindex="-1" class="flex min-w-0 flex-col gap-2 rounded-control border border-line bg-bg-subtle p-2.5 outline-none" aria-label="Messages of {name} to add" data-conversation-range={range.kind} onkeydown={keydown}>
 	<div class="flex min-w-0 items-center gap-2">
-		<Icon name="chat" size={16} class="flex-none text-fg-muted" />
+		<Icon name="message-square" size={16} class="flex-none text-fg-muted" />
 		<span class="min-w-0 truncate text-small font-semibold text-fg">{name}</span>
 		<span class="ml-auto flex-none text-small text-fg-muted" data-range-size={size}>{loading ? "Reading…" : words.includes("message") ? words : `${words} · ${size} message${size === 1 ? "" : "s"}`}</span>
 	</div>

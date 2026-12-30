@@ -172,7 +172,7 @@
 			{/if}
 		</ListSection>
 		<ListSection label="Worktrees" count="1 of 2 writable" open={sectionsOpen.worktrees} ontoggle={() => (sectionsOpen = { ...sectionsOpen, worktrees: !sectionsOpen.worktrees })}>
-			<ResourceRow variant="section" icon="branch" label="northport/atlas" mono meta="ctr/bulk-select-for-assets" metaMono aside={["No changes yet", "No pull request"]}>{#snippet trailing()}<a href="#ProjectSections" class="text-accent-text underline underline-offset-2">Git</a>{/snippet}</ResourceRow>
+			<ResourceRow variant="section" icon="git-branch" label="northport/atlas" mono meta="ctr/bulk-select-for-assets" metaMono aside={["No changes yet", "No pull request"]}>{#snippet trailing()}<a href="#ProjectSections" class="text-accent-text underline underline-offset-2">Git</a>{/snippet}</ResourceRow>
 			<ResourceRow variant="section" icon="lock" label="northport/design-tokens" mono meta="Read-only, on main">{#snippet trailing()}<Button variant="secondary" size="sm">Make writable</Button>{/snippet}</ResourceRow>
 		</ListSection>
 		<ListSection label="Context" count="2 linked" open ontoggle={() => {}}>

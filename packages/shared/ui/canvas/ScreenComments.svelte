@@ -90,7 +90,7 @@
 {#snippet content()}
 	<span class="flex flex-none items-center gap-2 text-small">
 		<span class="min-w-0 flex-1 truncate font-semibold text-fg">{title}</span>
-		<IconButton label="Close" size={sheet ? 44 : 24} onclick={onclose}><Icon name="close" size={12} /></IconButton>
+		<IconButton label="Close" size={sheet ? 44 : 24} onclick={onclose}><Icon name="x" size={12} /></IconButton>
 	</span>
 	{#if comments.length}
 		<CommentList variant="pins" {comments} onreply={canEdit && onreply ? (id) => onreply(id) : undefined} onedit={canEdit && onedit ? (id) => onedit(id) : undefined} ondelete={canEdit ? ondelete : undefined} editing={editingId} {editor} />

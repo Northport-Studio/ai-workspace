@@ -48,7 +48,7 @@
 					<span class="text-small text-fg-muted">{row.text}</span>
 				</span>
 				{#if row.done}
-					<span class="inline-flex min-w-0 items-center gap-1.5 text-small font-medium text-ok-text" data-first-run-done><Icon name="check-circle" size={16} class="flex-none" /><span class="min-w-0 truncate">{row.done}</span></span>
+					<span class="inline-flex min-w-0 items-center gap-1.5 text-small font-medium text-ok-text" data-first-run-done><Icon name="circle-check" size={16} class="flex-none" /><span class="min-w-0 truncate">{row.done}</span></span>
 				{:else if row.action}
 					<span class="flex-none"><Button variant={row.id === next ? "primary" : "secondary"} size={row.id === next ? "md" : "sm"} loading={row.busy} onclick={() => onaction?.(row.id)}>{row.action}</Button></span>
 				{/if}

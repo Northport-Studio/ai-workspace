@@ -55,7 +55,7 @@
 							disabled={busy}
 							onclick={() => onremove(item)}
 						>
-							<Icon name="close" size={14} />
+							<Icon name="x" size={14} />
 						</button>
 					{/if}
 				</li>

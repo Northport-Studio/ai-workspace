@@ -105,7 +105,7 @@
 		<div class="flex min-w-0 flex-1 items-center gap-1">{@render header?.()}</div>
 		{@render actions?.()}
 		<button type="button" class="grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Close" data-sheet-close onclick={onclose}>
-			<Icon name="close" size={20} />
+			<Icon name="x" size={20} />
 		</button>
 	</div>
 	{/if}

@@ -54,7 +54,7 @@
 
 	// Composer
 	const CHIPS: ComposerChip[] = [
-		{ id: "repo:web", label: "ai-workspace", icon: "branch", kind: "repo", branch: { label: "new from main", open: false } },
+		{ id: "repo:web", label: "ai-workspace", icon: "git-branch", kind: "repo", branch: { label: "new from main", open: false } },
 		{ id: "file:screens", label: "screens.md", icon: "paperclip" },
 	];
 	const ATTACHED: ComposerAttachment[] = [
@@ -81,20 +81,20 @@
 
 	// DocEmbed
 	const EMBEDS: Record<string, { data: DocEmbedData; size: "card" | "full" }> = {
-		note: { size: "card", data: { id: "n", kind: "note", icon: "note", label: "Note", by: "you", age: "5 d ago", title: "Interview: Sam (design lead)", text: "“I gather for a week, then I want to hand all of it to the agent at once.”" } },
+		note: { size: "card", data: { id: "n", kind: "note", icon: "sticky-note", label: "Note", by: "you", age: "5 d ago", title: "Interview: Sam (design lead)", text: "“I gather for a week, then I want to hand all of it to the agent at once.”" } },
 		image: { size: "card", data: { id: "i", kind: "image", icon: "image", label: "Image", by: "Alex", age: "4 d ago", title: "Planes: calm side panels", src: SHOT } },
 		link: { size: "card", data: { id: "l", kind: "link", icon: "link", label: "Link", by: "you", age: "5 d ago", title: "NotebookLM: tick the sources a question uses", meta: "notebooklm.google", fresh: true } },
 		file: { size: "full", data: { id: "f", kind: "file", icon: "file", label: "PDF", title: "pricing-research.pdf", meta: "PDF · 2.1 MB", from: "from Files" } },
 		code: { size: "full", data: { id: "c", kind: "code", icon: "code", label: "Code", title: "content.ts", meta: "src/lib/content.ts · L1–6 · atlas · main", lines: { from: 1, text: ["export function content(board: Board) {", "\treturn board.docs.map((doc) => doc.title);", "}"] } } },
 		project: { size: "full", data: { id: "p", kind: "project", icon: "layers", label: "Project", title: "Hero copy", status: "Working 4/9", from: "In Projects" } },
-		prototype: { size: "full", data: { id: "proto", kind: "prototype", icon: "grid", label: "Prototype", title: "Board rethink", meta: "round 24, follows the latest", screens: [{ id: "a", name: "A · Page", src: SHOT, comments: 2 }, { id: "b", name: "B · Side panels", src: SHOT, comments: 0 }], note: "Used whole: 2 kept screens and their 2 comments. 1 screen not kept is left out." } },
+		prototype: { size: "full", data: { id: "proto", kind: "prototype", icon: "layout-grid", label: "Prototype", title: "Board rethink", meta: "round 24, follows the latest", screens: [{ id: "a", name: "A · Page", src: SHOT, comments: 2 }, { id: "b", name: "B · Side panels", src: SHOT, comments: 0 }], note: "Used whole: 2 kept screens and their 2 comments. 1 screen not kept is left out." } },
 		"linked file": { size: "full", data: { id: "t-code", kind: "code", icon: "file", label: "Linked file", tag: "Linked file", title: "docs/design/screens.md", meta: "ai-workspace · main · Workspace shell, lines 117–260" } },
-		repo: { size: "full", data: { id: "t-repo", kind: "repo", icon: "repo", label: "Repository", tag: "Repo", title: "Northport-Studio/ai-workspace", meta: "Repository · read-only clone at main" } },
+		repo: { size: "full", data: { id: "t-repo", kind: "repo", icon: "book-marked", label: "Repository", tag: "Repo", title: "Northport-Studio/ai-workspace", meta: "Repository · read-only clone at main" } },
 		doc: { size: "full", data: { id: "t-doc", kind: "doc", icon: "file-text", label: "Doc", tag: "Doc", title: "Design 2: Avoid and craft", meta: "Doc on this board" } },
 		research: { size: "full", data: { id: "t-research", kind: "note", icon: "search", label: "Note", tag: "Research", title: "Why is sign-in slow?", meta: "Research · yesterday" } },
 		gone: { size: "full", data: { id: "t-gone", kind: "missing", icon: "file-text", label: "Doc", tag: "Doc", title: "Old plan", meta: "Not on this board any more" } },
-		canvas: { size: "full", data: { id: "t-canvas", kind: "canvas", icon: "grid", label: "Canvas", tag: "Canvas", title: "Checkout evidence", meta: "Canvas · 6 blocks · updated 2 h ago" } },
-		"canvas gone": { size: "full", data: { id: "t-canvas-gone", kind: "missing", icon: "grid", label: "Canvas", tag: "Canvas", title: "Old evidence", meta: "Not available: the canvas was deleted, or you cannot open it" } },
+		canvas: { size: "full", data: { id: "t-canvas", kind: "canvas", icon: "layout-grid", label: "Canvas", tag: "Canvas", title: "Checkout evidence", meta: "Canvas · 6 blocks · updated 2 h ago" } },
+		"canvas gone": { size: "full", data: { id: "t-canvas-gone", kind: "missing", icon: "layout-grid", label: "Canvas", tag: "Canvas", title: "Old evidence", meta: "Not available: the canvas was deleted, or you cannot open it" } },
 	};
 	/** A canvas embed starts as one row; Expand shows its quick view (drawn by the app; a stand-in here). */
 	let canvasFolded = $state(true);

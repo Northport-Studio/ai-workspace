@@ -101,7 +101,7 @@
 				{#if frame.src}
 					<Button variant="secondary" size="sm" onclick={() => canvas.frameReload++}>Reload</Button>
 				{/if}
-				<Button variant="secondary" size="sm" onclick={() => canvas.openLink(block.url)}>Open<Icon name="external" size={16} class="text-fg-muted" /></Button>
+				<Button variant="secondary" size="sm" onclick={() => canvas.openLink(block.url)}>Open<Icon name="external-link" size={16} class="text-fg-muted" /></Button>
 			</div>
 			<div class="min-h-0 flex-1">
 				<WebFrame src={frame.src} notice={frame.notice} title={block.title} interactive reload={canvas.frameReload} onopen={() => canvas.openLink(block.url)} />
@@ -112,7 +112,7 @@
 				<span class="max-w-[560px] break-words text-h3 font-semibold">{block.title}</span>
 				{#if block.description}<span class="max-w-[560px] break-words text-body text-fg-muted">{block.description}</span>{/if}
 				<span class="max-w-[560px] break-all font-mono text-small text-fg-muted">{block.url}</span>
-				<Button variant="secondary" size="md" onclick={() => canvas.openLink(block.url)}>Open link<Icon name="external" size={16} class="text-fg-muted" /></Button>
+				<Button variant="secondary" size="md" onclick={() => canvas.openLink(block.url)}>Open link<Icon name="external-link" size={16} class="text-fg-muted" /></Button>
 			</div>
 		{:else if block.type === "file"}
 			<!-- Keyed by the block: its object is replaced on every document change, the preview must stay. -->

@@ -22,12 +22,12 @@ export type ProjectsGroupBy = "state" | "repo" | "parent" | "none";
  * what is merged, the stopped ones, the drafts. Which group a row is in, and the word it reads, is `pageState`'s.
  */
 export const PAGE_GROUPS: { id: PageGroup; label: string; tone: StatusTone; icon: IconName }[] = [
-	{ id: "needs_you", label: "Needs you", tone: "warn", icon: "alert" },
-	{ id: "running", label: "Working", tone: "ok", icon: "loader" },
-	{ id: "review", label: "Ready to review", tone: "ok", icon: "check-circle" },
+	{ id: "needs_you", label: "Needs you", tone: "warn", icon: "circle-alert" },
+	{ id: "running", label: "Working", tone: "ok", icon: "loader-circle" },
+	{ id: "review", label: "Ready to review", tone: "ok", icon: "circle-check" },
 	{ id: "ship", label: "Ready to ship", tone: "ok", icon: "upload" },
-	{ id: "merge", label: "Ready to merge", tone: "ok", icon: "pull-request" },
-	{ id: "merged", label: "Merged", tone: "ok", icon: "merge" },
+	{ id: "merge", label: "Ready to merge", tone: "ok", icon: "git-pull-request" },
+	{ id: "merged", label: "Merged", tone: "ok", icon: "git-merge" },
 	{ id: "stopped", label: "Stopped", tone: "neutral", icon: "pause" },
 	{ id: "drafts", label: "Draft", tone: "neutral", icon: "circle" },
 ];
@@ -129,7 +129,7 @@ export class ProjectsPage {
 		if (this.groupBy === "none" || this.show === "closed") return [{ id: "all", label: "All", tone: "neutral", items: found }];
 		if (this.groupBy === "repo") {
 			const names = [...new Set(found.map((c) => repoOf(c) ?? "No repository"))].sort();
-			return names.map((name) => ({ id: `repo:${name}`, label: name, tone: "neutral" as const, icon: "repo" as const, items: found.filter((c) => (repoOf(c) ?? "No repository") === name) }));
+			return names.map((name) => ({ id: `repo:${name}`, label: name, tone: "neutral" as const, icon: "book-marked" as const, items: found.filter((c) => (repoOf(c) ?? "No repository") === name) }));
 		}
 		if (this.groupBy === "parent") {
 			// Each project with sub-projects is a group of itself and everything under it; the others are listed after.
@@ -244,7 +244,7 @@ export class ProjectsPage {
 		return [...select, ...actions.map((action): SelectionAction => {
 			const n = action.count ?? 0;
 			if (action.id === "review") return { ...action, short: "Review", icon: "eye", keep: true };
-			if (action.id === "queue") return { ...action, label: `Merge ${n}`, short: "Merge", icon: "merge", keep: !reviews };
+			if (action.id === "queue") return { ...action, label: `Merge ${n}`, short: "Merge", icon: "git-merge", keep: !reviews };
 			if (action.id === "close") return { ...action, label: `Close ${n}`, short: "Close", icon: "archive", keep: !reviews };
 			return { ...action, more: true };
 		})];

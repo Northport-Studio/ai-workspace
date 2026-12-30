@@ -50,7 +50,7 @@
 				{/snippet}
 				{#snippet requestHead()}
 					<!-- Opened with "R" or a phone's "Ask for something": Close puts it away again (as Escape does, which a phone has not). -->
-					<div class="flex justify-end px-1 pt-1"><IconButton label="Close" size={32} onclick={() => (page.requesting = false)}><Icon name="close" size={16} /></IconButton></div>
+					<div class="flex justify-end px-1 pt-1"><IconButton label="Close" size={32} onclick={() => (page.requesting = false)}><Icon name="x" size={16} /></IconButton></div>
 				{/snippet}
 				{#snippet drafts()}
 					{#if investigation}

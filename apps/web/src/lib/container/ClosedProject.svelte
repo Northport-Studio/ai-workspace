@@ -107,7 +107,7 @@
 	{#if canEdit}
 		<span class="flex flex-none items-center gap-2">
 			<Button variant="primary" loading={containers.isBusy(container.id, "reopen")} disabled={!session.runnerOnline} title={session.runnerOnline ? undefined : "It can be reopened when the computer is back online."} onclick={() => void reopen()}>Reopen</Button>
-			<IconButton label="More" variant="outline" size={phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton>
+			<IconButton label="More" variant="outline" size={phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="ellipsis" size={20} /></IconButton>
 		</span>
 	{/if}
 </header>

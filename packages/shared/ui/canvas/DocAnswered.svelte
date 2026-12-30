@@ -13,7 +13,7 @@
 </script>
 
 <span class="mt-1 flex select-none items-center gap-1.5 text-small text-fg-muted" contenteditable="false" data-doc-answered>
-	<Icon name="check-circle" size={14} class="flex-none text-ok-text" />
+	<Icon name="circle-check" size={14} class="flex-none text-ok-text" />
 	<span>Your pick, from the agent’s question{age ? ` · ${age}` : ""}{onchange ? " · " : ""}</span>
 	{#if onchange}<button type="button" class="m-0 cursor-pointer border-none bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg" data-answer-change onclick={onchange}>Change</button>{/if}
 </span>

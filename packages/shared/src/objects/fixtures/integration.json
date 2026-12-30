@@ -1,0 +1,1 @@
+{ "schema": "yard/integration@1", "name": "invoice-pull", "title": "Pull invoices", "version": 1, "inputs": { "month": { "type": "string", "required": true } }, "secrets": ["BILLING_TOKEN"] }

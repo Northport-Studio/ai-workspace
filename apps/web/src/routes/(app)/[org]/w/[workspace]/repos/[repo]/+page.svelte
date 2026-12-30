@@ -12,7 +12,6 @@
 	import { page } from "$app/state";
 	import { Button, FilePreview, FileTree, Icon, IconButton, OverviewTiles, RepoFileHead, setItemDrag, type WorkRef } from "@yard/shared/ui";
 	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
-	import "#lib/code/highlight.css";
 	import { FileSearch } from "#lib/code/file-search.svelte.ts";
 	import SearchPanel from "#lib/code/SearchPanel.svelte";
 	import { useFiles } from "#lib/files/context.ts";
@@ -74,10 +73,10 @@
 	const TABS = [
 		{ id: "overview", label: "Overview", icon: "home" },
 		{ id: "files", label: "Files", icon: "folder" },
-		{ id: "pulls", label: "Pull requests", icon: "pull-request" },
-		{ id: "branches", label: "Branches", icon: "branch" },
-		{ id: "issues", label: "Issues", icon: "issue" },
-		{ id: "pushes", label: "Pushes to main", icon: "commit" },
+		{ id: "pulls", label: "Pull requests", icon: "git-pull-request" },
+		{ id: "branches", label: "Branches", icon: "git-branch" },
+		{ id: "issues", label: "Issues", icon: "circle-dot" },
+		{ id: "pushes", label: "Pushes to main", icon: "git-commit-horizontal" },
 	] as const;
 	type TabId = (typeof TABS)[number]["id"];
 	/** The tab of the address; the old `commits` tab is Pushes to main now. */
@@ -177,11 +176,11 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="repo" data-repo={slug}>
 	<div class="flex flex-none flex-wrap items-center gap-3 border-b border-line bg-bg px-6 py-3 max-sm:px-4 pane-compact:flex-nowrap pane-compact:gap-2 pane-compact:px-3! pane-compact:py-1.5" data-repo-head>
-		<a href={`${base}/repos`} class="inline-flex items-center gap-1 text-small text-fg-muted no-underline hover:text-fg" data-repo-back><Icon name="repo" size={14} /><span class="pane-compact:sr-only">Repositories</span></a>
+		<a href={`${base}/repos`} class="inline-flex items-center gap-1 text-small text-fg-muted no-underline hover:text-fg" data-repo-back><Icon name="book-marked" size={14} /><span class="pane-compact:sr-only">Repositories</span></a>
 		<h1 class="m-0 min-w-0 flex-1 truncate text-h2 font-bold pane-compact:text-body" data-view-bar draggable="true" ondragstart={drag(ofRepo)}>{mount?.repo.fullName ?? slug}</h1>
 		{#if mount}
 			<label class="inline-flex items-center gap-1.5 text-small text-fg-muted">
-				<Icon name="branch" size={14} />
+				<Icon name="git-branch" size={14} />
 				<select class="h-8 max-w-[220px] pane-compact:max-w-28 rounded-control border border-line bg-surface px-2 text-small text-fg" value={ref} onchange={(event) => go({ ref: event.currentTarget.value === readAt ? null : event.currentTarget.value })} aria-label="Ref" data-repo-ref>
 					{#each [...new Set([ref, readAt, ...branches.items.map((b) => b.name)].filter(Boolean))] as branch (branch)}
 						<option value={branch}>{branch}</option>
@@ -266,7 +265,7 @@
 			</div>
 		{:else if tab === "overview"}
 			<div class="flex flex-col gap-4 px-6 py-4 max-sm:px-4" data-repo-overview>
-				<p class="m-0 flex items-center gap-2 rounded-panel bg-accent-subtle px-3 py-2 text-small text-fg" data-repo-hint><Icon name="grip" size={14} class="flex-none text-fg-muted" />Every pull request, branch, issue and push here is a context item: drag it onto a project, a doc or the composer, or pin it.</p>
+				<p class="m-0 flex items-center gap-2 rounded-panel bg-accent-subtle px-3 py-2 text-small text-fg" data-repo-hint><Icon name="grip-vertical" size={14} class="flex-none text-fg-muted" />Every pull request, branch, issue and push here is a context item: drag it onto a project, a doc or the composer, or pin it.</p>
 				<OverviewTiles {tiles} onnavigate={(href) => go({ tab: new URLSearchParams(href.slice(1)).get("tab") })} />
 				<div class="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
 					<div class="flex min-w-0 flex-col gap-4">
@@ -298,7 +297,7 @@
 	</ul>
 {/snippet}
 
-{#snippet card<T>(id: string, title: string, icon: "pull-request" | "issue" | "commit" | "branch", aside: string, items: T[], row: import("svelte").Snippet<[T]>, empty: string)}
+{#snippet card<T>(id: string, title: string, icon: "git-pull-request" | "issue" | "commit" | "branch", aside: string, items: T[], row: import("svelte").Snippet<[T]>, empty: string)}
 	<section class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface" aria-label={title} data-repo-card={id}>
 		<header class="flex h-11 flex-none items-center gap-2 border-b border-line px-3">
 			<Icon name={icon} size={14} class="flex-none text-fg-muted" />
@@ -320,13 +319,13 @@
 	{#if start && session.work}<IconButton label={`New project from ${what}`} size={28} onclick={() => startWork(item)}><Icon name="layers" size={14} class="text-fg-muted" /></IconButton>{/if}
 {/snippet}
 
-{#snippet grip()}<span class="flex flex-none cursor-grab text-fg-muted" aria-hidden="true"><Icon name="grip" size={12} /></span>{/snippet}
+{#snippet grip()}<span class="flex flex-none cursor-grab text-fg-muted" aria-hidden="true"><Icon name="grip-vertical" size={12} /></span>{/snippet}
 
 {#snippet pullRow(pull: (typeof pulls.items)[number])}
 	{@const item = pullRef(pull)}
 	<li class="flex min-w-0 items-center gap-3 border-b border-line px-6 py-2 max-sm:px-4" draggable="true" ondragstart={drag(item)} data-repo-pull={pull.number}>
 		{@render grip()}
-		<Icon name="pull-request" size={16} class="flex-none text-ok-text" />
+		<Icon name="git-pull-request" size={16} class="flex-none text-ok-text" />
 		<span class="flex min-w-0 flex-1 flex-col">
 			<a class="truncate text-body font-semibold text-fg no-underline hover:underline" href={pull.url} target="_blank" rel="noreferrer">#{pull.number} {pull.title}</a>
 			<span class="truncate font-mono text-small text-fg-muted">{pull.branch} → {pull.base}{pull.author ? ` · ${pull.author}` : ""} · {relativeTime(pull.updatedAt)}</span>
@@ -343,7 +342,7 @@
 	{@const item = issueRef(issue)}
 	<li class="flex min-w-0 items-center gap-3 border-b border-line px-6 py-2 max-sm:px-4" draggable="true" ondragstart={drag(item)} data-repo-issue={issue.number}>
 		{@render grip()}
-		<Icon name="issue" size={16} class="flex-none text-ok-text" />
+		<Icon name="circle-dot" size={16} class="flex-none text-ok-text" />
 		<span class="flex min-w-0 flex-1 flex-col">
 			<a class="truncate text-body text-fg no-underline hover:underline" href={issue.url} target="_blank" rel="noreferrer"><span class="font-semibold">#{issue.number}</span> {issue.title}</a>
 			<span class="truncate text-small text-fg-muted">{issue.author ?? "someone"} · {relativeTime(issue.updatedAt)}</span>
@@ -372,7 +371,7 @@
 	{@const pull = pulls.items.find((entry) => entry.branch === branch.name)}
 	<li class="flex min-w-0 items-center gap-3 border-b border-line px-6 py-2 max-sm:px-4" draggable="true" ondragstart={drag(item)} data-repo-branch={branch.name}>
 		{@render grip()}
-		<Icon name="branch" size={16} class="flex-none text-fg-muted" />
+		<Icon name="git-branch" size={16} class="flex-none text-fg-muted" />
 		<span class="flex min-w-0 flex-1 flex-col">
 			<span class="truncate font-mono text-small font-semibold">{branch.name}</span>
 			{#if branch.subject || branch.commit}<span class="truncate text-small text-fg-muted">{branch.commit ? branch.commit.slice(0, 7) : ""}{branch.subject ? ` ${branch.subject}` : ""}{branch.date ? ` · ${relativeTime(branch.date)}` : ""}</span>{/if}

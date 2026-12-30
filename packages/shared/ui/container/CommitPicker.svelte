@@ -73,7 +73,7 @@
 		>
 			{#if repoId}<DragHandle />{/if}
 			<span class="flex items-center gap-2">
-				<Icon name="commit" size={16} class="flex-none text-fg-muted" />
+				<Icon name="git-commit-horizontal" size={16} class="flex-none text-fg-muted" />
 				<span class="flex-none font-mono text-small text-fg">{commit.short}</span>
 				<span class="min-w-0 flex-1 truncate text-small text-fg">{commit.message}</span>
 			</span>

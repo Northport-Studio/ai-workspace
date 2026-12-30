@@ -33,7 +33,7 @@
 			<span class="min-w-0 flex-1 truncate" title={label}>{label}</span>
 		{/if}
 		{#if !readonly}
-			<button type="button" aria-label="Remove highlight" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => onremove()}><Icon name="close" size={16} /></button>
+			<button type="button" aria-label="Remove highlight" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => onremove()}><Icon name="x" size={16} /></button>
 		{/if}
 	</div>
 	<input

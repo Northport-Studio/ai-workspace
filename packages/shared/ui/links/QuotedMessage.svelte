@@ -30,6 +30,6 @@
 	</p>
 	<p class="line-clamp-2 text-fg">{missing ? "This message is not available." : loading ? "…" : excerpt}</p>
 	{#if onremove}
-		<button type="button" class="absolute right-1 top-1 grid size-5 place-items-center rounded-control text-fg-muted hover:bg-surface-active hover:text-fg" aria-label="Stop quoting" title="Stop quoting" onclick={onremove}><Icon name="close" size={12} /></button>
+		<button type="button" class="absolute right-1 top-1 grid size-5 place-items-center rounded-control text-fg-muted hover:bg-surface-active hover:text-fg" aria-label="Stop quoting" title="Stop quoting" onclick={onremove}><Icon name="x" size={12} /></button>
 	{/if}
 </div>

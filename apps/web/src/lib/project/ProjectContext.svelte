@@ -68,8 +68,8 @@
 	}
 	const KEPT = $derived([
 		{ icon: "folder", name: "Its own directory", value: `${container.slug}/`, mono: true, key: "directory" },
-		{ icon: "chat", name: "Every chat, agent message and attachment", value: "Saved as it happens", key: "chats" },
-		{ icon: "refresh", name: "After a restart or a lost connection", value: "Agents pick up where they were", key: "restart" },
+		{ icon: "message-square", name: "Every chat, agent message and attachment", value: "Saved as it happens", key: "chats" },
+		{ icon: "refresh-cw", name: "After a restart or a lost connection", value: "Agents pick up where they were", key: "restart" },
 		{ icon: "archive", name: "After closing it", value: "Reopen it with its chats; uncommitted work goes with the worktree", key: "close" },
 	] as const);
 </script>
@@ -121,9 +121,9 @@
 		{#snippet actions(row)}
 			{@const block = blockOf(row)}
 			{#if block && canEdit && view?.canvas.canTake(block)}<span data-context-take><Button variant="ghost" size="sm" onclick={() => view?.canvas.askTake([block.id])}>Take into workspace</Button></span>{/if}
-			{#if block && canEdit && project.linkedIds.has(block.id)}<span data-context-unlink><IconButton label="Remove {row.label} from the context" size={narrow ? 44 : 28} variant="bare" onclick={() => void project.unlinkBlock(block.id)}><Icon name="close" size={14} /></IconButton></span>{/if}
+			{#if block && canEdit && project.linkedIds.has(block.id)}<span data-context-unlink><IconButton label="Remove {row.label} from the context" size={narrow ? 44 : 28} variant="bare" onclick={() => void project.unlinkBlock(block.id)}><Icon name="x" size={14} /></IconButton></span>{/if}
 			{#if canEdit && offKept(row)}
-				<span data-context-detach><IconButton label="Remove {row.label} from the context" size={narrow ? 44 : 28} variant="bare" disabled={project.attachments.removing !== null} onclick={() => void project.attachments.remove(container.id, offKept(row)!)}><Icon name="close" size={14} /></IconButton></span>
+				<span data-context-detach><IconButton label="Remove {row.label} from the context" size={narrow ? 44 : 28} variant="bare" disabled={project.attachments.removing !== null} onclick={() => void project.attachments.remove(container.id, offKept(row)!)}><Icon name="x" size={14} /></IconButton></span>
 			{/if}
 		{/snippet}
 		{#snippet empty()}
@@ -191,7 +191,7 @@
 					Not managed by Yard: {plural(unmanaged.length, "checkout")} made with <code>git worktree add</code> in this project's folder. Nothing in {unmanaged.length === 1 ? "it" : "them"} is pushed or shown under Changes until the work is moved to the project's branch.
 				</p>
 				{#each unmanaged as tree (tree.path)}
-					<ResourceRow variant="section" icon="warning" label={tree.path} mono meta={`${tree.repo}, ${tree.branch ? `on ${tree.branch}` : "detached"}`} data={{ "data-unmanaged-worktree": tree.path }}>{#snippet trailing()}
+					<ResourceRow variant="section" icon="triangle-alert" label={tree.path} mono meta={`${tree.repo}, ${tree.branch ? `on ${tree.branch}` : "detached"}`} data={{ "data-unmanaged-worktree": tree.path }}>{#snippet trailing()}
 						<Status label="Not managed" tone="warn" />
 						{#if canEdit}<span data-unmanaged-remove><Button variant="ghost" size="sm" loading={project.treeBusy === tree.path && !project.removingTree} disabled={!!project.treeBusy || project.offline} onclick={() => void project.checkUnmanaged(tree.path)}>Remove</Button></span>{/if}
 					{/snippet}</ResourceRow>

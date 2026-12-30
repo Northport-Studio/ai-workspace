@@ -60,3 +60,26 @@ export const QueueEntry = z
 	})
 	.meta({ id: "QueueEntry" });
 export type QueueEntry = z.infer<typeof QueueEntry>;
+
+export const QueueList = z.object({ entries: z.array(QueueEntry) }).meta({ id: "QueueList" });
+export type QueueList = z.infer<typeof QueueList>;
+
+/** The project's pending entries in their new order (ids); entries not named keep their place after them. */
+export const QueueReorder = z.object({ ids: z.array(z.string()).min(1).max(500) }).meta({ id: "QueueReorder" });
+export type QueueReorder = z.infer<typeof QueueReorder>;
+
+/** Ask the agent to change its plan: a new planning turn with the note. */
+export const RequestPlanChanges = z.object({ note: z.string().min(1).max(4000) }).meta({ id: "RequestPlanChanges" });
+export type RequestPlanChanges = z.infer<typeof RequestPlanChanges>;
+
+/** What a start, stop, hand-over or plan answer did: the item as it is now, and the queue entry when it waits. */
+export const WorkResult = z
+	.object({
+		itemId: z.string(),
+		/** `started`: an agent turn was sent; `queued`: it waits in the project queue; `stopped`; `planning`: a plan turn runs first. */
+		outcome: z.enum(["started", "queued", "stopped", "planning"]),
+		containerId: z.string().nullable(),
+		queueEntry: QueueEntry.nullable(),
+	})
+	.meta({ id: "WorkResult" });
+export type WorkResult = z.infer<typeof WorkResult>;

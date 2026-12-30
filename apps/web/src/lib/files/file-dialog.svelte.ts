@@ -53,7 +53,7 @@ export function fileTargets(session: WorkspaceSession): FileTargets {
 /** "Use it:", one action per target that is open. */
 export function fileUses(targets: FileTargets, can: { chat: boolean; composer: boolean; doc: boolean }): FileDialogUse[] {
 	return [
-		...(targets.chat && can.chat ? [{ id: "chat", label: "Attach to chat", detail: targets.chat.name, icon: "chat" as const }] : []),
+		...(targets.chat && can.chat ? [{ id: "chat", label: "Attach to chat", detail: targets.chat.name, icon: "message-square" as const }] : []),
 		...(targets.composer && can.composer ? [{ id: "composer", label: "Attach to composer", icon: "paperclip" as const }] : []),
 		...(targets.doc && can.doc ? [{ id: "doc", label: "Add to this doc", icon: "file-text" as const }] : []),
 	];

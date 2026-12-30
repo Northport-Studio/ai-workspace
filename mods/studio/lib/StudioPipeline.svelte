@@ -64,7 +64,7 @@
 									<Button size="sm" loading={studio.busy === item.id} onclick={() => void studio.startVideo(item.id)}><span data-studio-start>Make a video</span></Button>
 									<Button variant="ghost" size="sm" onclick={() => studio.ask(`Add “${item.title}” to the next devlog: ${item.pitch}`)}>Add to devlog</Button>
 									<span class="flex-1"></span>
-									<IconButton label="Dismiss" variant="bare" size={28} disabled={studio.busy === item.id} onclick={() => void studio.dismiss(item.id)} data-studio-dismiss=""><Icon name="close" size={14} /></IconButton>
+									<IconButton label="Dismiss" variant="bare" size={28} disabled={studio.busy === item.id} onclick={() => void studio.dismiss(item.id)} data-studio-dismiss=""><Icon name="x" size={14} /></IconButton>
 								</div>
 							{/if}
 						</div>

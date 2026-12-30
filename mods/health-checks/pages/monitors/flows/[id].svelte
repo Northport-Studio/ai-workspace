@@ -172,7 +172,7 @@
 				{#if canEdit && failing && listed}
 					<span class="flex flex-none" data-check-investigate><Button variant="primary" loading={checks.investigating === id} disabled={checks.investigating !== null} data-tip="Starts a project that reads the failing run and the flow" onclick={() => void checks.investigate(listed)}>Fix with an agent</Button></span>
 				{/if}
-				<IconButton label="More monitor actions" variant="outline" haspopup="menu" expanded={!!moreAnchor} onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="dots" size={16} /></IconButton>
+				<IconButton label="More monitor actions" variant="outline" haspopup="menu" expanded={!!moreAnchor} onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="ellipsis" size={16} /></IconButton>
 			</span>
 		{/if}
 	</header>

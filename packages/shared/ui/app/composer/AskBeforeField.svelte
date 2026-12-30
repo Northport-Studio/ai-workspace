@@ -111,7 +111,7 @@
 				{:else}
 					{#if !plain}<Icon name={ICON[item.kind]} size={12} class="flex-none" />{/if}<span class="min-w-0 truncate">{item.label}</span>
 				{/if}
-				<button type="button" {disabled} aria-label={plain ? `Remove ${item.label}` : `Stop asking before ${item.label}`} class="grid {plain ? 'size-6' : 'size-5'} flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 hover:bg-surface-hover hover:opacity-100" onclick={() => remove(index)} data-ask-before-remove><Icon name="close" size={12} /></button>
+				<button type="button" {disabled} aria-label={plain ? `Remove ${item.label}` : `Stop asking before ${item.label}`} class="grid {plain ? 'size-6' : 'size-5'} flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 hover:bg-surface-hover hover:opacity-100" onclick={() => remove(index)} data-ask-before-remove><Icon name="x" size={12} /></button>
 			</li>
 		{/each}
 		<li class="flex-none">

@@ -63,6 +63,6 @@
 	</div>
 	{#if tools}{@render tools()}{/if}
 	{#if onclose}
-		<span class="flex flex-none" data-window-close><IconButton label="Close (Esc)" size={size === "lg" ? 44 : undefined} onclick={onclose}><Icon name="close" size={size === "lg" ? 20 : 16} /></IconButton></span>
+		<span class="flex flex-none" data-window-close><IconButton label="Close (Esc)" size={size === "lg" ? 44 : undefined} onclick={onclose}><Icon name="x" size={size === "lg" ? 20 : 16} /></IconButton></span>
 	{/if}
 </header>

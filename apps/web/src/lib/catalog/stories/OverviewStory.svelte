@@ -14,7 +14,7 @@
 	const PINNED: PinnedCard[] = [
 		{ key: "project:c1", title: "Feedback batch", detail: "Project · Working", icon: "layers", href: "#c1", ref: { kind: "project", id: "c1", label: "Feedback batch" } },
 		{ key: "prototype:p1", title: "Combine nav prototype", detail: "Prototype · Round 2", icon: "square-dashed", href: "#p1", ref: { kind: "prototype", id: "p1", label: "Combine nav prototype" } },
-		{ key: "repo:r1@pr:445", title: "#445 Right-click context menu", detail: "Pull request · atlas", icon: "pull-request", href: "#r1", ref: { kind: "repo", id: "r1", repoId: "r1", label: "Right-click context menu", ref: { type: "pr", name: "445", number: 445 } } },
+		{ key: "repo:r1@pr:445", title: "#445 Right-click context menu", detail: "Pull request · atlas", icon: "git-pull-request", href: "#r1", ref: { kind: "repo", id: "r1", repoId: "r1", label: "Right-click context menu", ref: { type: "pr", name: "445", number: 445 } } },
 		{ key: "doc:d1", title: "Release notes", detail: "Doc", icon: "file-text", href: "#d1", ref: { kind: "doc", id: "d1", label: "Release notes" } },
 	];
 	let removed = $state<string[]>([]);
@@ -23,9 +23,9 @@
 	const missing = $derived(empty ? [] : MISSING.filter((card) => !removed.includes(card.key)));
 	const CARDS: ResourceCard[] = [
 		{ id: "docs", label: "Docs", icon: "file-text", count: 12, rows: [{ key: "d1", title: "Release notes", detail: "Created yesterday", icon: "file-text", href: "#d1", ref: { kind: "doc", id: "d1", label: "Release notes" } }, { key: "d2", title: "Onboarding copy", detail: "Created Oct 30", icon: "file-text", href: "#d2", ref: { kind: "doc", id: "d2", label: "Onboarding copy" } }], all: { onselect: () => (note = "all docs") } },
-		{ id: "repos", label: "Repositories", icon: "repo", count: 2, rows: [{ key: "r1", title: "northport/atlas", detail: "main · 4 open PRs · pushed 11 hours ago", icon: "repo", href: "#r1", ref: { kind: "repo", id: "r1", label: "atlas" } }], all: { href: "#repos" } },
+		{ id: "repos", label: "Repositories", icon: "book-marked", count: 2, rows: [{ key: "r1", title: "northport/atlas", detail: "main · 4 open PRs · pushed 11 hours ago", icon: "book-marked", href: "#r1", ref: { kind: "repo", id: "r1", label: "atlas" } }], all: { href: "#repos" } },
 		{ id: "files", label: "Files", icon: "folder", count: 18, rows: [{ key: "uploads/", title: "uploads/", detail: "Images and files people attached · 3", icon: "folder", href: "#uploads" }, { key: "u1", title: "uploads/hero-shot.png", icon: "image", href: "#u1" }], all: { href: "#files" } },
-		{ id: "sheets", label: "Sheets", icon: "grid", count: 0, rows: [], empty: "No sheets yet" },
+		{ id: "sheets", label: "Sheets", icon: "layout-grid", count: 0, rows: [], empty: "No sheets yet" },
 	];
 </script>
 

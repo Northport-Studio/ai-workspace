@@ -6,7 +6,7 @@
  * Pure: the sidebar, the palette and the phone's bar read it, and the tests call it directly.
  */
 import type { ActiveMod, ModNavRow } from "@yard/shared/contract";
-import { ICON_NAMES, type IconName } from "@yard/shared/ui/icons.ts";
+import { isIconName, type IconName } from "@yard/shared/ui/icons.ts";
 import { moduleRefs, type ViewNode } from "@yard/shared/view";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
@@ -59,7 +59,7 @@ export interface NavHookProps {
 
 export const navKey = (mod: string, row: string): string => `${mod}/${row}`;
 
-const iconOf = (name: string | null | undefined): IconName | null => (name && (ICON_NAMES as string[]).includes(name) ? (name as IconName) : null);
+const iconOf = (name: string | null | undefined): IconName | null => (isIconName(name) ? name : null);
 
 /** The person is at `page` (an address under the workspace, its query left aside), or under it. */
 export function atPage(page: string, path: string | null): boolean {

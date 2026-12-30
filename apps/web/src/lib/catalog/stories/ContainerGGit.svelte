@@ -91,7 +91,7 @@
 			chips={[
 				{ id: "doc:1", ref: { kind: "doc", id: "1", label: "Main spec" }, label: "Main spec", kind: "doc", removable: true },
 				{ id: "prototype:2", ref: { kind: "prototype", id: "2", label: "Bulk bar" }, label: "Bulk bar", kind: "prototype", removable: true },
-				{ id: "repo:3", label: "atlas", kind: "main", icon: "repo" },
+				{ id: "repo:3", label: "atlas", kind: "main", icon: "book-marked" },
 				{ id: "attachment:4", label: "upload-flow.png", kind: "upload", icon: "image", removable: true },
 			]}
 			dropping={!!p.dropping}

@@ -55,7 +55,7 @@
 				disabled={stopping}
 				title="Stop this subagent only; the agent carries on"
 				data-subagent-stop
-				onclick={onstop}><Icon name="stop" size={16} />Stop</button
+				onclick={onstop}><Icon name="square" size={16} />Stop</button
 			>
 		{/if}
 	</header>

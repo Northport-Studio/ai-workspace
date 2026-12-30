@@ -85,7 +85,7 @@
 	{@const klass = cx("flex items-center gap-2.5 rounded-control border-none bg-transparent px-2.5 text-left text-body text-fg no-underline hover:bg-surface-hover", phone ? "min-h-11" : "min-h-9 py-1.5")}
 	{#snippet inner()}
 		<Icon name={link.icon} size={16} class="flex-none text-fg-muted" /><span class="min-w-0 flex-1 truncate">{link.label}</span>
-		{#if link.external}<Icon name="external" size={14} class="flex-none text-fg-muted" />{/if}
+		{#if link.external}<Icon name="external-link" size={14} class="flex-none text-fg-muted" />{/if}
 		{#if link.kbd && !phone}<kbd class="rounded-control border border-line px-1.5 text-small text-fg-muted">{link.kbd}</kbd>{/if}
 	{/snippet}
 	{#if link.href}
@@ -146,7 +146,7 @@
 			{@render row(link)}
 		{/each}
 		<span class="mx-2 my-1 h-px bg-line" aria-hidden="true"></span>
-		{@render row({ id: "signout", label: "Sign out", icon: "logout" })}
+		{@render row({ id: "signout", label: "Sign out", icon: "log-out" })}
 	</div>
 {/snippet}
 

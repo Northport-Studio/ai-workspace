@@ -279,7 +279,7 @@ export class SidebarState {
 				id: repo.id,
 				title: name,
 				href,
-				icon: "repo" as const,
+				icon: "book-marked" as const,
 				kind: "repo" as const,
 				menu: true,
 				mono: true,
@@ -378,7 +378,7 @@ export class SidebarState {
 		const session = this.#session;
 		const rows = needsYouRows(this.#asked.map(({ row, word }) => ({ row, kind: word, why: "waits for an answer" })));
 		const conflicts = session.conflicts?.count ?? 0;
-		if (conflicts > 0) rows.push({ id: "conflicts", title: `${conflicts} conflict${conflicts === 1 ? "" : "s"}`, href: session.conflictsHref(), icon: "alert", kind: "view", detail: "Two changes to one file", dot: "danger" });
+		if (conflicts > 0) rows.push({ id: "conflicts", title: `${conflicts} conflict${conflicts === 1 ? "" : "s"}`, href: session.conflictsHref(), icon: "circle-alert", kind: "view", detail: "Two changes to one file", dot: "danger" });
 		return rows;
 	});
 
@@ -416,7 +416,7 @@ export class SidebarState {
 		const active = queue.filter((entry) => !entry.failed);
 		const paused = active.some((entry) => entry.paused);
 		const label = paused ? "Merge queue paused" : "Merge queue";
-		return [{ id: "merge-queue", label, href: `${base}/projects?queue`, icon: "pull-request", count: active.length, ...(paused ? { tone: "warn" as const } : {}), ariaLabel: `${label}, ${plural(active.length, "project")}` }];
+		return [{ id: "merge-queue", label, href: `${base}/projects?queue`, icon: "git-pull-request", count: active.length, ...(paused ? { tone: "warn" as const } : {}), ariaLabel: `${label}, ${plural(active.length, "project")}` }];
 	}
 
 	/**
@@ -426,7 +426,7 @@ export class SidebarState {
 	#readyLink(base: string): NavSectionLink[] {
 		const count = this.#session.containers.filter((container) => projectGroup(container) === "merge" && (!container.mergeQueue || container.mergeQueue.state === "failed")).length;
 		if (!count) return [];
-		return [{ id: "ready-to-merge", label: "Ready to merge", href: `${base}/projects?ready`, icon: "check-circle", count, ariaLabel: `Ready to merge, ${plural(count, "project")}` }];
+		return [{ id: "ready-to-merge", label: "Ready to merge", href: `${base}/projects?ready`, icon: "circle-check", count, ariaLabel: `Ready to merge, ${plural(count, "project")}` }];
 	}
 
 	/** "Foundation, from Build my own Discord, atlas, started 2h ago": what tells a project from another of its name. */

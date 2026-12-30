@@ -260,7 +260,7 @@
 			{#if said}
 				<!-- A test of a run still going failed: the caption, which says how many, turns red. -->
 				{@const failing = agentAtWork(container) && testsFailing(container)}
-				<span class={["flex min-w-0 flex-1 items-center gap-1 text-small max-sm:hidden", failing ? "text-danger-text" : "text-fg-muted"]} data-progress-caption data-failing={failing || undefined}>{#if failing}<Icon name="x-circle" size={14} class="flex-none" />{/if}<span class="min-w-0 truncate" title={said}>{said}</span></span>
+				<span class={["flex min-w-0 flex-1 items-center gap-1 text-small max-sm:hidden", failing ? "text-danger-text" : "text-fg-muted"]} data-progress-caption data-failing={failing || undefined}>{#if failing}<Icon name="circle-x" size={14} class="flex-none" />{/if}<span class="min-w-0 truncate" title={said}>{said}</span></span>
 			{:else}<span class="flex-1"></span>{/if}
 			{#if place}
 				<!-- Its place in the merge queue ("Queued 2nd", "Merge failed"), as the queue strip says it. -->
@@ -269,7 +269,7 @@
 			{#if canEdit && !container.closedAt && !container.deletingAt}
 				<!-- Quick buttons while the pointer is on the row (Stop, Start work or Resume, Close); the ⋯ menu has them too, and a phone uses that. -->
 				<span class="flex flex-none items-center gap-0.5 self-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 max-sm:hidden" data-row-actions>
-					{#if stoppable(container)}<IconButton label="Stop the agent" size={24} disabled={!!store?.isBusy(container.id)} onclick={(event) => (event.stopPropagation(), void stop(container))} data-row-action="stop"><Icon name="stop" size={14} /></IconButton>{/if}
+					{#if stoppable(container)}<IconButton label="Stop the agent" size={24} disabled={!!store?.isBusy(container.id)} onclick={(event) => (event.stopPropagation(), void stop(container))} data-row-action="stop"><Icon name="square" size={14} /></IconButton>{/if}
 					{#if starts}<IconButton label={starts} size={24} disabled={!!store?.isBusy(container.id)} onclick={(event) => (event.stopPropagation(), void start(container))} data-row-action="start"><Icon name="play" size={14} /></IconButton>{/if}
 					<IconButton label="Close project" size={24} onclick={(event) => (event.stopPropagation(), session.closeContainer(container.id, container.slug))} data-row-action="close"><Icon name="archive" size={14} /></IconButton>
 				</span>

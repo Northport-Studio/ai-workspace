@@ -67,6 +67,11 @@ import { type LiveTurn, registerAgentHandlers } from "./runner/agent-sessions.ts
 import { registerContainerHandlers } from "./runner/container-handlers.ts";
 import { registerFileHandlers } from "./runner/file-handlers.ts";
 import { registerLayoutHandlers } from "./runner/layout-handlers.ts";
+import { registerMetaHandlers } from "./runner/meta-handlers.ts";
+import { registerAutomationHandlers } from "./runner/automation-handlers.ts";
+import { OBJECT_FEATURES, registerObjectHandlers } from "./runner/object-handlers.ts";
+import { registerRunMoveHandlers } from "./runner/run-move-handlers.ts";
+import type { MetaWriter } from "./meta/writer.ts";
 import { registerSyncHandlers } from "./runner/sync-handlers.ts";
 import type { PeerSync } from "./sync/peer/index.ts";
 import { createConflictStore, createDocStore, createPeerSync, createSyncEngine } from "./runner/stores.ts";
@@ -150,6 +155,8 @@ export class Runner {
 	readonly sync: SyncEngine;
 	/** Sync v2 between this org's Primary machines (the API runs the rounds). */
 	readonly peer: PeerSync;
+	/** The `.meta` mirrors of bundles (DM23), made by `registerMetaHandlers`. */
+	meta!: MetaWriter;
 	/** Workspaces whose home was recreated empty while a bucket copy exists; their sync waits for `workspace.restore`. */
 	readonly recovery: StateFile<{ held: Record<string, string> }>;
 	readonly docs: DocStore;
@@ -374,6 +381,10 @@ export class Runner {
 		registerWorkspaceHandlers.call(this);
 		registerFileHandlers.call(this);
 		registerLayoutHandlers.call(this);
+		registerMetaHandlers.call(this);
+		registerAutomationHandlers.call(this);
+		registerObjectHandlers.call(this);
+		registerRunMoveHandlers.call(this);
 		registerSyncHandlers.call(this);
 		registerContainerHandlers.call(this);
 		registerAgentHandlers.call(this);
@@ -681,7 +692,7 @@ export class Runner {
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
 		this.lastCapabilities = found;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, runMove: true, features: [...OBJECT_FEATURES], quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
 	}
 
 	/** What this computer has, as it last told Yard: for the desktop app's status page. Null before it first connected. */
@@ -785,6 +796,7 @@ export class Runner {
 		this.housekeeping = null;
 		this.logins.stop();
 		this.docs.stop();
+		this.meta?.stop();
 		this.sync.stop();
 		this.ptys.closeAll();
 		this.boxCli.stop();

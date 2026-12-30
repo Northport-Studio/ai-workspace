@@ -1,5 +1,8 @@
 import type { Component } from "svelte";
-import Tokens from "./sections/Tokens.svelte";
+import Dark from "./sections/Dark.svelte";
+import Foundations from "./sections/Foundations.svelte";
+import Hierarchy from "./sections/Hierarchy.svelte";
+import LogoMarks from "./sections/LogoMarks.svelte";
 import { covers as actionsCovers } from "./sections/actions.covers.ts";
 import { covers as appCovers } from "./sections/app.covers.ts";
 import { covers as appsCovers } from "./sections/apps.covers.ts";
@@ -24,31 +27,141 @@ export interface CatalogSection {
 	id: string;
 	title: string;
 	blurb: string;
-	/** A page of its own for a section that is not made of component stories (the tokens); the others show their stories. */
+	/** A sheet of its own for a section that is not made of component stories (foundations, hierarchy, logo marks); the others show their stories. */
 	component?: Component<any>;
 	/** Names of the shared components this section demonstrates. */
 	covers: string[];
 }
 
+/**
+ * The sections before the round-3 rebuild (F15), each with the section its components moved to. Old `?section=` links
+ * and a story's old `section` resolve through `SECTION_ALIASES`; `MOVED` sends single components elsewhere.
+ */
+const GROUPS: { id: string; covers: string[]; to: string }[] = [
+	{ id: "tokens", covers: [], to: "foundations" },
+	{ id: "primitives", covers: primitivesCovers, to: "actions" },
+	{ id: "controls", covers: controlsCovers, to: "menus" },
+	{ id: "app", covers: appCovers, to: "layout" },
+	{ id: "canvas", covers: canvasCovers, to: "rich" },
+	{ id: "container", covers: containerCovers, to: "code" },
+	{ id: "files", covers: filesCovers, to: "collections" },
+	{ id: "conflicts", covers: conflictsCovers, to: "code" },
+	{ id: "settings", covers: settingsCovers, to: "data" },
+	{ id: "apps", covers: appsCovers, to: "data" },
+	{ id: "monitors", covers: monitorsCovers, to: "data" },
+	{ id: "status", covers: statusCovers, to: "feedback" },
+	{ id: "boards", covers: boardsCovers, to: "patterns" },
+	{ id: "navigation", covers: navigationCovers, to: "navigation" },
+	{ id: "specs", covers: specsCovers, to: "patterns" },
+	{ id: "stats", covers: statsCovers, to: "data" },
+	{ id: "prototypes", covers: prototypesCovers, to: "patterns" },
+	{ id: "resources", covers: resourcesCovers, to: "objects" },
+	// The workflow Actions page: `actions` is now the buttons' section, so this group keeps no alias.
+	{ id: "actions", covers: actionsCovers, to: "patterns" },
+	{ id: "views", covers: viewsCovers, to: "patterns" },
+];
+
+/** Components whose round-3 section differs from the one their old group moved to. */
+const MOVED: Record<string, string> = {
+	Avatar: "objects",
+	AvatarStack: "objects",
+	Logo: "logo-marks",
+	AgentLogo: "logo-marks",
+	Icon: "foundations",
+	Checkbox: "inputs",
+	TextArea: "inputs",
+	TextField: "inputs",
+	Toggle: "inputs",
+	CodeInput: "inputs",
+	Field: "inputs",
+	RadioCard: "inputs",
+	Segmented: "inputs",
+	Select: "inputs",
+	SettingRow: "inputs",
+	TokenField: "inputs",
+	Dot: "feedback",
+	Status: "feedback",
+	Tag: "feedback",
+	Spinner: "feedback",
+	Banner: "feedback",
+	EmptyState: "feedback",
+	Skeleton: "feedback",
+	Toaster: "feedback",
+	OfflineBanner: "feedback",
+	ViewState: "feedback",
+	Kbd: "actions",
+	Modal: "menus",
+	Divider: "layout",
+	ResizeHandle: "layout",
+	WindowHeader: "layout",
+	RemovedRow: "collections",
+	ListRow: "collections",
+	ListSection: "collections",
+	ListTable: "collections",
+	ListTableGroup: "collections",
+	Tabs: "navigation",
+	Sidebar: "navigation",
+	TopNav: "navigation",
+	NavMenu: "navigation",
+	DiffLines: "code",
+	TerminalFrame: "code",
+	CommandPalette: "menus",
+	ActionSheet: "menus",
+	Sheet: "menus",
+	Drawer: "menus",
+	Card: "layout",
+};
+
+/** Old section id → its round-3 section. An id that is still a section of its own is not aliased. */
+export const SECTION_ALIASES: Record<string, string> = {
+	tokens: "foundations",
+	primitives: "actions",
+	controls: "menus",
+	app: "layout",
+	canvas: "rich",
+	container: "code",
+	files: "collections",
+	conflicts: "code",
+	settings: "data",
+	apps: "data",
+	monitors: "data",
+	status: "feedback",
+	boards: "patterns",
+	specs: "patterns",
+	stats: "data",
+	prototypes: "patterns",
+	resources: "objects",
+	views: "patterns",
+};
+
+/** A section id as the catalog shows it now: an old id resolves to its round-3 section. */
+export function resolveSection(id: string): string {
+	return SECTION_ALIASES[id] ?? id;
+}
+
+function coversOf(id: string): string[] {
+	return GROUPS.flatMap((g) => g.covers.filter((name) => (MOVED[name] ?? g.to) === id));
+}
+
+/** A section with the components its groups send to it. */
+const section = (s: Omit<CatalogSection, "covers">): CatalogSection => ({ ...s, covers: coversOf(s.id) });
+
+/** The round-3 sheets, in their order, then the groups round 3 has no sheet for. */
 export const CATALOG: CatalogSection[] = [
-	{ id: "tokens", title: "Tokens", blurb: "Colour, type, radius, shadow and motion. Components use these and nothing else.", component: Tokens, covers: [] },
-	{ id: "primitives", title: "Primitives", blurb: "Buttons, fields, badges and the dialog shell.", covers: primitivesCovers },
-	{ id: "controls", title: "Controls & overlays", blurb: "Menus, selects, tabs, toasts, option rows and resizable panes.", covers: controlsCovers },
-	{ id: "app", title: "App chrome", blurb: "Header, sidebars, chat, footer, org pages.", covers: appCovers },
-	{ id: "canvas", title: "Canvas", blurb: "Blocks, frames, connectors and canvas tools.", covers: canvasCovers },
-	{ id: "container", title: "Project", blurb: "Spec pane, agent plan, files, git and code.", covers: containerCovers },
-	{ id: "files", title: "Files", blurb: "The file tree of the sidebar and the Files views, with what a row can do.", covers: filesCovers },
-	{ id: "conflicts", title: "Conflicts", blurb: "Two changes to one file that could not be merged: the list, a clash shown against where both started, and pictures side by side.", covers: conflictsCovers },
-	{ id: "settings", title: "Settings", blurb: "The workspace settings dialog: its tab rail, live usage (tiles, meters, sparklines, the storage bar), limits, the process table and project rows.", covers: settingsCovers },
-	{ id: "apps", title: "Apps", blurb: "A project's apps on a computer with hosting: a row per app, its logs, the data browser and env values.", covers: appsCovers },
-	{ id: "monitors", title: "Monitors", blurb: "Flows, cron monitors and environments: the flow editor's parts, a run's steps, ping snippets, charts and the monitor blocks of the board.", covers: monitorsCovers },
-	{ id: "status", title: "Status pages", blurb: "The public status page: the overall banner, a component with its 90 days of checks, incidents and maintenance.", covers: statusCovers },
-	{ id: "boards", title: "Boards: docs and files", blurb: "A board as docs: its side nav of docs and files by kind, the composer that floats over a doc, blocks placed in a doc, Uploads with Move to…, the filing rules and the spec written from what is picked.", covers: boardsCovers },
-	{ id: "navigation", title: "Navigation and lists", blurb: "The workspace's one sidebar, a phone's places, and blocks as a list: a tab's list view and the sidebar's outline.", covers: navigationCovers },
-	{ id: "specs", title: "Specs and adding", blurb: "A spec as a block on a board, opened in its panel, the thin lines to the blocks it is about, and the one Add menu.", covers: specsCovers },
-	{ id: "stats", title: "Stats and Quick start", blurb: "A stat as a block on a board in each of its states, the form that adds one, and Getting started: the guide Home shows, and its rows.", covers: statsCovers },
-	{ id: "prototypes", title: "Prototypes", blurb: "A prototype as a block on a board: its gallery of screens in each state, the review it opens into, and the form that starts one.", covers: prototypesCovers },
-	{ id: "resources", title: "Resources", blurb: "What every page is built from: a reference as a chip or row (draggable by what its kind says), tabs, the picker, the card, agents and usage, the drop zone and the one set of view states.", covers: resourcesCovers },
-	{ id: "actions", title: "Actions", blurb: "A workspace's repeatable work: the rows of the Actions page, a workflow's steps, a run's timeline, an action's form fields, versions with their diffs, secrets, the toolbox and the cards an action leaves in a chat.", covers: actionsCovers },
-	{ id: "views", title: "Views", blurb: "What a mod or a feature declares instead of coding: layout, text, tables, boards, charts, status, forms and buttons that call actions, drawn from its data.", covers: viewsCovers },
+	section({ id: "foundations", title: "Foundations", blurb: "Colour, type at both scales, space, radii, shadows and focus, icons and motion: Pane's tokens, which components use and nothing else.", component: Foundations }),
+	section({ id: "actions", title: "Actions", blurb: "Buttons, icon buttons, shortcuts and the controls that start something." }),
+	section({ id: "menus", title: "Menus and overlays", blurb: "Menus, popovers, dialogs, sheets, the palette and toasts: what floats over the page." }),
+	section({ id: "inputs", title: "Inputs", blurb: "Text fields, checkboxes, switches, selects, segmented controls and option cards." }),
+	section({ id: "collections", title: "Collections", blurb: "Lists, rows, tables and the file tree, with what a row can do." }),
+	section({ id: "navigation", title: "Navigation", blurb: "The sidebar, tabs, a phone's places and blocks as a list." }),
+	section({ id: "feedback", title: "Feedback", blurb: "Status dots, badges, banners, empty and loading states, and the public status page." }),
+	section({ id: "objects", title: "Objects and agents", blurb: "A reference as a chip or row, avatars, cards, the picker, agents and usage." }),
+	section({ id: "layout", title: "Layout", blurb: "The app's frame: header, side and bottom panels, chat, footer and pane grids." }),
+	section({ id: "dark", title: "Dark", blurb: "The sheets in the dark theme, side by side with light.", component: Dark }),
+	section({ id: "hierarchy", title: "Hierarchy", blurb: "How weight, size, colour and space rank what is on a page.", component: Hierarchy }),
+	section({ id: "logo-marks", title: "Logo and marks", blurb: "The Yard mark and wordmark, and each agent's mark from the agent catalog.", component: LogoMarks }),
+	section({ id: "data", title: "Data", blurb: "Usage tiles, meters, charts, monitors, apps and settings tables." }),
+	section({ id: "code", title: "Code", blurb: "Diffs, git, the terminal frame, conflicts and the project's code panes." }),
+	section({ id: "rich", title: "Rich content", blurb: "Blocks, frames, comments, files and canvas tools." }),
+	section({ id: "patterns", title: "Patterns", blurb: "Whole pieces made of the parts: boards as docs, specs, prototypes, actions and declared views." }),
 ];

@@ -7,7 +7,7 @@
  */
 import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
-import { Item, ItemCreate, ItemList, ItemLookup, ItemMoveProject, ItemPatch, ItemQuery } from "@yard/shared/contract";
+import { Item, ItemCreate, ItemList, ItemLookup, ItemMove, ItemMoveProject, ItemPatch, ItemQuery } from "@yard/shared/contract";
 import { itemKey, priorityValue } from "@yard/shared/item";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Context } from "hono";
@@ -16,6 +16,7 @@ import { agent, alias, cycle, item, orgMember, project } from "../db/schema/inde
 import type { AppDeps } from "../deps.ts";
 import { requireFeatureOn } from "../lib/features.ts";
 import { allocateItemNumber, resolveItem } from "../lib/items/index.ts";
+import { moveItem } from "../lib/items/move.ts";
 import { itemDetail, itemDto, listItems, projectKeys } from "../lib/items/query.ts";
 import { createItem, type ItemRow } from "../lib/items/write.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -41,6 +42,7 @@ const lookup = createRoute({
 	responses: { 200: jsonRes(ItemLookup), ...errorResponses },
 });
 const patch = createRoute({ method: "patch", path: "/items/{id}", tags, summary: "Change an item", request: { params: idParam, body: jsonBody(ItemPatch) }, responses: { 200: jsonRes(Item), ...errorResponses } });
+const move = createRoute({ method: "post", path: "/items/{id}/move", tags, summary: "Move an item to a status by hand (never starts or stops an agent)", request: { params: idParam, body: jsonBody(ItemMove) }, responses: { 200: jsonRes(Item), ...errorResponses } });
 const moveProject = createRoute({ method: "post", path: "/items/{id}/move-project", tags, summary: "Move an item to another project of the org", request: { params: idParam, body: jsonBody(ItemMoveProject) }, responses: { 200: jsonRes(Item), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/items/{id}", tags, summary: "Put an item in the trash", request: { params: idParam }, responses: { 200: jsonRes(Item), ...errorResponses } });
 const restore = createRoute({ method: "post", path: "/items/{id}/restore", tags, summary: "Take an item out of the trash", request: { params: idParam }, responses: { 200: jsonRes(Item), ...errorResponses } });
@@ -49,19 +51,23 @@ const restore = createRoute({ method: "post", path: "/items/{id}/restore", tags,
 const LEGACY_FIELDS = ["title", "kind", "assigneeUserId", "milestoneId", "dueOn"] as const;
 const legacy = () => new RequestError(409, "legacy_item", "This item still follows its task or container: change it there.");
 
+/** The item and the caller's standing in its project; none at all is a 404, like an item that does not exist. */
+export async function itemAccess(c: Context<AppEnv>, db: AppDeps["db"], id: string, need: "view" | "edit") {
+	const auth = requireAuth(c);
+	const [row] = await db.select().from(item).where(eq(item.id, id));
+	const access = row && (await workspaceAccess(db, auth.user.id, row.projectId, auth.apiKey));
+	if (!row || !access) throw notFound("item_not_found");
+	await requireFeatureOn(c, { orgId: access.org.id, workspaceId: access.workspace.id, userId: auth.user.id });
+	if (need === "edit" && !canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You have view-only access to this project.");
+	return { row, access, auth };
+}
+
+/** Still follows its container or task for the person fields: not an item that owns them (`owns_fields`, W4). */
+const followsLegacy = (row: ItemRow) => !!(row.taskId || (row.containerId && !row.ownsFields));
+
 export function registerItemRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
-
-	/** The item and the caller's standing in its project; none at all is a 404, like an item that does not exist. */
-	const itemFor = async (c: Context<AppEnv>, id: string, need: "view" | "edit") => {
-		const auth = requireAuth(c);
-		const [row] = await db.select().from(item).where(eq(item.id, id));
-		const access = row && (await workspaceAccess(db, auth.user.id, row.projectId, auth.apiKey));
-		if (!row || !access) throw notFound("item_not_found");
-		await requireFeatureOn(c, { orgId: access.org.id, workspaceId: access.workspace.id, userId: auth.user.id });
-		if (need === "edit" && !canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You have view-only access to this project.");
-		return { row, access, auth };
-	};
+	const itemFor = (c: Context<AppEnv>, id: string, need: "view" | "edit") => itemAccess(c, db, id, need);
 
 	const dto = async (row: ItemRow) => itemDto(row, (await projectKeys(db, [row.projectId])).get(row.projectId) ?? null);
 
@@ -160,12 +166,19 @@ export function registerItemRoutes(v1: App, deps: AppDeps): void {
 		const { row } = await itemFor(c, c.req.valid("param").id, "edit");
 		const body = c.req.valid("json");
 		const fields = Object.keys(body).filter((k) => body[k as keyof typeof body] !== undefined);
-		if ((row.containerId || row.taskId) && fields.some((f) => (LEGACY_FIELDS as readonly string[]).includes(f))) throw legacy();
+		if (followsLegacy(row) && fields.some((f) => (LEGACY_FIELDS as readonly string[]).includes(f))) throw legacy();
 		if (fields.length === 0) return c.json(await dto(row), 200);
 		await checkRefs(row, body);
 		const [next] = await db.update(item).set(values(body)).where(eq(item.id, row.id)).returning();
 		await announce(next!, fields);
 		return c.json(await dto(next!), 200);
+	});
+
+	v1.openapi(move, async (c) => {
+		const { row, auth } = await itemFor(c, c.req.valid("param").id, "edit");
+		if (row.deletedAt) throw new RequestError(409, "item_deleted", "Take the item out of the trash first.");
+		const next = await moveItem(deps, row, c.req.valid("json").status, auth.user.id);
+		return c.json(await dto(next), 200);
 	});
 
 	v1.openapi(moveProject, async (c) => {

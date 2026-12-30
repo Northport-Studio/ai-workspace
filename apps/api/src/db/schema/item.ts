@@ -1,4 +1,5 @@
-import { type AnyPgColumn, boolean, date, index, integer, jsonb, pgTable, smallint, text, unique } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { type AnyPgColumn, boolean, date, index, integer, jsonb, pgTable, smallint, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { agent, agentAccount, container } from "./agent.ts";
 import { user } from "./auth.ts";
@@ -16,6 +17,10 @@ export const ITEM_AGENT_STATES = ["idle", "running", "awaiting_input", "error", 
 export const ITEM_STORED_STATUSES = ["planned", "queued", "working", "review", "done", "dropped"] as const;
 /** The derived list group (`deriveItemStatus`, DM13), kept on the row so lists can filter and group in SQL. */
 export const ITEM_DERIVED_STATUSES = ["needs_you", "agents_working", "queued", "planned", "done"] as const;
+export const ITEM_PLAN_STATES = ["none", "drafting", "waiting_approval", "approved"] as const;
+export const ITEM_RELATION_KINDS = ["blocks", "relates", "duplicates", "follows"] as const;
+export const ITEM_QUEUE_STATES = ["pending", "started", "cancelled"] as const;
+export const ITEM_WORK_MODES = ["work", "research", "prototype", "refine"] as const;
 
 /**
  * A piece of work in a project, numbered `KEY-n`: what was a container (a project page with worktrees and a chat) and
@@ -106,8 +111,81 @@ export const item = pgTable(
 		review: jsonb("review").$type<ItemPart>(),
 		/** The remote box the item runs on. */
 		remoteMachineId: text("remote_machine_id").references(() => machine.id, { onDelete: "set null" }),
+		/**
+		 * The item owns its person fields (title, kind, assignee, milestone, due date) although a container backs it:
+		 * set when Start work made the container (W4), so the dual-write sync only copies the container's work fields.
+		 */
+		ownsFields: boolean("owns_fields").notNull().default(false),
+		/** Plan first (W4): where the plan is. `waiting_approval` waits for a person to approve or ask for changes. */
+		planState: text("plan_state", { enum: ITEM_PLAN_STATES }).notNull().default("none"),
+		approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
 	(t) => [unique("item_project_number").on(t.projectId, t.number), index("item_parent_idx").on(t.parentId), index("item_project_status_idx").on(t.projectId, t.derivedStatus), index("item_org_idx").on(t.orgId)],
+);
+
+/** A typed link between two items, also across projects (sub-plan W 3.2, W3). `follows`: a stacked follow-up. */
+export const itemRelation = pgTable(
+	"item_relation",
+	{
+		id: id("irl"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		fromItemId: text("from_item_id")
+			.notNull()
+			.references(() => item.id, { onDelete: "cascade" }),
+		toItemId: text("to_item_id")
+			.notNull()
+			.references(() => item.id, { onDelete: "cascade" }),
+		kind: text("kind", { enum: ITEM_RELATION_KINDS }).notNull(),
+		/** For `blocks`: merging the blocked item waits until the blocking one is done. */
+		gatesMerge: boolean("gates_merge").notNull().default(true),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		/** Set on rows the `w-relations` job wrote: the old row (`container_repo:<id>`). */
+		migratedFrom: text("migrated_from"),
+		createdAt: createdAt(),
+	},
+	(t) => [unique("item_relation_from_to_kind").on(t.fromItemId, t.toItemId, t.kind), index("item_relation_to_idx").on(t.toItemId)],
+);
+
+/** An item waiting for an agent (sub-plan W 3.2, W4); replaces the `task.agent` "start when free" dispatch. */
+export const itemQueue = pgTable(
+	"item_queue",
+	{
+		id: id("iqu"),
+		itemId: text("item_id")
+			.notNull()
+			.references(() => item.id, { onDelete: "cascade" }),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => project.id, { onDelete: "cascade" }),
+		/** Null: the project's default account at start time. */
+		agentAccountId: text("agent_account_id").references(() => agentAccount.id, { onDelete: "set null" }),
+		workspaceAgentId: text("workspace_agent_id"),
+		planFirst: boolean("plan_first").notNull().default(true),
+		mode: text("mode", { enum: ITEM_WORK_MODES }).notNull().default("work"),
+		runOnMachineId: text("run_on_machine_id").references(() => machine.id, { onDelete: "set null" }),
+		/** "After SHED-41": waits until that item is done. */
+		afterItemId: text("after_item_id").references((): AnyPgColumn => item.id, { onDelete: "set null" }),
+		/** Waiting out an agent usage limit. */
+		heldUntil: ts("held_until"),
+		position: integer("position").notNull().default(0),
+		/** The start runs on this person's account. */
+		requestedBy: text("requested_by")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		state: text("state", { enum: ITEM_QUEUE_STATES }).notNull().default("pending"),
+		/** Set on rows the `w-item-queue` job wrote: the old row (`task:<id>`). */
+		migratedFrom: text("migrated_from"),
+		createdAt: createdAt(),
+	},
+	(t) => [
+		uniqueIndex("item_queue_pending_item").on(t.itemId).where(sql`${t.state} = 'pending'`),
+		index("item_queue_project_idx").on(t.projectId, t.state, t.position),
+	],
 );

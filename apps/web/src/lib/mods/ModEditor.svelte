@@ -123,8 +123,8 @@
 					{#if editor.open}
 						<span class="flex-none text-small text-fg-muted">{language(editor.open)}{editor.changed.includes(editor.open) ? " · edited by you" : ""}</span>
 						{#if editor.changed.includes(editor.open)}<Button variant="ghost" size="sm" onclick={() => editor.discard(editor.open!)}>Undo changes</Button>{/if}
-						{#if canEdit && editor.open !== "mod.json"}<Button variant="ghost" size="sm" onclick={() => editor.remove(editor.open!)}><Icon name="trash" size={14} />Delete file</Button>{/if}
-						{#if onask}<Button variant="ghost" size="sm" onclick={() => onask(editor.open!)}><Icon name="chat" size={14} />Ask the agent about it</Button>{/if}
+						{#if canEdit && editor.open !== "mod.json"}<Button variant="ghost" size="sm" onclick={() => editor.remove(editor.open!)}><Icon name="trash-2" size={14} />Delete file</Button>{/if}
+						{#if onask}<Button variant="ghost" size="sm" onclick={() => onask(editor.open!)}><Icon name="message-square" size={14} />Ask the agent about it</Button>{/if}
 					{/if}
 					<span class="flex-1"></span>
 					{#if editor.dirty}

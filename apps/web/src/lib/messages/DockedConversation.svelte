@@ -108,7 +108,7 @@
 					<span class="font-medium text-fg-muted">¶ Quoting</span>
 					<span class="min-w-0 truncate">{quoteLabel(dock.quote)}</span>
 					<span class="flex-none text-fg-muted">· {dock.quote.docTitle}</span>
-					<button type="button" class="flex-none text-fg-muted hover:text-fg" aria-label="Remove the quote" onclick={() => (dock.quote = null)}><Icon name="close" size={11} /></button>
+					<button type="button" class="flex-none text-fg-muted hover:text-fg" aria-label="Remove the quote" onclick={() => (dock.quote = null)}><Icon name="x" size={11} /></button>
 				</span>
 			{/if}
 			<MessageComposer value={view.draft} placeholder={dock.quote ? `Message ${label} about the quote` : `Message ${label}… select text in a doc to quote it`} {mentions} oninput={(value) => (view.draft = value)} onsend={() => void dock.send()} attachments={view.attachments} uploading={view.uploading} onfiles={(files) => void view.attach(files)} ondetach={(path) => view.detach(path)} />
@@ -124,10 +124,10 @@
 {:else}
 	<aside class="flex min-h-0 w-[min(400px,38%)] min-w-[300px] flex-none flex-col border-l border-line bg-bg" aria-label="{label}, docked" data-dock="panel">
 		<header class="flex flex-none items-center gap-1 border-b border-line px-3 py-2">
-			<Icon name="chat" size={14} />
+			<Icon name="message-square" size={14} />
 			<h2 class="min-w-0 flex-1 truncate text-body font-semibold">{label}</h2>
-			<Button size="xs" variant="ghost" onclick={onopentab} data-dock-open-tab><Icon name="external" size={12} />Tab</Button>
-			<IconButton label="Close the side panel" size={26} variant="bare" onclick={() => dock.close()}><Icon name="close" size={13} /></IconButton>
+			<Button size="xs" variant="ghost" onclick={onopentab} data-dock-open-tab><Icon name="external-link" size={12} />Tab</Button>
+			<IconButton label="Close the side panel" size={26} variant="bare" onclick={() => dock.close()}><Icon name="x" size={13} /></IconButton>
 		</header>
 		{@render body()}
 	</aside>

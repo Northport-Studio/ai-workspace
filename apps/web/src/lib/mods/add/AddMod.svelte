@@ -76,7 +76,7 @@
 							{#each model.found as r (r.repo)}
 								<li>
 									<button type="button" class="flex w-full flex-col gap-0.5 rounded-card border border-line px-3 py-2.5 text-left hover:bg-surface-hover" disabled={!!model.busy} onclick={() => void model.inspect(r.repo)}>
-										<span class="flex flex-wrap items-center gap-2"><Icon name="repo" size={16} class="text-fg-muted" /><span class="font-semibold">{r.repo}</span>{#if r.org}<Tag>Your org</Tag>{/if}<span class="flex-1"></span><span class="text-small text-fg-muted">★ {r.stars}</span></span>
+										<span class="flex flex-wrap items-center gap-2"><Icon name="book-marked" size={16} class="text-fg-muted" /><span class="font-semibold">{r.repo}</span>{#if r.org}<Tag>Your org</Tag>{/if}<span class="flex-1"></span><span class="text-small text-fg-muted">★ {r.stars}</span></span>
 										{#if r.description}<span class="text-small text-fg-muted">{r.description}</span>{/if}
 									</button>
 								</li>
@@ -94,7 +94,7 @@
 					{/if}
 				{:else}
 					<div class="flex items-center gap-2 rounded-control border border-line px-3 py-2" data-repo={repo.repo}>
-						<Icon name="branch" size={16} class="text-fg-muted" />
+						<Icon name="git-branch" size={16} class="text-fg-muted" />
 						<span class="min-w-0 flex-1 truncate font-mono font-semibold">github.com/{repo.repo}</span>
 						<span class="border-l border-line pl-2 font-mono text-small">{repo.ref}</span>
 					</div>

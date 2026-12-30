@@ -75,8 +75,8 @@
 	const STEPS = ["Organization", "GitHub", "Storage & history", "Models & integrations", "Invite team"];
 	const STAGES = ["Explore", "Draft", "Working", "Done"];
 	const CONTEXT = [
-		{ value: "workspace", icon: "board", label: "The whole workspace", description: "Every block on its boards and every repository connected to it." },
-		{ value: "selected", icon: "pointer", label: "Only what I select", description: "Nothing but your message until you select blocks, docs or repositories." },
+		{ value: "workspace", icon: "frame", label: "The whole workspace", description: "Every block on its boards and every repository connected to it." },
+		{ value: "selected", icon: "mouse-pointer-2", label: "Only what I select", description: "Nothing but your message until you select blocks, docs or repositories." },
 		{ value: "none", icon: "", label: "Without an icon", description: "A choice without a picture." },
 	];
 	const FONTS = [

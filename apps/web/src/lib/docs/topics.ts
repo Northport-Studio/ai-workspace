@@ -29,7 +29,7 @@ export const TOPICS: readonly DocTopic[] = [
 	{
 		id: "projects",
 		label: "Projects and agents",
-		icon: "chat",
+		icon: "message-square",
 		blurb: "Projects and their chat, agents and their tasks, reviewing and pushing.",
 		slugs: [
 			"features/projects-and-specs",
@@ -139,7 +139,7 @@ export const TOPICS: readonly DocTopic[] = [
 	{
 		id: "fix",
 		label: "Fix a problem",
-		icon: "warning",
+		icon: "triangle-alert",
 		blurb: "Each YRD-… error code, what it means and what to do, step by step.",
 		slugs: [],
 		prefix: "troubleshooting/",

@@ -3,6 +3,7 @@ import type { CommentAnchor, CommentAttachmentDto } from "@yard/shared/contract"
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { workspaceAgent } from "./agent.ts";
+import { object } from "./object.ts";
 import { workspace } from "./project.ts";
 
 /**
@@ -18,6 +19,8 @@ export const commentThread = pgTable(
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
 		containerId: text("container_id"),
+		/** The object the thread is on (DM16): an item, a doc, a prototype, a file, a run, a message. */
+		objectId: text("object_id").references(() => object.id, { onDelete: "set null" }),
 		anchor: jsonb("anchor").$type<CommentAnchor>().notNull(),
 		resolvedAt: ts("resolved_at"),
 		resolvedBy: text("resolved_by").references(() => user.id, { onDelete: "set null" }),
@@ -36,7 +39,7 @@ export const commentThread = pgTable(
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
-	(t) => [index("comment_thread_workspace_idx").on(t.workspaceId)],
+	(t) => [index("comment_thread_workspace_idx").on(t.workspaceId), index("comment_thread_object_idx").on(t.objectId)],
 );
 
 export const comment = pgTable(

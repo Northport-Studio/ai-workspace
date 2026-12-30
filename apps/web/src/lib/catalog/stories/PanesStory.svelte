@@ -23,9 +23,9 @@
 	}
 
 	const TABS: Record<string, TabsItem[]> = {
-		p1: [{ value: "doc:spec", label: "Launch spec", icon: "file-text", closable: true }, { value: "page:plan", label: "Plan", icon: "sliders", closable: true }],
+		p1: [{ value: "doc:spec", label: "Launch spec", icon: "file-text", closable: true }, { value: "page:plan", label: "Plan", icon: "sliders-horizontal", closable: true }],
 		p2: [{ value: "project:checkout", label: "Checkout redesign", icon: "layers", closable: true }],
-		p3: [{ value: "conversation:c1", label: "#design", icon: "chat", closable: true }],
+		p3: [{ value: "conversation:c1", label: "#design", icon: "message-square", closable: true }],
 	};
 	const NAMES: Record<string, string> = { p1: "A doc", p2: "A project and its chat", p3: "A conversation" };
 </script>

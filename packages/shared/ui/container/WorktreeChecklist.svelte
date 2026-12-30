@@ -95,7 +95,7 @@
 					class="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control border border-line bg-transparent px-2 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
 					onclick={(event) => onbranch(repo.id, event.currentTarget)}
 				>
-					<Icon name="branch" size={14} class="flex-none" /><span class="min-w-0 truncate">{repo.branch}</span><Icon name="chevron-down" size={14} class="flex-none" />
+					<Icon name="git-branch" size={14} class="flex-none" /><span class="min-w-0 truncate">{repo.branch}</span><Icon name="chevron-down" size={14} class="flex-none" />
 				</button>
 			</div>
 		{/if}

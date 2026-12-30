@@ -189,7 +189,7 @@ export class OverviewState {
 			{
 				id: "repos",
 				label: "Repositories",
-				icon: "repo",
+				icon: "book-marked",
 				count: repos.length,
 				rows: repos.slice(0, ROWS).map((row) => {
 					const pulls = this.repos.pullsOf(row.id);

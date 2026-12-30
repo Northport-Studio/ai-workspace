@@ -16,7 +16,7 @@ import {
 	type Tone,
 	type View,
 } from "@yard/shared/status";
-import { ICONS } from "@yard/shared/ui/icons.ts";
+import { INLINE_ICONS } from "@yard/shared/ui/icons.ts";
 import { escapeHtml as esc } from "@yard/shared";
 
 /**
@@ -140,7 +140,7 @@ export function pageCsp(): string {
 	return `default-src 'none'; style-src 'sha256-${stylesheet().hash}'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`;
 }
 
-const icon = (name: string, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name as keyof typeof ICONS] ?? ""}</svg>`;
+const icon = (name: string, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${INLINE_ICONS[name as keyof typeof INLINE_ICONS] ?? ""}</svg>`;
 /** A status word with its icon and tone: a filled chip, or `plain` on the row's background. */
 const chip = (v: View, plain = false) => `<span class="chip${plain ? " plain" : ""} tone-${v.tone}">${icon(TONE_ICON[v.tone], 14)}${esc(v.label)}</span>`;
 const paragraphs = (text: string) => `<div class="body">${text

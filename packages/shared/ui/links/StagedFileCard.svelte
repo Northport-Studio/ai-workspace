@@ -53,7 +53,7 @@
 	{#if error && onretry}
 		<button type="button" class="flex-none rounded-control px-1 text-small font-medium text-danger-text hover:bg-surface-hover" onclick={onretry} data-staged-retry>Retry</button>
 	{/if}
-	<button type="button" aria-label="Remove {name}" title="Remove" class="absolute right-1 top-1 grid size-5 place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={onremove} data-staged-remove><Icon name="close" size={12} /></button>
+	<button type="button" aria-label="Remove {name}" title="Remove" class="absolute right-1 top-1 grid size-5 place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={onremove} data-staged-remove><Icon name="x" size={12} /></button>
 	{#if pending}
 		<span class="absolute inset-x-0 bottom-0 h-1 bg-surface-active" role="progressbar" aria-label="Uploading {name}" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span class="block h-full bg-accent" style="width:{percent}%"></span></span>
 	{/if}

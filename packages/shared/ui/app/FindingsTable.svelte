@@ -29,7 +29,7 @@
 
 	let { title = "Who found what", summary, findings, onthreads, threads = 0, onfix }: Props = $props();
 
-	const VERDICT = { confirmed: { label: "Confirmed", icon: "alert", tone: "text-danger-text" }, rejected: { label: "Rejected", icon: "check-circle", tone: "text-ok-text" }, unsure: { label: "Unsure, your call", icon: "info", tone: "text-warn-text" } } as const;
+	const VERDICT = { confirmed: { label: "Confirmed", icon: "circle-alert", tone: "text-danger-text" }, rejected: { label: "Rejected", icon: "circle-check", tone: "text-ok-text" }, unsure: { label: "Unsure, your call", icon: "info", tone: "text-warn-text" } } as const;
 	const confirmed = $derived(findings.filter((row) => row.verdict === "confirmed").length);
 </script>
 

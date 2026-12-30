@@ -56,7 +56,7 @@
 			<Icon name="lock" size={20} class="text-fg-muted" />
 			<span class="max-w-[320px] text-small text-fg-muted">{notice ?? "There is no page to show."}</span>
 			{#if onopen}
-				<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover" onclick={() => onopen()}>Open<Icon name="external" size={16} class="text-fg-muted" /></button>
+				<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover" onclick={() => onopen()}>Open<Icon name="external-link" size={16} class="text-fg-muted" /></button>
 			{/if}
 		</div>
 	{/if}

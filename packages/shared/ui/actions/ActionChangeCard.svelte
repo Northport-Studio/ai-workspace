@@ -38,7 +38,7 @@
 	{/if}
 	{#if problems.length}
 		<ul class="m-0 flex min-w-0 list-none flex-col gap-0.5 p-0 text-small text-danger-text" data-action-change-problems>
-			{#each problems as problem (problem)}<li class="flex items-start gap-1.5"><Icon name="alert" size={12} class="mt-1 flex-none" /><span class="min-w-0 break-words">{problem}</span></li>{/each}
+			{#each problems as problem (problem)}<li class="flex items-start gap-1.5"><Icon name="circle-alert" size={12} class="mt-1 flex-none" /><span class="min-w-0 break-words">{problem}</span></li>{/each}
 		</ul>
 	{/if}
 	{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}

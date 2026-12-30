@@ -95,7 +95,7 @@ export function appTopBar(props: () => AppTopBarProps) {
 		{ id: "runners", label: nav.runners.loaded ? `Computers · ${nav.runners.runners.length}` : "Computers", icon: "server", href: `/${orgSlug}/runners` },
 		...(admin
 			? [
-					{ id: "org-settings", label: "Settings", icon: "gear" as const, href: orgSettingsUrl(page.url.href, "general") },
+					{ id: "org-settings", label: "Settings", icon: "settings" as const, href: orgSettingsUrl(page.url.href, "general") },
 				]
 			: []),
 	]);
@@ -103,8 +103,8 @@ export function appTopBar(props: () => AppTopBarProps) {
 		{ id: "profile", label: "Profile and account", icon: "user", href: accountUrl(page.url.href, "profile") },
 		{ id: "email", label: "Notification settings", icon: "bell", href: accountUrl(page.url.href, "email") },
 		{ id: "agents", label: "API tokens and agents", icon: "key", href: accountUrl(page.url.href, "agents") },
-		{ id: "docs", label: "Docs", icon: "help", href: "/docs", external: true, divider: true },
-		...(phone ? [] : [{ id: "shortcuts", label: "Keyboard shortcuts", icon: "grid" as const, href: HOTKEYS_DOCS }]),
+		{ id: "docs", label: "Docs", icon: "circle-help", href: "/docs", external: true, divider: true },
+		...(phone ? [] : [{ id: "shortcuts", label: "Keyboard shortcuts", icon: "layout-grid" as const, href: HOTKEYS_DOCS }]),
 		...(props().onfeedback ? [{ id: "feedback", label: "Send feedback", icon: "megaphone" as const }] : []),
 	]);
 

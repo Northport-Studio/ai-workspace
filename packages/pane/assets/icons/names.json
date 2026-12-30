@@ -381,6 +381,7 @@
     "help": "circle-help",
     "question": "message-circle-question",
     "warning": "triangle-alert",
-    "feedback": "message-square-text"
+    "feedback": "message-square-text",
+    "trash": "trash-2"
   }
 }

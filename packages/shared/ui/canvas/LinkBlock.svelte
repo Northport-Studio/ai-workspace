@@ -50,7 +50,7 @@
 			<span class="hidden min-w-0 max-w-[45%] truncate font-mono text-small text-fg-muted @[360px]:inline">{url}</span>
 			{#if loading}<Spinner size={12} />{/if}
 			{#if onopen}
-				<button type="button" title="Open in a new tab" class="flex h-6 flex-none items-center gap-1 rounded-control border-none bg-transparent px-1.5 text-small font-medium text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => onopen()}>Open<Icon name="external" size={14} /></button>
+				<button type="button" title="Open in a new tab" class="flex h-6 flex-none items-center gap-1 rounded-control border-none bg-transparent px-1.5 text-small font-medium text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => onopen()}>Open<Icon name="external-link" size={14} /></button>
 			{/if}
 		</div>
 		<div class="min-h-0 flex-1">

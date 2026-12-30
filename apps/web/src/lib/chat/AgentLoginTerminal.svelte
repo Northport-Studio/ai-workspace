@@ -23,7 +23,7 @@
 			{#if agents.terminalOpen}
 				<Button variant="ghost" size="sm" onclick={() => agents.setTerminalOpen(false)}>Hide terminal</Button>
 			{:else}
-				<Button variant="secondary" size="sm" onclick={() => agents.setTerminalOpen(true)}><Icon name="terminal" size={16} />Open terminal</Button>
+				<Button variant="secondary" size="sm" onclick={() => agents.setTerminalOpen(true)}><Icon name="square-terminal" size={16} />Open terminal</Button>
 			{/if}
 		</div>
 		{#if agents.terminalOpen}

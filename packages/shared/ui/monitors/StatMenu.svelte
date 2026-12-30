@@ -51,7 +51,7 @@
 		</div>
 		<MenuDivider />
 		<MenuItem onselect={onsettings}>
-			{#snippet leading()}<Icon name="gear" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="settings" size={16} class="flex-none text-fg-muted" />{/snippet}
 			<span data-stat-menu-item="settings">All tables in Settings</span>
 		</MenuItem>
 	</div>

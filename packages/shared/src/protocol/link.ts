@@ -141,6 +141,10 @@ export const RunnerCapabilities = z.object({
 	control: RunnerControlState.optional(),
 	/** Runs commands of other workspaces' projects (`remote.run`) and unpacks run output into projects (`container.remoteArtifacts`). Whether it may take them is the runner's `acceptsRemoteRuns` setting in Yard. */
 	remoteRuns: z.boolean().optional(),
+	/** Checkpoints and resumes live runs (`run.checkpoint` / `run.resume`, DM34). Absent: Move is disabled ("Update <machine> to move runs"). */
+	runMove: z.boolean().optional(),
+	/** Versioned features (`objects@1`, `photos@1`): the API answers `runner_outdated` for a route whose feature is missing. */
+	features: z.array(z.string().max(40)).max(64).optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 

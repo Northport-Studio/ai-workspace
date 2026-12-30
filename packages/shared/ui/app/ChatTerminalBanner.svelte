@@ -21,17 +21,17 @@
      waits for the running turn, one line says it opens when the turn is done. -->
 {#if pending}
 	<div role="status" aria-label="The terminal opens after this turn" class="flex flex-wrap items-center gap-[6px]" data-chat-terminal-banner data-chat-terminal-pending>
-		<span class="flex items-center gap-[6px] text-small text-fg-muted"><Icon name="terminal" size={16} />Terminal opens after this turn</span>
+		<span class="flex items-center gap-[6px] text-small text-fg-muted"><Icon name="square-terminal" size={16} />Terminal opens after this turn</span>
 		{#if onend}<span data-chat-terminal-end><Button variant="ghost" size="sm" loading={ending} disabled={ending} onclick={() => onend()}>Don't open</Button></span>{/if}
 	</div>
 {:else}
 	<div role="status" aria-label="The agent runs in a terminal" class="flex flex-wrap items-center gap-[6px]" data-chat-terminal-banner>
 		{#if onshow}
 			<span data-chat-terminal-show>
-				<Button variant="secondary" size="sm" onclick={() => onshow()}><Icon name="terminal" size={16} class="text-fg-muted" />Show terminal</Button>
+				<Button variant="secondary" size="sm" onclick={() => onshow()}><Icon name="square-terminal" size={16} class="text-fg-muted" />Show terminal</Button>
 			</span>
 		{:else}
-			<span class="flex items-center gap-[6px] text-small text-fg-muted"><Icon name="terminal" size={16} />Running in a terminal</span>
+			<span class="flex items-center gap-[6px] text-small text-fg-muted"><Icon name="square-terminal" size={16} />Running in a terminal</span>
 		{/if}
 		{#if onend}<span data-chat-terminal-end><Button variant="ghost" size="sm" loading={ending} disabled={ending} onclick={() => onend()}>End session</Button></span>{/if}
 	</div>

@@ -36,7 +36,7 @@
 		<span class="flex-none" data-canvas-share><Button title="Everyone in the workspace can open this canvas: invite people to the workspace" onclick={() => session.openShare()}><Icon name="users" size={16} />Share</Button></span>
 	{/if}
 	{#if stats}
-		<IconButton label="More canvas actions" variant={compact ? "bare" : "outline"} size={compact ? 44 : 36} haspopup="menu" expanded={!!menu} onclick={(event) => (menu = menu ? null : (event.currentTarget as HTMLElement))} data-canvas-menu-button><Icon name="dots" size={16} /></IconButton>
+		<IconButton label="More canvas actions" variant={compact ? "bare" : "outline"} size={compact ? 44 : 36} haspopup="menu" expanded={!!menu} onclick={(event) => (menu = menu ? null : (event.currentTarget as HTMLElement))} data-canvas-menu-button><Icon name="ellipsis" size={16} /></IconButton>
 	{/if}
 </div>
 

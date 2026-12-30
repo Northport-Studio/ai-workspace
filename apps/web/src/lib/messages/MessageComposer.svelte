@@ -237,7 +237,7 @@
 				<li class="flex items-center gap-1 rounded bg-surface-active py-0.5 pl-2 pr-0.5" data-message-attachment={path}>
 					<Icon name="paperclip" size={12} />
 					<span class="max-w-60 truncate">{messageFileName(path)}</span>
-					{#if ondetach}<IconButton label={`Remove ${messageFileName(path)}`} size={24} variant="bare" onclick={() => ondetach(path)}><Icon name="close" size={12} /></IconButton>{/if}
+					{#if ondetach}<IconButton label={`Remove ${messageFileName(path)}`} size={24} variant="bare" onclick={() => ondetach(path)}><Icon name="x" size={12} /></IconButton>{/if}
 				</li>
 			{/each}
 			{#if uploading}<li class="py-0.5 text-fg-muted">Uploading…</li>{/if}
@@ -294,7 +294,7 @@
 			/>
 			<IconButton label="Attach files" size={28} variant="bare" {disabled} onclick={() => picker?.click()}><Icon name="paperclip" size={15} /></IconButton>
 		{/if}
-		<IconButton label="Reference" shortcut="@" size={28} variant="bare" {disabled} onclick={reference} data-composer-reference><Icon name="at" size={15} /></IconButton>
+		<IconButton label="Reference" shortcut="@" size={28} variant="bare" {disabled} onclick={reference} data-composer-reference><Icon name="at-sign" size={15} /></IconButton>
 		<span class="mx-1 h-4 w-px bg-line" aria-hidden="true"></span>
 		<IconButton label="Code" size={28} variant="bare" {disabled} onclick={code} data-composer-code><Icon name="code" size={15} /></IconButton>
 		<IconButton label="List" size={28} variant="bare" {disabled} onclick={list} data-composer-list><Icon name="list" size={15} /></IconButton>

@@ -236,12 +236,12 @@ export class CommandPalette {
 	/** ⌥↵ on a row: what can be done with it. */
 	#actionsOf(command: PaletteCommand): PaletteCommand[] {
 		const section = command.title;
-		const items: PaletteCommand[] = [{ id: "row:open", section, title: "Open", icon: "external", run: () => command.run() }];
+		const items: PaletteCommand[] = [{ id: "row:open", section, title: "Open", icon: "external-link", run: () => command.run() }];
 		const href = command.href;
-		if (href) items.push({ id: "row:beside", section, title: "Open in a new pane", icon: "grid", run: () => openBeside(href) });
+		if (href) items.push({ id: "row:beside", section, title: "Open in a new pane", icon: "layout-grid", run: () => openBeside(href) });
 		const ref = command.ref;
 		if (ref) {
-			items.push({ id: "row:chat", section, title: "Add to chat", icon: "at", run: () => this.context.session()?.work?.open([ref]) });
+			items.push({ id: "row:chat", section, title: "Add to chat", icon: "at-sign", run: () => this.context.session()?.work?.open([ref]) });
 			items.push({ id: "row:project", section, title: "Start a project with it", icon: "play", run: () => this.context.session()?.work?.start({ mode: "work", refs: [ref] }) });
 		}
 		if (href || ref) items.push({ id: "row:tray", section, title: "Add to the tray", icon: "inbox", run: () => tray.add([{ kind: ref?.kind ?? kindOf(command), id: ref?.id ?? command.id, label: command.title, href, icon: command.icon, ref: ref ?? null }]) });
@@ -401,7 +401,7 @@ export class CommandPalette {
 			const said = (n: number) => (n === 1 ? "the selected file" : `the ${n} selected files`);
 			const chat = list.offers("chat");
 			const project = list.offers("project");
-			if (chat) action("selection-chat", `Add ${said(chat)} to the chat`, () => list.askFromPalette("chat"), { hint: "Selection", icon: "at", keywords: "selection selected files chat context" });
+			if (chat) action("selection-chat", `Add ${said(chat)} to the chat`, () => list.askFromPalette("chat"), { hint: "Selection", icon: "at-sign", keywords: "selection selected files chat context" });
 			if (project) action("selection-project", `Add ${said(project)} to a project`, () => list.askFromPalette("project"), { hint: "Selection", icon: "layers", keywords: "selection selected files project attach" });
 		}
 		if (session.canEdit) {

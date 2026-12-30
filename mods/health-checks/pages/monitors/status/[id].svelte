@@ -80,7 +80,7 @@
 			<h1 class="m-0 min-w-0 truncate text-body font-semibold">{statusPage.title}</h1>
 			<span class="flex-none max-sm:hidden" data-page-status={published.label}><Status label={published.label} tone={published.tone} /></span>
 			<span class="ml-auto flex flex-none items-center gap-2">
-				{#if statusPage.published}<Button variant="secondary" size="sm" href={statusPage.publicUrl} external class="max-sm:hidden"><Icon name="external" size={16} />View page</Button>{/if}
+				{#if statusPage.published}<Button variant="secondary" size="sm" href={statusPage.publicUrl} external class="max-sm:hidden"><Icon name="external-link" size={16} />View page</Button>{/if}
 				{#if canEdit}
 					{#if statusPage.published}
 						<Button variant="secondary" size="sm" class="max-sm:hidden" onclick={() => editor?.patch({ published: false })}>Unpublish</Button>
@@ -88,7 +88,7 @@
 						<Button variant="primary" size="sm" onclick={() => editor?.patch({ published: true })}>Publish page</Button>
 					{/if}
 				{/if}
-				<IconButton label="More" onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="dots" size={18} /></IconButton>
+				<IconButton label="More" onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="ellipsis" size={18} /></IconButton>
 			</span>
 		{/if}
 	</MonitorsRow>
@@ -122,7 +122,7 @@
 												<span class="flex flex-none items-center gap-1">
 													<IconButton label="Move up" size={32} variant="bare" disabled={i === 0} onclick={() => editor?.move(c.id, -1)}><Icon name="chevron-up" size={16} /></IconButton>
 													<IconButton label="Move down" size={32} variant="bare" disabled={i === components.length - 1} onclick={() => editor?.move(c.id, 1)}><Icon name="chevron-down" size={16} /></IconButton>
-													<IconButton label="Remove component" size={32} variant="bare" onclick={() => (removing = c)}><Icon name="trash" size={16} /></IconButton>
+													<IconButton label="Remove component" size={32} variant="bare" onclick={() => (removing = c)}><Icon name="trash-2" size={16} /></IconButton>
 												</span>
 											{/if}
 										</div>

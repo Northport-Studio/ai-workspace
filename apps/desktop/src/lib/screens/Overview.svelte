@@ -94,7 +94,7 @@
 	</PageHeader>
 
 	<div class="flex items-start gap-3 rounded-panel bg-ok-bg px-4 py-3 text-ok-text" role="status" data-connected>
-		<Icon name="check-circle" size={20} class="mt-0.5 flex-none" />
+		<Icon name="circle-check" size={20} class="mt-0.5 flex-none" />
 		<div class="flex min-w-0 flex-col">
 			<strong class="text-body">Connected to {serverName(desk.server)} as {firstName}</strong>
 			<span class="text-small">{lead}</span>
@@ -142,7 +142,7 @@
 	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 		<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" data-terminal>
 			<div class="flex items-center gap-2">
-				<Icon name="terminal" size={16} class="text-fg-muted" />
+				<Icon name="square-terminal" size={16} class="text-fg-muted" />
 				<h2 class="m-0 flex-1 text-small font-semibold">Terminal</h2>
 				<Status label="Ready" tone="ok" variant="plain" />
 			</div>

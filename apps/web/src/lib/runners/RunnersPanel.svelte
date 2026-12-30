@@ -88,7 +88,7 @@
 	{#if panel.approveNotice}
 		<div data-vault-approve-notice><Banner tone="info">
 			{panel.approveNotice}
-			{#snippet action()}<IconButton label="Dismiss" size={24} onclick={() => (panel.approveNotice = null)}><Icon name="close" size={16} /></IconButton>{/snippet}
+			{#snippet action()}<IconButton label="Dismiss" size={24} onclick={() => (panel.approveNotice = null)}><Icon name="x" size={16} /></IconButton>{/snippet}
 		</Banner></div>
 	{/if}
 	{#if panel.admin && panel.vault.stuck}

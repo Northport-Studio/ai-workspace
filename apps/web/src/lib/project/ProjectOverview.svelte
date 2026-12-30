@@ -146,7 +146,7 @@
 						{@const files = git && changes.current?.linkId === repo.linkId && git.loaded ? git.files : null}
 						<section class="flex min-w-0 flex-col gap-2" data-overview-repo={repo.slug}>
 							<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-								<Icon name="branch" size={16} class="flex-none text-fg-muted" />
+								<Icon name="git-branch" size={16} class="flex-none text-fg-muted" />
 								<span class="min-w-0 truncate text-small font-bold text-fg">{repo.fullName}</span>
 								<span class="min-w-0 truncate font-mono text-small text-fg-muted">{repo.branch} → {repo.base.replace(/^origin\//, "")}</span>
 							</div>

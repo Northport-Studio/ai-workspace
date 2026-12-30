@@ -25,11 +25,11 @@ interface About {
 }
 
 const WORKSPACE: Record<(typeof SETTINGS_TABS)[number]["value"], About> = {
-	general: { detail: "Name, description, archive", icon: "gear", keywords: "rename delete" },
+	general: { detail: "Name, description, archive", icon: "settings", keywords: "rename delete" },
 	agents: { detail: "Agents, your accounts, limits", icon: "user", keywords: "crew models instructions delegation" },
-	repositories: { detail: "Connected repositories", icon: "repo", keywords: "github git" },
+	repositories: { detail: "Connected repositories", icon: "book-marked", keywords: "github git" },
 	runner: { detail: "Move to another computer", icon: "server", keywords: "runner machine move gpu" },
-	resources: { detail: "CPU, memory, /dev/shm", icon: "sliders", keywords: "limits ram" },
+	resources: { detail: "CPU, memory, /dev/shm", icon: "sliders-horizontal", keywords: "limits ram" },
 	processes: { detail: "What runs in the box", icon: "activity", keywords: "ports services" },
 	projects: { detail: "Defaults for new projects", icon: "layers", keywords: "closed" },
 	actions: { detail: "Git, runs, agents", icon: "zap", keywords: "scripts workflows git remote runs" },
@@ -38,7 +38,7 @@ const WORKSPACE: Record<(typeof SETTINGS_TABS)[number]["value"], About> = {
 };
 
 const RUNNER: Record<(typeof RUNNER_TABS)[number]["id"], About> = {
-	general: { detail: "Name, kind, version", icon: "gear", keywords: "update rename" },
+	general: { detail: "Name, kind, version", icon: "settings", keywords: "update rename" },
 	agents: { detail: "Concurrency and load", icon: "activity", keywords: "cpu memory threshold" },
 	queue: { detail: "Work waiting for room", icon: "list" },
 	hosting: { detail: "Apps, domain, public URLs", icon: "globe", keywords: "ports dns" },
@@ -48,11 +48,11 @@ const RUNNER: Record<(typeof RUNNER_TABS)[number]["id"], About> = {
 };
 
 const ORG: Record<string, About> = {
-	general: { detail: "Name, address, logo", icon: "gear", keywords: "rename" },
+	general: { detail: "Name, address, logo", icon: "settings", keywords: "rename" },
 	members: { detail: "People and invitations", icon: "users", keywords: "invite roles" },
 
-	repositories: { detail: "GitHub app", icon: "repo", keywords: "git" },
-	models: { detail: "Which models agents use", icon: "sliders", keywords: "ai claude" },
+	repositories: { detail: "GitHub app", icon: "book-marked", keywords: "git" },
+	models: { detail: "Which models agents use", icon: "sliders-horizontal", keywords: "ai claude" },
 	integrations: { detail: "Slack, Linear and others", icon: "link" },
 	storage: { detail: "Backups and buckets", icon: "archive", keywords: "s3 git" },
 	vault: { detail: "Shared secrets", icon: "lock", keywords: "keys tokens" },
@@ -64,11 +64,11 @@ const ACCOUNT: Record<(typeof ACCOUNT_SECTIONS)[number]["id"], About> = {
 	profile: { detail: "Name, email, password", icon: "user" },
 
 	appearance: { detail: "Theme and text size", icon: "sun", keywords: "dark light theme" },
-	context: { detail: "What agents know about you", icon: "note" },
+	context: { detail: "What agents know about you", icon: "sticky-note" },
 	composer: { detail: "Long pasted text as a file", icon: "paperclip", keywords: "paste attach characters limit" },
 	security: { detail: "Two-factor, passkeys, sessions", icon: "lock", keywords: "password 2fa" },
 	email: { detail: "Notification settings", icon: "mail", keywords: "notifications" },
-	agents: { detail: "Agent sign-ins and tokens", icon: "terminal", keywords: "claude codex" },
+	agents: { detail: "Agent sign-ins and tokens", icon: "square-terminal", keywords: "claude codex" },
 	github: { detail: "Your GitHub account", icon: "github" },
 	integrations: { detail: "Your connected services", icon: "link" },
 	"api-keys": { detail: "Your keys for the API", icon: "key", keywords: "tokens cli" },
@@ -103,7 +103,7 @@ export function settingsScopes(input: SettingsMenuInput): SettingsScope[] {
 			id: "workspace",
 			label: "This workspace",
 			detail: input.workspace.name,
-			icon: "grid",
+			icon: "layout-grid",
 			entries: SETTINGS_TABS.map((tab) =>
 				entry(
 					tab.value,
@@ -128,7 +128,7 @@ export function settingsScopes(input: SettingsMenuInput): SettingsScope[] {
 			icon: "server",
 			entries: [
 				...input.runners.map((r) => ({ id: r.id, label: r.name, href: runnerSettingsUrl(url, r.id), icon: "server" as const, detail: "Computer settings", keywords: "computer runner machine" })),
-				...(input.runnersHref ? [{ id: "all", label: "All computers", href: input.runnersHref, icon: "grid" as const, detail: "Connect, update and compare", keywords: "computer runner machine connect" }] : []),
+				...(input.runnersHref ? [{ id: "all", label: "All computers", href: input.runnersHref, icon: "layout-grid" as const, detail: "Connect, update and compare", keywords: "computer runner machine connect" }] : []),
 			],
 		});
 	}

@@ -45,7 +45,7 @@
 		{#each sources.repos as mounted (mounted.repo.id)}
 			{@const choice = repoChoice(mounted)}
 			<MenuItem disabled={choice.disabled} checked={inContext.has(mounted.repo.id)} onselect={() => ((draft.repoMenu = null), !inContext.has(mounted.repo.id) && draft.add({ kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName }))}>
-				{#snippet leading()}<Icon name="repo" size={16} class="flex-none" />{/snippet}
+				{#snippet leading()}<Icon name="book-marked" size={16} class="flex-none" />{/snippet}
 				<span class="flex min-w-0 flex-1 items-center gap-2" title={choice.reason ?? undefined}>
 					<span class="truncate" data-work-repo={mounted.repo.id}>{mounted.repo.fullName}</span>
 					{#if choice.note}<span class="ml-auto flex-none text-small {choice.tone === 'danger' ? 'text-danger-text' : 'text-fg-muted'}" data-work-repo-state={mounted.repo.id}>{choice.note}</span>{/if}

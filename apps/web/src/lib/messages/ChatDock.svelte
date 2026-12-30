@@ -81,12 +81,12 @@
 		<section class="pointer-events-auto flex h-[420px] max-h-[70vh] w-[320px] flex-col overflow-hidden rounded-t-panel rounded-b-panel border border-line bg-bg shadow-overlay" aria-label={`Chat with ${label}`} data-chat-box={id}>
 			<header class="flex flex-none items-center gap-1 border-b border-line px-2 py-1.5">
 				<button type="button" class="flex min-w-0 flex-1 cursor-grab items-center gap-2 border-none bg-transparent p-0 text-left" draggable="true" title="Drag into a pane to keep it open" ondragstart={(event) => dragConversation(event, id)} ondragend={(event) => dragEnded(event, id)} onclick={() => boxes.minimise(id)} aria-label={`Minimise ${label}`} data-chat-box-handle>
-					<Icon name="chat" size={14} class="flex-none text-fg-muted" />
+					<Icon name="message-square" size={14} class="flex-none text-fg-muted" />
 					<h2 class="m-0 min-w-0 truncate text-body font-semibold">{label}</h2>
 				</button>
-				<IconButton label="Open as a tab" size={26} variant="bare" onclick={() => onopentab(id)}><Icon name="external" size={13} /></IconButton>
+				<IconButton label="Open as a tab" size={26} variant="bare" onclick={() => onopentab(id)}><Icon name="external-link" size={13} /></IconButton>
 				<IconButton label="Minimise" size={26} variant="bare" onclick={() => boxes.minimise(id)}><Icon name="minus" size={13} /></IconButton>
-				<IconButton label={`Close ${label}`} size={26} variant="bare" onclick={() => boxes.close(id)} data-chat-box-close><Icon name="close" size={13} /></IconButton>
+				<IconButton label={`Close ${label}`} size={26} variant="bare" onclick={() => boxes.close(id)} data-chat-box-close><Icon name="x" size={13} /></IconButton>
 			</header>
 			<div class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 py-2" use:scrollEnd={view?.messages.length ?? 0} data-chat-box-messages>
 				{#if view?.more}<button type="button" class="self-center border-none bg-transparent text-small text-accent-text" onclick={() => view.load(view.messages[0]?.seq)}>Earlier messages</button>{/if}
@@ -122,7 +122,7 @@
 							<span class="min-w-0 truncate">{labelOf(id)}</span>
 							{#if unreadOf(id)}<span class="rounded-full bg-accent px-1.5 text-accent-contrast">{unreadOf(id)}</span>{/if}
 						</button>
-						<IconButton label={`Close ${labelOf(id)}`} size={24} variant="bare" onclick={() => boxes.close(id)}><Icon name="close" size={11} /></IconButton>
+						<IconButton label={`Close ${labelOf(id)}`} size={24} variant="bare" onclick={() => boxes.close(id)}><Icon name="x" size={11} /></IconButton>
 					</li>
 				{/each}
 			</ul>
@@ -132,7 +132,7 @@
 			<section class="flex max-h-[60vh] w-[300px] flex-col overflow-hidden rounded-panel border border-line bg-bg shadow-overlay max-sm:w-[calc(100vw-32px)]" aria-label="Chats" data-chat-list>
 				<header class="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
 					<h2 class="m-0 flex-1 text-body font-semibold">Chats</h2>
-					<IconButton label="Close the list" size={26} variant="bare" onclick={() => (boxes.listOpen = false)}><Icon name="close" size={13} /></IconButton>
+					<IconButton label="Close the list" size={26} variant="bare" onclick={() => (boxes.listOpen = false)}><Icon name="x" size={13} /></IconButton>
 				</header>
 				<div class="min-h-0 flex-1 overflow-y-auto p-1">
 					{#if list.projects.length}
@@ -165,7 +165,7 @@
 		{/if}
 
 		{#if phone}<button type="button" class="relative flex size-12 items-center justify-center rounded-full border border-line bg-bg text-fg shadow-overlay hover:bg-surface-hover" aria-label={`Chats${list.unread ? `, ${list.unread} unread` : ""}`} aria-expanded={boxes.listOpen} onclick={() => (boxes.listOpen = !boxes.listOpen)} data-chat-button>
-			<Icon name="chat" size={20} />
+			<Icon name="message-square" size={20} />
 			{#if list.unread}<span class="absolute -right-1 -top-1 min-w-5 rounded-full bg-accent px-1 text-center text-small font-medium text-accent-contrast" data-chat-button-unread>{list.unread}</span>{/if}
 		</button>{/if}
 	</div>

@@ -47,8 +47,8 @@
 			{#snippet left()}
 				<FooterButton label="a91f2c on main" dot="accent" onclick={() => {}} />
 				{#if p.scenario !== "clean"}<FooterButton label="3 unsaved" tone="warn" onclick={() => {}} /><FooterButton label="1 conflict" dot="danger" onclick={() => {}} />{/if}
-				<FooterButton label="Git" icon="branch" onclick={() => {}} />
-				<FooterButton label="Terminal" icon="terminal" active onclick={() => {}} />
+				<FooterButton label="Git" icon="git-branch" onclick={() => {}} />
+				<FooterButton label="Terminal" icon="square-terminal" active onclick={() => {}} />
 			{/snippet}
 			{#snippet right()}
 				<FooterButton label="Send feedback" icon="megaphone" onclick={() => {}} />

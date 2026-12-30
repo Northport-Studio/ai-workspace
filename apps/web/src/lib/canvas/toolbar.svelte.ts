@@ -59,7 +59,7 @@ export class CanvasToolbarState {
 	get phoneTools(): CanvasTool[] {
 		// Its icon alone: the row also holds the view tabs and the cursor mode, and must not clip at 390px.
 		const add = { ...this.tools.find((tool) => tool.id === "add")!, iconOnly: true };
-		return [add, { id: "overflow", label: "More tools", icon: "dots", iconOnly: true, expanded: this.overflowOpen || this.addOpen || this.archivedOpen || this.repoMenu.open, title: "More tools" }];
+		return [add, { id: "overflow", label: "More tools", icon: "ellipsis", iconOnly: true, expanded: this.overflowOpen || this.addOpen || this.archivedOpen || this.repoMenu.open, title: "More tools" }];
 	}
 
 	/** What the "…" menu lists on a phone: every tool but Add, by name. */
@@ -82,10 +82,10 @@ export class CanvasToolbarState {
 			...(host.addStat ? [] : [{ id: "insight", label: "Insight" }]),
 		];
 		return [
-			{ id: "note", name: "Note, upload or link", icon: "note", detail: this.canvas.gathers ? "Kept in the workspace and linked here: it shows in Uploads and can go in any doc." : "Anything you want to keep. Pasting onto the board does the same.", more: [{ id: "upload", label: "Upload files" }, { id: "link", label: "Link" }] },
+			{ id: "note", name: "Note, upload or link", icon: "sticky-note", detail: this.canvas.gathers ? "Kept in the workspace and linked here: it shows in Uploads and can go in any doc." : "Anything you want to keep. Pasting onto the board does the same.", more: [{ id: "upload", label: "Upload files" }, { id: "link", label: "Link" }] },
 			// A canvas that gathers links what the workspace already has.
 			...(this.canvas.gathers ? [{ id: "existing", name: "From the workspace", icon: "folder", detail: "Uploads, notes, links and prototypes the workspace has. Linked here, not copied." } satisfies AddTile] : []),
-			{ id: "repo", name: "Repository", icon: "repo", detail: "A repository of this workspace, to read or to give projects as a worktree." },
+			{ id: "repo", name: "Repository", icon: "book-marked", detail: "A repository of this workspace, to read or to give projects as a worktree." },
 			...(host.addPrototype ? [{ id: "prototype", name: "Prototype", icon: "layers", detail: "The agent mocks a change on your own pages. You review the screens, then make a spec from them." } satisfies AddTile] : []),
 			// A spec is made on a board; a project already is one.
 			...(host.container ? [] : [{ id: "spec", name: "Spec", icon: "file-text", detail: "A document for one piece of work. Link blocks to it, then make a project from it." } satisfies AddTile]),

@@ -1,7 +1,7 @@
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
-import { createdAt, id, ts } from "./_columns.ts";
+import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
-import { container } from "./agent.ts";
+import { chat, container } from "./agent.ts";
 import { runner } from "./machine.ts";
 import { workspace } from "./project.ts";
 
@@ -81,4 +81,51 @@ export const workspaceRunner = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [primaryKey({ columns: [t.workspaceId, t.runnerId] }), index("workspace_runner_runner_idx").on(t.runnerId)],
+);
+
+export const RUN_MOVE_STATES = ["requested", "checkpointing", "transferring", "resuming", "done", "cancelled", "failed"] as const;
+export type RunMoveState = (typeof RUN_MOVE_STATES)[number];
+/** What a move restored, per checkout (`run.resume`'s answer). */
+export type RunMoveRepo = { repo: string; branch: string | null; head: string; wip: string; dirty: boolean };
+
+/**
+ * A live run (a chat's agent work) moved from one machine to another (DM34, W46): the agent is stopped at a safe
+ * point on `from`, its worktrees' uncommitted work is committed to `wipRef` and sent with the CLI's session, and the
+ * chat carries on on `to`. The newest `done` move of a chat says where its turns run (`lib/runs/move.ts`). Cancelled
+ * before `resuming`: the run stays on `from`.
+ */
+export const runMove = pgTable(
+	"run_move",
+	{
+		id: id("rmv"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		chatId: text("chat_id")
+			.notNull()
+			.references(() => chat.id, { onDelete: "cascade" }),
+		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		/** The run index row (`run`, W40) it moves, when there is one. No foreign key: the index is rebuilt from sources. */
+		runId: text("run_id"),
+		/** The turn that was stopped for the move; null when the chat was idle. */
+		turnId: text("turn_id"),
+		fromRunnerId: text("from_runner_id").references(() => runner.id, { onDelete: "set null" }),
+		toRunnerId: text("to_runner_id").references(() => runner.id, { onDelete: "set null" }),
+		/** Names when it moved, for the list after a rename or delete. */
+		fromName: text("from_name").notNull(),
+		toName: text("to_name").notNull(),
+		state: text("state", { enum: RUN_MOVE_STATES }).notNull().default("requested"),
+		reason: text("reason", { enum: ["manual", "failover"] }).notNull().default("manual"),
+		/** `refs/yard/wip/<item>/<run>`: the ref the uncommitted work went to in each worktree. */
+		wipRef: text("wip_ref"),
+		repos: jsonb("repos").$type<RunMoveRepo[]>(),
+		/** Set by Cancel: the pipeline stops at its next step (only before `resuming`). */
+		cancelRequested: boolean("cancel_requested").notNull().default(false),
+		error: text("error"),
+		requestedBy: text("requested_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+		finishedAt: ts("finished_at"),
+	},
+	(t) => [index("run_move_chat_idx").on(t.chatId, t.createdAt), index("run_move_workspace_idx").on(t.workspaceId, t.createdAt)],
 );

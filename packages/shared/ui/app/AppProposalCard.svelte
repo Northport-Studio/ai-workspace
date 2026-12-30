@@ -205,7 +205,7 @@
 
 	{#if done}
 		<span class="flex items-start gap-2 break-words text-body" role="status" data-app-proposal-result>
-			{#if state === "saved"}<Icon name="check-circle" size={16} class="mt-1 flex-none text-ok-text" />{/if}
+			{#if state === "saved"}<Icon name="circle-check" size={16} class="mt-1 flex-none text-ok-text" />{/if}
 			<span class="min-w-0">{state === "saved" ? savedText : "Skipped. Nothing was saved."}</span>
 		</span>
 		{#if !readOnly && (onopen || onreopen)}
@@ -242,7 +242,7 @@
 						{:else}
 							<span class="pb-2 text-small text-fg-muted">{ACCESS_WORDS[access(port)]}</span>
 						{/if}
-						{#if editable}<Button variant="ghost" size="sm" label={`Remove port ${port.name ?? "web"}`} onclick={() => set({ ports: ports.filter((_, j) => j !== i) })}><Icon name="close" size={14} /></Button>{/if}
+						{#if editable}<Button variant="ghost" size="sm" label={`Remove port ${port.name ?? "web"}`} onclick={() => set({ ports: ports.filter((_, j) => j !== i) })}><Icon name="x" size={14} /></Button>{/if}
 					</div>
 				{:else}
 					<span class="text-small text-fg-muted">No ports.</span>
@@ -298,7 +298,7 @@
 						<div class="flex flex-wrap items-end gap-2">
 							<TextField size="sm" mono label="Name" value={key} disabled={!editable} class="w-[200px] max-w-full" oninput={(next) => setEnv(i, next.trim(), value)} />
 							<TextField size="sm" mono label="Value" value={value} disabled={!editable} class="min-w-[180px] flex-1" oninput={(next) => setEnv(i, key, next)} />
-							{#if editable}<Button variant="ghost" size="sm" label={`Remove ${key}`} onclick={() => set({ env: Object.fromEntries(env.filter((_, j) => j !== i)) })}><Icon name="close" size={14} /></Button>{/if}
+							{#if editable}<Button variant="ghost" size="sm" label={`Remove ${key}`} onclick={() => set({ env: Object.fromEntries(env.filter((_, j) => j !== i)) })}><Icon name="x" size={14} /></Button>{/if}
 						</div>
 						{#each links as link (`${link.app}.${link.field}`)}
 							{#if known(link.app)}
@@ -332,7 +332,7 @@
 						{#if editable && secret.generate}
 							<Button variant="ghost" size="sm" onclick={() => setSecret(i, { own: !secret.own })}>{secret.own ? "Generate it" : "I'll paste my own"}</Button>
 						{/if}
-						{#if editable}<Button variant="ghost" size="sm" label={`Leave out ${secret.name}`} onclick={() => onsecrets?.(secrets.filter((_, j) => j !== i))}><Icon name="close" size={14} /></Button>{/if}
+						{#if editable}<Button variant="ghost" size="sm" label={`Leave out ${secret.name}`} onclick={() => onsecrets?.(secrets.filter((_, j) => j !== i))}><Icon name="x" size={14} /></Button>{/if}
 						{#if secret.why || generated(secret)}
 							<span class="w-full break-words text-small text-fg-muted">{[generated(secret) ? format(secret.generate!) : "", secret.why ?? ""].filter(Boolean).join(". ")}</span>
 						{/if}

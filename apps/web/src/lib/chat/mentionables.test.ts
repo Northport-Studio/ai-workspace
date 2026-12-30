@@ -9,7 +9,7 @@ const row = (id: string, title: string, extra: Partial<NavDoc> = {}): NavDoc => 
 
 const docs = [row("d1", "Roadmap"), row("d2", "Old notes", { archived: true }), row("d3", "Pricing")];
 const prototypes = [row("p1", "Bulk bar", { kind: "prototype", icon: "monitor", sheetId: "s9" })];
-const repos = [row("r1", "ai-workspace", { kind: "repo", icon: "repo", ref: { kind: "repo", id: "r1", repoId: "r1", label: "ai-workspace" } })];
+const repos = [row("r1", "ai-workspace", { kind: "repo", icon: "book-marked", ref: { kind: "repo", id: "r1", repoId: "r1", label: "ai-workspace" } })];
 const research = [row("x1", "Competitors", { kind: "research", icon: "search" })];
 
 const source = (over: Partial<ResourceSource> = {}): ResourceSource => ({

@@ -70,9 +70,9 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="actions">
 	<div class="flex min-w-0 flex-wrap items-center gap-2 border-b border-line px-6 py-3 max-sm:px-4">
 		<h1 class="m-0 flex min-w-0 flex-1 items-center gap-2 text-body font-medium text-fg-muted"><Icon name="zap" size={16} />Actions</h1>
-		<Button variant="secondary" size="sm" onclick={onsettings}><Icon name="gear" size={14} /><span data-actions-action="settings">Settings</span></Button>
-		<Button variant="secondary" size="sm" disabled={!canEdit || page.sending} onclick={() => void page.newScript()}><Icon name="terminal" size={14} /><span data-actions-action="new-script">New script</span></Button>
-		<Button variant="primary" size="sm" disabled={!canEdit} onclick={describe}><Icon name="chat" size={14} /><span data-actions-action="describe">Describe an action</span></Button>
+		<Button variant="secondary" size="sm" onclick={onsettings}><Icon name="settings" size={14} /><span data-actions-action="settings">Settings</span></Button>
+		<Button variant="secondary" size="sm" disabled={!canEdit || page.sending} onclick={() => void page.newScript()}><Icon name="square-terminal" size={14} /><span data-actions-action="new-script">New script</span></Button>
+		<Button variant="primary" size="sm" disabled={!canEdit} onclick={describe}><Icon name="message-square" size={14} /><span data-actions-action="describe">Describe an action</span></Button>
 	</div>
 	<div class="px-6 max-sm:px-4"><Tabs variant="underline" label="Actions" items={tabs} value={tab} onchange={(value) => ontab(value as ActionsTab)} /></div>
 

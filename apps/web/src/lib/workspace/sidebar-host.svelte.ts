@@ -133,8 +133,8 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const workspaces = $derived(nav.workspaceGroups(workspace.id, workspace)[0]?.items ?? []);
 	const switcherActions = $derived<NavMenuAction[]>([
 		...nav.workspaceMenuActions(true).filter((action) => action.id !== "all"),
-		{ id: "workspace-settings", label: "Workspace settings", short: "Settings", icon: "gear" },
-		...(props().onquickstart && workspace.status === "ready" && !session.quickStart ? [{ id: "quick-start", label: "Show the quick start", icon: "check-circle" as const }] : []),
+		{ id: "workspace-settings", label: "Workspace settings", short: "Settings", icon: "settings" },
+		...(props().onquickstart && workspace.status === "ready" && !session.quickStart ? [{ id: "quick-start", label: "Show the quick start", icon: "circle-check" as const }] : []),
 	]);
 
 	// ── The account ─────────────────────────────────────────────────────
@@ -143,15 +143,15 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const orgLinks = $derived<AccountPanelLink[]>([
 		{ id: "members", label: "Members", icon: "users", href: orgSettingsUrl(page.url.href, "members") },
 		{ id: "runners", label: nav.runners.loaded ? `Computers · ${nav.runners.runners.length}` : "Computers", icon: "server", href: `/${orgSlug}/runners` },
-		...(admin ? [{ id: "org-settings", label: "Settings", icon: "gear" as const, href: orgSettingsUrl(page.url.href, "general") }] : []),
+		...(admin ? [{ id: "org-settings", label: "Settings", icon: "settings" as const, href: orgSettingsUrl(page.url.href, "general") }] : []),
 	]);
 	const accountLinks = $derived<AccountPanelLink[]>([
 		{ id: "profile", label: "Profile and account", icon: "user", href: accountUrl(page.url.href, "profile") },
 		{ id: "email", label: "Notification settings", icon: "bell", href: accountUrl(page.url.href, "email") },
 		{ id: "agents", label: "API tokens and agents", icon: "key", href: accountUrl(page.url.href, "agents") },
 		...(auth.user?.isAdmin ? [{ id: "instance-admin", label: "Instance admin", icon: "lock" as const, href: "/admin" }] : []),
-		{ id: "docs", label: "Docs", icon: "help", href: "/docs", external: true, divider: true },
-		...(phone ? [] : [{ id: "shortcuts", label: "Keyboard shortcuts", icon: "grid" as const, href: HOTKEYS_DOCS }]),
+		{ id: "docs", label: "Docs", icon: "circle-help", href: "/docs", external: true, divider: true },
+		...(phone ? [] : [{ id: "shortcuts", label: "Keyboard shortcuts", icon: "layout-grid" as const, href: HOTKEYS_DOCS }]),
 		{ id: "feedback", label: "Send feedback", icon: "megaphone" },
 	]);
 	$effect(() => {
@@ -176,15 +176,15 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const moreRows = $derived.by<MoreRow[][]>(() => (<MoreRow[][]>[
 		grouped(1, [{ id: "pinned", label: "Pinned", icon: "pin", href: `${base}/pinned`, aside: sidebar.pinnedRows.length ? String(sidebar.pinnedRows.length) : undefined, order: 30 }]),
 		grouped(2, [
-			{ id: "repositories", label: "Manage repositories", icon: "repo", href: `${base}/repos`, aside: workspace.repoCount ? String(workspace.repoCount) : undefined, current: place === "repos", order: 10 },
+			{ id: "repositories", label: "Manage repositories", icon: "book-marked", href: `${base}/repos`, aside: workspace.repoCount ? String(workspace.repoCount) : undefined, current: place === "repos", order: 10 },
 			{ id: "history", label: "History", icon: "history", href: `${base}/history`, current: place === "history", order: 60 },
-			...(session.conflicts?.count ? [{ id: "conflicts", label: "Conflicts", icon: "alert" as const, href: session.conflictsHref(), aside: String(session.conflicts.count), current: place === "conflicts", order: 70 }] : []),
+			...(session.conflicts?.count ? [{ id: "conflicts", label: "Conflicts", icon: "circle-alert" as const, href: session.conflictsHref(), aside: String(session.conflicts.count), current: place === "conflicts", order: 70 }] : []),
 		]),
 		sidebar.newResource.filter((entry) => !isOff(entry.feature)).map((entry) => ({ id: `new-${entry.id}`, label: entry.label, icon: entry.icon, run: entry.onselect })),
 		[
-			{ id: "customize", label: "Customize sidebar", icon: "sliders", run: () => (customizing = true) },
+			{ id: "customize", label: "Customize sidebar", icon: "sliders-horizontal", run: () => (customizing = true) },
 			{ id: "people", label: "People", icon: "users", run: onpeople, aside: peopleCount ? String(peopleCount) : undefined },
-			{ id: "settings", label: "Settings", icon: "gear", run: () => void openSettings("general") },
+			{ id: "settings", label: "Settings", icon: "settings", run: () => void openSettings("general") },
 		],
 	]).filter((group) => group.length > 0));
 	/** Something under More is new (a row with a count): a dot on its button. */
@@ -244,7 +244,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const places = $derived<NavPlace[]>([
 		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
-		{ id: "chat", label: "Chat", icon: "chat", href: `${base}/chat`, current: place === "chat", data: { "data-sidebar-chat": "" } },
+		{ id: "chat", label: "Chat", icon: "message-square", href: `${base}/chat`, current: place === "chat", data: { "data-sidebar-chat": "" } },
 		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
 		...navRows.filter((row) => row.where === "top").map((row): NavPlace => ({
 			id: ["search", "home", "chat", "inbox", "accounts"].includes(row.id) ? row.key : row.id,

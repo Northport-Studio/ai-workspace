@@ -300,7 +300,7 @@ export function mentionEntries(src: MentionSources): MessageMention[] {
 	for (const message of src.messages ?? []) {
 		const label = `${message.by ?? "Someone"} in ${message.where}`;
 		const insert = writeReference({ kind: "conversation-message", target: message.id, title: label.replace(/[[\]()]/g, "") });
-		if (insert) out.push({ id: `conversation-message:${message.id}`, label: message.text || label, group: "Message", icon: "comment", insert, kind: "messages", meta: `${label} · ${relativeTime(message.at)}`, preview: { title: label, meta: `Message · ${relativeTime(message.at)}`, blocks: message.text ? [{ text: message.text }] : [] } });
+		if (insert) out.push({ id: `conversation-message:${message.id}`, label: message.text || label, group: "Message", icon: "message-circle", insert, kind: "messages", meta: `${label} · ${relativeTime(message.at)}`, preview: { title: label, meta: `Message · ${relativeTime(message.at)}`, blocks: message.text ? [{ text: message.text }] : [] } });
 	}
 	return out.filter((one): one is MessageMention => !!one);
 }

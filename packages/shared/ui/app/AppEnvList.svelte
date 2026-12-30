@@ -134,9 +134,9 @@
 							<span class="flex min-w-0 flex-[1_1_180px] flex-col">
 								<span class="break-all font-mono text-small font-medium">{v.name}</span>
 								{#if v.status === "needs-value"}
-									<span class="flex flex-wrap items-center gap-1.5 text-small text-warn-text"><Icon name="alert" size={14} class="flex-none" />{v.detail && v.detail !== "needs a value" ? v.detail : "Needs a value"}</span>
+									<span class="flex flex-wrap items-center gap-1.5 text-small text-warn-text"><Icon name="circle-alert" size={14} class="flex-none" />{v.detail && v.detail !== "needs a value" ? v.detail : "Needs a value"}</span>
 								{:else if v.status === "broken-link"}
-									<span class="flex items-start gap-1.5 text-small text-danger-text"><Icon name="alert" size={14} class="mt-1 flex-none" /><span class="min-w-0 break-words">{v.detail ?? "Links to an app that is not there"}</span></span>
+									<span class="flex items-start gap-1.5 text-small text-danger-text"><Icon name="circle-alert" size={14} class="mt-1 flex-none" /><span class="min-w-0 break-words">{v.detail ?? "Links to an app that is not there"}</span></span>
 								{:else if v.secret}
 									<span class="text-small text-fg-muted">{v.source.kind === "database" && v.value === null ? "Hidden. Made when the database first starts" : "Hidden"}</span>
 								{:else}
@@ -150,7 +150,7 @@
 									<Button variant="ghost" size="sm" label={`${v.status === "needs-value" ? "Set" : "Change"} ${v.name}`} disabled={!!draft} onclick={() => onedit?.(v.name)}>{v.status === "needs-value" ? "Set" : "Change"}</Button>
 								{/if}
 								{#if removable(v)}
-									<Button variant="ghost" size="sm" label={`Remove this app's own ${v.name}`} disabled={!!draft || saving} onclick={() => onremove?.(v.name)}><Icon name="close" size={14} /></Button>
+									<Button variant="ghost" size="sm" label={`Remove this app's own ${v.name}`} disabled={!!draft || saving} onclick={() => onremove?.(v.name)}><Icon name="x" size={14} /></Button>
 								{/if}
 							</span>
 						</div>

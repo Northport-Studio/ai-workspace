@@ -8,7 +8,6 @@
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog, FileDialog } from "@yard/shared/ui";
 	import FileEditor from "#lib/code/FileEditor.svelte";
-	import "#lib/code/highlight.css";
 	import { isImagePath, rawFileUrl } from "#lib/code/roots.ts";
 	import { downloadUrl } from "./download.ts";
 	import { copyToUploads } from "./transfer.ts";
@@ -85,7 +84,7 @@
 	saving={bench.saving}
 	onsave={editable ? () => void bench.save() : undefined}
 	onbeside={() => guard(() => (onclose(), void goto(session.files.fileHref(root, subject.path))))}
-	more={[{ id: "reload", label: "Load from disk", icon: "refresh" }]}
+	more={[{ id: "reload", label: "Load from disk", icon: "refresh-cw" }]}
 	onmore={(id) => id === "reload" && guard(() => bench.reload())}
 	onclose={() => guard(onclose)}
 	{facts}

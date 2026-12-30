@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { ChatMessage, ViewCard } from "@yard/shared/ui";
 	import { chatViewScope, splitViewFences } from "@yard/shared/view";
-	import "#lib/code/highlight.css";
 	import { hideOpenQuestions, highlightFences, renderMarkdown, type RenderOptions } from "./markdown.ts";
 
 	interface Props {

@@ -27,8 +27,8 @@ export const WORKSPACES = [
 /** The context switcher's actions. */
 export const CONTEXT_ACTIONS: NavMenuAction[] = [
 	{ id: "new", label: "New workspace", icon: "plus" },
-	{ id: "workspace-settings", label: "Workspace settings", short: "Settings", icon: "gear" },
-	{ id: "repositories", label: "Repositories", icon: "repo" },
+	{ id: "workspace-settings", label: "Workspace settings", short: "Settings", icon: "settings" },
+	{ id: "repositories", label: "Repositories", icon: "book-marked" },
 ];
 
 /** What a domain needs in DNS before a computer serves it. */

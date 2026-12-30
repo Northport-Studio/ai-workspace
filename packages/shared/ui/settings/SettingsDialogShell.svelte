@@ -83,6 +83,6 @@
 		</div>
 		{@render footer?.()}
 		<!-- Last in the document, so the dialog opens with the tabs focused, not this. -->
-		<div class={cx("absolute right-[14px] flex items-center gap-1", picker ? "top-[12px]" : "top-[14px]")}>{@render headerTools?.()}<IconButton label={closeLabel} shortcut={picker ? "Esc" : undefined} variant="bare" onclick={onclose}><Icon name="close" size={picker ? 16 : 14} /></IconButton></div>
+		<div class={cx("absolute right-[14px] flex items-center gap-1", picker ? "top-[12px]" : "top-[14px]")}>{@render headerTools?.()}<IconButton label={closeLabel} shortcut={picker ? "Esc" : undefined} variant="bare" onclick={onclose}><Icon name="x" size={picker ? 16 : 14} /></IconButton></div>
 	</div>
 </Modal>

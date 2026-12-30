@@ -573,7 +573,7 @@ export class WorkDraft {
 			const branch = picks ? { branch: { label: this.branchLabel(repoId!), open: open === repoId, reading: reads } } : {};
 			return { id: refKey(ref), label: ref.label || "Untitled", icon: REF_ICON[ref.kind], kind: ref.kind === "repo" ? "repo" : undefined, ...branch };
 		};
-		const feedback: ComposerChip[] = this.feedback ? [{ id: FEEDBACK_CHIP, label: this.feedback.label, kind: "Feedback", icon: "feedback" }] : [];
+		const feedback: ComposerChip[] = this.feedback ? [{ id: FEEDBACK_CHIP, label: this.feedback.label, kind: "Feedback", icon: "message-square-text" }] : [];
 		return [...feedback, ...this.context.map(chipOf)];
 	}
 
@@ -613,7 +613,7 @@ export class WorkDraft {
 		// Pins are bookmarks, not context: `@` lists them first so adding one on purpose is quick.
 		const pinned = this.session.pins.live.map((ref): ResourceMention => ({ id: refKey(ref), label: ref.label || "Untitled", group: "Pinned", icon: REF_ICON[ref.kind], ref }));
 		// Without a sidebar (a page in a pane), the repositories at least.
-		const repos = resources ? [] : sourcesOf(this.session.workspace!.id).repos.map((mounted): ResourceMention => ({ id: `repo:${mounted.repo.id}`, label: mounted.repo.fullName, group: "Repos", icon: "repo", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName } }));
+		const repos = resources ? [] : sourcesOf(this.session.workspace!.id).repos.map((mounted): ResourceMention => ({ id: `repo:${mounted.repo.id}`, label: mounted.repo.fullName, group: "Repos", icon: "book-marked", ref: { kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.fullName.split("/").pop() ?? mounted.repo.fullName } }));
 		return resourceMentions(resources, { first: [...pinned, ...(this.place?.mentions?.() ?? []), ...repos] });
 	}
 

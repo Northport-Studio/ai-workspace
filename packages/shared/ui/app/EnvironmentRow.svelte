@@ -61,7 +61,7 @@
 				<span class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-small text-fg-muted">
 					{#each sources as source (source.repo)}
 						<span class={["inline-flex min-w-0 items-center gap-1", source.gone && "text-warn-text"]} data-environment-branch={source.repo} title={source.gone ? `${source.branch} is not on the remote any more: its apps keep what they have` : undefined}>
-							<Icon name="branch" size={12} class="flex-none" />
+							<Icon name="git-branch" size={12} class="flex-none" />
 							{#if sources.length > 1}<span class="truncate">{source.repo}</span><span aria-hidden="true">·</span>{/if}
 							<span class="truncate font-mono">{source.branch}</span>
 							{#if source.base}<span>(base)</span>{/if}
@@ -79,7 +79,7 @@
 					<Button variant="secondary" size="sm" loading={busy === "start"} disabled={!!busy || blocked} onclick={() => onstart?.()}><span data-environment-action="start">Start all</span></Button>
 				{/if}
 				{#if onmenu}
-					<IconButton label="More for {name}" size={28} variant="bare" onclick={(event) => onmenu(event.currentTarget as HTMLElement)}><Icon name="dots" size={16} /></IconButton>
+					<IconButton label="More for {name}" size={28} variant="bare" onclick={(event) => onmenu(event.currentTarget as HTMLElement)}><Icon name="ellipsis" size={16} /></IconButton>
 				{/if}
 			</span>
 		{/if}

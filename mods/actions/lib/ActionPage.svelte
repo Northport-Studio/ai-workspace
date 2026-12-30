@@ -67,7 +67,7 @@
 			<Button variant="primary" size="sm" disabled={!canEdit || !page.proposal || page.proposal.problems.length > 0} loading={page.busyVersion !== null} title={page.proposal?.problems.length ? page.proposal.problems[0] : !page.proposal ? "The agent has not proposed a version yet" : undefined} onclick={() => void page.saveDraft()}><span data-action-save>Save action</span></Button>
 		{:else}
 			{#if action.version?.number}<Button variant="secondary" size="sm" title="Versions" onclick={() => ontab("versions")}><Icon name="history" size={14} />v{action.version.number}</Button>{/if}
-			<Button variant="secondary" size="sm" title={page.cli} onclick={() => void page.copyCli()}><Icon name="terminal" size={14} /><span data-action-cli>CLI</span></Button>
+			<Button variant="secondary" size="sm" title={page.cli} onclick={() => void page.copyCli()}><Icon name="square-terminal" size={14} /><span data-action-cli>CLI</span></Button>
 			{#if workflow}
 				<Button variant="primary" size="sm" disabled={!page.canRun} onclick={() => ontab("run")}><Icon name="play" size={14} />Run</Button>
 			{:else}

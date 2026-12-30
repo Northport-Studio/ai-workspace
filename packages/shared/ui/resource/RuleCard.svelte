@@ -113,7 +113,7 @@
 			{#if actions}{@render actions()}{/if}
 			{#if tag}<span data-crew-changed={changed ? "" : undefined} data-rule-tag><Tag class={changed ? "border-warn bg-warn-bg text-warn-text" : ""}>{tag}</Tag></span>{/if}
 			{#if menu.length}
-				<span class="flex flex-none max-sm:[&_button]:size-11" data-rule-menu><IconButton label="Rule actions for {name}" size={28} variant="bare" {disabled} active={!!menuAnchor} onclick={(event: MouseEvent) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={16} /></IconButton></span>
+				<span class="flex flex-none max-sm:[&_button]:size-11" data-rule-menu><IconButton label="Rule actions for {name}" size={28} variant="bare" {disabled} active={!!menuAnchor} onclick={(event: MouseEvent) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="ellipsis" size={16} /></IconButton></span>
 			{/if}
 		</div>
 		{/if}
@@ -140,7 +140,7 @@
 						<span class="tabular-nums text-fg-muted">{index + 1}</span><AgentLogo provider={agent.provider} size={16} /><span class="min-w-0 truncate">{agent.label}</span>
 					</li>
 				{:else}
-					<li class="flex items-center gap-1.5 text-small text-fg-muted"><Icon name="warning" size={14} />No agent on this rule</li>
+					<li class="flex items-center gap-1.5 text-small text-fg-muted"><Icon name="triangle-alert" size={14} />No agent on this rule</li>
 				{/each}
 				{#if onorder && !disabled && addable.length}
 					<li>

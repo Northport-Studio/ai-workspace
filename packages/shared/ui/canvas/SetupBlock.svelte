@@ -46,7 +46,7 @@
 	<div class="flex flex-none items-center gap-2">
 		<Tag>Repository</Tag>
 		<span class="min-w-0 flex-1 text-body font-semibold">{title}</span>
-		<button type="button" aria-label="Cancel" class="grid size-8 place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => oncancel()}><Icon name="close" size={16} /></button>
+		<button type="button" aria-label="Cancel" class="grid size-8 place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => oncancel()}><Icon name="x" size={16} /></button>
 	</div>
 	{#if loading}
 		<span class="flex min-h-0 flex-1 items-start gap-2 px-0.5 py-1.5 text-small text-fg-muted"><Spinner size={14} />Loading…</span>

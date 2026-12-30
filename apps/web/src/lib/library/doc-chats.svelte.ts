@@ -228,7 +228,7 @@ export class DocChatsState {
 	}
 
 	/** A tab as it reads: its words, its icon, what it is doing. */
-	label(tab: SideTab): { text: string; icon: "chat" | "loader" | "file" | "grid" | "layers"; spin: boolean; badge?: string; dot: boolean } {
+	label(tab: SideTab): { text: string; icon: "message-square" | "loader" | "file" | "grid" | "layers"; spin: boolean; badge?: string; dot: boolean } {
 		if (tab.kind === "project") {
 			const project = this.projectOf(tab.id);
 			return { text: project?.title ?? "Project", icon: project?.working ? "loader" : "layers", spin: !!project?.working, badge: this.#badge(tab), dot: false };
@@ -240,7 +240,7 @@ export class DocChatsState {
 			return { text: block ? this.library.titleOf(block) : "Prototype", icon: working ? "loader" : block?.type === "spec" ? "file" : "grid", spin: working, badge: this.#badge(tab), dot: false };
 		}
 		const chat = this.session.chatTabs.chats.find((c) => c.id === tab.id);
-		if (!chat) return { text: "Chat", icon: "chat", spin: false, dot: false };
+		if (!chat) return { text: "Chat", icon: "message-square", spin: false, dot: false };
 		const entry = this.entry(chat);
 		return { text: entry.label, icon: entry.working ? "loader" : "chat", spin: entry.working, badge: this.#badge(tab), dot: entry.fresh && this.active !== tabKey(tab) };
 	}

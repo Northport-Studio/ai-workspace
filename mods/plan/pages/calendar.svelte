@@ -168,7 +168,7 @@
 
 	{#if open}
 		<div class="mx-4 mt-3 flex flex-col gap-1 rounded-card border border-line p-3" data-calendar-open>
-			<div class="flex items-center justify-between gap-2"><strong class="truncate">{open.title}</strong><IconButton label="Close" size={24} onclick={() => (open = null)}><Icon name="close" size={14} /></IconButton></div>
+			<div class="flex items-center justify-between gap-2"><strong class="truncate">{open.title}</strong><IconButton label="Close" size={24} onclick={() => (open = null)}><Icon name="x" size={14} /></IconButton></div>
 			<p class="text-small text-fg-muted">On {open.owner.name}'s calendar, {dayLabel(localDay(open.startsAt))}{open.allDay ? "" : ` · ${time(open.startsAt)}–${time(open.endsAt)}`}</p>
 			{#if open.notes}<p class="whitespace-pre-wrap text-small">{open.notes}</p>{/if}
 		</div>

@@ -312,11 +312,11 @@
 		{/each}
 		<MenuDivider />
 		<MenuItem onselect={() => ((newAt = null), void openConnectRepos())}>
-			{#snippet leading()}<Icon name="repo" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="book-marked" size={16} class="flex-none text-fg-muted" />{/snippet}
 			<span data-new-resource="repo">Connect a repository…</span>
 		</MenuItem>
 		<MenuItem onselect={() => ((newAt = null), void openSettings("repositories"))}>
-			{#snippet leading()}<Icon name="gear" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="settings" size={16} class="flex-none text-fg-muted" />{/snippet}
 			Manage repositories
 		</MenuItem>
 	</Menu>

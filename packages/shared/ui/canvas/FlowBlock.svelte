@@ -119,7 +119,7 @@
 		<ChangedFilesNotice count={changed} variant="block" {onreview} />
 		<div class="mt-auto flex min-w-0 items-center gap-2" data-nodrag>
 			{#if canEdit}<Button variant="secondary" size="sm" loading={running} disabled={running || steps.length === 0} onclick={() => onrun?.()}><Icon name="play" size={16} />{running ? "Running" : "Run now"}</Button>{/if}
-			<Button variant="ghost" size="sm" onclick={() => onopen?.()}><Icon name="expand" size={16} />Open</Button>
+			<Button variant="ghost" size="sm" onclick={() => onopen?.()}><Icon name="maximize-2" size={16} />Open</Button>
 			{#if history.length}<HistoryBars bars={history} label="Last runs" height={18} class="ml-auto" />{/if}
 		</div>
 	{/if}

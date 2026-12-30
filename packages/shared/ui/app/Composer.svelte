@@ -179,7 +179,7 @@
 				? []
 				: [
 						...(onscreenshot ? [{ id: "screenshot", label: "A screenshot", icon: "image" as const, hint: "⇧⌘S", run: () => onscreenshot() }] : []),
-						...(onrepository ? [{ id: "repository", label: "A repository", icon: "repo" as const, run: () => onrepository(attachButton!) }] : []),
+						...(onrepository ? [{ id: "repository", label: "A repository", icon: "book-marked" as const, run: () => onrepository(attachButton!) }] : []),
 						...roomSources,
 					]
 			: attachFromProp,
@@ -247,7 +247,7 @@
 	/** The + menu of the start composer: files, context, then the places it attaches from. */
 	const addSources = $derived<ComposerAttachSource[]>([
 		{ id: "device", label: "Attach files", icon: "paperclip", hint: "⌘U", run: () => picker?.click() },
-		...(onaddchip || canMention ? [{ id: "context", label: "Add context", icon: "at" as const, hint: "@", run: () => (onaddchip ? onaddchip(attachButton!) : void startMention()) }] : []),
+		...(onaddchip || canMention ? [{ id: "context", label: "Add context", icon: "at-sign" as const, hint: "@", run: () => (onaddchip ? onaddchip(attachButton!) : void startMention()) }] : []),
 		...attachFrom,
 	]);
 	const specOption = $derived(work && mode === "work" && !!onspecfirst);
@@ -488,7 +488,7 @@
 {#snippet assistButtons(cls: string)}
 	<!-- @ and /: the same two in every composer's bar (the chat's and the start box's); a comment's field has its own row. -->
 	{#if canMention}
-		<button type="button" {disabled} class={cls} aria-label="Add with @" title="Add a doc, a block, a repository or a file (@)" data-composer-mention onclick={() => void startMention()}><Icon name="at" size={16} /></button>
+		<button type="button" {disabled} class={cls} aria-label="Add with @" title="Add a doc, a block, a repository or a file (@)" data-composer-mention onclick={() => void startMention()}><Icon name="at-sign" size={16} /></button>
 	{/if}
 	{#if commands.length > 0}
 		<button type="button" {disabled} class={cls} aria-label="Commands" title="Commands (/)" data-composer-slash onclick={() => void startCommand()}>/</button>
@@ -530,7 +530,7 @@
 			<ComposerPicker icon="server" label={machine.label} ariaLabel="Runs on: {machine.label}" tip="Runs on" open={!!machine.open} {disabled} data-composer-machine="" onpick={machine.onpick} />
 		{/if}
 		{#if repository}
-			<ComposerPicker icon="repo" label={repository.label} detail={repository.detail} ariaLabel="Repository: {repository.label}{repository.detail ? ` ${repository.detail}` : ''}" tip="Repository and branch" open={!!repository.open} {disabled} data-composer-repo="" onpick={repository.onpick} />
+			<ComposerPicker icon="book-marked" label={repository.label} detail={repository.detail} ariaLabel="Repository: {repository.label}{repository.detail ? ` ${repository.detail}` : ''}" tip="Repository and branch" open={!!repository.open} {disabled} data-composer-repo="" onpick={repository.onpick} />
 		{/if}
 		</span>
 		<span class="flex-1 @max-sm:hidden"></span>
@@ -623,7 +623,7 @@
 		{/if}
 		{#if showChips || roundChip}
 			<div class="flex flex-wrap items-center gap-2 px-3 pt-3">
-				{#if roundChip}<span class="inline-flex h-8 flex-none items-center gap-2 rounded-control border border-gray-9 bg-bg-subtle px-2 text-small text-fg" data-composer-round><Icon name="grid" size={16} />{roundChip}</span>{/if}
+				{#if roundChip}<span class="inline-flex h-8 flex-none items-center gap-2 rounded-control border border-gray-9 bg-bg-subtle px-2 text-small text-fg" data-composer-round><Icon name="layout-grid" size={16} />{roundChip}</span>{/if}
 				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onopen={onopenchip} onadd={work ? undefined : onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} suggested={suggestedChips} onsuggest={onsuggestchip} dropping={!work && dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
 			</div>
 			{#if budget && chips.length > 0}<ContextBudgetBar used={budget.used} budget={budget.limit} partial={budget.partial} class="px-3 pt-2" />{/if}
@@ -677,7 +677,7 @@
 		{#if work && mode === "prototype" && specify}
 			<!-- What only a prototype asks for: its Specify. -->
 			<div class="flex flex-wrap items-center gap-2 px-3 pt-2" data-composer-work-row>
-				<button type="button" class={cx(secondary, specify.open && "bg-surface-active")} aria-expanded={specify.open} data-composer-specify-toggle onclick={() => specify.ontoggle(!specify.open)}><Icon name="sliders" size={14} />Specify</button>
+				<button type="button" class={cx(secondary, specify.open && "bg-surface-active")} aria-expanded={specify.open} data-composer-specify-toggle onclick={() => specify.ontoggle(!specify.open)}><Icon name="sliders-horizontal" size={14} />Specify</button>
 				<span class="flex-1"></span>
 			</div>
 		{/if}
@@ -714,11 +714,11 @@
 			{/if}
 			{#if working && editing}
 				<button type="button" disabled={!canSend} onclick={onsend} title="Save the queued message; it keeps its place" class={secondary} data-composer-save>Save</button>
-				{#if onstop}<button type="button" onclick={onstop} class={cx(secondary, "text-danger-text hover:bg-danger-bg @max-xs:px-2")} data-composer-stop><Icon name="stop" size={16} class="@max-xs:hidden" />Stop</button>{/if}
+				{#if onstop}<button type="button" onclick={onstop} class={cx(secondary, "text-danger-text hover:bg-danger-bg @max-xs:px-2")} data-composer-stop><Icon name="square" size={16} class="@max-xs:hidden" />Stop</button>{/if}
 			{:else if working}
 				{#if canSend && onsteer}
 					<button type="button" onclick={onsteer} aria-label="Steer" title="Push into the running turn: the agent reads it at its next step (⌘/Ctrl+Enter)" class={cx(secondary, "@max-sm:px-2")} data-composer-steer>
-						<Icon name="steer" size={16} class="@sm:hidden" /><span class="@max-sm:hidden">Steer</span>
+						<Icon name="corner-down-right" size={16} class="@sm:hidden" /><span class="@max-sm:hidden">Steer</span>
 					</button>
 				{/if}
 				{#if canSend}
@@ -726,7 +726,7 @@
 						<Icon name="send" size={16} class="@sm:hidden" /><span class="@max-sm:hidden">Queue</span>
 					</button>
 				{/if}
-				{#if onstop}<button type="button" onclick={onstop} class={cx(secondary, "text-danger-text hover:bg-danger-bg @max-xs:px-2")} data-composer-stop><Icon name="stop" size={16} class="@max-xs:hidden" />Stop</button>{/if}
+				{#if onstop}<button type="button" onclick={onstop} class={cx(secondary, "text-danger-text hover:bg-danger-bg @max-xs:px-2")} data-composer-stop><Icon name="square" size={16} class="@max-xs:hidden" />Stop</button>{/if}
 			{:else if sendLabel}
 				<button type="button" disabled={!canSend} onclick={onsend} class={secondary} data-composer-send>{editing ? "Save" : sendLabel}</button>
 			{:else}
@@ -797,7 +797,7 @@
 		{#if startWays}
 			<!-- Other ways to start the same text; Create an empty project stays in the + menu, Write a spec first in the mode menu. -->
 			<button type="button" role="menuitem" class={menuRow} disabled={!canSend} data-composer-start-way="open" onclick={() => ((startAnchor = null), onsend())}>
-				<Icon name="branch" size={16} class="flex-none" /><span class="min-w-0 flex-1">Start and open the project</span><span class="flex-none text-fg-muted">⌘↵</span>
+				<Icon name="git-branch" size={16} class="flex-none" /><span class="min-w-0 flex-1">Start and open the project</span><span class="flex-none text-fg-muted">⌘↵</span>
 			</button>
 			{#if onstay}
 				<button type="button" role="menuitem" class={menuRow} disabled={!canSend} data-tip="The project starts; you stay on this page" data-composer-start-way="stay" onclick={() => ((startAnchor = null), onstay())}>

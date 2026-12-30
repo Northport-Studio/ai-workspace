@@ -19,7 +19,7 @@
 	<div class="flex flex-none items-center gap-[2px] border-b border-line px-2 py-1">
 		{@render tabs?.()}
 		<div class="min-w-0 flex-1"></div>
-		<span class="flex flex-none" data-panel-close><IconButton label="Close panel" size={28} onclick={() => onclose()}><Icon name="close" size={16} /></IconButton></span>
+		<span class="flex flex-none" data-panel-close><IconButton label="Close panel" size={28} onclick={() => onclose()}><Icon name="x" size={16} /></IconButton></span>
 	</div>
 	<div class="flex min-h-0 flex-1 flex-col overflow-auto">
 		{@render children()}

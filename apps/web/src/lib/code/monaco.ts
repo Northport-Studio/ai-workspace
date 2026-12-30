@@ -15,10 +15,10 @@ import CssWorker from "monaco-editor/esm/vs/language/css/css.worker?worker";
 import HtmlWorker from "monaco-editor/esm/vs/language/html/html.worker?worker";
 import JsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker";
 import TsWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker";
+import { MONACO_THEMES, type ShownTheme } from "@yard/shared/ui/editor-themes.ts";
 import { specifierAt, type SpecifierHit } from "./navigation.ts";
 
 export type Monaco = typeof monaco;
-export type MonacoTheme = "paper" | "dark";
 
 const WORKERS: Record<string, new () => Worker> = {
 	json: JsonWorker,
@@ -110,93 +110,20 @@ export function languageOverride(path: string): string | undefined {
 	return LANGUAGE_BY_EXTENSION[path.slice(path.lastIndexOf(".") + 1).toLowerCase()];
 }
 
-let probe: CanvasRenderingContext2D | null = null;
-
 /**
- * A theme variable (`--bg`, `--text-muted`, `--code-keyword`, …) as the `#rrggbb[aa]` Monaco wants. The
- * browser resolves it: the colour is painted on one pixel and read back. `alpha` scales its opacity.
- */
-function token(name: string, alpha = 1): string {
-	probe ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-	const value = getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
-	if (!probe || !value) return "#808080";
-	probe.clearRect(0, 0, 1, 1);
-	probe.fillStyle = value;
-	probe.fillRect(0, 0, 1, 1);
-	const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
-	const hex = (n: number) => Math.round(n).toString(16).padStart(2, "0");
-	const opacity = ((a ?? 255) / 255) * alpha;
-	return `#${hex(r ?? 0)}${hex(g ?? 0)}${hex(b ?? 0)}${opacity < 1 ? hex(opacity * 255) : ""}`;
-}
-
-/** A `#rrggbb` colour that light text reads on. */
-function isDark(hex: string): boolean {
-	const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255);
-	return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0) < 0.5;
-}
-
-function rules(): monaco.editor.ITokenThemeRule[] {
-	const color = (name: string) => token(name).slice(1, 7);
-	return [
-		{ token: "comment", foreground: color("code-comment"), fontStyle: "italic" },
-		{ token: "keyword", foreground: color("code-keyword") },
-		{ token: "string", foreground: color("code-string") },
-		{ token: "regexp", foreground: color("code-string") },
-		{ token: "number", foreground: color("code-number") },
-		{ token: "constant", foreground: color("code-number") },
-		{ token: "type", foreground: color("code-title") },
-		{ token: "tag", foreground: color("code-tag") },
-		{ token: "metatag", foreground: color("code-tag") },
-		{ token: "attribute.name", foreground: color("code-number") },
-		{ token: "attribute.value", foreground: color("code-string") },
-		{ token: "delimiter", foreground: color("text-muted") },
-		{ token: "identifier", foreground: color("text") },
-	];
-}
-
-/**
- * Defines the Yard theme from the theme variables as they are right now: light or dark, whichever is shown.
- * Safe to call again; the editor calls it when the theme changes.
+ * Defines Pane's two editor themes (`@yard/pane/themes/monaco-{light,dark}.json`). Safe to call again. The last
+ * line's number (after the final newline) is dimmed by default, below 4.5:1: it takes the other numbers' colour.
  */
 export function defineThemes(): void {
-	monaco.editor.defineTheme("yard", {
-		base: isDark(token("bg")) ? "vs-dark" : "vs",
-		inherit: true,
-		rules: rules(),
-		colors: {
-			"editor.background": token("surface"),
-			"editor.foreground": token("text"),
-			"editorLineNumber.foreground": token("text-muted"),
-			// The last line's number (after the final newline) is dimmed by default, below 4.5:1: the same muted text instead.
-			"editorLineNumber.dimmedForeground": token("text-muted"),
-			"editorLineNumber.activeForeground": token("text"),
-			"editorCursor.foreground": token("accent"),
-			"editor.selectionBackground": token("accent", 0.25),
-			"editor.inactiveSelectionBackground": token("accent", 0.12),
-			"editor.lineHighlightBackground": token("bg-subtle"),
-			"editor.lineHighlightBorder": token("bg-subtle"),
-			"editorIndentGuide.background1": token("line"),
-			"editorIndentGuide.activeBackground1": token("line-strong"),
-			"editorWhitespace.foreground": token("line-strong"),
-			"editorBracketMatch.background": token("surface-active"),
-			"editorBracketMatch.border": token("line-strong"),
-			"editorWidget.background": token("surface"),
-			"editorWidget.border": token("line-strong"),
-			"editorGutter.background": token("surface"),
-			"scrollbarSlider.background": token("text-muted", 0.25),
-			"scrollbarSlider.hoverBackground": token("text-muted", 0.4),
-			"scrollbarSlider.activeBackground": token("text-muted", 0.55),
-			"editorOverviewRuler.border": token("line"),
-			"inputValidation.infoBackground": token("surface"),
-			"inputValidation.infoBorder": token("line-strong"),
-			"inputValidation.infoForeground": token("text"),
-			focusBorder: token("focus"),
-		},
-	});
+	for (const shown of ["light", "dark"] as const) {
+		const { base, inherit, rules, colors } = MONACO_THEMES[shown];
+		const numbers = colors["editorLineNumber.foreground"];
+		monaco.editor.defineTheme(themeName(shown), { base, inherit, rules, colors: numbers ? { ...colors, "editorLineNumber.dimmedForeground": numbers } : colors });
+	}
 }
 
-/** Both surfaces use the one theme; it follows light and dark. */
-export const themeName = (_theme: MonacoTheme): string => "yard";
+/** The editor theme for the light or dark shown on the page. */
+export const themeName = (shown: ShownTheme): string => `pane-${shown}`;
 
 /** The mono font of the design, as the editor option wants it. */
 export const monoFont = (): string => getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace";

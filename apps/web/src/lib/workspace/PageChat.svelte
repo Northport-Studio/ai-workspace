@@ -68,7 +68,7 @@
 			{#each [{ id: "chat" as const, label: "Chat" }, { id: "context" as const, label: `Context ${pinContext?.count ?? 0}` }] as tab (tab.id)}
 				<button type="button" role="tab" aria-selected={pinTab === tab.id} class={["relative flex items-center border-none bg-transparent px-3 text-body", pinTab === tab.id ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent-text" : "text-fg-muted hover:text-fg"]} data-chat-pin-tab={tab.id} onclick={() => (session.chatPinTab = tab.id)}>{tab.label}</button>
 			{/each}
-			{#if closable && pinTab === "context"}<span class="flex-1"></span><span class="flex items-center"><IconButton label="Close" size={44} onclick={() => layout.setChat("minimised")}><Icon name="close" size={20} /></IconButton></span>{/if}
+			{#if closable && pinTab === "context"}<span class="flex-1"></span><span class="flex items-center"><IconButton label="Close" size={44} onclick={() => layout.setChat("minimised")}><Icon name="x" size={20} /></IconButton></span>{/if}
 		</div>
 	{/if}
 {/snippet}
@@ -100,7 +100,7 @@
 		<div class="flex flex-none items-stretch border-t border-line bg-bg px-3 py-1.5" data-chat-window="minimised" data-chat-bar-phone>
 			<div class="flex min-w-0 flex-1 items-stretch" data-chat-bar data-chat-status={session.chat?.status} data-chat-id={tabs.selectedId ?? undefined}>
 				<button type="button" aria-label={`Open chat: ${agentName}${doing ? ` ${doing.said}` : ""}${unread ? `, ${unread} unread` : ""}`} class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-left text-body text-fg-muted" data-chat-running={running || undefined} data-chat-field onclick={() => layout.setChat("open")}>
-					{#if running}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{:else}<Icon name="chat" size={16} class="flex-none" />{/if}
+					{#if running}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{:else}<Icon name="message-square" size={16} class="flex-none" />{/if}
 					<span class="min-w-0 flex-1 truncate">{running ? "The agent is working" : doing?.word === "Waiting for your answer" ? doing.word : prompt}</span>
 					{#if unread}<span class="flex-none rounded-full bg-accent px-1.5 text-small font-medium text-accent-contrast" data-chat-unread>{unread}</span>{/if}
 				</button>
@@ -110,7 +110,7 @@
 		<div class="absolute bottom-3 right-3 z-20 flex flex-none items-stretch" bind:this={corner} data-canvas-dock data-chat-window="minimised">
 			<div class="flex flex-none items-stretch" data-chat-bar data-chat-status={session.chat?.status} data-chat-id={tabs.selectedId ?? undefined}>
 				<button type="button" aria-label={`Open chat: ${agentName}${doing ? ` ${doing.said}` : ""}${unread ? `, ${unread} unread` : ""}`} class="flex h-9 flex-none items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-body text-fg shadow-overlay transition-colors duration-150 hover:bg-surface-hover" data-chat-running={running || undefined} data-tip={`Open chat (${shortcut})`} onclick={() => layout.setChat("open")}>
-					{#if running}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{:else}<Icon name="chat" size={16} class="flex-none text-fg-muted" />{/if}
+					{#if running}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{:else}<Icon name="message-square" size={16} class="flex-none text-fg-muted" />{/if}
 					<span class="whitespace-nowrap font-medium">{agentName}</span>
 					{#if doing}<span class="whitespace-nowrap text-small text-fg-muted" data-chat-doing>{doing.word}</span>{/if}
 					{#if unread}<span class="flex-none rounded-full bg-accent px-1.5 text-small font-medium text-accent-contrast" data-chat-unread>{unread}</span>{/if}

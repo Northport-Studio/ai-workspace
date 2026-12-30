@@ -110,7 +110,7 @@
 
 <Card layout="item" eyebrow="Needs a machine" title={label} description={why || undefined} class={metHere || chosenId ? "" : "border-line-strong"} data={{ "data-needs-card": "", "data-needs-met-here": metHere ? "" : undefined }}>
 	{#if metHere}
-		<span class="flex items-center gap-2 text-body text-fg" role="status" data-needs-here><Icon name="check-circle" size={16} class="flex-none text-ok-text" />This box already has it: checks run here.</span>
+		<span class="flex items-center gap-2 text-body text-fg" role="status" data-needs-here><Icon name="circle-check" size={16} class="flex-none text-ok-text" />This box already has it: checks run here.</span>
 	{:else if !loaded}
 		<span class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={14} tone="current" />Looking for computers…</span>
 	{:else}

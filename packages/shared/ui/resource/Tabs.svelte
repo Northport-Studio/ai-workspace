@@ -304,9 +304,9 @@
 				<button type="button" {...item.closeData} aria-hidden="true" tabindex={-1} aria-label="Close {item.label}" data-tip={item.dirty ? "Unsaved changes. Close" : "Close"} draggable="false" class={cx("inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-opacity duration-150 hover:bg-surface-active hover:text-fg", !on && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} onclick={(event) => (event.preventDefault(), onclose?.(item.value))}>
 					{#if item.dirty}
 						<span class="h-[7px] w-[7px] rounded-full bg-warn group-hover:hidden"></span>
-						<Icon name="close" size={14} class="hidden group-hover:block" />
+						<Icon name="x" size={14} class="hidden group-hover:block" />
 					{:else}
-						<Icon name="close" size={14} />
+						<Icon name="x" size={14} />
 					{/if}
 				</button>
 			{/if}

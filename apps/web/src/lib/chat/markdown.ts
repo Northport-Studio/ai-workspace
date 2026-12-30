@@ -19,7 +19,7 @@ import { constraintTags, DECISION_STATE_LABEL, readDecisions, readReference, rea
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
 import { mentionChipHtml, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
 import type { Reference } from "@yard/shared/doc";
-import { ICONS } from "@yard/shared/ui/icons.ts";
+import { iconSvg } from "@yard/shared/ui/icons.ts";
 import { escapeHtml } from "@yard/shared";
 import { highlightLines, languageFor } from "#lib/code/highlight.ts";
 import { downloadUrl } from "#lib/files/download.ts";
@@ -211,7 +211,7 @@ const savable = (path: string) => {
 function downloadButton(path: string, url: string): string {
 	const name = fileNameOf(withoutLine(path));
 	const label = escapeHtml(`Download ${name}`);
-	return `<a href="${escapeHtml(downloadUrl(url))}" download="${escapeHtml(name)}" class="file-download" data-file-download aria-label="${label}" title="${label}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS.download}</svg></a>`;
+	return `<a href="${escapeHtml(downloadUrl(url))}" download="${escapeHtml(name)}" class="file-download" data-file-download aria-label="${label}" title="${label}">${iconSvg("download", 16, 2.25)}</a>`;
 }
 
 /** Where the file a link or a name points at is saved from, when it gets a Download button. */

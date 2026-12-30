@@ -841,6 +841,8 @@ export const chatQueue = pgTable(
 		resumesTurnId: text("resumes_turn_id"),
 		/** Held while its agent account is out of AI usage: the `agent_usage_limit` key. Nothing after it in its chat runs meanwhile. */
 		heldBy: text("held_by"),
+		/** The `item_queue` entry a Start work made this message from (W4); not a foreign key, `item_queue` lives in item.ts. */
+		itemQueueId: text("item_queue_id"),
 		/** Sent by another project's agent (`yard project message`): that project. A turn it starts never wakes another agent. */
 		fromContainerId: text("from_container_id").references(() => container.id, { onDelete: "set null" }),
 		/** The page the message was written on, when the agent is told about it: `quick-start`. */

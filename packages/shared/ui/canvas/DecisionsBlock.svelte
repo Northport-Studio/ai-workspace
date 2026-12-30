@@ -106,7 +106,7 @@
 					<span role="cell" class="flex min-w-0 items-center">
 						{@render cell(i, "why", row.why, "Why", "flex-1 text-fg-muted")}
 						{#if editable}
-							<IconButton label="Remove row" size={24} class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onclick={() => remove(i)}><Icon name="close" size={14} /></IconButton>
+							<IconButton label="Remove row" size={24} class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onclick={() => remove(i)}><Icon name="x" size={14} /></IconButton>
 						{/if}
 					</span>
 				</div>

@@ -54,14 +54,14 @@
 			{#if status}<Status variant="plain" label={status.label} tone={status.tone} />{/if}
 		</div>
 		{#if href}<span data-report-open><Button variant="secondary" size="sm" {href}>Open project</Button></span>{/if}
-		<IconButton label="Close" size={32} onclick={() => onclose?.()}><Icon name="close" size={16} /></IconButton>
+		<IconButton label="Close" size={32} onclick={() => onclose?.()}><Icon name="x" size={16} /></IconButton>
 	</header>
 	<Tabs
 		variant="underline"
 		label="This card's work"
 		class="flex-none px-4"
 		value={tab}
-		items={[{ value: "report", label: "report.md", icon: "file-text" }, { value: "changes", label: "Changes", icon: "branch" }, { value: "chat", label: "Chat", icon: "chat" }]}
+		items={[{ value: "report", label: "report.md", icon: "file-text" }, { value: "changes", label: "Changes", icon: "git-branch" }, { value: "chat", label: "Chat", icon: "message-square" }]}
 		onchange={(value) => ontab?.(value as ReportPanelTab)}
 	/>
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4" data-scroll data-report-body>

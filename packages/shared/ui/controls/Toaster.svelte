@@ -54,7 +54,7 @@
 			{#if toast.action}
 				<button type="button" class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 font-medium text-fg transition-colors hovered:bg-surface-hover pressed:border-gray-9 pressed:bg-surface-active" aria-keyshortcuts={toast.action.ariaKeys} data-toast-action onclick={() => onaction?.(toast.id)}>{#if toast.action.icon}<Icon name={toast.action.icon} size={16} />{/if}{toast.action.label}</button>
 			{/if}
-			<button type="button" aria-label="Dismiss" data-tip="Dismiss" class="grid h-8 w-8 flex-none place-items-center rounded-control text-fg-muted transition-colors hovered:bg-surface-hover hovered:text-fg pressed:bg-surface-active" onclick={() => ondismiss(toast.id)}><Icon name="close" size={16} /></button>
+			<button type="button" aria-label="Dismiss" data-tip="Dismiss" class="grid h-8 w-8 flex-none place-items-center rounded-control text-fg-muted transition-colors hovered:bg-surface-hover hovered:text-fg pressed:bg-surface-active" onclick={() => ondismiss(toast.id)}><Icon name="x" size={16} /></button>
 		</div>
 	{/each}
 </div>

@@ -40,11 +40,11 @@ interface Choice<T extends string> {
 }
 
 export const WORKSPACE_CHOICES: Choice<WorkspaceDefault>[] = [
-	{ value: "workspace", label: "The whole workspace", description: "Every doc, every block on its canvases and every repository connected to it.", icon: "board" },
-	{ value: "selected", label: "Only what I select", description: "Nothing but your message until you select blocks, docs or repositories.", icon: "pointer" },
+	{ value: "workspace", label: "The whole workspace", description: "Every doc, every block on its canvases and every repository connected to it.", icon: "frame" },
+	{ value: "selected", label: "Only what I select", description: "Nothing but your message until you select blocks, docs or repositories.", icon: "mouse-pointer-2" },
 ];
 
 export const PROJECT_CHOICES: Choice<ProjectDefault>[] = [
 	{ value: "project", label: "The whole project", description: "The spec, the linked blocks and the project's files.", icon: "layers" },
-	{ value: "selected", label: "Only the spec and what I select", description: "The project's spec, and nothing else until you select more.", icon: "pointer" },
+	{ value: "selected", label: "Only the spec and what I select", description: "The project's spec, and nothing else until you select more.", icon: "mouse-pointer-2" },
 ];

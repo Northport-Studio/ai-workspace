@@ -130,12 +130,12 @@
 			<Button variant="secondary" size="lg" loading={sending} disabled={!canSend} onclick={() => onsend?.()}>Send</Button>
 		</div>
 	{:else if state === "sent"}
-		<span class="flex items-center gap-2 text-body text-fg" role="status"><Icon name="check-circle" size={16} class="flex-none text-ok-text" />{sentText}</span>
+		<span class="flex items-center gap-2 text-body text-fg" role="status"><Icon name="circle-check" size={16} class="flex-none text-ok-text" />{sentText}</span>
 	{:else}
 		{#if state === "connected"}
-			<span class="flex items-center gap-2 text-body font-medium text-ok-text" role="status"><Icon name="check-circle" size={16} class="flex-none" />{connectedText}</span>
+			<span class="flex items-center gap-2 text-body font-medium text-ok-text" role="status"><Icon name="circle-check" size={16} class="flex-none" />{connectedText}</span>
 		{:else if state === "created"}
-			<span class="flex items-start gap-2 break-words text-body text-fg" role="status" data-chat-action-created><Icon name="check-circle" size={16} class="mt-1 flex-none text-ok-text" /><span class="min-w-0">{createdText}</span></span>
+			<span class="flex items-start gap-2 break-words text-body text-fg" role="status" data-chat-action-created><Icon name="circle-check" size={16} class="mt-1 flex-none text-ok-text" /><span class="min-w-0">{createdText}</span></span>
 		{/if}
 		{#if error}<span class="text-small text-danger-text" role="alert" data-chat-action-error>{error}</span>{/if}
 		{#if actions.length > 0}

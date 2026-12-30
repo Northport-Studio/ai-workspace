@@ -4,37 +4,12 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { WS_URL } from "#lib/env.ts";
 import { directFailed, directTicket } from "#lib/realtime/direct.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { xtermTheme } from "@yard/shared/ui/editor-themes.ts";
 import { appearance, themeVar } from "#lib/state/appearance.svelte.ts";
 import { TerminalClient } from "./client.ts";
 
-/** The terminal's colours from the theme variables, light or dark, whichever is shown. */
-function terminalTheme() {
-	const background = themeVar("--surface", "#ffffff");
-	return {
-		background,
-		foreground: themeVar("--text", "#1b211e"),
-		cursor: themeVar("--accent-text", "#4f630c"),
-		cursorAccent: background,
-		selectionBackground: themeVar("--surface-active", "#dfe3dc"),
-		selectionForeground: themeVar("--text", "#1b211e"),
-		black: themeVar("--gray-12"),
-		red: themeVar("--danger-text"),
-		green: themeVar("--ok-text"),
-		yellow: themeVar("--warn-text"),
-		blue: themeVar("--info-text"),
-		magenta: themeVar("--code-tag"),
-		cyan: themeVar("--info-text"),
-		white: themeVar("--gray-11"),
-		brightBlack: themeVar("--gray-11"),
-		brightRed: themeVar("--danger-text"),
-		brightGreen: themeVar("--ok-text"),
-		brightYellow: themeVar("--warn-text"),
-		brightBlue: themeVar("--info-text"),
-		brightMagenta: themeVar("--code-tag"),
-		brightCyan: themeVar("--info-text"),
-		brightWhite: themeVar("--gray-12"),
-	};
-}
+/** The terminal's colours: Pane's xterm theme (`@yard/pane/themes/xterm.ts`) for the light or dark shown. */
+const terminalTheme = () => xtermTheme(appearance.resolved);
 
 /** Yard's own fallback for the boxes, blocks and symbols agent TUIs draw (`terminal-symbols.css`). */
 const SYMBOLS = "Yard Terminal Symbols";

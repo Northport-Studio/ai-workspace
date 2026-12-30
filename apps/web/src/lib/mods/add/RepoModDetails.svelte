@@ -60,7 +60,7 @@
 	<div class="flex flex-col gap-2">
 		<h3 class="m-0 text-small font-semibold text-fg-muted">It asks for</h3>
 		{#if !mod.needs.length && !mod.missing.length && mod.runs && !mod.problems.length}
-			<p class="m-0 flex items-center gap-2 text-body"><Icon name="check-circle" size={16} class="text-ok" />Nothing: it runs with what Yard gives every mod.</p>
+			<p class="m-0 flex items-center gap-2 text-body"><Icon name="circle-check" size={16} class="text-ok" />Nothing: it runs with what Yard gives every mod.</p>
 		{/if}
 		<ul class="m-0 flex list-none flex-col gap-1.5 p-0">
 			{#each mod.needs as need (need)}
@@ -71,11 +71,11 @@
 				</li>
 			{/each}
 			{#each mod.missing as need (need)}
-				<li class="flex items-center gap-2 text-body text-danger"><Icon name="x-circle" size={16} /><span>Needs <code>{need}</code>, not in this repo or here</span></li>
+				<li class="flex items-center gap-2 text-body text-danger"><Icon name="circle-x" size={16} /><span>Needs <code>{need}</code>, not in this repo or here</span></li>
 			{/each}
-			{#if !mod.runs}<li class="flex items-center gap-2 text-body text-danger"><Icon name="x-circle" size={16} />Made for a newer Yard: it installs once Yard updates.</li>{/if}
+			{#if !mod.runs}<li class="flex items-center gap-2 text-body text-danger"><Icon name="circle-x" size={16} />Made for a newer Yard: it installs once Yard updates.</li>{/if}
 			{#each mod.problems as p (p.path + p.message)}
-				<li class="flex items-center gap-2 text-body text-danger"><Icon name="alert" size={16} /><span><code>{p.path}</code>: {p.message}</span></li>
+				<li class="flex items-center gap-2 text-body text-danger"><Icon name="circle-alert" size={16} /><span><code>{p.path}</code>: {p.message}</span></li>
 			{/each}
 		</ul>
 		{#if mod.needs.length}<p class="m-0 text-small text-fg-muted">Untick what you do not want it to have: it installs without it. Mods run with only what they ask for.</p>{/if}
@@ -107,7 +107,7 @@
 	</div>
 
 	<div class="flex flex-wrap items-center gap-2">
-		{#if code}<Button variant="secondary" size="sm" href={code} external><Icon name="external" size={14} />Read the code</Button>{/if}
+		{#if code}<Button variant="secondary" size="sm" href={code} external><Icon name="external-link" size={14} />Read the code</Button>{/if}
 		{#if canEdit && !mod.installed}<Button variant="secondary" size="sm" disabled={!!mod.missing.length || !mod.runs || !!mod.problems.length} loading={model.busy === "install" && count === 1 && model.picked[0] === mod.path} onclick={() => oncopy(mod)}>Copy and change</Button>{/if}
 		<span class="flex-1"></span>
 		{#if canEdit}<Button variant="primary" size="sm" disabled={!count} loading={model.busy === "install"} onclick={oninstall}>Install {count === 1 ? "1 mod" : `${count || ""} mods`}</Button>{/if}

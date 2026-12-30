@@ -3,25 +3,32 @@
 	import { page } from "$app/state";
 	import { tick } from "svelte";
 	import { Button, Icon, ICON_NAMES, Logo, Segmented, Tag, Toggle } from "@yard/shared/ui";
-	import { CATALOG } from "#lib/catalog/registry.ts";
+	import "@yard/shared/ui/specimen.css";
+	import { CATALOG, resolveSection } from "#lib/catalog/registry.ts";
 	import { argsFromParams, collectStories, type Args, type Story } from "#lib/catalog/story.ts";
-
 
 	const STORIES = collectStories();
 	/** `?c=` opens one story per component: the one titled as the component, not a variant titled "Picker: branches". */
 	const byName = new Map<string, Story>();
 	for (const s of STORIES) if (s.title === s.component || byName.get(s.component)?.title !== s.component) byName.set(s.component, s);
 
+	/** The section a component is shown in: the one whose `covers` lists it, else its story's (old ids resolve). */
+	const coveredIn = new Map<string, string>();
+	for (const section of CATALOG) for (const name of section.covers) coveredIn.set(name, section.id);
+	const sectionOf = (s: Story) => coveredIn.get(s.component) ?? resolveSection(s.section);
+
 	/** Tree: section → components, each driven by its story's controls. */
 	const TREE = CATALOG.map((section) => {
-		const names = [...new Set([...section.covers, ...STORIES.filter((s) => s.section === section.id).map((s) => s.component)])].sort();
+		const names = [...new Set([...section.covers, ...STORIES.filter((s) => sectionOf(s) === section.id).map((s) => s.component)])].sort();
 		return { section, items: names.map((name) => ({ name, story: byName.get(name) })) };
 	});
 	const PRESENTED = TREE.flatMap((t) => t.items).length;
 
 	const q = $derived(page.url.searchParams);
 	const pickedName = $derived(q.get("c"));
-	const sectionId = $derived(q.get("section"));
+	/** `?section=` takes an old section id too (`primitives`, `tokens`, ...). */
+	const sectionId = $derived(q.get("section") ? resolveSection(q.get("section")!) : null);
+	const scale = $derived(q.get("scale") === "comfortable" ? "comfortable" : "compact");
 	const tab = $derived((q.get("tab") ?? "canvas") as "canvas" | "states" | "docs");
 	const viewport = $derived(q.get("vp") ?? "fit");
 	const background = $derived((q.get("bg") ?? "surface") as "surface" | "bg" | "paper" | "canvas");
@@ -64,7 +71,7 @@
 	}
 	const pick = (name: string) => {
 		treeOpen = false;
-		return goto(`/design-system?c=${encodeURIComponent(name)}${theme !== "light" ? `&theme=${theme}` : ""}`, { reset: true });
+		return goto(`/design-system?c=${encodeURIComponent(name)}${theme !== "light" ? `&theme=${theme}` : ""}${scale !== "compact" ? `&scale=${scale}` : ""}`, { reset: true });
 	};
 	function setArg(key: string, value: string | number | boolean) {
 		if (!story) return;
@@ -84,6 +91,10 @@
 	const boxClass = $derived(`rounded-panel border border-line p-4 text-fg ${SURFACE[surface] ?? "bg-surface"}`);
 	const themes = $derived(theme === "both" ? (["light", "dark"] as const) : ([theme] as const));
 
+	const SCALE_ITEMS = [
+		{ value: "compact", label: "Compact 13" },
+		{ value: "comfortable", label: "Comfortable 14" },
+	];
 	const THEME_ITEMS = [
 		{ value: "light", label: "Light" },
 		{ value: "dark", label: "Dark" },
@@ -117,7 +128,7 @@
 		<select
 			class="h-8 min-w-0 rounded-control border border-line bg-surface px-2 text-small text-fg"
 			{value}
-			onchange={(e) => go({ [key]: e.currentTarget.value === (key === "vp" ? "fit" : key === "bg" ? "surface" : "light") ? null : e.currentTarget.value })}
+			onchange={(e) => go({ [key]: e.currentTarget.value === (key === "vp" ? "fit" : key === "bg" ? "surface" : key === "scale" ? "compact" : "light") ? null : e.currentTarget.value })}
 		>
 			{#each items as item (item.value)}<option value={item.value}>{item.label}</option>{/each}
 		</select>
@@ -126,7 +137,7 @@
 
 {#snippet preview(s: Story, p: Args, copy: "light" | "dark", width: number | null)}
 	{@const Render = s.render}
-	<div class="theme-{copy} min-w-0 max-w-full overflow-x-auto {boxClass}" style:width={width ? `${width}px` : undefined} data-theme-copy={copy} data-component={s.component}>
+	<div class="p-{copy} min-w-0 max-w-full overflow-x-auto {boxClass}" style:width={width ? `${width}px` : undefined} data-theme-copy={copy} data-component={s.component}>
 		<!-- Grows while a dialog is open in it, so the dialog is seen whole instead of cut to the frame. -->
 		<div class="relative flex min-h-[96px] flex-wrap items-center justify-start gap-3 [transform:translateZ(0)] overflow-hidden has-[[role=dialog]]:min-h-[640px]" data-portal-root style:width={s.frame?.width ? `${s.frame.width}px` : undefined} style:min-height={s.frame?.height ? `${s.frame.height}px` : undefined}>
 			<Render {...p} />
@@ -134,7 +145,7 @@
 	</div>
 {/snippet}
 
-<div class="flex min-h-dvh flex-col bg-bg text-fg">
+<div class="flex min-h-dvh flex-col bg-bg text-fg" data-scale={scale} data-catalog>
 	<header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-[16px] py-[10px]">
 		<Logo href="/" />
 		<a href="/design-system" class="text-small font-medium text-fg">Design system</a>
@@ -143,6 +154,7 @@
 		</button>
 		<div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 md:ml-auto">
 			{@render toolbarSelect("Theme", theme, THEME_ITEMS, "theme")}
+			{@render toolbarSelect("Scale", scale, SCALE_ITEMS, "scale")}
 			{#if story}
 				{@render toolbarSelect("Viewport", viewport, VIEWPORT_ITEMS, "vp")}
 				{@render toolbarSelect("Background", background, BG_ITEMS, "bg")}
@@ -184,10 +196,10 @@
 
 		<main class="{treeOpen ? 'hidden md:flex' : 'flex'} min-w-0 flex-1 flex-col gap-[20px] px-[16px] py-[20px] md:px-[32px]">
 			{#if story}
-				<div class="flex flex-col gap-1.5" data-section={story.section}>
+				<div class="flex flex-col gap-1.5" data-section={sectionOf(story)}>
 					<div class="flex flex-wrap items-baseline gap-x-3">
 						<h1 class="m-0 text-h2 font-semibold">{story.title}</h1>
-						<span class="text-small text-fg-muted">{CATALOG.find((s) => s.id === story.section)?.title}</span>
+						<span class="text-small text-fg-muted">{CATALOG.find((s) => s.id === sectionOf(story))?.title}</span>
 					</div>
 					{#if story.note}<p class="m-0 text-small text-fg-muted">{story.note}</p>{/if}
 					<div class="mt-1 max-w-full overflow-x-auto"><Segmented items={TABS} value={tab} label="View" onchange={(v) => go({ tab: v === "canvas" ? null : v })} /></div>
@@ -292,7 +304,7 @@
 						<p class="m-0 text-small text-fg-muted">{shownSection.blurb}</p>
 					</div>
 					{#if Section}<Section />{/if}
-					{#each STORIES.filter((s) => s.section === shownSection.id) as s (s.title)}
+					{#each STORIES.filter((s) => sectionOf(s) === shownSection.id) as s (s.title)}
 						<section id={s.component} class="flex min-w-0 flex-col gap-2">
 							<h2 class="m-0 text-body font-semibold"><a href="/design-system?c={encodeURIComponent(s.component)}">{s.title}</a></h2>
 							<div class="grid min-w-0 grid-cols-1 gap-3 {theme === 'both' ? 'xl:grid-cols-2' : ''}">

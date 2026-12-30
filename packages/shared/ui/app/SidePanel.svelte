@@ -70,7 +70,7 @@
 				<h2 class="m-0 text-h3 font-semibold">{title}</h2>
 				{#if description}<p class="m-0 text-small text-fg-muted">{description}</p>{/if}
 			</div>
-			<IconButton label="Close" size={32} variant="bare" onclick={onclose}><Icon name="close" size={16} /></IconButton>
+			<IconButton label="Close" size={32} variant="bare" onclick={onclose}><Icon name="x" size={16} /></IconButton>
 		</header>
 		<div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
 			{@render children()}

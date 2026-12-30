@@ -245,7 +245,7 @@
 				onexpand();
 			}}
 		>
-			<Icon name="expand" size={14} />
+			<Icon name="maximize-2" size={14} />
 		</button>
 	{/if}
 

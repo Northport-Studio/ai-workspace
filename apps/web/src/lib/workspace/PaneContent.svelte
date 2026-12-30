@@ -7,7 +7,6 @@
 	import { fileHref } from "#lib/chat/file-links.svelte.ts";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import DiffFile from "#lib/code/DiffFile.svelte";
-	import "#lib/code/highlight.css";
 	import ReportCard from "#lib/container/ReportCard.svelte";
 	import { projectViewHref } from "./view-tabs.ts";
 	import { PANE_FRAME, paneProject, type PaneEntry, type PaneStack } from "./pane.svelte.ts";

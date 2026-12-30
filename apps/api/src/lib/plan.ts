@@ -274,7 +274,7 @@ export async function checkTaskFields(db: Db, workspaceId: string, body: TaskFie
 }
 
 /** Make a task: the workspace's next number, last in order. Checked first; its links and search entry written after. */
-export async function createTask(db: Db, workspaceId: string, userId: string, body: z.infer<typeof CreateTaskBody>): Promise<TaskRow> {
+export async function createTask(db: Db, workspaceId: string, userId: string, body: z.infer<typeof CreateTaskBody>, broker?: Pick<Broker, "publish">): Promise<TaskRow> {
 	await checkTaskFields(db, workspaceId, body);
 	const [last] = await db.select({ n: max(task.position) }).from(task).where(eq(task.workspaceId, workspaceId));
 	let row: TaskRow | undefined;
@@ -309,12 +309,13 @@ export async function createTask(db: Db, workspaceId: string, userId: string, bo
 			if (attempt >= 4 || !String(err).includes("task_ws_number_unique")) throw err;
 		}
 	}
-	await taskWritten(db, row, userId);
+	// With a broker the item's events go out on the project topic (`item.created`, `item.moved`).
+	await taskWritten(db, row, userId, broker);
 	return row;
 }
 
 /** Change a task. Leaving a cycle leaves its goal too; `doneAt` follows the status. */
-export async function updateTask(db: Db, row: TaskRow, userId: string, given: TaskFields): Promise<TaskRow> {
+export async function updateTask(db: Db, row: TaskRow, userId: string, given: TaskFields, broker?: Pick<Broker, "publish">): Promise<TaskRow> {
 	// Its first project starts it, as "Start now" does: a Todo task is In progress from then (the start box links it so).
 	const body = given.containerId && !row.containerId && given.status === undefined && row.status === "todo" ? { ...given, status: "doing" as const } : given;
 	await checkTaskFields(db, row.workspaceId, body, row);
@@ -325,6 +326,6 @@ export async function updateTask(db: Db, row: TaskRow, userId: string, given: Ta
 		.set({ ...body, ...(leavesGoal ? { cycleGoalId: null } : {}), ...doneAt })
 		.where(eq(task.id, row.id))
 		.returning();
-	await taskWritten(db, next!, userId);
+	await taskWritten(db, next!, userId, broker);
 	return next!;
 }

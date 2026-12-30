@@ -110,7 +110,7 @@
 				<h2 class="m-0 truncate text-body font-semibold">{facts.title}</h2>
 				<p class="m-0 mt-1 text-small text-fg-muted">A block from the <b class="font-semibold text-fg">{facts.mod}</b> mod. Like every mod block, it is context: drag it into any chat and the agent gets its values.</p>
 			</div>
-			<IconButton label="Close" size={26} variant="bare" onclick={() => (selected = false)}><Icon name="close" size={13} /></IconButton>
+			<IconButton label="Close" size={26} variant="bare" onclick={() => (selected = false)}><Icon name="x" size={13} /></IconButton>
 		</header>
 
 		<section aria-label="As context">
@@ -122,7 +122,7 @@
 			<h3 class="m-0 mb-1 text-xs font-medium text-fg-muted">Block</h3>
 			<div class="flex items-center justify-between gap-3 border-b border-line py-2 text-small">
 				<span class="text-fg">Refresh</span>
-				<span class="flex items-center gap-2 text-fg-muted">{facts.reads}<IconButton label="Refresh now" size={26} variant="bare" disabled={!known} onclick={() => refreshes++}><Icon name="refresh" size={13} /></IconButton></span>
+				<span class="flex items-center gap-2 text-fg-muted">{facts.reads}<IconButton label="Refresh now" size={26} variant="bare" disabled={!known} onclick={() => refreshes++}><Icon name="refresh-cw" size={13} /></IconButton></span>
 			</div>
 			{#if !keys || keys.loading}
 				{@render line("Key", facts.runsActions ? "Loading…" : "None: it reads no service")}

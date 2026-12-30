@@ -102,7 +102,7 @@
 								disabled={readOnly}
 								oninput={(event) => update(i, { value: event.currentTarget.value })}
 							/>
-							{#if needsValue(row)}<span class="flex flex-none items-center gap-1 text-small text-warn-text" data-env-needs><Icon name="alert" size={14} class="flex-none" />Needs a value</span>{/if}
+							{#if needsValue(row)}<span class="flex flex-none items-center gap-1 text-small text-warn-text" data-env-needs><Icon name="circle-alert" size={14} class="flex-none" />Needs a value</span>{/if}
 							<span class="flex flex-none items-center gap-[6px] px-[2px] text-small text-fg-muted">
 								<Checkbox checked={row.secret} label="Secret" size={14} disabled={readOnly} onchange={(secret) => update(i, secret ? { secret } : { secret, value: row.value ?? "", set: false })} />
 								<span aria-hidden="true">Secret</span>
@@ -118,7 +118,7 @@
 								</select>
 							{/if}
 							{#if !readOnly}
-								<IconButton label="Remove {row.name || 'variable'}" size={28} variant="bare" onclick={() => onchange(entries.filter((_, j) => j !== i))}><Icon name="close" size={16} /></IconButton>
+								<IconButton label="Remove {row.name || 'variable'}" size={28} variant="bare" onclick={() => onchange(entries.filter((_, j) => j !== i))}><Icon name="x" size={16} /></IconButton>
 							{/if}
 						</div>
 					{/each}

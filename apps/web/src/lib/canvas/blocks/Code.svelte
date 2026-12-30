@@ -3,7 +3,6 @@
 	import { FileBlock, type FileBlockPreview } from "@yard/shared/ui";
 	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
 	import { excerpt } from "#lib/code/file-cache.svelte.ts";
-	import "#lib/code/highlight.css";
 	import { splitLines } from "#lib/code/highlight.ts";
 	import { rangeText, type CodeRoot } from "#lib/code/roots.ts";
 	import { previewKind } from "#lib/files/preview-kind.ts";

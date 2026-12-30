@@ -192,3 +192,15 @@ export const ItemRelation = z
 	})
 	.meta({ id: "ItemRelation" });
 export type ItemRelation = z.infer<typeof ItemRelation>;
+
+/** A new relation from this item; `to` is an item id or key (`SHED-41`), also of another project of the org. */
+export const ItemRelationCreate = z
+	.object({ to: z.string().min(1).max(200), kind: ItemRelationKind, gatesMerge: z.boolean().optional() })
+	.meta({ id: "ItemRelationCreate" });
+export type ItemRelationCreate = z.infer<typeof ItemRelationCreate>;
+
+/** An item's relations both ways: `outgoing` from it, `incoming` pointing at it (each with the other item's key). */
+export const ItemRelationList = z
+	.object({ outgoing: z.array(ItemRelation), incoming: z.array(ItemRelation.extend({ fromKey: z.string() })) })
+	.meta({ id: "ItemRelationList" });
+export type ItemRelationList = z.infer<typeof ItemRelationList>;

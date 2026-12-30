@@ -31,7 +31,7 @@
 <div class="flex min-h-12 flex-none flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-4 py-1.5" data-repo-file-head>
 	<div class="flex min-w-0 flex-1 basis-[260px] items-center gap-2">
 		{#if onfiles}<Button variant="secondary" size="sm" class="flex-none" onclick={onfiles}>Files</Button>{/if}
-		<Icon name="repo" size={16} class="flex-none text-fg-muted" />
+		<Icon name="book-marked" size={16} class="flex-none text-fg-muted" />
 		<span class="min-w-0 truncate font-mono text-small text-fg" title={crumbs.join("/")}>{crumbs.join(" / ")}</span>
 		<Tag>{branch}</Tag>
 		<Status variant="plain" tone="neutral" icon="lock" label="Read-only" title="Repository files are read here. Changes are made in a project, on its branch." />
@@ -39,7 +39,7 @@
 	<div class="flex flex-none items-center gap-2">
 		{#if onexport}<ExportMenu onmarkdown={() => onexport("markdown")} onpdf={() => onexport("pdf")} />{/if}
 		{#if href}
-			<Button variant="ghost" size="sm" {href} external><Icon name="external" size={16} class="flex-none text-fg-muted" />Open on GitHub</Button>
+			<Button variant="ghost" size="sm" {href} external><Icon name="external-link" size={16} class="flex-none text-fg-muted" />Open on GitHub</Button>
 		{/if}
 		{#if onadd}
 			<Button variant="secondary" size="sm" loading={adding} onclick={onadd}>{#if !adding}<Icon name="plus" size={16} class="flex-none text-fg-muted" />{/if}Add to canvas</Button>

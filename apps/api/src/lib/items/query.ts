@@ -3,11 +3,11 @@
  * filter tokens (`item/query.ts`), counts per group over the whole filter, and a keyset cursor. Only the projects
  * the caller may open are ever read: the caller passes them in.
  */
-import type { Item, ItemDetail, ItemGroup, ItemList, ItemQuery, ItemSummary } from "@yard/shared/contract";
+import type { Item, ItemDetail, ItemGroup, ItemList, ItemOutputs, ItemQuery, ItemSummary } from "@yard/shared/contract";
 import { decodeCursor, encodeCursor, ITEM_GROUPS, itemFilter, itemKey, ITEM_PRIORITIES, priorityName, priorityValue } from "@yard/shared/item";
 import { type AnyColumn, and, asc, desc, eq, ilike, inArray, isNotNull, isNull, notInArray, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
-import { alias, item, project, user } from "../../db/schema/index.ts";
+import { alias, item, itemRepo, object, objectLink, project, repo, user } from "../../db/schema/index.ts";
 import type { ItemRow } from "./write.ts";
 
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
@@ -71,7 +71,29 @@ export async function itemDetail(db: Db, row: ItemRow): Promise<ItemDetail> {
 	const olds = await db.select({ kind: alias.kind, scopeId: alias.scopeId, oldValue: alias.oldValue }).from(alias).where(and(eq(alias.orgId, row.orgId), eq(alias.targetKind, "item"), eq(alias.targetId, row.id)));
 	const scopeKeys = await projectKeys(db, olds.map((a) => a.scopeId).filter((s): s is string => !!s));
 	const aliases = olds.flatMap((a) => (a.kind === "item_number" && a.scopeId ? [itemKey(scopeKeys.get(a.scopeId) ?? null, Number(a.oldValue))] : a.kind === "task_number" ? [`T-${a.oldValue}`] : []));
-	return { item: itemDto(row, keys.get(row.projectId) ?? null), children: children.map((c) => itemSummary(c, childKeys.get(c.projectId) ?? null)), outputs: null, aliases };
+	return { item: itemDto(row, keys.get(row.projectId) ?? null), children: children.map((c) => itemSummary(c, childKeys.get(c.projectId) ?? null)), outputs: await itemOutputs(db, row), aliases };
+}
+
+/**
+ * What the item made: its checkouts' branches and pull requests, the things its object has `made` links to (files,
+ * docs, prototypes the agent wrote), and when its report was written. Null when it has made nothing yet.
+ */
+export async function itemOutputs(db: Db, row: ItemRow): Promise<ItemOutputs | null> {
+	const repoOf = row.containerId ? or(eq(itemRepo.itemId, row.id), eq(itemRepo.containerId, row.containerId)) : eq(itemRepo.itemId, row.id);
+	const branches = await db.select({ repo: repo.fullName, branch: itemRepo.branch, prUrl: itemRepo.prUrl }).from(itemRepo).innerJoin(repo, eq(repo.id, itemRepo.repoId)).where(repoOf).orderBy(asc(repo.fullName));
+	const [self] = await db.select({ id: object.id }).from(object).where(and(eq(object.orgId, row.orgId), eq(object.kind, "item"), eq(object.refId, row.id)));
+	const made = self
+		? await db
+				.select({ kind: object.kind, refId: object.refId, path: object.path })
+				.from(objectLink)
+				.innerJoin(object, eq(object.id, objectLink.toObjectId))
+				.where(and(eq(objectLink.fromObjectId, self.id), sql`${objectLink.relation} = 'made'`, isNull(object.deletedAt)))
+				.orderBy(asc(objectLink.createdAt))
+		: [];
+	const files = [...new Set(made.map((m) => m.path ?? `${m.kind}:${m.refId}`))];
+	const reportAt = typeof row.report?.at === "string" ? row.report.at : null;
+	if (!branches.length && !files.length && !reportAt) return null;
+	return { branches: branches.map((b) => ({ repo: b.repo, branch: b.branch, prUrl: b.prUrl ?? null })), files, reportAt };
 }
 
 type Sortable = { expr: SQL; cast: string; of: (row: ItemRow) => string | number };

@@ -63,7 +63,7 @@
 	<form class="contents" onsubmit={submit}>
 		<DialogBody class="flex flex-col gap-4 py-3">
 			<div class="flex min-w-0 items-center gap-2 rounded-control bg-bg-subtle px-3 py-2 text-small text-fg-muted" data-publish-process>
-				<Icon name="terminal" size={14} class="flex-none" />
+				<Icon name="square-terminal" size={14} class="flex-none" />
 				<span class="min-w-0 truncate"><span class="font-mono text-fg">{command || `port ${port}`}</span>{#if startedBy} · started by the agent with <span class="font-mono">{startedBy}</span>{/if}</span>
 			</div>
 

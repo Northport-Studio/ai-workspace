@@ -144,7 +144,7 @@
 
 {#if answered}
 	<div class="flex flex-col gap-[8px] rounded-panel border border-line bg-surface p-[12px]">
-		<span class="flex items-center gap-2 text-body font-semibold text-fg"><Icon name="check-circle" size={16} class="flex-none text-ok-text" />Input sent to the agent</span>
+		<span class="flex items-center gap-2 text-body font-semibold text-fg"><Icon name="circle-check" size={16} class="flex-none text-ok-text" />Input sent to the agent</span>
 		{#each questions as q (q.id)}
 			<div class="flex flex-col gap-[1px]">
 				<span class="text-small text-fg-muted">{q.question}</span>
@@ -162,7 +162,7 @@
 	<!-- A question waiting is yellow, like every "needs input"; its choices keep their own surfaces. -->
 	<div class="flex flex-col gap-3 rounded-panel border border-warn bg-warn-bg p-3" data-questions-pending>
 		<span class="flex items-center gap-2 text-body font-bold text-fg">
-			<Icon name="question" size={16} class="flex-none" />The agent needs input
+			<Icon name="message-circle-question" size={16} class="flex-none" />The agent needs input
 		</span>
 		{#each questions as q (q.id)}
 			<div class="flex flex-col gap-[6px]">
@@ -222,7 +222,7 @@
 								></button>
 								{#if media}
 									<span class="absolute right-1 top-1 rounded-control bg-surface/90" data-question-enlarge>
-										<IconButton label="Enlarge" size={28} onclick={() => (enlarged = { question: q, media })}><Icon name="expand" size={14} /></IconButton>
+										<IconButton label="Enlarge" size={28} onclick={() => (enlarged = { question: q, media })}><Icon name="maximize-2" size={14} /></IconButton>
 									</span>
 								{/if}
 							</div>
@@ -286,7 +286,7 @@
 		{#each attached?.[id] ?? [] as item (item.id)}
 			<span class="inline-flex h-7 max-w-full items-center gap-1 rounded-control border border-line bg-bg pl-2 pr-0.5 text-small text-fg" data-question-attached={item.label}>
 				<span class="min-w-0 truncate">{item.label}</span>
-				<button type="button" aria-label="Remove {item.label}" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={() => onremoveattached?.(id, item.id)}><Icon name="close" size={12} /></button>
+				<button type="button" aria-label="Remove {item.label}" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={() => onremoveattached?.(id, item.id)}><Icon name="x" size={12} /></button>
 			</span>
 		{/each}
 	</div>

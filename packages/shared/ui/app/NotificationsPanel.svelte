@@ -65,8 +65,8 @@
 	<div class={cx("flex flex-none items-center gap-1", phone ? "min-h-14 border-b border-line pl-4 pr-1" : "border-b border-line px-4 pb-2 pt-3")}>
 		<h2 class="m-0 flex-1 text-body font-semibold">Notifications</h2>
 		{#if !phone && unread > 0}<button type="button" class="h-8 rounded-control border-none bg-transparent px-2 text-small font-medium text-accent-text hover:bg-surface-hover" data-notifications-read-all onclick={onmarkall}>Mark all as read</button>{/if}
-		{#if settingsHref}<a href={settingsHref} class={cx("grid flex-none place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg", phone ? "size-11" : "size-8")} aria-label="Notification settings" title="Notification settings" onclick={onclose}><Icon name="gear" size={16} /></a>{/if}
-		{#if phone && onclose}<button type="button" class="grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Close" data-sheet-close onclick={onclose}><Icon name="close" size={20} /></button>{/if}
+		{#if settingsHref}<a href={settingsHref} class={cx("grid flex-none place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg", phone ? "size-11" : "size-8")} aria-label="Notification settings" title="Notification settings" onclick={onclose}><Icon name="settings" size={16} /></a>{/if}
+		{#if phone && onclose}<button type="button" class="grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Close" data-sheet-close onclick={onclose}><Icon name="x" size={20} /></button>{/if}
 	</div>
 	<div class="flex flex-none gap-1 px-3 pt-2" role="tablist" aria-label="Show">
 		{#each FILTERS as f (f.id)}

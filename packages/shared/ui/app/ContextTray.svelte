@@ -113,7 +113,7 @@
 					title="Drag the whole context"
 					data-context-grip
 					ondragstart={(event) => ongroupdrag(event)}
-				><Icon name="grip" size={14} /></span>
+				><Icon name="grip-vertical" size={14} /></span>
 			{/if}
 			<button
 				type="button"
@@ -147,7 +147,7 @@
 				<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />
 				<span class="min-w-0 flex-1 truncate py-2">{item.title}</span>
 				<button type="button" role="menuitem" class="grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg" aria-label={`Remove ${item.title}`} data-context-remove={item.key} onclick={() => onremove(item.key)}>
-					<Icon name="close" size={14} />
+					<Icon name="x" size={14} />
 				</button>
 			</div>
 		{/each}
@@ -170,7 +170,7 @@
 		{/if}
 		<MenuDivider />
 		<MenuItem onselect={() => close(onclear)}>
-			{#snippet leading()}<Icon name="trash" size={16} class="text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="trash-2" size={16} class="text-fg-muted" />{/snippet}
 			<span data-context-action="clear">Clear</span>
 		</MenuItem>
 	</Menu>

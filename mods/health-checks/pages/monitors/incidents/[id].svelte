@@ -66,7 +66,7 @@
 			<h1 class="m-0 min-w-0 truncate text-body font-semibold">{incident.title}</h1>
 			<span class="flex-none max-sm:hidden" data-incident-status={incident.status}><Status label={word.label} tone={word.tone} /></span>
 			<span class="ml-auto flex flex-none items-center gap-2">
-				<IconButton label="More" onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="dots" size={18} /></IconButton>
+				<IconButton label="More" onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="ellipsis" size={18} /></IconButton>
 			</span>
 		{/if}
 	</MonitorsRow>

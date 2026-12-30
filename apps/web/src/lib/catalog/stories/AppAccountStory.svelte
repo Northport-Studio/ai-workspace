@@ -106,12 +106,12 @@
 		orgLinks={[
 			{ id: "members", label: "Members", icon: "users", href: "#AccountPanel" },
 			{ id: "runners", label: "Computers · 2", icon: "server", href: "#AccountPanel" },
-			{ id: "settings", label: "Settings", icon: "gear", href: "#AccountPanel" },
+			{ id: "settings", label: "Settings", icon: "settings", href: "#AccountPanel" },
 		]}
 		links={[
 			{ id: "profile", label: "Profile and account", icon: "user", href: "#AccountPanel" },
 			{ id: "email", label: "Notification settings", icon: "bell", href: "#AccountPanel" },
-			{ id: "docs", label: "Docs", icon: "help", href: "#AccountPanel", external: true, divider: true },
+			{ id: "docs", label: "Docs", icon: "circle-help", href: "#AccountPanel", external: true, divider: true },
 			{ id: "feedback", label: "Send feedback", icon: "megaphone" },
 		]}
 		{theme}

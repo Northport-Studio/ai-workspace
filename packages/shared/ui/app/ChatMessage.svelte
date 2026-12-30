@@ -59,13 +59,13 @@
 		{/if}
 		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-panel bg-surface-hover px-3 py-2 text-body text-fg" data-chat-bubble>{#if parts}{#each parts as part, i (i)}{#if "chip" in part}<MentionChip chip={part.chip} />{:else}{part.text}{/if}{/each}{:else}{text}{/if}</div>
 		{#if via === "terminal"}
-			<span class="flex items-center gap-1 pr-0.5 text-small text-fg-muted" data-chat-via="terminal"><Icon name="terminal" size={14} />Typed in the terminal</span>
+			<span class="flex items-center gap-1 pr-0.5 text-small text-fg-muted" data-chat-via="terminal"><Icon name="square-terminal" size={14} />Typed in the terminal</span>
 		{/if}
 	</div>
 {:else if role === "log"}
 	<div class="flex gap-2 text-small text-fg-muted">
 		{#if time}<span class="flex-none tabular-nums">{time}</span>{/if}
-		{#if via === "terminal"}<span class="flex flex-none items-center self-start pt-[3px]" role="img" aria-label="Terminal session" data-chat-via="terminal"><Icon name="terminal" size={14} /></span>{/if}
+		{#if via === "terminal"}<span class="flex flex-none items-center self-start pt-[3px]" role="img" aria-label="Terminal session" data-chat-via="terminal"><Icon name="square-terminal" size={14} /></span>{/if}
 		<span class="min-w-0 break-words {TONES[tone]}">{text}</span>
 		{#if href}<a {href} target="_blank" rel="noopener noreferrer" class="flex-none text-accent-text underline underline-offset-2 transition-colors duration-150 hover:underline">{linkLabel ?? "Open"}</a>{/if}
 	</div>

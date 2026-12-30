@@ -85,7 +85,7 @@
 					drag.draggable && "cursor-grab active:cursor-grabbing",
 				)}
 			>
-				{#if drag.draggable}<span class="absolute left-1 top-1/2 flex -translate-y-1/2 text-fg-muted opacity-0 transition-opacity duration-150 group-hover:opacity-100 max-md:hidden" aria-hidden="true"><Icon name="grip" size={16} /></span>{/if}
+				{#if drag.draggable}<span class="absolute left-1 top-1/2 flex -translate-y-1/2 text-fg-muted opacity-0 transition-opacity duration-150 group-hover:opacity-100 max-md:hidden" aria-hidden="true"><Icon name="grip-vertical" size={16} /></span>{/if}
 				<span class="flex min-w-0 flex-col gap-0.5 max-md:col-start-1">
 					<a
 						href={row.href}

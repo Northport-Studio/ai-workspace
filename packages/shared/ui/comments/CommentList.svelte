@@ -69,7 +69,7 @@
 				{#if comment.attachments.length}<CommentAttachments items={comment.attachments} />{/if}
 				{#each comment.replies as reply (reply.id)}
 					<span class="flex items-start gap-1.5 pl-7 text-small text-fg-muted" data-comment-reply={reply.id}>
-						<Icon name="chat" size={12} class="mt-1 flex-none" />
+						<Icon name="message-square" size={12} class="mt-1 flex-none" />
 						<span class="flex min-w-0 flex-1 flex-col gap-1">
 							{#if editing === reply.id && editor}{@render editor(reply)}{:else}<span class="min-w-0 break-words">{who(reply)}: {reply.text}</span>{/if}
 							{#if reply.attachments.length}<CommentAttachments items={reply.attachments} />{/if}
@@ -97,7 +97,7 @@
 					<span class="min-w-0 flex-1"></span>
 					{#if editing !== comment.id}
 						{#if comment.editable && onedit}<button type="button" class={icon} aria-label="Edit this comment" title="Edit" data-prototype-comment-edit onclick={() => onedit(comment.id)}><Icon name="pencil" size={16} /></button>{/if}
-						{#if comment.removable && ondelete}<button type="button" class={icon} aria-label="Delete this comment" title="Delete" data-prototype-comment-delete onclick={() => ondelete(comment.id)}><Icon name="trash" size={16} /></button>{/if}
+						{#if comment.removable && ondelete}<button type="button" class={icon} aria-label="Delete this comment" title="Delete" data-prototype-comment-delete onclick={() => ondelete(comment.id)}><Icon name="trash-2" size={16} /></button>{/if}
 					{/if}
 				</div>
 				{#if editing === comment.id && editor}

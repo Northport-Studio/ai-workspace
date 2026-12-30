@@ -63,7 +63,7 @@
 					{/if}
 				{:else}
 				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-request-branch-into={into}>
-					<Icon name="merge" size={14} class="mt-0.5 flex-none" />
+					<Icon name="git-merge" size={14} class="mt-0.5 flex-none" />
 					{#if choice.kind === "from"}
 						{#if choice.branch}
 							<span>The pull request goes into <span class="font-mono text-fg">{into}</span>, the branch it starts from.</span>

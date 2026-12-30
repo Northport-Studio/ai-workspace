@@ -31,7 +31,7 @@
 	]}
 	onclick={() => (open = !open)}
 >
-	<Icon name="dots" size={16} />
+	<Icon name="ellipsis" size={16} />
 </button>
 
 {#if open && anchor}

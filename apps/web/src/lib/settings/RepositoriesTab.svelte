@@ -67,7 +67,7 @@
 						<Tag>{entry.branch || entry.repo.defaultBranch}</Tag>
 						{#if choice.note && choice.tone}<Status variant="plain" label={choice.note} tone={choice.tone} title={choice.reason ?? undefined} />{/if}
 						{#if session.canEdit && detail.action}<span data-repository-retry={entry.repo.fullName}><Button variant="secondary" size="sm" loading={list.retrying === entry.repo.id} onclick={() => void list.retry(entry)}>{detail.action}</Button></span>{/if}
-						<span class="flex" data-repository-menu={entry.repo.fullName}><IconButton label={`Actions for ${entry.repo.fullName}`} size={28} active={menu?.id === entry.repo.id} onclick={(event: MouseEvent) => (menu = menu?.id === entry.repo.id ? null : { id: entry.repo.id, anchor: event.currentTarget as HTMLElement })}><Icon name="dots" size={16} /></IconButton></span>
+						<span class="flex" data-repository-menu={entry.repo.fullName}><IconButton label={`Actions for ${entry.repo.fullName}`} size={28} active={menu?.id === entry.repo.id} onclick={(event: MouseEvent) => (menu = menu?.id === entry.repo.id ? null : { id: entry.repo.id, anchor: event.currentTarget as HTMLElement })}><Icon name="ellipsis" size={16} /></IconButton></span>
 					</div>
 					{#if choice.reason && choice.tone !== "info"}
 						<p class="m-0 text-small break-words text-fg-muted" data-repository-reason>{choice.reason}</p>
@@ -102,13 +102,13 @@
 	{@const entry = menuEntry}
 	<Menu anchor={menu.anchor} placement="bottom-end" label={`Actions for ${entry.repo.fullName}`} onclose={() => (menu = null)} data={{ "data-repository-menu-open": entry.repo.fullName }}>
 		{#if session.canEdit}
-			<MenuItem onselect={() => fromMenu((picked) => void list.askBranch(picked))}>{#snippet leading()}<Icon name="branch" size={16} class="flex-none text-fg-muted" />{/snippet}Change branch…</MenuItem>
+			<MenuItem onselect={() => fromMenu((picked) => void list.askBranch(picked))}>{#snippet leading()}<Icon name="git-branch" size={16} class="flex-none text-fg-muted" />{/snippet}Change branch…</MenuItem>
 		{/if}
 		<MenuItem onselect={() => fromMenu((picked) => window.open(`https://github.com/${picked.repo.fullName}`, "_blank", "noopener"))}>{#snippet leading()}<Icon name="github" size={16} class="flex-none text-fg-muted" />{/snippet}Open on GitHub</MenuItem>
 		{#if session.canEdit}
 			<MenuDivider />
 			<span class="contents" data-repository-remove>
-				<MenuItem tone="danger" onselect={() => fromMenu((picked) => (list.removing = { entry: picked, busy: false }))}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}Remove from workspace…</MenuItem>
+				<MenuItem tone="danger" onselect={() => fromMenu((picked) => (list.removing = { entry: picked, busy: false }))}>{#snippet leading()}<Icon name="trash-2" size={16} class="flex-none" />{/snippet}Remove from workspace…</MenuItem>
 			</span>
 		{/if}
 	</Menu>

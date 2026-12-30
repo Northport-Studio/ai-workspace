@@ -38,6 +38,7 @@
     "./s3": "./src/s3/index.ts",
     "./normalize": "./src/normalize/index.ts",
     "./item": "./src/item/index.ts",
+    "./objects": "./src/objects/index.ts",
     "./views": "./src/views/builtin.ts"
   },
   "scripts": {

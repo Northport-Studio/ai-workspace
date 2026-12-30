@@ -124,8 +124,8 @@
 	const buttons = $derived(
 		[
 			onnewproject && { id: "new-project", label: "New project", icon: "plus" as const, count: null, title: "Start a project on this repository", run: onnewproject },
-			onpulls && { id: "pulls", label: "Pull requests", icon: "pull-request" as const, count: pulls, title: "List the open pull requests", run: onpulls },
-			onbranches && { id: "branches", label: "Branches", icon: "branch" as const, count: branchCount, title: "List the branches and start a project from one", run: onbranches },
+			onpulls && { id: "pulls", label: "Pull requests", icon: "git-pull-request" as const, count: pulls, title: "List the open pull requests", run: onpulls },
+			onbranches && { id: "branches", label: "Branches", icon: "git-branch" as const, count: branchCount, title: "List the branches and start a project from one", run: onbranches },
 			{ id: "explore", label: "Explore files", icon: "folder" as const, count: null, title: "Explore the files and extract some onto the board", run: onexplore },
 		].filter((button) => !!button),
 	);
@@ -134,7 +134,7 @@
 <div class="relative flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface" data-repo-block>
 	<!-- The name has the whole header but the menu: a long `owner/name` is not cut short by a label. -->
 	<div class={cx("flex flex-none items-center gap-2 py-1.5 pl-3", onmenu ? "pr-1.5" : "pr-3")}>
-		<Icon name="repo" size={16} class="flex-none text-fg-muted" />
+		<Icon name="book-marked" size={16} class="flex-none text-fg-muted" />
 		<span class="sr-only">Repository</span>
 		<span class="min-h-7 min-w-0 flex-1 truncate font-mono text-small font-medium leading-7 text-fg" title={name}>{name}</span>
 		{#if locked}<span class="flex flex-none items-center text-fg-muted" title="Read-only in this workspace: new projects only read it" data-repo-locked><Icon name="lock" size={14} /><span class="sr-only">Read-only in this workspace</span></span>{/if}
@@ -149,7 +149,7 @@
 				class={cx("grid size-7 flex-none place-items-center rounded-control border-none text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg", menuOpen ? "bg-surface-active text-fg" : "bg-transparent")}
 				onclick={(event) => onmenu(event.currentTarget)}
 			>
-				<Icon name="dots" size={16} />
+				<Icon name="ellipsis" size={16} />
 			</button>
 		{/if}
 	</div>
@@ -164,14 +164,14 @@
 		{:else}
 			<!-- The branch the board reads, the commit it is at and how fresh that is. -->
 			<span class="flex min-h-5 min-w-0 items-center gap-1.5" data-repo-mode={locked ? "readonly" : "worktree"}>
-				<Icon name="branch" size={14} class="flex-none" />
+				<Icon name="git-branch" size={14} class="flex-none" />
 				<span class="min-w-0 truncate font-mono text-fg" title="The branch this board reads" data-repo-branch={branch}>{branch}</span>
 				{#if head}<span aria-hidden="true">·</span><span class="flex-none font-mono" title="The commit the workspace has checked out" data-repo-head={head}>{head}</span>{/if}
 				{#if synced}<span class="min-w-0 flex-1 truncate text-right" data-repo-synced>{synced}</span>{/if}
 			</span>
 			{#if offDefault}
 				<span class="flex min-w-0 items-center gap-1.5" data-repo-off-default={defaultBranch}>
-					<Icon name="merge" size={14} class="flex-none" /><span class="min-w-0 truncate">Main branch here. GitHub's default is <span class="font-mono">{defaultBranch}</span>.</span>
+					<Icon name="git-merge" size={14} class="flex-none" /><span class="min-w-0 truncate">Main branch here. GitHub's default is <span class="font-mono">{defaultBranch}</span>.</span>
 				</span>
 			{/if}
 			{#if note}<span data-repo-note>{note}</span>{/if}

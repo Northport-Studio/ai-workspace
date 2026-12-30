@@ -41,6 +41,6 @@
 		{/if}
 	</span>
 	{#if editHref}
-		<a href={editHref} target="_blank" rel="noopener noreferrer" class="ml-auto inline-flex min-h-9 items-center gap-1.5 text-small text-fg-muted no-underline hover:text-fg hover:underline max-sm:min-h-11" data-docs-edit>Edit this page<Icon name="external" size={14} /></a>
+		<a href={editHref} target="_blank" rel="noopener noreferrer" class="ml-auto inline-flex min-h-9 items-center gap-1.5 text-small text-fg-muted no-underline hover:text-fg hover:underline max-sm:min-h-11" data-docs-edit>Edit this page<Icon name="external-link" size={14} /></a>
 	{/if}
 </div>

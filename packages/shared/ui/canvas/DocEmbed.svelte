@@ -131,7 +131,7 @@
 		<span class="flex min-w-0 items-center gap-2">
 			<Icon name="file-text" size={16} class="flex-none text-fg-muted" />
 			<span class="min-w-0 flex-1 truncate text-small text-fg-muted">Report{data.meta ? ` · ${data.meta}` : ""}{data.age ? ` · ${data.age}` : ""}</span>
-			{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" data-report-open onclick={onopen}><Icon name="external" size={12} />Open report</button>{/if}
+			{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" data-report-open onclick={onopen}><Icon name="external-link" size={12} />Open report</button>{/if}
 		</span>
 		<h3 class="m-0 text-h3 font-bold text-fg [overflow-wrap:anywhere]">{data.title}</h3>
 		{#if data.html}
@@ -155,8 +155,8 @@
 		<span class="flex min-w-0 flex-wrap items-center gap-2">
 			<Icon name={data.icon} size={16} class="flex-none text-fg-muted" />
 			<span class="min-w-0 flex-1 truncate text-body"><span class="font-semibold">{data.title}</span> <span class="text-small text-fg-muted" data-embed-meta>· {data.meta ?? data.label}</span></span>
-			{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" data-embed-open onclick={onopen}><Icon name="external" size={12} />Open</button>{/if}
-			{#if onfullscreen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" data-embed-fullscreen onclick={onfullscreen}><Icon name="expand" size={12} />Full screen</button>{/if}
+			{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" data-embed-open onclick={onopen}><Icon name="external-link" size={12} />Open</button>{/if}
+			{#if onfullscreen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" data-embed-fullscreen onclick={onfullscreen}><Icon name="maximize-2" size={12} />Full screen</button>{/if}
 			{#if ontoggle}<button type="button" class="inline-flex h-7 w-7 flex-none items-center justify-center rounded-control border border-line bg-bg text-fg hover:bg-surface-hover" data-embed-collapse aria-label="Collapse" title="Collapse" onclick={() => ontoggle(true)}><Icon name="chevron-up" size={12} /></button>{/if}
 		</span>
 		{#if preview}
@@ -167,7 +167,7 @@
 	</section>
 {:else if data.kind === "prototype" && collapsed}
 	<section class="flex min-w-0 items-center gap-2 rounded-panel border border-line bg-surface px-3 py-1.5" data-doc-embed="prototype" data-embed-size="compact" data-block={data.id}>
-		<Icon name="grid" size={14} class="flex-none text-fg-muted" />
+		<Icon name="layout-grid" size={14} class="flex-none text-fg-muted" />
 		<span class="min-w-0 flex-1 truncate text-body"><span class="font-semibold">{data.title}</span> <span class="text-small text-fg-muted">· Prototype{data.meta ? ` · ${data.meta}` : ""}</span></span>
 		{#if data.screens?.length}<span class="flex-none text-small text-fg-muted">{data.screens.length} screen{data.screens.length === 1 ? "" : "s"}</span>{/if}
 		{#if ontoggle}<button type="button" class="inline-flex h-7 w-7 flex-none items-center justify-center rounded-control border border-line bg-bg text-fg hover:bg-surface-hover" data-embed-expand aria-label="Expand" title="Expand" onclick={() => ontoggle(false)}><Icon name="chevron-down" size={12} /></button>{/if}
@@ -178,9 +178,9 @@
 			{@render typed()}
 		{:else}
 			<span class="flex min-w-0 items-center gap-2">
-				<Icon name="grid" size={16} class="flex-none text-fg-muted" />
+				<Icon name="layout-grid" size={16} class="flex-none text-fg-muted" />
 				<span class="min-w-0 flex-1 truncate text-body"><span class="font-semibold">{data.title}</span> <span class="text-small text-fg-muted">· Prototype{data.meta ? ` · ${data.meta}` : ""}</span></span>
-				{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" onclick={onopen}><Icon name="external" size={12} />Open</button>{/if}
+				{#if onopen}<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-control border border-line bg-bg px-2.5 text-small text-fg hover:bg-surface-hover" onclick={onopen}><Icon name="external-link" size={12} />Open</button>{/if}
 				{#if ontoggle}<button type="button" class="inline-flex h-7 w-7 flex-none items-center justify-center rounded-control border border-line bg-bg text-fg hover:bg-surface-hover" data-embed-collapse aria-label="Collapse" title="Collapse" onclick={() => ontoggle(true)}><Icon name="chevron-up" size={12} /></button>{/if}
 			</span>
 		{/if}
@@ -191,7 +191,7 @@
 						<img src={screen.src} alt="" class="aspect-[16/10] w-full rounded-control border border-line object-cover object-top" loading="lazy" />
 						<span class="flex min-w-0 items-center gap-1.5 text-small">
 							<span class="min-w-0 flex-1 truncate text-fg">{screen.name}</span>
-							<span class="inline-flex flex-none items-center gap-0.5 text-fg-muted"><Icon name="comment" size={12} />{screen.comments}</span>
+							<span class="inline-flex flex-none items-center gap-0.5 text-fg-muted"><Icon name="message-circle" size={12} />{screen.comments}</span>
 						</span>
 						{#if ondropscreen}
 							<button type="button" class="absolute right-1.5 top-1.5 hidden h-6 items-center rounded-control border border-line bg-bg px-2 text-small text-fg shadow-overlay group-hover:inline-flex" data-drop-screen onclick={() => ondropscreen(screen.id)}>Don't keep</button>

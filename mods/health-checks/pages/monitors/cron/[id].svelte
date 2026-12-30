@@ -84,7 +84,7 @@
 				{#if draft}
 					<Button variant="secondary" size="sm" onclick={() => monitorUi.openDraft("cron", monitor.id)}>Open draft</Button>
 				{:else if canEdit}<Button variant="secondary" size="sm" onclick={() => detail?.patch({ active: !monitor.active })}>{monitor.active ? "Pause" : "Resume"}</Button>{/if}
-				<IconButton label="More" onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="dots" size={18} /></IconButton>
+				<IconButton label="More" onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="ellipsis" size={18} /></IconButton>
 			</span>
 		{/if}
 	</MonitorsRow>

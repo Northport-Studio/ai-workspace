@@ -89,7 +89,7 @@ export interface KeyHost {
 }
 
 /** The Undo button as the toast draws it. */
-export const UNDO_BUTTON: { label: string; icon: IconName } = { label: "Undo", icon: "undo" };
+export const UNDO_BUTTON: { label: string; icon: IconName } = { label: "Undo", icon: "undo-2" };
 
 export class UndoDeletes {
 	/** What the lists leave out while its delete waits. */

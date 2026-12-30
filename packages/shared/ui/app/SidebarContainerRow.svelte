@@ -236,10 +236,10 @@
 	}
 
 	const actions = $derived<Action[]>([
-		...(onstop ? [{ id: "stop", label: "Stop agent", icon: "stop" as const, run: () => onstop(), danger: true }] : []),
+		...(onstop ? [{ id: "stop", label: "Stop agent", icon: "square" as const, run: () => onstop(), danger: true }] : []),
 		...(onstart ? [{ id: "start", label: startLabel, icon: "play" as const, run: () => onstart() }] : []),
 		...(onclose ? [{ id: "close", label: "Close project (archive)", icon: "archive" as const, run: () => onclose() }] : []),
-		...(onmenu ? [{ id: "menu", label: `Actions for ${title}`, icon: "dots" as const, run: (anchor: HTMLElement) => onmenu(anchor), menu: true }] : []),
+		...(onmenu ? [{ id: "menu", label: `Actions for ${title}`, icon: "ellipsis" as const, run: (anchor: HTMLElement) => onmenu(anchor), menu: true }] : []),
 	]);
 </script>
 
@@ -273,13 +273,13 @@
 	{#if queue}
 		<!-- "Merge queue:" and its state share a line where they fit; the state goes under it in a narrow sidebar. -->
 		<span class="-mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-small" title="Merge queue" data-merge-queue={queue.label}>
-			<span class="flex flex-none items-center gap-1.5 text-fg-muted"><Icon name="pull-request" size={14} class="flex-none" />Merge queue:</span>
+			<span class="flex flex-none items-center gap-1.5 text-fg-muted"><Icon name="git-pull-request" size={14} class="flex-none" />Merge queue:</span>
 			<Status variant="plain" tone={queueTone ?? "neutral"} label={queue.label} class="min-w-0 shrink" />
 		</span>
 	{/if}
 	{#if caption}
 		<span class={cx("-mt-0.5 flex min-w-0 items-center gap-1.5 text-small", failing ? "text-danger-text" : blocked ? "text-warn-text" : "text-fg-muted")} data-progress-caption data-blocked={blocked || undefined} data-failing={failing || undefined}>
-			{#if failing}<Icon name="x-circle" size={14} class="flex-none" />{:else if blocked}<Icon name="alert" size={14} class="flex-none" />{/if}
+			{#if failing}<Icon name="circle-x" size={14} class="flex-none" />{:else if blocked}<Icon name="circle-alert" size={14} class="flex-none" />{/if}
 			<span class="min-w-0 truncate" title={caption}>{caption}</span>
 		</span>
 	{/if}

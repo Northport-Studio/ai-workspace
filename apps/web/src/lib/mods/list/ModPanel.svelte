@@ -56,7 +56,7 @@
 			<span class="text-small text-fg-muted">{subtitle}</span>
 		</div>
 		<Toggle checked={toggle.checked} label={`${mod.name} ${toggle.scope === "user" ? "for me" : "in this workspace"}`} disabled={broken} onchange={(on) => onturn(toggle.scope, on)} />
-		<span class="lg:hidden"><IconButton label="Close" onclick={onclose}><Icon name="close" size={16} /></IconButton></span>
+		<span class="lg:hidden"><IconButton label="Close" onclick={onclose}><Icon name="x" size={16} /></IconButton></span>
 	</div>
 	{#if mod.description}<p class="m-0 text-small text-fg-muted">{mod.description}</p>{/if}
 	{#if broken || mod.openDrafts}
@@ -107,7 +107,7 @@
 	<section class="flex flex-col gap-2" aria-labelledby="mod-panel-settings">
 		<h3 id="mod-panel-settings" class="m-0 text-small font-semibold text-fg-muted">Settings</h3>
 		<p class="m-0 text-small text-fg-muted">Its settings, secrets and connections are on its page.</p>
-		<div><Button variant="secondary" size="sm" href={`${href}#mod-setup`} data-mod-panel-settings><Icon name="gear" size={16} />Settings</Button></div>
+		<div><Button variant="secondary" size="sm" href={`${href}#mod-setup`} data-mod-panel-settings><Icon name="settings" size={16} />Settings</Button></div>
 	</section>
 
 	{#if onask && canEdit && mod.source !== "github"}

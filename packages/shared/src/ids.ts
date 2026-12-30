@@ -34,6 +34,12 @@ export const ID_PREFIXES = [
 	"svw", "inb", "ibm", "ibs", "ibr", "ibf",
 	// The object registry (DM14): one row per thing a link can point at.
 	"obj",
+	// Work apps (plan W): item relations, the start-work queue, the run index and its chart notes.
+	"irl", "iqu", "run", "ran",
+	// A run moved between machines (DM34, W46).
+	"rmv",
+	// Automations (DM20, A54): an index row's versions; the login vault (DM39).
+	"atv", "lgn",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

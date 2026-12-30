@@ -49,7 +49,7 @@
 				</span>
 			{/each}
 			{#if onremove}
-				<span class="@max-[640px]:absolute @max-[640px]:right-2 @max-[640px]:top-2" role="cell"><IconButton label={`${removeLabel} ${typeof row.cells[0] === "string" ? row.cells[0] : row.id}`} variant="bare" size={28} onclick={() => onremove(row.id)}><Icon name="trash" size={14} /></IconButton></span>
+				<span class="@max-[640px]:absolute @max-[640px]:right-2 @max-[640px]:top-2" role="cell"><IconButton label={`${removeLabel} ${typeof row.cells[0] === "string" ? row.cells[0] : row.id}`} variant="bare" size={28} onclick={() => onremove(row.id)}><Icon name="trash-2" size={14} /></IconButton></span>
 			{/if}
 		</div>
 	{:else}

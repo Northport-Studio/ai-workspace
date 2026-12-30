@@ -110,7 +110,7 @@
 					<div class="flex min-w-0 flex-col gap-1 text-small text-fg-muted" data-run-repos>
 						{#each run.repos as r (`${r.slug}@${r.ref}`)}
 							<div class="flex min-w-0 flex-wrap items-center gap-1.5" data-run-repo={r.slug}>
-								<Icon name="branch" size={14} />
+								<Icon name="git-branch" size={14} />
 								<span class="font-mono text-fg">{r.slug} @ {r.ref}</span>
 								{#if r.sha}<span class="font-mono">{r.sha.slice(0, 7)}</span>{/if}
 								{#if r.error}<span class="text-warn-text">fetch failed; used the last copy</span>{/if}
@@ -123,7 +123,7 @@
 					<ActionDiagnosis agent={run.diagnosis.agent} text={run.diagnosis.text} proposed={run.diagnosis.versionId ? "It proposed a fix: see Versions." : null} {canEdit} {onfix} {onedit} />
 				{:else if run.status === "failed" && canEdit}
 					<div class="flex min-w-0 flex-wrap items-center gap-2">
-						<Button variant="secondary" size="sm" loading={page.busy === "diagnose"} disabled={page.diagnosing} onclick={() => void page.diagnose()}><Icon name="chat" size={14} /><span data-run-diagnose>{page.diagnosing ? "The agent is looking at it…" : "Ask the agent what went wrong"}</span></Button>
+						<Button variant="secondary" size="sm" loading={page.busy === "diagnose"} disabled={page.diagnosing} onclick={() => void page.diagnose()}><Icon name="message-square" size={14} /><span data-run-diagnose>{page.diagnosing ? "The agent is looking at it…" : "Ask the agent what went wrong"}</span></Button>
 						<Button variant="ghost" size="sm" onclick={onedit}><Icon name="pencil" size={14} />Edit myself</Button>
 					</div>
 				{/if}
