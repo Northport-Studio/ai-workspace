@@ -79,7 +79,7 @@
 		{:else if field.type === "files"}
 			<!-- svelte-ignore a11y_no_static_element_interactions -- the drop zone; the same is done by Choose files and the path field -->
 			<div
-				class={["flex min-w-0 flex-col gap-2 rounded-panel border border-dashed p-3", over ? "border-focus bg-accent-subtle" : "border-line-strong bg-bg-subtle"]}
+				class={["flex min-w-0 flex-col gap-2 rounded-panel border border-dashed p-3", over ? "border-accent bg-accent-subtle" : "border-line-strong bg-bg-subtle"]}
 				ondragover={(event) => {
 					if (disabled || !onfiles) return;
 					event.preventDefault();

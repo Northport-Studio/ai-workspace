@@ -7,20 +7,27 @@
 		<meta name="theme-color" content="#1e2421" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#0f1311" media="(prefers-color-scheme: dark)" />
 		<script>
-			// Theme, text size and font before the first paint, so a reload never flashes the other theme
-			// (lib/state/appearance.svelte.ts keeps them in step afterwards).
+			// Theme, scale and font before the first paint, so a reload never flashes the other theme or size
+			// (lib/state/appearance.svelte.ts `readStored` is the same rule and keeps them in step afterwards).
 			try {
+				var root = document.documentElement;
 				var theme = localStorage.getItem("yard:theme");
+				var font = localStorage.getItem("yard:font");
+				var scale = localStorage.getItem("yard:scale");
+				// No scale yet: Comfortable (14px) for a browser that used Yard before Pane, Compact for a new one.
+				if (scale !== "compact" && scale !== "comfortable")
+					scale = localStorage.getItem("yard:text-size") !== null || localStorage.getItem("yard:preferences") !== null || theme !== null || font !== null ? "comfortable" : "compact";
+				if (scale === "comfortable") root.dataset.scale = "comfortable";
+				if (font === "dyslexic") font = "opendyslexic";
+				if (font === "atkinson" || font === "opendyslexic") root.dataset.font = font;
 				// A stored theme that no longer exists shows the light or dark it was based on, with no flash
 				// (appearance.svelte.ts holds the same table and rewrites the stored choice; a test keeps them in step).
 				var RETIRED_THEMES = { win98: "light", aislop: "light", minimal: "light", saas: "light", web90s: "light", web2000s: "light", web2010s: "light", terminal: "dark", aqua: "light", enterprise: "light", xmin: "light" };
 				if (Object.prototype.hasOwnProperty.call(RETIRED_THEMES, theme)) theme = RETIRED_THEMES[theme];
 				if (theme === "light" || theme === "dark") {
-					document.documentElement.dataset.theme = theme;
+					root.dataset.theme = theme;
 					document.querySelector('meta[name="color-scheme"]').content = theme;
 				}
-				if (localStorage.getItem("yard:text-size") === "large") document.documentElement.dataset.textSize = "large";
-				if (localStorage.getItem("yard:font") === "dyslexic") document.documentElement.dataset.font = "dyslexic";
 			} catch (e) {}
 		</script>
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -31,17 +38,17 @@
 			html,
 			body {
 				margin: 0;
-				background: #ffffff;
+				background: #fbfaf8;
 			}
 			@media (prefers-color-scheme: dark) {
 				html:not([data-theme="light"]),
 				html:not([data-theme="light"]) body {
-					background: #151a17;
+					background: #141414;
 				}
 			}
 			html[data-theme="dark"],
 			html[data-theme="dark"] body {
-				background: #151a17;
+				background: #141414;
 			}
 		</style>
 		<script src="/config.js"></script>

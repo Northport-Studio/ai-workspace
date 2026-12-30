@@ -314,9 +314,9 @@
 		data-selected={selected || undefined}
 		class={cx(
 			compact ? cx("flex w-full items-center rounded-control border px-2 text-left text-fg transition-colors duration-150", roomy ? "min-h-11" : "min-h-8 max-sm:min-h-11") : "flex w-full flex-col gap-2 rounded-panel border p-2.5 text-left text-fg transition-colors duration-150",
-			dropActive ? "border-focus bg-accent-subtle" : selected ? "border-line-strong bg-surface-active" : active ? (compact ? "border-transparent bg-accent-subtle" : "border-line bg-accent-subtle") : compact ? "border-transparent bg-transparent hover:bg-surface-hover" : "border-line bg-transparent hover:bg-surface-hover",
+			dropActive ? "border-accent bg-accent-subtle" : selected ? "border-line-strong bg-surface-active" : active ? (compact ? "border-transparent bg-accent-subtle" : "border-line bg-accent-subtle") : compact ? "border-transparent bg-transparent hover:bg-surface-hover" : "border-line bg-transparent hover:bg-surface-hover",
 			// The canvas marks the row itself (`data-project-drop-over`) while blocks are dragged over it.
-			"group-data-[project-drop-over]:border-focus group-data-[project-drop-over]:bg-accent-subtle",
+			"group-data-[project-drop-over]:border-accent group-data-[project-drop-over]:bg-accent-subtle",
 		)}
 	>
 		<span class={cx("flex items-center gap-2", compact && "min-w-0 flex-1")}>

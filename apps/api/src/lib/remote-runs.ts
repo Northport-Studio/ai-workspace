@@ -19,6 +19,7 @@ import { and, desc, eq, inArray, or } from "drizzle-orm";
 import type { AppDeps } from "../deps.ts";
 import { container, remoteRun, runner, runnerNeedCheck, user, workspace, workspaceRunner } from "../db/schema/index.ts";
 import { keys } from "./storage.ts";
+import { reportRun, statusOf } from "./runs/ingest.ts";
 import { OVER_RUN_MINUTES, runLimit } from "./runs-on.ts";
 import { runnerKind } from "./workspace-scope.ts";
 
@@ -507,6 +508,8 @@ export class RemoteRuns {
 
 	private publish(row: RunRow): void {
 		this.deps.broker.publish(channels.container(row.containerId), "remote.run", { containerId: row.containerId, run: this.toDto(row) });
+		// The run index (W40): every state a remote run passes through.
+		void reportRun(this.deps, { sourceTable: "remote_run", sourceId: row.id, kind: "remote", projectId: row.workspaceId, status: statusOf(row.state), containerId: row.containerId, title: row.probe ? "Probe" : row.command.slice(0, 200), startedBy: row.startedBy, location: "remote", startedAt: row.createdAt, ...(row.finishedAt ? { endedAt: row.finishedAt } : {}) });
 	}
 
 	toDto(row: RunRow): RemoteRunDto {

@@ -39,7 +39,7 @@
 	data-attachment-state={error ? "failed" : pending ? "uploading" : "ready"}
 	{...data}
 >
-	<button type="button" aria-label="Preview {name}" title={error ? `${name}: ${error}` : name} onclick={onopen} class="block size-full cursor-zoom-in border-none bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus">
+	<button type="button" aria-label="Preview {name}" title={error ? `${name}: ${error}` : name} onclick={onopen} class="block size-full cursor-zoom-in border-none bg-transparent p-0 outline-none focus-visible:focus-ring focus-visible:-outline-offset-2">
 		<img src={thumb} alt="" draggable="false" onerror={() => onbroken?.()} class={cx("block size-full object-cover transition-opacity duration-150", (pending || error) && "opacity-60")} />
 	</button>
 	{#if video}

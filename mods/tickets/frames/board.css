@@ -192,8 +192,8 @@ h3 {
 .chip:focus-visible,
 .btn:focus-visible,
 .tabs button:focus-visible {
-	outline: 2px solid var(--focus);
-	outline-offset: 1px;
+	outline: none;
+	box-shadow: var(--focus);
 }
 .card.open {
 	border-color: var(--accent);
@@ -660,8 +660,8 @@ select {
 input:focus,
 textarea:focus,
 select:focus {
-	outline: 2px solid var(--focus);
-	outline-offset: -1px;
+	outline: none;
+	box-shadow: var(--focus);
 }
 textarea {
 	resize: vertical;

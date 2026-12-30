@@ -40,6 +40,8 @@ export const ID_PREFIXES = [
 	"rmv",
 	// Automations (DM20, A54): an index row's versions; the login vault (DM39).
 	"atv", "lgn",
+	// Photos (plan A37): the photo index.
+	"pho",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

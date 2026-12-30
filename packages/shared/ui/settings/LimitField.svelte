@@ -49,7 +49,7 @@
 <div class="flex min-w-0 flex-col gap-1.5" role="group" aria-labelledby="{uid}-label" data-limit={label}>
 	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
 		<span id="{uid}-label" class="w-16 flex-none text-small font-medium text-fg">{label}</span>
-		<span class={cx("flex h-8 flex-none items-stretch overflow-hidden rounded-control border focus-within:border-focus has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-focus", disabled ? "border-dashed border-line-strong bg-bg-subtle" : "border-gray-9 bg-surface")}>
+		<span class={cx("flex h-8 flex-none items-stretch overflow-hidden rounded-control border focus-within:border-accent has-[input:focus-visible]:focus-ring", disabled ? "border-dashed border-line-strong bg-bg-subtle" : "border-gray-9 bg-surface")}>
 			<button type="button" class={STEP} aria-label={`Less ${label.toLowerCase()}`} disabled={disabled || value === null || value <= min} onclick={() => value !== null && onchange(snap(value - step))}><Icon name="minus" size={16} /></button>
 			<input
 				type="text"

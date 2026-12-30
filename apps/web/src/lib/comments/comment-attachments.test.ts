@@ -4,7 +4,9 @@ import "#lib/testing/runes.ts";
 
 /** Each upload waits for the test, then resolves with the path it is told. */
 const calls: { done: (path: string) => void }[] = [];
+const realUploads = await import("#lib/uploads.ts");
 mock.module("#lib/uploads.ts", () => ({
+	...realUploads,
 	uploadFile: (_ws: string, file: File) => new Promise((resolve) => calls.push({ done: (path) => resolve({ path, size: file.size }) })),
 }));
 const { CommentAttachments } = await import("./comment-attachments.svelte.ts");

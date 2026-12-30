@@ -269,12 +269,12 @@
 				<OverviewTiles {tiles} onnavigate={(href) => go({ tab: new URLSearchParams(href.slice(1)).get("tab") })} />
 				<div class="grid grid-cols-2 gap-4 max-lg:grid-cols-1">
 					<div class="flex min-w-0 flex-col gap-4">
-						{@render card("pulls", "Pull requests", "pull-request", pulls.loaded ? `${pulls.items.length} open` : "", pulls.items.slice(0, 5), pullRow, pulls.loading ? "Listing pull requests…" : pulls.error ?? "No open pull requests.")}
-						{@render card("issues", "Issues", "issue", issues.loaded && !issues.unavailable ? `${issues.items.length} open` : "", issues.items.slice(0, 5), issueRow, issues.loading ? "Listing issues…" : issues.unavailable ? "Connect GitHub to list its issues." : issues.error ?? "No open issues.")}
+						{@render card("pulls", "Pull requests", "git-pull-request", pulls.loaded ? `${pulls.items.length} open` : "", pulls.items.slice(0, 5), pullRow, pulls.loading ? "Listing pull requests…" : pulls.error ?? "No open pull requests.")}
+						{@render card("issues", "Issues", "circle-dot", issues.loaded && !issues.unavailable ? `${issues.items.length} open` : "", issues.items.slice(0, 5), issueRow, issues.loading ? "Listing issues…" : issues.unavailable ? "Connect GitHub to list its issues." : issues.error ?? "No open issues.")}
 					</div>
 					<div class="flex min-w-0 flex-col gap-4">
-						{@render card("pushes", `Recent pushes to ${main}`, "commit", "", pushes.items.slice(0, 5), pushRow, pushes.loading ? "Reading the pushes…" : pushes.error ?? `No pushes to ${main} yet.`)}
-						{@render card("branches", "Branches", "branch", branches.loaded ? String(branches.items.length) : "", branches.items.slice(0, 5), branchRow, branches.loading ? "Listing branches…" : branches.error ?? "No branches.")}
+						{@render card("pushes", `Recent pushes to ${main}`, "git-commit-horizontal", "", pushes.items.slice(0, 5), pushRow, pushes.loading ? "Reading the pushes…" : pushes.error ?? `No pushes to ${main} yet.`)}
+						{@render card("branches", "Branches", "git-branch", branches.loaded ? String(branches.items.length) : "", branches.items.slice(0, 5), branchRow, branches.loading ? "Listing branches…" : branches.error ?? "No branches.")}
 					</div>
 				</div>
 			</div>
@@ -297,7 +297,7 @@
 	</ul>
 {/snippet}
 
-{#snippet card<T>(id: string, title: string, icon: "git-pull-request" | "issue" | "commit" | "branch", aside: string, items: T[], row: import("svelte").Snippet<[T]>, empty: string)}
+{#snippet card<T>(id: string, title: string, icon: "git-pull-request" | "circle-dot" | "git-commit-horizontal" | "git-branch", aside: string, items: T[], row: import("svelte").Snippet<[T]>, empty: string)}
 	<section class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface" aria-label={title} data-repo-card={id}>
 		<header class="flex h-11 flex-none items-center gap-2 border-b border-line px-3">
 			<Icon name={icon} size={14} class="flex-none text-fg-muted" />

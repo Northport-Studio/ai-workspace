@@ -25,3 +25,24 @@ export type DataMigration = z.infer<typeof DataMigration>;
 
 export const DataMigrationList = z.object({ migrations: z.array(DataMigration) }).meta({ id: "DataMigrationList" });
 export type DataMigrationList = z.infer<typeof DataMigrationList>;
+
+/** A project's folder layout and its move to layout v2 (DM24). While `migrationState` is not `live` it is read-only. */
+export const ProjectLayout = z
+	.object({
+		layoutVersion: z.number().int(),
+		migrationState: z.enum(["live", "pausing", "paused", "moving", "failed"]),
+		/** Items with a folder that has no bundle yet: what the next (incremental) move takes. */
+		pendingItems: z.number().int(),
+		/** Why the move cannot start now (the computer is offline or too old); null when it can. */
+		blocker: z.string().nullable(),
+	})
+	.meta({ id: "ProjectLayout" });
+export type ProjectLayout = z.infer<typeof ProjectLayout>;
+
+export const ProjectLayoutMoveInput = z
+	.object({
+		/** Only rehearse: try the move on a copy of the folder's shape; the folder is not touched. */
+		rehearse: z.boolean().default(false),
+	})
+	.meta({ id: "ProjectLayoutMoveInput" });
+export type ProjectLayoutMoveInput = z.infer<typeof ProjectLayoutMoveInput>;

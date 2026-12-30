@@ -897,6 +897,20 @@ export class GitOps {
 	}
 
 	/**
+	 * After worktrees were moved by renaming them (layout v2, DM22): `git worktree repair` in the primary with their new
+	 * paths (as the box sees them), so both git's record in the primary and each worktree's `.git` file name the new
+	 * places. Runs in the box as the project's user. Answers whether git took it.
+	 */
+	repairWorktrees(spec: BoxSpec, primary: string, worktrees: string[]): Promise<boolean> {
+		if (!worktrees.length) return Promise.resolve(true);
+		return withLock(primary, async () => {
+			// Never `prune` here: a record whose repair failed would be dropped, and its worktree lost to git.
+			const res = await this.git.run(spec, primary, ["worktree", "repair", ...worktrees], { allowFail: true });
+			return res.code === 0;
+		});
+	}
+
+	/**
 	 * What removing a checkout would leave behind: how many commits its branch has that `base` has not (null when
 	 * either branch is unknown), and whether it has uncommitted or untracked files (true when git cannot say).
 	 */

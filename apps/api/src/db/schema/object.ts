@@ -8,10 +8,10 @@ import { project } from "./project.ts";
  * What an object can be (plan D, DM14): the entity kinds (`@yard/shared/entity`), with `item` for what were
  * containers (`project:`) and tasks (`task:`), plus the new model's own. A mod's kind (`<mod>.<name>`) is one too.
  */
-export const OBJECT_KINDS = ["item", "doc", "repo", "person", "agent", "machine", "automation", "app", "run", "message", "comment", "block", "cycle", "conversation", "file", "prototype", "research"] as const;
+export const OBJECT_KINDS = ["item", "doc", "repo", "person", "agent", "machine", "automation", "app", "run", "message", "comment", "block", "cycle", "conversation", "file", "prototype", "research", "canvas", "album", "photo"] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number] | (string & {});
 
-export const OBJECT_LINK_RELATIONS = ["mentions", "references", "attached", "started_from", "blocks", "relates", "duplicate_of", "child_of"] as const;
+export const OBJECT_LINK_RELATIONS = ["mentions", "references", "attached", "started_from", "blocks", "relates", "duplicate_of", "child_of", "made_by"] as const;
 export type ObjectLinkRelation = (typeof OBJECT_LINK_RELATIONS)[number];
 
 /**

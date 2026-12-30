@@ -608,8 +608,8 @@
 		ondragleave={dragleave}
 		ondrop={drop}
 		class={cx(
-			"@container relative flex flex-none flex-col rounded-panel border border-gray-9 has-[[data-composer-text]:focus]:outline-2 has-[[data-composer-text]:focus]:outline-offset-2 has-[[data-composer-text]:focus]:outline-focus has-[[data-composer-text]:focus]:outline-solid",
-			dragging ? "bg-accent-subtle outline-2 outline-offset-2 outline-focus outline-dashed" : "bg-surface",
+			"@container relative flex flex-none flex-col rounded-panel border border-gray-9 has-[[data-composer-text]:focus]:focus-ring has-[[data-composer-text]:focus]:outline-offset-2",
+			dragging ? "bg-accent-subtle outline-2 outline-offset-2 outline-accent outline-dashed" : "bg-surface",
 			disabled && "opacity-60",
 		)}
 	>

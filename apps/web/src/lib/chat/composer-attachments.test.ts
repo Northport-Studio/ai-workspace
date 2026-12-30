@@ -4,7 +4,9 @@ import "#lib/testing/runes.ts";
 
 /** Each upload waits for the test: it reports progress, then resolves or fails as told. */
 const calls: { file: File; progress: (fraction: number) => void; done: (path: string) => void; fail: (err: Error) => void }[] = [];
+const realUploads = await import("#lib/uploads.ts");
 mock.module("#lib/uploads.ts", () => ({
+	...realUploads,
 	uploadFile: (_ws: string, file: File, options: { onProgress?: (fraction: number) => void }) =>
 		new Promise((resolve, reject) => calls.push({ file, progress: (f) => options.onProgress?.(f), done: (path) => resolve({ path, size: file.size }), fail: reject })),
 }));

@@ -269,7 +269,7 @@
 	<div
 		role="group"
 		aria-label="Attach to this question"
-		class={cx("mt-1.5 flex min-h-8 flex-wrap items-center gap-1.5 rounded-control border border-dashed px-1", dropOn === id ? "border-focus bg-accent-subtle" : "border-transparent")}
+		class={cx("mt-1.5 flex min-h-8 flex-wrap items-center gap-1.5 rounded-control border border-dashed px-1", dropOn === id ? "border-accent bg-accent-subtle" : "border-transparent")}
 		data-question-attach={id}
 		ondragover={(event) => {
 			event.preventDefault();

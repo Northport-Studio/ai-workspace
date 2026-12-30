@@ -5,8 +5,8 @@
  * gets `item.md` (its page, when it has none) and `.meta/item.json`; `.yard/items/index.json` says which slug is which
  * bundle, and `containerDir`/`archivedDir` follow it from then on.
  *
- * The container's checkouts stay at `<slug>/<repo>` (worktrees and direct-mode links: moving them needs `git worktree
- * repair` in the box, DM22), so `<slug>/` keeps only those. Moves are renames: a rollback renames them back.
+ * The container's checkouts are left to the next step (`worktrees.ts`, DM22), which moves them out of `<slug>/`.
+ * Moves are renames: a rollback renames them back.
  */
 import { isValidContainerSlug } from "@yard/shared";
 import { ARCHIVED_DIR, ARCHIVED_ITEMS_DIR, ITEMS_DIR, ITEMS_INDEX, itemBundlePath, META_DIR_NAME } from "../../fs/layout.ts";
@@ -30,15 +30,17 @@ function isCheckout(home: string, rel: string, kind: ReturnType<typeof entryKind
 	return kind === "link" || (kind === "dir" && entryKind(home, `${rel}/.git`) !== null);
 }
 
-export function planItems(home: string, items: readonly ItemSpec[]): StepPlan {
+export function planItems(home: string, items: readonly ItemSpec[]): StepPlan & { index: Record<string, string>; created: Set<string> } {
 	const ops: MigrationOp[] = [];
-	if (!items.length) return { ops, backup: [] };
 	const index: Record<string, string> = {};
+	/** Live bundles this plan makes (they exist only once it runs). */
+	const created = new Set<string>();
 	try {
 		Object.assign(index, (JSON.parse(safeReadText(home, ITEMS_INDEX) ?? "{}") as { items?: Record<string, string> }).items ?? {});
 	} catch {
 		// A broken index is replaced; the framework backs it up first.
 	}
+	if (!items.length) return { ops, backup: [], index, created };
 	const taken = new Set(Object.values(index));
 	for (const item of items) {
 		if (!isValidContainerSlug(item.slug) || index[item.slug]) continue;
@@ -65,8 +67,9 @@ export function planItems(home: string, items: readonly ItemSpec[]): StepPlan {
 		ops.push({ op: "write", path: `${target}/${META_DIR_NAME}/item.json`, data: itemMetaText(item) });
 		index[item.slug] = name;
 		taken.add(name);
+		if (live) created.add(name);
 	}
-	if (!ops.length) return { ops, backup: [] };
+	if (!ops.length) return { ops, backup: [], index, created };
 	ops.push({ op: "write", path: ITEMS_INDEX, data: `${JSON.stringify({ v: 1, items: index }, null, 2)}\n` });
-	return { ops, backup: [] };
+	return { ops, backup: [], index, created };
 }

@@ -1,0 +1,45 @@
+# F12 focus codemod: one focus ring, Pane's.
+#
+# Yard had `--focus-color` (an outline colour) and the `*-focus` colour utilities; Pane has `--focus`, a ring drawn
+# as a box-shadow. Yard keeps one ring: `--focus-ring` (packages/shared/ui/tokens.css), Pane's ring colour drawn as
+# an outline so it survives an element's own shadow and an overflow-clipping parent, and the `focus-ring` utility
+# that applies it. Mod frames and the server-rendered pages, which get Pane's tokens only, use `box-shadow:
+# var(--focus)` directly.
+#
+# ast-grep does not parse Svelte markup or class strings, so each rule is a literal pair applied in order with
+# `yard edit --all` over the globs below. The keyboard-focus rules go first, then the generic colour renames for
+# what is not a focus ring (a drop target, a selection, a focused field's border), which become the accent.
+globs:
+  - apps/web/src/**/*.{svelte,ts,css}
+  - packages/shared/ui/**/*.{svelte,ts,css}
+  - apps/desktop/src/**/*.{svelte,ts,css}
+  - mods/**/*.{svelte,ts,css}
+rules:
+  - from: "focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+    to: "focus-visible:focus-ring"
+  - from: "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+    to: "focus-visible:focus-ring focus-visible:outline-offset-2"
+  - from: "has-[[data-composer-text]:focus]:outline-2 has-[[data-composer-text]:focus]:outline-offset-2 has-[[data-composer-text]:focus]:outline-focus has-[[data-composer-text]:focus]:outline-solid"
+    to: "has-[[data-composer-text]:focus]:focus-ring has-[[data-composer-text]:focus]:outline-offset-2"
+  - from: "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-focus"
+    to: "has-[input:focus-visible]:focus-ring"
+  - from: "has-focus-visible:ring-1 has-focus-visible:ring-focus"
+    to: "has-focus-visible:focus-ring"
+  - from: "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+    to: "focus-visible:focus-ring focus-visible:-outline-offset-2"
+  - from: "outline: 2px solid var(--focus-color)"
+    to: "outline: var(--focus-ring)"
+  - from: "var(--focus-color)"
+    to: "var(--accent)"
+  - from: "var(--color-focus)"
+    to: "var(--accent)"
+  - from: "outline-focus"
+    to: "outline-accent"
+  - from: "ring-focus"
+    to: "ring-accent"
+  - from: "border-focus"
+    to: "border-accent"
+  - from: "bg-focus"
+    to: "bg-accent"
+# mods/tickets/frames/board.css: a frame's `--focus` is Pane's box-shadow, so its two
+# `outline: 2px solid var(--focus)` become `outline: none; box-shadow: var(--focus)`, by hand.

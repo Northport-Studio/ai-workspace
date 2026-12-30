@@ -49,3 +49,46 @@ describe("a stored theme that no longer exists", () => {
 		expect(storage.get(mod.THEME_KEY)).toBe("dark");
 	});
 });
+
+/* Someone who used Yard before keeps the 14px text they had (Comfortable); someone new starts on Pane's 13px (Compact). */
+describe("reading and writing the stored appearance", () => {
+	let mod: typeof Appearance;
+
+	beforeAll(async () => {
+		mod = await import("./appearance.svelte.ts");
+	});
+
+	const from = (entries: Record<string, string>) => (key: string) => entries[key] ?? null;
+
+	test("a browser that has seen Yard before is Comfortable; a new one is Compact", () => {
+		expect(mod.readStored(from({})).scale).toBe("compact");
+		expect(mod.readStored(from({ [mod.OLD_TEXT_SIZE_KEY]: "large" })).scale).toBe("comfortable");
+		expect(mod.readStored(from({ [mod.THEME_KEY]: "dark" })).scale).toBe("comfortable");
+		expect(mod.readStored(from({ [mod.SEEN_KEY]: "{}" })).scale).toBe("comfortable");
+		expect(mod.readStored(from({ [mod.SCALE_KEY]: "compact", [mod.THEME_KEY]: "dark" })).scale).toBe("compact");
+	});
+
+	test("the old font names map to Pane's", () => {
+		expect(mod.readStored(from({ [mod.FONT_KEY]: "dyslexic" })).font).toBe("opendyslexic");
+		expect(mod.readStored(from({ [mod.FONT_KEY]: "default" })).font).toBe("geist");
+		expect(mod.readStored(from({ [mod.FONT_KEY]: "atkinson" })).font).toBe("atkinson");
+		expect(mod.readStored(from({ [mod.FONT_KEY]: "comic" })).font).toBe("geist");
+	});
+
+	test("writing what was read, then reading again, gives the same choice", () => {
+		const store: Record<string, string> = { [mod.OLD_TEXT_SIZE_KEY]: "default", [mod.FONT_KEY]: "dyslexic", [mod.THEME_KEY]: "win98" };
+		const first = mod.readStored(from(store));
+		const { set, remove } = mod.storedEntries(first);
+		for (const key of remove) delete store[key];
+		for (const [key, value] of set) store[key] = value;
+		expect(store[mod.OLD_TEXT_SIZE_KEY]).toBeUndefined();
+		expect(store).toEqual({ [mod.SCALE_KEY]: "comfortable", [mod.THEME_KEY]: "light", [mod.FONT_KEY]: "opendyslexic" });
+		expect(mod.readStored(from(store))).toEqual(first);
+	});
+
+	test("a new person's Compact is written, so they stay Compact once they pick a theme", () => {
+		const { set, remove } = mod.storedEntries(mod.readStored(from({})));
+		expect(set).toEqual([[mod.SCALE_KEY, "compact"]]);
+		expect(remove).toContain(mod.THEME_KEY);
+	});
+});

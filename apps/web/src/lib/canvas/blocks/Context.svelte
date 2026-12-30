@@ -62,7 +62,7 @@
 		<input
 			bind:this={input}
 			data-nodrag="1"
-			class="absolute -top-[30px] left-0 w-[220px] max-w-full rounded-control border border-focus bg-surface px-2 py-0.5 text-small text-fg"
+			class="absolute -top-[30px] left-0 w-[220px] max-w-full rounded-control border border-accent bg-surface px-2 py-0.5 text-small text-fg"
 			value={block.title}
 			maxlength={80}
 			aria-label="Frame name"
@@ -78,7 +78,7 @@
 	{/if}
 	{#if selected && !canvas.readOnly}
 		{#each MIDDLES as place (place)}
-			<span class="pointer-events-none absolute z-[8] size-[8px] rounded-control border border-focus bg-surface {place}" aria-hidden="true" data-frame-handle></span>
+			<span class="pointer-events-none absolute z-[8] size-[8px] rounded-control border border-accent bg-surface {place}" aria-hidden="true" data-frame-handle></span>
 		{/each}
 	{/if}
 </div>

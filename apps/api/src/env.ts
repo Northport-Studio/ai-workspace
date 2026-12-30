@@ -115,6 +115,11 @@ export const EnvSchema = z.object({
 	INTERNAL_URL: optional({ description: "How the other API processes reach this one (http://10.0.0.5:8787). Required with CLUSTER.", example: "http://10.0.0.5:8787" }),
 	CLUSTER_GROUP: text("default", { description: "CLUSTER=memory: processes with the same group talk to each other (tests run several stacks).", internal: true }),
 
+	LAYOUT_V2_MOVE: z.enum(["off", "rehearse", "on"]).default("off").meta({
+		description:
+			"Moving project folders to the new layout (DM24): off (only when a project's owner asks), rehearse (each project's move is tried on a copy, the folder untouched), on (rehearsed, then moved, a project at a time).",
+		set: true,
+	}),
 	CUSTOMER_SECRETS_SEALED: bool(false, {
 		description: "1 once every organization's secrets moved into its vault (decision 22): the master-key store then refuses customer secrets.",
 	}),

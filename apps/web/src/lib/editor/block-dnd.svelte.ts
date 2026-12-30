@@ -90,7 +90,7 @@ export class BlockDnd {
 	 * a label by the pointer says what letting go would do there (reference it
 	 * in a spec, put it into a note, or how to). The editor of `zone` shows it.
 	 */
-	carried = $state.raw<(ScreenPoint & { zone: BlockZone; text: string; icon: "link" | "note" }) | null>(null);
+	carried = $state.raw<(ScreenPoint & { zone: BlockZone; text: string; icon: "link" | "sticky-note" }) | null>(null);
 
 	constructor(hooks: BlockDndHooks = {}, options: BlockDndOptions = {}) {
 		this.hooks = hooks;

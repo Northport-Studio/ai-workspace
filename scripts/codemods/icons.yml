@@ -1,0 +1,59 @@
+# F13 icons codemod: Yard's own icon names -> the Lucide ids of Pane's sprite (@yard/pane/icons.svg).
+#
+# ast-grep does not parse Svelte markup, so each rule is a literal pair applied with `yard edit --all`
+# (literal, atomic, every match) over the globs below, once per pattern:
+#   name="<from>"          on <Icon>, <IconButton> and other icon props in .svelte files
+#   icon="<from>"          the same, for components that take `icon`
+#   icon: "<from>"         typed IconName literals in .ts / .svelte.ts data
+# Only the attributes of icon components are rewritten: a form field's `name="..."` is left alone, so review each
+# hit of a short name (`note`, `grid`, `close`) before applying. The same table is `ICON_MAP` in
+# packages/shared/ui/icons.ts and `yard` in packages/pane/assets/icons/names.json (icons.test.ts keeps them equal);
+# ICON_MAP stays for names that come from mods and warns once per name in dev.
+globs:
+  - apps/web/src/**/*.{svelte,ts}
+  - packages/shared/ui/**/*.{svelte,ts}
+  - apps/desktop/src/**/*.{svelte,ts}
+  - mods/**/*.{svelte,ts}
+renames:
+  - { from: close, to: x }
+  - { from: gear, to: settings }
+  - { from: terminal, to: square-terminal }
+  - { from: branch, to: git-branch }
+  - { from: expand, to: maximize-2 }
+  - { from: steer, to: corner-down-right }
+  - { from: stop, to: square }
+  - { from: logout, to: log-out }
+  - { from: refresh, to: refresh-cw }
+  - { from: note, to: sticky-note }
+  - { from: dots, to: ellipsis }
+  - { from: columns, to: columns-2 }
+  - { from: rows, to: rows-2 }
+  - { from: undo, to: undo-2 }
+  - { from: redo, to: redo-2 }
+  - { from: grid, to: layout-grid }
+  - { from: grip, to: grip-vertical }
+  - { from: pointer, to: mouse-pointer-2 }
+  - { from: broom, to: layout-dashboard }
+  - { from: sliders, to: sliders-horizontal }
+  - { from: issue, to: circle-dot }
+  - { from: commit, to: git-commit-horizontal }
+  - { from: alert, to: circle-alert }
+  - { from: at, to: at-sign }
+  - { from: chat, to: message-square }
+  - { from: check-circle, to: circle-check }
+  - { from: x-circle, to: circle-x }
+  - { from: loader, to: loader-circle }
+  - { from: minimize, to: minimize-2 }
+  - { from: maximize, to: window-maximize }
+  - { from: restore, to: window-restore }
+  - { from: board, to: frame }
+  - { from: pull-request, to: git-pull-request }
+  - { from: merge, to: git-merge }
+  - { from: external, to: external-link }
+  - { from: repo, to: book-marked }
+  - { from: comment, to: message-circle }
+  - { from: help, to: circle-help }
+  - { from: question, to: message-circle-question }
+  - { from: warning, to: triangle-alert }
+  - { from: feedback, to: message-square-text }
+  - { from: trash, to: trash-2 }

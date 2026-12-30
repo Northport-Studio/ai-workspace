@@ -8,6 +8,7 @@ import { and, eq, isNull, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { inboxEntry, inboxFolder, inboxThread } from "../../db/schema/index.ts";
 import type { EntryRow, ThreadRow } from "./query.ts";
+import { cancelScheduledSends } from "./conditions.ts";
 
 export type EntryAction = InboxBulk["action"];
 export interface EntryChange {
@@ -52,6 +53,8 @@ export async function changeEntry(db: Db, thread: ThreadRow, userId: string, cha
 			break;
 		case "archive":
 			set = { archivedAt: now, readAt: now };
+			// Replies this person scheduled in the thread are cancelled with it (W29).
+			await cancelScheduledSends(db, thread.id, userId, now);
 			break;
 		case "unarchive":
 			set = { archivedAt: null };

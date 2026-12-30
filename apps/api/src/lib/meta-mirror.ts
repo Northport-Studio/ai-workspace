@@ -240,7 +240,7 @@ export async function writeItemsMeta(deps: Deps, projectId: string, itemIds: rea
  * Follows the broker: an `item.*` event on `project:<id>`, a `chat.message` on `chat:<id>`, a `comment.thread` on
  * `ws:<id>` and a finished `remote.run` on `container:<id>` mark their item; marked items are mirrored again after
  * `delayMs`. Only events published by this API process are seen (each process mirrors its own writes).
- * Started with `start()` (not wired at boot yet: DM24 owns when mirrors begin).
+ * Started at boot (`index.ts`); it writes only into projects on layout v2.
  */
 export class MetaMirror {
 	private readonly items = new Set<string>();

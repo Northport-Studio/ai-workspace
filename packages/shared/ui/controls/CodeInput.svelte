@@ -95,7 +95,7 @@
 				onpaste={paste}
 				onfocus={(e) => e.currentTarget.select()}
 				class={cx(
-					"h-12 w-11 rounded-control border bg-surface p-0 text-center font-mono text-h3 font-semibold text-fg transition-colors duration-150 focus:border-focus",
+					"h-12 w-11 rounded-control border bg-surface p-0 text-center font-mono text-h3 font-semibold text-fg transition-colors duration-150 focus:border-accent",
 					error ? "border-danger" : "border-gray-9",
 					disabled && "opacity-60",
 				)}

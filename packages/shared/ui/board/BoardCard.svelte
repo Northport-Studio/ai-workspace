@@ -69,7 +69,7 @@
 	class={cx(
 		"group flex min-w-0 flex-none flex-col gap-2 rounded-panel border p-3 text-small text-fg",
 		card.tone === "urgent" ? "bg-warn-bg" : "bg-surface",
-		selected ? "border-focus" : card.tone === "danger" ? "border-danger" : card.tone === "warn" || card.tone === "urgent" ? "border-warn" : "border-line",
+		selected ? "border-accent" : card.tone === "danger" ? "border-danger" : card.tone === "warn" || card.tone === "urgent" ? "border-warn" : "border-line",
 		movable && "cursor-grab active:cursor-grabbing",
 	)}
 	draggable={movable}

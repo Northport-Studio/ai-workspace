@@ -7,7 +7,7 @@ import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, RemoteSessionParams, RootRef, RunnerCapabilities } from "@yard/shared/protocol";
 import { REMOTE_SESSION_RUNNER_VERSION } from "@yard/shared/protocol";
 import { and, asc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
-import { chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, org, repo, runner, user, userPreference, workspace, workspaceRepo } from "../../../db/schema/index.ts";
+import { chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, item as itemRow, org, repo, runner, user, userPreference, workspace, workspaceRepo } from "../../../db/schema/index.ts";
 import type { ResolvedAgent } from "../../agents.ts";
 import { BOX_SESSION_TTL } from "../../box-session.ts";
 import { docsPlace, otherTabs, sheetPlace } from "../../sheets.ts";
@@ -28,6 +28,8 @@ import { requestedBy } from "../../requested-by.ts";
 import { agentSlug } from "../../crew.ts";
 import { relationOf } from "../../sub-projects.ts";
 import { ChatEngineEvents } from "./events.ts";
+import { reportTurnRun } from "../../runs/chat-turns.ts";
+import { runLocation } from "../../runs/move.ts";
 import { type ChatRow, type QueueRow, HISTORY_MESSAGES, HISTORY_CHARS, TURN_TERMINAL_SIZE, loadPolicyOf, usageKey, runningBackground, CARRY_ON_MARK, RESUME_LINES, RESUME_MESSAGE, USAGE_CARRY_ON_MARK, USAGE_RESUME_LINE, type LiveTurn, filedFolders, docsLibrary, isSheetChat, agentKey, handoffText, cliSessionParams } from "./helpers.ts";
 
 /** Starting a turn: where it runs, on which agent, and the prompt it is given. */
@@ -38,7 +40,9 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 		const { db, links, rooms, agents, githubUsers } = this.deps;
 		const turn = this.newTurn(row, item.userId, item.mode, item);
 		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.userId));
-		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
+		const [home] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
+		// A chat whose run was moved to another machine (DM34) runs its turns there: that machine stands for the home here.
+		const ws = home && { ...home, runnerId: home.runnerId ? await runLocation(db, row.id, home.runnerId) : null };
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
 		if (!sender || !ws) return;
 		// Sent by another project's agent: that project, as the message is marked and the prompt names it.
@@ -297,11 +301,14 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 
 			// Another agent or account worked here since this one last did: it is told what it has not seen.
 			const handoff = await this.handoffFor(row, turn.agent);
+			// Layout v2: a migrated project's folder is its item bundle, its checkouts in `.yard/worktrees/<KEY-n>--<repo>`.
+			const [bundle] = ctr ? await db.select({ path: itemRow.bundlePath }).from(itemRow).where(eq(itemRow.containerId, ctr.id)) : [];
+			const layout = bundle?.path?.endsWith(".item") ? { dir: bundle.path, worktreePrefix: `.yard/worktrees/${bundle.path.slice(bundle.path.lastIndexOf("/") + 1, -".item".length)}--` } : {};
 			const prompt = buildPrompt({
 				mode: investigation ? "investigate" : item.mode,
 				...(investigation ? { investigation } : {}),
 				workspaceName: ws.name,
-				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr, unmanaged: ctr.unmanagedWorktrees ?? [] } : undefined,
+				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr, unmanaged: ctr.unmanagedWorktrees ?? [], ...layout } : undefined,
 				repos,
 				// An investigation that answers in a doc has no tab to send from: its record is no canvas.
 				sheet: place?.sheetId && !investigation?.doc ? { name: place.name, dir: place.prefix } : undefined,
@@ -358,6 +365,8 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 
 			this.live.set(row.id, turn);
 			await this.setStatus(row, "running");
+			// The run index (W40): one agent run row per turn.
+			void reportTurnRun(this.deps, turn, "running");
 
 			const author = await githubUsers.author(sender);
 			// Another turn of the same account that just started may be refreshing its tokens: this one starts from those.

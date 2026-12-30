@@ -23,6 +23,7 @@ import { modsMethods } from "./mods.ts";
 import { syncEvents, syncMethods, syncStreams } from "./sync.ts";
 import { metaMethods } from "./meta.ts";
 import { objectMethods } from "./objects.ts";
+import { photoMethods } from "./photos.ts";
 import { runMoveMethods, runMoveStreams } from "./run-move.ts";
 import { automationMethods } from "./automations.ts";
 
@@ -268,6 +269,8 @@ export const runnerMethods = {
 	...metaMethods,
 	/** Object bundles (plan A3, `objects.ts`). */
 	...objectMethods,
+	/** The photo indexer (plan A38, `photos.ts`). */
+	...photoMethods,
 	/** Moving a live run between machines (DM34, `run-move.ts`). */
 	...runMoveMethods,
 	/** `.flow` bundles of indexed automations (DM20, `automations.ts`). */

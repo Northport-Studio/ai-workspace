@@ -213,7 +213,7 @@
 											onopen?.(screen.id);
 										}}
 									>
-										<span class={cx("relative block aspect-[16/10] w-full overflow-hidden rounded-control border bg-bg-subtle", picked ? "border-focus outline outline-2 outline-focus" : "border-line")}>
+										<span class={cx("relative block aspect-[16/10] w-full overflow-hidden rounded-control border bg-bg-subtle", picked ? "border-accent outline outline-2 outline-accent" : "border-line")}>
 											{#if broken[screen.id]}
 												<span class="grid size-full place-items-center text-fg-muted"><Icon name="image" size={18} /></span>
 											{:else}

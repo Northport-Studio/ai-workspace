@@ -9,10 +9,10 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, run, object, automation, loginVaultEntry, photo } from "../db/schema/index.ts";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
-import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
+import { DEFAULT_ALERT_SETTINGS, FlowBundle, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { createEntity } from "../lib/entities/store.ts";
 import { byYardMods } from "../lib/mods/catalog.ts";
@@ -365,6 +365,12 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/projects/{project}": { policy: "ws.own", body: { colour: "teal" } },
 	"POST /v1/projects/{project}/key-check": { policy: "ws.own", body: { key: "ASSET" } },
 	"POST /v1/projects/{project}/migrations/retry": { policy: "ws.own" },
+	"GET /v1/projects/{project}/layout": { policy: "ws.view" },
+	"POST /v1/projects/{project}/layout/migrate": { policy: "ws.own", body: { rehearse: true } },
+	"GET /v1/chats/{id}/run-location": { policy: "ws.view" },
+	"GET /v1/chats/{id}/moves": { policy: "ws.view" },
+	"POST /v1/chats/{id}/move": { policy: "ws.edit", body: { toRunnerId: "rnr_nope" } },
+	"POST /v1/chats/{id}/move/cancel": { policy: "ws.edit" },
 	"GET /v1/orgs/{org}/migrations": { policy: "org.owner" },
 	"GET /v1/orgs/{org}/resolve": { policy: "org.member", query: "kind=workspace_slug&value=asset-library" },
 	"DELETE /v1/workspaces/{ws}": { policy: "ws.own" },
@@ -1058,6 +1064,59 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/items/{id}/move-project": { policy: "ws.edit" },
 	"DELETE /v1/items/{id}": { policy: "ws.edit" },
 	"POST /v1/items/{id}/restore": { policy: "ws.edit" },
+	// Moves, relations and work (plan W, W3/W4): a move never starts an agent; Start work is the only way to.
+	"POST /v1/items/{id}/move": { policy: "ws.edit", body: { status: null } },
+	"GET /v1/items/{id}/relations": { policy: "ws.view" },
+	"POST /v1/items/{id}/relations": { policy: "ws.edit" },
+	"DELETE /v1/relations/{id}": { policy: "ws.edit" },
+	"POST /v1/items/{id}/start": { policy: "ws.edit", body: { queue: "next_free" } },
+	"POST /v1/items/{id}/stop": { policy: "ws.edit" },
+	"POST /v1/items/{id}/hand": { policy: "ws.edit" },
+	"POST /v1/items/{id}/plan/approve": { policy: "ws.edit" },
+	"POST /v1/items/{id}/plan/request-changes": { policy: "ws.edit", body: { note: "Smaller steps" } },
+	"GET /v1/projects/{project}/queue": { policy: "ws.view" },
+	"DELETE /v1/queue/{id}": { policy: "ws.edit" },
+	"POST /v1/projects/{project}/queue/reorder": { policy: "ws.edit" },
+	// The runs index (plan W, W40): org members see the runs of the projects they can open.
+	"GET /v1/orgs/{org}/runs": { policy: "org.member" },
+	"GET /v1/orgs/{org}/runs/kpis": { policy: "org.member" },
+	"GET /v1/orgs/{org}/runs/export": { policy: "org.member" },
+	"GET /v1/runs/{id}": { policy: "ws.view" },
+	"GET /v1/projects/{project}/objects": { policy: "ws.view" },
+	"POST /v1/projects/{project}/objects": { policy: "ws.edit", body: { kind: "proto", title: "Authz prototype" } },
+	"GET /v1/objects/{id}": { policy: "ws.view" },
+	"GET /v1/objects/{id}/tree": { policy: "ws.view" },
+	"GET /v1/objects/{id}/file": { policy: "ws.view", query: "path=prototype.json" },
+	"PUT /v1/objects/{id}/file": { policy: "ws.edit", query: "path=prototype.json", body: { content: "{}" } },
+	"POST /v1/objects/{id}/rename": { policy: "ws.edit", body: { name: "renamed" } },
+	"POST /v1/objects/{id}/trash": { policy: "ws.edit" },
+	"POST /v1/objects/{id}/restore": { policy: "ws.edit" },
+	"GET /v1/projects/{project}/photos": { policy: "ws.view" },
+	"POST /v1/projects/{project}/photos/scan": { policy: "ws.edit" },
+	"GET /v1/photos/{id}": { policy: "ws.view" },
+	"GET /v1/photos/{id}/thumb": { policy: "ws.view" },
+	"POST /v1/photos/{id}/edit": { policy: "ws.edit", body: { caption: "North wall" } },
+	"POST /v1/photos/{id}/favourite": { policy: "ws.view", body: { favourite: true } },
+	"DELETE /v1/photos/{id}": { policy: "ws.edit" },
+	"POST /v1/photos/{id}/restore": { policy: "ws.edit" },
+	"GET /v1/projects/{project}/albums": { policy: "ws.view" },
+	"POST /v1/projects/{project}/albums": { policy: "ws.edit", body: { title: "Site visit" } },
+	"PATCH /v1/albums/{id}": { policy: "ws.edit", body: { smartQuery: { kind: "photo" } } },
+	"POST /v1/albums/{id}/share": { policy: "ws.edit", body: { groupId: null } },
+	// Comments on any object (plan D, DM16): read with the object's project, written by its editors.
+	"GET /v1/objects/{id}/comments": { policy: "ws.view" },
+	"POST /v1/objects/{id}/comments": { policy: "ws.edit", body: { body: "On the prototype" } },
+	// Automations (A54, DM20): the project's index, read with the project.
+	"GET /v1/projects/{project}/automations": { policy: "ws.view" },
+	"POST /v1/projects/{project}/automations/write-bundles": { policy: "ws.edit" },
+	"GET /v1/automations/{id}": { policy: "ws.view" },
+	// Search and mentions (DM15): any member; results are filtered to what each may open (object-search.test.ts).
+	"GET /v1/orgs/{org}/search": { policy: "org.member", query: "q=authz" },
+	"POST /v1/orgs/{org}/mentions/resolve": { policy: "org.member", body: { text: "@owner #NP-1" } },
+	// The login vault (DM39): org admins, never with a key.
+	"GET /v1/orgs/{org}/vault/logins": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/vault/logins": { policy: "org.admin", body: { domain: "app.example.com", label: "Authz login" } },
+	"DELETE /v1/vault/logins/{id}": { policy: "org.admin" },
 };
 
 /** Not in the document and not behind a session: each authenticates its caller another way. */
@@ -1071,7 +1130,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found", "view_not_found", "pin_not_found", "thread_not_found", "offer_not_found", "folder_not_found", "item_not_found"]);
+const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found", "view_not_found", "pin_not_found", "thread_not_found", "offer_not_found", "folder_not_found", "item_not_found", "object_not_found", "relation_not_found", "queue_entry_not_found", "project_not_found", "photo_not_found", "album_not_found", "automation_not_found", "login_not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -1274,7 +1333,22 @@ beforeAll(async () => {
 	ids.account = account.id;
 	ids["id@items"] = await add(item, { orgId, projectId: ws, number: 900, title: "Authz item" });
 	ids.ref = ids["id@items"];
+	const other = await add(item, { orgId, projectId: ws, number: 901, title: "Authz other item" });
+	const waiting = await add(item, { orgId, projectId: ws, number: 902, title: "Authz waiting item" });
+	ROUTES["POST /v1/items/{id}/relations"]!.body = { to: other, kind: "relates" };
+	ids["id@relations"] = await add(itemRelation, { orgId, fromItemId: waiting, toItemId: other, kind: "blocks" });
+	ids["id@queue"] = await add(itemQueue, { orgId, projectId: ws, itemId: waiting, requestedBy: owner.id });
+	ROUTES["POST /v1/projects/{project}/queue/reorder"]!.body = { ids: [ids["id@queue"]] };
+	ids["id@v1-runs"] = await add(run, { orgId, projectId: ws, number: 1, kind: "test", sourceTable: "test_run", sourceId: "authz", title: "Authz run", status: "succeeded" });
 	ROUTES["POST /v1/items/{id}/move-project"]!.body = { projectId: ws };
+	ids["id@objects"] = await add(object, { orgId, projectId: ws, kind: "prototype", refId: ".yard/prototypes/authz.yproto", path: ".yard/prototypes/authz.yproto", title: "Authz" });
+	ids["id@photos"] = await add(photo, { orgId, projectId: ws, path: "photos/site-1.jpg", sha256: "0".repeat(64) });
+	ids["id@albums"] = await add(object, { orgId, projectId: ws, kind: "album", refId: ".yard/photos/albums/site.yalbum", path: ".yard/photos/albums/site.yalbum", title: "Site" });
+	const atm = await add(object, { orgId, projectId: ws, kind: "automation", refId: "act_authzfixture", title: "Authz automation" });
+	const atmSpec = FlowBundle.parse({ schema: "yard/flow@1", name: "authz", title: "Authz automation", kind: "workflow", triggers: [{ type: "manual" }], steps: [{ id: "run", name: "Run", type: "script", run: "run.sh" }] });
+	await db.insert(automation).values({ objectId: atm, orgId, projectId: ws, slug: "authz", kind: "workflow", trigger: atmSpec.triggers, spec: atmSpec, path: ".yard/automations/authz.flow" });
+	ids["id@automations"] = atm;
+	ids["id@vault-logins"] = await add(loginVaultEntry, { orgId, domain: "app.example.com", label: "Authz fixture", sealedName: "login:lgn_authzfixture" });
 	// Some sixty rows and calls: a few seconds, more when every core runs a test file.
 }, 30_000);
 afterAll(() => t.close());

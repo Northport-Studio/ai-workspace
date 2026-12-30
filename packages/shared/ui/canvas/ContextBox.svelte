@@ -93,7 +93,7 @@
 <div
 	class={cx(
 		"flex h-full flex-col gap-2 rounded-panel border bg-surface p-3 transition-colors duration-150",
-		dropActive ? "border-focus" : "border-line",
+		dropActive ? "border-accent" : "border-line",
 	)}
 >
 	<div class="flex flex-none items-center gap-2">
@@ -132,7 +132,7 @@
 	</div>
 	<!-- A mini canvas, read-only: each block at its place in the group. A press on one opens the group on it; one that travels takes it out. -->
 	<div
-		class={cx("relative min-h-0 flex-1 overflow-hidden rounded-panel border transition-colors duration-100", dropActive ? "border-focus bg-accent-subtle" : "border-line bg-bg-subtle")}
+		class={cx("relative min-h-0 flex-1 overflow-hidden rounded-panel border transition-colors duration-100", dropActive ? "border-accent bg-accent-subtle" : "border-line bg-bg-subtle")}
 		bind:clientWidth={areaW}
 		bind:clientHeight={areaH}
 		data-mini-canvas

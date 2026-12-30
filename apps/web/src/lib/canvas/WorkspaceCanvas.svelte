@@ -556,7 +556,7 @@
 		{#each guides as guide (`${guide.axis}${guide.at}`)}
 			{@const { x, y, zoom } = canvas.viewport}
 			<span
-				class="pointer-events-none absolute z-[5] bg-focus"
+				class="pointer-events-none absolute z-[5] bg-accent"
 				style={guide.axis === "x"
 					? `left:${guide.at * zoom + x}px;top:${guide.from * zoom + y - 8}px;width:1px;height:${(guide.to - guide.from) * zoom + 16}px`
 					: `top:${guide.at * zoom + y}px;left:${guide.from * zoom + x - 8}px;height:1px;width:${(guide.to - guide.from) * zoom + 16}px`}

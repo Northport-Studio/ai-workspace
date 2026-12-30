@@ -8,7 +8,7 @@ import { alertKind, autoBody, autoTitle, MERGE_WINDOW_MS, mergeUpdateBody, planF
 import { draftPrompt, validateDraft } from "./draft.ts";
 import { normalizeEvidence } from "./evidence.ts";
 import { DEFAULT_STALENESS_MS, deriveComponentState, deriveCronState, deriveFlowState, stalenessMsForSchedule } from "./member-state.ts";
-import { tokenVariables } from "./page.ts";
+import { pageTokens, tokenVariables } from "./page.ts";
 import { renderPostmortemMarkdown } from "./postmortem-markdown.ts";
 import { buildAtomFeed, buildBadgeSvg } from "./public-formats.ts";
 import { redactEvidence } from "@yard/shared/redact";
@@ -140,6 +140,14 @@ describe("public formats", () => {
 		expect(css).not.toContain("@theme");
 		expect(css).toContain(":root { --bg: #fff; }");
 		expect(css).toContain("prefers-color-scheme: dark");
+	});
+
+	test("a page's tokens carry Pane's variables, which tokens.css only imports, and no Tailwind at-rules", () => {
+		const css = pageTokens();
+		expect(css).toMatch(/--focus:\s*0 0 0 2px var\(--bg\)/);
+		expect(css).toContain('[data-theme="dark"]');
+		expect(css).toContain("--text-muted: var(--text-2)");
+		expect(css).not.toMatch(/@(import|theme|utility)\b/);
 	});
 });
 

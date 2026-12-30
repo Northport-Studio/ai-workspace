@@ -336,8 +336,8 @@
 		data-field="box"
 		class={cx(
 			"flex min-w-0 rounded-control border bg-surface transition-colors duration-150", row && "flex-1",
-			inline ? "min-h-9 items-end gap-2 px-3 py-[5px] focus-within:border-accent" : "flex-col gap-1.5 px-3 py-2 focus-within:border-focus",
-			dropping ? (inline ? "border-accent" : "border-dashed border-focus bg-accent-subtle") : inline ? "border-line-strong" : "border-gray-9",
+			inline ? "min-h-9 items-end gap-2 px-3 py-[5px] focus-within:border-accent" : "flex-col gap-1.5 px-3 py-2 focus-within:border-accent",
+			dropping ? (inline ? "border-accent" : "border-dashed border-accent bg-accent-subtle") : inline ? "border-line-strong" : "border-gray-9",
 			disabled && "opacity-60",
 		)}
 	>

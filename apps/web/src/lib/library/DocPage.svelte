@@ -162,7 +162,7 @@
 			{#if meta}
 				<input
 					bind:this={titleInput}
-					class={["m-0 min-w-[3ch] max-w-full flex-shrink truncate rounded-control border-none bg-transparent p-0 font-bold outline-none [field-sizing:content] placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus", phone ? "text-h3" : "text-h2", untitled && !draftTitle ? "text-fg-muted" : "text-fg"]}
+					class={["m-0 min-w-[3ch] max-w-full flex-shrink truncate rounded-control border-none bg-transparent p-0 font-bold outline-none [field-sizing:content] placeholder:text-fg-muted focus-visible:focus-ring focus-visible:outline-offset-2", phone ? "text-h3" : "text-h2", untitled && !draftTitle ? "text-fg-muted" : "text-fg"]}
 					value={draftTitle ?? (untitled ? "" : meta.title)}
 					placeholder="Untitled"
 					aria-label="Title"

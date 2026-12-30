@@ -245,7 +245,49 @@ export const archivedDir = (account: Pick<WorkspaceAccount, "home">, slug: strin
 	const bundle = itemBundles(account.home)[slug];
 	return bundle ? join(account.home, ARCHIVED_ITEMS_DIR, bundle) : join(account.home, ARCHIVED_DIR, slug);
 };
-export const worktreeDir = (account: Pick<WorkspaceAccount, "home">, slug: string, repo: string) => join(account.home, slug, repo);
+/** Where layout v2 keeps worktrees (DM22): `.yard/worktrees/<KEY-n>--<repo>`, outside the item bundles. */
+export const WORKTREES_DIR = ".yard/worktrees";
+
+const lexists = (abs: string): boolean => {
+	try {
+		lstatSync(abs);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+/**
+ * A project's checkout of `repo`. On v1, and for a container without an item bundle, `<slug>/<repo>`. For an item
+ * bundle (`KEY-n.item`, layout v2) it is `.yard/worktrees/KEY-n--<repo>` (DM22), unless a checkout is still at the old
+ * place (made before its home's worktrees moved, or a direct-mode link left there): then that one.
+ */
+export const worktreeDir = (account: Pick<WorkspaceAccount, "home">, slug: string, repo: string): string => {
+	const legacy = join(account.home, slug, repo);
+	const bundle = itemBundles(account.home)[slug];
+	if (!bundle || !isValidRepoSlug(repo) || lexists(legacy)) return legacy;
+	return join(account.home, WORKTREES_DIR, `${bundle.slice(0, -".item".length)}--${repo}`);
+};
+
+/** The repo slug of a checkout path (absolute, as git lists it) of `slug` at the v2 place, or null when it is not one. */
+export function worktreeRepoAt(account: Pick<WorkspaceAccount, "home">, slug: string, path: string, boxHome?: string): string | null {
+	const bundle = itemBundles(account.home)[slug];
+	if (!bundle) return null;
+	const norm = (p: string) => (process.platform === "win32" ? p.replace(/\\/g, "/").toLowerCase() : p).replace(/\/+$/, "");
+	const prefix = `${bundle.slice(0, -".item".length)}--`;
+	for (const root of [account.home, boxHome].filter((r): r is string => !!r)) {
+		const dir = `${norm(join(root, WORKTREES_DIR))}/${process.platform === "win32" ? prefix.toLowerCase() : prefix}`;
+		const p = norm(path);
+		if (!p.startsWith(dir)) continue;
+		const repo = path.replace(/\/+$/, "").slice(dir.length);
+		return isValidRepoSlug(repo) ? repo : null;
+	}
+	return null;
+}
+
+/** The `worktree` pointer file of an item bundle: one block per checkout (`repo=…`, `path=…`, `mode=…`), never a link. */
+export const worktreePointerText = (checkouts: readonly { repo: string; path: string; mode: "worktree" | "direct"; branch?: string | null }[]): string =>
+	`${checkouts.map((c) => [`repo=${c.repo}`, `path=${c.path}`, `mode=${c.mode}`, ...(c.branch ? [`branch=${c.branch}`] : [])].join("\n")).join("\n\n")}\n`;
 
 /**
  * The directory a project's checkout of `repo` is in: its worktree, or for a direct checkout (`<slug>/<repo>` is a

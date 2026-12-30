@@ -273,7 +273,7 @@
 
 	{#if dropTarget}
 		<span
-			class="pointer-events-none absolute -inset-[3px] z-[5] rounded-panel border-2 border-focus bg-accent-subtle"
+			class="pointer-events-none absolute -inset-[3px] z-[5] rounded-panel border-2 border-accent bg-accent-subtle"
 		></span>
 	{/if}
 
@@ -303,7 +303,7 @@
 				data-resize={corner.id}
 				aria-label="Resize from the {corner.label} corner"
 				class={cx(
-					"absolute z-[8] h-[10px] w-[10px] touch-none rounded-control border border-focus bg-surface p-0 transition-opacity duration-100 before:absolute before:-inset-[6px] before:content-[''] pointer-coarse:before:-inset-[7px]",
+					"absolute z-[8] h-[10px] w-[10px] touch-none rounded-control border border-accent bg-surface p-0 transition-opacity duration-100 before:absolute before:-inset-[6px] before:content-[''] pointer-coarse:before:-inset-[7px]",
 					corner.pos,
 					selected ? "opacity-100" : "opacity-0 hover:opacity-100 pointer-coarse:pointer-events-none",
 				)}

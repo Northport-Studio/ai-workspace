@@ -7,7 +7,7 @@
  * Pane names win: Yard never declares `--bg`, `--line`, `--accent`, `--text`, `--font-mono`, ... itself, and
  * Pane's variables are never redeclared inside `@theme` (Pane's `--text-*` sizes would otherwise land in
  * Tailwind's `--text-*` utility namespace). Yard's older variable names (`--surface`, `--text-muted`,
- * `--gray-*`, `--focus-color`, ...) are aliases kept until the codemods and ports retire them (F12-F54).
+ * `--gray-*`, ...) are aliases kept until the ports retire them (F15-F54).
  * `scripts/check-tokens.ts` fails on arbitrary sizes, radii and raw hex in components.
  */
 /* Atkinson and OpenDyslexic: the Appearance font choices and their samples. Faces are only fetched once used. */
@@ -33,9 +33,10 @@
  */
 @theme inline {
 	--font-*: initial;
-	/* The interface font is Pane's `--font-ui` (Appearance can switch it); `font-default` and `font-dyslexic` are each choice, for its sample. */
+	/* The interface font is Pane's `--font-ui` (Appearance can switch it); `font-default`, `font-atkinson` and `font-dyslexic` are each choice, for its sample. */
 	--font-sans: var(--font-ui);
 	--font-default: "Geist", "Inter", system-ui, sans-serif;
+	--font-atkinson: "Atkinson Hyperlegible Next", "Geist", system-ui, sans-serif;
 	--font-dyslexic: "OpenDyslexic", "Geist", system-ui, sans-serif;
 	/* The `font-mono` utility: the key has to be Tailwind's own name; it reads Pane's `--font-mono`, which wins in the cascade. */
 	--font-mono: var(--font-mono);
@@ -104,7 +105,7 @@
 	--color-accent-contrast: var(--on-accent);
 	--color-accent-text: var(--accent-text);
 	--color-accent-subtle: var(--accent-soft);
-	--color-focus: var(--accent);
+
 	--color-logo-word: var(--logo-word);
 	--color-logo-drop: var(--brand-tomato);
 	/* Brand (legacy aliases, removed at F54). */
@@ -215,8 +216,11 @@
 	--accent-pressed: var(--accent-press);
 	--accent-contrast: var(--on-accent);
 	--accent-subtle: var(--accent-soft);
-	/* Yard's focus colour (Pane's `--focus` is the ring's box-shadow; F12 moves rings onto it). */
-	--focus-color: var(--accent);
+	/*
+	 * The one focus ring: Pane's `--focus` (a 2px gap in the background, then 2px of the accent at 70%) drawn as an
+	 * outline, so an element's own shadow and a clipping parent do not hide it. `focus-ring` and base.css use it.
+	 */
+	--focus-ring: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
 
 	--ok: var(--success);
 	--ok-bg: var(--success-soft);
@@ -273,14 +277,14 @@
 	);
 }
 
-/* Appearance, Font "Dyslexia-friendly" until F12 moves it onto Pane's `data-font="opendyslexic"`. */
-:root[data-font="dyslexic"] {
-	--font-ui: "OpenDyslexic", "Geist", system-ui, sans-serif;
-}
+/*
+ * Appearance sets `data-scale="comfortable"` (14px) and `data-font="atkinson"` / `"opendyslexic"` on `<html>`; Pane's
+ * tokens answer them (`--text-*`, `--row*`, `--font-ui`), so Yard declares nothing for either.
+ */
 
-/* Text size "Large" (Appearance): the root scales rem-based sizes until F12 moves it onto `data-scale="comfortable"`. */
-:root[data-text-size="large"] {
-	font-size: 112.5%;
+/* The one focus ring (`--focus-ring`): `focus-visible:focus-ring` on a wrapper that draws the ring for what is inside it. */
+@utility focus-ring {
+	outline: var(--focus-ring);
 }
 
 :root {

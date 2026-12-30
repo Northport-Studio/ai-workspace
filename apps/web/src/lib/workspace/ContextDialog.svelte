@@ -170,7 +170,7 @@
 <Modal width={only ? 1080 : 1000} height={660} sheet label={title} onclose={() => !busy && onclose()}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class={["relative flex min-h-0 flex-1 flex-col", over && "outline outline-2 -outline-offset-2 outline-focus"]}
+		class={["relative flex min-h-0 flex-1 flex-col", over && "outline outline-2 -outline-offset-2 outline-accent"]}
 		data-dialog={only ? "context-picker" : "context-selector"}
 		ondragover={(event) => {
 			if (!dragKinds(event.dataTransfer?.types).items) return;

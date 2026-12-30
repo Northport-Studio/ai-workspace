@@ -208,6 +208,9 @@ export function subjectOfAnchor(anchor: CommentAnchor, containerId: string | nul
 			return containerId ? `project:${containerId}` : null;
 		case "diff":
 			return containerId ? `project:${containerId}` : null;
+		default:
+			// Anchors on an object (a region, a frame, file lines, a moment): the thread's object_id names the object.
+			return containerId ? `project:${containerId}` : null;
 	}
 }
 

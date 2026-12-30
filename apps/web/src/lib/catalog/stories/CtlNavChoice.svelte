@@ -80,8 +80,9 @@
 		{ value: "none", icon: "", label: "Without an icon", description: "A choice without a picture." },
 	];
 	const FONTS = [
-		{ value: "default", label: "Default", description: "Atkinson Hyperlegible, made for legibility.", cls: "font-default" },
-		{ value: "dyslexic", label: "Dyslexia-friendly", description: "OpenDyslexic: heavier letter bottoms keep letters from turning.", cls: "font-dyslexic" },
+		{ value: "geist", label: "Default", description: "Geist, Yard's interface font.", cls: "font-default" },
+		{ value: "atkinson", label: "Atkinson Hyperlegible", description: "Made for legibility.", cls: "font-atkinson" },
+		{ value: "opendyslexic", label: "Dyslexia-friendly", description: "OpenDyslexic: heavier letter bottoms keep letters from turning.", cls: "font-dyslexic" },
 	];
 	const NAV = [
 		["ws", "Workspaces", "4"],

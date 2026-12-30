@@ -47,6 +47,7 @@
 	] as const;
 	const BRAND = ["--brand-sun", "--brand-orange", "--brand-tomato", "--brand-lichen", "--brand-turf", "--brand-pine", "--brand-cream", "--brand-ink"] as const;
 	const TYPE = [
+		// tokens-allow: the specimen names the 11px step it documents.
 		["text-tiny", "--text-xs", "Counts, badges, keys, the status bar"],
 		["text-small", "--text-sm", "Meta, table cells, tags"],
 		["text-body", "--text-md", "The app's default"],

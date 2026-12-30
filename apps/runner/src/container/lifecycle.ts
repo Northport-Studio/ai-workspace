@@ -13,7 +13,7 @@ import { decide, kindOf } from "../conflicts/reconcile.ts";
 import type { ConflictStore } from "../conflicts/store.ts";
 import type { DocStore } from "../doc/store.ts";
 import { safeCopy, safeList, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
-import { archivedDir, checkoutDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
+import { archivedDir, checkoutDir, containerDir, isValidRepoSlug, repoDir, worktreeDir, worktreeRepoAt } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
 import { assertEntryUnderRoot } from "../fs/jail.ts";
 import { ownTree } from "../posix/accounts.ts";
@@ -583,7 +583,9 @@ async function checkout(deps: Pick<ContainerDeps, "gitOps" | "owner">, spec: Box
 	await deps.gitOps.holdPrimary(spec, primary, slug, assertBranch(repo.branch));
 	if (!isLink(target)) {
 		if (existsSync(target)) throw new RpcError("checkout_in_the_way", `${repo.slug} in this project is a folder already: it cannot be the repository's own checkout.`);
-		symlinkSync(relative(dirname(target), primary), target, process.platform === "win32" ? "junction" : undefined);
+		// On layout v2 the place is under `.yard/worktrees/`, which may not be there yet.
+		ensureDir(account.home, relative(account.home, dirname(target)), deps.owner(account));
+		symlinkSync(relative(dirname(target), primary), target,process.platform === "win32" ? "junction" : undefined);
 		const owner = deps.owner(account);
 		if (owner.chown) lchownSync(target, owner.uid, owner.gid);
 	}
@@ -761,6 +763,12 @@ export async function scanWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps"
 		const primary = repoDir(account, repo);
 		if (!existsSync(join(primary, ".git"))) continue;
 		for (const entry of await deps.gitOps.listWorktrees(spec, primary)) {
+			// Layout v2 (DM22): the item's checkouts are at `.yard/worktrees/KEY-n--<repo>`, Yard's own place for them.
+			const moved = worktreeRepoAt(account, slug, entry.path, deps.boxes.driver.boxPath(spec, account.home));
+			if (moved) {
+				out.push({ repo, dir: moved, branch: entry.branch });
+				continue;
+			}
 			const name = nameOf(entry.path);
 			if (!name) continue;
 			if (name.includes("/") || !isValidRepoSlug(name)) {

@@ -11,6 +11,7 @@ import type { Db } from "../../db/client.ts";
 import { chat, chatQueue, container, item, itemQueue, itemRepo, project, task } from "../../db/schema/index.ts";
 import type { Broker } from "../../ws/broker.ts";
 import { publishProject } from "../realtime.ts";
+import { onItemDone } from "../inbox/conditions.ts";
 
 export interface ItemStatusDeps {
 	db: Db;
@@ -106,4 +107,6 @@ export async function refreshItemStatusOfChat(deps: ItemStatusDeps, chatId: stri
 export async function publishItemMoved(deps: ItemStatusDeps, projectId: string, itemId: string, number: number, status: string, manual?: { by: string; stored: string | null }): Promise<void> {
 	const [p] = await deps.db.select({ key: project.key }).from(project).where(eq(project.id, projectId));
 	publishProject(deps.broker, projectId, "item.moved", { projectId, itemId, key: itemKey(p?.key ?? null, number), status, ...(manual ? { by: manual.by, stored: manual.stored } : {}) });
+	// "Until FJB-212 is done" snoozes wake (W29).
+	if (status === "done") await onItemDone(deps, itemId).catch(() => 0);
 }

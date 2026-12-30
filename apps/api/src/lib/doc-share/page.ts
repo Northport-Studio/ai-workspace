@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+
 import type { Block } from "@yard/shared/canvas";
 import { readReference, type Reference } from "@yard/shared/doc";
 import { formatDateTime } from "@yard/shared/status";
 import type MarkdownIt from "markdown-it";
 import { createMarkdown } from "@yard/shared/markdown";
 import { escapeHtml as esc } from "@yard/shared";
-import { tokenVariables } from "../status/page.ts";
+import { pageTokens } from "../status/page.ts";
 
 /**
  * A shared doc as a plain HTML page anyone with its link can read (`/d/<token>`): no script, no cookies, no sign-in
@@ -135,7 +135,7 @@ const PAGE_CSS = `
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font-family:"Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:1rem;line-height:1.6}
 a{color:var(--accent-text);text-underline-offset:2px}
-a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+a:focus-visible{outline:none;box-shadow:var(--focus)}
 .wrap{max-width:760px;margin:0 auto;padding:40px 16px 64px}
 .badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:6px;background:var(--surface-hover);color:var(--text-muted);font-size:.8125rem;font-weight:500}
 h1.title{margin:12px 0 24px;font-size:2rem;line-height:2.5rem;font-weight:700;overflow-wrap:anywhere}
@@ -169,7 +169,7 @@ function stylesheet(): { css: string; hash: string } {
 	if (styles) return styles;
 	let tokens = "";
 	try {
-		tokens = tokenVariables(readFileSync(Bun.resolveSync("@yard/shared/ui/tokens.css", import.meta.dir), "utf8"));
+		tokens = pageTokens();
 	} catch (err) {
 		console.error(JSON.stringify({ tag: "doc_share_tokens_unreadable", error: String(err) }));
 	}

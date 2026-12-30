@@ -3,14 +3,23 @@ import type { AppDeps } from "../deps.ts";
 import { registerAdminRoutes } from "./admin.ts";
 import { registerAdminInsightRoutes } from "./admin-insights.ts";
 import { registerMigrationRoutes } from "./migrations.ts";
+import { registerRunMoveRoutes } from "./run-moves.ts";
 import { registerViewRoutes } from "./views.ts";
 import { registerInboxRoutes } from "./inbox.ts";
 import { registerOrgConversationRoutes } from "./conversations-org.ts";
 import { registerInboxSourceRoutes } from "./inbox-sources.ts";
 import { registerInboundMailRoutes } from "./inbound-mail.ts";
 import { registerItemRoutes } from "./items.ts";
+import { registerObjectRoutes } from "./objects.ts";
+import { registerPhotoRoutes } from "./photos.ts";
+import { registerItemRelationRoutes } from "./item-relations.ts";
+import { registerItemWorkRoutes } from "./item-work.ts";
+import { registerRunRoutes } from "./runs.ts";
 import { registerAliasRoutes } from "./aliases.ts";
 import { registerProjectRoutes } from "./projects.ts";
+import { registerAutomationRoutes } from "./automations.ts";
+import { registerObjectSearchRoutes } from "./object-search.ts";
+import { registerLoginRoutes } from "./logins.ts";
 
 
 import { registerTestRoutes } from "./tests.ts";
@@ -142,13 +151,22 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAdminRoutes(v1, deps);
 	registerAdminInsightRoutes(v1, deps);
 	registerMigrationRoutes(v1, deps);
+	registerRunMoveRoutes(v1, deps);
 	registerViewRoutes(v1, deps);
 	registerInboxSourceRoutes(v1, deps);
 	registerInboxRoutes(v1, deps);
 	registerOrgConversationRoutes(v1, deps);
 	registerInboundMailRoutes(v1, deps);
 	registerItemRoutes(v1, deps);
+	registerObjectRoutes(v1, deps);
+	registerPhotoRoutes(v1, deps);
+	registerItemRelationRoutes(v1, deps);
+	registerItemWorkRoutes(v1, deps);
+	registerRunRoutes(v1, deps);
 	registerAliasRoutes(v1, deps);
 	registerProjectRoutes(v1, deps);
+	registerAutomationRoutes(v1, deps);
+	registerObjectSearchRoutes(v1, deps);
+	registerLoginRoutes(v1, deps);
 	registerTestSupportRoutes(v1, deps);
 }

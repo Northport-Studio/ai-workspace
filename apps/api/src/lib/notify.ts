@@ -4,6 +4,7 @@ import { notification, projectOrgId, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { EMAIL_CATEGORIES } from "./email-preferences.ts";
 import { notificationEmail } from "./emails.ts";
+import { fromNotification, settleSubject } from "./inbox/produce.ts";
 
 export type NotificationRow = typeof notification.$inferSelect;
 
@@ -46,6 +47,8 @@ export async function notify(deps: AppDeps, input: { userId: string; workspaceId
 	const [row] = await deps.db.insert(notification).values({ ...values, orgId: values.workspaceId ? projectOrgId(values.workspaceId) : null }).returning();
 	if (!row) return;
 	deps.broker.publish(`user:${input.userId}`, "notification", toNotification(row));
+	// Plan W (W28): the same thing as an Inbox thread; the row above stays for the toasts and the email switches.
+	await fromNotification(deps, input);
 	if (!email) return;
 	try {
 		const column = EMAIL_CATEGORIES[email].column;
@@ -75,6 +78,8 @@ export async function settle(deps: AppDeps, subject: string, opts: { userId?: st
 		const byUser = new Map<string, string[]>();
 		for (const row of rows) byUser.set(row.userId, [...(byUser.get(row.userId) ?? []), row.id]);
 		for (const [userId, ids] of byUser) deps.broker.publish(`user:${userId}`, "notification.settled", { ids, settledAt: now.toISOString() });
+		// The Inbox threads about it are settled too (W28); one person's settle leaves the shared thread alone.
+		if (!opts.userId) await settleSubject(deps, subject);
 	} catch (err) {
 		console.error(JSON.stringify({ tag: "notify_settle_failed", subject, error: String(err instanceof Error ? err.message : err) }));
 	}

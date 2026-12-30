@@ -104,7 +104,7 @@
 	{#if editable}
 		<textarea
 			rows="1"
-			class={cx("min-w-0 resize-none overflow-hidden rounded-control border-none bg-transparent px-1 py-0.5 -mx-1 text-small outline-none [field-sizing:content] placeholder:text-fg-muted/60 hover:bg-surface-hover focus:bg-surface focus:ring-1 focus:ring-focus", klass)}
+			class={cx("min-w-0 resize-none overflow-hidden rounded-control border-none bg-transparent px-1 py-0.5 -mx-1 text-small outline-none [field-sizing:content] placeholder:text-fg-muted/60 hover:bg-surface-hover focus:bg-surface focus:ring-1 focus:ring-accent", klass)}
 			aria-label={label}
 			{placeholder}
 			{value}
@@ -159,7 +159,7 @@
 								{#if editable && writing?.table === t && writing.field === f}
 									<textarea
 										rows="1"
-										class="min-w-0 flex-1 resize-none overflow-hidden rounded-control border-none bg-surface px-1 py-0.5 -mx-1 font-mono text-small outline-none [field-sizing:content] ring-1 ring-focus"
+										class="min-w-0 flex-1 resize-none overflow-hidden rounded-control border-none bg-surface px-1 py-0.5 -mx-1 font-mono text-small outline-none [field-sizing:content] ring-1 ring-accent"
 										aria-label="Constraints"
 										placeholder="pk, not null, → users"
 										value={field.constraints}

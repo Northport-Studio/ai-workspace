@@ -29,7 +29,7 @@
 	left: -2px;
 	bottom: 100%;
 	padding: 0 4px;
-	border-radius: var(--radius-control) 4px 4px 0;
+	border-radius: var(--radius-control) var(--radius-control) var(--radius-control) 0;
 	background: var(--caret, var(--accent-text));
 	color: var(--bg);
 	font: 600 0.875rem/1.25rem var(--font-sans);
@@ -41,7 +41,7 @@
 .paper-doc > :first-child .collab-caret-label {
 	bottom: auto;
 	top: 100%;
-	border-radius: 0 4px 4px 4px;
+	border-radius: 0 var(--radius-control) var(--radius-control) var(--radius-control);
 }
 
 /* A link that leaves Yard says so. Drawn in the link's own colour. */
@@ -95,7 +95,7 @@
 /* The block being written in has the focus ring, with room between it and the text. */
 .paper-doc .block-editing {
 	border-radius: var(--radius-control);
-	outline: 2px solid var(--focus-color);
+	outline: var(--focus-ring);
 	outline-offset: 4px;
 }
 
@@ -196,7 +196,7 @@
 .ProseMirror-focused.paper-doc .doc-cards.ProseMirror-selectednode,
 .ProseMirror-focused.paper-doc .doc-embed.ProseMirror-selectednode > *,
 .ProseMirror-focused.paper-doc .doc-card.ProseMirror-selectednode > * {
-	outline: 2px solid var(--color-focus);
+	outline: 2px solid var(--accent);
 	outline-offset: 2px;
 }
 /* A pick written in place of the agent's question: a bar at its left, and where it came from under it. */

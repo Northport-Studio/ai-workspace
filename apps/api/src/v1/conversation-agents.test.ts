@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { AgentProposalDto, ApprovalRuleDto, ChatSummaryDto, ConversationDto, ConversationMessageDto, ConversationMessages } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import { agentAccount, agentProposal, approvalRule, chat, chatMessage, container } from "../db/schema/index.ts";
+import { agentAccount, agentProposal, approvalRule, chat, chatMessage, container, conversationMessage, item } from "../db/schema/index.ts";
 import { insertMessage } from "../lib/conversations.ts";
 import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -122,7 +122,10 @@ describe("agents in conversations", () => {
 		await t.deps.db.insert(agentAccount).values({ userId: alex.id, provider: "fake", label: "Fake", status: "active", isActive: true });
 		t.deps.chats.turnOf = ((turnId: string) => (turnId === "turn_live" ? { chatId: sent.at(-1)!.chatId, agent: null, userId: alex.id } : null)) as never;
 		const caller = { workspaceId: wsId, userId: alex.id, kind: "turn" as const, ref: "turn_live" };
-		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "#history", members: [mia.id] }));
+		// A group DM of its own: in a channel a top-level @agent message makes a task instead (W35, below).
+		const [ws] = await t.deps.db.query.workspace.findMany({ where: (w, { eq }) => eq(w.id, wsId) });
+		const noa = await t.addMember(alex, ws!.orgId, "noa@northport.dev", "Noa Berg");
+		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "dm", members: [mia.id, noa.id] }));
 		for (const body of ["one", "two", "tabs or a list?"]) await mia.post(`/v1/conversations/${channel.id}/messages`, { body });
 		await alex.post(`/v1/conversations/${channel.id}/messages`, { body: "@fake-agent start a project for [[task:tsk_0123456789abcdefghjkmnpqrs]](T-44)" });
 		await settle();
@@ -175,5 +178,37 @@ describe("agents in conversations", () => {
 		const page = await json<ConversationMessages>(mia.get(`/v1/conversations/${dm.id}/messages`));
 		const agentMessages: ConversationMessageDto[] = page.messages.filter((m) => m.agent);
 		expect(agentMessages.every((m) => m.agent!.read.length > 0 || m.body.startsWith("Could not"))).toBe(true);
+	});
+
+	test("W35: @agent in a channel makes an item with the message's files, starts work on the sender's account, answers in the thread", async () => {
+		// The container start code, without a runner: a ready container row.
+		t.deps.containers.create = (async (ws: { id: string }, by: { id: string }, body: { title?: string; instructions?: string }) =>
+			(await t.deps.db.insert(container).values({ workspaceId: ws.id, slug: `task-${Date.now()}`, title: body.title ?? "Task", instructions: body.instructions ?? "", status: "ready", createdBy: by.id }).returning())[0]) as never;
+		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "#shed", members: [mia.id, sam.id] }));
+		const dir = `uploads/messages/${channel.id}/`;
+		const res = await alex.post(`/v1/conversations/${channel.id}/messages`, { body: "@fake-agent fix the empty state", attachments: [`${dir}a.png`, `${dir}b.pdf`] });
+		expect(res.status).toBe(200);
+		const msg = (await res.json()) as ConversationMessageDto;
+		await settle();
+		const [m] = await t.deps.db.select().from(conversationMessage).where(eq(conversationMessage.id, msg.id));
+		expect(m!.taskItemId).toBeTruthy();
+		const [it] = await t.deps.db.select().from(item).where(eq(item.id, m!.taskItemId!));
+		expect(it!.title).toBe("fix the empty state");
+		expect(it!.body).toContain(`${dir}a.png`);
+		expect(it!.body).toContain(`${dir}b.pdf`);
+		expect(it!.startedBy).toBe(alex.id);
+		expect(it!.containerId).toBeTruthy();
+		const replies = await t.deps.db.select().from(conversationMessage).where(eq(conversationMessage.threadRootId, msg.id));
+		expect(replies.map((r) => [r.taskItemId, r.body.includes("fix the empty state")])).toEqual([[it!.id, true]]);
+	});
+
+	test("W35: someone who cannot edit the project cannot hand work to an agent", async () => {
+		const [ws] = await t.deps.db.query.workspace.findMany({ where: (w, { eq }) => eq(w.id, wsId) });
+		const vic = await t.addMember(alex, ws!.orgId, "vic@northport.dev", "Vic Viewer", "viewer");
+		await t.deps.db.insert(agentAccount).values({ userId: vic.id, provider: "fake", label: "Fake", status: "active", isActive: true });
+		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "#guests", members: [vic.id] }));
+		await vic.post(`/v1/conversations/${channel.id}/messages`, { body: "@fake-agent rewrite the pricing page" });
+		await settle();
+		expect(await t.deps.db.select().from(item).where(eq(item.title, "rewrite the pricing page"))).toEqual([]);
 	});
 });

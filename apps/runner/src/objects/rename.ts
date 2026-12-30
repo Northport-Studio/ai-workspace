@@ -3,7 +3,7 @@
  * (kept in history, swept never: the API's trash decides when it is gone) and restore. Moves go through the opened
  * parents (`movePath`), so a parent swapped for a link cannot move anything outside the home.
  */
-import { BUNDLE_KINDS, bundlePathOf, kindOfBundleName } from "@yard/shared/objects";
+import { BUNDLE_KINDS, bundlePathOf, isValidBundleStem, kindOfBundleName } from "@yard/shared/objects";
 import type { BundleInfo } from "@yard/shared/protocol";
 import { movePath, type Owner } from "../fs/ops.ts";
 import { RpcError } from "../rpc.ts";
@@ -17,6 +17,7 @@ export function renameBundle(home: string, owner: Owner, bundlePath: string, ste
 	requireV2(home);
 	const at = existingBundle(home, bundlePath);
 	managedHere(at.kind);
+	if (!isValidBundleStem(stem)) throw new RpcError("invalid_path", "not a bundle name");
 	if (stem === at.stem) return bundleInfo(home, at);
 	const to = bundleOf(home, bundlePathOf(at.kind, stem));
 	if (at.path.slice(0, at.path.lastIndexOf("/")) !== BUNDLE_KINDS[at.kind].dir) throw new RpcError("managed_elsewhere", "this bundle lives inside another");

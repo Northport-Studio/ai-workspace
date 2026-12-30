@@ -18,6 +18,7 @@ import { agentAccount, agentProposal, approvalRule, chatMessage, chatSummary, co
 import type { AppDeps } from "../deps.ts";
 import type { ChatRow, TurnEnd } from "./chat/engine.ts";
 import { conversationDtos, insertMessage, readableConversation, type ConversationRow, type MessageRow } from "./conversations.ts";
+import { makesTask, messageToTask } from "./conversations/agent-task.ts";
 import type { ProposalRow } from "./proposals.ts";
 
 type UserRow = { id: string; name: string; email: string };
@@ -119,6 +120,11 @@ export class ConversationAgents {
 		if (!account) throw new RequestError(409, "agent_required", `You have no ${provider} account signed in. Add one in Settings → Agents.`);
 		// It reads only what the asker may read (criterion 47).
 		await readableConversation(db, writer.id, conv.id);
+		// A channel message (not a thread reply) becomes a task the agent works on (W35).
+		if (makesTask(conv, row)) {
+			await messageToTask(this.deps, conv, row, writer, { provider, accountId: account.id });
+			return;
+		}
 		const window = await this.windowOf(conv, row);
 		const names = await this.namesOf(window.map((m) => m.userId));
 		const refs = [...new Set([row, ...window].flatMap((m) => referencesOfMarkdown(m.body).map((ref) => ref.label ?? entityKey(ref))))].slice(0, 20);

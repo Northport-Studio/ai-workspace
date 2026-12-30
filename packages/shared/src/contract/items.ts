@@ -80,6 +80,7 @@ export const ItemOutputs = z
 		reportAt: z.string().nullable(),
 	})
 	.meta({ id: "ItemOutputs" });
+export type ItemOutputs = z.infer<typeof ItemOutputs>;
 
 /** An item's page: the row, its children and what it made. */
 export const ItemDetail = z

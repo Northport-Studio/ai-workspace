@@ -282,7 +282,7 @@
 				{/if}
 			{/if}
 			{#if choice.box}
-				<div class="pointer-events-none absolute rounded-control border border-focus bg-accent-subtle opacity-60" style="left:{choice.box.x}px;top:{choice.box.y}px;width:{choice.box.w}px;height:{choice.box.h}px" data-picker-box></div>
+				<div class="pointer-events-none absolute rounded-control border border-accent bg-accent-subtle opacity-60" style="left:{choice.box.x}px;top:{choice.box.y}px;width:{choice.box.w}px;height:{choice.box.h}px" data-picker-box></div>
 			{/if}
 			{#if blocks.length > 0}
 				<p class="pointer-events-none absolute bottom-3 left-3 m-0 flex items-center gap-1.5 rounded-panel border border-line bg-surface px-2.5 py-1.5 text-small text-fg-muted shadow-overlay max-sm:hidden" data-picker-hint><Icon name="info" size={14} class="flex-none" />Click a block, or drag a box around several</p>

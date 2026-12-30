@@ -7,7 +7,7 @@ import { RpcError } from "../rpc.ts";
 import { orgRoot, type RunnerConfig } from "../config.ts";
 import { log } from "../log.ts";
 import { stateFile, type StateFile } from "../state.ts";
-import { userHomeDir } from "../fs/layout.ts";
+import { containerDir, userHomeDir } from "../fs/layout.ts";
 import { boxHome } from "./docker.ts";
 import { type DockerSidecars, workspaceNetwork } from "./docker-sidecar.ts";
 import { asMember, type BoxDriver, type BoxMember, type BoxSpec } from "./driver.ts";
@@ -296,7 +296,8 @@ export class BoxManager {
 			uid: account.uid,
 			gid: account.gid,
 			home: account.home,
-			workdir: container ? join(account.home, container) : account.home,
+			// A project's own directory: `<slug>/` on v1, its item bundle on layout v2 (its worktrees are under `.yard/worktrees/`).
+			workdir: container ? containerDir(account, container) : account.home,
 			runDir: join(orgRoot(this.config), "run", id),
 			membersDir: membersDirOf(account.home),
 			peers: this.members?.(account.workspaceId) ?? [],

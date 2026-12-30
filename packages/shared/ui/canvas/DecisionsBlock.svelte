@@ -59,7 +59,7 @@
 	{#if editable}
 		<textarea
 			rows="1"
-			class={cx("min-w-0 resize-none overflow-hidden rounded-control border-none bg-transparent px-1 py-0.5 -mx-1 text-small outline-none [field-sizing:content] placeholder:text-fg-muted/60 hover:bg-surface-hover focus:bg-surface focus:ring-1 focus:ring-focus", klass)}
+			class={cx("min-w-0 resize-none overflow-hidden rounded-control border-none bg-transparent px-1 py-0.5 -mx-1 text-small outline-none [field-sizing:content] placeholder:text-fg-muted/60 hover:bg-surface-hover focus:bg-surface focus:ring-1 focus:ring-accent", klass)}
 			aria-label={label}
 			placeholder={field === "why" ? "" : label}
 			{value}

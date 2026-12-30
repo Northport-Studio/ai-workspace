@@ -130,11 +130,11 @@ const stories: Story[] = [
 		argTypes: {
 			sample: { control: "boolean", label: "Sample line (font)" },
 			icon: { control: "select", options: ["", "none"], label: "Icons (none hides them)" },
-			picked: { control: "select", options: ["workspace", "selected", "none", "default", "dyslexic"], label: "Selected" },
+			picked: { control: "select", options: ["workspace", "selected", "none", "geist", "atkinson", "opendyslexic"], label: "Selected" },
 			disabled: { control: "boolean", label: "Disable all" },
 		},
 		args: { kind: "RadioCard", sample: false, icon: "", picked: "selected", disabled: false },
-		presets: { "With icons": {}, "Without icons": { icon: "none" }, "With sample": { sample: true, picked: "default" }, Disabled: { disabled: true } },
+		presets: { "With icons": {}, "Without icons": { icon: "none" }, "With sample": { sample: true, picked: "geist" }, Disabled: { disabled: true } },
 	}),
 	defineStory({
 		component: "Segmented",

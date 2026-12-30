@@ -56,7 +56,7 @@
 		</div>
 
 		{#if onboarding.step === 1}
-			<AppearanceFields theme={appearance.theme} textSize={appearance.textSize} ontheme={(theme) => appearance.setTheme(theme)} font={appearance.font} ontextsize={(size) => appearance.setTextSize(size)} onfont={(font) => appearance.setFont(font)} />
+			<AppearanceFields theme={appearance.theme} scale={appearance.scale} ontheme={(theme) => appearance.setTheme(theme)} font={appearance.font} onscale={(scale) => appearance.setScale(scale)} onfont={(font) => appearance.setFont(font)} />
 		{:else}
 			<DefaultContextFields workspace={onboarding.workspace} project={onboarding.project} onworkspace={(value) => (onboarding.workspace = value)} onproject={(value) => (onboarding.project = value)} />
 		{/if}

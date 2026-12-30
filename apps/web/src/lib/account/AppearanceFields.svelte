@@ -1,34 +1,35 @@
 <script lang="ts">
 	import { RadioCard, type IconName } from "@yard/shared/ui";
-	import type { Font, TextSize, Theme } from "#lib/state/appearance.svelte.ts";
+	import type { Font, Scale, Theme } from "#lib/state/appearance.svelte.ts";
 	import ChoiceLegend from "./ChoiceLegend.svelte";
 
 	interface Props {
 		theme: Theme;
-		textSize: TextSize;
+		scale: Scale;
 		font: Font;
 		/** In the account settings dialog (see `ChoiceLegend`). */
 		settings?: boolean;
 		ontheme: (theme: Theme) => void;
-		ontextsize: (size: TextSize) => void;
+		onscale: (scale: Scale) => void;
 		onfont: (font: Font) => void;
 	}
 
-	let { theme, textSize, font, settings = false, ontheme, ontextsize, onfont }: Props = $props();
+	let { theme, scale, font, settings = false, ontheme, onscale, onfont }: Props = $props();
 
 	const THEMES: { value: Theme; label: string; description: string; icon: IconName }[] = [
 		{ value: "system", label: "System", description: "Follow the light or dark setting of this device.", icon: "monitor" },
 		{ value: "light", label: "Light", description: "Dark text on light surfaces.", icon: "sun" },
 		{ value: "dark", label: "Dark", description: "Light text on dark grey surfaces.", icon: "moon" },
 	];
-	const SIZES: { value: TextSize; label: string; description: string }[] = [
-		{ value: "default", label: "Default", description: "16px text, as your browser sets it." },
-		{ value: "large", label: "Large", description: "Everything an eighth larger: 18px text." },
+	const SCALES: { value: Scale; label: string; description: string }[] = [
+		{ value: "compact", label: "Compact", description: "13px text and 28px rows: the most on screen." },
+		{ value: "comfortable", label: "Comfortable", description: "14px text and 30px rows." },
 	];
 	/** Each shows a line in itself. Code keeps the mono font whichever is chosen. */
 	const FONTS: { value: Font; label: string; description: string; sample: string; sampleClass: string }[] = [
-		{ value: "default", label: "Default", description: "Atkinson Hyperlegible, made for legibility.", sample: "Bulk select in the asset library", sampleClass: "font-default" },
-		{ value: "dyslexic", label: "Dyslexia-friendly", description: "OpenDyslexic: heavier letter bottoms keep letters from turning.", sample: "Bulk select in the asset library", sampleClass: "font-dyslexic" },
+		{ value: "geist", label: "Default", description: "Geist, Yard's interface font.", sample: "Bulk select in the asset library", sampleClass: "font-default" },
+		{ value: "atkinson", label: "Atkinson Hyperlegible", description: "Made for legibility: letters that are hard to mistake for each other.", sample: "Bulk select in the asset library", sampleClass: "font-atkinson" },
+		{ value: "opendyslexic", label: "Dyslexia-friendly", description: "OpenDyslexic: heavier letter bottoms keep letters from turning.", sample: "Bulk select in the asset library", sampleClass: "font-dyslexic" },
 	];
 </script>
 
@@ -41,8 +42,8 @@
 
 <fieldset class="m-0 flex flex-col gap-2 border-none p-0" data-appearance="text-size">
 	<ChoiceLegend {settings} title="Text size" description="Your browser's zoom and font size settings work as well." />
-	{#each SIZES as option (option.value)}
-		<RadioCard name="text-size" value={option.value} checked={textSize === option.value} label={option.label} description={option.description} onselect={() => ontextsize(option.value)} />
+	{#each SCALES as option (option.value)}
+		<RadioCard name="text-size" value={option.value} checked={scale === option.value} label={option.label} description={option.description} onselect={() => onscale(option.value)} />
 	{/each}
 </fieldset>
 

@@ -8,6 +8,7 @@ import { and, desc, eq, isNull, ne, or } from "drizzle-orm";
 import { container, containerRepo, criterionBlock, repo, testBaseline, testConfig, testRun, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { notify } from "./notify.ts";
+import { reportRun } from "./runs/ingest.ts";
 
 type BaselineRow = typeof testBaseline.$inferSelect;
 type ConfigRow = typeof testConfig.$inferSelect;
@@ -306,6 +307,8 @@ export class TestBaselines {
 			const result = await this.run(runnerId, config, { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: slug } });
 			const { perCommand, failures } = readRun(result);
 			[run] = (await db.insert(testRun).values({ containerId: row.id, repoId: repoRow.id, head: result.head, dirty: result.dirty, baseSha: base.sha, failures, perCommand }).returning()) as [RunRow];
+			// The run index (W40): a test run of the project's checkout.
+			await reportRun(this.deps, { sourceTable: "test_run", sourceId: run.id, kind: "test", projectId: ws.id, orgId: ws.orgId, status: run.failures.length || run.perCommand.some((c) => !c.ok) ? "failed" : "succeeded", containerId: row.id, title: `Tests of ${slug}`, startedAt: run.createdAt, endedAt: new Date(), testsFailed: run.failures.length });
 		}
 
 		// Only commands with a result on both sides are compared: a baseline failure of a command that could not be

@@ -31,7 +31,7 @@
 
 <!-- A runner of the organization without access to its vault: it cannot open the org's secrets until an admin approves it. -->
 <div
-	class={cx("flex min-w-0 flex-col gap-[10px] rounded-panel border bg-surface p-[14px] outline-none", highlight ? "border-focus shadow-selected" : "border-line")}
+	class={cx("flex min-w-0 flex-col gap-[10px] rounded-panel border bg-surface p-[14px] outline-none", highlight ? "border-accent shadow-selected" : "border-line")}
 	data-runner-vault-approval={runner}
 	data-highlighted={highlight ? "" : undefined}
 	role="group"

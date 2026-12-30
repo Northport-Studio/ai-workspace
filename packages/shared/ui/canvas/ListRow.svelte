@@ -120,11 +120,11 @@
 		tabindex={tabbable ? 0 : -1}
 		draggable={ondragstart ? true : undefined}
 		class={[
-			"group/row relative grid min-h-10 min-w-0 cursor-default items-center gap-3 border-t border-line pr-3 pl-6 text-small sm:pr-10 transition-colors outline-offset-[-2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
+			"group/row relative grid min-h-10 min-w-0 cursor-default items-center gap-3 border-t border-line pr-3 pl-6 text-small sm:pr-10 transition-colors outline-offset-[-2px] focus-visible:focus-ring",
 			oncheck ? "max-sm:grid-cols-[24px_minmax(0,1fr)_auto]!" : "max-sm:grid-cols-[minmax(0,1fr)_auto]!",
 			"max-sm:min-h-14 max-sm:py-2 max-sm:pl-3",
 			selected ? "bg-accent-subtle" : "hover:bg-surface-hover",
-			dropping && "outline outline-2 -outline-offset-2 outline-dashed outline-focus",
+			dropping && "outline outline-2 -outline-offset-2 outline-dashed outline-accent",
 		]}
 		style="grid-template-columns:{oncheck ? '24px ' : ''}{columns}"
 		data-list-table-row={item.id}
@@ -185,7 +185,7 @@
 	tabindex={tabbable ? 0 : -1}
 	class={[
 		// A row the arrow keys moved to is not in the tab order (`tabindex="-1"`), so it draws its own ring.
-		"group/row relative flex min-w-0 cursor-default items-center gap-2 outline-offset-[-2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
+		"group/row relative flex min-w-0 cursor-default items-center gap-2 outline-offset-[-2px] focus-visible:focus-ring",
 		compact ? "min-h-9 rounded-control px-2 max-sm:min-h-11" : "min-h-12 flex-wrap gap-y-0 px-3 py-1.5",
 		selected ? (compact ? "bg-surface-active" : "bg-accent-subtle") : "hover:bg-surface-hover",
 	]}

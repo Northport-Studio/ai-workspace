@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+
 import type { FeedbackKind, PublicFeedbackForm } from "@yard/shared/contract";
 import { escapeHtml as esc } from "@yard/shared";
-import { tokenVariables } from "./status/page.ts";
+import { pageTokens } from "./status/page.ts";
 
 /**
  * A workspace's hosted feedback form as server-rendered HTML at `/feedback/<slug>`: it works without JavaScript and
@@ -14,7 +14,7 @@ const PAGE_CSS = `
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font-family:"Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:1rem;line-height:1.5rem}
 a{color:var(--accent-text);text-underline-offset:2px}
-a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:none;box-shadow:var(--focus)}
 .wrap{max-width:560px;margin:0 auto;padding:40px 16px 64px}
 h1{margin:0;font-size:1.5rem;line-height:2rem;font-weight:700;overflow-wrap:anywhere}
 p{margin:0}
@@ -53,7 +53,7 @@ function stylesheet(): { css: string; hash: string } {
 	if (styles) return styles;
 	let tokens = "";
 	try {
-		tokens = tokenVariables(readFileSync(Bun.resolveSync("@yard/shared/ui/tokens.css", import.meta.dir), "utf8"));
+		tokens = pageTokens();
 	} catch (err) {
 		console.error(JSON.stringify({ tag: "feedback_tokens_unreadable", error: String(err) }));
 	}

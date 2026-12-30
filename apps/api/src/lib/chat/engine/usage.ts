@@ -5,6 +5,7 @@ import { agentLimitSnapshot, agentUsage, agentUsageLimit, chatMessage, chatQueue
 import type { ResolvedAgent } from "../../agents.ts";
 import { redact } from "@yard/shared/redact";
 import { enforceCap } from "../../agent-usage.ts";
+import { reportTurnRun } from "../../runs/chat-turns.ts";
 import { ChatEngineQueue } from "./queue.ts";
 import { type ChatRow, type QueueRow, usageKey, ASK_PREFIX, askText, usageText, usageCarryOn, type LiveTurn, type TurnEnd, withStatsLine, ranModel, shownModel } from "./helpers.ts";
 
@@ -231,6 +232,7 @@ export abstract class ChatEngineUsage extends ChatEngineQueue {
 			durationMs: Date.now() - turn.startedAt,
 			ok,
 		});
+		await reportTurnRun(this.deps, turn, ok === "ok" ? "succeeded" : ok === "error" ? "failed" : "cancelled");
 		// The turn that crossed a cap has finished; the next one picks again (a fallback, or it waits for the month).
 		if (turn.agent.accountId) await enforceCap(db, turn.agent.accountId);
 	}

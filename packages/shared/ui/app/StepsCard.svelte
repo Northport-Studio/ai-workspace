@@ -101,7 +101,7 @@
 				>
 					{#if editable && step.state === "proposed"}
 						<Icon name="grip-vertical" size={14} class="flex-none cursor-grab text-fg-muted" />
-						<input class="h-8 min-w-[120px] flex-1 rounded-control border border-transparent bg-transparent px-1 text-small text-fg hover:border-line focus:border-focus" value={step.title} placeholder="What should be done" aria-label="Step" data-step-title oninput={(event) => put(step.id, { title: event.currentTarget.value, task: step.task && step.task !== step.title ? step.task : event.currentTarget.value })} />
+						<input class="h-8 min-w-[120px] flex-1 rounded-control border border-transparent bg-transparent px-1 text-small text-fg hover:border-line focus:border-accent" value={step.title} placeholder="What should be done" aria-label="Step" data-step-title oninput={(event) => put(step.id, { title: event.currentTarget.value, task: step.task && step.task !== step.title ? step.task : event.currentTarget.value })} />
 						<span class="w-[150px] flex-none" data-step-agent><Select label="Who does {step.title}" hideLabel full value={step.agent ?? ""} options={agents} onchange={(value) => put(step.id, { agent: value || undefined })} /></span>
 						<IconButton label="Remove {step.title}" size={28} onclick={() => remove(step.id)}><Icon name="x" size={14} /></IconButton>
 					{:else}

@@ -11,7 +11,7 @@
 
 {#if visible}
 	<div class="pointer-events-none absolute inset-0 z-40" role="status">
-		<div class="absolute inset-3 flex flex-col items-center justify-center gap-1.5 rounded-panel border-2 border-dashed border-focus bg-accent-subtle text-center">
+		<div class="absolute inset-3 flex flex-col items-center justify-center gap-1.5 rounded-panel border-2 border-dashed border-accent bg-accent-subtle text-center">
 			<span class="text-body font-semibold text-fg">Drop to add to the board</span>
 			{#if hint}<span class="text-small text-fg-muted">{hint}</span>{/if}
 		</div>

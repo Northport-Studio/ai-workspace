@@ -56,6 +56,10 @@ export interface PromptInput {
 		autoOpenPr?: boolean;
 		/** Checkouts made in the project with `git worktree add` (its `unmanagedWorktrees`): the agent is asked to move their work. */
 		unmanaged?: { repo: string; path: string; branch: string | null }[];
+		/** Layout v2: the item bundle the project works in (relative to `~/workspace`), instead of `<slug>/`. */
+		dir?: string;
+		/** Layout v2: where its checkouts are, `<prefix><repo>` relative to `~/workspace` (`.yard/worktrees/SHED-41--`). */
+		worktreePrefix?: string;
 	};
 	repos: PromptRepo[];
 	/** Workspace turns sent from a tab kept apart (`sheets/<id>/`): its name and its directory. */
@@ -582,7 +586,7 @@ When something needs a change to a repository (or any work that belongs in a pro
 \`\`\`
 
 - "instructions" is what the project should do, concrete: target paths, names, constraints. It becomes the project's first request.
-- "blocks" are the ids shown as [block …] in the context list. List every canvas note the instructions mention, using the file names from .yard/canvas/ when you name them in "instructions" (a file the instructions name that is not on the canvas is shown as missing on the card). "repos" the directory names under repos/ to work in, only repositories that are part of this request; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
+- "blocks" are the ids shown as [block …] in the context list. List every canvas note the instructions mention, using the file names from .yard/canvas/ (.yard/canvas/main.ycanvas/ in a home on the new layout, which has a .yard/layout.json) when you name them in "instructions" (a file the instructions name that is not on the canvas is shown as missing on the card). "repos" the directory names under repos/ to work in, only repositories that are part of this request; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
 - A spec is always handed over as a \`spec\` action card, never as a file in canvas/ or a spec block.
 - People see a card with "Select on canvas" and "Create spec…", which opens the dialog filled in; they review it and create the project.`;
 
@@ -1346,14 +1350,17 @@ function containerLayout(input: PromptInput): string {
 	const worktrees = input.repos.filter((r) => r.mode === "worktree");
 	const readonly = input.repos.filter((r) => r.mode === "readonly");
 	const direct = input.repos.filter((r) => r.mode === "direct");
+	const dir = c.dir ?? c.slug;
+	// Layout v2: the checkouts are outside the bundle, so they are named by their full path.
+	const at = (r: PromptRepo) => (c.worktreePrefix ? `~/workspace/${c.worktreePrefix}${r.slug}/` : `${r.slug}/`);
 	const lines = [
-		...worktrees.map((r) => `- ${r.slug}/ — a worktree of ${r.fullName} on branch \`${r.branch}\`. Your code changes go here.${linkAt(r)}`),
-		...direct.map((r) => `- ${r.slug}/ — a link to \`~/workspace/repos/${r.slug}\`, the repository's own checkout of ${r.fullName} (no worktree), on branch \`${r.branch}\`. Your code changes go here; this project holds that checkout until it closes. ${r.branch.startsWith("ctr/") ? "Push and open pull requests as for a worktree." : "Commit, but never push: a person pushes this branch from the Changes tab."}${linkAt(r)}`),
-		...readonly.map((r) => `- ${r.slug}/ — ${r.fullName}, checked out for reading only${r.branch ? ` at branch \`${r.branch}\`` : ""}. Do not change it.${r.readOnly ? READ_ONLY : ""}${linkAt(r)}`),
+		...worktrees.map((r) => `- ${at(r)} — a worktree of ${r.fullName} on branch \`${r.branch}\`. Your code changes go here.${linkAt(r)}`),
+		...direct.map((r) => `- ${c.worktreePrefix ? `\`~/workspace/repos/${r.slug}\`` : `${r.slug}/`} — a link to \`~/workspace/repos/${r.slug}\`, the repository's own checkout of ${r.fullName} (no worktree), on branch \`${r.branch}\`. Your code changes go here; this project holds that checkout until it closes. ${r.branch.startsWith("ctr/") ? "Push and open pull requests as for a worktree." : "Commit, but never push: a person pushes this branch from the Changes tab."}${linkAt(r)}`),
+		...readonly.map((r) => `- ${at(r)} — ${r.fullName}, checked out for reading only${r.branch ? ` at branch \`${r.branch}\`` : ""}. Do not change it.${r.readOnly ? READ_ONLY : ""}${linkAt(r)}`),
 	];
 	return `# Where you are
 
-You are the agent for the project “${c.title}” in the Yard workspace “${input.workspaceName}”, running inside the project's own isolated container. Your working directory is the task directory, \`~/workspace/${c.slug}\`; all paths below are relative to it.
+You are the agent for the project “${c.title}” in the Yard workspace “${input.workspaceName}”, running inside the project's own isolated container. Your working directory is the task directory, \`~/workspace/${dir}\`; all paths below are relative to it${c.worktreePrefix ? " (the repositories' checkouts are outside it, named by their full paths)" : ""}.
 
 - spec.md — the specification for this task, empty when the project started without one. People edit it live while you work; re-read it rather than relying on memory.
 - canvas/ — notes and cards linked to this task, one Markdown file each.
@@ -1366,7 +1373,7 @@ ${lines.length ? lines.join("\n") : "- (no repositories are attached to this tas
 
 # Rules
 
-- Stay inside \`~/workspace/${c.slug}\`. Never touch \`~/workspace/repos\`${direct.length ? ` (except ${direct.map((r) => `\`repos/${r.slug}\``).join(", ")}, this project's own checkout)` : ""} or other task directories.
+- Stay inside \`~/workspace/${dir}\`${c.worktreePrefix ? ` and your checkouts (\`~/workspace/${c.worktreePrefix}*\`)` : ""}. Never touch \`~/workspace/repos\`${direct.length ? ` (except ${direct.map((r) => `\`repos/${r.slug}\``).join(", ")}, this project's own checkout)` : ""} or other task directories.
 ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 }
 

@@ -91,7 +91,7 @@
 {/snippet}
 
 <div
-	class={cx("flex flex-col gap-4 rounded-panel p-3", dropping && "outline-2 outline-dashed outline-focus", klass)}
+	class={cx("flex flex-col gap-4 rounded-panel p-3", dropping && "outline-2 outline-dashed outline-accent", klass)}
 	role="region"
 	aria-label="Linked"
 	data-linked-drop={ondrop ? "" : undefined}

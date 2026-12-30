@@ -1,0 +1,76 @@
+import type { SmartQuery } from "@yard/shared/objects";
+import { sql } from "drizzle-orm";
+import { index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { createdAt, id, ts, updatedAt } from "./_columns.ts";
+import { user } from "./auth.ts";
+import { object } from "./object.ts";
+import { org } from "./org.ts";
+import { project } from "./project.ts";
+
+export const PHOTO_KINDS = ["photo", "video", "mockup"] as const;
+export type PhotoKind = (typeof PHOTO_KINDS)[number];
+
+/** The EXIF fields kept from a file (plan A37): what the indexer read, never the whole dump. */
+export interface PhotoExif {
+	make?: string;
+	model?: string;
+	lens?: string;
+	iso?: number;
+	exposure?: string;
+	aperture?: number;
+	focalLength?: number;
+	orientation?: number;
+	gps?: { lat: number; lon: number };
+}
+
+/**
+ * The photo index (plan A37): one row per photo or video in the project's `photos/` (or a mockup), written by the
+ * runner's indexer (`photos.scan`). The file is the truth; a row whose file went away is soft-deleted, never dropped.
+ */
+export const photo = pgTable(
+	"photo",
+	{
+		id: id("pho"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => project.id, { onDelete: "cascade" }),
+		/** In the project home: `photos/2026/beach.jpg`. */
+		path: text("path").notNull(),
+		sha256: text("sha256").notNull(),
+		kind: text("kind", { enum: PHOTO_KINDS }).notNull().default("photo"),
+		takenAt: ts("taken_at"),
+		exif: jsonb("exif").$type<PhotoExif>(),
+		width: integer("width"),
+		height: integer("height"),
+		durationMs: integer("duration_ms"),
+		/** Who shot it, when the file says (EXIF Artist) or a person set it. */
+		shotBy: text("shot_by"),
+		caption: text("caption"),
+		/** People who starred it. */
+		favouriteBy: text("favourite_by")
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
+		deletedAt: ts("deleted_at"),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [uniqueIndex("photo_project_path").on(t.projectId, t.path), index("photo_project_taken_idx").on(t.projectId, t.takenAt.desc())],
+);
+
+/** An album (plan A37): the `.yalbum` bundle's object, with its cover and, for a smart one, its query. */
+export const photoAlbum = pgTable("photo_album", {
+	objectId: text("object_id")
+		.primaryKey()
+		.references(() => object.id, { onDelete: "cascade" }),
+	coverPhotoId: text("cover_photo_id").references(() => photo.id, { onDelete: "set null" }),
+	/** A smart album's query (`yard/album@1` `smart`): photos matching it, newest first. */
+	smartQuery: jsonb("smart_query").$type<SmartQuery>(),
+	/** Shared with a group of people (A37 share); no group table yet, so the id is kept as given. */
+	sharedGroupId: text("shared_group_id"),
+	sharedBy: text("shared_by").references(() => user.id, { onDelete: "set null" }),
+	updatedAt: updatedAt(),
+});

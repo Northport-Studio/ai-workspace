@@ -64,7 +64,7 @@
 <svelte:head><title>{container ? `${container.title}, ` : closed ? `${closed.title}, ` : ""}{session.workspace?.name ?? "Workspace"}, Yard</title></svelte:head>
 
 {#snippet nameField()}
-	<input bind:this={titleInput} class="h-9 min-w-0 flex-[0_1_420px] rounded-control border border-focus bg-surface px-2 text-h3 font-bold text-fg outline-none!" aria-label="Project name" value={container?.title} onkeydown={(event) => {
+	<input bind:this={titleInput} class="h-9 min-w-0 flex-[0_1_420px] rounded-control border border-accent bg-surface px-2 text-h3 font-bold text-fg outline-none!" aria-label="Project name" value={container?.title} onkeydown={(event) => {
 		if (event.key === "Enter") ((project.renaming = false), void project.rename(event.currentTarget.value.trim() || container!.title));
 		if (event.key === "Escape") project.renaming = false;
 	}} onblur={() => (project.renaming = false)} />

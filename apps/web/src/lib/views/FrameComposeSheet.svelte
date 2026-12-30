@@ -37,7 +37,7 @@
 	{/if}
 	{#if spec.body}
 		<Field label={spec.body.label}>
-			<div class="min-h-40 rounded-control border border-line bg-surface px-3 py-2 focus-within:border-focus" data-frame-compose-body>
+			<div class="min-h-40 rounded-control border border-line bg-surface px-3 py-2 focus-within:border-accent" data-frame-compose-body>
 				{#if LoadedEditor}
 					<LoadedEditor
 						fragment={draft.fragment}

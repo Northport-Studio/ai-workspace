@@ -90,7 +90,7 @@
 		<label class="flex flex-col gap-1.5 border-t border-line px-3 py-2.5">
 			<span class="text-small font-medium text-fg">Result for this conflict</span>
 			<textarea
-				class="min-h-24 w-full resize-y rounded-control border border-gray-9 bg-surface px-3 py-2 font-mono text-small text-fg focus:border-focus"
+				class="min-h-24 w-full resize-y rounded-control border border-gray-9 bg-surface px-3 py-2 font-mono text-small text-fg focus:border-accent"
 				value={text}
 				{disabled}
 				spellcheck="false"

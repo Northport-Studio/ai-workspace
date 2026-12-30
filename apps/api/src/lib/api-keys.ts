@@ -130,6 +130,9 @@ const NEVER: Rule[] = [
 	// An inbox source holds the token a mail provider posts with (plan W, W30): created, rotated and removed in the app.
 	{ path: "/v1/orgs/*/inbox/sources" },
 	{ path: "/v1/inbox/sources" },
+	// The login vault: a stored sign-in is a credential (DM39), managed in the app only.
+	{ path: "/v1/orgs/*/vault/logins" },
+	{ path: "/v1/vault/logins" },
 	// Connecting a runner mints its tokens: confirmed by a person in the app, never with a key.
 	{ path: "/v1/runners/connect" },
 	{ path: "/v1/admin/claim" },

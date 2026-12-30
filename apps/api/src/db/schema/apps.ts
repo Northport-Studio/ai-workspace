@@ -1,12 +1,13 @@
 import type { AppSpec } from "@yard/shared/protocol";
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, boolean, index, jsonb, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { container } from "./agent.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
 import { org } from "./org.ts";
 import { runner } from "./machine.ts";
+import { object } from "./object.ts";
 import { workspace } from "./project.ts";
 
 /**
@@ -180,4 +181,55 @@ export const appEnvironmentSource = pgTable(
 		goneAt: ts("gone_at"),
 	},
 	(t) => [primaryKey({ columns: [t.environmentId, t.repoId] })],
+);
+
+export const APP_ACCESS = ["link", "org", "password"] as const;
+export const APP_PERSISTENCE = ["keep", "reset_daily", "none"] as const;
+export const APP_STATUSES = ["live", "deploying", "crashing", "waiting", "stopped"] as const;
+
+/**
+ * An app as an object (plan A67): the `.app` bundle's `app.yaml` mirrored for routing and the list, one row per
+ * bundle. `legacy_app_config_id` ties it to the `app_config` it was made from while both are read.
+ */
+export const app = pgTable(
+	"app",
+	{
+		objectId: text("object_id")
+			.primaryKey()
+			.references(() => object.id, { onDelete: "cascade" }),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		subdomain: text("subdomain").notNull(),
+		access: text("access", { enum: APP_ACCESS }).notNull().default("link"),
+		/** For `password` access; a hash, never the password. */
+		passwordHash: text("password_hash"),
+		persistence: text("persistence", { enum: APP_PERSISTENCE }).notNull().default("keep"),
+		seedPath: text("seed_path"),
+		stopAfterDays: integer("stop_after_days"),
+		runsOn: text("runs_on").references(() => runner.id, { onDelete: "set null" }),
+		buildRunId: text("build_run_id"),
+		status: text("status", { enum: APP_STATUSES }).notNull().default("stopped"),
+		legacyAppConfigId: text("legacy_app_config_id").references((): AnyPgColumn => appConfig.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [uniqueIndex("app_subdomain_uniq").on(t.subdomain), uniqueIndex("app_legacy_config_uniq").on(t.legacyAppConfigId), index("app_project_idx").on(t.projectId)],
+);
+
+/** An app's uptime by the hour (plan A67): seconds it answered and how many checks there were. */
+export const appUptimeBucket = pgTable(
+	"app_uptime_bucket",
+	{
+		appId: text("app_id")
+			.notNull()
+			.references(() => app.objectId, { onDelete: "cascade" }),
+		hour: ts("hour").notNull(),
+		upSeconds: integer("up_seconds").notNull().default(0),
+		checks: integer("checks").notNull().default(0),
+	},
+	(t) => [primaryKey({ columns: [t.appId, t.hour] })],
 );

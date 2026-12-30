@@ -231,7 +231,7 @@
 
 		<!-- Files from the computer dropped on Recent files (or on its empty box) go into uploads/, as Upload does. -->
 		<section
-			class={["flex flex-col gap-3 rounded-panel", filesOver && recent.length && "outline-2 outline-offset-4 outline-dashed outline-focus"]}
+			class={["flex flex-col gap-3 rounded-panel", filesOver && recent.length && "outline-2 outline-offset-4 outline-dashed outline-accent"]}
 			aria-labelledby="home-recent"
 			data-home-section="recent"
 			ondragover={(event) => {
@@ -257,7 +257,7 @@
 			{:else}
 				<!-- Nothing yet: drop files here to upload them, or connect a repository. -->
 				<div
-					class={["flex flex-wrap items-center gap-3 rounded-panel border border-dashed p-6", filesOver ? "border-focus bg-accent-subtle" : "border-gray-9"]}
+					class={["flex flex-wrap items-center gap-3 rounded-panel border border-dashed p-6", filesOver ? "border-accent bg-accent-subtle" : "border-gray-9"]}
 					role="region"
 					aria-label="Files"
 					data-home-files-empty

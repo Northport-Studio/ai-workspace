@@ -442,9 +442,9 @@
 			over ? "drop-on bg-accent-subtle text-fg" : doc.current ? CURRENT : doc.selected ? SELECTED : OTHER,
 			doc.archived && !doc.current && "text-fg-muted",
 			doc.related && !over && "outline outline-1 -outline-offset-1 outline-accent",
-			pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]",
-			pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]",
-			moveAt?.id === doc.id && (moveAt.after ? "shadow-[0_2px_0_0_var(--color-focus)]" : "shadow-[0_-2px_0_0_var(--color-focus)]"),
+			pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--accent)]",
+			pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--accent)]",
+			moveAt?.id === doc.id && (moveAt.after ? "shadow-[0_2px_0_0_var(--accent)]" : "shadow-[0_-2px_0_0_var(--accent)]"),
 			held === doc.id && "relative z-10 scale-[1.02] bg-surface shadow-overlay transition-transform duration-150",
 		]}
 		oncopy={onitemcopy && ((event) => renamingDoc !== doc.id && document.getSelection()?.isCollapsed !== false && onitemcopy(doc, event, section))}
@@ -467,7 +467,7 @@
 		{#if renamingDoc === doc.id}
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
-				class="my-0.5 ml-1 mr-1 h-7 min-w-0 flex-1 rounded-control border border-focus bg-surface px-1.5 text-small text-fg"
+				class="my-0.5 ml-1 mr-1 h-7 min-w-0 flex-1 rounded-control border border-accent bg-surface px-1.5 text-small text-fg"
 				value={doc.untitled ? "" : doc.title}
 				placeholder="Untitled"
 				aria-label={`Rename ${doc.title}`}
@@ -776,7 +776,7 @@
 <style>
 	/* Dashed means one thing: you can drop here. The row a dragged item would be added to. */
 	.drop-on {
-		outline: 2px dashed var(--focus-color);
+		outline: 2px dashed var(--accent);
 		outline-offset: -2px;
 	}
 	/* In dark the stone and the page are close: the sidebar keeps a stronger edge, and the drop row a filled ground. */

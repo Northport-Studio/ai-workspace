@@ -89,7 +89,7 @@ function schemaHtml(tables: SchemaTable[]): string {
 				})
 				.join("");
 			const toggle = folds
-				? `<label class="inline-flex cursor-pointer items-center gap-1.5 rounded-control text-small font-semibold text-fg hover:underline has-focus-visible:ring-1 has-focus-visible:ring-focus" data-schema-toggle><input type="checkbox" class="sr-only"><span class="group-has-checked/schema:hidden">Show all ${table.fields.length} fields <span class="font-normal text-fg-muted">+${table.fields.length - SCHEMA_FOLDED_ROWS} more</span></span><span class="hidden group-has-checked/schema:inline">Show fewer</span></label>`
+				? `<label class="inline-flex cursor-pointer items-center gap-1.5 rounded-control text-small font-semibold text-fg hover:underline has-focus-visible:focus-ring" data-schema-toggle><input type="checkbox" class="sr-only"><span class="group-has-checked/schema:hidden">Show all ${table.fields.length} fields <span class="font-normal text-fg-muted">+${table.fields.length - SCHEMA_FOLDED_ROWS} more</span></span><span class="hidden group-has-checked/schema:inline">Show fewer</span></label>`
 				: "";
 			const body = table.fields.length ? `<div class="md-table" role="region" aria-label="${escapeHtml(table.name || "Table")}" tabindex="0"><table><thead><tr><th>Field</th><th>Type</th><th>Constraints</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
 			return folds ? `<div class="group/schema" data-schema-fold>${head}${body}${toggle}</div>` : head + body;

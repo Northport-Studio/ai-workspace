@@ -5,6 +5,7 @@ import { canvasSheet, chat, chatMessage, chatQueue, container, type TurnMode, us
 import type { ResolvedAgent } from "../../agents.ts";
 import { redact } from "@yard/shared/redact";
 import { steerMessage } from "../prompt.ts";
+import { runLocation } from "../../runs/move.ts";
 import { ChatEngineRows } from "./rows.ts";
 import { type ChatRow, type QueueRow, type UserRow, STEER_TIMEOUT_MS, MAX_AUTO_RESUMES, steerableItem, type LiveTurn, type SendInput, isSheetChat, shownModel } from "./helpers.ts";
 
@@ -239,6 +240,45 @@ export abstract class ChatEngineQueue extends ChatEngineRows {
 		for (const r of rows) void this.drain(r.id);
 	}
 
+	/** Turns running or starting in the workspace's chats (the layout move, DM24, waits for them to end). */
+	busyIn(workspaceId: string): number {
+		let n = 0;
+		for (const [chatId, turn] of this.live) if (turn.chat.workspaceId === workspaceId && this.isRunning(chatId)) n++;
+		for (const [chatId, ws] of this.startingWs) if (ws === workspaceId && !this.live.has(chatId)) n++;
+		return n;
+	}
+
+	/** What waited in the workspace's chats runs now, in order (a hold such as the layout move is over). */
+	async drainWorkspace(workspaceId: string): Promise<void> {
+		const rows = await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(eq(chat.workspaceId, workspaceId));
+		for (const r of rows) void this.drain(r.id);
+	}
+
+	/** Chats whose run is moving to another machine (DM34): their messages wait, and run there once it is over. */
+	protected readonly movingChats = new Set<string>();
+
+	/**
+	 * Holds a chat for a run move and ends what runs in it (a turn, a terminal session), waiting up to `timeoutMs` for
+	 * it to be over. Returns the turn that was stopped (null when the chat was idle); throws when it did not end.
+	 */
+	async holdForMove(chatId: string, timeoutMs = 60_000): Promise<{ turnId: string | null }> {
+		this.movingChats.add(chatId);
+		const turnId = this.live.get(chatId)?.turnId ?? null;
+		this.cancel(chatId);
+		const until = Date.now() + timeoutMs;
+		while (this.live.has(chatId) || this.starting.has(chatId)) {
+			if (Date.now() > until) throw new Error("the agent did not stop in time");
+			await new Promise((r) => setTimeout(r, 200));
+		}
+		return { turnId };
+	}
+
+	/** The move is over (done, cancelled or failed, or a failover moved it): what waited runs, where the chat now runs. */
+	releaseMove(chatId: string): void {
+		this.movingChats.delete(chatId);
+		void this.drain(chatId);
+	}
+
 	/** Whether a project's messages wait for its set-up to end. */
 	isSettingUp(containerId: string | null): boolean {
 		return !!containerId && this.settingUp.has(containerId);
@@ -271,8 +311,13 @@ export abstract class ChatEngineQueue extends ChatEngineRows {
 			this.startingIn.set(chatId, row.containerId);
 			this.startingWs.set(chatId, row.workspaceId);
 			// Messages wait for an offline runner rather than failing: `resume` runs them when it is back.
-			const [ws] = await db.select({ runnerId: workspace.runnerId, status: workspace.status }).from(workspace).where(eq(workspace.id, row.workspaceId));
-			if (!ws?.runnerId || ws.status !== "ready" || !links.isOnline(ws.runnerId)) return;
+			const [ws] = await db.select({ runnerId: workspace.runnerId, status: workspace.status, migrationState: workspace.migrationState }).from(workspace).where(eq(workspace.id, row.workspaceId));
+			if (!ws?.runnerId || ws.status !== "ready") return;
+			// The run is moving to another machine (DM34): it waits for the move; a moved one waits for the machine it moved to.
+			if (this.movingChats.has(chatId)) return;
+			if (!links.isOnline(await runLocation(db, chatId, ws.runnerId))) return;
+			// The project's folder is moving to the new layout (DM24): messages wait, and run once it is live (`drainWorkspace`).
+			if (ws.migrationState !== "live" && ws.migrationState !== "failed") return;
 			// The turn is over and the terminal was asked for while it ran: it opens first, and takes the queue from there.
 			const after = this.terminalAfter.get(chatId);
 			looked = !after;

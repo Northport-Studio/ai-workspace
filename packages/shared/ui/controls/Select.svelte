@@ -133,7 +133,7 @@
 			// The same box as TextField: 32px (`sm`) or 40px (`md`), gray-9 border, focus colour while open.
 			"flex items-center justify-between gap-3 rounded-control border text-left text-fg transition-colors",
 			size === "sm" ? "h-8 px-2.5 text-small" : "h-10 px-3 text-body",
-			error ? "border-danger ring-1 ring-danger ring-inset" : open ? "border-focus" : "border-gray-9",
+			error ? "border-danger ring-1 ring-danger ring-inset" : open ? "border-accent" : "border-gray-9",
 			open ? "bg-surface-active" : "bg-surface hovered:bg-surface-hover pressed:bg-surface-active",
 			disabled && "cursor-not-allowed opacity-50",
 		)}

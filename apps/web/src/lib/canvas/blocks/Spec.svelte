@@ -59,7 +59,7 @@
 		<button
 			bind:this={handle}
 			type="button"
-			class="absolute -right-[7px] top-[46px] z-[9] grid size-[14px] cursor-crosshair touch-none place-items-center rounded-full border border-line-strong bg-surface p-0 hover:border-focus focus-visible:border-focus"
+			class="absolute -right-[7px] top-[46px] z-[9] grid size-[14px] cursor-crosshair touch-none place-items-center rounded-full border border-line-strong bg-surface p-0 hover:border-accent focus-visible:border-accent"
 			aria-label="Link a block: drag to it, or press to pick one on the board"
 			title="Drag to a block to link it to this spec"
 			data-nodrag

@@ -14,6 +14,8 @@ import { itemMergeJob } from "./jobs/item-merge.ts";
 import { normalizeScanJob } from "./jobs/normalize-scan.ts";
 import { objectBackfillJob } from "./jobs/object-backfill.ts";
 import { flowsToAutomationsJob } from "./jobs/flows-to-automations.ts";
+import { commentObjectsJob } from "./jobs/comment-objects.ts";
+import { W_JOBS } from "./jobs/w-work.ts";
 
 export type MigrationDeps = Pick<AppDeps, "db">;
 
@@ -36,6 +38,7 @@ export interface MigrationJob {
 }
 
 // The DM3 scan gates the item backfill (DM11), whose items `mods-rekey` (DM42) and `object-backfill` (DM14) read.
-export const JOBS: readonly MigrationJob[] = [projectKeyJob, dmMergeJob, secretNamesJob, agentsNamedJob, normalizeScanJob, itemMergeJob, modsRekeyJob, objectBackfillJob, flowsToAutomationsJob];
+// Plan W's jobs (W47) after D's: items derive, relations, the item queue, the inbox, then the runs backfill.
+export const JOBS: readonly MigrationJob[] = [projectKeyJob, dmMergeJob, secretNamesJob, agentsNamedJob, normalizeScanJob, itemMergeJob, modsRekeyJob, objectBackfillJob, flowsToAutomationsJob, commentObjectsJob, ...W_JOBS];
 
 export const jobByName = (name: string): MigrationJob | undefined => JOBS.find((j) => j.name === name);

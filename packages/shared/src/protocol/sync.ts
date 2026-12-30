@@ -112,12 +112,32 @@ export const syncMethods = {
 	 * Moves a project home to layout v2 (runtime state under `.yard/runtime/`, docs as `.ydoc`, the canvas as a
 	 * `.ycanvas` bundle, the containers in `items` as `.item` bundles), backed up and journalled; resumes an unfinished
 	 * run. The runner stops the workspace's boxes and writes out its canvas first, refuses other changes while it runs,
-	 * and records the moves for the bucket sync, which follows them with copies inside the bucket. `migrated: false`:
-	 * the home was on v2 already.
+	 * and records the moves for the bucket sync, which follows them with copies inside the bucket. On a home on v2
+	 * already it moves what was added since (items not yet bundled, worktrees still in `<slug>/`, DM22) and answers
+	 * `incremental: true`; `migrated: false` when there was nothing to move. Moved worktrees are repaired in the box.
 	 */
 	"layout.migrate": defineMethod(
-		z.object({ workspaceId: WorkspaceId, items: z.array(LayoutItem).max(5000).default([]) }),
-		z.object({ migrated: z.boolean(), resumed: z.boolean(), moved: z.number().int(), version: z.union([z.literal(1), z.literal(2)]), bundles: z.record(z.string(), z.string()) }),
+		z.object({
+			workspaceId: WorkspaceId,
+			items: z.array(LayoutItem).max(5000).default([]),
+			/** Rehearse only (DM24): move and roll back a copy of the home's shape; the home itself is not touched. */
+			rehearse: z.boolean().optional(),
+		}),
+		z.object({
+			migrated: z.boolean(),
+			resumed: z.boolean(),
+			moved: z.number().int(),
+			version: z.union([z.literal(1), z.literal(2)]),
+			bundles: z.record(z.string(), z.string()),
+			/** The home was on v2 already: what was added since (items, worktrees) was moved. Absent from older runners. */
+			incremental: z.boolean().optional(),
+			/** `git worktree repair` after the worktrees moved (DM22). */
+			worktrees: z.object({ repaired: z.number().int(), failed: z.number().int() }).optional(),
+			/** Set for a rehearsal: whether the copy moved and came back whole. */
+			rehearsal: z
+				.object({ ok: z.boolean(), entries: z.number().int(), moved: z.number().int(), incremental: z.boolean(), missing: z.array(z.string()), skipped: z.string().optional(), error: z.string().optional() })
+				.optional(),
+		}),
 	),
 	/** The home's layout, and the state of its last layout migration (null: none ran here). */
 	"layout.status": defineMethod(

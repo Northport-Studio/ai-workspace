@@ -11,7 +11,9 @@ import { terminalRoute } from "./ws/terminal.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
 import { forwardedClient } from "./lib/client-ip.ts";
 import { startSearchBackfill } from "./lib/search-index.ts";
+import { startWorkTimers } from "./lib/work-timers.ts";
 import { startFlowBundleWriter } from "./lib/automations/bundles.ts";
+import { startLoginSweeper } from "./lib/logins.ts";
 import { startOutboxWorker } from "./lib/entities/systems.ts";
 import { startModWorker } from "./lib/mods/webhooks.ts";
 
@@ -93,8 +95,12 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		deps.retention.start();
 		deps.vaultMigration.start();
 		deps.dataMigrations.start();
+		deps.metaMirror.start();
+		deps.layoutMoves.start();
+		deps.runMoves.startFailover();
 		// DM20: indexed automations written out as `.flow` bundles.
 		startFlowBundleWriter(deps);
+		startLoginSweeper(deps);
 		deps.workspaces.startSetupSweep();
 		deps.direct.startChecks();
 		deps.hosting.start();
@@ -106,6 +112,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		startOutboxWorker(deps);
 		// Mod webhooks that came in, and mod systems on a schedule.
 		startModWorker(deps);
+		// Plan W: the item queue (Start work) and the inbox's time snoozes and scheduled replies.
+		startWorkTimers(deps);
 	})().catch((err) => console.error(JSON.stringify({ tag: "api_start_failed", error: String(err) })));
 
 	const port = server.port ?? env.PORT;
@@ -122,6 +130,9 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 			deps.repos.shutdown();
 			deps.chats.shutdown();
 			deps.retention.stop();
+			deps.layoutMoves.stop();
+			deps.runMoves.stop();
+			deps.metaMirror.stop();
 			deps.status.stop();
 
 			deps.hosting.stop();

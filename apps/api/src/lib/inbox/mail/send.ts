@@ -5,7 +5,7 @@
  * wait for a time or for a run to pass (`scheduled_send_at`, `send_condition`); `sendDueReplies` sends what is due.
  */
 import { newId } from "@yard/shared";
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "../../../db/client.ts";
 import { inboxMessage, inboxSource, inboxThread } from "../../../db/schema/index.ts";
 import type { Mailer } from "../../email.ts";
@@ -82,7 +82,8 @@ export async function sendDueReplies(deps: SendDeps, now = new Date(), passed: {
 		.from(inboxMessage)
 		.innerJoin(inboxThread, eq(inboxThread.id, inboxMessage.threadId))
 		.leftJoin(inboxSource, eq(inboxSource.id, inboxThread.sourceId))
-		.where(and(eq(inboxMessage.kind, "mail_out"), isNull(inboxMessage.sentAt)))
+		// A reply cancelled when its author archived the thread (W29, `event.cancelled`) is never sent.
+		.where(and(eq(inboxMessage.kind, "mail_out"), isNull(inboxMessage.sentAt), sql`coalesce(${inboxMessage.event}->>'cancelled', '') <> 'true'`))
 		.orderBy(asc(inboxMessage.createdAt))
 		.limit(200);
 	let n = 0;

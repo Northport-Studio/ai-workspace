@@ -414,3 +414,11 @@ test("usage left is told only for a window used past the warning mark", () => {
 	expect(text).not.toContain("5-hour");
 	expect(text).toContain("ask whether to start it now or after the reset");
 });
+
+test("a project on layout v2 works in its item bundle, its checkouts named by their place in .yard/worktrees", () => {
+	const text = work({ container: { ...container, dir: ".yard/items/SHED-41.item", worktreePrefix: ".yard/worktrees/SHED-41--" } });
+	expect(text).toContain("Your working directory is the task directory, `~/workspace/.yard/items/SHED-41.item`");
+	expect(text).toContain("- ~/workspace/.yard/worktrees/SHED-41--atlas/ — a worktree of northport/atlas");
+	expect(text).toContain("Stay inside `~/workspace/.yard/items/SHED-41.item` and your checkouts (`~/workspace/.yard/worktrees/SHED-41--*`)");
+	expect(work()).toContain("`~/workspace/bulk-select`");
+});

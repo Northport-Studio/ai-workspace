@@ -102,7 +102,7 @@
 	{#each items as card, index (card.key)}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
-			class={["group relative flex min-w-0 items-start gap-2 rounded-panel border border-line bg-surface px-3 py-3 hover:border-line-strong", dropAt === index && "shadow-[-3px_0_0_0_var(--color-focus)]", dropAt === index + 1 && index === items.length - 1 && "shadow-[3px_0_0_0_var(--color-focus)]"]}
+			class={["group relative flex min-w-0 items-start gap-2 rounded-panel border border-line bg-surface px-3 py-3 hover:border-line-strong", dropAt === index && "shadow-[-3px_0_0_0_var(--accent)]", dropAt === index + 1 && index === items.length - 1 && "shadow-[3px_0_0_0_var(--accent)]"]}
 			data-pinned-card={card.key}
 			ondragover={(event) => over(event, index, event.currentTarget)}
 		>

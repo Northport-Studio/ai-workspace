@@ -95,7 +95,7 @@
 								type="number"
 								min="1"
 								max="1000000"
-								class="h-5 w-16 rounded-control border border-line-strong bg-bg px-1 text-small text-fg outline-none focus:border-focus"
+								class="h-5 w-16 rounded-control border border-line-strong bg-bg px-1 text-small text-fg outline-none focus:border-accent"
 								aria-label="Monthly amount in euros"
 								bind:value={amount}
 								onblur={commitAmount}
@@ -122,7 +122,7 @@
 					maxlength="80"
 					{placeholder}
 					aria-label="Something to always ask about"
-					class="{plain ? 'h-8 text-body' : 'h-6 text-small'} w-52 max-w-full rounded-control border border-line-strong bg-bg px-2 text-fg outline-none placeholder:text-fg-muted focus:border-focus"
+					class="{plain ? 'h-8 text-body' : 'h-6 text-small'} w-52 max-w-full rounded-control border border-line-strong bg-bg px-2 text-fg outline-none placeholder:text-fg-muted focus:border-accent"
 					onblur={commitAdd}
 					onkeydown={(event) => {
 						if (event.key === "Enter") (event.preventDefault(), commitAdd());

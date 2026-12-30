@@ -26,7 +26,7 @@ export async function moveItem(deps: { db: Db; broker: Pick<Broker, "publish"> }
 		// The task follows (its own sync rewrites the item's legacy fields); nothing else of it changes.
 		if (t && wanted && t.status !== wanted) await updateTask(db, t, by, { status: wanted }, deps.broker);
 	}
-	const fields = status ? manualMove(status, by, at) : { status: null, statusSetBy: by, statusSetAt: at, agentEventAt: null, statusOverride: null };
+	const fields = status ? { ...manualMove(status, by, at), statusSetAt: at, agentEventAt: null } : { status: null, statusSetBy: by, statusSetAt: at, agentEventAt: null, statusOverride: null };
 	const [next] = await db.update(item).set(fields).where(eq(item.id, row.id)).returning();
 	const derived = await refreshItemStatus(deps, row.id, { quiet: true });
 	await publishItemMoved(deps, next!.projectId, next!.id, next!.number, derived?.status ?? next!.derivedStatus, { by, stored: status });

@@ -166,6 +166,13 @@ export const ServerEventName = z.enum([
 	"item.relation",
 	/** On a project's channel: its queue of items waiting for an agent changed, `{ projectId }`. */
 	"queue.changed",
+	/**
+	 * On a project's channel: the move of its folder to the new layout (DM24) went a step on, `{ projectId, state,
+	 * step, error? }`. While `state` is not `live` the project is read-only (the banner shows `step`).
+	 */
+	"project.migration",
+	/** On a project's channel: a run is moving between machines, or finished moving (DM34), `{ projectId, moveId, runId, state, … }`. */
+	"run.move",
 	/** On an org's channel (shared views) or a person's own (theirs): saved views changed, `{ orgId, app }`; read them again. */
 	"views.changed",
 	/** On a person's own channel: their pins changed, `{ orgId }`. */

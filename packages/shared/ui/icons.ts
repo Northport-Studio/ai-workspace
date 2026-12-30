@@ -9,7 +9,7 @@
  */
 
 /** Every symbol in the sprite, in sprite order (`@yard/pane/icons/names.json`; icons.test.ts keeps them equal). */
-export const LUCIDE_IDS = [
+const LUCIDE_IDS = [
 	"home", "house", "inbox", "send", "archive", "folder", "folder-open", "folder-plus", "file", "file-text", "file-code",
 	"file-image", "file-plus", "files", "image", "images", "video", "music", "layout-grid", "layout-list", "list",
 	"kanban", "table", "table-2", "calendar", "clock", "settings", "settings-2", "sliders-horizontal", "user", "users",
@@ -19,6 +19,7 @@ export const LUCIDE_IDS = [
 	"link", "link-2", "unlink", "paperclip", "bookmark", "star", "heart", "flag", "pin", "tag", "hash", "filter",
 	"search", "plus", "minus", "check", "check-check", "x", "circle-x", "circle-check", "circle-alert", "triangle-alert",
 	"octagon-alert", "info", "circle-help", "circle", "circle-dot", "circle-dashed", "loader-circle", "loader", "ban",
+	// tokens-allow: the sprite's own ids, listed as Pane ships them (Yard's UI does not use them for AI actions).
 	"lock", "unlock", "eye", "eye-off", "shield", "shield-check", "key", "bot", "sparkles", "wand-sparkles", "brain",
 	"cpu", "terminal", "square-terminal", "code", "code-xml", "braces", "play", "pause", "square", "circle-play",
 	"circle-stop", "skip-forward", "fast-forward", "git-branch", "git-commit-horizontal", "git-pull-request", "git-merge",

@@ -35,7 +35,7 @@
 					value={view.shown}
 					aria-invalid={view.error ? "true" : undefined}
 					aria-describedby="account-paste-as-file-hint"
-					class="h-9 w-32 rounded-control border border-gray-9 bg-surface px-3 font-mono text-body text-fg tabular-nums outline-none focus:border-focus disabled:opacity-60 aria-[invalid=true]:border-danger"
+					class="h-9 w-32 rounded-control border border-gray-9 bg-surface px-3 font-mono text-body text-fg tabular-nums outline-none focus:border-accent disabled:opacity-60 aria-[invalid=true]:border-danger"
 					data-paste-as-file-at
 					oninput={(e) => view.type(e.currentTarget.value)}
 					onchange={view.commit}

@@ -101,7 +101,7 @@
 			"w-full resize-none text-fg placeholder:text-fg-muted",
 			bare
 				? "border-none bg-transparent p-0 outline-none"
-				: "rounded-control border border-gray-9 bg-surface px-3 py-2 text-body transition-colors duration-150 focus:border-focus",
+				: "rounded-control border border-gray-9 bg-surface px-3 py-2 text-body transition-colors duration-150 focus:border-accent",
 			disabled && "opacity-60",
 			klass,
 		)}

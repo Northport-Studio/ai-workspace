@@ -14,6 +14,8 @@ import { notify, settle, subjects } from "./notify.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 import { normalizeCommentAnchor } from "@yard/shared/normalize";
 import { readStored } from "./normalized.ts";
+import { objectOfKey } from "./objects.ts";
+import { publishProject } from "./realtime.ts";
 
 export type ThreadRow = typeof commentThread.$inferSelect;
 
@@ -34,6 +36,7 @@ export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow): Prom
 		id: row.id,
 		workspaceId: row.workspaceId,
 		containerId: row.containerId,
+		objectId: row.objectId,
 		anchor: (readStored(normalizeCommentAnchor, row.anchor) as typeof row.anchor | null | undefined) ?? row.anchor,
 		resolved: !!row.resolvedAt,
 		resolvedBy,
@@ -55,7 +58,26 @@ export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow): Prom
 export async function announceThread(deps: Pick<AppDeps, "db" | "broker">, row: ThreadRow): Promise<CommentThread> {
 	const dto = await threadDto(deps, row);
 	deps.broker.publish(`ws:${row.workspaceId}`, "comment.thread", dto);
+	publishProject(deps.broker, row.workspaceId, "comment.thread", { projectId: row.workspaceId, objectId: row.objectId, threadId: row.id, thread: dto });
 	return dto;
+}
+
+/** Tells the project a thread is gone (both the workspace channel and the project topic). */
+export function announceThreadDeleted(deps: Pick<AppDeps, "broker">, row: ThreadRow): void {
+	deps.broker.publish(`ws:${row.workspaceId}`, "comment.thread", { id: row.id, deleted: true });
+	publishProject(deps.broker, row.workspaceId, "comment.thread", { projectId: row.workspaceId, objectId: row.objectId, threadId: row.id, deleted: true });
+}
+
+/**
+ * The object a thread is on (DM16), from what it was anchored to: an entity's object, a doc passage's doc, a
+ * project's canvas, spec or diff line its item. Null for the workspace canvas (no object yet).
+ */
+export async function objectOfThread(db: AppDeps["db"], row: Pick<ThreadRow, "workspaceId" | "containerId" | "anchor">): Promise<string | null> {
+	const anchor = row.anchor as { kind: string; ref?: string; docId?: string };
+	if (anchor.kind === "entity" && anchor.ref) return objectOfKey(db, row.workspaceId, anchor.ref);
+	if (anchor.kind === "text" && anchor.docId) return objectOfKey(db, row.workspaceId, `doc:${anchor.docId}`);
+	if (row.containerId) return objectOfKey(db, row.workspaceId, `project:${row.containerId}`);
+	return null;
 }
 
 /**

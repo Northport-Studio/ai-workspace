@@ -1,5 +1,5 @@
 <script lang="ts">
-	// How a page ranks what is on it, with weight, size, colour and space only: no uppercase, no letter-spacing.
+	// How a page ranks what is on it, with weight, size, colour and space only: no all caps, no letter-spacing.
 	import { Button, Tag } from "@yard/shared/ui";
 
 	const LEVELS = [

@@ -437,11 +437,11 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.mouse.move(start.x, start.y);
 			await alex.mouse.down();
 			await alex.mouse.move(start.x - 100, start.y + 200, { steps: 6 });
-			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-focus").count()).toBe(1);
+			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-accent").count()).toBe(1);
 			await alex.mouse.move(end.x, end.y, { steps: 6 });
 			await alex.mouse.up();
 			await until("the marquee's selection", () => selectionOf(alex), (s) => JSON.stringify(s) === JSON.stringify([ids.brief, ids.rules].sort()));
-			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-focus").count()).toBe(0);
+			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-accent").count()).toBe(0);
 			await until("the bar counts two", () => selectionBar(alex), (text) => text === "2 selected");
 			// What is selected is named: each block is a chip of the work composer.
 			expect((await requestChips(alex)).join(" | ")).toContain("Tokens only");

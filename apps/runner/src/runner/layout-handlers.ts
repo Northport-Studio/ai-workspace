@@ -1,10 +1,14 @@
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { mainWorktreeSlug } from "@yard/shared";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import { paths } from "../config.ts";
-import { itemBundles, layoutVersion } from "../fs/layout.ts";
+import { isValidRepoSlug, itemBundles, layoutVersion, repoDir, WORKTREES_DIR } from "../fs/layout.ts";
+import { safeList } from "../fs/safe.ts";
 import { log } from "../log.ts";
+import { entryKind } from "../migrate/backup.ts";
 import { layoutBackupDir, migrateProjectLayout, projectLayoutStatus, rollbackProjectLayout } from "../migrate/layout-v2.ts";
 import { MigrationError } from "../migrate/index.ts";
+import { rehearseProjectLayout } from "../migrate/rehearse.ts";
 import { RpcError } from "../rpc.ts";
 import type { Runner } from "../runner.ts";
 
@@ -21,12 +25,20 @@ export function registerLayoutHandlers(this: Runner): void {
 	const r = this.registry;
 	r.method("layout.migrate", async (p) => {
 		const account = this.account(p.workspaceId);
+		const items = p.items.map(({ slug, key, n, title }) => ({ slug, key, n, title }));
+		if (p.rehearse) {
+			// On a copy in the runner's scratch, never in the home: nothing needs freezing.
+			const scratch = join(dirname(paths(this.config).state), "layout-rehearsal", `${p.workspaceId}-${process.pid}-${Date.now()}`);
+			const rehearsal = rehearseProjectLayout({ home: account.home, scratch, workspaceId: p.workspaceId, items });
+			log.info("layout_rehearsed", { workspaceId: p.workspaceId, ok: rehearsal.ok, entries: rehearsal.entries, moved: rehearsal.moved, missing: rehearsal.missing.length, skipped: rehearsal.skipped });
+			return { migrated: false, resumed: false, moved: 0, version: layoutVersion(account.home), bundles: itemBundles(account.home), rehearsal };
+		}
 		const result = await runFrozen(this, account, () =>
 			migrateProjectLayout({
 				home: account.home,
 				backupDir: backupDirOf(this, p.workspaceId),
 				workspaceId: p.workspaceId,
-				items: p.items.map(({ slug, key, n, title }) => ({ slug, key, n, title })),
+				items,
 				chown: (abs) => this.accounts.chownTree(abs, account),
 			}),
 		);
@@ -34,8 +46,10 @@ export function registerLayoutHandlers(this: Runner): void {
 		const moves = Object.entries(result.moved).map(([from, to]) => ({ from, to }));
 		if (result.migrated && moves.length) this.sync.recordMoves(p.workspaceId, moves);
 		this.sync.schedule(account);
-		log.info("layout_migrated", { workspaceId: p.workspaceId, migrated: result.migrated, resumed: result.resumed, moves: moves.length });
-		return { migrated: result.migrated, resumed: result.resumed, moved: moves.length, version: layoutVersion(account.home), bundles: itemBundles(account.home) };
+		// DM22: git's records of the moved worktrees name their old places until repaired, in the box as the user.
+		const repaired = await repairWorktrees(this, account);
+		log.info("layout_migrated", { workspaceId: p.workspaceId, migrated: result.migrated, resumed: result.resumed, incremental: result.incremental, moves: moves.length, ...repaired });
+		return { migrated: result.migrated, resumed: result.resumed, moved: moves.length, version: layoutVersion(account.home), bundles: itemBundles(account.home), incremental: result.incremental, worktrees: repaired };
 	});
 	r.method("layout.status", (p) => {
 		const account = this.account(p.workspaceId);
@@ -52,6 +66,36 @@ export function registerLayoutHandlers(this: Runner): void {
 		this.sync.schedule(account);
 		return { reversed: result.reversed, restored: result.restored.length };
 	});
+}
+
+/**
+ * `git worktree repair` for every worktree at the v2 place (`.yard/worktrees/KEY-n--<repo>`), grouped by the clone it
+ * belongs to. Idempotent, so it runs after every `layout.migrate` (a run cut off between the moves and the repair is
+ * repaired by the next one). Direct-mode links are left alone: they are the clone itself.
+ */
+export async function repairWorktrees(runner: Runner, account: WorkspaceAccount): Promise<{ repaired: number; failed: number }> {
+	if (layoutVersion(account.home) !== 2 || entryKind(account.home, WORKTREES_DIR) !== "dir") return { repaired: 0, failed: 0 };
+	const byPrimary = new Map<string, string[]>();
+	for (const name of safeList(account.home, WORKTREES_DIR)) {
+		const at = name.indexOf("--");
+		const repo = at > 0 ? name.slice(at + 2) : "";
+		if (!isValidRepoSlug(repo) || entryKind(account.home, `${WORKTREES_DIR}/${name}`) !== "dir") continue;
+		const primary = repoDir(account, mainWorktreeSlug(repo));
+		byPrimary.set(primary, [...(byPrimary.get(primary) ?? []), join(account.home, WORKTREES_DIR, name)]);
+	}
+	if (!byPrimary.size) return { repaired: 0, failed: 0 };
+	const spec = await runner.boxes.ensure(runner.boxes.spec(account, null));
+	let repaired = 0;
+	let failed = 0;
+	for (const [primary, trees] of byPrimary) {
+		const ok = await runner.gitOps.repairWorktrees(spec, primary, trees.map((t) => runner.driver.boxPath(spec, t))).catch(() => false);
+		if (ok) repaired += trees.length;
+		else {
+			failed += trees.length;
+			log.warn("worktree_repair_failed", { workspaceId: account.workspaceId, repo: primary.slice(primary.lastIndexOf("/") + 1), worktrees: trees.length });
+		}
+	}
+	return { repaired, failed };
 }
 
 /** Runs a layout step with the workspace frozen (left frozen if a move had frozen it already); its failures come back as RPC errors. */

@@ -61,7 +61,7 @@
 </script>
 
 <div
-	class={["relative flex min-w-0 flex-none items-center gap-2 border-b", scroll ? "max-sm:flex-wrap" : "flex-wrap", "border-line bg-bg px-6 py-2 text-small max-sm:px-4 pane-short:hidden", dropping && "outline outline-2 -outline-offset-2 outline-focus"]}
+	class={["relative flex min-w-0 flex-none items-center gap-2 border-b", scroll ? "max-sm:flex-wrap" : "flex-wrap", "border-line bg-bg px-6 py-2 text-small max-sm:px-4 pane-short:hidden", dropping && "outline outline-2 -outline-offset-2 outline-accent"]}
 	role="group"
 	aria-label="Context: what the agent reads"
 	data-project-context-row={chips.length}
