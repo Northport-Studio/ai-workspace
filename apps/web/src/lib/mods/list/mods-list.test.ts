@@ -3,7 +3,7 @@ import { ApiRequestError, settle, unwrap } from "@yard/shared/client";
 import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ModSummary } from "@yard/shared/contract";
 import "#lib/testing/runes.ts";
-import { filterMods, kindChips, levelPill, modIcon, modLevel, onOffCounts, rowSummary, rowSwitch, rowTags, splitSections, whereItShows } from "./mods-list.ts";
+import { filterMods, foldedPlace, kindChips, levelPill, modIcon, modLevel, onOffCounts, rowSummary, rowSwitch, rowTags, splitSections, whereItShows } from "./mods-list.ts";
 import type * as StateModule from "./mods-list.svelte.ts";
 
 /*
@@ -43,6 +43,14 @@ describe("kinds and tags", () => {
 			{ id: "navigation", label: "Navigation", count: 1 },
 			{ id: "blocks", label: "Blocks", count: 2 },
 			{ id: "agents", label: "Agents", count: 1 },
+		]);
+	});
+
+	test("a folded mod counts in no chip, All included", () => {
+		const mods = [mod({ surfaces: ["canvas.block"] }), mod({ id: "tickets", on: false, foldedInto: "items", surfaces: ["canvas.block", "agent.rules"] })];
+		expect(kindChips(mods)).toEqual([
+			{ id: "all", label: "All", count: 1 },
+			{ id: "blocks", label: "Blocks", count: 1 },
 		]);
 	});
 
@@ -108,6 +116,18 @@ describe("scope, kind and what's off", () => {
 		expect(ids(builtIn)).toEqual(["a", "b"]);
 		expect(ids(added)).toEqual(["c", "d"]);
 		expect(onOffCounts(mods)).toEqual({ on: 2, off: 2 });
+	});
+
+	test("a folded mod has its own section, no switch count, isn't 'off', and links to the app it went to (O35)", () => {
+		const withFolded = [...mods, mod({ id: "tickets", on: false, foldedInto: "items" }), mod({ id: "hosting", on: false, foldedInto: "apps" })];
+		const { builtIn, added, folded } = splitSections(withFolded);
+		expect(ids(builtIn)).toEqual(["a", "b"]);
+		expect(ids(added)).toEqual(["c", "d"]);
+		expect(ids(folded)).toEqual(["tickets", "hosting"]);
+		expect(onOffCounts(withFolded)).toEqual({ on: 2, off: 2 });
+		expect(ids(filterMods(withFolded, { scope: "all", kind: "all", offOnly: true }))).toEqual(["b", "d"]);
+		expect(foldedPlace("/north/ACME", "items")).toEqual({ label: "Items", href: "/north/ACME/items" });
+		expect(foldedPlace("/north/all", "runs")).toEqual({ label: "Runs", href: "/north/all/runs" });
 	});
 });
 

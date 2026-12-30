@@ -23,7 +23,8 @@
 	import StartProjectDialog from "./StartProjectDialog.svelte";
 	import type { Reference } from "@yard/shared/doc";
 	import type { SelectionActions } from "#lib/editor/selection-actions.ts";
-	import { taskFromSelection } from "./start-from-selection.svelte.ts";
+	import { goto } from "$app/navigation";
+	import { docsAppHref } from "./docs-app.ts";
 	import { DocDiscussions } from "#lib/messages/doc-discussions.svelte.ts";
 	import { DocEdits } from "#lib/chat/doc-edits.svelte.ts";
 
@@ -94,15 +95,17 @@
 				docQuote = quote;
 				queueMicrotask(() => document.querySelector("[data-doc-linked]")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
 			},
-			task: async (quote) => {
-				try {
-					const made = await taskFromSelection(ws, docId, library.current?.title ?? "", quote);
-					session.toast(`${made.label} made from the selection.`);
-					return made.ref;
-				} catch (err) {
-					session.toast((err as Error).message || "The task could not be made.", "error");
+			// "Create issue" opens the doc in the Docs app, where an issue is one of the project's items; the folded
+			// plan mod's tasks are no longer made from here. Nothing is put in this doc.
+			task: async () => {
+				const href = await docsAppHref(session.orgSlug, session.workspace?.slug ?? ws, docId).catch(() => null);
+				if (!href) {
+					session.toast("This doc has no page in the Docs app yet.", "error");
 					return null;
 				}
+				session.toast("Opened in Docs: select the passage there to create an issue.");
+				void goto(href);
+				return null;
 			},
 			project: (quote) => new Promise<Reference | null>((done) => (starting = { docId, quote, done })),
 			// "Quote in chat": offered while a conversation is docked beside the doc.

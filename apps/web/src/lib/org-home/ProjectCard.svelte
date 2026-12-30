@@ -57,7 +57,7 @@
 		<span class="p-projcard-head">
 			<span class={["p-pdot", hueClass]} aria-hidden="true"></span><b>{p.name}</b>
 			{#if p.key}<span class="p-scope-key">{p.key}</span>{/if}
-			{#if p.machine}<span class="p-projcard-where" title={p.machine.online ? "Online" : "Offline"}><Icon name="server" class="p-i" />{p.machine.name}</span>{/if}
+			{#if p.machine}<span class="p-projcard-where where" title={`${p.machine.name} · ${p.machine.online ? "online" : "offline"}`}><Icon name="server" class="p-i" /><span class="where-name">{p.machine.name}</span></span>{/if}
 		</span>
 		<span class="p-projcard-stats">
 			<span><Icon name="circle-dot" class="p-i" />Items<b>{p.counts.openItems}</b></span>
@@ -88,6 +88,27 @@
 	.card > :global(.p-projcard) {
 		flex: 1;
 		min-width: 0;
+		container-type: inline-size;
+	}
+	/* The name comes first, then the key; the machine gives up its room before either, and drops to its icon when the
+	   card is narrow. */
+	.card :global(.p-projcard-head b) {
+		flex: 0 1 auto;
+		min-width: 0;
+	}
+	.where {
+		flex: 0 100 auto;
+		min-width: 12px;
+		overflow: hidden;
+	}
+	.where-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	@container (max-width: 230px) {
+		.where-name {
+			display: none;
+		}
 	}
 	.more {
 		position: absolute;

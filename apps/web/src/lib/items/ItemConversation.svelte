@@ -14,8 +14,11 @@
 	import type { Trigger } from "#lib/composer/triggers.ts";
 	import type { PasteData } from "#lib/composer/paste.ts";
 	import type { FileFinderGroup } from "@yard/shared/ui";
+	import type { RunCardView } from "#lib/runs/run-card.ts";
 	import type { Audience, StreamEntry } from "./conversation.svelte.ts";
 	import ItemRunCard from "./ItemRunCard.svelte";
+	import RefHover from "#lib/shell/chip/RefHover.svelte";
+	import { getShellState } from "#lib/shell/shell.svelte.ts";
 
 	interface Props {
 		entries: StreamEntry[];
@@ -29,6 +32,8 @@
 		agentName?: string;
 		me?: string | null;
 		fileHref?: (path: string) => string | null;
+		/** The item's project (workspace): the refs in the text show their hover previews, a mod entity's views read from it. */
+		workspaceId?: string | null;
 		/** Older entries over this many are folded under "n earlier". */
 		fold?: number;
 		onaudience: (to: Audience) => void;
@@ -59,9 +64,14 @@
 		/** An agent turn's run card: Approve diff (opens the Changes tab) and Request changes. */
 		onapprovediff?: () => void;
 		onrequestchanges?: () => void;
+		/** A failed turn's run card: Follow up (puts what to do next in the composer). */
+		onfollowup?: (card: RunCardView) => void;
 	}
 
-	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", me = null, fileHref, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, head, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent") }: Props = $props();
+	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", me = null, fileHref, workspaceId = null, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, head, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent"), onfollowup }: Props = $props();
+	// The project's Composer mod off (plan 05): read only. No shell (the catalog): on.
+	const shellFrame = getShellState()?.frame ?? null;
+	const composerOff = $derived(shellFrame ? !shellFrame.parts.composer : false);
 
 	let unfolded = $state(false); // ui-state: "n earlier" was opened
 	let log = $state<HTMLElement | null>(null); // ui-state: the scrolled log, kept at its end as entries come
@@ -83,6 +93,7 @@
 
 <section class="p-chat conv" class:phone data-item-conversation={status}>
 	<div class="p-chat-log log" bind:this={log}>
+		<RefHover {workspaceId}>
 		{#if head}<div class="head">{@render head()}</div>{/if}
 		{#if status === "loading" || status === "idle"}
 			<div class="pad" aria-busy="true"><Skeleton width="40%" /><Skeleton height={48} /><Skeleton width="60%" /></div>
@@ -129,7 +140,8 @@
 							</div>
 							<div class="text">{@html html(entry.text)}</div>
 							{#if entry.kind === "turn" && entry.card}
-								<ItemRunCard card={entry.card} title={`${agentName}'s turn`} {onapprovediff} {onrequestchanges} />
+								{@const card = entry.card}
+								<ItemRunCard {card} title={`${agentName}'s turn`} {onapprovediff} {onrequestchanges} onfollowup={onfollowup ? () => onfollowup(card) : undefined} />
 							{/if}
 							{#if entry.attachments.length}
 								<div class="files">
@@ -154,8 +166,13 @@
 				</article>
 			{/if}
 		{/if}
+		</RefHover>
 	</div>
 
+	<!-- The project's Composer mod off (plan 05): the conversation is read only; agents still post. -->
+	{#if composerOff}
+	<div class="p-alert info foot" role="note" data-composer-off><Icon name="message-square" class="p-i" /><div>Composer is off in this project: the conversation can be read, not written to.</div></div>
+	{:else}
 	<Composer
 		{...composer}
 		{placeholder}
@@ -184,6 +201,7 @@
 			</div>
 		{/snippet}
 	</Composer>
+	{/if}
 </section>
 
 <style>

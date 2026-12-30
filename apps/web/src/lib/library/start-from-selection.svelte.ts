@@ -1,20 +1,13 @@
 /**
- * Work started from a selection in a doc: a task of it (its text says where it came from), and what the Start a project
- * dialog offers (the workspace's repositories, the current cycle). The project itself is made by `ContainersState.create`.
+ * Work started from a doc: what the Start a project dialog offers (the workspace's repositories, the current cycle) and
+ * a doc's agent work. The project itself is made by `ContainersState.create`.
  */
 import type { AgentItemResult, DocStartWorkBody } from "@yard/shared/contract";
-import type { Reference } from "@yard/shared/doc";
 import { api, unwrap } from "#lib/api.ts";
-import { taskBodyFrom, titleOfSelection, type SelectionActions } from "#lib/editor/selection-actions.ts";
+import type { SelectionActions } from "#lib/editor/selection-actions.ts";
 import { workspaceRepos } from "#lib/monitors/repos.ts";
 import { currentCycle } from "#lib/plan/plan.svelte.ts";
 
-/** A task made from a passage of a doc, as the reference the doc's card shows. */
-export async function taskFromSelection(ws: string, docId: string, docTitle: string, quote: string): Promise<{ ref: Reference; label: string }> {
-	const title = titleOfSelection(quote) || "From the doc";
-	const made = await unwrap(api.POST("/v1/workspaces/{ws}/tasks", { params: { path: { ws } }, body: { title, body: taskBodyFrom(docId, docTitle, quote) } }));
-	return { ref: { kind: "task", target: made.id, title: `${made.ref} ${made.title}` }, label: made.ref };
-}
 
 /** A task of the current cycle for a project just made. */
 export async function addCycleTask(ws: string, cycleId: string, title: string): Promise<void> {

@@ -30,6 +30,12 @@ beforeAll(async () => {
 		if (method === "objects.create") return { kind: "app", path: `.yard/apps/${params.stem as string}.app`, name: `${params.stem as string}.app`, stem: params.stem, title: params.title, madeBy: null, id: null, mtimeMs: 1, broken: false };
 		if (method === "objects.read") return { content: "schema: yard/app@1\nname: remap\nbuild:\n  kind: service\n", encoding: "utf8", size: 40, truncated: false, mtimeMs: 5, schema: "yard/app@1" };
 		if (method === "objects.write") return { ok: true, size: 50, mtimeMs: 6 };
+		if (method === "objects.tree") {
+			const bundle = { kind: "app", path: params.bundle, name: "remap.app", stem: "remap", title: "Remap", madeBy: null, id: null, mtimeMs: 1, broken: false };
+			const file = (path: string, dir = false, readOnly = false) => ({ path, dir, size: 10, mtimeMs: 1, schema: null, readOnly });
+			return { bundle, files: [file("app.yaml"), file("seed", true), file("seed/data.json"), file(".meta/item.json", false, true)], truncated: false };
+		}
+		if (method === "objects.trash") return { trashed: `.yard/trash/remap.app-${Date.now()}` };
 		return { ok: true };
 	});
 	t.deps.links.capabilities = () => ({ ...caps, features: ["objects@1"] });
@@ -118,6 +124,28 @@ describe("deploying a demo", () => {
 		await t.deps.db.update(runner).set({ hostingEnabled: true }).where(eq(runner.id, laptopId));
 		const res = await ada.post(`/v1/apps/${appId}/stop`, {});
 		expect(((await res.json()) as { status: string }).status).toBe("stopped");
+	});
+	test("move to another project: the bundle's own files are copied there, app.yaml last, and the old one trashed", async () => {
+		const toId = await t.addWorkspace(orgId, ada, { slug: "yard-two", name: "Two", runnerId: hostId });
+		written.length = 0;
+		expect((await ada.post(`/v1/apps/${appId}/move-project`, { projectId: wsId })).status).toBe(400);
+		const res = await ada.post(`/v1/apps/${appId}/move-project`, { projectId: toId });
+		expect(res.status).toBe(200);
+		const writes = written.filter((w) => w.method === "objects.write");
+		expect(writes.map((w) => [w.params.workspaceId, w.params.path])).toEqual([
+			[toId, "seed/data.json"],
+			[toId, "app.yaml"],
+		]);
+		expect(written.find((w) => w.method === "objects.trash")?.params).toMatchObject({ workspaceId: wsId });
+		const [row] = await t.deps.db.select().from(app).where(eq(app.objectId, appId));
+		expect(row?.projectId).toBe(toId);
+		expect((await ada.get(`/v1/projects/${toId}/apps`).then((r) => r.json()) as HostedAppList).apps.map((a) => a.id)).toEqual([appId]);
+	});
+	test("move to a project of another org is a 404", async () => {
+		const elsewhere = await t.createOrg(ada, "Faraway");
+		const theirRunner = await t.addRunner(elsewhere, { name: "far", tokenHash: "h-far" });
+		const theirs = await t.addWorkspace(elsewhere, ada, { slug: "far", name: "Far", runnerId: theirRunner });
+		expect((await ada.post(`/v1/apps/${appId}/move-project`, { projectId: theirs })).status).toBe(404);
 	});
 });
 

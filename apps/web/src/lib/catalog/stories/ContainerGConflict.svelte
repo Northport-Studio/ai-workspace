@@ -46,7 +46,8 @@
 		</div>
 	{/if}
 {:else if kind === "ConflictHunk"}
-	<div class="w-full max-w-[720px]">
+	<!-- p-px: the hunk's outline is an outer 1px shadow, which the frame's edge would cut. -->
+	<div class="w-full max-w-[720px] p-px">
 		{#if p.second}
 			<ConflictHunk number={2} total={2} ours={{ label: "Alex Kim", lines: [{ type: "del", text: "two" }, { type: "add", text: "two (Alex)" }] }} theirs={{ label: "Agent", lines: [{ type: "del", text: "two" }] }} pick="theirs" disabled onpick={() => {}} onedit={() => {}} ontext={() => {}} />
 		{:else}

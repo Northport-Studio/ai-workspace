@@ -5,5 +5,5 @@
   "by": "yard",
   "icon": "chat",
   "feature": "messages",
-  "description": "Direct messages, groups and channels with the people in the workspace. A project's chat with its agent stays either way."
+  "description": "Direct messages, groups and channels with the people in the org, in Chat. A project's chat with its agent stays either way."
 }

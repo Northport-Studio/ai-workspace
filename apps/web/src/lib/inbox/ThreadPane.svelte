@@ -2,6 +2,7 @@
 	import { AgentMark, agentMarkFor, Avatar, Badge, Button, EmptyState, Icon, IconButton, Letter, Menu, MenuItem, Spinner, TextField, ThreadInfo, type ThreadField, type ThreadLink, type ThreadOffer } from "@yard/shared/ui";
 	import type { InboxMessage } from "@yard/shared/contract";
 	import Composer from "#lib/composer/Composer.svelte";
+	import RefHover from "#lib/shell/chip/RefHover.svelte";
 	import { plainBody } from "#lib/ask/ask-panel.svelte.ts";
 	import { badgeOf, linkChip, positionText, rowTime, SOURCE_ICON, SOURCE_LABEL, STATUS_ITEMS } from "./inbox-model.ts";
 	import type { InboxSystem } from "./inbox.svelte.ts";
@@ -119,6 +120,8 @@
 				{#if project}<span class="p-proj" title={project.name}><span class="p-pdot p-hue{project.hue}" aria-hidden="true"></span>{project.key ?? project.name}</span>{/if}
 			</div>
 
+			<!-- Its links (`item:SHED-41`, a mod's entity) show their hover previews. -->
+			<RefHover workspaceId={t.projectId ?? null}>
 			<ThreadInfo
 				source={{ label: SOURCE_LABEL[t.source], icon: SOURCE_ICON[t.source] }}
 				{via}
@@ -141,6 +144,7 @@
 					{/each}
 				{/snippet}
 			</ThreadInfo>
+			</RefHover>
 			{#if linking !== null}
 				<div class="linking">
 					<TextField size="sm" value={linking} placeholder="ENG-12, or run:run_1" ariaLabel="What to link" autofocus oninput={(v) => (linking = v)} onenter={addLink} onkeydown={(e) => e.key === "Escape" && (linking = null)} />

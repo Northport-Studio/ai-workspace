@@ -138,6 +138,48 @@ export class HostedAppsState {
 		if (ok) this.closeMove();
 	}
 
+	// ── Move to another project ──────────────────────────────────────────
+	/** The app the Move to project dialog is open for, and the project picked in it. */
+	movingProject = $state.raw<HostedApp | null>(null);
+	projectTo = $state<string | null>(null);
+
+	openMoveProject(app: HostedApp): void {
+		this.movingProject = app;
+		this.projectTo = null;
+	}
+
+	closeMoveProject(): void {
+		this.movingProject = null;
+		this.projectTo = null;
+	}
+
+	pickProject(id: string): void {
+		this.projectTo = id;
+	}
+
+	/** The app as it is in its new project, or null when nothing moved. It leaves a one-project list. */
+	async moveProject(name: string): Promise<HostedApp | null> {
+		const app = this.movingProject;
+		const to = this.projectTo;
+		if (!app || !to || to === app.projectId || this.busy) return null;
+		this.busy = app.id;
+		try {
+			const moved = await this.#client.moveToProject(app.id, to);
+			if (this.scope().project && moved.projectId !== this.scope().project) {
+				this.apps = this.apps.filter((a) => a.id !== moved.id);
+				if (this.selected === moved.id) this.selected = null;
+			} else this.put(moved);
+			this.#notify(`Moved ${app.title} to ${name}`);
+			this.closeMoveProject();
+			return moved;
+		} catch (err) {
+			this.#notify(errorText(err), "error");
+			return null;
+		} finally {
+			this.busy = null;
+		}
+	}
+
 	async #act(app: HostedApp, call: () => Promise<HostedApp>, done: string): Promise<boolean> {
 		if (this.busy) return false;
 		this.busy = app.id;

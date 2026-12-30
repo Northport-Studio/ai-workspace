@@ -35,7 +35,8 @@ export default [
 		note: "a set's pictures side by side, or one over the other with a split",
 		render: OutputsPartsStory,
 		surface: "paper",
-		frame: { width: 1200, height: 800 },
+		// 1040: the catalog's preview box is about 1090 wide at 1440; a wider frame cut the dialog's right edge.
+		frame: { width: 1040, height: 800 },
 		argTypes: {},
 		args: { kind: "OutputCompare" },
 		presets: { Compare: {} },

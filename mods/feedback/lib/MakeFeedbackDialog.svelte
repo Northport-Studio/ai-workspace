@@ -25,24 +25,33 @@
 </script>
 
 <Modal width={640} label={dialog.title} sheet onclose={close} data-feedback-dialog="make">
-	<div class="contents" data-feedback-make-dialog={dialog.split} data-feedback-make-mode={draft.mode} data-feedback-make-count={String(dialog.entries.length)}>
+	<div class="mfd" data-feedback-make-dialog={dialog.split} data-feedback-make-mode={draft.mode} data-feedback-make-count={String(dialog.entries.length)}>
 		<DialogHeader title={dialog.title} description={`From ${dialog.entries.length === 1 ? `"${dialog.label}"` : dialog.label}. You stay in the inbox: a message says what was made, with a link to it.`} />
 		<DialogBody>
 			{#if dialog.several}
-				<div class="flex flex-col gap-[6px]" data-feedback-make-split>
+				<div class="p-vstack" data-feedback-make-split>
 					<Segmented items={dialog.splitItems} value={dialog.split} role="radio" label="Make one or one per entry" disabled={dialog.busy || !dialog.eachAllowed} onchange={(value) => dialog.choose(value as MakeSplit)} />
-					<p class="m-0 text-small text-fg-muted" data-feedback-make-split-note>{dialog.splitNote}</p>
+					<p class="p-sm p-c3 mfd-p" data-feedback-make-split-note>{dialog.splitNote}</p>
 				</div>
 			{/if}
 			<div data-feedback-make-composer bind:this={composer}>
 				<StartBox {draft} autofocus rows={5} placeholder={dialog.placeholder} ready={dialog.split === "each" && dialog.several} startLabel={dialog.startLabel} onsubmit={() => void dialog.send()} sending={dialog.busy} />
 			</div>
 			{#if dialog.repoHint}
-				<p class="m-0 text-small text-fg-muted" data-feedback-make-repo-hint>No repository attached: add one with @ so the agent can change code.</p>
+				<p class="p-sm p-c3 mfd-p" data-feedback-make-repo-hint>No repository attached: add one with @ so the agent can change code.</p>
 			{/if}
 		</DialogBody>
 		<DialogFooter>
-			<Button variant="secondary" size="sm" disabled={dialog.busy} onclick={close}>Cancel</Button>
+			<Button size="sm" disabled={dialog.busy} onclick={close}>Cancel</Button>
 		</DialogFooter>
 	</div>
 </Modal>
+
+<style>
+	.mfd {
+		display: contents;
+	}
+	.mfd-p {
+		margin: 0;
+	}
+</style>

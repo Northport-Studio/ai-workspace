@@ -1,4 +1,4 @@
-import { containerBranch, followUpDir, mainWorktreeSlug, RequestError } from "@yard/shared";
+import { containerBranch, followUpDir, isGitBranchName, mainWorktreeSlug, RequestError } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import { type ChatGitEvent, type UnmanagedWorktreeCheck } from "@yard/shared/contract";
@@ -126,6 +126,58 @@ export abstract class ContainersPulls extends ContainersSetup {
 		if (!result.removed) throw new RequestError(409, "worktree_not_removed", "git did not remove the checkout: its folder is still there.");
 		console.info(JSON.stringify({ tag: "worktree_unmanaged_removed", containerId: row.id, repo: tree.repo, path, branch: result.branch, ahead: result.ahead, dirty: result.dirty }));
 		return this.refresh(row);
+	}
+
+	/** The project's own worktree of `repoSlug` (`<slug>/<repo>`), still checked out. */
+	private async ownWorktree(row: ContainerRow, repoSlug: string) {
+		const found = (await this.reposOf(row.id)).find(({ link, repo: r }) => r.slug === repoSlug && link.dir === "");
+		if (!found) throw new RequestError(404, "repo_not_found", "This project has no checkout of that repository.");
+		if (found.link.mode !== "worktree") throw new RequestError(409, "not_worktree", `${found.repo.slug} is not a worktree in this project.`);
+		if (found.link.stats?.removed) throw new RequestError(409, "worktree_removed", `The worktree of ${found.repo.slug} was removed.`);
+		return found;
+	}
+
+	/**
+	 * Renames the branch of a project's worktree (`git branch -m`). Only before it is pushed: 409 `branch_pushed` once
+	 * it has a pull request or an upstream, 409 `branch_exists` when another project or git already has the name.
+	 */
+	async renameWorktreeBranch(row: ContainerRow, repoSlug: string, to: string): Promise<ContainerRow> {
+		const branch = to.trim();
+		if (!isGitBranchName(branch)) throw new RequestError(400, "invalid_branch", "That is not a branch name git accepts.");
+		const { link, repo: r } = await this.ownWorktree(row, repoSlug);
+		if (branch === link.branch) return row;
+		if (link.prNumber) throw new RequestError(409, "branch_pushed", "This branch has a pull request: it can no longer be renamed.");
+		const taken = await this.deps.db.select({ containerId: containerRepo.containerId }).from(containerRepo).where(and(eq(containerRepo.repoId, r.id), eq(containerRepo.branch, branch)));
+		if (taken.some((x) => x.containerId !== row.id)) throw new RequestError(409, "branch_exists", `Another project already uses ${branch}.`);
+		const ws = await this.workspaceOf(row);
+		const result = await this.deps.links.call(this.runnerOf(ws), "container.renameBranch", { workspaceId: ws.id, slug: row.slug, repo: r.slug, from: link.branch, to: branch }, { timeoutMs: 60_000 });
+		if (!result.renamed) {
+			if (result.reason === "exists") throw new RequestError(409, "branch_exists", `The repository already has a branch ${branch}.`);
+			if (result.reason === "pushed") throw new RequestError(409, "branch_pushed", "This branch was pushed: it can no longer be renamed.");
+			throw new RequestError(409, "branch_not_renamed", `git did not rename the branch (${result.reason ?? "unknown"}).`);
+		}
+		await this.deps.db.update(containerRepo).set({ branch }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id), eq(containerRepo.dir, link.dir)));
+		this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: r.slug });
+		console.info(JSON.stringify({ tag: "worktree_branch_renamed", containerId: row.id, repo: r.slug, from: link.branch, to: branch }));
+		return this.refresh(row);
+	}
+
+	/**
+	 * Removes the checkout of a project's worktree, its branch kept (working on the project checks it out again).
+	 * 409 `worktree_dirty` while it has uncommitted files, unless `force`.
+	 */
+	async removeOwnWorktree(row: ContainerRow, repoSlug: string, force: boolean): Promise<ContainerRow> {
+		const fresh = await this.refresh(row);
+		const { link, repo: r } = await this.ownWorktree(fresh, repoSlug);
+		if (!force && (link.stats?.dirty ?? 0) > 0) throw new RequestError(409, "worktree_dirty", `The worktree of ${r.slug} has uncommitted files: removing it loses them.`);
+		const ws = await this.workspaceOf(fresh);
+		await this.deps.links.call(this.runnerOf(ws), "container.dropWorktrees", { workspaceId: ws.id, slug: fresh.slug, repos: [{ slug: r.slug, branch: link.branch, deleteBranch: false }] }, { timeoutMs: 5 * 60_000 });
+		const stats = link.stats ?? { additions: 0, deletions: 0, commits: 0, dirty: 0, pushed: false, unpushed: 0 };
+		await this.deps.db.update(containerRepo).set({ stats: { ...stats, removed: true } }).where(and(eq(containerRepo.containerId, fresh.id), eq(containerRepo.repoId, r.id), eq(containerRepo.dir, link.dir)));
+		console.info(JSON.stringify({ tag: "worktree_removed", containerId: fresh.id, repo: r.slug, branch: link.branch, dirty: link.stats?.dirty ?? 0 }));
+		const next = (await this.byId(fresh.id)) ?? fresh;
+		this.announce(next);
+		return next;
 	}
 
 	/** Opens a pull request, as the caller, for every pushed branch that has none. */

@@ -3,7 +3,7 @@
   "name": "Sidebar",
   "version": "1.0.0",
   "by": "yard",
-  "icon": "menu",
+  "icon": "panel-left",
   "feature": "sidebar",
-  "description": "The column on the left: Home, Inbox, Recents and Projects, with Messages when that mod is on. Off, a compact switcher at the top takes its place."
+  "description": "The column beside the rail: the org, the project you're in, the current app's views, Saved views, mods' sections and Pinned. Off, the rail and a compact switcher at the top take its place."
 }

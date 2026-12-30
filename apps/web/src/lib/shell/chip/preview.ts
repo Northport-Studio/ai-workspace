@@ -69,7 +69,7 @@ export function previewModel(entry: ObjectEntry, org: string, fallback: ChipFall
 	const hit: ObjectSearchHit | null = entry.object;
 	const kind = hit?.kind ?? fallback.kind ?? "doc";
 	const title = hit?.title ?? fallback.title ?? fallback.key ?? "Untitled";
-	const head = [label(kind), hit?.projectKey ?? null].filter(Boolean).join(" · ");
+	const head = [kindWords(kind), hit?.projectKey ?? null].filter(Boolean).join(" · ");
 	const meta: string[] = [];
 	if (hit?.key) meta.push(hit.key);
 	if (hit?.path) meta.push(hit.path);
@@ -80,10 +80,45 @@ export function previewModel(entry: ObjectEntry, org: string, fallback: ChipFall
 		case "missing":
 			return { state: "missing", icon: "circle-slash", head, title, body: "This was deleted, or the link is wrong.", meta: [] };
 		case "no-access":
-			return { state: "no-access", icon: "lock", head: label(kind), title: "No access", body: "You cannot see this. Ask someone in its project to share it.", meta: [] };
+			return { state: "no-access", icon: "lock", head: kindWords(kind), title: "No access", body: "You cannot see this. Ask someone in its project to share it.", meta: [] };
 		case "archived":
 			return { state: "archived", icon: "archive", head, title, body: "Its project is archived: it can be read, not changed.", meta, href: hit ? objectHref(org, hit) : undefined };
 		default:
 			return { state: "ok", icon: kindIcon(kind), head, title, body: "", meta, href: hit ? objectHref(org, hit) : undefined };
 	}
+}
+
+/**
+ * The entity a hover card's mod views (slot `entity.hover`) are drawn for: `{ id, kind }`, the context a view reads
+ * as `$entity`. Only a mod's own kinds (`studio.video`): those are entities the API serves; Yard's own (an item, a
+ * doc) have no entity to read. The id is the entity key (`studio.video:ent_…`), as the entities API keys it.
+ */
+export function hoverEntity(kind: string | null | undefined, refId: string | null | undefined): { id: string; kind: string } | null {
+	if (!kind || !refId || !kind.includes(".")) return null;
+	return { id: refId.startsWith(`${kind}:`) ? refId : `${kind}:${refId}`, kind };
+}
+
+/** A kind's words: Yard's own as `label` says them, a mod's `studio.video` → "Studio · Video". */
+function kindWords(kind: string): string {
+	return kind.includes(".") ? kind.split(".").map(label).join(" · ") : label(kind);
+}
+
+/**
+ * The preview of an entity ref in text (a mention chip's `item:SHED-41`, `studio.video:ent_1`, `person:usr_1`): what
+ * the chip itself says, with no lookup. Its mod views, if any, add what they read.
+ */
+export function refPreviewModel(key: string, title?: string | null): PreviewModel | null {
+	const at = key.indexOf(":");
+	if (at <= 0 || at === key.length - 1) return null;
+	const kind = key.slice(0, at);
+	const id = key.slice(at + 1);
+	const itemKey = kind === "item" && /^[A-Z][A-Z0-9]*-\d+$/.test(id) ? id : null;
+	return {
+		state: "ok",
+		icon: kindIcon(kind),
+		head: kindWords(kind),
+		title: title?.trim() || itemKey || id,
+		body: "",
+		meta: itemKey && title?.trim() && title.trim() !== itemKey ? [itemKey] : [],
+	};
 }

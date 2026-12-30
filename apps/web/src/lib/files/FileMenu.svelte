@@ -36,6 +36,8 @@
 	const movable = $derived(files.canMoveFrom(root));
 	const source = $derived({ root, path: node.path, dir: node.dir });
 	/** Why this row cannot be deleted from here; null when it can. */
+	/** The project worktree this folder is (its own checkout at the top of the project), offering branch rename and removal. */
+	const worktree = $derived(node.dir && files.canEdit ? files.worktreeAt(root, node.path) : null);
 	const undeletable = $derived(files.removeRefusal(root) ?? (files.isProtected(root, node.path) ? "Kept by Yard." : null));
 
 	function step(next: typeof pick) {
@@ -130,6 +132,13 @@
 				<MenuItem onselect={() => void files.downloadFolder(root, node.path)}>{#snippet leading()}<Icon name="download" size={16} class="flex-none text-fg-muted" />{/snippet}Download as zip</MenuItem>
 			{/if}
 			<MenuItem onselect={() => void files.copyPath(root, node.path)}>{#snippet leading()}<Icon name="copy" size={16} class="flex-none text-fg-muted" />{/snippet}Copy path</MenuItem>
+			{#if worktree}
+				<MenuDivider />
+				<span class="contents" data-menu-worktree>
+					<MenuItem icon="pencil" disabled={worktree.pushed} hint={worktree.pushed ? "Pushed" : undefined} onselect={() => files.worktrees.start("rename", worktree)}>Rename branch…</MenuItem>
+					<MenuItem icon="trash-2" tone="danger" onselect={() => files.worktrees.start("remove", worktree)}>Remove worktree…</MenuItem>
+				</span>
+			{/if}
 			{#if files.canEdit && !undeletable}
 				<span class="contents" data-menu-delete>
 					<MenuItem tone="danger" onselect={() => files.askRemove(root, [node.path])}>{#snippet leading()}<Icon name="trash-2" size={16} class="flex-none" />{/snippet}{node.dir ? "Delete folder…" : "Delete…"}</MenuItem>

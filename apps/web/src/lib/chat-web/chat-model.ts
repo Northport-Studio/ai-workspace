@@ -198,6 +198,28 @@ export const repliesLabel = (n: number): string => `${n} ${n === 1 ? "reply" : "
 /** The pinned messages of what is loaded, newest pin first. */
 export const pinnedOf = (messages: readonly ConversationMessageDto[]): ConversationMessageDto[] => messages.filter((m) => m.pinnedAt && !m.deletedAt).sort((a, b) => b.pinnedAt!.localeCompare(a.pinnedAt!));
 
+/**
+ * The channel's pins: every one the API listed (`/pins`, the whole conversation) with what is loaded on top, since a
+ * loaded message is the newer copy (pinned or unpinned live). Newest pin first.
+ */
+export function mergePins(listed: readonly ConversationMessageDto[], loaded: readonly ConversationMessageDto[]): ConversationMessageDto[] {
+	const byId = new Map(listed.map((m) => [m.id, m]));
+	for (const m of loaded) if (m.pinnedAt || byId.has(m.id)) byId.set(m.id, m);
+	return pinnedOf([...byId.values()]);
+}
+
+/** A search hit's text around the first match of `q`, at most `room` characters: "…the release date is Friday". */
+export function searchSnippet(body: string, q: string, room = 90): string {
+	const text = body.replace(/\s+/g, " ").trim();
+	if (text.length <= room) return text;
+	const at = text.toLowerCase().indexOf(q.trim().toLowerCase());
+	const start = at < 0 ? 0 : Math.max(0, Math.min(at - Math.floor(room / 3), text.length - room));
+	return `${start > 0 ? "…" : ""}${text.slice(start, start + room).trim()}${start + room < text.length ? "…" : ""}`;
+}
+
+/** Where a message of the channel is shown: in the main line, or only in its thread. */
+export const messagePlace = (m: Pick<ConversationMessageDto, "threadRootId" | "alsoInChannel">): { thread: string | null } => ({ thread: m.threadRootId && !m.alsoInChannel ? m.threadRootId : null });
+
 /** A channel's linked objects (`kind:id`), the project link last. */
 export function linkedRefs(c: ConversationDto & { linkedRefs?: string[] }): { ref: string; type: string; id: string }[] {
 	return (c.linkedRefs ?? []).map((ref) => ({ ref, type: ref.slice(0, ref.indexOf(":")), id: ref.slice(ref.indexOf(":") + 1) }));

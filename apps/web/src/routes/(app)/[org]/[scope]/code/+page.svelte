@@ -4,6 +4,7 @@
 	 * (home, worktrees, reference clones) and the tree of one with git's letters; the editor shows the open files as
 	 * tabs over Monaco (the workbench's `FileEditor`). The `all` scope asks for a project first.
 	 */
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Breadcrumbs, DocTabs, IconButton, Icon, PageShell, ViewRawToggle } from "@yard/shared/ui";
 	import BottomPanel from "#lib/code/BottomPanel.svelte";
@@ -26,6 +27,8 @@
 	import { fileTarget, rootKey } from "#lib/code/roots.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
+	import WorktreeDialog from "#lib/code/WorktreeDialog.svelte";
+	import { WorktreeActions } from "#lib/code/worktree-actions.svelte.ts";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
 	import { scopeOf } from "#lib/files/scope.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -51,6 +54,15 @@
 		return id && root ? new WorkbenchState({ workspaceId: id, root, toast: notify, initialPath: fileTarget(page.url.searchParams)?.path ?? null }) : null;
 	});
 	const commit = new CodeCommit(() => (project && option && !option.readOnly ? { workspaceId: project.id, root: option.root } : null), { notify, committed: () => bench?.reloadChanges() });
+
+	// A worktree's menu: Rename branch, Remove worktree. A removed one leaves the column: the page goes to the home.
+	const worktreeActions = new WorktreeActions({
+		notify,
+		done: (next) => {
+			sources?.putContainer(next);
+			if (!roots.some((r) => r.key === rootParam)) void goto(rootHref(rootKey({ scope: "workspace" })), { replaceState: true });
+		},
+	});
 
 	// The worktree on screen: its project (container) row and repository.
 	const container = $derived(option?.root.scope === "worktree" ? (sources?.containers.find((c) => c.slug === option.root.container) ?? null) : null);
@@ -164,6 +176,7 @@
 			onopen={(path) => bench.open(path)}
 			onmessage={(value) => (commit.message = value)}
 			oncommit={() => void commit.commit()}
+			onworktree={(action, worktree) => worktreeActions.start(action, worktree)}
 		/>
 	{:else}
 		<nav class="p-sm p-c3 pick" aria-label="Projects">
@@ -249,6 +262,20 @@
 		{/if}
 	</PageShell>
 </div>
+
+{#if worktreeActions.open}
+	<WorktreeDialog
+		action={worktreeActions.open.action}
+		worktree={worktreeActions.open.worktree}
+		branch={worktreeActions.branch}
+		problem={worktreeActions.problem}
+		busy={worktreeActions.busy}
+		error={worktreeActions.error}
+		onbranch={(value) => worktreeActions.setBranch(value)}
+		onsubmit={() => void worktreeActions.submit()}
+		onclose={() => worktreeActions.close()}
+	/>
+{/if}
 
 <style>
 	.code-app {

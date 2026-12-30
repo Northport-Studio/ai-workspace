@@ -403,6 +403,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/project-templates": { policy: "org.admin", body: { name: "Authz template", parts: ["items", "docs"] } },
 	"DELETE /v1/orgs/{org}/project-templates/{id}": { policy: "org.admin" },
 	"POST /v1/projects/{project}/save-as-template": { policy: "ws.own", body: { name: "From authz" } },
+	// Duplicate project: editors of the source; no runner is connected, so it ends at runner_not_found / runner_offline.
+	"POST /v1/projects/{project}/duplicate": { policy: "ws.edit", body: { name: "Authz copy", runnerId: "rnr_none" } },
 	"GET /v1/projects/{project}": { policy: "ws.view" },
 	"PATCH /v1/projects/{project}": { policy: "ws.own", body: { colour: "teal" } },
 	"POST /v1/projects/{project}/key-check": { policy: "ws.own", body: { key: "ASSET" } },
@@ -720,6 +722,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/push": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/repos/{repo}/push-direct": { policy: "ws.edit", body: { confirm: true } },
 	"POST /v1/containers/{id}/repos/{repo}/switch-to-worktree": { policy: "ws.edit" },
+	// Renaming or removing a project's worktree would change what later rows use: only the refusals are checked.
+	"POST /v1/containers/{id}/repos/{repo}/rename-branch": { policy: "ws.edit", body: { branch: "authz-renamed" }, skipAllowed: true },
+	"POST /v1/containers/{id}/repos/{repo}/remove-worktree": { policy: "ws.edit", body: {}, skipAllowed: true },
 	"POST /v1/containers/{id}/prs": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/merge": { policy: "ws.edit", body: {} },
 	"GET /v1/workspaces/{ws}/merge-queue": { policy: "ws.view" },
@@ -791,6 +796,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/containers/{id}/conversation": { policy: "ws.view" },
 	"GET /v1/conversations/{id}": { policy: "mine" },
 	"GET /v1/conversations/{id}/messages": { policy: "mine" },
+	"GET /v1/conversations/{id}/pins": { policy: "mine" },
+	"GET /v1/conversations/{id}/search": { policy: "mine", query: "q=hello" },
 	"POST /v1/conversations/{id}/messages": { policy: "mine", body: { body: "Hello" } },
 	"POST /v1/conversations/{id}/read": { policy: "mine", body: { seq: 1 } },
 	"POST /v1/conversations/{id}/members": {
@@ -1157,6 +1164,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}/runs/export": { policy: "org.member" },
 	"GET /v1/runs/{id}": { policy: "ws.view" },
 	"GET /v1/runs/{id}/detail": { policy: "ws.view" },
+	"GET /v1/runs/{id}/artifact": { policy: "ws.view", query: "path=out.txt" },
 	"POST /v1/runs/{id}/fix": { policy: "ws.edit", body: { kind: "retry" } },
 	"GET /v1/projects/{project}/objects": { policy: "ws.view" },
 	"POST /v1/projects/{project}/objects": { policy: "ws.edit", body: { kind: "proto", title: "Authz prototype" } },
@@ -1198,6 +1206,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/apps/{id}/restart": { policy: "ws.edit" },
 	"POST /v1/apps/{id}/wake": { policy: "ws.edit" },
 	"POST /v1/apps/{id}/move": { policy: "ws.edit", body: { runnerId: "set in beforeAll" }, skipAllowed: true },
+	"POST /v1/apps/{id}/move-project": { policy: "ws.edit", body: { projectId: "nope" }, skipAllowed: true },
 	"GET /v1/apps/{id}/logs": { policy: "ws.view" },
 	"GET /v1/apps/{id}/deploys": { policy: "ws.view" },
 	// The app page's Config, Ports and Data tabs (A71): its app.yaml, read on the runner.

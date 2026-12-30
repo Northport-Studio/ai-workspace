@@ -269,7 +269,8 @@
 		/>
 	</div>
 {:else}
-	<div class="max-w-[760px]">
+	<!-- 860: a row with "Needs a value" also fits its remove button on the line. -->
+	<div class="w-full max-w-[860px]">
 		<EnvEditor
 			entries={env}
 			repos={["atlas", "design-system"]}

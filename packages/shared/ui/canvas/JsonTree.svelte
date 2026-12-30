@@ -123,9 +123,10 @@
 	{/if}
 {/snippet}
 
-<div class={cx("flex min-h-0 flex-col", klass)} data-json-tree>
-	<div class="flex flex-none items-center gap-1.5 border-b border-line px-2.5 py-1">
-		<label data-field="inset" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-(--r-2) text-(--text-2)">
+<div class={cx("flex min-h-0 min-w-0 flex-col", klass)} data-json-tree>
+	<!-- In a narrow block the buttons go under the filter rather than past the edge. -->
+	<div class="flex flex-none flex-wrap items-center gap-x-1.5 border-b border-line px-2.5 py-1">
+		<label data-field="inset" class="flex min-w-[10ch] flex-1 items-center gap-1.5 rounded-(--r-2) text-(--text-2)">
 			<Icon name="search" size={16} class="flex-none" />
 			<input
 				type="text"
@@ -133,7 +134,7 @@
 				placeholder="Filter"
 				aria-label="Filter keys and values"
 				spellcheck="false"
-				class="min-h-6 min-w-0 flex-1 border-none bg-transparent p-0 font-mono text-(length:--text-sm)/(--lh) text-fg placeholder:font-sans placeholder:text-(--text-2)"
+				class="min-h-6 w-0 min-w-0 flex-1 border-none bg-transparent p-0 font-mono text-(length:--text-sm)/(--lh) text-fg placeholder:font-sans placeholder:text-(--text-2)"
 			/>
 		</label>
 		<button type="button" data-nodrag class="h-6 flex-none rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) font-medium text-(--text-2) transition-colors duration-150 hover:bg-(--hover) hover:text-fg" onclick={() => setFold("all")}>Expand all</button>

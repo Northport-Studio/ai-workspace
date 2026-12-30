@@ -77,7 +77,9 @@ export function hasKind(mod: Pick<ModSummary, "surfaces">, kind: string): boolea
 }
 
 /** The chips: All with every mod, then each kind some mod declares, with its count. */
-export function kindChips(mods: Pick<ModSummary, "surfaces">[]): { id: string; label: string; count: number }[] {
+/** The kind chips over the list. A folded mod (O35) is part of Yard now and counts in none of them. */
+export function kindChips(all: Pick<ModSummary, "surfaces" | "foldedInto">[]): { id: string; label: string; count: number }[] {
+	const mods = all.filter((m) => !m.foldedInto);
 	const kinds = MOD_KINDS.map((k) => ({ id: k.id, label: k.label, count: mods.filter((m) => hasKind(m, k.id)).length })).filter((k) => k.count > 0);
 	return [{ id: "all", label: "All", count: mods.length }, ...kinds];
 }
@@ -127,26 +129,40 @@ export interface ListFilter {
 	offOnly: boolean;
 }
 
-export function filterMods<M extends Pick<ModSummary, "installs" | "home" | "on" | "surfaces">>(mods: M[], filter: ListFilter): M[] {
+export function filterMods<M extends Pick<ModSummary, "installs" | "home" | "on" | "surfaces"> & { foldedInto?: string | null }>(mods: M[], filter: ListFilter): M[] {
 	return mods.filter(
 		(m) =>
 			(filter.scope === "all" || (filter.scope === "me") === (modLevel(m) === "user")) &&
 			(filter.kind === "all" || hasKind(m, filter.kind)) &&
-			(!filter.offOnly || !m.on),
+			(!filter.offOnly || (!m.on && !m.foldedInto)),
 	);
 }
 
-/** Built into Yard (By Yard's own mods) and Added (everything else: copies, GitHub, the workspace's, yours). */
-export function splitSections<M extends Pick<ModSummary, "source">>(mods: M[]): { builtIn: M[]; added: M[] } {
-	return { builtIn: mods.filter((m) => m.source === "byyard"), added: mods.filter((m) => m.source !== "byyard") };
+/**
+ * Built into Yard (By Yard's own mods), Added (everything else: copies, GitHub, the workspace's, yours), and Part of
+ * Yard now: the mods that folded into a core app (plan O35), shown with where they went and no switch.
+ */
+export function splitSections<M extends Pick<ModSummary, "source"> & { foldedInto?: string | null }>(mods: M[]): { builtIn: M[]; added: M[]; folded: M[] } {
+	const live = mods.filter((m) => !m.foldedInto);
+	return { builtIn: live.filter((m) => m.source === "byyard"), added: live.filter((m) => m.source !== "byyard"), folded: mods.filter((m) => m.foldedInto) };
+}
+
+/** The core app a folded mod went to, by its id (`@yard/shared/mod` FOLD_TARGETS), as the shell names it. */
+const FOLD_LABELS: Readonly<Record<string, string>> = { items: "Items", automations: "Automations", docs: "Docs", prototypes: "Prototypes", apps: "Apps", runs: "Runs", files: "Files" };
+
+/** Where a folded mod lives now: the app's name and its page under `pageBase` (`/[org]/[KEY]` or `/[org]/all`). */
+export function foldedPlace(pageBase: string, into: string): { label: string; href: string } {
+	return { label: FOLD_LABELS[into] ?? into.charAt(0).toUpperCase() + into.slice(1), href: `${pageBase}/${into}` };
 }
 
 /** How many built-in rows show before "+ N more built in". */
 export const BUILT_IN_SHOWN = 8;
 
-export function onOffCounts(mods: Pick<ModSummary, "on">[]): { on: number; off: number } {
-	const on = mods.filter((m) => m.on).length;
-	return { on, off: mods.length - on };
+/** On and off over the mods that are still mods: a folded one is neither (its feature is a core app's now). */
+export function onOffCounts(mods: (Pick<ModSummary, "on"> & { foldedInto?: string | null })[]): { on: number; off: number } {
+	const live = mods.filter((m) => !m.foldedInto);
+	const on = live.filter((m) => m.on).length;
+	return { on, off: live.length - on };
 }
 
 export function modIcon(mod: Pick<ModSummary, "icon">): IconName {

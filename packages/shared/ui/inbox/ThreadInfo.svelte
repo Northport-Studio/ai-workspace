@@ -99,7 +99,7 @@
 		</div>
 	{/if}
 	<div class="p-linkbar" data-linkbar>
-		<span class="p-label"><Icon name="link" class="p-i sm" /> Linked</span>
+		<span class="p-label p-hstack"><Icon name="link" class="p-i sm" /> Linked</span>
 		<span class="p-chips">
 			{#each links as l (l.ref)}
 				<ObjectChip type={l.type} id={l.id} title={l.title} href={l.href} data-ref={l.ref} onremove={onunlink ? () => onunlink(l.ref) : undefined} />

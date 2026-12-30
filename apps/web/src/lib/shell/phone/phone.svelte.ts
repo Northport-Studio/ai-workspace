@@ -9,6 +9,7 @@
  */
 import type { Place } from "../places.ts";
 import type { ModPhoneRow } from "../mod-slots.svelte.ts";
+import { InstallOffer } from "./install.svelte.ts";
 
 /** How far the body must move before the bars react (px), so a jitter does not flicker them. */
 const SCROLL_SLACK = 6;
@@ -22,6 +23,8 @@ export class PhoneChrome {
 	scrolledAway = $state(false);
 	/** The on-screen keyboard is up. */
 	keyboard = $state(false);
+	/** Add to home screen (`install.svelte.ts`). */
+	readonly install = new InstallOffer();
 	#lastY = 0;
 
 	/** The body scrolled to `y`. */

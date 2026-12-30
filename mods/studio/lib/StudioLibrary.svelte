@@ -55,32 +55,32 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-center gap-1.5">
+<div class="filters">
 	{#each filters as f (f.value)}
-		<Button variant="secondary" size="sm" class="rounded-full" pressed={studio.filter === f.value} onclick={() => (studio.filter = f.value)} data-studio-filter={f.value}>{f.label} <span class="text-fg-muted">{f.count}</span></Button>
+		<Button variant="secondary" size="sm" pressed={studio.filter === f.value} onclick={() => (studio.filter = f.value)} data-studio-filter={f.value}>{f.label} <span class="p-c3">{f.count}</span></Button>
 	{/each}
-	<span class="flex-1"></span>
+	<span class="p-grow"></span>
 	{#if outdated && studio.newest && studio.filter !== "voice"}
-		<span class="inline-flex h-7 items-center gap-1.5 rounded-full border border-line px-3 text-small text-warn-text"><span class="size-1.5 rounded-full bg-current"></span>Older than {studio.newest} · {outdated}</span>
+		<span class="p-badge warning"><Icon name="flag" size="xs" />Older than {studio.newest} · {outdated}</span>
 	{/if}
 </div>
 
 {#if studio.filter !== "voice" && (studio.filter !== "all" || studio.clips.length || !studio.phrases.length)}
-	<section class="grid grid-cols-[minmax(0,1fr)_20rem] items-start gap-3 max-lg:grid-cols-1" data-studio-clips>
+	<section class="clips" data-studio-clips>
 		{#if !studio.shown.length}
-			<p class="m-0 rounded-card border border-dashed border-line-strong px-4 py-6 text-body text-fg-muted">{none[studio.filter]}</p>
+			<p class="p-c2 empty">{none[studio.filter]}</p>
 		{:else}
-			<ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2 p-0">
+			<ul class="clip-grid">
 				{#each studio.shown as c (c.id)}
 					{@const project = studio.project(c.source.project_id)}
 					<li data-studio-clip={c.id} data-outdated={c.outdated ? "" : undefined}>
-						<button type="button" class={["flex w-full flex-col overflow-hidden rounded-card border bg-bg p-0 text-left", c.id === clip?.id ? "border-2 border-accent" : c.outdated ? "border-2 border-warn/60" : "border-line"]} aria-pressed={c.id === clip?.id} onclick={() => (studio.clipId = c.id)}>
+						<button type="button" class={["p-card clip", c.id === clip?.id && "chosen", c.outdated && "old"]} aria-pressed={c.id === clip?.id} onclick={() => (studio.clipId = c.id)}>
 							<StudioPoster id={c.id} src={c.file ? studio.session.fileUrl(c.file) : null} file={c.file} length={c.length} badge={c.outdated ? "Old build" : null} badgeTone="warn" aspect={16 / 9} />
-							<span class="flex flex-col gap-1 px-2 py-1.5">
-								<span class="truncate text-body font-semibold text-fg">{c.title}</span>
-								<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted" data-studio-source>
-									{#if c.source.build}<span class={["flex-none rounded-control px-1.5", c.outdated ? "bg-warn-bg text-warn-text" : "bg-ok-bg text-ok-text"]}>{c.source.build}</span>{:else}<span class="flex-none rounded-control bg-surface px-1.5">uploaded</span>{/if}
-									<span class="truncate">{project?.title ?? (c.source.project_id ? "Closed project" : c.source.captured_by ? `by ${c.source.captured_by}` : "")}</span>
+							<span class="clip-text">
+								<span class="p-ell strong">{c.title}</span>
+								<span class="p-c2 p-sm clip-source" data-studio-source>
+									{#if c.source.build}<span class={["p-badge", c.outdated ? "warning" : "success"]}>{c.source.build}</span>{:else}<span class="p-badge">uploaded</span>{/if}
+									<span class="p-ell">{project?.title ?? (c.source.project_id ? "Closed project" : c.source.captured_by ? `by ${c.source.captured_by}` : "")}</span>
 								</span>
 							</span>
 						</button>
@@ -89,34 +89,34 @@
 			</ul>
 			{#if clip}
 				{@const project = studio.project(clip.source.project_id)}
-				<aside class="flex flex-col overflow-hidden rounded-card border border-line bg-bg max-lg:order-first" data-studio-clip-panel={clip.id}>
+				<aside class="p-card panel" data-studio-clip-panel={clip.id}>
 					<StudioPoster id={clip.id} src={clip.file ? studio.session.fileUrl(clip.file) : null} file={clip.file} length={clip.length} badge={clip.outdated ? "Old build" : null} badgeTone="warn" />
-					<div class="flex flex-col gap-2 p-3">
-						<span class="text-body font-semibold">{clip.title}</span>
-						<dl class="m-0 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-body">
-							<dt class="text-fg-muted">{clip.source.build ? "Build" : "Added"}</dt><dd class="m-0">{#if clip.source.build}<span class={["rounded-control px-1.5", clip.outdated ? "bg-warn-bg text-warn-text" : "bg-ok-bg text-ok-text"]}>{clip.source.build}</span> · {/if}{day(clip.capturedAt)}</dd>
-							{#if clip.source.commit}<dt class="text-fg-muted">Commit</dt><dd class="m-0 truncate font-mono text-small leading-6">{short(clip.source.commit)}</dd>{/if}
-							<dt class="text-fg-muted">Project</dt><dd class="m-0 truncate">{project?.title ?? (clip.source.project_id ? "A closed project" : "None")}</dd>
-							{#if clip.source.captured_by}<dt class="text-fg-muted">Captured</dt><dd class="m-0 truncate">by {clip.source.captured_by}</dd>{/if}
-							{#if clip.source.recipe}<dt class="text-fg-muted">Recipe</dt><dd class="m-0">{clip.source.recipe}</dd>{/if}
+					<div class="p-card-body p-vstack panel-body">
+						<span class="strong">{clip.title}</span>
+						<dl class="p-kv">
+							<dt>{clip.source.build ? "Build" : "Added"}</dt><dd>{#if clip.source.build}<span class={["p-badge", clip.outdated ? "warning" : "success"]}>{clip.source.build}</span> · {/if}{day(clip.capturedAt)}</dd>
+							{#if clip.source.commit}<dt>Commit</dt><dd class="p-mono p-ell">{short(clip.source.commit)}</dd>{/if}
+							<dt>Project</dt><dd class="p-ell">{project?.title ?? (clip.source.project_id ? "A closed project" : "None")}</dd>
+							{#if clip.source.captured_by}<dt>Captured</dt><dd class="p-ell">by {clip.source.captured_by}</dd>{/if}
+							{#if clip.source.recipe}<dt>Recipe</dt><dd>{clip.source.recipe}</dd>{/if}
 						</dl>
-						{#if clip.note}<p class="m-0 text-body text-fg-muted">{clip.note}</p>{/if}
+						{#if clip.note}<p class="p-c2">{clip.note}</p>{/if}
 					</div>
 					{#if clip.usedIn.length}
-						<div class="flex flex-col gap-1.5 border-t border-line p-3">
-							<h3 class="m-0 text-small font-semibold text-fg-muted">Used in</h3>
-							<div class="flex flex-wrap gap-1">
+						<div class="p-vstack panel-part">
+							<h3 class="p-c2 p-sm part-head">Used in</h3>
+							<div class="p-chips">
 								{#each clip.usedIn as key (key)}
 									{@const v = studio.videos.find((x) => x.id === key) ?? studio.videos.find((x) => x.outputs.some((o) => o.id === key))}
 									{@const o = v?.outputs.find((x) => x.id === key)}
-									<span class={["rounded-control px-1.5 text-body", v && v.state !== "done" ? "bg-warn-bg text-warn-text" : "bg-surface text-fg-muted"]}>{v ? (o ? `${v.title} · ${o.title}` : v.title) : key}{v?.state === "done" ? " published" : ""}</span>
+									<span class={["p-badge", v && v.state !== "done" && "warning"]}>{v ? (o ? `${v.title} · ${o.title}` : v.title) : key}{v?.state === "done" ? " published" : ""}</span>
 								{/each}
 							</div>
 						</div>
 					{/if}
 					{#if clip.outdated && studio.canEdit}
-						<div class="flex flex-wrap gap-1.5 border-t border-line p-3">
-							<Button variant="primary" size="sm" onclick={() => studio.ask(`Re-capture “${clip.title}” on ${studio.newest}${clip.source.recipe ? ` with its recipe (${clip.source.recipe})` : ""}, with the same trim and crop, and swap it in every unpublished video that uses it.`)}><span class="inline-flex items-center gap-1" data-studio-recapture><Icon name="refresh-cw" size={14} />Re-capture on {studio.newest}</span></Button>
+						<div class="p-card-foot panel-actions">
+							<Button variant="primary" size="sm" icon="refresh-cw" onclick={() => studio.ask(`Re-capture “${clip.title}” on ${studio.newest}${clip.source.recipe ? ` with its recipe (${clip.source.recipe})` : ""}, with the same trim and crop, and swap it in every unpublished video that uses it.`)}><span data-studio-recapture>Re-capture on {studio.newest}</span></Button>
 							<Button variant="secondary" size="sm" loading={studio.busy === clip.id} onclick={() => void studio.keepClip(clip.id)}><span data-studio-keep>Keep as is</span></Button>
 						</div>
 					{/if}
@@ -127,33 +127,228 @@
 {/if}
 
 {#if studio.filter === "all" || studio.filter === "voice"}
-	<section class="flex flex-col gap-2" data-studio-voice>
-		{#if studio.filter === "all"}<h2 class="m-0 mt-2 text-body font-semibold">Voice library</h2>{/if}
+	<section class="p-vstack voice" data-studio-voice>
+		{#if studio.filter === "all"}<h2 class="voice-head"><Icon name="mic" size="sm" />Voice library</h2>{/if}
 		{#if !studio.phrases.length}
-			<p class="m-0 rounded-card border border-dashed border-line-strong px-4 py-6 text-body text-fg-muted">No phrases yet. Keep takes like “Wishlist it now on Steam” so short outros don't need a new recording.</p>
+			<p class="p-c2 empty">No phrases yet. Keep takes like “Wishlist it now on Steam” so short outros don't need a new recording.</p>
 		{/if}
 		{#each groups as group (group.name)}
-			<h3 class="m-0 mt-1 text-body font-semibold text-fg-muted">{group.name} <span class="font-normal">· {group.phrases.length}</span></h3>
-			<ul class="m-0 flex list-none flex-col gap-1.5 p-0">
+			<h3 class="p-c2 group-head">{group.name} <span class="p-c3">· {group.phrases.length}</span></h3>
+			<ul class="phrases">
 				{#each group.phrases as phrase (phrase.id)}
-					<li class={["flex items-center gap-3 rounded-card border bg-bg px-3 py-2 max-sm:flex-wrap", playing === phrase.id ? "border-accent" : "border-line"]} data-studio-phrase={phrase.id}>
-						<IconButton label={playing === phrase.id ? "Stop" : "Play"} size={28} disabled={!phrase.takes.length} active={playing === phrase.id} onclick={() => play(phrase.id, phrase.takes[0])}><Icon name="play" size={12} /></IconButton>
-						<div class="flex min-w-0 flex-1 flex-col">
-							<span class="truncate text-body font-semibold">“{phrase.text}”</span>
-							<span class="truncate text-small text-fg-muted">{phrase.from || (phrase.takes.length > 1 ? `${phrase.takes.length} takes, the best one first` : "One take")}</span>
+					<li class={["p-card phrase", playing === phrase.id && "playing"]} data-studio-phrase={phrase.id}>
+						<IconButton label={playing === phrase.id ? "Stop" : "Play"} size={28} disabled={!phrase.takes.length} active={playing === phrase.id} onclick={() => play(phrase.id, phrase.takes[0])}><Icon name={playing === phrase.id ? "pause" : "play"} size="xs" /></IconButton>
+						<div class="phrase-text">
+							<span class="p-ell strong">“{phrase.text}”</span>
+							<span class="p-c2 p-sm p-ell">{phrase.from || (phrase.takes.length > 1 ? `${phrase.takes.length} takes, the best one first` : "One take")}</span>
 						</div>
-						<span class="flex h-5 w-28 flex-none items-center gap-px max-md:hidden" aria-hidden="true">{#each bars(phrase.id) as h, j (j)}<span class="w-[3px] rounded-full bg-fg-muted/50" style:height="{h}%"></span>{/each}</span>
-						<span class="w-12 flex-none text-right text-body text-fg-muted">{phrase.length ?? ""}</span>
-						<span class="flex w-40 flex-none flex-wrap gap-1 max-sm:w-auto" data-studio-takes title="{phrase.takes.length} {phrase.takes.length === 1 ? 'take' : 'takes'}">
-							{#each phrase.takes as take, t (take)}<span class={["rounded-control border px-1.5 text-small leading-5", t === 0 ? "border-accent/40 bg-accent-subtle font-semibold text-accent-text" : "border-line text-fg-muted"]}>{takeName(take)}</span>{/each}
+						<span class="wave" aria-hidden="true">{#each bars(phrase.id) as h, j (j)}<span class="bar" style:height="{h}%"></span>{/each}</span>
+						<span class="p-c2 len">{phrase.length ?? ""}</span>
+						<span class="p-chips takes" data-studio-takes title="{phrase.takes.length} {phrase.takes.length === 1 ? 'take' : 'takes'}">
+							{#each phrase.takes as take, t (take)}<span class={["p-badge", t === 0 ? "accent" : "outline"]}>{takeName(take)}</span>{/each}
 						</span>
-						<span class={["w-24 flex-none text-right text-small", phrase.expired ? "text-danger-text" : "text-fg-muted"]}>
+						<span class={["p-sm until", phrase.expired ? "expired" : "p-c3"]}>
 							{#if phrase.until}<span data-studio-until>{phrase.expired ? "ended" : "until"} {day(phrase.until)}</span>{:else}<span data-studio-used>used {phrase.used}×</span>{/if}
 						</span>
-
 					</li>
 				{/each}
 			</ul>
 		{/each}
 	</section>
 {/if}
+
+<style>
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s1);
+	}
+	.strong {
+		font-weight: 600;
+		color: var(--text);
+	}
+	.empty {
+		margin: 0;
+		padding: var(--s5) var(--s4);
+		border: 1px dashed var(--line-strong);
+		border-radius: var(--r-3);
+	}
+	.clips {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 320px;
+		align-items: start;
+		gap: var(--s3);
+	}
+	.clip-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+		gap: var(--s2);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.clip {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		padding: 0;
+		overflow: hidden;
+		border: 0;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.clip.old {
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 60%, transparent);
+	}
+	.clip.chosen {
+		box-shadow: 0 0 0 2px var(--accent);
+	}
+	.clip-text {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s1);
+		padding: var(--s1) var(--s2) var(--s2);
+	}
+	.clip-source {
+		display: flex;
+		align-items: center;
+		gap: var(--s1);
+		min-width: 0;
+	}
+	.clip-source > .p-badge {
+		flex: none;
+	}
+	.panel {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+	.panel-body {
+		gap: var(--s2);
+	}
+	.panel-body p,
+	.panel-body dd {
+		margin: 0;
+	}
+	.panel-part {
+		gap: var(--s2);
+		padding: var(--s3);
+		border-top: 1px solid var(--line);
+	}
+	.part-head {
+		margin: 0;
+		font-weight: 600;
+	}
+	.panel-actions {
+		flex-wrap: wrap;
+	}
+	.voice {
+		gap: var(--s2);
+	}
+	.voice-head {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		margin: var(--s2) 0 0;
+		font-size: var(--text-md);
+		font-weight: 600;
+	}
+	.group-head {
+		margin: var(--s1) 0 0;
+		font-size: var(--text-md);
+		font-weight: 600;
+	}
+	.group-head > .p-c3 {
+		font-weight: 400;
+	}
+	.phrases {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s1);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.phrase {
+		display: flex;
+		align-items: center;
+		gap: var(--s3);
+		padding: var(--s2) var(--s3);
+	}
+	.phrase.playing {
+		box-shadow: 0 0 0 2px var(--accent);
+	}
+	.phrase-text {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.wave {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: 1px;
+		width: 112px;
+		height: 20px;
+	}
+	.bar {
+		width: 3px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--text-3) 60%, transparent);
+	}
+	.len {
+		flex: none;
+		width: 48px;
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+	.takes {
+		flex: none;
+		width: 160px;
+	}
+	.until {
+		flex: none;
+		width: 96px;
+		text-align: right;
+	}
+	.until.expired {
+		color: var(--danger-text);
+	}
+	@container studio (max-width: 1023px) {
+		.clips {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.panel {
+			order: -1;
+		}
+	}
+	@container studio (max-width: 767px) {
+		.wave {
+			display: none;
+		}
+	}
+	@container studio (max-width: 639px) {
+		.phrase {
+			flex-wrap: wrap;
+			gap: var(--s2);
+		}
+		.phrase-text {
+			flex-basis: calc(100% - 44px);
+		}
+		.len {
+			width: auto;
+			text-align: left;
+		}
+		.takes {
+			width: auto;
+		}
+		.until {
+			width: auto;
+			margin-left: auto;
+		}
+	}
+</style>

@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "by": "yard",
   "icon": "list-checks",
-  "description": "A short checklist on a project, in the sidebar or in a doc. Agents can add and tick items too.",
+  "description": "A short checklist on an item, in the sidebar or in a doc. Agents can add and tick items too.",
   "entities": { "checklist.item": ["Title", "Status", "Context"] },
   "actions": {
     "checklist.add": {

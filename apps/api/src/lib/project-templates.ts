@@ -19,6 +19,7 @@ import { agentAccount, agentAccountProject, item, project, projectRepo, projectT
 import type { AppDeps } from "../deps.ts";
 import { allocateItemNumber } from "./items/numbers.ts";
 import { deriveKey, isUniqueViolation, KEY_PATTERN, nextFreeKey, takenKeys } from "./project-key.ts";
+import { seedTemplateSite } from "./template-sites.ts";
 
 type TemplateRow = typeof projectTemplate.$inferSelect;
 type Seed = Omit<typeof projectTemplate.$inferInsert, "orgId" | "createdBy" | "createdAt">;
@@ -45,7 +46,7 @@ export const BUILTIN_TEMPLATES: readonly Seed[] = [
 		id: "ptp_builtin_client_website",
 		slug: "client-website",
 		name: "Client website",
-		description: "A static site for a client, hosted as an app, with a contact form.",
+		description: "The Northport Studio site to start from: a static page for a client, hosted as an app, with a contact form.",
 		parts: ["items", "docs", "files", "prototypes", "channel", "app"],
 		repos: [{ kind: "new", name: "site" }],
 		automations: [],
@@ -65,6 +66,9 @@ export const BUILTIN_TEMPLATES: readonly Seed[] = [
 		items: [{ title: "Kick-off with the client", kind: "task" }],
 	},
 ];
+
+/** The built-ins that come with a seed site: the folder under `templates/` (its `template.json`) written into the new home. */
+export const TEMPLATE_SITES: Readonly<Record<string, string>> = { ptp_builtin_client_website: "client-website" };
 
 /** Writes the built-ins as rows (and brings changed ones up to date). Idempotent; cheap enough to run before a list. */
 export async function ensureBuiltinTemplates(db: Db): Promise<void> {
@@ -139,13 +143,22 @@ export interface CreatedProject {
 	row: typeof project.$inferSelect;
 	result: Omit<CreateProjectResult, "project">;
 	repoIds: string[];
+	/** The template's seed site (`TEMPLATE_SITES`), written once the home is set up. */
+	site: string | null;
 }
 
 /**
  * The transaction of New project. Validates everything first (each grant must be the org's, or the caller's own
  * account), then writes it all at once. A key that is taken answers 409 `key_taken` and nothing is made.
  */
-export async function createProjectRows(deps: Pick<CreateProjectDeps, "db" | "workspaces" | "storage">, orgId: string, userId: string, input: CreateProjectInput): Promise<CreatedProject> {
+export async function createProjectRows(
+	deps: Pick<CreateProjectDeps, "db" | "workspaces" | "storage">,
+	orgId: string,
+	userId: string,
+	input: CreateProjectInput,
+	/** More rows of the same transaction (Duplicate project: settings, views, items), written before it commits. */
+	extra?: (tx: Db, row: typeof project.$inferSelect) => Promise<void>,
+): Promise<CreatedProject> {
 	const { db } = deps;
 	const template = input.templateId ? await templateFor(db, orgId, input.templateId) : null;
 	const parts = [...new Set(input.parts ?? (template ? templateDto(template).parts : ALL_PARTS))];
@@ -195,10 +208,12 @@ export async function createProjectRows(deps: Pick<CreateProjectDeps, "db" | "wo
 				const number = await allocateItemNumber(t, id);
 				await t.insert(item).values({ orgId, projectId: id, number, title: s.title, kind: s.kind === "goal" ? "goal" : "task", body: s.body ?? null, createdBy: userId });
 			}
+			if (extra) await extra(t, row!);
 			const [fresh] = await t.select().from(project).where(eq(project.id, id));
 			return {
 				row: fresh!,
 				repoIds: [...seen],
+				site: (template && TEMPLATE_SITES[template.id]) ?? null,
 				result: {
 					parts,
 					templateId: template?.id ?? null,
@@ -219,7 +234,7 @@ export async function createProjectRows(deps: Pick<CreateProjectDeps, "db" | "wo
  * After the commit: the home is set up on its computer, then each repository is cloned. A clone that fails is marked on
  * its row (`Repos.sync` records it); a home that could not be set up marks every repository still cloning as failed.
  */
-export async function finishProject(deps: Pick<CreateProjectDeps, "db" | "workspaces" | "repos">, row: typeof project.$inferSelect, repoIds: string[], userId: string): Promise<void> {
+export async function finishProject(deps: Pick<CreateProjectDeps, "db" | "workspaces" | "repos" | "links">, row: typeof project.$inferSelect, repoIds: string[], userId: string, site: string | null = null): Promise<void> {
 	await deps.workspaces.provision(row);
 	const [ws] = await deps.db.select({ status: project.status }).from(project).where(eq(project.id, row.id));
 	const cloning = and(eq(projectRepo.workspaceId, row.id), eq(projectRepo.status, "cloning"));
@@ -227,6 +242,10 @@ export async function finishProject(deps: Pick<CreateProjectDeps, "db" | "worksp
 		await deps.db.update(projectRepo).set({ status: "error", error: "Clone failed: the project's computer could not set it up.", errorAt: new Date() }).where(cloning);
 		return;
 	}
+	if (site && row.runnerId)
+		await seedTemplateSite(deps.links, row.runnerId, row.id, site).catch((err: unknown) =>
+			console.warn(JSON.stringify({ tag: "template_site_failed", workspaceId: row.id, site, error: err instanceof Error ? err.message : String(err) })),
+		);
 	if (!repoIds.length) return;
 	const rows = await deps.db.select().from(repo).where(inArray(repo.id, repoIds));
 	for (const r of rows) {

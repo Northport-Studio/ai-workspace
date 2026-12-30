@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Picker, type PickerItem } from "@yard/shared/ui";
+	import CanvasPickerStory from "./CanvasPickerStory.svelte";
 
 	let {
 		open = false,
@@ -12,6 +13,8 @@
 		loading = false,
 		error = "",
 		active: activeArg = "",
+		busy = "",
+		state: listState = "list",
 	}: {
 		open?: boolean;
 		multi?: boolean;
@@ -27,6 +30,10 @@
 		error?: string;
 		/** The row the keys highlight (`activeId`): the caret stays in the search, arrows move it. */
 		active?: string;
+		/** The row being acted on (`busyId`): a branch checking out. */
+		busy?: string;
+		/** The canvas lists (`references`, `repositories`): which of their states. */
+		state?: string;
 	} = $props();
 
 	const MODELS: PickerItem[] = [
@@ -37,8 +44,8 @@
 		{ value: "grok", label: "Grok 5", provider: "grok", hint: "Experimental", group: "Grok" },
 	];
 	const BRANCHES: PickerItem[] = [
-		{ value: "main", label: "main", icon: "git-branch", mono: true },
-		{ value: "uploads", label: "project/resumable-uploads", icon: "git-branch", mono: true },
+		{ value: "main", label: "main", icon: "git-branch", mono: true, tags: ["default"] },
+		{ value: "uploads", label: "project/resumable-uploads", icon: "git-branch", mono: true, hint: "3h ago · resumable uploads", tags: ["PR #176"] },
 		{ value: "old", label: "legacy/uploads", icon: "git-branch", mono: true, disabled: true, hint: "Already merged" },
 	];
 	const AREAS = ["assets", "users", "billing", "search", "canvas", "settings", "auth", "monitors"];
@@ -69,6 +76,10 @@
 	const items = $derived(loading || error ? [] : needle ? all.filter((item) => `${item.label} ${item.hint ?? ""}`.toLowerCase().includes(needle)) : all);
 </script>
 
+{#if kind === "references" || kind === "repositories"}
+	<!-- The lists the canvas opens on Picker's rows (referenceRows, repoRows). -->
+	<CanvasPickerStory {kind} state={listState} />
+{:else}
 <div class={inline ? "w-[300px] overflow-hidden rounded-(--r-3) border border-line bg-(--panel)" : "contents"}>
 	<Picker
 		{items}
@@ -86,9 +97,11 @@
 		empty={needle ? `No ${(LABEL[kind] ?? "item").toLowerCase()} matches “${query.trim()}”` : "Nothing here yet"}
 		loadingText={kind === "branches" ? "Loading branches…" : kind === "many" ? "Loading files…" : "Loading models…"}
 		error={error || null}
+		busyId={busy || undefined}
 		activeId={activeArg ? activeId : undefined}
 		onactive={activeArg ? (value) => (activeId = value) : undefined}
 		searchMono={kind !== "models"}
 		placeholder={kind === "many" ? "Search files" : "Search"}
 	/>
 </div>
+{/if}

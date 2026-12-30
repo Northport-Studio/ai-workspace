@@ -87,6 +87,40 @@ describe("HostedAppsState", () => {
 		await hosted.stop(hosted.apps[0]!);
 		expect(hosted.apps[0]!.status).toBe("stopped");
 	});
+
+	test("move to another project: nothing without a pick, then the app leaves this project's list", async () => {
+		const list = { apps: [app("shed"), app("cms")], runners: RUNNERS, domain: "northport.run" };
+		const asked: string[] = [];
+		const notes: string[] = [];
+		const client = fake({ projectApps: async () => list, moveToProject: async (id, to) => (asked.push(`${id}>${to}`), app(id, { projectId: to, projectKey: "MOON" })) });
+		const hosted = new HostedAppsState(() => ({ org: "o1", project: "p1" }), { client, notify: (text) => notes.push(text) });
+		await hosted.load();
+		hosted.select("shed");
+		hosted.openMoveProject(hosted.apps[0]!);
+		expect(await hosted.moveProject("Moon")).toBeNull();
+		hosted.pickProject("p1");
+		expect(await hosted.moveProject("Shed")).toBeNull();
+		hosted.pickProject("p2");
+		const moved = await hosted.moveProject("Moon");
+		expect(moved?.projectKey).toBe("MOON");
+		expect(asked).toEqual(["shed>p2"]);
+		expect(hosted.apps.map((a) => a.id)).toEqual(["cms"]);
+		expect(hosted.selected).toBeNull();
+		expect(hosted.movingProject).toBeNull();
+		expect(notes).toEqual(["Moved shed demo to Moon"]);
+	});
+
+	test("move to another project that fails keeps the dialog open and says why", async () => {
+		const notes: string[] = [];
+		const client = fake({ moveToProject: () => Promise.reject(new Error("The app is being deployed")) });
+		const hosted = new HostedAppsState(() => ({ org: "o1", project: null }), { client, notify: (text, tone) => notes.push(`${tone}:${text}`) });
+		hosted.openMoveProject(app("shed"));
+		hosted.pickProject("p2");
+		expect(await hosted.moveProject("Moon")).toBeNull();
+		expect(hosted.movingProject?.id).toBe("shed");
+		expect(hosted.busy).toBeNull();
+		expect(notes[0]).toStartWith("error:");
+	});
 });
 
 describe("DeployState", () => {

@@ -16,6 +16,8 @@ export interface HostingClient {
 	restart(app: string): Promise<HostedApp>;
 	wake(app: string): Promise<HostedApp>;
 	move(app: string, runnerId: string): Promise<HostedApp>;
+	/** Its bundle into another project of the org; same address, runner and saves. */
+	moveToProject(app: string, projectId: string): Promise<HostedApp>;
 	logs(app: string, stream: "app" | "proxy", since?: number): Promise<HostedAppLogs>;
 	deploys(app: string): Promise<AppDeployList>;
 }
@@ -40,6 +42,7 @@ export const hostingApi: HostingClient = {
 	restart: (id) => unwrap(api.POST("/v1/apps/{id}/restart", { params: { path: { id } } })),
 	wake: (id) => unwrap(api.POST("/v1/apps/{id}/wake", { params: { path: { id } } })),
 	move: (id, runnerId) => unwrap(api.POST("/v1/apps/{id}/move", { params: { path: { id } }, body: { runnerId } })),
+	moveToProject: (id, projectId) => unwrap(api.POST("/v1/apps/{id}/move-project", { params: { path: { id } }, body: { projectId } })),
 	logs: (id, stream, since = 0) => unwrap(api.GET("/v1/apps/{id}/logs", { params: { path: { id }, query: { stream, since, tail: 500 } } })),
 	deploys: (id) => unwrap(api.GET("/v1/apps/{id}/deploys", { params: { path: { id } } })),
 	available: (org, sub, app) => unwrap(api.GET("/v1/hosting/subdomains/{sub}/available", { params: { path: { sub }, query: { org, ...(app ? { app } : {}) } } })),

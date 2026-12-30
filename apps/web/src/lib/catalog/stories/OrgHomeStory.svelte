@@ -57,6 +57,8 @@
 	.frame {
 		display: flex;
 		flex-direction: column;
+		width: 100%;
+		min-width: 0;
 		min-height: 100%;
 		background: var(--bg);
 	}

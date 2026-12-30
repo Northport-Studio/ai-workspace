@@ -98,12 +98,12 @@
 </script>
 
 <div class="p-main-head">
-	<div class="p-main-title">
+	<div class="p-main-title org-title">
 		<span class="p-avatar sm p-orgmark p-hue5" aria-hidden="true">{(home?.org.name ?? org).slice(0, 2).toUpperCase()}</span>
 		{home?.org.name ?? org}
 	</div>
 	{#if home && home.needsYou > 0}
-		<a class="p-chip" href={`/${org}/inbox`} data-home-needs-you><Icon name="hand" class="p-i" /><span class="p-chip-title">{home.needsYou} {home.needsYou === 1 ? "item needs" : "items need"} you</span></a>
+		<a class="p-chip needs" href={`/${org}/inbox`} data-home-needs-you><Icon name="hand" class="p-i" /><span class="p-chip-title">{home.needsYou} {home.needsYou === 1 ? "item needs" : "items need"} you</span></a>
 	{/if}
 	<div class="p-main-actions">
 		{#if !phone}<Button href={`/${org}/settings/members`} icon="user-plus" variant="ghost">Invite</Button>{/if}
@@ -111,7 +111,7 @@
 	</div>
 </div>
 
-<div class="p-main-body" data-page="org-home">
+<div class="p-main-body home-body" data-page="org-home">
 	<div class="p-pg">
 		{#if error && !home}
 			<Alert tone="danger" title="The org home did not load">
@@ -223,6 +223,28 @@
 	}
 	.phone {
 		grid-template-columns: minmax(0, 1fr);
+	}
+	/* "5 items need you" gives way before the org's name, Invite and New do. */
+	.org-title {
+		flex: 0 0 auto;
+		max-width: 60%;
+	}
+	.needs {
+		flex: 0 1 auto;
+		min-width: 0;
+	}
+	/* The columns follow the room the page has, not the window: one column in a narrow pane or a phone-wide frame. */
+	.home-body {
+		container-type: inline-size;
+	}
+	@container (max-width: 720px) {
+		.home-body :global(.p-home-cols),
+		.home-body :global(.p-cols-2) {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.home-body :global(.p-cols > *) {
+		min-width: 0;
 	}
 	/* Three cards a row while each has room for its counts; fewer in a narrow column (a docked panel, a small window). */
 	.projects {

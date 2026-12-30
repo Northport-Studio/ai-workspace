@@ -130,10 +130,11 @@ export default [
 		component: "Picker",
 		title: "Picker",
 		section,
-		note: "choose one or several from a button, with groups and search; opens from Open and closes on Escape or outside; inline, the list stands in place: grouped, several chosen, no match, a long list that scrolls, rows that cannot be picked, loading, could not be read, a row the keys highlight",
+		note: "choose one or several from a button, with groups and search; opens from Open and closes on Escape or outside; inline, the list stands in place: grouped, several chosen, no match, a long list that scrolls, rows that cannot be picked, loading, could not be read, a row the keys highlight, a branch checking out; the canvas's references and repositories lists on its rows",
 		render: PickerStory,
 		argTypes: {
-			items: { control: "select", options: ["models", "branches", "many"] },
+			items: { control: "select", options: ["models", "branches", "many", "references", "repositories"] },
+			state: { control: "select", label: "Canvas list state", options: ["list", "linking", "no search", "nothing matching", "repository files", "lines", "adding", "create failed", "loading", "nothing connected"] },
 			multi: { control: "boolean" },
 			search: { control: "boolean" },
 			inline: { control: "boolean", label: "In place" },
@@ -142,9 +143,10 @@ export default [
 			loading: { control: "boolean" },
 			error: { control: "text" },
 			active: { control: "text", label: "Highlighted by the keys" },
+			busy: { control: "text", label: "Busy row" },
 			open: { control: "action", target: "open" },
 		},
-		args: { items: "models", multi: false, search: false, inline: false, chosen: "opus", query: "", loading: false, error: "", active: "", open: false },
+		args: { items: "models", multi: false, search: false, inline: false, chosen: "opus", query: "", loading: false, error: "", active: "", busy: "", state: "list", open: false },
 		presets: {
 			Models: {},
 			Branches: { items: "branches", search: true, chosen: "main" },
@@ -157,6 +159,10 @@ export default [
 			Loading: { inline: true, items: "branches", search: true, loading: true, chosen: "" },
 			"Could not be read": { inline: true, items: "branches", search: true, chosen: "", error: "Could not read the branches of atlas: GitHub did not answer." },
 			"Keyboard highlight": { inline: true, search: true, active: "sonnet", query: "" },
+			"Checking out": { inline: true, items: "branches", chosen: "main", busy: "uploads" },
+			// The canvas's lists: what “Reference a block…”, “Mention a repository…” and @ open; the toolbar's repository menu.
+			...Object.fromEntries(["list", "linking", "no search", "nothing matching", "repository files", "lines"].map((state) => [`References: ${state}`, { items: "references", state }])),
+			...Object.fromEntries(["list", "adding", "create failed", "loading", "nothing connected"].map((state) => [`Repositories: ${state}`, { items: "repositories", state }])),
 		},
 	}),
 	defineStory({

@@ -103,7 +103,7 @@
 >
 	{#if subscribed !== undefined && onsubscribe}
 		<header class="flex min-h-7 items-center justify-between gap-2" data-linked-subscription={subscribed ? "on" : "off"}>
-			<p class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{subscribed ? (subscribedWhy ?? "You get its changes as unread") : "Not following"}</p>
+			<p class="min-w-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{subscribed ? (subscribedWhy ?? "You get its changes as unread") : "Not following"}</p>
 			<Button variant="ghost" size="sm" onclick={() => onsubscribe(!subscribed)} data-linked-subscribe>
 				<Icon name={subscribed ? "eye-off" : "bell"} size={14} />{subscribed ? "Unsubscribe" : "Subscribe"}
 			</Button>

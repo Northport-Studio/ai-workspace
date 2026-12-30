@@ -117,6 +117,29 @@
 	.phone-where {
 		display: none;
 	}
+	/* A path longer than the row: each step ends in an ellipsis, the steps before the page give way first. */
+	.where :global(.p-crumbs),
+	.phone-where :global(.p-crumbs) {
+		min-width: 0;
+		overflow: hidden;
+	}
+	.where :global(.p-crumbs > a),
+	.where :global(.p-crumbs > span),
+	.phone-where :global(.p-crumbs > a),
+	.phone-where :global(.p-crumbs > span) {
+		flex: 0 4 auto;
+		min-width: 3ch;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.where :global(.p-crumbs > :last-child),
+	.phone-where :global(.p-crumbs > :last-child) {
+		flex-shrink: 1;
+	}
+	.where :global(.p-crumbs > .p-i),
+	.phone-where :global(.p-crumbs > .p-i) {
+		flex: none;
+	}
 	.body {
 		display: flex;
 		flex: 1;
@@ -142,7 +165,7 @@
 			display: block;
 			padding: var(--s1) var(--s3);
 			border-bottom: 1px solid var(--line);
-			overflow-x: auto;
+			overflow: hidden;
 		}
 		.aside {
 			display: none;

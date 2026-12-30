@@ -1,28 +1,9 @@
 <script lang="ts">
-	import {
-		Composer,
-		DocAnswered,
-		DocEmbed,
-		DocQuestion,
-		FiledCard,
-		FilingRulesDialog,
-		LinkedWorkBand,
-		type ComposerAttachment,
-		type ComposerChip,
-		type ComposerPrefs,
-		type DocEmbedData,
-		type WorkMode,
-	} from "@yard/shared/ui";
+	import { DocAnswered, DocEmbed, DocQuestion, FiledCard, FilingRulesDialog, LinkedWorkBand, type DocEmbedData } from "@yard/shared/ui";
 
 	let {
-		kind = "Composer",
+		kind = "DocEmbed",
 		open = false,
-		mode = "work",
-		value = "Build the new navigation: one sidebar with a splitter, no Work or Boards headers.",
-		specFirst = true,
-		offline = false,
-		attachments = true,
-		chips = true,
 		embed = "note",
 		disabled = false,
 		answerAge = "just now",
@@ -32,12 +13,6 @@
 	}: {
 		kind?: string;
 		open?: boolean;
-		mode?: string;
-		value?: string;
-		specFirst?: boolean;
-		offline?: boolean;
-		attachments?: boolean;
-		chips?: boolean;
 		embed?: string;
 		disabled?: boolean;
 		answerAge?: string;
@@ -48,36 +23,9 @@
 
 	let note = $state("");
 	const say = (text: string) => () => (note = text);
-	const noop = () => {};
 
 	const SHOT = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="gray" fill-opacity="0.12"/><rect x="8" y="8" width="36" height="84" fill="gray" fill-opacity="0.3"/><rect x="52" y="8" width="100" height="14" fill="gray" fill-opacity="0.3"/>${[0, 1, 2].map((i) => `<rect x="${52 + i * 34}" y="30" width="30" height="24" fill="gray" fill-opacity="0.22"/>`).join("")}</svg>`)}`;
 
-	// Composer
-	const CHIPS: ComposerChip[] = [
-		{ id: "repo:web", label: "ai-workspace", icon: "git-branch", kind: "repo", branch: { label: "new from main", open: false } },
-		{ id: "file:screens", label: "screens.md", icon: "paperclip" },
-	];
-	const ATTACHED: ComposerAttachment[] = [
-		{ id: "a", name: "interview-sam.m4a", kind: "other", size: 18_300_000, progress: 0.64 },
-		{ id: "b", name: "competitor-board.png", kind: "image", size: 412_000, thumb: SHOT },
-		{ id: "c", name: "walkthrough.mov", kind: "video", error: "Too large: 212 MB, 50 MB max" },
-		{ id: "d", name: "survey.csv", kind: "text", size: 12_400, excerpt: "id,answer,plan\n1,Too many clicks,team\n2,Love the canvas,pro" },
-		{ id: "e", name: "whiteboard.heic", kind: "image", size: 2_800_000, thumb: "/missing.heic" },
-	];
-	let text = $state("");
-	let pickedMode = $state<WorkMode>("work");
-	let spec = $state(true);
-	let prefs = $state<ComposerPrefs>({ kind: "web", directions: 2, also: ["empty"] });
-
-	$effect(() => {
-		text = value;
-	});
-	$effect(() => {
-		pickedMode = mode as WorkMode;
-	});
-	$effect(() => {
-		spec = specFirst;
-	});
 
 	// DocEmbed
 	const EMBEDS: Record<string, { data: DocEmbedData; size: "card" | "full" }> = {
@@ -118,37 +66,7 @@
 
 </script>
 
-{#if kind === "Composer"}
-	<div class="w-full max-w-[760px] rounded-(--r-3) shadow-overlay">
-		<Composer
-			variant="start"
-			value={text}
-			placeholder="What do you want to work on?"
-			attachments={attachments ? ATTACHED : []}
-			oninput={(v) => (text = v)}
-			onsend={say(`started: ${pickedMode}`)}
-			onattach={noop}
-			onremoveattachment={(id) => (note = `removed ${id}`)}
-			chips={chips ? CHIPS : []}
-			onremovechip={(id) => (note = `left out ${id}`)}
-			onaddchip={noop}
-			addChipLabel="Drag in docs, files, prototypes, projects, research"
-			modelLabel="Opus 5.5"
-			onpickmodel={noop}
-			dictation={{ listening: false, supported: true, ontoggle: noop }}
-			commands={[{ name: "spec", summary: "Work, with a spec written first" }]}
-			modes={pickedMode === "refine" ? ["ask", "work", "prototype", "investigate", "refine"] : undefined}
-			roundChip={pickedMode === "refine" ? "Round 24 · 6 comments" : undefined}
-			{offline}
-			mode={pickedMode}
-			onmode={(m) => (pickedMode = m)}
-			specFirst={spec}
-			onspecfirst={(on) => (spec = on)}
-
-			specify={{ open: pickedMode === "prototype", prefs, summary: "Left as it is, it would make a web app, in the product's styles, two directions, with empty states, from Launch.", ontoggle: noop, onchange: (p) => (prefs = p) }}
-		/>
-	</div>
-{:else if kind === "DocEmbed"}
+{#if kind === "DocEmbed"}
 	<div class={chosen.size === "card" ? "w-[240px]" : "w-full max-w-[720px]"}>
 		{#if chosen.data.kind === "canvas"}
 			{#snippet quick()}

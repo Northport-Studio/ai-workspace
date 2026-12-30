@@ -1,7 +1,8 @@
 import { defineStory } from "../story.ts";
 import InboxPartsStory from "./InboxPartsStory.svelte";
 
-const frame = { width: 640, height: 520 };
+/** The parts are cards and rows: as wide as the inbox's reading pane, as tall as they are. */
+const frame = { width: 760 };
 
 export default [
 	defineStory({

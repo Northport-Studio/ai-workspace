@@ -16,8 +16,6 @@
 
 	let { studio, base }: Props = $props();
 
-	const LANE = "flex min-w-0 flex-col gap-2 rounded-card bg-surface p-2.5";
-	const CARD = "overflow-hidden rounded-card border border-line bg-bg";
 	const kindLabel = (kind: string) => kind[0]!.toUpperCase() + kind.slice(1);
 	const fromTemplate = (v: VideoRow) => studio.templates.find((t) => t.id === v.templateId)?.title;
 	const savedAsTemplate = (v: VideoRow) => studio.entities.template.some((t) => (t.components.Tags?.data as { tags?: string[] } | undefined)?.tags?.includes(`from:${v.id}`));
@@ -34,37 +32,41 @@
 		]
 			.filter(Boolean)
 			.join(" · ");
+	const open = (id: string) => {
+		studio.setTab("videos");
+		studio.openVideo(id);
+	};
 </script>
 
-<div class="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-start gap-3 max-md:grid-cols-1">
-	<section class={LANE} data-studio-worth>
-		<h2 class="m-0 flex items-baseline gap-1.5 whitespace-nowrap px-1 text-body font-semibold">
-			<span aria-hidden="true">◎</span>Worth showing <span class="font-normal text-fg-muted" data-studio-worth-count>{studio.worthShowing.length} new</span>
-			<span class="ml-auto min-w-0 truncate text-small font-normal text-fg-muted max-sm:hidden">picked from your projects</span>
+<div class="lanes">
+	<section class="lane" data-studio-worth>
+		<h2 class="lane-head">
+			<Icon name="target" size="sm" />Worth showing <span class="p-c3" data-studio-worth-count>{studio.worthShowing.length} new</span>
+			<span class="p-c3 p-sm lane-hint">picked from your projects</span>
 		</h2>
 		{#if !studio.worthShowing.length}
-			<p class="m-0 rounded-card border border-dashed border-line-strong px-4 py-6 text-body text-fg-muted" data-studio-worth-empty>
+			<p class="p-c2 lane-empty" data-studio-worth-empty>
 				{studio.showcase.level === "off" ? "Showcase is off, so agents don't flag anything." : "Nothing yet. When an agent finishes something worth showing, it lands here with a pitch and a clip."}
 			</p>
 		{:else}
-			<ul class="m-0 flex list-none flex-col gap-2 p-0">
+			<ul class="cards">
 				{#each studio.worthShowing as item (item.id)}
 					{@const project = studio.project(item.projectId)}
-					<li class={CARD} data-studio-showcase={item.id}>
+					<li class="p-card card" data-studio-showcase={item.id}>
 						<StudioPoster id={item.id} src={item.clip ? studio.session.fileUrl(item.clip) : null} file={item.clip} length={item.length} badge={kindLabel(item.kind)} aspect={5.6} />
-						<div class="flex flex-col gap-1 px-2.5 pb-2 pt-2">
-							<span class="truncate text-body font-semibold">{item.title}</span>
-							<p class="m-0 truncate text-body text-fg-muted">
-								{#if project}✓ <a class="text-fg-muted hover:text-fg" href="{base}/c/{project.slug}">{project.title}</a>{:else if item.projectId}From a closed project{:else}From the workspace{/if}{item.build ? ` · build ${item.build}` : ""}
+						<div class="p-vstack card-body">
+							<span class="p-ell card-title">{item.title}</span>
+							<p class="p-c2 from">
+								{#if project}<Icon name="check" size="xs" /><a class="card-link p-ell" href="{base}/c/{project.slug}">{project.title}</a>{:else if item.projectId}From a closed project{:else}From the workspace{/if}{item.build ? ` · build ${item.build}` : ""}
 							</p>
-							<p class="m-0 text-body text-fg">{item.pitch}</p>
-							{#if item.clip}<p class="m-0 truncate font-mono text-small text-fg-muted" data-studio-showcase-clip>{item.clip}</p>{/if}
+							<p>{item.pitch}</p>
+							{#if item.clip}<p class="p-mono p-c3 p-sm p-ell" data-studio-showcase-clip>{item.clip}</p>{/if}
 							{#if studio.canEdit}
-								<div class="mt-1 flex items-center gap-1">
-									<Button size="sm" loading={studio.busy === item.id} onclick={() => void studio.startVideo(item.id)}><span data-studio-start>Make a video</span></Button>
+								<div class="p-hstack card-actions">
+									<Button size="sm" icon="clapperboard" loading={studio.busy === item.id} onclick={() => void studio.startVideo(item.id)}><span data-studio-start>Make a video</span></Button>
 									<Button variant="ghost" size="sm" onclick={() => studio.ask(`Add “${item.title}” to the next devlog: ${item.pitch}`)}>Add to devlog</Button>
-									<span class="flex-1"></span>
-									<IconButton label="Dismiss" variant="bare" size={28} disabled={studio.busy === item.id} onclick={() => void studio.dismiss(item.id)} data-studio-dismiss=""><Icon name="x" size={14} /></IconButton>
+									<span class="p-grow"></span>
+									<IconButton label="Dismiss" variant="bare" size={28} disabled={studio.busy === item.id} onclick={() => void studio.dismiss(item.id)} data-studio-dismiss=""><Icon name="x" size="sm" /></IconButton>
 								</div>
 							{/if}
 						</div>
@@ -74,38 +76,167 @@
 		{/if}
 	</section>
 
-	<section class={LANE} data-studio-works>
-		<h2 class="m-0 flex items-baseline gap-1.5 whitespace-nowrap px-1 text-body font-semibold">
-			In the works <span class="font-normal text-fg-muted">{studio.inTheWorks.length}</span>
-			<span class="ml-auto min-w-0 truncate text-small font-normal text-fg-muted max-sm:hidden">any project can add one</span>
+	<section class="lane" data-studio-works>
+		<h2 class="lane-head">
+			<Icon name="clapperboard" size="sm" />In the works <span class="p-c3">{studio.inTheWorks.length}</span>
+			<span class="p-c3 p-sm lane-hint">any project can add one</span>
 		</h2>
 		{#if !studio.videos.length}
-			<p class="m-0 rounded-card border border-dashed border-line-strong px-4 py-6 text-body text-fg-muted">No videos yet. Make one from Worth showing, or from a template.</p>
+			<p class="p-c2 lane-empty">No videos yet. Make one from Worth showing, or from a template.</p>
 		{/if}
 		{#each groups as group (group.name)}
-			<h3 class="m-0 mt-1 px-1 text-body font-semibold text-fg-muted">{group.name} <span class="font-normal">{group.videos.length}</span></h3>
-			<ul class="m-0 flex list-none flex-col gap-2 p-0">
+			<h3 class="p-c2 group-head">{group.name} <span class="p-c3">{group.videos.length}</span></h3>
+			<ul class="cards">
 				{#each group.videos as v (v.id)}
-					<li class={CARD}>
-						<div class="flex items-center gap-2.5 p-2">
-							<button type="button" class="flex min-w-0 flex-1 items-center gap-2.5 border-none bg-transparent p-0 text-left" data-studio-work={v.id} onclick={() => { studio.setTab("videos"); studio.openVideo(v.id); }}>
-								<StudioPoster id={v.id} src={v.file ? studio.session.fileUrl(v.file) : null} file={v.file} class="w-16 flex-none rounded-control" />
-								<span class="flex min-w-0 flex-col">
-									<span class="truncate text-body font-semibold text-fg">{v.title}</span>
-									<span class="truncate text-body text-fg-muted">{subline(v)}</span>
-								</span>
-							</button>
-							{#if v.state === "needs review"}
-								<Button size="sm" onclick={() => { studio.setTab("videos"); studio.openVideo(v.id); }}>Review</Button>
-							{:else if savedAsTemplate(v)}
-								<span class="inline-flex h-6 flex-none items-center gap-1 rounded-control bg-surface px-2 text-small text-fg-muted">◇ template</span>
-							{:else if v.state !== "done" && Date.now() - Date.parse(v.updatedAt) < 2 * 86_400_000}
-								<span class="inline-flex h-6 flex-none items-center rounded-control bg-accent-subtle px-2 text-small text-accent-text">new</span>
-							{/if}
-						</div>
+					<li class="p-card work">
+						<button type="button" class="work-open" data-studio-work={v.id} onclick={() => open(v.id)}>
+							<StudioPoster id={v.id} src={v.file ? studio.session.fileUrl(v.file) : null} file={v.file} class="work-poster" />
+							<span class="work-text">
+								<span class="p-ell card-title">{v.title}</span>
+								<span class="p-c2 p-sm p-ell">{subline(v)}</span>
+							</span>
+						</button>
+						{#if v.state === "needs review"}
+							<Button size="sm" onclick={() => open(v.id)}>Review</Button>
+						{:else if savedAsTemplate(v)}
+							<span class="p-badge"><Icon name="layout-template" size="xs" class="p-i" />template</span>
+						{:else if v.state !== "done" && Date.now() - Date.parse(v.updatedAt) < 2 * 86_400_000}
+							<span class="p-badge accent">new</span>
+						{/if}
 					</li>
 				{/each}
 			</ul>
 		{/each}
 	</section>
 </div>
+
+<style>
+	.lanes {
+		display: grid;
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+		align-items: start;
+		gap: var(--s3);
+	}
+	.lane {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s2);
+		min-width: 0;
+		padding: var(--s2);
+		border-radius: var(--r-3);
+		background: var(--sunken);
+	}
+	.lane-head {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		margin: 0;
+		padding: var(--s1) var(--s1) 0;
+		font-size: var(--text-md);
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.lane-head > .p-c3 {
+		font-weight: 400;
+	}
+	.lane-hint {
+		min-width: 0;
+		margin-left: auto;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.lane-empty {
+		margin: 0;
+		padding: var(--s5) var(--s4);
+		border: 1px dashed var(--line-strong);
+		border-radius: var(--r-3);
+	}
+	.group-head {
+		margin: var(--s1) 0 0;
+		padding: 0 var(--s1);
+		font-size: var(--text-md);
+		font-weight: 600;
+	}
+	.group-head > .p-c3 {
+		font-weight: 400;
+	}
+	.cards {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s2);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.card {
+		overflow: hidden;
+	}
+	.card-body {
+		gap: var(--s1);
+		padding: var(--s2) var(--s3) var(--s2);
+	}
+	.card-body p {
+		margin: 0;
+	}
+	.card-title {
+		font-weight: 600;
+		color: var(--text);
+	}
+	.from {
+		display: flex;
+		align-items: center;
+		gap: var(--s1);
+		min-width: 0;
+		white-space: nowrap;
+	}
+	.card-link {
+		color: inherit;
+	}
+	.card-link:hover {
+		color: var(--text);
+	}
+	.card-actions {
+		margin-top: var(--s1);
+		gap: var(--s1);
+	}
+	.work {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		padding: var(--s2);
+	}
+	.work-open {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: var(--s2);
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.work-open :global(.work-poster) {
+		flex: none;
+		width: 64px;
+		border-radius: var(--r-2);
+	}
+	.work-text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	@container studio (max-width: 767px) {
+		.lanes {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	@container studio (max-width: 639px) {
+		.lane-hint {
+			display: none;
+		}
+	}
+</style>

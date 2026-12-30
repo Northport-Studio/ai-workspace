@@ -122,6 +122,32 @@ describe("messages between people", () => {
 		expect((await listed(mia)).files.map((f) => [f.path, f.conversation.name, f.by.name])).toEqual([[`uploads/messages/${channel.id}/shot.png`, "frontend", "Alex Kim"]]);
 		expect((await listed(sam)).files).toEqual([]);
 	});
+
+	test("pins of the whole channel and search in it, for its members only", async () => {
+		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "release", members: [mia.id] }));
+		const first = await json<ConversationMessageDto>(alex.post(`/v1/conversations/${channel.id}/messages`, { body: "Release notes 100% ready" }));
+		for (let i = 0; i < 5; i++) await mia.post(`/v1/conversations/${channel.id}/messages`, { body: `filler ${i}` });
+		const reply = await json<ConversationMessageDto>(mia.post(`/v1/conversations/${channel.id}/messages`, { body: "Release date: Friday", threadRootId: first.id }));
+		const gone = await json<ConversationMessageDto>(alex.post(`/v1/conversations/${channel.id}/messages`, { body: "Release is cancelled" }));
+		await mia.patch(`/v1/conversation-messages/${first.id}`, { pinned: true });
+		await mia.patch(`/v1/conversation-messages/${reply.id}`, { pinned: true });
+		await alex.patch(`/v1/conversation-messages/${gone.id}`, { pinned: true });
+		await alex.delete(`/v1/conversation-messages/${gone.id}`);
+
+		// The first message is not on a page of 2, but its pin is listed; the deleted one is not.
+		expect((await json<ConversationMessages>(alex.get(`/v1/conversations/${channel.id}/messages?limit=2`))).messages.map((m) => m.id)).not.toContain(first.id);
+		const pins = await json<ConversationMessages>(alex.get(`/v1/conversations/${channel.id}/pins`));
+		expect(pins.messages.map((m) => m.id)).toEqual([reply.id, first.id]);
+
+		const search = (person: TestUser, q: string) => person.get(`/v1/conversations/${channel.id}/search?q=${encodeURIComponent(q)}`);
+		expect((await json<ConversationMessages>(search(alex, "release"))).messages.map((m) => m.id)).toEqual([reply.id, first.id]);
+		// `%` is matched as itself.
+		expect((await json<ConversationMessages>(search(alex, "100%"))).messages.map((m) => m.id)).toEqual([first.id]);
+		expect((await json<ConversationMessages>(search(alex, "%"))).messages.map((m) => m.id)).toEqual([first.id]);
+		expect((await search(alex, " ")).status).toBe(400);
+		expect((await search(sam, "release")).status).toBe(404);
+		expect((await sam.get(`/v1/conversations/${channel.id}/pins`)).status).toBe(404);
+	});
 });
 
 describe("an item's conversation (W10)", () => {

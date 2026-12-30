@@ -1,17 +1,9 @@
 <script lang="ts">
-	import { branchRows, Picker, PickerNameForm, referenceRows, REPO_CONNECT, REPO_CREATE, repoActions, repoRows, RepoRefList } from "@yard/shared/ui";
-	import { allBranches, pickerRepos, refBranches, refIntents, refPulls, referenceOptions } from "./CanvasData.ts";
+	import { Picker, PickerNameForm, referenceRows, REPO_CONNECT, REPO_CREATE, repoActions, repoRows, RepoRefList } from "@yard/shared/ui";
+	import { pickerRepos, refBranches, refIntents, refPulls, referenceOptions } from "./CanvasData.ts";
 
-	let { kind = "branches", ...a }: { kind?: string; [key: string]: any } = $props();
+	let { kind = "references", ...a }: { kind?: string; [key: string]: any } = $props();
 	const none = () => {};
-
-	// BranchPicker
-	let branchQuery = $state("");
-	let branchCurrent = $state("main");
-	const branches = $derived(a.size === "short" ? ["main", "develop", "feat/bulk-select"] : allBranches);
-	const branchMatches = $derived(branches.filter((b) => b.includes(branchQuery.trim().toLowerCase())).sort((x, y) => Number(y === branchCurrent) - Number(x === branchCurrent)));
-	const details = { main: "2m ago · tidier repo block (#173)", "release/2.4": "yesterday · bump runner image", "feat/bulk-select": "3h ago · selection state", "feat/audit-trail": "2 days ago · deletion log" };
-	const tags = { main: ["default"], "feat/bulk-select": ["PR #176"], "release/2.4": ["in a project"] };
 
 	// RepoRefList
 	let refOpen = $state<string | null>("pr:42");
@@ -44,22 +36,6 @@
 {#if kind === "PickerNameForm"}
 	<div class="w-[300px] {box}">
 		<PickerNameForm label="New folder" value={newName} placeholder="research/interviews" submit="Move" busy={a.busy} hint={a.hint || undefined} cancelButton={a.cancel} oninput={(v) => (newName = v)} onsubmit={none} oncancel={none} />
-	</div>
-{:else if kind === "branches"}
-	<div class="w-[300px] {box}">
-		{#if a.state === "loading"}
-			<Picker inline label="Branches" items={[]} value="main" loading loadingText="Reading the branches…" />
-		{:else if a.state === "error"}
-			<Picker inline label="Branches" items={[]} value="main" error="The branches could not be read. The computer did not answer in time." />
-		{:else if a.state === "no match"}
-			<Picker inline search label="Branches" items={[]} value="main" query="hotfix" onquery={none} placeholder="Search branches…" searchMono count empty="No branch matches “hotfix”." />
-		{:else if a.state === "checking out"}
-			<Picker inline label="Branches" items={branchRows(branches, { icon: true })} value="main" busyId="develop" chosenLabel="Current" />
-		{:else if a.state === "with details"}
-			<Picker inline search label="Branches" items={branchRows(branches, { details, tags })} value="main" query="" onquery={none} placeholder="Search branches…" searchMono count marker="start" />
-		{:else}
-			<Picker inline search={a.searchable} label="Branches" items={branchRows(branchMatches, { icon: true })} value={branchCurrent} query={branchQuery} onquery={(v) => (branchQuery = v)} placeholder="Search branches…" searchMono count chosenLabel="Current" hint="The workspace reads this branch from now on. New projects start from it and merge into it." onchange={(b) => (branchCurrent = b)} />
-		{/if}
 	</div>
 {:else if kind === "RepoRefList"}
 	{@const rows = a.noun === "branches" ? refBranches : refPulls}

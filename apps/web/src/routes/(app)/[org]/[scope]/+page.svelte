@@ -20,6 +20,8 @@
 	import { OrgHomeState } from "#lib/org-home/org-home.svelte.ts";
 	import NewProjectDialog from "#lib/project-new/NewProjectDialog.svelte";
 	import { NewProjectState } from "#lib/project-new/new-project.svelte.ts";
+	import DuplicateProjectDialog from "#lib/projects/DuplicateProjectDialog.svelte";
+	import { DuplicateProject, type DuplicateSource } from "#lib/projects/duplicate.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { undo } from "#lib/undo/undo.svelte.ts";
 
@@ -58,6 +60,18 @@
 		const result = await newProject?.create();
 		if (!result) return;
 		newProject = null;
+		void shell?.loadProjects();
+		void goto(result.project.key ? `/${page.params.org}/${result.project.key}` : `/${page.params.org}/all`);
+	}
+	// Duplicate project: the card's ⋯ on the org home and the head's ⋯ on a project's home.
+	let duplicating = $state<DuplicateProject | null>(null);
+	function openDuplicate(source: DuplicateSource) {
+		duplicating = new DuplicateProject(source);
+	}
+	async function duplicate() {
+		const result = await duplicating?.submit();
+		if (!result) return;
+		duplicating = null;
 		void shell?.loadProjects();
 		void goto(result.project.key ? `/${page.params.org}/${result.project.key}` : `/${page.params.org}/all`);
 	}
@@ -140,7 +154,7 @@
 		onmove={(id, before) => void orgHome.move(id, before)}
 		onnew={(choice) => openNew(choice)}
 		onarchive={(p) => void orgHome.archive(p.id)}
-		onduplicate={(p) => openNew("duplicate", p)}
+		onduplicate={(p) => openDuplicate({ id: p.id, name: p.name, key: p.key })}
 		onarchivedopen={() => void orgHome.loadArchived()}
 		onrecover={(w) => void orgHome.recover.start(w)}
 	>
@@ -183,6 +197,7 @@
 		onplaytest={() => home && (home.playtest = true)}
 		ontree={tree}
 		onbranch={(repo) => void goto(`${links.newItem}&repo=${encodeURIComponent(repo)}`)}
+		onduplicate={() => home?.home && openDuplicate({ id: home.home.project.id, name: home.home.project.name, key: home.home.project.key })}
 	>
 		{#snippet cards()}
 			<ViewSlot registry={viewRegistry} workspaceId={project.id} slot="project.overview.card" context={{ project: project.id }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)} />
@@ -222,6 +237,9 @@
 
 {#if newProject}
 	<NewProjectDialog flow={newProject} org={page.params.org!} orgName={orgHome.home?.org.name ?? shell?.org?.name ?? page.params.org!} phone={viewport.phone} oncreate={() => void createProject()} onclose={closeNew} />
+{/if}
+{#if duplicating}
+	<DuplicateProjectDialog flow={duplicating} onduplicate={() => void duplicate()} onclose={() => (duplicating = null)} />
 {/if}
 
 <style>

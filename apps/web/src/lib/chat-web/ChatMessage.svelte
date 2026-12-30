@@ -37,9 +37,11 @@
 		/** Starts or leaves editing. */
 		oneditstart: (on: boolean) => void;
 		onopenfile?: (path: string) => void;
+		/** A search hit or a pin just opened here: marked for a moment. */
+		found?: boolean;
 	}
 
-	let { message, cont = false, mine, root = false, threadOpen = false, threadHref, editing = false, fileSrc, attachmentKind, onreact, onreply, onask, onlink, onitem, oncopy, onpin, onunread, onedit, ondelete, oneditstart, onopenfile }: Props = $props();
+	let { found = false, message, cont = false, mine, root = false, threadOpen = false, threadHref, editing = false, fileSrc, attachmentKind, onreact, onreply, onask, onlink, onitem, oncopy, onpin, onunread, onedit, ondelete, oneditstart, onopenfile }: Props = $props();
 
 	let reactAt = $state<HTMLElement | null>(null); // ui-state: the Add reaction picker's anchor
 	let draft = $state(""); // ui-state: the edit box's text while editing
@@ -73,7 +75,7 @@
 	};
 </script>
 
-<div class="p-msg line" class:cont id="m-{message.id}" data-message={message.id}>
+<div class="p-msg line" class:cont class:found id="m-{message.id}" data-message={message.id}>
 	<Avatar name={message.author.name} seed={message.author.id} src={message.author.image} square={message.byAgent} size={28} />
 	<div class="p-msg-body">
 		{#if !cont}
@@ -123,6 +125,10 @@
 {/if}
 
 <style>
+	.found {
+		background: var(--accent-soft);
+		transition: background 0.6s;
+	}
 	.files {
 		display: flex;
 		flex-wrap: wrap;

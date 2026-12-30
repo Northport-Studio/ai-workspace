@@ -12,6 +12,9 @@
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { goto } from "$app/navigation";
+	import SlotHost from "#lib/views/slots/SlotHost.svelte";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 
 	const canvas = $derived(page.params.canvas || MAIN_CANVAS);
 
@@ -47,6 +50,12 @@
 		<EmptyState title="Pick a project" icon="layout-dashboard">Each project has its own canvases. Open a project to see them.</EmptyState>
 	{:else}
 		<CanvasApp page={canvasState} current={canvas} {href} {listing} listHref="{base}?view=list" phone={viewport.phone} narrow={viewport.narrow} />
+		{#if !listing && project && viewRegistry.forSlot("canvas.block").length}
+			<!-- The mods' canvas blocks (the `canvas.block` slot), under the open canvas; nothing without one. -->
+			<div class="mod-blocks" data-canvas-mod-blocks>
+				<SlotHost registry={viewRegistry} slot="canvas.block" workspaceId={project.id} context={{ project: project.id, entity: { kind: "canvas", id: canvas } }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)} />
+			</div>
+		{/if}
 	{/if}
 </div>
 
@@ -60,5 +69,14 @@
 	.canvas-route > :global(*) {
 		flex: 1;
 		min-height: 0;
+	}
+	.canvas-route > .mod-blocks {
+		flex: none;
+		max-height: 40%;
+		overflow: auto;
+		display: flex;
+		gap: var(--s2);
+		padding: var(--s2) var(--s3);
+		border-top: 1px solid var(--line);
 	}
 </style>

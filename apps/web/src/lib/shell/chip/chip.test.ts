@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ObjectResolved, ObjectSearchHit } from "@yard/shared/contract";
 import { hueOf, objectAddressOf, objectHref } from "./objects.ts";
-import { chipModel, previewModel } from "./preview.ts";
+import { chipModel, hoverEntity, previewModel, refPreviewModel } from "./preview.ts";
 import { BacklinkList } from "./backlinks.svelte.ts";
 import { ObjectCache, RETRY_MS } from "./resolve.svelte.ts";
 
@@ -168,5 +168,22 @@ describe("backlinks", () => {
 		broken.show("acme", "obj_x");
 		await settle();
 		expect(broken.failed).toBe(true);
+	});
+});
+
+describe("entity hover", () => {
+	test("a mod's entity is the context of its entity.hover views; Yard's own kinds have none", () => {
+		expect(hoverEntity("studio.video", "ent_1")).toEqual({ id: "studio.video:ent_1", kind: "studio.video" });
+		expect(hoverEntity("studio.clip", "studio.clip:ent_2")).toEqual({ id: "studio.clip:ent_2", kind: "studio.clip" });
+		expect(hoverEntity("item", "itm_1")).toBeNull();
+		expect(hoverEntity(undefined, "x")).toBeNull();
+	});
+
+	test("a ref in text previews what its chip says, with no lookup", () => {
+		expect(refPreviewModel("item:SHED-41", "Fix the door")).toMatchObject({ state: "ok", head: "Item", title: "Fix the door", meta: ["SHED-41"] });
+		expect(refPreviewModel("item:SHED-41")).toMatchObject({ title: "SHED-41", meta: [] });
+		expect(refPreviewModel("studio.video:ent_1", "Devlog #12")).toMatchObject({ head: "Studio · Video", title: "Devlog #12" });
+		expect(refPreviewModel("nokind")).toBeNull();
+		expect(refPreviewModel("item:")).toBeNull();
 	});
 });

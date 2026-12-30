@@ -57,9 +57,11 @@ export default [
 			more: { control: "boolean", label: "More sheet open" },
 			inspect: { control: "boolean", label: "Inspect on" },
 			hidden: { control: "boolean", label: "Scrolled (bars away)" },
+			install: { control: "select", options: ["none", "prompt", "ios"], label: "Add to home screen" },
+			tall: { control: "boolean", label: "390 × 844" },
 		},
-		args: { page: "home", more: false, inspect: false, hidden: false },
-		presets: { Home: {}, "An app's page": { page: "item" }, More: { more: true }, Inspect: { inspect: true }, Scrolled: { page: "items", hidden: true } },
+		args: { page: "home", more: false, inspect: false, hidden: false, install: "none", tall: false },
+		presets: { Home: {}, "An app's page": { page: "item" }, More: { more: true }, Inspect: { inspect: true }, Scrolled: { page: "items", hidden: true }, "Add to home screen": { install: "prompt" }, "Add to home screen (iPhone)": { install: "ios" } },
 	}),
 	defineStory({
 		component: "DragToLink",

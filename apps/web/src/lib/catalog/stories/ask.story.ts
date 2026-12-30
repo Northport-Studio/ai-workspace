@@ -13,5 +13,5 @@ export default [
 		args: { part: "panel", answered: true },
 		presets: { Answered: {}, Empty: { answered: false } },
 	}),
-	defineStory({ component: "LookingAtRow", title: "LookingAtRow", section: "objects", note: "what Ask is looking at: drop a chip, put it back", render: AskPanelStory, frame: { width: 420, height: 120 }, argTypes: {}, args: { part: "row" }, presets: { Chips: {} } }),
+	defineStory({ component: "LookingAtRow", title: "LookingAtRow", section: "objects", note: "what Ask is looking at: drop a chip, put it back", render: AskPanelStory, frame: { width: 420 }, argTypes: {}, args: { part: "row" }, presets: { Chips: {} } }),
 ];

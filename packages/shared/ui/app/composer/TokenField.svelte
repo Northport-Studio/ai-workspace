@@ -143,7 +143,7 @@
 		<div bind:this={backdrop} aria-hidden="true" class={cx(klass, "pointer-events-none absolute left-0 top-0 box-border overflow-hidden whitespace-pre-wrap break-words text-fg")} data-token-backdrop>
 			{#each parts as part, i (i)}{#if part.token}<span
 						data-token={text.tokens.indexOf(part.token)}
-						class="rounded-sm bg-accent-subtle text-accent-text shadow-[0_0_0_2px_var(--color-accent-subtle)]">{part.text}</span
+						class="rounded-sm bg-accent-subtle text-accent-text shadow-[0_0_0_2px_var(--accent-soft)]">{part.text}</span
 					>{:else}{part.text}{/if}{/each}{" "}
 		</div>
 	{/if}

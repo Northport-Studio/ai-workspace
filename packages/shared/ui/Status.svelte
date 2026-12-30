@@ -53,8 +53,9 @@
 	</span>
 {:else}
 	<span class={cx(variant === "chip" ? "p-badge" : "y-status-plain", pane, "min-w-0", klass)} {title} data-status={tone}>
-		<!-- The word is cut with an ellipsis only where a caller lets the status shrink (`min-w-0 shrink`). -->
-		<Icon name={icon ?? ICON[tone]} class="p-i xs" /><span class="min-w-0 truncate">{label}</span>
+		<!-- The word is cut with an ellipsis only where a caller lets the status shrink (`min-w-0 shrink`).
+		     `leading-normal`: the badge's line-height 1 under `truncate`'s overflow cut the descenders (g, y). -->
+		<Icon name={icon ?? ICON[tone]} class="p-i xs" /><span class="min-w-0 truncate leading-normal">{label}</span>
 	</span>
 {/if}
 

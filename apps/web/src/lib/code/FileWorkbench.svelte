@@ -21,6 +21,7 @@
 	import FileEditor from "./FileEditor.svelte";
 	import QuickOpen from "./QuickOpen.svelte";
 	import SearchPanel from "./SearchPanel.svelte";
+	import WorktreeDialog from "./WorktreeDialog.svelte";
 	import { rawFileUrl, rootKey, rootLabel, type CodeRoot } from "./roots.ts";
 	import { isMarkdownPath, type WorkbenchState } from "./workbench.svelte.ts";
 
@@ -343,6 +344,22 @@
 		busy={files.removing}
 		onconfirm={() => void remove(removing.paths)}
 		oncancel={() => (files.pendingRemove = null)}
+	/>
+{/if}
+
+<!-- "Rename branch…" / "Remove worktree…" in a project worktree folder's menu. -->
+{#if files?.worktrees.open}
+	{@const worktrees = files.worktrees}
+	<WorktreeDialog
+		action={worktrees.open!.action}
+		worktree={worktrees.open!.worktree}
+		branch={worktrees.branch}
+		problem={worktrees.problem}
+		busy={worktrees.busy}
+		error={worktrees.error}
+		onbranch={(value) => worktrees.setBranch(value)}
+		onsubmit={() => void worktrees.submit()}
+		onclose={() => worktrees.close()}
 	/>
 {/if}
 

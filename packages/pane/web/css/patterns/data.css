@@ -152,7 +152,7 @@ tr:not([aria-expanded]) .p-tname > .p-tw { visibility: hidden; }
 /* KPI tile - .p-stat > .p-stat-label + .p-stat-value + .p-stat-delta(.up.good|.down.bad...) + optional svg.p-spark */
 .p-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .p-stat { background: var(--raised); border-radius: var(--r-3); box-shadow: var(--shadow-1), 0 0 0 1px var(--line); padding: 10px 12px 10px; display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px; grid-template-rows: auto auto auto; column-gap: 10px; min-width: 0; }
+  grid-template-columns: minmax(auto, 1fr) minmax(0, 96px); grid-template-rows: auto auto auto; column-gap: 10px; min-width: 0; }   /* a narrow tile: the sparkline shrinks, never under the value */
 [data-theme="dark"] .p-stat { box-shadow: 0 0 0 1px var(--line); }
 .p-stat-label { color: var(--text-2); display: flex; align-items: center; gap: 6px; white-space: nowrap; grid-column: 1 / -1; }
 .p-stat-label .p-i { width: 14px; height: 14px; color: var(--text-3); }
@@ -163,7 +163,7 @@ tr:not([aria-expanded]) .p-tname > .p-tw { visibility: hidden; }
 .p-stat-delta.good b { color: var(--success-text); } .p-stat-delta.bad b { color: var(--danger-text); } .p-stat-delta.warn b { color: var(--warning-text); }
 .p-stat-delta .p-i { width: 12px; height: 12px; stroke-width: 2.2; }
 .p-stat-delta.good .p-i { color: var(--success); } .p-stat-delta.bad .p-i { color: var(--danger); } .p-stat-delta.warn .p-i { color: var(--warning); }
-.p-spark { grid-column: 2; grid-row: 2 / span 2; width: 96px; height: 36px; align-self: end; overflow: visible; }
+.p-spark { grid-column: 2; grid-row: 2 / span 2; width: 100%; max-width: 96px; height: 36px; align-self: end; justify-self: end; overflow: visible; }
 .p-spark .ln { fill: none; stroke: var(--text-3); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .p-spark .cur { fill: var(--accent); stroke: var(--raised); stroke-width: 2; }
 .p-spark .cur-ln { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }

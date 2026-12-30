@@ -64,7 +64,7 @@
 </script>
 
 {#if kind === "Palette"}
-	<div class="flex w-[640px] flex-col gap-2">
+	<div class="flex w-full max-w-[640px] flex-col gap-2">
 		{#if open}
 			<Palette
 				inline
@@ -88,12 +88,13 @@
 		{#if last}<span class="text-(length:--text-sm)/(--lh) text-(--text-3)">Ran: {last}</span>{/if}
 	</div>
 {:else if kind === "MenuBar"}
-	<div class="flex h-[220px] w-[560px] flex-col gap-2">
+	<div class="flex h-[220px] w-full max-w-[560px] flex-col gap-2">
 		<MenuBar menus={MENUS} onSelect={(id) => (last = id)} />
 		{#if last}<span class="text-(length:--text-sm)/(--lh) text-(--text-3)">Picked: {last}</span>{/if}
 	</div>
 {:else}
-	<div class="flex h-[400px] w-[520px] items-start">
+	<!-- self-start: the frame grows to fit a dialog, and the picker stays at its top rather than mid-frame. -->
+	<div class="flex w-full max-w-[520px] items-start self-start {inline ? '' : 'min-h-[400px]'}">
 		{#key mode}
 			<DatePicker label="Due date" {mode} {inline} value={date} today={new Date(2026, 11, 30)} onChange={(v) => (date = v)} />
 		{/key}

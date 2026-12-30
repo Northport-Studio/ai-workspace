@@ -13,6 +13,8 @@ import { goto } from "$app/navigation";
 import { api, unwrap } from "#lib/api.ts";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { isImagePath, rawFileUrl, rootKey, rootLabel, rootQuery, type CodeRoot } from "#lib/code/roots.ts";
+import { worktreeRef, type WorktreeRef } from "#lib/code/code-app.svelte.ts";
+import { WorktreeActions } from "#lib/code/worktree-actions.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { WorkspaceLogo } from "#lib/settings/logo.svelte.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
@@ -110,7 +112,24 @@ export class WorkspaceFiles {
 	readonly #trees = new Map<string, FileTreeState>();
 	#focusTimer: ReturnType<typeof setInterval> | null = null;
 
-	constructor(private readonly session: WorkspaceSession) {}
+	/** A project worktree's Rename branch and Remove worktree, asked from its folder's menu (`WorktreeDialog`). */
+	readonly worktrees: WorktreeActions;
+
+	constructor(private readonly session: WorkspaceSession) {
+		this.worktrees = new WorktreeActions({
+			notify: (text, tone) => session.toast(text, tone),
+			done: (container) => void session.containerState?.refresh(container.id),
+		});
+	}
+
+	/** The worktree a folder row is: a project's own checkout `<repo>` at the top of its directory; null otherwise. */
+	worktreeAt(root: CodeRoot, path: string): WorktreeRef | null {
+		if (root.scope !== "container" || !root.container) return null;
+		const top = path.replace(/^\/+|\/+$/g, "");
+		if (!top || top.includes("/")) return null;
+		const container = this.session.containerState?.bySlug(root.container);
+		return container ? worktreeRef(container, top) : null;
+	}
 
 	get #ws(): string {
 		return this.session.workspace?.id ?? "";

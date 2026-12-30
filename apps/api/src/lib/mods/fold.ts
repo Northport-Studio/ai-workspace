@@ -41,7 +41,7 @@ const marked = (row: Pick<InstallRow, "settings">): boolean => (row.settings as 
  * Fold (or, with `undo`, unfold) mods for an org. Idempotent: running it again changes nothing. Returns, per mod, the
  * install rows that now carry (or no longer carry) the fold.
  */
-export async function foldMods(db: Db, orgId: string, by: string, options: { mods?: string[]; undo?: boolean } = {}): Promise<FoldResult> {
+export async function foldMods(db: Db, orgId: string, by: string | null,options: { mods?: string[]; undo?: boolean } = {}): Promise<FoldResult> {
 	const ids = [...new Set(options.mods?.length ? options.mods : defaultMods())];
 	for (const id of ids) if (!foldOf(id)) throw new RequestError(400, "mod_not_foldable", `"${id}" stays a mod: it folds into nothing`);
 	const folded: FoldResult["folded"] = [];

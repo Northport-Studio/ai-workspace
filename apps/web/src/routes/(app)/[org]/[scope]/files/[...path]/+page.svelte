@@ -67,6 +67,9 @@
 	import { ConflictReview } from "#lib/conflicts/review.svelte.ts";
 	import { askContext } from "#lib/ask/ask-context.svelte.ts";
 	import { FILES_ASK_SOURCE, filesAskChips } from "#lib/files/ask-feed.ts";
+	import { fileSlotContext } from "#lib/files/file-views.ts";
+	import SlotHost from "#lib/views/slots/SlotHost.svelte";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 
 	const org = getOrgState();
 	const panel = getPanelState();
@@ -100,6 +103,8 @@
 		return ids.length === 1 ? (folder.all.find((row) => row.path === ids[0]) ?? null) : null;
 	});
 	const inspector = new FileInspectorState(projectId, () => target, { notify });
+	// The mods' views for the entry (the `files.view` slot), under the inspector's comments.
+	const slotContext = $derived(fileSlotContext(target, project?.id ?? null));
 	// Ask looks at the selection, or the open folder (A15).
 	$effect(() => {
 		const picked = folder.selected.map((path) => ({ path, dir: folder.all.find((row) => row.path === path)?.dir ?? false }));
@@ -407,7 +412,14 @@
 		oncancel={() => inspector.history.cancelRestore()}
 		{onclose}
 		comments={fileObject ? fileThreads : undefined}
+		views={slotContext && viewRegistry.forSlot("files.view").length ? fileViews : undefined}
 	/>
+{/snippet}
+
+{#snippet fileViews()}
+	{#if slotContext}
+		<SlotHost registry={viewRegistry} slot="files.view" workspaceId={project?.id ?? null} context={slotContext} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)} />
+	{/if}
 {/snippet}
 
 {#snippet fileThreads()}

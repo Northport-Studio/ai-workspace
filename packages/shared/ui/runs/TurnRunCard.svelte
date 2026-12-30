@@ -92,15 +92,17 @@
 	{/if}
 
 	{#if subagents.length}
-		<ol class="p-steps p-run-section" aria-label="Subagents">
+		<!-- Own section div: .p-steps' padding: 0 comes later in agents.css and wiped the section's padding. -->
+		<div class="p-run-section"><ol class="p-steps" aria-label="Subagents">
 			{#each subagents as s (s.id)}
 				<li class={["p-step", s.status]}>
 					<span class="p-step-ic"><Icon name={STEP_ICON[s.status]} class={s.status === "running" ? "p-i spin" : "p-i"} /></span>
-					<div class="p-step-text"><Icon name="bot" class="p-i xs" /> {s.label}</div>
+					<!-- p-hstack: preflight makes the svg a block, which put the bot icon above the label. -->
+					<div class="p-step-text p-hstack"><Icon name="bot" class="p-i xs" /> <span class="min-w-0 truncate">{s.label}</span></div>
 					{#if s.time}<span class="p-step-time">{s.time}</span>{/if}
 				</li>
 			{/each}
-		</ol>
+		</ol></div>
 	{/if}
 
 	{#if error}<div class="p-run-section y-error">{error}</div>{/if}

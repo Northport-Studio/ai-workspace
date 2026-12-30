@@ -10,7 +10,7 @@
 -->
 <script lang="ts">
 	import type { AppDeployEntry, HostedApp, HostedAppConfig } from "@yard/shared/contract";
-	import { Alert, Button, EmptyState, Icon, KeyValue, PageShell, TabBar, type TabBarItem } from "@yard/shared/ui";
+	import { Alert, Button, EmptyState, Icon, KeyValue, Menu, MenuItem, PageShell, TabBar, type TabBarItem } from "@yard/shared/ui";
 	import AppLogs from "./AppLogs.svelte";
 	import AppStarts from "./AppStarts.svelte";
 	import ConfigTab from "./ConfigTab.svelte";
@@ -49,6 +49,8 @@
 		onredeploy?: () => void;
 		/** Move to another runner: opens the Move dialog. */
 		onmove?: () => void;
+		/** Move to another project of the org: opens the Move to project dialog. */
+		onmoveproject?: () => void;
 		/** Another runner with hosting on could take it. */
 		canMove?: boolean;
 		/** A deploy or move of this app is under way. */
@@ -64,6 +66,8 @@
 	}
 
 	let p: Props = $props();
+
+	let moveAnchor = $state<HTMLElement | null>(null); // ui-state: the Move button whose menu is open
 
 	const tabs = $derived<TabBarItem[]>([
 		{ value: "overview", label: "Overview", icon: "app-window", controls: "app-tab-panel" },
@@ -97,7 +101,15 @@
 	{#if p.app}
 		{#if look}<span class="p-c3 status {look.tone}" data-app-status={p.app.status}><Icon name={look.icon} size="sm" class={look.spin ? "spin" : ""} />{look.label}</span>{/if}
 		{#if p.app.url}<Button variant="ghost" size="sm" icon="external-link" href={p.app.url} external data-app-visit>Visit</Button>{/if}
-		{#if p.onmove}<Button variant="ghost" size="sm" icon="arrow-right-left" disabled={p.busy || !p.canMove} loading={p.moving} title={p.canMove ? "Move to another runner" : "No other runner with hosting on"} onclick={p.onmove} data-app-move>{p.phone ? "Move" : "Move…"}</Button>{/if}
+		{#if p.onmove || p.onmoveproject}
+			<Button variant="ghost" size="sm" icon="arrow-right-left" disabled={p.busy} loading={p.moving} haspopup="menu" expanded={!!moveAnchor} onclick={(e: MouseEvent) => (moveAnchor = e.currentTarget as HTMLElement)} data-app-move>{p.phone ? "Move" : "Move…"}</Button>
+			{#if moveAnchor}
+				<Menu anchor={moveAnchor} placement="bottom-end" label="Move" onclose={() => (moveAnchor = null)} data={{ "data-app-move-menu": "" }}>
+					{#if p.onmove}<MenuItem icon="server" disabled={!p.canMove} hint={p.canMove ? undefined : "No other runner hosts apps"} onselect={() => p.onmove?.()}>To another runner…</MenuItem>{/if}
+					{#if p.onmoveproject}<MenuItem icon="folder-input" onselect={() => p.onmoveproject?.()}>To another project…</MenuItem>{/if}
+				</Menu>
+			{/if}
+		{/if}
 		{#if p.onredeploy}<Button variant="secondary" size="sm" icon="rocket" disabled={p.busy} loading={p.deploying} onclick={p.onredeploy} data-app-deploy>Deploy</Button>{/if}
 		{#if asleep}
 			<Button variant="primary" size="sm" icon="play" disabled={p.busy} onclick={p.onwake} data-app-wake>Start</Button>

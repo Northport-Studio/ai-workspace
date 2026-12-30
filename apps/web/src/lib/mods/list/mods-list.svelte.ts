@@ -42,9 +42,9 @@ export class ModsListState {
 		return filterMods(this.mods, { scope: this.scope, kind: this.kind, offOnly: this.offOnly });
 	}
 	get sections() {
-		const { builtIn, added } = splitSections(this.shown);
+		const { builtIn, added, folded } = splitSections(this.shown);
 		const cut = !this.allBuiltIn && builtIn.length > BUILT_IN_SHOWN + 1;
-		return { builtIn: cut ? builtIn.slice(0, BUILT_IN_SHOWN) : builtIn, hidden: cut ? builtIn.slice(BUILT_IN_SHOWN) : [], added };
+		return { builtIn: cut ? builtIn.slice(0, BUILT_IN_SHOWN) : builtIn, hidden: cut ? builtIn.slice(BUILT_IN_SHOWN) : [], added, folded };
 	}
 
 	find(id: string | null): ModSummary | null {

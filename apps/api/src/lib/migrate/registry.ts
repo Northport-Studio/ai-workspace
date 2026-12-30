@@ -22,6 +22,7 @@ import { O_JOBS } from "./jobs/o-settings.ts";
 import { docContinuityJob } from "./jobs/doc-continuity.ts";
 import { legacyArchiveJob } from "./jobs/legacy-archive.ts";
 import { orgPlanJob } from "./jobs/o-org-plan.ts";
+import { oFoldModsJob } from "./jobs/o-fold-mods.ts";
 
 export type MigrationDeps = Pick<AppDeps, "db">;
 
@@ -45,6 +46,6 @@ export interface MigrationJob {
 
 // The DM3 scan gates the item backfill (DM11), whose items `mods-rekey` (DM42) and `object-backfill` (DM14) read.
 // Plan W's jobs (W47) after D's: items derive, relations, the item queue, the inbox, then the runs backfill.
-export const JOBS: readonly MigrationJob[] = [projectKeyJob, dmMergeJob, secretNamesJob, agentsNamedJob, normalizeScanJob, itemMergeJob, modsRekeyJob, objectBackfillJob, flowsToAutomationsJob, prototypesToYprotoJob, hostingToAppsJob, commentObjectsJob, ...W_JOBS, docContinuityJob, orgPlanJob, ...O_JOBS, legacyArchiveJob];
+export const JOBS: readonly MigrationJob[] = [projectKeyJob, dmMergeJob, secretNamesJob, agentsNamedJob, normalizeScanJob, itemMergeJob, modsRekeyJob, objectBackfillJob, flowsToAutomationsJob, prototypesToYprotoJob, hostingToAppsJob, commentObjectsJob, ...W_JOBS, docContinuityJob, orgPlanJob, ...O_JOBS, oFoldModsJob, legacyArchiveJob];
 
 export const jobByName = (name: string): MigrationJob | undefined => JOBS.find((j) => j.name === name);

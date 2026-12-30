@@ -4,20 +4,21 @@
 	import ChatSidebar from "#lib/chat-web/ChatSidebar.svelte";
 	import ChatStream from "#lib/chat-web/ChatStream.svelte";
 	import ThreadPanel from "#lib/chat-web/ThreadPanel.svelte";
-	import { demoAgentDm, demoChat } from "../chat-web-demo.svelte.ts";
+	import { demoAgentDm, demoChannelSearch, demoChat } from "../chat-web-demo.svelte.ts";
 
-	let { view = "dm", phone = false, working = false }: { view?: "list" | "channel" | "thread" | "dm"; phone?: boolean; working?: boolean } = $props();
+	let { view = "dm", phone = false, working = false, search = "" }: { view?: "list" | "channel" | "thread" | "dm"; phone?: boolean; working?: boolean; search?: string } = $props();
 
 	const demo = $derived(demoChat());
 	const dm = $derived(demoAgentDm(working));
 	const back = () => {};
+	const channelSearch = $derived(search ? demoChannelSearch(search) : undefined);
 </script>
 
 <div class="frame" class:phone data-chat-web-story={view}>
 	{#if view === "list"}
 		<ChatSidebar chat={demo.chat} />
 	{:else if view === "channel"}
-		<ChatStream chat={demo.chat} stream={demo.stream} onback={phone ? back : undefined} />
+		<ChatStream chat={demo.chat} stream={demo.stream} onback={phone ? back : undefined} {channelSearch} />
 	{:else if view === "thread"}
 		<ThreadPanel chat={demo.chat} thread={demo.thread} onclose={back} />
 	{:else}

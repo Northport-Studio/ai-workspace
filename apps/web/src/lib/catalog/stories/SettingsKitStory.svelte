@@ -1,5 +1,6 @@
 <script lang="ts">
 	/* Demo of the O8 settings parts: the grouped nav, the unsaved-changes actions over a real SettingsForm, and the danger zone. */
+	import { untrack } from "svelte";
 	import { DangerZone, SettingsForm, SettingsNav, TextField, UnsavedBar, type DangerAction, type SettingsNavGroup } from "@yard/shared/ui";
 
 	let { kind = "SettingsNav", alert = true, find = true, invalid = false, owner = true }: { kind?: string; alert?: boolean; find?: boolean; invalid?: boolean; owner?: boolean } = $props();
@@ -25,7 +26,9 @@
 
 	const form = new SettingsForm({ name: "Northport Studio", slug: "northport-studio" });
 	$effect(() => {
-		form.error("slug", invalid ? "Use lowercase letters, numbers and dashes" : null);
+		const message = invalid ? "Use lowercase letters, numbers and dashes" : null;
+		// error() reads `errors` as it writes it: untracked, or the effect re-runs itself until Svelte stops it.
+		untrack(() => form.error("slug", message));
 	});
 
 	const actions = $derived<DangerAction[]>([

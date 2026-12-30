@@ -38,7 +38,7 @@
 		const tone = /v3|round-3/.test(path) ? "#2f7d5b" : "#3a6ea5"; // tokens-allow: stand-in screenshot
 		const name = path.split("/").pop()!.replace(/\.png$/, "");
 		const list = Array.from({ length: rows }, (_, i) => `<rect x="40" y="${50 + i * 15}" width="${200 - (i % 3) * 30}" height="8" rx="2" fill="#d0d4da"/>`).join(""); // tokens-allow: stand-in screenshot
-		return `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#f6f7f9"/><rect width="320" height="26" fill="${tone}"/><text x="12" y="17" font-size="11" fill="#fff" font-family="sans-serif">${name}</text>${list}${bar}</svg>`)}`; // tokens-allow: stand-in screenshots, not UI chrome
+		return `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#f6f7f9"/><rect width="320" height="26" fill="${tone}"/><text x="308" y="17" text-anchor="end" font-size="11" fill="#fff" font-family="sans-serif">${name}</text>${list}${bar}</svg>`)}`; // tokens-allow: stand-in screenshots, not UI chrome
 	}
 	const href = (path: string) => `#${path}`;
 	const first = $derived(screenshotSets(paths).find((set) => set.before.length + set.after.length > 1));

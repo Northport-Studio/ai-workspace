@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { ContainerRepoOrderBody, CreateFollowUpBody, CreateSubProjectsBody, SubProjects, UpdateFollowUpBody, AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, PushDirectBody, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UnmanagedWorktreeBody, UnmanagedWorktreeCheck, UpdateContainerBody } from "@yard/shared/contract";
+import { ContainerRepoOrderBody, CreateFollowUpBody, CreateSubProjectsBody, SubProjects, UpdateFollowUpBody, AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, PushDirectBody, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, RemoveWorktreeBody, RenameWorktreeBranchBody, UnmanagedWorktreeBody, UnmanagedWorktreeCheck, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -51,6 +51,22 @@ const switchToWorktree = createRoute({
 	summary:
 		"Switch a direct checkout to a worktree: the commits made in the repository's own checkout move to the project's own branch in a new worktree of the project, and the checkout goes back to the workspace branch and is let go. 409 `checkout_dirty` while the checkout has uncommitted changes (commit or discard them first); 409 `not_direct` for a checkout that is not direct (a worktree is never switched back to direct).",
 	request: { params: IdParam.extend({ repo: z.string().max(64) }) },
+	responses: { 200: jsonRes(Container), ...errorResponses },
+});
+const renameWorktreeBranch = createRoute({
+	method: "post",
+	path: "/containers/{id}/repos/{repo}/rename-branch",
+	tags,
+	summary: "Rename the branch of one of the project's worktrees, before it is pushed. 400 `invalid_branch`; 409 `not_worktree`, `worktree_removed`, `branch_pushed` (it has a pull request or an upstream) or `branch_exists`.",
+	request: { params: IdParam.extend({ repo: z.string().max(64) }), body: jsonBody(RenameWorktreeBranchBody) },
+	responses: { 200: jsonRes(Container), ...errorResponses },
+});
+const removeWorktree = createRoute({
+	method: "post",
+	path: "/containers/{id}/repos/{repo}/remove-worktree",
+	tags,
+	summary: "Remove the checkout of one of the project's worktrees; its branch is kept, and working on the project checks it out again. 409 `worktree_dirty` while it has uncommitted files, unless `force` (they are lost); 409 `not_worktree` or `worktree_removed`.",
+	request: { params: IdParam.extend({ repo: z.string().max(64) }), body: jsonBody(RemoveWorktreeBody) },
 	responses: { 200: jsonRes(Container), ...errorResponses },
 });
 const checkUnmanaged = createRoute({
@@ -324,6 +340,18 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		const { id, repo } = c.req.valid("param");
 		const { row } = await open(c, id, "edit");
 		return c.json(await containers.toDto(await containers.switchToWorktree(row, repo)), 200);
+	});
+
+	v1.openapi(renameWorktreeBranch, async (c) => {
+		const { id, repo } = c.req.valid("param");
+		const { row } = await open(c, id, "edit");
+		return c.json(await containers.toDto(await containers.renameWorktreeBranch(row, repo, c.req.valid("json").branch)), 200);
+	});
+
+	v1.openapi(removeWorktree, async (c) => {
+		const { id, repo } = c.req.valid("param");
+		const { row } = await open(c, id, "edit");
+		return c.json(await containers.toDto(await containers.removeOwnWorktree(row, repo, c.req.valid("json").force ?? false)), 200);
 	});
 
 	v1.openapi(checkUnmanaged, async (c) => {

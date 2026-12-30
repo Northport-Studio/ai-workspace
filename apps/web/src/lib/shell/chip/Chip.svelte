@@ -6,7 +6,7 @@
 	 */
 	import { anchorTo, ObjectChip, portal } from "@yard/shared/ui";
 	import { objectCache, type ObjectCache, type ObjectEntry } from "./resolve.svelte.ts";
-	import { chipModel, previewModel, type ChipFallback } from "./preview.ts";
+	import { chipModel, hoverEntity, previewModel, type ChipFallback } from "./preview.ts";
 	import HoverPreview from "./HoverPreview.svelte";
 
 	interface Props {
@@ -35,6 +35,9 @@
 	const DELAY = 350;
 	const found = $derived(entry ?? cache.get(org, object));
 	const chip = $derived(chipModel(found, org, fallback, inProject));
+	// A mod's entity also shows its mods' `entity.hover` views, read in its project.
+	const entity = $derived(hoverEntity(found.object?.kind, found.object?.refId));
+	const workspaceId = $derived(found.object?.projectId ?? null);
 	const uid = $props.id();
 
 	let anchor = $state<HTMLElement>(); // ui-state: the chip, to place the preview by
@@ -64,9 +67,9 @@
 	<ObjectChip type={chip.type} id={chip.id} title={chip.title} href={chip.href} state={chip.state} project={chip.project} {inline} {onremove} />
 </span>
 {#if open}
-	<div class="mt-1.5 w-[320px]"><HoverPreview static id="{uid}-preview" model={previewModel(found, org, fallback)} /></div>
+	<div class="mt-1.5 w-[320px]"><HoverPreview static id="{uid}-preview" model={previewModel(found, org, fallback)} {entity} {workspaceId} /></div>
 {:else if shown}
 	<div use:portal>
-		<HoverPreview id="{uid}-preview" model={previewModel(found, org, fallback)} left={at.left} top={at.top} onpointerenter={() => clearTimeout(timer)} onpointerleave={leave} />
+		<HoverPreview id="{uid}-preview" model={previewModel(found, org, fallback)} {entity} {workspaceId} left={at.left} top={at.top} onpointerenter={() => clearTimeout(timer)} onpointerleave={leave} />
 	</div>
 {/if}

@@ -57,8 +57,13 @@
 	}
 	.shell-crumbs > a,
 	.shell-crumbs > span {
+		min-width: 3ch;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	.shell-crumbs > :global(.p-i),
+	.sib {
+		flex: none;
 	}
 	.shell-crumbs > [aria-current="page"] {
 		color: var(--text);

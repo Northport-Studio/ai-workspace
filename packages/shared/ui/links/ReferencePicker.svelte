@@ -145,7 +145,7 @@
 				>
 					<Icon name={entry.icon} size={14} class="flex-none text-(--text-2)" />
 					<span class="min-w-0 flex-1">
-						<span class="block truncate text-(length:--text-md)/(--lh) text-fg">{#if entry.prefix}<span class="text-(--text-2)">{entry.prefix}</span> {/if}{entry.label}</span>
+						<span class="block truncate text-(length:--text-md)/(--lh) text-fg">{#if entry.prefix}<span class="text-(--text-2)">{entry.prefix}</span>{" "}{/if}{entry.label}</span>
 						<span class="block truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{entry.meta}</span>
 					</span>
 					{#if entry.status}<span class={cx("flex-none rounded-full px-1.5 py-px text-(length:--text-sm)/(--lh) font-medium", TONES[entry.status.tone])} data-picker-status>{entry.status.label}</span>{/if}

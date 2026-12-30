@@ -115,6 +115,12 @@ export class RunPage {
 		this.#timer = null;
 	}
 
+	/** Where an artifact opens (`download`: where it is saved); null without a run or an artifact route. */
+	artifactHref(path: string, download = false): string | null {
+		const id = this.id();
+		return id && this.http.artifactUrl ? this.http.artifactUrl(id, path, download) : null;
+	}
+
 	show(tab: RunTab): void {
 		this.tab = tab;
 	}

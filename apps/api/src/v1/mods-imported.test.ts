@@ -150,6 +150,8 @@ describe("neither mod is in core", () => {
 				!path.includes("generated") &&
 				!path.endsWith("lib/docs/topics.ts") &&
 				!path.endsWith("mod/fold.ts") &&
+				// the catalog's sample Mods page lists Tickets among the folded mods
+				!/catalog\/stories\/(mods-fold\.story|ModsFoldData)\.ts$/.test(path) &&
 				path !== "redirects.ts",
 		);
 

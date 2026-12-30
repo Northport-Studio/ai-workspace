@@ -52,9 +52,9 @@ export default [
 		note: "the selected entry: preview, actions, properties, the machines with a copy, the last versions with Restore",
 		render: FilesBrowseStory,
 		frame: { width: 360 },
-		argTypes: { state: { control: "select", options: ["doc", "image", "confirm", "outdated", "none"] } },
+		argTypes: { state: { control: "select", options: ["doc", "image", "confirm", "outdated", "none", "mod view"] } },
 		args: { kind: "FileInspector", state: "doc" },
-		presets: { Doc: {}, Image: { state: "image" }, "Restore confirm": { state: "confirm" }, "Old runner": { state: "outdated" }, Nothing: { state: "none" } },
+		presets: { Doc: {}, Image: { state: "image" }, "Restore confirm": { state: "confirm" }, "Old runner": { state: "outdated" }, Nothing: { state: "none" }, "A mod's file view": { state: "mod view" } },
 	}),
 	defineStory({
 		component: "DocHistory",

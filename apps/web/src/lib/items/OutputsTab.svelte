@@ -8,6 +8,7 @@
 	import type { ItemOutputs } from "@yard/shared/contract";
 	import { Button, CapturePopover, EmptyState, GroupHead, Icon, OutputCompare, OutputReport, OutputScreenshots, RecordingCard, TestSummary } from "@yard/shared/ui";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
+	import { downloadUrl } from "#lib/files/download.ts";
 	import type { RunCardTests } from "#lib/runs/run-card.ts";
 	import { shortAgo } from "./format.ts";
 	import { VIEWPORTS, type ItemOutputsView } from "./outputs.svelte.ts";
@@ -67,7 +68,10 @@
 		{#if view}
 			<OutputScreenshots sets={view.sets} all={view.allShots} onall={view.toggleShots} onopen={(set) => view.compare(set)} />
 			{#each view.recordings as rec (rec.path)}
-				<RecordingCard src={rec.src} title={rec.title} comments={rec.comments} canComment={canEdit} busy={view.commenting} oncomment={(at, text) => void view.comment(rec.path, at, text)} href={fileHref?.(rec.path) ?? null} />
+				<div class="rec">
+					<RecordingCard src={rec.src} title={rec.title} comments={rec.comments} canComment={canEdit} busy={view.commenting} oncomment={(at, text) => void view.comment(rec.path, at, text)} href={fileHref?.(rec.path) ?? null} />
+					<div class="bar"><Button size="sm" variant="ghost" icon="download" href={downloadUrl(rec.src)} label="Download {rec.title}" data-download={rec.path}>Download</Button></div>
+				</div>
 			{/each}
 		{/if}
 		{#if outputs?.branches.length}
@@ -129,6 +133,11 @@
 	.bar {
 		display: flex;
 		justify-content: flex-end;
+	}
+	.rec {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s1);
 	}
 	.out {
 		gap: var(--s1);

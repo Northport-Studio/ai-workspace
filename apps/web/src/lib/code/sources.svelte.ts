@@ -51,6 +51,11 @@ export class WorkspaceSources {
 		this.repos = this.repos.map((mounted) => (mounted.repo.slug === p.repo ? { ...mounted, progress: { phase: p.phase, percent: p.percent } } : mounted));
 	}
 
+	/** A project the API just answered (a worktree renamed or removed): in the list at once, before the next read. */
+	putContainer(next: ContainerDto): void {
+		this.containers = this.containers.map((c) => (c.id === next.id ? next : c));
+	}
+
 	/** Loads again shortly; several events in a row make one request. */
 	refresh(): void {
 		this.#timer ??= setTimeout(() => {

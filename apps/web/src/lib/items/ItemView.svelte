@@ -24,7 +24,8 @@
 	import TerminalsTab from "./TerminalsTab.svelte";
 	import { agentBadge, PRIORITY_MARKS, reasonLabel, STATUS_MARKS } from "./format.ts";
 	import type { ItemPageState } from "./item.svelte.ts";
-	import { ITEM_TABS, TAB_LABELS, tabValue, type MoreTab as MoreTabId } from "./tabs.ts";
+	import { shownTabs, TAB_LABELS, tabValue, type MoreTab as MoreTabId } from "./tabs.ts";
+	import { getShellState } from "#lib/shell/shell.svelte.ts";
 
 	interface Props {
 		page: ItemPageState<AppsView, ProjectPreviews, TerminalList>;
@@ -79,8 +80,11 @@
 	const item = $derived(page.item);
 	const agent = $derived(agentBadge(item?.agentState ?? null));
 	const priority = $derived(item ? PRIORITY_MARKS[item.priority] : null);
+	// The project's mods: Preview off leaves its tab out (plan 05). No shell (the catalog): every tab.
+	const shellFrame = getShellState()?.frame ?? null;
+	const previewOn = $derived(shellFrame?.parts.preview ?? true);
 	const tabs = $derived(
-		ITEM_TABS.map((id) => ({
+		shownTabs({ preview: previewOn }).map((id) => ({
 			value: id,
 			label: TAB_LABELS[id].label,
 			icon: TAB_LABELS[id].icon,
@@ -217,6 +221,8 @@
 				{#if page.changes}<ChangesTab changes={page.changes} canEdit={!page.deleted} {phone} />{:else}<EmptyState title="No worktree" icon="git-compare">This item has no box with a repository, so there are no changes to show.</EmptyState>{/if}
 			{:else if page.tab === "outputs"}
 				<OutputsTab outputs={page.detail?.outputs ?? null} {fileHref} view={outputs} {tests} canEdit={!page.deleted} {onfollowup} />
+			{:else if page.tab === "preview" && !previewOn}
+				<EmptyState title="Preview is off" icon="app-window">This project turned the Preview mod off. Turn it on in the project's mods to see the app the agent runs.</EmptyState>
 			{:else if page.tab === "preview"}
 				<PreviewTab apps={page.apps} previews={page.previews} repos={page.repos.map((r) => r.slug)} readOnly={page.deleted} />
 			{:else if page.tab === "terminals"}

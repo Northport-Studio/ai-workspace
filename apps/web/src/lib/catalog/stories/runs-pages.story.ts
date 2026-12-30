@@ -11,8 +11,9 @@ export default [
 		argTypes: {
 			view: { control: "select", options: ["overview", "detail", "running"], label: "View" },
 			phone: { control: "boolean", label: "Phone" },
+			runTab: { control: "select", options: ["steps", "log", "artifacts"], label: "Run page tab" },
 		},
-		args: { view: "overview", phone: false },
-		presets: { Overview: {}, "Run page": { view: "detail" }, Running: { view: "running" }, "Run page on a phone": { view: "detail", phone: true } },
+		args: { view: "overview", phone: false, runTab: "steps" },
+		presets: { Overview: {}, "Run page": { view: "detail" }, "Run page, artifacts": { view: "detail", runTab: "artifacts" }, Running: { view: "running" }, "Run page on a phone": { view: "detail", phone: true } },
 	}),
 ];

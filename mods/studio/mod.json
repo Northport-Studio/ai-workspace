@@ -105,6 +105,6 @@
       "tool": false
     }
   },
-  "views": ["views/page.json", "views/uses.yaml"],
+  "views": ["views/page.json", "views/uses.yaml", "views/hover-video.json", "views/hover-output.json", "views/hover-template.json", "views/hover-clip.json", "views/hover-phrase.json", "views/hover-showcase.json"],
   "rules": "rules.md"
 }

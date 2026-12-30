@@ -19,7 +19,7 @@
 	let { title, href, line, status, result, when }: Props = $props();
 </script>
 
-<a {href} class="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,14rem)_minmax(0,8rem)_minmax(0,5rem)] items-center gap-x-4 gap-y-1 px-4 py-3 text-fg no-underline hover:bg-(--hover) max-md:grid-cols-[minmax(0,1fr)_auto]" data-action-run-row={title}>
+<a {href} class="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,17rem)_minmax(0,8rem)_minmax(0,5rem)] items-center gap-x-4 gap-y-1 px-4 py-3 text-fg no-underline hover:bg-(--hover) max-md:grid-cols-[minmax(0,1fr)_auto]" data-action-run-row={title}>
 	<span class="flex min-w-0 flex-col gap-0.5 max-md:col-span-2">
 		<span class="min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold">{title}</span>
 		<span class="min-w-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{line}</span>

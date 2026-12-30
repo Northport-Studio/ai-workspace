@@ -10,7 +10,7 @@
 	import ModPanel from "./ModPanel.svelte";
 	import ModRow from "./ModRow.svelte";
 	import type { ModsListState } from "./mods-list.svelte.ts";
-	import type { ModLevel, ModScope } from "./mods-list.ts";
+	import { foldedPlace, modIcon, type ModLevel, type ModScope } from "./mods-list.ts";
 
 	interface Props {
 		list: ModsListState;
@@ -132,6 +132,27 @@
 							{@render rows(sections.added)}
 						</section>
 					{/if}
+					{#if sections.folded.length}
+						<!-- Mods that folded into a core app (O35): where each went, its old pages redirect there, its data stays. -->
+						<section class="p-card" aria-labelledby="mods-folded" data-mods-folded>
+							<div class="p-card-head" id="mods-folded"><Icon name="check" class="p-i" />Part of Yard now<span class="p-c3">their pages and data moved into Yard's apps</span></div>
+							<ul class="p-list lined mods-rows">
+								{#each sections.folded as mod (mod.id)}
+									{@const place = foldedPlace(pageBase ?? base, mod.foldedInto!)}
+									<li class={["p-row tall mods-folded-row", selected?.id === mod.id && "is-selected"]} data-mod-row={mod.id} data-mod-folded={mod.foldedInto}>
+										<button type="button" class="mods-folded-select" onclick={() => onselect(mod.id)} data-mod-select={mod.id}>
+											<span class="p-kind sm k-repo"><Icon name={modIcon(mod)} size="sm" class="p-i" /></span>
+											<span class="p-row-main">
+												<span class="p-row-title p-ell">{mod.name}</span>
+												<span class="p-row-sub p-ell">Now part of {place.label}</span>
+											</span>
+										</button>
+										<Button variant="ghost" size="sm" icon="arrow-right" href={place.href} label={`Open ${place.label}`}>{place.label}</Button>
+									</li>
+								{/each}
+							</ul>
+						</section>
+					{/if}
 				{/if}
 			</div>
 		</div>
@@ -140,7 +161,20 @@
 			{@const mod = selected}
 			{#if picked}<button type="button" class="mods-scrim" aria-label="Close" onclick={() => onselect(null)}></button>{/if}
 			<aside class={["mods-panel", !picked && "is-auto"]} aria-label={mod.name} data-mods-panel>
-				<ModPanel {mod} {base} {pageBase} {canEdit} workspaceName={projectName} onturn={(scope, on) => turn(mod, scope, on)} onclose={() => onselect(null)} />
+				{#if mod.foldedInto}
+					{@const place = foldedPlace(pageBase ?? base, mod.foldedInto)}
+					<div class="p-vstack p-gap14 mods-folded-panel" data-mod-panel={mod.id} data-mod-folded={mod.foldedInto}>
+						<div class="p-main-title"><Icon name={modIcon(mod)} size="md" />{mod.name}<span class="p-badge accent">Part of {place.label}</span></div>
+						<p class="p-c2 p-sm">{mod.name} is part of {place.label} now: it can't be turned on or off. Its pages open {place.label}, and everything it held is there.</p>
+						{#if mod.description}<p class="p-c3 p-sm">{mod.description}</p>{/if}
+						<div class="p-hstack">
+							<Button variant="primary" size="sm" icon="arrow-right" href={place.href}>Open {place.label}</Button>
+							<Button variant="ghost" size="sm" onclick={() => onselect(null)}>Close</Button>
+						</div>
+					</div>
+				{:else}
+					<ModPanel {mod} {base} {pageBase} {canEdit} workspaceName={projectName} onturn={(scope, on) => turn(mod, scope, on)} onclose={() => onselect(null)} />
+				{/if}
 			</aside>
 		{/if}
 	</div>
@@ -184,6 +218,29 @@
 		padding: 0;
 		list-style: none;
 	}
+	.mods-folded-row {
+		gap: var(--s3);
+	}
+	.mods-folded-select {
+		display: flex;
+		flex: 1;
+		min-width: 0;
+		align-items: center;
+		gap: var(--s3);
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.mods-folded-panel {
+		padding: var(--s5);
+	}
+	.mods-folded-panel p {
+		margin: 0;
+	}
 	.mods-more {
 		justify-content: flex-start;
 		margin: var(--s1) var(--s2) var(--s2);
@@ -198,6 +255,18 @@
 	}
 	.mods-scrim {
 		display: none;
+	}
+	@media (max-width: 767px) {
+		/* On a phone the head wraps: the title and counts, then whose mods, then the actions. */
+		.mods > .p-main-head {
+			flex-wrap: wrap;
+			height: auto;
+			padding-block: var(--s2);
+		}
+		.mods > .p-main-head .p-main-actions {
+			margin-left: 0;
+			flex-wrap: wrap;
+		}
 	}
 	@media (max-width: 1023px) {
 		.mods-panel {

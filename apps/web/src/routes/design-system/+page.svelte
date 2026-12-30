@@ -139,7 +139,8 @@
 	{@const Render = s.render}
 	<div class="p-{copy} min-w-0 max-w-full overflow-x-auto {boxClass}" style:width={width ? `${width}px` : undefined} data-theme-copy={copy} data-component={s.component}>
 		<!-- Grows while a dialog is open in it, so the dialog is seen whole instead of cut to the frame. -->
-		<div class="relative flex min-h-[96px] flex-wrap items-center justify-start gap-3 [transform:translateZ(0)] overflow-hidden has-[[role=dialog]]:min-h-[640px]" data-portal-root style:width={s.frame?.width ? `${s.frame.width}px` : undefined} style:min-height={s.frame?.height ? `${s.frame.height}px` : undefined}>
+		<!-- A story with a frame height draws from the top, so a short card is not left floating mid-frame. -->
+		<div class="relative flex min-h-[96px] flex-wrap items-center justify-start gap-3 [transform:translateZ(0)] overflow-hidden has-[[role=dialog]]:min-h-[640px] {s.frame?.height ? 'content-start' : ''}" data-portal-root style:width={s.frame?.width ? `${s.frame.width}px` : undefined} style:max-width={s.frame?.width ? "100%" : undefined} style:min-height={s.frame?.height ? `${s.frame.height}px` : undefined}>
 			<Render {...p} />
 		</div>
 	</div>
@@ -304,7 +305,7 @@
 						<h1 class="m-0 text-h2 font-semibold">{shownSection.title}</h1>
 						<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{shownSection.blurb}</p>
 					</div>
-					{#if Section}<Section />{/if}
+					{#if Section}<Section catalog={CATALOG} {resolveSection} />{/if}
 					{#each STORIES.filter((s) => sectionOf(s) === shownSection.id) as s (s.title)}
 						<section id={s.component} class="flex min-w-0 flex-col gap-2">
 							<h2 class="m-0 text-(length:--text-md)/(--lh) font-semibold"><a href="/design-system?c={encodeURIComponent(s.component)}">{s.title}</a></h2>

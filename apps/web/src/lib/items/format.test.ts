@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { gitTarget, scopeOf, stepFile } from "./changes.svelte.ts";
 import { bytes, COLUMN_MOVES, itemHref, queryOf, shortAgo, statusAfterMove, STATUS_ORDER, viewOf } from "./format.ts";
-import { tabOf, tabValue } from "./tabs.ts";
+import { ITEM_TABS, shownTabs, tabOf, tabValue } from "./tabs.ts";
 
 describe("item status", () => {
 	test("every column's move shows the item in that column", () => {
@@ -48,6 +48,11 @@ describe("short times and sizes", () => {
 });
 
 describe("tabs", () => {
+	test("the Preview mod off leaves the Preview tab out", () => {
+		expect(shownTabs()).toEqual([...ITEM_TABS]);
+		expect(shownTabs({ preview: false })).not.toContain("preview");
+		expect(shownTabs({ preview: false })).toHaveLength(ITEM_TABS.length - 1);
+	});
 	test("values round-trip", () => {
 		for (const value of [null, "plan", "changes", "terminals", "context", "crew", "mod:notes"]) expect(tabValue(tabOf(value))).toBe(value);
 	});

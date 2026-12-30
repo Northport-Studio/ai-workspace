@@ -9,6 +9,9 @@ import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import { project, remoteRun, run } from "../db/schema/index.ts";
+import { canStreamFiles, readRunnerFile, SINGLE_FRAME_FILE_BYTES, tooLargeForLink } from "../lib/file-stream.ts";
+import { mimeFor, safeFileName } from "../lib/files.ts";
+import { runArtifactFile } from "../lib/runs/artifacts.ts";
 import type { AppDeps } from "../deps.ts";
 import { resolveItem } from "../lib/items/index.ts";
 import { requireProject } from "../lib/apps/scope.ts";
@@ -16,7 +19,7 @@ import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { runDetail } from "../lib/runs/detail.ts";
 import { listRuns, runDto, runKpis, runsCsv } from "../lib/runs/query.ts";
 import { requireOrgMember } from "../lib/scope.ts";
-import { chatAccess, requireWorkspace, satisfies, workspaceAccess } from "../lib/workspace-scope.ts";
+import { chatAccess, requireLive, requireWorkspace, satisfies, workspaceAccess } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
 
 const tags = ["runs"];
@@ -36,6 +39,14 @@ const csv = createRoute({
 const idParam = z.object({ id: z.string() });
 const one = createRoute({ method: "get", path: "/runs/{id}", tags, summary: "One run", request: { params: idParam }, responses: { 200: jsonRes(Run), ...errorResponses } });
 const detail = createRoute({ method: "get", path: "/runs/{id}/detail", tags, summary: "One run with its steps, log, artifacts, failing tests and moves (the run page)", request: { params: idParam }, responses: { 200: jsonRes(RunDetail), ...errorResponses } });
+const artifact = createRoute({
+	method: "get",
+	path: "/runs/{id}/artifact",
+	tags,
+	summary: "The bytes of one of a run's artifacts (a file, screenshot or recording it lists); `download=1` sends it as an attachment. 404 `artifact_not_found` for a path the run does not list",
+	request: { params: idParam, query: z.object({ path: z.string().min(1).max(1000), download: z.enum(["0", "1"]).optional() }) },
+	responses: { 200: { description: "The file", content: { "application/octet-stream": { schema: z.string() } } }, ...errorResponses },
+});
 const fix = createRoute({
 	method: "post",
 	path: "/runs/{id}/fix",
@@ -117,6 +128,36 @@ export function registerRunRoutes(v1: App, deps: AppDeps): void {
 	};
 
 	v1.openapi(detail, async (c) => c.json(await runDetail(db, await openRun(c, c.req.valid("param").id)), 200));
+
+	// An artifact streams from the runner of the run's project, like a project file: shown in the page when it is a
+	// picture, video or PDF, otherwise (and with `download=1`) saved. Never run as a document from the API's origin.
+	v1.openapi(artifact, async (c) => {
+		const row = await openRun(c, c.req.valid("param").id);
+		const q = c.req.valid("query");
+		const file = await runArtifactFile(db, row, q.path);
+		if (!file) throw notFound("artifact_not_found");
+		const [ws] = await db.select().from(project).where(eq(project.id, file.root.workspaceId));
+		if (!ws) throw notFound("artifact_not_found");
+		const runnerId = requireLive({ workspace: ws }, (id) => deps.links.isOnline(id));
+		const type = mimeFor(file.path);
+		const shown = q.download !== "1" && ((type.startsWith("image/") && type !== "image/svg+xml") || type.startsWith("video/") || type.startsWith("audio/") || type === "application/pdf");
+		const name = safeFileName(file.name);
+		const headers = {
+			"content-type": type,
+			"cache-control": "private, max-age=60",
+			"content-disposition": shown ? "inline" : `attachment; filename="${name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+			"x-content-type-options": "nosniff",
+			"content-security-policy": "default-src 'none'; sandbox",
+		};
+		if (canStreamFiles(deps.links, runnerId)) {
+			const read = await readRunnerFile(deps.links, runnerId, file.root, file.path);
+			return new Response(read.body, { headers: { ...headers, "content-length": String(read.size) } }) as never;
+		}
+		const read = await deps.links.call(runnerId, "fs.read", { root: file.root, path: file.path, encoding: "base64", maxBytes: SINGLE_FRAME_FILE_BYTES }, { timeoutMs: 60_000 });
+		// Never a cut-off file passed off as the whole one.
+		if (read.truncated) throw tooLargeForLink("download");
+		return new Response(Buffer.from(read.content, "base64"), { headers }) as never;
+	});
 
 	// The fixes of a diagnosis (W42), each through what its source already does: a chat turn is sent again
 	// (`chats.retry`, on the account of whoever sent it) or moved (`runMoves`); a remote run is started again, on the

@@ -23,6 +23,7 @@ let otherRepo: string;
 let account: string;
 let samAccount: string;
 let secret: string;
+const writes: { path: string; encoding: string; content: string; root: { workspaceId: string } }[] = [];
 
 beforeAll(async () => {
 	t = await createTestApp();
@@ -46,6 +47,7 @@ beforeAll(async () => {
 	[secret] = (await db.insert(secretName).values({ orgId, name: "DEPLOY_TOKEN", sealedScope: "org", sealedOwner: orgId, sealedName: "DEPLOY_TOKEN" }).returning()).map((r) => r.id) as [string];
 	links.isOnline = () => true;
 	links.call = (async (_runner: string, method: string, params: { cloneUrl?: string; url?: string }) => {
+		if (method === "fs.write") writes.push(params as never);
 		if (method === "repo.ensure" && JSON.stringify(params).includes("broken")) throw Object.assign(new Error("git clone failed: repository not found"), { code: "git_failed" });
 		if (method === "repo.ensure") return { defaultBranch: "main", head: "abc123", warning: null };
 		return {};
@@ -147,6 +149,22 @@ describe("New project", () => {
 	test("an outsider gets 404 for the org, a member makes a project", async () => {
 		expect((await outsider.post(`/v1/orgs/${orgId}/projects`, { name: "X", runnerId: home })).status).toBe(404);
 		expect((await sam.post(`/v1/orgs/${orgId}/projects`, { name: "Sam's", runnerId: home })).status).toBe(200);
+	});
+
+	test("the Client website template seeds the Northport Studio site from templates/client-website", async () => {
+		const res = await alex.post(`/v1/orgs/${orgId}/projects`, { name: "Northport site", runnerId: home, templateId: "ptp_builtin_client_website" });
+		expect(res.status).toBe(200);
+		const id = ((await res.json()) as { project: { id: string } }).project.id;
+		await until(async () => writes.some((w) => w.root.workspaceId === id && w.path === "site/pane/web/pane.css"), "the seed site");
+		const mine = writes.filter((w) => w.root.workspaceId === id);
+		const paths = mine.map((w) => w.path);
+		expect(paths).toEqual(expect.arrayContaining(["site/index.html", "site/brand.css", "site/site.js", "site/pane/assets/icons/icons.svg", "site/pane/assets/logo/yard-mark.svg"]));
+		expect(mine.find((w) => w.path === "site/index.html")!.content).toContain("Northport Studio");
+		expect(mine.find((w) => w.path.endsWith(".woff2"))?.encoding).toBe("base64");
+		// A project from another template gets no site.
+		const blank = await body<{ project: { id: string } }>(alex.post(`/v1/orgs/${orgId}/projects`, { name: "No site", runnerId: home, templateId: "ptp_builtin_blank" }));
+		await new Promise((r) => setTimeout(r, 50));
+		expect(writes.some((w) => w.root.workspaceId === blank.project.id)).toBe(false);
 	});
 
 	test("Save as template keeps the project's parts and repositories", async () => {

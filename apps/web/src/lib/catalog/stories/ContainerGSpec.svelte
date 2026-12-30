@@ -126,9 +126,10 @@
 		</PaperPane>
 	</div>
 {:else if kind === "SpecSkeleton"}
-	<SpecSkeleton title={p.title || undefined} line={p.line || undefined} steps={specSteps} />
+	<div class="w-[420px] max-w-full"><SpecSkeleton title={p.title || undefined} line={p.line || undefined} steps={specSteps} /></div>
 {:else if kind === "CriteriaProgress"}
-	<CriteriaProgress done={Number(p.done)} total={Number(p.total)} {baselines} {ticks} {lastCheck} />
+	<!-- The bar is flex-1: it needs a width to draw in. -->
+	<div class="w-[420px] max-w-full"><CriteriaProgress done={Number(p.done)} total={Number(p.total)} {baselines} {ticks} {lastCheck} /></div>
 {:else if kind === "PlanBar"}
 	<div class="flex w-[420px] max-w-full flex-col gap-2">
 		<PlanBar done={Number(p.done)} active={Number(p.active)} total={Number(p.total)} unit={p.unit || undefined} warn={!!p.warn} legend={!!p.legend} size={p.size} />

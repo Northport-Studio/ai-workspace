@@ -6,6 +6,8 @@
 	 * w8: the header's Deploy opens the Deploy panel beside the page (a BottomSheet on a phone; `DeployState`, as on the
 	 * Apps list), which asks before it starts and shows each step; Move… opens `MoveDialog` (`HostedAppsState`'s move,
 	 * A72) to pick another runner and confirm. Both hand the app they leave back to `AppPageState`.
+	 * Move… is a menu: to another runner, or to another project (`MoveProjectDialog`, the org's projects from
+	 * `WorkspacesState`); after that the page follows the app to its new project's address.
 	 */
 	import { onDestroy } from "svelte";
 	import { goto } from "$app/navigation";
@@ -14,6 +16,8 @@
 	import AppPage from "#lib/apps/AppPage.svelte";
 	import DeployPanel from "#lib/apps/DeployPanel.svelte";
 	import MoveDialog from "#lib/apps/MoveDialog.svelte";
+	import MoveProjectDialog from "#lib/apps/MoveProjectDialog.svelte";
+	import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
 	import { AppLogsState } from "#lib/apps/app-logs.svelte.ts";
 	import { AppPageState, tabOf, type AppTab } from "#lib/apps/app-page.svelte.ts";
 	import { DeployState, STOP_AFTER_DAYS } from "#lib/apps/deploy.svelte.ts";
@@ -47,6 +51,23 @@
 		await hosted.move();
 		const moved = hosted.moving ? null : hosted.apps.find((a) => a.id === one.app?.id);
 		if (moved) one.put(moved);
+	}
+
+	// Move to another project: the org's projects are read when the dialog opens.
+	const projects = new WorkspacesState(() => org.org?.id);
+	function openMoveProject() {
+		if (!one.app) return;
+		hosted.openMoveProject(one.app);
+		void projects.load();
+	}
+	async function moveProject() {
+		const name = projects.workspaces.find((w) => w.id === hosted.projectTo)?.name ?? "the project";
+		const moved = await hosted.moveProject(name);
+		if (!moved) return;
+		one.put(moved);
+		// In a one-project scope the address names the old project: follow the app to its new one.
+		const scope = page.params.scope && page.params.scope !== "all" ? (moved.projectKey ?? "all") : null;
+		if (scope) void goto(`/${page.params.org}/${scope}/apps/${encodeURIComponent(moved.id)}${page.url.search}`, { replaceState: true });
 	}
 
 	$effect(() => void one.open(id));
@@ -122,6 +143,7 @@
 	onstop={() => void one.stop()}
 	onredeploy={() => one.app && deploy.start(one.app)}
 	onmove={() => one.app && hosted.openMove(one.app)}
+	onmoveproject={openMoveProject}
 	{canMove}
 	deploying={deploy.busy}
 	moving={!!one.app && hosted.busy === one.app.id}
@@ -182,6 +204,10 @@
 
 {#if hosted.moving}
 	<MoveDialog app={hosted.moving} runners={hosted.moveTargets} value={hosted.moveTo} busy={hosted.busy === hosted.moving.id} onpick={(id) => hosted.pickMove(id)} onmove={() => void move()} onclose={() => hosted.closeMove()} />
+{/if}
+
+{#if hosted.movingProject}
+	<MoveProjectDialog app={hosted.movingProject} projects={projects.workspaces} value={hosted.projectTo} busy={hosted.busy === hosted.movingProject.id} onpick={(id) => hosted.pickProject(id)} onmove={() => void moveProject()} onclose={() => hosted.closeMoveProject()} />
 {/if}
 
 <style>

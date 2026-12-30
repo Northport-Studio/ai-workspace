@@ -18,6 +18,7 @@ import {
 	AppUnlockRequest,
 	AppUnlockResult,
 	HostedAppLogs,
+	MoveAppProjectRequest,
 	MoveAppRequest,
 	type DeployRequest,
 	DeployRequest as DeployBody,
@@ -66,6 +67,14 @@ const deploy = createRoute({ method: "post", path: "/apps/{id}/deploy", tags, su
 const stop = createRoute({ method: "post", path: "/apps/{id}/stop", tags, summary: "Stop an app (its address answers that it is stopped)", request: { params: idParam }, responses: { 200: jsonRes(HostedApp), ...errorResponses } });
 const restart = createRoute({ method: "post", path: "/apps/{id}/restart", tags, summary: "Start an app again on its runner, from a fresh source", request: { params: idParam }, responses: { 200: jsonRes(HostedApp), ...errorResponses } });
 const wake = createRoute({ method: "post", path: "/apps/{id}/wake", tags, summary: "Start a stopped or sleeping app on its runner", request: { params: idParam }, responses: { 200: jsonRes(HostedApp), ...errorResponses } });
+const moveProject = createRoute({
+	method: "post",
+	path: "/apps/{id}/move-project",
+	tags,
+	summary: "Move an app's bundle to another project of the organization: it keeps its address, runner and saves. 400 `same_project`; 404 `project_not_found` for a project the caller cannot edit; 409 `app_deploying` or `app_too_large`.",
+	request: { params: idParam, body: jsonBody(MoveAppProjectRequest) },
+	responses: { 200: jsonRes(HostedApp), ...errorResponses },
+});
 const move = createRoute({ method: "post", path: "/apps/{id}/move", tags, summary: "Move an app to another runner of the organization, with its saves", request: { params: idParam, body: jsonBody(MoveAppRequest) }, responses: { 200: jsonRes(HostedApp), ...errorResponses } });
 const logs = createRoute({ method: "get", path: "/apps/{id}/logs", tags, summary: "An app's log on its runner: its own lines or the proxy's", request: { params: idParam, query: AppLogsQuery }, responses: { 200: jsonRes(HostedAppLogs), ...errorResponses } });
 const deploys = createRoute({ method: "get", path: "/apps/{id}/deploys", tags, summary: "An app's starts, newest first (the last 50)", request: { params: idParam }, responses: { 200: jsonRes(AppDeployList), ...errorResponses } });
@@ -398,6 +407,48 @@ export function registerHostedAppRoutes(v1: App, deps: AppDeps): void {
 		const { runner: to } = await target(scope.org.id, c.req.valid("json").runnerId);
 		const updated = await bundles.move(row, to, scope.auth.user.id);
 		const [dto] = await dtos([updated], await orgRunners(scope.org.id));
+		return c.json(dto!, 200);
+	});
+
+	v1.openapi(moveProject, async (c) => {
+		const { row, scope } = await appFor(c, c.req.valid("param").id, "edit");
+		const to = await requireWorkspace(c, c.req.valid("json").projectId, "edit").catch((err) => {
+			if (err instanceof RequestError && err.status === 404) throw notFound("project_not_found");
+			throw err;
+		});
+		// Another organization's project is one the caller cannot see from here.
+		if (to.org.id !== scope.org.id) throw notFound("project_not_found");
+		if (to.workspace.id === row.projectId) throw new RequestError(400, "same_project", "The app is already in that project.");
+		if (row.status === "deploying") throw new RequestError(409, "app_deploying", "The app is being deployed: move it once that is done.");
+		const [obj] = await db.select().from(object).where(eq(object.id, row.objectId));
+		if (!obj?.path || obj.deletedAt) throw new RequestError(409, "object_trashed", "This app is in the trash: restore it first.");
+		const from = liveRunnerWith(links, scope, OBJECTS_FEATURE);
+		const into = liveRunnerWith(links, to, OBJECTS_FEATURE);
+		const tree = await runnerCall(() => links.call(from, "objects.tree", { workspaceId: scope.workspace.id, bundle: obj.path! }));
+		if (tree.truncated) throw new RequestError(409, "app_too_large", "This app has too many files to move.");
+		// The bundle's own files, read before anything is made; `.meta/` mirrors are written again by the runner.
+		const files: { path: string; content: string; encoding: "utf8" | "base64" }[] = [];
+		for (const f of tree.files.filter((x) => !x.dir && !x.readOnly)) {
+			const read = await runnerCall(() => links.call(from, "objects.read", { workspaceId: scope.workspace.id, bundle: obj.path!, path: f.path }));
+			if (read.truncated) throw new RequestError(409, "app_too_large", `${f.path} is too large to move.`);
+			files.push({ path: f.path, content: read.content, encoding: read.encoding });
+		}
+		const made = await runnerCall(() => links.call(into, "objects.create", { workspaceId: to.workspace.id, kind: "app", title: tree.bundle.title, stem: row.subdomain }));
+		try {
+			// app.yaml last: its id is the source's, so the object keeps its identity.
+			for (const f of [...files.filter((x) => x.path !== "app.yaml"), ...files.filter((x) => x.path === "app.yaml")]) {
+				const saved = await runnerCall(() => links.call(into, "objects.write", { workspaceId: to.workspace.id, bundle: made.path, path: f.path, content: f.content, encoding: f.encoding }));
+				if (!saved.ok) throw new RequestError(409, "app_invalid", `${f.path} could not be written: ${saved.errors[0]?.message ?? saved.reason}`);
+			}
+		} catch (err) {
+			await links.call(into, "objects.trash", { workspaceId: to.workspace.id, bundle: made.path }).catch(() => {});
+			throw err;
+		}
+		await runnerCall(() => links.call(from, "objects.trash", { workspaceId: scope.workspace.id, bundle: obj.path! }));
+		await db.update(object).set({ projectId: to.workspace.id, path: made.path, title: tree.bundle.title, updatedAt: new Date() }).where(eq(object.id, obj.id));
+		const [updated] = await db.update(app).set({ projectId: to.workspace.id, updatedAt: new Date() }).where(eq(app.objectId, row.objectId)).returning();
+		console.info(JSON.stringify({ tag: "app_moved_project", appId: row.objectId, from: row.projectId, to: to.workspace.id, files: files.length }));
+		const [dto] = await dtos([updated!], await orgRunners(scope.org.id));
 		return c.json(dto!, 200);
 	});
 

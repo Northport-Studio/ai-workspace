@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { FOLDED_MODS, type FoldedMod } from "./mod/fold.ts";
 import { foldedModRedirect, itemTab, REDIRECT_ROWS, type RedirectLookups, type RedirectRowId, resolveRedirect, rewriteTaskRefs, taskRefItem } from "./redirects.ts";
 
 const lookups: RedirectLookups = {
@@ -71,6 +72,20 @@ describe("redirects (DM40)", () => {
 		await goes("/north/ACME/mods/tickets", "/north/ACME/items", "folded-mod");
 		await goes("/north/ACME/mods/hosting", "/north/ACME/apps", "folded-mod");
 		await goes("/north/w/main/mods/docs", "/north/ACME/docs", "folded-mod");
+	});
+
+	test("every folded mod: its id, its mods page and its old nav page all land on the app it folded into (O35)", async () => {
+		// Each folded mod's `mod.json` nav page, as the old sidebar linked it.
+		const navPages: Record<FoldedMod, string | null> = { tickets: "tickets", plan: "plan", "health-checks": "monitors", actions: "actions", docs: "docs", prototypes: "prototypes", hosting: "apps", running: "running", everything: "everything" };
+		for (const [id, fold] of Object.entries(FOLDED_MODS) as [FoldedMod, (typeof FOLDED_MODS)[FoldedMod]][]) {
+			const app = `/north/ACME/${fold.into}`;
+			for (const url of [`/north/w/main/mods/${id}`, `/north/ACME/mods/${id}`, `/north/w/main/${navPages[id] ?? id}`]) {
+				const u = new URL(url, "https://yard.test");
+				const found = await resolveRedirect("north", u.pathname, u.search, lookups);
+				expect(found?.place).toBe(fold.into);
+				expect(found?.href.startsWith(app)).toBe(true);
+			}
+		}
 	});
 
 	test("docs-mod: the folded Docs mod's page of one doc lands on that doc (A36)", async () => {

@@ -75,7 +75,7 @@
 					<Tag>{item.kind}</Tag>
 					<span class="flex min-w-[12ch] flex-1 flex-col">
 						<span class="min-w-0 truncate text-(length:--text-md)/(--lh) font-medium text-fg" title={item.name}>{item.name}</span>
-						{#if item.files}<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)" title={item.files} data-output-files>{item.files}</span>{/if}
+						{#if item.files}<span class="min-w-0 text-(length:--text-sm)/(--lh) text-(--text-2) [overflow-wrap:anywhere]" data-output-files>{item.files}</span>{/if}
 					</span>
 					{#if item.missing}
 						<Status label={`Needs ${item.missing} ${item.missing === 1 ? "value" : "values"}`} tone="warn" />

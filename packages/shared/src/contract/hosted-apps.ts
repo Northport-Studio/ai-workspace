@@ -196,6 +196,10 @@ export type HostedAppConfig = z.infer<typeof HostedAppConfig>;
 export const MoveAppRequest = z.object({ runnerId: z.string().min(1) }).meta({ id: "MoveAppRequest" });
 export type MoveAppRequest = z.infer<typeof MoveAppRequest>;
 
+/** Moving an app's bundle to another project of the same organization; it keeps its address and its runner. */
+export const MoveAppProjectRequest = z.object({ projectId: z.string().min(1).max(64) }).meta({ id: "MoveAppProjectRequest" });
+export type MoveAppProjectRequest = z.infer<typeof MoveAppProjectRequest>;
+
 /** What `/open-app` needs to know about an app address before it asks anything (no secrets; public). */
 export const AppGate = z
 	.object({ title: z.string(), access: AppAccess, host: z.string() })

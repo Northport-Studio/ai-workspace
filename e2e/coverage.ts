@@ -38,6 +38,11 @@ const AGENT = ["chat", "spec-flow", "project-page", "docs"] as const;
 const PAGES = ["walkthrough", "smoke"] as const;
 
 export const RULES: readonly Rule[] = [
+	{
+		why: "the phone (O54, O55): its shell, tab bar, More sheet and install prompt, the manifest and the service worker that keeps the static shell offline",
+		paths: ["apps/web/src/lib/shell/phone/**", "apps/web/src/service-worker/**", "apps/web/static/{manifest.webmanifest,install.js,theme.js}"],
+		run: ["phone", "shell", "inbox", "automations"],
+	},
 	// --- documentation the web app renders --------------------------------------------------------------------
 	{ why: "the public docs and legal pages' text (rendered at build time)", paths: ["docs/legal/*.md", "docs/public/**"], run: ["smoke"] },
 	{ why: "a view's frame: its shell page, its message protocol and its renderer", paths: ["apps/web/static/view-frame.html", "packages/shared/src/view/frame.ts", "packages/shared/ui/view/ViewFrame.svelte"], run: ["view-frame"] },

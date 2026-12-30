@@ -12,9 +12,11 @@
 		/** Without `onapprovediff`: Approve diff links here (the item's Changes tab). */
 		diffHref?: string;
 		onrequestchanges?: () => void;
+		/** A failed turn: Follow up puts what the agent should do next in the composer. */
+		onfollowup?: () => void;
 	}
 
-	let { card, title, href, onapprovediff, diffHref = "?tab=changes", onrequestchanges }: Props = $props();
+	let { card, title, href, onapprovediff, diffHref = "?tab=changes", onrequestchanges, onfollowup }: Props = $props();
 
 	const agent = $derived(agentMarkFor(card.provider ?? "claude"));
 	const tools = $derived<TurnRunTool[]>(
@@ -22,6 +24,7 @@
 	);
 	const tests = $derived(card.tests ? { passed: card.tests.passed, failed: card.tests.failed, skipped: card.tests.skipped, command: card.tests.command } : null);
 	const acting = $derived(card.diff && card.status !== "running");
+	const following = $derived(!!onfollowup && card.status === "failed");
 </script>
 
 {#snippet diffActions()}
@@ -30,4 +33,9 @@
 	{#if onrequestchanges}<Button size="sm" variant="ghost" icon="message-square" onclick={onrequestchanges}>Request changes</Button>{/if}
 {/snippet}
 
-<TurnRunCard {agent} {title} status={card.status} sub={card.sub} {tools} {tests} subagents={card.subagents} error={card.error} {href} actions={acting ? diffActions : undefined} />
+{#snippet cardActions()}
+	{#if acting}{@render diffActions()}{/if}
+	{#if following}<Button size="sm" variant={acting ? "ghost" : "secondary"} icon="corner-down-right" onclick={() => onfollowup?.()} data-follow-up>Follow up</Button>{/if}
+{/snippet}
+
+<TurnRunCard {agent} {title} status={card.status} sub={card.sub} {tools} {tests} subagents={card.subagents} error={card.error} {href} actions={acting || following ? cardActions : undefined} />

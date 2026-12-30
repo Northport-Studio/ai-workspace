@@ -31,6 +31,11 @@ export const MORE_LABELS: Record<MoreTab, { label: string; icon: IconName }> = {
 	mods: { label: "Mods", icon: "puzzle" },
 };
 
+/** The tabs the item page shows: Preview only while the project's Preview mod is on (`shellParts(featuresOff).preview`). */
+export function shownTabs(parts: { preview: boolean } = { preview: true }): ItemTab[] {
+	return ITEM_TABS.filter((tab) => tab !== "preview" || parts.preview);
+}
+
 /** The tab an address asks for: `?tab=changes`, a More tab (`?tab=context`), or a mod's (`?tab=mod:<key>`). */
 export interface TabChoice {
 	tab: ItemTab;

@@ -1,4 +1,5 @@
 import type { Preferences, ShellPrefs, ShellRightPanel } from "@yard/shared/contract";
+import { shellParts, type FeatureKey, type ShellParts } from "@yard/shared/mod";
 import { shellMode, type ShellMode } from "#lib/breakpoints.ts";
 import { FRAME_KEY, type BrowserFrame } from "#lib/state/layout.svelte.ts";
 
@@ -121,7 +122,23 @@ export class ShellFrame {
 	/** Where new runs go, per project id (`default` for all projects): a runner id or `cloud` (F41). */
 	runLocation = $state.raw<Record<string, string>>({});
 
+	/** Yard's features whose mod is off in the project in view (plan 05): the shell leaves their parts out. */
+	featuresOff = $state.raw<ReadonlySet<FeatureKey>>(new Set());
+
 	readonly #deps: FrameDeps;
+
+	/** Which of the shell's parts show (`shellParts`): the sidebar, the composer, the preview… */
+	get parts(): ShellParts {
+		return shellParts(this.featuresOff);
+	}
+
+	/** The project in view turned features off (or on): the sidebar mod off closes the sidebar's flyout too. */
+	setFeaturesOff(off: Iterable<FeatureKey>): void {
+		const next = new Set(off);
+		if (next.size === this.featuresOff.size && [...next].every((f) => this.featuresOff.has(f))) return;
+		this.featuresOff = next;
+		if (next.has("sidebar")) this.flyout = false;
+	}
 
 	/** How the shell lays itself out at the window's width now. */
 	get mode(): ShellMode {
@@ -130,12 +147,12 @@ export class ShellFrame {
 
 	/** Whether the sidebar is drawn beside the main area (not folded into the rail). */
 	get sidebarDocked(): boolean {
-		return this.mode === "wide" && this.sidebarOpen;
+		return this.parts.sidebar && this.mode === "wide" && this.sidebarOpen;
 	}
 
-	/** Whether the sidebar shows at all: docked, or as the flyout or drawer. */
+	/** Whether the sidebar shows at all: docked, or as the flyout or drawer. Never while the sidebar mod is off. */
 	get sidebarShown(): boolean {
-		return this.sidebarDocked || (this.mode !== "wide" && this.flyout);
+		return this.sidebarDocked || (this.parts.sidebar && this.mode !== "wide" && this.flyout);
 	}
 
 	constructor(deps: FrameDeps) {
@@ -197,6 +214,7 @@ export class ShellFrame {
 
 	/** Mod+\: the sidebar in a wide window, the flyout in a narrow one. */
 	toggleSidebar(): void {
+		if (!this.parts.sidebar) return;
 		if (this.mode === "wide") this.setSidebarOpen(!this.sidebarOpen);
 		else this.flyout = !this.flyout;
 	}

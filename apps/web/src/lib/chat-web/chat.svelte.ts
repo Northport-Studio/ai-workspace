@@ -17,7 +17,7 @@ import { ComposerState } from "#lib/composer/composer.svelte.ts";
 import type { TriggerChar } from "#lib/composer/triggers.ts";
 import type { ComposerSuggestion } from "#lib/composer/types.ts";
 import { messageBody } from "#lib/items/conversation.svelte.ts";
-import { agentDmKey, agentDmOf, chatSections, flatRows, pinnedOf, stepRow, threadRoots, type ChatAgent, type ChatAgentDm, type ChatProject, type ChatSection, type ChatStatus } from "./chat-model.ts";
+import { agentDmKey, agentDmOf, chatSections, flatRows, mergePins, messagePlace, stepRow, threadRoots, type ChatAgent, type ChatAgentDm, type ChatProject, type ChatSection, type ChatStatus } from "./chat-model.ts";
 import { loadAgentDms } from "./agent-dm-model.ts";
 
 export interface ChatDeps {
@@ -64,6 +64,8 @@ export class MessageStream {
 	readonly composer: ComposerState;
 	/** In a thread: the reply also goes to the channel. */
 	alsoInChannel = $state(false);
+	/** Every pinned message of the conversation, as the API lists them (`/pins`), not only the loaded ones. */
+	pins = $state.raw<ConversationMessageDto[]>([]);
 
 	constructor(
 		readonly chat: ChatSystem,
@@ -98,6 +100,7 @@ export class MessageStream {
 
 	/** A message that arrived live, or changed. */
 	take(message: ConversationMessageDto): void {
+		if (this.pins.some((m) => m.id === message.id)) this.pins = this.pins.map((m) => (m.id === message.id ? message : m));
 		if (this.belongs(message) || this.messages.some((m) => m.id === message.id)) this.messages = placeMessage(this.messages, message);
 		if (!this.thread && message.threadRootId && !message.alsoInChannel && message.conversationId === this.id && !this.messages.some((m) => m.id === message.id)) {
 			// A new reply: its root counts one more (a reply seen once only: `seq` grows).
@@ -118,6 +121,28 @@ export class MessageStream {
 		} finally {
 			this.loaded = true;
 		}
+	}
+
+	/** The conversation's pins from the API; what is loaded stays on top of them (`mergePins`). */
+	async loadPins(): Promise<void> {
+		try {
+			this.pins = (await unwrap(api.GET("/v1/conversations/{id}/pins", { params: { path: { id: this.id } } }))).messages;
+		} catch {
+			// The loaded pins still show.
+		}
+	}
+
+	/**
+	 * Brings a message of the main line into the loaded page: older pages are read until it is there (at most
+	 * `pages`). True when it is loaded now.
+	 */
+	async reveal(id: string, seq: number, pages = 20): Promise<boolean> {
+		for (let i = 0; i < pages && !this.messages.some((m) => m.id === id); i++) {
+			const first = this.messages[0];
+			if (!this.more || !first || first.seq <= seq) break;
+			await this.load(first.seq);
+		}
+		return this.messages.some((m) => m.id === id);
 	}
 
 	/** Sends the composer's message (its text, linked objects as references, and its files); the composer clears once it went. */
@@ -226,7 +251,23 @@ export class ChatSystem {
 	}
 
 	get pinned(): ConversationMessageDto[] {
-		return this.stream ? pinnedOf(this.stream.messages) : [];
+		if (!this.stream) return [];
+		return mergePins(this.stream.pins, [...this.stream.messages, ...(this.thread?.messages ?? [])]);
+	}
+
+	/**
+	 * Opens a message found by search or in Pinned: a reply only in its thread opens that thread; one of the main line
+	 * is loaded (older pages as needed). True when it is in the main line, for the page to scroll to.
+	 */
+	async openMessage(message: ConversationMessageDto): Promise<boolean> {
+		const stream = this.stream;
+		if (!stream || message.conversationId !== stream.id) return false;
+		const { thread } = messagePlace(message);
+		if (thread) {
+			this.deps.goto(this.href(stream.id, thread));
+			return false;
+		}
+		return stream.reveal(message.id, message.seq);
 	}
 
 	/** The composer's `@` suggestions: the org's people and the open conversation's members, then agents. */
@@ -352,6 +393,7 @@ export class ChatSystem {
 			this.files = [];
 			this.presence.join(conv.workspaceId, `conversation:${conv.id}`);
 			await stream.load();
+			void stream.loadPins();
 			void this.markRead(conv.id);
 		}
 		await this.openThread(thread);

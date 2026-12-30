@@ -209,7 +209,8 @@
 				{#each icons as name (name)}
 					<div class="flex flex-col items-center gap-1 rounded-(--r-2) p-2 text-fg hover:bg-(--hover)" title={name}>
 						<Icon {name} size={20} />
-						<span class="max-w-full truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{name}</span>
+						<!-- A long name wraps at its hyphens rather than losing its end: the name is what people copy. -->
+						<span class="max-w-full text-center [overflow-wrap:anywhere] font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{name}</span>
 					</div>
 				{/each}
 			</div>

@@ -163,6 +163,17 @@
 		min-width: 0;
 		min-height: 0;
 	}
+	/* At phone width the buttons go to a line of their own under the crumbs. */
+	.publish .p-main-head {
+		flex-wrap: wrap;
+		height: auto;
+		min-height: 44px;
+		padding-block: 6px;
+		row-gap: 4px;
+	}
+	.publish .p-main-actions {
+		flex-wrap: wrap;
+	}
 	p {
 		margin: 0;
 	}

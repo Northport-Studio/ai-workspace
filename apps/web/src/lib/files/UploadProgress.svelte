@@ -43,7 +43,7 @@
 							</span>
 						</div>
 						{#if entry.status === "uploading"}<Progress value={entry.progress * 100} label="Uploading {entry.name}" />{/if}
-						{#if entry.error}<span class="truncate text-(length:--text-xs)/(--lh) text-(--danger-text)" title={entry.error}>{entry.error}</span>{/if}
+						{#if entry.error}<span class="text-(length:--text-xs)/(--lh) text-(--danger-text) [overflow-wrap:anywhere]">{entry.error}</span>{/if}
 					</div>
 					{#if entry.status === "uploading" || entry.status === "queued"}
 						<IconButton size={24} label="Cancel {entry.name}" onclick={() => oncancel(entry.id)}><Icon name="x" class="p-i" /></IconButton>

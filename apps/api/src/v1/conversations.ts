@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
 import { AddMembersBody, AgentProposalDto, ApprovalRuleDto, ChatSummaryDto, DecideProposalBody, EditProposalBody, ShareSummaryBody, ConversationDto, ConversationMessageDto, ConversationMessages, CreateConversationBody, EditMessageBody, InboxDto, MarkReadBody, MessageFiles, messageUploadDir, Ok, PostMessageBody, ReactBody } from "@yard/shared/contract";
-import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import { agentProposal, approvalRule, chat, chatSummary, container, comment, commentThread, conversation, conversationMember, conversationMessage, conversationReaction, entityLink, searchDocument, user } from "../db/schema/index.ts";
@@ -11,6 +11,7 @@ import { entityChanged } from "../lib/entities/systems.ts";
 import { visibleKeys } from "../lib/links.ts";
 import { summaryPrompt } from "../lib/chat/prompt.ts";
 import { askOnce } from "../lib/one-shot.ts";
+import { likeContains } from "../lib/search.ts";
 import { proposalsOfMessages } from "../lib/proposals.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireLive, requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
@@ -20,6 +21,8 @@ const tags = ["conversations"];
 const WsParam = z.object({ ws: z.string() });
 const IdParam = z.object({ id: z.string() });
 const PAGE = 50;
+/** The most pins one conversation lists. */
+const PINS_MAX = 200;
 
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/conversations", tags, summary: "My conversations in a workspace: direct messages, channels and the project conversations I am in, with unread counts", request: { params: WsParam }, responses: { 200: jsonRes(z.array(ConversationDto)), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/conversations", tags, summary: "Start a direct message or a channel; a direct message with the same people is reused", request: { params: WsParam, body: jsonBody(CreateConversationBody) }, responses: { 200: jsonRes(ConversationDto), ...errorResponses } });
@@ -30,6 +33,15 @@ const messages = createRoute({
 	tags,
 	summary: "Messages of a conversation, newest last: the channel (with thread replies sent to it too), or one thread",
 	request: { params: IdParam, query: z.object({ before: z.coerce.number().int().optional(), thread: z.string().optional(), limit: z.coerce.number().int().min(1).max(200).optional() }) },
+	responses: { 200: jsonRes(ConversationMessages), ...errorResponses },
+});
+const pins = createRoute({ method: "get", path: "/conversations/{id}/pins", tags, summary: "Every pinned message of a conversation (its threads too), newest pin first", request: { params: IdParam }, responses: { 200: jsonRes(ConversationMessages), ...errorResponses } });
+const searchMessages = createRoute({
+	method: "get",
+	path: "/conversations/{id}/search",
+	tags,
+	summary: "Messages of one conversation whose text holds `q` (its threads too), newest first",
+	request: { params: IdParam, query: z.object({ q: z.string().trim().min(1).max(200), limit: z.coerce.number().int().min(1).max(100).optional() }) },
 	responses: { 200: jsonRes(ConversationMessages), ...errorResponses },
 });
 const post = createRoute({ method: "post", path: "/conversations/{id}/messages", tags, summary: "Post a message (Markdown with references; files under uploads/messages/<id>/)", request: { params: IdParam, body: jsonBody(PostMessageBody) }, responses: { 200: jsonRes(ConversationMessageDto), ...errorResponses } });
@@ -168,6 +180,31 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		const rows = await db.select().from(conversationMessage).where(and(...where)).orderBy(desc(conversationMessage.seq)).limit(limit + 1);
 		const page = rows.slice(0, limit).reverse();
 		return c.json({ messages: await messageDtos(db, page, scope.auth.user.id), more: rows.length > limit }, 200);
+	});
+
+	// The pins of the whole conversation, not only the page the browser has: a pin from last year still shows.
+	v1.openapi(pins, async (c) => {
+		const { conv, scope } = await open(c, c.req.valid("param").id);
+		const rows = await db
+			.select()
+			.from(conversationMessage)
+			.where(and(eq(conversationMessage.conversationId, conv.id), isNotNull(conversationMessage.pinnedAt), isNull(conversationMessage.deletedAt)))
+			.orderBy(desc(conversationMessage.pinnedAt))
+			.limit(PINS_MAX + 1);
+		return c.json({ messages: await messageDtos(db, rows.slice(0, PINS_MAX), scope.auth.user.id), more: rows.length > PINS_MAX }, 200);
+	});
+
+	// Search in one channel: its messages and thread replies, deleted ones never.
+	v1.openapi(searchMessages, async (c) => {
+		const { conv, scope } = await open(c, c.req.valid("param").id);
+		const { q, limit = 30 } = c.req.valid("query");
+		const rows = await db
+			.select()
+			.from(conversationMessage)
+			.where(and(eq(conversationMessage.conversationId, conv.id), isNull(conversationMessage.deletedAt), ilike(conversationMessage.body, likeContains(q))))
+			.orderBy(desc(conversationMessage.seq))
+			.limit(limit + 1);
+		return c.json({ messages: await messageDtos(db, rows.slice(0, limit), scope.auth.user.id), more: rows.length > limit }, 200);
 	});
 
 	v1.openapi(post, async (c) => {

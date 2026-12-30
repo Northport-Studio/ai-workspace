@@ -98,6 +98,22 @@
 		display: flex;
 		flex-direction: column;
 	}
+	/* At phone width the buttons go to a line of their own under the crumbs, and the status gives way with an ellipsis. */
+	.mod-header .p-main-head {
+		flex-wrap: wrap;
+		height: auto;
+		min-height: 44px;
+		padding-block: 6px;
+		row-gap: 4px;
+	}
+	.mod-header .p-main-actions {
+		flex-wrap: wrap;
+	}
+	.mod-header [data-mod-status] {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 	.mod-summary {
 		padding: var(--s3) var(--s4) var(--s2);
 		gap: var(--s2);

@@ -13,10 +13,12 @@ export default [
 			view: { control: "select", options: ["dm", "list", "channel", "thread"], label: "View" },
 			phone: { control: "boolean", label: "Phone" },
 			working: { control: "boolean", label: "Agent working" },
+			search: { control: "text", label: "Search in the channel" },
 		},
-		args: { view: "dm", phone: false, working: false },
+		args: { view: "dm", phone: false, working: false, search: "" },
 		presets: {
 			"Agent DM": {},
+			"Channel search": { view: "channel", search: "saturday" },
 			"Agent DM, working": { working: true },
 			"List on a phone": { view: "list", phone: true },
 			"Channel on a phone": { view: "channel", phone: true },

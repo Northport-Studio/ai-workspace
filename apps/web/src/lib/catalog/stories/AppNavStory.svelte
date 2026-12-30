@@ -154,7 +154,8 @@
 	{/if}
 	<span class="mt-2 block text-(length:--text-sm)/(--lh) text-(--text-2)">Last pick: {event}</span>
 {:else if kind === "TopNav"}
-	<div class="rounded-(--r-3) border border-line">
+	<!-- The bar spans the frame, as it spans a page; shrunk to its content it squeezed the switcher under the logo. -->
+	<div class="w-full min-w-0 rounded-(--r-3) border border-line">
 		{#if variant === "full"}
 			<TopNav homeHref="#TopNav" onsearch={() => (event = "Search")}>
 				{#snippet switchers()}
@@ -191,7 +192,7 @@
 			</TopNav>
 		{/if}
 	</div>
-	<span class="mt-2 block text-(length:--text-sm)/(--lh) text-(--text-2)">Last event: {event}</span>
+	<span class="mt-2 block w-full text-(length:--text-sm)/(--lh) text-(--text-2)">Last event: {event}</span>
 {:else if kind === "PresenceStack"}
 	<PresenceStack people={PRESENCE.slice(0, Math.min(count, PRESENCE.length))} max={3} {phone} open={shown && !phone} ontoggle={(v) => (shown = v)} oninvite={phone ? () => {} : undefined} />
 {:else if kind === "SettingsMenu"}

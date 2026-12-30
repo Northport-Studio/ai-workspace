@@ -29,7 +29,7 @@
 	</div>
 {:else if p.kind === "DropTarget"}
 	<div class="drops">
-		<DropTarget label="ENG-12 Fix login" state={(p.state || "idle") as "idle" | "armed" | "over" | "reject"} hint={p.state === "reject" ? "A file cannot link to itself" : undefined} hintAt="mid">
+		<DropTarget label="ENG-12 Fix login" state={(p.state || "idle") as "idle" | "armed" | "over" | "reject"} hint={p.state === "reject" ? "A file cannot link to itself" : undefined}>
 			<div class="zone"><Icon name="circle-dot" class="p-i" /> ENG-12 Fix login</div>
 		</DropTarget>
 	</div>
@@ -60,10 +60,12 @@
 	.drops {
 		width: 320px;
 	}
+	/* Tall enough that the hint, at the bottom, never lies over the target's name. */
 	.zone {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: var(--s2);
+		min-height: 96px;
 		padding: var(--s4);
 	}
 </style>

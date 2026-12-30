@@ -26,6 +26,7 @@
 	import InspectLayer from "#lib/inspect/InspectLayer.svelte";
 	import { inspect } from "#lib/inspect/inspect.svelte.ts";
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
+	import { setHoverViews } from "#lib/shell/chip/hover-views.ts";
 	import { ModLoader } from "#lib/views/mods.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import { chromeEntries, viewOfTab } from "#lib/shell/mod-slots.svelte.ts";
@@ -70,6 +71,8 @@
 	let { children } = $props();
 
 	const org = setOrgState(new OrgState());
+	// A chip's hover preview draws the mods' `entity.hover` views from the same registry.
+	setHoverViews(viewRegistry);
 	const slug = $derived(page.params.org ?? "");
 
 	$effect(() => {
@@ -175,6 +178,11 @@
 			loader.destroy();
 			if (projectMods === loader) projectMods = null;
 		};
+	});
+	// The features the project's mods turn off (plan 05): the shell leaves out the sidebar, the composer, the preview.
+	$effect(() => {
+		const off = inShell ? projectMods?.featuresOff : undefined;
+		untrack(() => shell.frame.setFeaturesOff(off ?? []));
 	});
 	$effect(() => {
 		const project = shell.project;
@@ -478,6 +486,7 @@
 				onhelp={() => commands.run("shortcuts")}
 				sidebarDocked={shell.frame.sidebarDocked}
 				ontogglesidebar={() => shell.frame.toggleSidebar()}
+				sidebar={shell.frame.parts.sidebar}
 			/>
 		{/snippet}
 		{#snippet overlays()}

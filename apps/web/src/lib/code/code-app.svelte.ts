@@ -20,6 +20,31 @@ export interface CodeRootOption {
 	readOnly: boolean;
 	/** The group in the column. */
 	group: "home" | "worktrees" | "repos";
+	/** A project's worktree: what its menu renames or removes. */
+	worktree?: WorktreeRef;
+}
+
+/** One project's worktree of a repository, as its Rename branch and Remove worktree act on it. */
+export interface WorktreeRef {
+	containerId: string;
+	title: string;
+	repo: string;
+	branch: string;
+	/** It has a pull request: the branch is pushed and keeps its name. */
+	pushed: boolean;
+	dirty: number;
+}
+
+/**
+ * A project's checkout `<slug>/<checkout>` as its worktree menu acts on it; null for a read-only or direct checkout,
+ * a removed worktree, a follow-up's (only the project's own worktree of a repository is renamed or removed), or a
+ * closed project.
+ */
+export function worktreeRef(container: ContainerDto, checkout: string): WorktreeRef | null {
+	if (container.closedAt) return null;
+	const repo = container.repos.find((r) => r.slug === checkout);
+	if (!repo || repo.mode !== "worktree" || repo.worktreeRemoved || repo.slug !== repo.repoSlug) return null;
+	return { containerId: container.id, title: container.title, repo: repo.repoSlug, branch: repo.branch, pushed: repo.pushed || repo.pr != null, dirty: repo.dirty };
 }
 
 /** The project's home first, then each open project's worktrees, then the reference clones. */
@@ -29,8 +54,11 @@ export function codeRoots(repos: readonly MountedRepo[], containers: readonly Co
 	for (const container of containers) {
 		if (container.closedAt) continue;
 		for (const repo of container.repos) {
-			if (repo.mode !== "worktree") continue;
-			out.push(option({ scope: "worktree", container: container.slug, repo: repo.slug }, `${container.title} · ${repo.slug}`, "git-branch", "worktrees"));
+			// A removed worktree has no files until the project is worked on again.
+			if (repo.mode !== "worktree" || repo.worktreeRemoved) continue;
+			const entry = option({ scope: "worktree", container: container.slug, repo: repo.slug }, `${container.title} · ${repo.slug}`, "git-branch", "worktrees");
+			const worktree = worktreeRef(container, repo.slug);
+			out.push(worktree ? { ...entry, worktree } : entry);
 		}
 	}
 	for (const mounted of repos) out.push(option({ scope: "repo", repo: mounted.repo.slug }, mounted.repo.slug, "book-marked", "repos", true));

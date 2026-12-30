@@ -62,7 +62,7 @@ export const PRODUCT_MENU: SiteMenuColumn[] = [
 			{ label: "Solo builders", href: "/pricing#solo", icon: "user", note: "Free, local, every app. Bring your own model keys." },
 			{ label: "Teams", href: "/pricing#studio", icon: "users", note: "One shared org, a project per product, remote boxes" },
 			{ label: "Client work", href: "/pricing#agency", icon: "briefcase", note: "Share a prototype, collect feedback as comments" },
-			{ label: "Stories", href: "/docs/examples", icon: "book-open", note: "How people build with Yard" },
+			{ label: "Stories", href: "/stories/northport", icon: "book-open", note: "Northport Studio runs its client sites in Yard" },
 		],
 	},
 ];
@@ -101,6 +101,7 @@ export const FOOTER_COLUMNS: { heading: string; links: NavLink[] }[] = [
 			{ label: "Pricing", href: "/pricing" },
 			{ label: "Download", href: "/download" },
 			{ label: "Status", href: "/status/yard" },
+			{ label: "Stories", href: "/stories/northport" },
 		],
 	},
 	{

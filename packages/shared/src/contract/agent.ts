@@ -1797,6 +1797,12 @@ export const PushDirectBody = z.object({ confirm: z.boolean().default(false) }).
 /** A checkout the project lists under `unmanagedWorktrees`, by its `path`. */
 export const UnmanagedWorktreeBody = z.object({ path: z.string().min(1).max(500) }).meta({ id: "UnmanagedWorktreeBody" });
 
+/** The new name of a project worktree's branch (`git branch -m`), before it is pushed. */
+export const RenameWorktreeBranchBody = z.object({ branch: z.string().min(1).max(250) }).meta({ id: "RenameWorktreeBranchBody" });
+
+/** Removes a project worktree's checkout, its branch kept; `force` also when it has uncommitted files, which are lost. */
+export const RemoveWorktreeBody = z.object({ force: z.boolean().optional() }).meta({ id: "RemoveWorktreeBody" });
+
 /** What removing an unmanaged checkout would leave behind, asked before it is removed. */
 export const UnmanagedWorktreeCheck = z
 	.object({

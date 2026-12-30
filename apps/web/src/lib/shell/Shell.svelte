@@ -56,6 +56,8 @@
 
 	const frame = $derived(shell.frame);
 	const mode = $derived(frame.mode);
+	// The sidebar mod off (`featuresOff` has `sidebar`): no sidebar at all, docked, flyout or the phone's drawer.
+	const sidebarOn = $derived(frame.parts.sidebar);
 	const docked = $derived(frame.sidebarDocked);
 	const statusRow = $derived(frame.statusBar);
 
@@ -100,6 +102,7 @@
 {#snippet sidebar(style?: string)}
 	<Sidebar {shell} {pathname} {onclassic} {style} />
 {/snippet}
+{#snippet phoneSidebar()}<Sidebar {shell} {pathname} {onclassic} />{/snippet}
 
 {#if mode === "phone"}
 	<PhoneShell
@@ -112,14 +115,14 @@
 		chrome={shell.phone}
 		{moreOpen}
 		onmore={(open) => (moreOpen = open)}
-		sidebarOpen={frame.flyout}
-		onsidebar={(open) => (frame.flyout = open)}
+		sidebarOpen={frame.flyout && sidebarOn}
+		onsidebar={(open) => (frame.flyout = open && sidebarOn)}
+		sidebar={sidebarOn ? phoneSidebar : undefined}
 		{onsearch}
 		{fab}
 		{onclassic}
 		{contained}
 	>
-		{#snippet sidebar()}<Sidebar {shell} {pathname} {onclassic} />{/snippet}
 		{@render body()}
 	</PhoneShell>
 {:else}
@@ -133,7 +136,7 @@
 			{@render top?.()}
 			<div class="p-main-body" data-mount="panes">{@render body()}</div>
 			{#if bottom}<div class="bottom" data-mount="bottom">{@render bottom()}</div>{/if}
-			{#if !docked && frame.flyout}
+			{#if !docked && frame.flyout && sidebarOn}
 				<button type="button" class="scrim" aria-label="Close the sidebar" onclick={() => (frame.flyout = false)}></button>
 				<div class="flyout">{@render sidebar(`width: ${frame.sidebarWidth}px`)}</div>
 			{/if}
@@ -147,7 +150,7 @@
 				{#if shell.count("runs")}<StatusItem icon="loader-circle" label="{shell.count('runs')} running" />{/if}
 				{#snippet right()}
 					{@render status?.()}
-					{#if !docked}<StatusItem icon="panel-left" label="Sidebar" onpress={() => frame.toggleSidebar()} />{/if}
+					{#if !docked && sidebarOn}<StatusItem icon="panel-left" label="Sidebar" onpress={() => frame.toggleSidebar()} />{/if}
 				{/snippet}
 			</StatusBar>
 		{/if}

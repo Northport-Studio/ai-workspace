@@ -6,14 +6,18 @@
 	 */
 	import { tick } from "svelte";
 	import type { Hue } from "@yard/shared/ui";
-	import { Button, ChannelHead, DialogFooter, DialogHeader, Icon, Menu, MenuDivider, MenuItem, Modal, Popover, TextField } from "@yard/shared/ui";
+	import type { ConversationMessageDto } from "@yard/shared/contract";
+	import { Button, ChannelHead, DialogFooter, DialogHeader, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, Popover, SearchField, TextField } from "@yard/shared/ui";
 	import { messageFileName } from "#lib/messages/messages.svelte.ts";
 	import Composer from "#lib/composer/Composer.svelte";
 	import { composerProps } from "#lib/composer/composer.svelte.ts";
 	import ChatMessage from "./ChatMessage.svelte";
-	import { clock, composerPlaceholder, editLastKey, headTitle, isAgentDm, linkedRefs, streamLines } from "./chat-model.ts";
+	import RefHover from "#lib/shell/chip/RefHover.svelte";
+	import { getShellState } from "#lib/shell/shell.svelte.ts";
+	import { clock, composerPlaceholder, editLastKey, headTitle, isAgentDm, linkedRefs, searchSnippet, streamLines } from "./chat-model.ts";
 	import { messageFileSrc, type ChatSystem, type MessageStream } from "./chat.svelte.ts";
 	import { messageActions } from "./message-actions.ts";
+	import { ChannelSearch } from "./channel-search.svelte.ts";
 	import type { Snippet } from "svelte";
 
 	interface Props {
@@ -23,9 +27,13 @@
 		onback?: () => void;
 		/** Mods' `chat.card` views, at the end of the log. */
 		cards?: Snippet;
+		/** The channel's search (a stand-in in the catalog); made here for the conversation when not given. */
+		channelSearch?: ChannelSearch;
 	}
 
-	let { chat, stream, onback, cards }: Props = $props();
+	let { chat, stream, onback, cards, channelSearch }: Props = $props();
+	// The project's Composer mod off (plan 05): its channels read only (the mods read are the project in view's). Agents still post.
+	const shellState = getShellState();
 
 	let log = $state<HTMLElement | null>(null); // ui-state: the message log, to keep it at the bottom
 	let editing = $state<string | null>(null); // ui-state: the message being edited in place
@@ -37,6 +45,7 @@
 
 	const me = $derived(chat.deps.me()?.id ?? "");
 	const conv = $derived(chat.byId(stream.id) ?? stream.conversation);
+	const composerOff = $derived(!!shellState && !shellState.frame.parts.composer && !!conv?.workspaceId && shellState.project?.id === conv.workspaceId);
 	const agent = $derived(isAgentDm(conv, me));
 	const kind = $derived(agent ? "agent" : conv.kind === "dm" ? "dm" : "channel");
 	const lines = $derived(streamLines(stream.messages.filter((m) => !m.threadRootId || m.alsoInChannel)));
@@ -48,6 +57,9 @@
 	const pinned = $derived(chat.pinned);
 	const openThread = $derived(chat.thread?.thread ?? null);
 	const editActions = { set: (id: string | null) => (editing = id) };
+	// The channel's search: made again for each conversation, so a query never carries over.
+	const search = $derived(channelSearch ?? new ChannelSearch(stream.id));
+	let found = $state<string | null>(null); // ui-state: the message a search hit or a pin just opened, marked a moment
 
 	// Stays at the bottom as messages come, unless scrolled up to read.
 	let atBottom = true;
@@ -79,9 +91,15 @@
 		if (last) editing = last.id;
 	}
 
-	function jump(id: string) {
+	/** A pin or a search hit: opens its thread, or loads the main line back to it and scrolls there. */
+	async function jump(message: ConversationMessageDto) {
 		pinnedAt = null;
-		document.getElementById(`m-${id}`)?.scrollIntoView({ block: "center" });
+		atBottom = false;
+		if (!(await chat.openMessage(message))) return;
+		await tick();
+		document.getElementById(`m-${message.id}`)?.scrollIntoView({ block: "center" });
+		found = message.id;
+		setTimeout(() => found === message.id && (found = null), 1600);
 	}
 
 	async function saveChannel() {
@@ -108,7 +126,40 @@
 		onfiles={(a) => ((filesAt = a), void chat.loadFiles())}
 		onmembers={(a) => (membersAt = a)}
 		onmenu={(a) => (menuAt = a)}
-	/>
+	>
+		{#snippet actions()}
+			{#if !onback}<IconButton label="Search in {kind === 'channel' ? 'channel' : 'conversation'}" onclick={() => (search.open ? search.close() : search.show())} data-channel-search-toggle><Icon name="search" size={16} /></IconButton>{/if}
+		{/snippet}
+	</ChannelHead>
+	{#if search.open}
+		<div class="csearch" data-channel-search>
+			<div class="csearch-row">
+				<SearchField class="csearch-field" value={search.query} onchange={(v) => search.type(v)} onsubmit={() => void search.run()} placeholder="Search in {headTitle(conv)}" autofocus />
+				<IconButton label="Close search" onclick={() => search.close()}><Icon name="x" size={16} /></IconButton>
+			</div>
+			{#if search.error}
+				<div class="p-alert danger" role="alert">{search.error}</div>
+			{:else if search.loading && !search.results.length}
+				<p class="p-c3 csearch-note">Searching…</p>
+			{:else if search.searched && !search.results.length}
+				<p class="p-c3 csearch-note">No messages hold “{search.searched}”.</p>
+			{:else if search.results.length}
+				<ul class="plist" aria-label="Search results">
+					{#each search.results as m (m.id)}
+						<li>
+							<button type="button" class="prow" onclick={() => void jump(m)} data-search-hit={m.id}>
+								<b>{m.author.name}</b>
+								<span class="p-c3">{clock(m.createdAt)}</span>
+								{#if m.threadRootId && !m.alsoInChannel}<span class="p-c3">in thread</span>{/if}
+								<span class="ptext">{searchSnippet(m.body, search.searched ?? search.query)}</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+				{#if search.more}<p class="p-c3 csearch-note">Showing the newest {search.results.length}. Search for more words to narrow it.</p>{/if}
+			{/if}
+		</div>
+	{/if}
 	<div class={["p-chat-log", stream.loaded && !lines.length && !stream.error && "top"]} bind:this={log} onscroll={scrolled} role="log" aria-live="polite" aria-label="Messages">
 		{#if !stream.loaded}
 			<p class="p-c3 note">Loading…</p>
@@ -123,13 +174,16 @@
 			</div>
 		{:else}
 			{#if stream.more}<button type="button" class="p-btn ghost sm older" onclick={older}>Load older messages</button>{/if}
+			<!-- The refs in the messages (mentions, `item:` links, a mod's entity) show their hover previews. -->
+			<RefHover workspaceId={conv.workspaceId ?? null}>
 			{#each lines as line (line.key)}
 				{#if line.kind === "day"}
 					<div class="p-daysep" role="separator">{line.label}</div>
 				{:else}
-					<ChatMessage message={line.message} cont={line.cont} threadOpen={openThread === line.message.id} threadHref={chat.href(conv.id, line.message.id)} editing={editing === line.message.id} {...messageActions(chat, stream, line.message, editActions)} />
+					<ChatMessage found={found === line.message.id} message={line.message} cont={line.cont} threadOpen={openThread === line.message.id} threadHref={chat.href(conv.id, line.message.id)} editing={editing === line.message.id} {...messageActions(chat, stream, line.message, editActions)} />
 				{/if}
 			{/each}
+			</RefHover>
 		{/if}
 		<!-- Mods' cards in the stream (plan O34 slot `chat.card`), which the route draws. -->
 		{@render cards?.()}
@@ -137,7 +191,11 @@
 	{#if stream.error && stream.messages.length}<div class="p-alert danger err" role="alert">{stream.error}</div>{/if}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="send" onkeydowncapture={(e) => editLastKey(e, stream.composer.value, editLast)}>
-		<Composer {...composerProps(stream.composer)} placeholder={composerPlaceholder(conv)} sources={["upload"]} label={composerPlaceholder(conv)} onSubmit={() => void stream.send().then((ok) => ok && (atBottom = true))} />
+		{#if composerOff}
+			<div class="p-alert info" role="note" data-composer-off><Icon name="message-square" class="p-i" /><div>Composer is off in this project: the channel can be read, not written to.</div></div>
+		{:else}
+			<Composer {...composerProps(stream.composer)} placeholder={composerPlaceholder(conv)} sources={["upload"]} label={composerPlaceholder(conv)} onSubmit={() => void stream.send().then((ok) => ok && (atBottom = true))} />
+		{/if}
 	</div>
 </section>
 
@@ -146,7 +204,7 @@
 		{#if pinned.length}
 			<ul class="plist">
 				{#each pinned as m (m.id)}
-					<li><button type="button" class="prow" onclick={() => jump(m.id)}><b>{m.author.name}</b> <span class="p-c3">{clock(m.createdAt)}</span><span class="ptext">{m.body || "A file"}</span></button></li>
+					<li><button type="button" class="prow" onclick={() => void jump(m)}><b>{m.author.name}</b> <span class="p-c3">{clock(m.createdAt)}</span><span class="ptext">{m.body || "A file"}</span></button></li>
 				{/each}
 			</ul>
 		{:else}
@@ -292,6 +350,27 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.csearch {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 8px 16px;
+		border-bottom: 1px solid var(--line);
+	}
+	.csearch-row {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.csearch-row :global(.csearch-field) {
+		flex: 1;
+		min-width: 0;
+	}
+	.csearch-note {
+		margin: 0;
+		padding: 2px 8px;
 	}
 	.form {
 		display: flex;

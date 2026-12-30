@@ -70,6 +70,16 @@
 		color: inherit;
 		cursor: pointer;
 	}
+	/* A narrow column: the path and the count wrap under the title rather than end in an ellipsis. */
+	button.p-row.tall {
+		height: auto;
+		min-height: 44px;
+		padding-block: var(--s1);
+	}
+	.p-row-main > .p-row-sub {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
 	.grow {
 		flex: 1;
 		min-width: 0;

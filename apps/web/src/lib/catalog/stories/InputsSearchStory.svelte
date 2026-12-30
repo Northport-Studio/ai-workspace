@@ -14,4 +14,5 @@
 	const shown = $derived(tokens ? all.filter((t) => !removed.includes(t.key)) : []);
 </script>
 
-<SearchField value={typed ?? value} onchange={(v) => (typed = v)} tokens={shown} onremovetoken={(key) => (removed = [...removed, key])} shortcut={shortcut || undefined} size={large ? "lg" : "md"} show={focus ? "focus" : undefined} placeholder="Search issues" />
+<!-- The field fills its row: 420px at most, the frame's width on a phone. -->
+<div class="w-full max-w-[420px]"><SearchField value={typed ?? value} onchange={(v) => (typed = v)} tokens={shown} onremovetoken={(key) => (removed = [...removed, key])} shortcut={shortcut || undefined} size={large ? "lg" : "md"} show={focus ? "focus" : undefined} placeholder="Search issues" /></div>

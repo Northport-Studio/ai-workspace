@@ -5,6 +5,7 @@
 import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
 import type { ChatController } from "#lib/chat/chat.svelte.ts";
 import { AgentDmSystem } from "#lib/chat-web/agent-dm.svelte.ts";
+import { ChannelSearch } from "#lib/chat-web/channel-search.svelte.ts";
 import { ChatSystem, MessageStream } from "#lib/chat-web/chat.svelte.ts";
 
 const ME = { id: "u-me", name: "Mira Holm", image: null };
@@ -60,6 +61,18 @@ const THREAD = [
 	msg(6, OSKAR, "Yes please, the circular one is blunt.", { threadRootId: "m2" }),
 	msg(7, ME, "I'll bring coffee on Saturday.", { threadRootId: "m2", reactions: [{ emoji: "☕", count: 3, mine: false }] }),
 ];
+
+/** The channel's search on the demo messages (the channel and its thread): `q` already typed and searched. */
+export function demoChannelSearch(q: string): ChannelSearch {
+	const all = [...CHANNEL, ...THREAD.slice(1)];
+	const search = new ChannelSearch("c-shed", { search: async (_id, text) => ({ messages: all.filter((m) => m.body.toLowerCase().includes(text.toLowerCase())).reverse(), more: false }), wait: 0 });
+	search.show();
+	if (q) {
+		search.type(q);
+		void search.run();
+	}
+	return search;
+}
 
 /** Chat with the list, a channel and a thread, as Chat at 390 shows them. */
 export function demoChat(): { chat: ChatSystem; stream: MessageStream; thread: MessageStream } {

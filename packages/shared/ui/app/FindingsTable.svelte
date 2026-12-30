@@ -35,7 +35,7 @@
 
 <section class="flex min-w-0 flex-col gap-2" data-findings-table aria-label={title}>
 	<header class="flex flex-wrap items-center gap-2">
-		<div class="min-w-0 flex-1">
+		<div class="min-w-48 flex-1">
 			<h3 class="m-0 text-(length:--text-md)/(--lh) font-bold text-fg">{title}</h3>
 			{#if summary}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{summary}</p>{/if}
 		</div>

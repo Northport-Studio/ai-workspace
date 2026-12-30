@@ -20,7 +20,9 @@
 .site-addon-price { font-size: 13px; color: var(--text-2); white-space: nowrap; }
 .site-addon-price b { font-size: 20px; color: var(--text); }
 .site-footnote { margin: 14px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.5; }
-.site-compare-wrap { overflow-x: auto; }
+/* The table's heads stick under the bar, so the wrapper is no scroll box on a wide screen: a scroll box would hold
+   them 60px down inside the table, over the first rows. A phone scrolls the table sideways and the heads stay put. */
+.site-compare-wrap { overflow-x: visible; }
 .site-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: center; padding: 28px; border-radius: var(--r-3);
   background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
 .site-ask p { margin: 6px 0 0; color: var(--text-2); }
@@ -61,7 +63,8 @@
   .p-site-plan + .p-site-plan { box-shadow: inset 0 1px 0 var(--line); }
   .p-site-plan.featured { box-shadow: inset 0 1px 0 var(--line), inset 2px 0 0 var(--accent); }
   .p-site-compare { min-width: 620px; }
-  .p-site-compare th { top: 56px; }
+  .site-compare-wrap { overflow-x: auto; }
+  .p-site-compare th { position: static; }
   .p-site-nav-end .p-btn.lg { height: 34px; padding: 0 12px; }
   .p-site-nav-end .site-signin { display: none; }
   .p-site-actions .p-btn.xl { width: 100%; justify-content: center; }

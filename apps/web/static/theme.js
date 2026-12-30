@@ -22,5 +22,9 @@ try {
 	if (theme === "light" || theme === "dark") {
 		root.dataset.theme = theme;
 		document.querySelector('meta[name="color-scheme"]').content = theme;
+		// The bar colour follows the chosen theme, not the system's (Pane's --panel; app.html has both).
+		document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+			m.content = theme === "dark" ? "#1b1b1a" : "#f3f2ef";
+		});
 	}
 } catch (e) {}

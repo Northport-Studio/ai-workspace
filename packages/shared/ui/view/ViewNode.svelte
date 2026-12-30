@@ -69,6 +69,7 @@
 		const value = fieldOf(row, field);
 		if (as === "money" || as === "number" || as === "percent" || as === "bytes" || as === "relative" || as === "date") return formatValue(value, as);
 		if (as === "tags" && Array.isArray((value as { tags?: unknown })?.tags)) return ((value as { tags: string[] }).tags ?? []).join(", ");
+		if (Array.isArray(value)) return value.filter((one) => typeof one === "string" || typeof one === "number").join(", ");
 		if (value && typeof value === "object") return String((value as { text?: unknown; label?: unknown; state?: unknown; on?: unknown }).text ?? (value as { label?: unknown }).label ?? (value as { state?: unknown }).state ?? (value as { on?: unknown }).on ?? "");
 		return value === undefined || value === null ? "" : String(value);
 	};
@@ -253,7 +254,7 @@
 						{#if st?.label}<Status label={st.label} tone={st.tone} variant="icon" />{/if}
 						<button type="button" class="flex min-w-0 flex-1 flex-col text-left" onclick={() => host.onopen?.(row)}>
 							<span class="truncate text-(length:--text-sm)/(--lh)">{p.title ? cell(row, p.title, "text") : titleOf(row)}</span>
-							{#if p.subtitle}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{cell(row, p.subtitle, "text")}</span>{/if}
+							{#if p.subtitle && cell(row, p.subtitle, "text")}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{cell(row, p.subtitle, "text")}</span>{/if}
 						</button>
 					</li>
 				{/each}

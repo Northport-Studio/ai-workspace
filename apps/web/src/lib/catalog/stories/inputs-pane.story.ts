@@ -1,9 +1,9 @@
-import { Switch } from "@yard/shared/ui";
 import { defineStory } from "../story.ts";
 import InputsInlineEditStory from "./InputsInlineEditStory.svelte";
 import InputsRadioStory from "./InputsRadioStory.svelte";
 import InputsSearchStory from "./InputsSearchStory.svelte";
 import InputsSliderStory from "./InputsSliderStory.svelte";
+import TickStory from "./TickStory.svelte";
 
 const section = "inputs";
 
@@ -14,7 +14,6 @@ export default [
 		section,
 		note: "search with filter tokens: Backspace in the empty field takes the last token off, Escape clears the text",
 		render: InputsSearchStory,
-		frame: { width: 420 },
 		argTypes: { value: { control: "text" }, tokens: { control: "boolean", label: "Filter tokens" }, shortcut: { control: "text" }, large: { control: "boolean", label: "Large" }, focus: { control: "boolean", label: "Draw focus" } },
 		args: { value: "", tokens: true, shortcut: "⌘K", large: false, focus: false },
 		presets: { Tokens: {}, Plain: { tokens: false }, Typed: { value: "login", tokens: false }, Focus: { focus: true }, Large: { large: true, tokens: false } },
@@ -74,9 +73,9 @@ export default [
 		title: "Switch",
 		section,
 		note: "Pane's name for Toggle (the same component): an on/off setting that applies at once",
-		render: Switch,
+		render: TickStory,
 		argTypes: { label: { control: "text" }, checked: { control: "boolean" }, disabled: { control: "boolean" }, show: { control: "select", options: ["", "hover", "focus"], label: "Draw state" } },
-		args: { label: "Auto-merge", checked: true, disabled: false, show: "" },
+		args: { kind: "switch", label: "Auto-merge", checked: true, disabled: false, show: "" },
 		presets: { On: {}, Off: { checked: false }, Focus: { show: "focus" }, Disabled: { disabled: true } },
 	}),
 ];

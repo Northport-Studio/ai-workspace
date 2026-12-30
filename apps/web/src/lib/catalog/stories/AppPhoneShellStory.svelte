@@ -9,7 +9,7 @@
 	import PhoneShell from "#lib/shell/phone/PhoneShell.svelte";
 	import { PhoneChrome, type MoreRow, type PhoneTabLink } from "#lib/shell/phone/phone.svelte.ts";
 
-	let p: { page?: string; more?: boolean; inspect?: boolean; hidden?: boolean } = $props();
+	let p: { page?: string; more?: boolean; inspect?: boolean; hidden?: boolean; install?: string; tall?: boolean } = $props();
 
 	const chrome = new PhoneChrome();
 	const inspect = new Inspect(() => null);
@@ -22,6 +22,11 @@
 	});
 	$effect(() => {
 		chrome.scrolledAway = !!p.hidden;
+	});
+	// Add to home screen (O54) as Chromium (Install) or Safari on an iPhone (the steps) offers it.
+	$effect(() => {
+		const kind = p.install === "prompt" || p.install === "ios" ? p.install : null;
+		untrack(() => chrome.install.preview(kind));
 	});
 	$effect(() => {
 		if (p.inspect) untrack(() => inspect.open());
@@ -55,7 +60,7 @@
 	});
 </script>
 
-<div class="frame" bind:this={frame}>
+<div class={["frame", { tall: p.tall }]} bind:this={frame}>
 	<PhoneShell
 		title={inner ? "SHED-41" : p.page === "items" ? "Items" : "Home"}
 		sub="Garden shed"
@@ -110,6 +115,9 @@
 		overflow: hidden;
 		border-radius: var(--r-3);
 		box-shadow: var(--shadow-2);
+	}
+	.frame.tall {
+		height: 844px;
 	}
 	.window {
 		position: absolute;

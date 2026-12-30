@@ -3,34 +3,9 @@ import MiscBoards from "./MiscBoards.svelte";
 
 const section = "boards";
 const embeds = ["note", "image", "link", "file", "code", "project", "prototype", "linked file", "repo", "doc", "research", "gone", "canvas", "canvas gone"];
-const modes = ["ask", "work", "prototype", "investigate", "refine"];
 const openArg = { open: { control: "action", target: "open", label: "Open" } } as const;
 
 export default [
-	defineStory({
-		component: "Composer",
-		title: "Composer: over a doc",
-		section,
-		note: "the work variant floating over a doc: attachments, repository and file chips, the modes, where the project goes, Create a spec first; Prototype with Specify; Refine on an open round; offline",
-		render: MiscBoards,
-		surface: "deep",
-		argTypes: {
-			mode: { control: "select", options: modes },
-			value: { control: "text" },
-			specFirst: { control: "boolean", label: "Spec first" },
-			attachments: { control: "boolean" },
-			chips: { control: "boolean" },
-			offline: { control: "boolean" },
-		},
-		args: { kind: "Composer", mode: "work", value: "Build the new navigation: one sidebar with a splitter, no Work or Boards headers.", specFirst: true, attachments: true, chips: true, offline: false },
-		presets: {
-			Work: {},
-			Prototype: { mode: "prototype" },
-			Refine: { mode: "refine", value: "", attachments: false, chips: false },
-			Ask: { mode: "ask", value: "Which screens does this touch?" },
-			Offline: { mode: "ask", offline: true, attachments: false },
-		},
-	}),
 	defineStory({
 		component: "DocEmbed",
 		title: "DocEmbed",

@@ -107,3 +107,26 @@ export const CreateProjectResult = z
 	})
 	.meta({ id: "CreateProjectResult" });
 export type CreateProjectResult = z.infer<typeof CreateProjectResult>;
+
+/**
+ * Duplicate project: a new project with the source's settings, parts, saved views (shared ones and the caller's own),
+ * repositories (cloned again), machines, the caller's agent accounts on it and its secrets. Items are copied only with
+ * `items` (open ones, as planned, under new numbers). `runnerId` defaults to the source's computer.
+ */
+export const DuplicateProjectBody = z
+	.object({
+		name: z.string().trim().min(1).max(60),
+		key: ProjectKey.optional(),
+		runnerId: z.string().optional(),
+		items: z.boolean().default(false),
+	})
+	.meta({ id: "DuplicateProjectBody" });
+export type DuplicateProjectBody = z.infer<typeof DuplicateProjectBody>;
+
+export const DuplicateProjectResult = CreateProjectResult.extend({
+	/** The project it was copied from. */
+	sourceId: z.string(),
+	/** Saved views copied. */
+	views: z.number().int(),
+}).meta({ id: "DuplicateProjectResult" });
+export type DuplicateProjectResult = z.infer<typeof DuplicateProjectResult>;

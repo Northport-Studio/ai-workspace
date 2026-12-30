@@ -14,10 +14,13 @@
 	const lines = $derived(answered ? [{ id: "1", agent: false, who: "Ada Lind", text: "What is left on this?" }, { id: "2", agent: true, who: "Claude", text: "Two things: the retry test and the docs note." }] : []);
 </script>
 
-<div style="width: 380px; height: 560px; display: flex; flex-direction: column">
-	{#if part === "row"}
+{#if part === "row"}
+	<div style="width: 380px">
 		<LookingAtRow {chips} ondrop={drop} onrestore={restore} />
-	{:else}
+	</div>
+{:else}
+	<!-- The panel as it sits in the right panel: its own ground and edge, the composer at the bottom. -->
+	<div style="width: 380px; height: 560px; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-3); overflow: hidden">
 		<AskPanel agent="claude" {chips} {lines} canOpen={answered} ondrop={drop} onrestore={restore} />
-	{/if}
-</div>
+	</div>
+{/if}

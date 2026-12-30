@@ -65,11 +65,21 @@ export function httpTests(): TestsApi {
 export interface RunApi {
 	detail(id: string): Promise<RunDetail>;
 	fix(id: string, body: RunFixBody): Promise<RunFixResult>;
+	/** The address of one of the run's artifacts (`GET /v1/runs/{id}/artifact`); `download` saves it instead of showing it. */
+	artifactUrl?(id: string, path: string, download?: boolean): string;
+}
+
+/** `GET /v1/runs/{id}/artifact?path=…`, with `download=1` when the file is to be saved. */
+export function runArtifactUrl(id: string, path: string, download = false): string {
+	const q = new URLSearchParams({ path });
+	if (download) q.set("download", "1");
+	return `${API_URL}/v1/runs/${encodeURIComponent(id)}/artifact?${q}`;
 }
 
 export function httpRun(): RunApi {
 	return {
 		detail: (id) => unwrap(api.GET("/v1/runs/{id}/detail", { params: { path: { id } } })),
 		fix: (id, body) => unwrap(api.POST("/v1/runs/{id}/fix", { params: { path: { id } }, body })),
+		artifactUrl: runArtifactUrl,
 	};
 }

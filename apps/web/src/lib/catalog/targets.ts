@@ -236,4 +236,21 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// ── Wave 9: the org home (O3) and New project (O5) ──
 	{ id: "org-home", path: "/:org/all", waitFor: "[data-page='org-home'] [data-project], [data-page='org-home'] [data-home-empty]", needsStack: true, as: "alex" },
 	{ id: "new-project", path: "/:org/all?new=project", waitFor: "[data-dialog='new-project'] [data-create-project]", needsStack: true, as: "alex" },
+	// ── Wave 10: the phone (O54, O55), at 390 × 844 on a touch screen; the tap-target check runs on each ──
+	{ id: "phone-shell", path: "/:org/inbox", waitFor: "[data-shell='phone'] .p-tabbar", needsStack: true, as: "alex", only: "mobile", touch: true },
+	{ id: "phone-more", path: "/:org/inbox", waitFor: "[data-phone-more] nav a", steps: [{ click: "[data-shell='phone'] .p-tabbar button[aria-haspopup='dialog']" }], needsStack: true, as: "alex", only: "mobile", touch: true },
+	{ id: "phone-inbox", path: "/:org/inbox", waitFor: "[data-shell='phone'] [data-inbox-list], [data-shell='phone'] .p-empty", needsStack: true, as: "alex", only: "mobile", touch: true },
+	{ id: "phone-items", path: "/:org/all/items", waitFor: "[data-shell='phone'] [data-items-list], [data-shell='phone'] .p-empty", needsStack: true, as: "alex", only: "mobile", touch: true },
+	{
+		id: "phone-start-work",
+		path: "/:org/all/items",
+		waitFor: "[data-start-work-sheet] [data-start-work-go]",
+		steps: [{ click: "[data-items-list] [data-item-row]" }, { click: "[data-item-start]" }],
+		needsStack: true,
+		as: "alex",
+		only: "mobile",
+		touch: true,
+	},
+	{ id: "phone-doc", path: "/:org/all/docs", waitFor: "[data-shell='phone'] [data-doc-page]", steps: [{ click: "[data-docs-list] a" }], needsStack: true, as: "alex", only: "mobile", touch: true },
+	{ id: "phone-automations", path: "/:org/all/automations", waitFor: "[data-shell='phone'] [data-automations-page]", needsStack: true, as: "alex", only: "mobile", touch: true },
 ];

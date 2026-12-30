@@ -20,6 +20,31 @@ describe("code app", () => {
 		]);
 	});
 
+	test("roots: removed worktrees are skipped; only the project's own worktree can be renamed or removed", () => {
+		const roots = codeRoots(
+			[],
+			[
+				{
+					id: "c1",
+					slug: "launch",
+					title: "Launch",
+					closedAt: null,
+					repos: [
+						{ slug: "app", repoSlug: "app", mode: "worktree", branch: "yard/launch", pushed: false, pr: null, dirty: 2, worktreeRemoved: false },
+						{ slug: "app-2", repoSlug: "app", mode: "worktree", branch: "yard/launch-2", pushed: false, pr: null, dirty: 0, worktreeRemoved: false },
+						{ slug: "site", repoSlug: "site", mode: "worktree", branch: "yard/site", pushed: false, pr: { number: 4 }, dirty: 0, worktreeRemoved: false },
+						{ slug: "gone", repoSlug: "gone", mode: "worktree", branch: "yard/gone", pushed: false, pr: null, dirty: 0, worktreeRemoved: true },
+					],
+				},
+			] as never,
+		);
+		expect(roots.filter((r) => r.group === "worktrees").map((r) => [r.label, r.worktree ?? null])).toEqual([
+			["Launch · app", { containerId: "c1", title: "Launch", repo: "app", branch: "yard/launch", pushed: false, dirty: 2 }],
+			["Launch · app-2", null],
+			["Launch · site", { containerId: "c1", title: "Launch", repo: "site", branch: "yard/site", pushed: true, dirty: 0 }],
+		]);
+	});
+
 	test("changed folders and letters", () => {
 		expect([...changedFolders(new Map([["src/lib/a.ts", "M"], ["README.md", "A"]]))].sort()).toEqual(["src", "src/lib"]);
 		expect(["A", "M", "D", "C"].map((b) => changeClass(b as never))).toEqual(["a", "m", "d", "u"]);

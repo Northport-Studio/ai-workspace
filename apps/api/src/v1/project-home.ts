@@ -136,7 +136,7 @@ export function registerProjectHomeRoutes(v1: App, deps: AppDeps): void {
 			...memberRows.filter((m) => m.id !== p.createdBy).map((m) => ({ id: m.id, name: m.name, role: m.role })),
 		];
 
-		const targets = runTargets(orgMachines, userId, links.isOnline);
+		const targets = runTargets(orgMachines, userId, (id) => links.isOnline(id));
 		const activity = [
 			...recentItems.map((r) => ({ kind: "item" as const, id: r.id, ref: keyed(r.number), title: r.title, at: r.at })),
 			...recentObjects.map((o) => ({ kind: o.kind as "doc" | "prototype" | "app", id: o.id, ref: null, title: o.title ?? nameOf(o.path), at: o.at })),

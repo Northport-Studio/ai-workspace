@@ -44,6 +44,7 @@
 	import ItemScreens from "#lib/items/ItemScreens.svelte";
 	import { ItemConversation } from "#lib/items/conversation.svelte.ts";
 	import { httpItemConversation, ItemAgentSide } from "#lib/items/conversation-api.svelte.ts";
+	import { ItemFollowUps } from "#lib/items/follow-up.svelte.ts";
 	import { ItemOutputsView, latestTests } from "#lib/items/outputs.svelte.ts";
 	import { httpOutputs } from "#lib/items/outputs-api.ts";
 	import { ItemPlan } from "#lib/items/plan.svelte.ts";
@@ -147,6 +148,23 @@
 			: null,
 	);
 	const tests = $derived(latestTests(conv.stream.map((e) => (e.kind === "turn" ? e.card : null))));
+
+	// Follow-ups go back into the conversation: a report's follow-up becomes a child item the team's thread links; a
+	// failed run card puts what the agent should do next in the composer, to the agent, on the Conversation tab.
+	const followUps = new ItemFollowUps(
+		{
+			create: (project, body) => unwrap(api.POST("/v1/projects/{project}/items", { params: { path: { project } }, body })) as never,
+			note: (text) => conv.note(text),
+			draft: (text) => {
+				if (conv.hasAgent) conv.setAudience("agent");
+				composer.input(composer.value.trim() ? `${composer.value.trim()}\n\n${text}` : text);
+				setTab(null);
+			},
+			toast,
+			href: (k) => itemHref(slug, scope, k),
+		},
+		() => item.item,
+	);
 	$effect(() => {
 		if (item.tab === "outputs" && workspace && containerIdOf) untrack(() => void outputs.load());
 	});
@@ -265,6 +283,7 @@
 			phone={viewport.phone}
 			{outputs}
 			{tests}
+			onfollowup={(title, detail) => void followUps.fromReport(title, detail)}
 		>
 			{#snippet conversation()}
 				<ItemConversationView
@@ -276,12 +295,14 @@
 					hasAgent={conv.hasAgent}
 					me={auth.user?.id ?? null}
 					{fileHref}
+					workspaceId={workspace}
 					onaudience={(to) => conv.setAudience(to)}
 					onretry={() => itemId && void conv.load({ itemId, containerId: item.item?.containerId ?? null })}
 					composer={composerProps(composer)}
 					onsend={() => void composer.submit((m) => conv.send(m))}
 					phone={viewport.phone}
 					onapprovediff={() => setTab("changes")}
+					onfollowup={(card) => followUps.fromRun(card)}
 				/>
 			{/snippet}
 			{#snippet nextStep()}

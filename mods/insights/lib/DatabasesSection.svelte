@@ -55,7 +55,7 @@
 </script>
 
 {#if !loaded}
-	<p class="m-0 px-3 py-3 text-small text-fg-muted" role="status">Loading the databases.</p>
+	<p class="p-sm p-c3 db-loading" role="status">Loading the databases.</p>
 {:else}
 	{#each sources as source (source.id)}
 		<MonitorRow icon="server" name={source.name} detail={detail(source)} data={{ "data-database-row": source.id, "data-database-name": source.name, "data-database-stats": String(source.stats) }}>
@@ -76,8 +76,8 @@
 			{/snippet}
 		</MonitorRow>
 	{:else}
-		<div class="p-4" data-monitors-none="databases">
-			<EmptyState title="No database connected">A stat asks a PostgreSQL database one read-only question. Connect one here, or from "Add", then "Stat" on a board.</EmptyState>
+		<div class="db-none" data-monitors-none="databases">
+			<EmptyState icon="database" title="No database connected">A stat asks a PostgreSQL database one read-only question. Connect one here, or from "Add", then "Stat" on a board.</EmptyState>
 		</div>
 	{/each}
 {/if}
@@ -89,7 +89,7 @@
 			<TextField label="Name" value={name} autofocus oninput={(value) => (name = value)} onenter={rename} />
 		</DialogBody>
 		<DialogFooter>
-			<Button variant="secondary" onclick={() => (renaming = null)}>Cancel</Button>
+			<Button onclick={() => (renaming = null)}>Cancel</Button>
 			<Button variant="primary" disabled={!name.trim()} onclick={rename}>Rename</Button>
 		</DialogFooter>
 	</Modal>
@@ -113,3 +113,13 @@
 		oncancel={() => (doomed = null)}
 	/>
 {/if}
+
+<style>
+	.db-loading {
+		margin: 0;
+		padding: var(--s3);
+	}
+	.db-none {
+		padding: var(--s4);
+	}
+</style>

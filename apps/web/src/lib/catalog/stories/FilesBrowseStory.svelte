@@ -9,6 +9,10 @@
 	import { fileProps } from "#lib/files/inspector.svelte.ts";
 	import { sortRows, toRow, type FolderRow } from "#lib/files/listing.ts";
 	import DocHistory from "#lib/library/DocHistory.svelte";
+	import { fileSlotContext } from "#lib/files/file-views.ts";
+	import { ViewRenderer, type ViewHost } from "@yard/shared/ui";
+	import { normalizeView } from "@yard/shared/view";
+	import FEEDBACK_FILE_VIEW from "../../../../../../mods/feedback/views/file.json";
 
 	/* Fixtures for the Files views (A7, A8, A9, A34): one folder of a project, its images' thumbnails, a doc's versions. */
 	let { kind = "FilesGrid", renaming = false, state = "doc" }: { kind?: string; renaming?: boolean; state?: string } = $props();
@@ -90,6 +94,11 @@
 	const doc = rows.find((r) => r.path === "shed/launch-plan.ydoc")!;
 	const image = rows.find((r) => r.path === "shed/hero.png")!;
 	const insRow = $derived(state === "none" ? null : state === "image" ? image : doc);
+	// The `files.view` slot (W10): the Feedback mod's file view, on stand-in feedback, as Files' SlotHost draws it.
+	const fileView = normalizeView(FEEDBACK_FILE_VIEW);
+	const feedback = (id: string, title: string, state: string, tags: string[]) => ({ id: `feedback:${id}`, kind: "feedback", components: { Title: { data: { text: title } }, Status: { data: { state } }, Tags: { data: { tags } } } });
+	const host: ViewHost = { onaction: () => {} };
+	const viewScope = $derived({ open: [feedback("a", "The launch plan's pricing table is cut off on a phone", "new", ["mobile"]), feedback("b", "Say when the shed kit ships", "seen", ["docs"]), feedback("c", "Dark mode for the plan page", "in_progress", ["idea"])], $entity: fileSlotContext(insRow, "p1")?.entity ?? null, $project: "p1", prefs: {}, $selection: [] });
 </script>
 
 <div class="frame" data-story-kind={kind}>
@@ -154,6 +163,7 @@
 				onconfirm={noop}
 				oncancel={noop}
 				onclose={noop}
+				views={state === "mod view" ? modViews : undefined}
 			/>
 		</div>
 	{:else if kind === "DocHistory"}
@@ -177,6 +187,10 @@
 		</div>
 	{/if}
 </div>
+
+{#snippet modViews()}
+	<div data-slot="files.view"><ViewRenderer view={fileView} {host} scope={viewScope} /></div>
+{/snippet}
 
 <style>
 	.frame {

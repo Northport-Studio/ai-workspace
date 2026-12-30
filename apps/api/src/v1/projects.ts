@@ -1,12 +1,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { effectiveWorkspaceRole, RequestError } from "@yard/shared";
-import { CreateProjectInput, CreateProjectResult, Project, ProjectKeyCheck, ProjectKeyCheckBody, ProjectList, UpdateProjectBody } from "@yard/shared/contract";
+import { CreateProjectInput, CreateProjectResult, DuplicateProjectBody, DuplicateProjectResult, Project, ProjectKeyCheck, ProjectKeyCheckBody, ProjectList, UpdateProjectBody } from "@yard/shared/contract";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { project, projectMember, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { seedWorkspaceMods } from "../lib/mods/catalog.ts";
+import { duplicateProject } from "../lib/project-duplicate.ts";
 import { checkKey, renameKey } from "../lib/project-key.ts";
 import { createProjectRows, finishProject } from "../lib/project-templates.ts";
 import { requireOrgEditor, requireOrgMember } from "../lib/scope.ts";
@@ -27,6 +28,15 @@ const create = createRoute({
 	summary: "Make a project, from a template or blank, with its repositories and grants in one transaction",
 	request: { params: z.object({ org: z.string() }), body: jsonBody(CreateProjectInput) },
 	responses: { 200: jsonRes(CreateProjectResult), ...errorResponses },
+});
+
+const duplicate = createRoute({
+	method: "post",
+	path: "/projects/{project}/duplicate",
+	tags,
+	summary: "Make a copy of a project: its settings, parts, saved views, repositories (cloned again), grants and members; its open items only with `items`",
+	request: { params: ProjectParam, body: jsonBody(DuplicateProjectBody) },
+	responses: { 200: jsonRes(DuplicateProjectResult), ...errorResponses },
 });
 
 type Row = typeof project.$inferSelect;
@@ -74,8 +84,26 @@ export function registerProjectRoutes(v1: App, deps: AppDeps): void {
 		// Defaults any project gets, as `POST /orgs/{org}/workspaces` gives them; then the runner, after the commit.
 		await deps.crew.seed(made.row.id, scope.org.id);
 		await seedWorkspaceMods(db, scope.org.id, made.row.id, scope.auth.user.id, deps.env.NEW_WORKSPACE_MODS);
-		void finishProject(deps, made.row, made.repoIds, scope.auth.user.id).catch((err) => console.error(JSON.stringify({ tag: "project_create_finish_failed", workspaceId: made.row.id, error: err instanceof Error ? err.message : String(err) })));
+		void finishProject(deps, made.row, made.repoIds, scope.auth.user.id, made.site).catch((err) => console.error(JSON.stringify({ tag: "project_create_finish_failed", workspaceId: made.row.id, error: err instanceof Error ? err.message : String(err) })));
 		return c.json({ project: projectDto(made.row), ...made.result }, 200);
+	});
+
+	// The copy is made like New project makes one: the rows in one transaction, then its crew, mods and computer.
+	v1.openapi(duplicate, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project, "edit");
+		await requireOrgEditor(c, scope.workspace.orgId);
+		const body = c.req.valid("json");
+		const runnerId = body.runnerId ?? scope.workspace.runnerId;
+		if (!runnerId) throw new RequestError(400, "runner_required", "Pick a computer for the copy.");
+		if (!deps.links.isOnline(runnerId)) {
+			await deps.workspaces.usableRunner(scope.workspace.orgId, runnerId, scope.auth.user.id);
+			throw new RequestError(409, "runner_offline", "That computer is offline. Pick one that is online.");
+		}
+		const made = await duplicateProject(deps, scope.workspace, scope.auth.user.id, { ...body, runnerId });
+		await deps.crew.seed(made.row.id, scope.workspace.orgId);
+		await seedWorkspaceMods(db, scope.workspace.orgId, made.row.id, scope.auth.user.id, deps.env.NEW_WORKSPACE_MODS);
+		void finishProject(deps, made.row, made.repoIds, scope.auth.user.id).catch((err) => console.error(JSON.stringify({ tag: "project_duplicate_finish_failed", workspaceId: made.row.id, error: err instanceof Error ? err.message : String(err) })));
+		return c.json({ project: projectDto(made.row), ...made.result, sourceId: scope.workspace.id, views: made.views }, 200);
 	});
 
 	v1.openapi(get, async (c) => {

@@ -201,6 +201,14 @@ export class ItemConversation {
 		}
 	}
 
+	/** A line in the people's thread, whoever the toggle says messages go to (a follow-up made, W13). */
+	async note(text: string): Promise<boolean> {
+		const conv = this.conversation;
+		if (!conv) return false;
+		this.receive(await this.deps.post(conv.id, { body: text, attachments: [] }));
+		return true;
+	}
+
 	dispose(): void {
 		this.#off?.();
 		this.#off = null;

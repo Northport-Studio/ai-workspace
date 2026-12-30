@@ -10,8 +10,8 @@
 	interface Props {
 		rows: MoreRow[];
 		onclose: () => void;
-		/** Opens the sidebar drawer (projects, saved views, pins). */
-		onsidebar: () => void;
+		/** Opens the sidebar drawer (projects, saved views, pins); none while the sidebar mod is off. */
+		onsidebar?: () => void;
 		/** Back to the classic chrome. */
 		onclassic?: () => void;
 		/** Drawn in the phone frame's box (the design system), not over the page. */
@@ -38,15 +38,17 @@
 			<div class="p-msep" role="separator"></div>
 			{#each mods as r (r.key)}{@render row(r)}{/each}
 		{/if}
-		<div class="p-msep" role="separator"></div>
-		<button
-			type="button"
-			class="p-mi"
-			onclick={() => {
-				onclose();
-				onsidebar();
-			}}><Icon name="panel-left" class="p-i" /><span class="label">Projects and views</span></button
-		>
+		{#if onsidebar}
+			<div class="p-msep" role="separator"></div>
+			<button
+				type="button"
+				class="p-mi"
+				onclick={() => {
+					onclose();
+					onsidebar();
+				}}><Icon name="panel-left" class="p-i" /><span class="label">Projects and views</span></button
+			>
+		{/if}
 		{#if onclassic}
 			<button type="button" class="p-mi" onclick={onclassic}><Icon name="history" class="p-i" /><span class="label">Classic view</span></button>
 		{/if}

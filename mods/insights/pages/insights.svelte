@@ -23,6 +23,7 @@
 	const insights = new InsightsState({ workspaceId: workspace.id, canEdit: () => session.canEdit, toast: (text, tone) => session.toast(text, tone), openLog: (blockId, sheetId, title) => void session.openBlockLog(blockId, sheetId, title, "stat") });
 	// svelte-ignore state_referenced_locally
 	const sources = new MonitorsViewState(monitorsOf(workspace.id), (text, tone) => session.toast(text, tone));
+	$effect(() => untrack(() => insights.start()));
 
 	// The stats are the chat's context until their chip is removed; they come back with the page.
 	let withStats = $state(true);
@@ -46,7 +47,7 @@
 <svelte:head><title>Insights · {workspace.name} · Yard</title></svelte:head>
 
 <PageWithChat {session} title="Ask about Insights" placeholder="Ask about these numbers, or ask for a new stat" sendLabel="Ask" {chips} onremovechip={() => (withStats = false)} oneditcontext={() => (picking = true)}>
-	<InsightsPage {session} {insights} {sources} />
+	<InsightsPage {insights} {sources} canManage={workspace.role !== "viewer"} runnerOnline={session.runnerOnline} toast={(text, tone) => session.toast(text, tone)} />
 </PageWithChat>
 
 {#if picking}

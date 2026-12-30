@@ -18,10 +18,11 @@
 .p-doctab .p-ib { width: 20px; height: 20px; opacity: 0; } .p-doctab:hover .p-ib, .p-doctab[aria-selected="true"] .p-ib { opacity: 1; }
 
 .p-crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; white-space: nowrap; color: var(--text-2); }
-.p-crumbs > a, .p-crumbs > span { padding: 2px 5px; border-radius: var(--r-2); color: var(--text-2); }
+.p-crumbs > a, .p-crumbs > span { padding: 2px 5px; border-radius: var(--r-2); color: var(--text-2); min-width: 3ch; overflow: hidden; text-overflow: ellipsis; }
+.p-crumbs { overflow: hidden; }   /* a narrow head: the names take an ellipsis, nothing draws over what is beside the crumbs */
 .p-crumbs > a:hover { background: var(--hover); color: var(--text); text-decoration: none; }
 .p-crumbs > :last-child { color: var(--text); font-weight: 500; }
-.p-crumbs > .p-i { color: var(--text-3); width: 12px; height: 12px; }
+.p-crumbs > .p-i { color: var(--text-3); width: 12px; height: 12px; flex: none; }
 
 /* sidebar navigation items */
 .p-nav { display: flex; flex-direction: column; gap: 1px; }

@@ -25,9 +25,9 @@ export default [
 		section: "navigation",
 		note: "where a page sits: links up to the last crumb, which is the page (aria-current); the first may carry a project hue",
 		render: NavBreadcrumbsStory,
-		argTypes: { depth: { control: "range", min: 1, max: 4, step: 1, label: "Depth" }, hue: { control: "boolean", label: "Project hue" } },
-		args: { depth: 4, hue: true },
-		presets: { Deep: {}, Short: { depth: 2 }, "No hue": { hue: false } },
+		argTypes: { depth: { control: "range", min: 1, max: 4, step: 1, label: "Depth" }, hue: { control: "boolean", label: "Project hue" }, long: { control: "boolean", label: "Long names" } },
+		args: { depth: 4, hue: true, long: false },
+		presets: { Deep: {}, Short: { depth: 2 }, "No hue": { hue: false }, "Long names, phone width": { long: true } },
 	}),
 	defineStory({
 		component: "SidebarGroup",

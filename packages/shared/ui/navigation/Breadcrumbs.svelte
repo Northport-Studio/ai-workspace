@@ -30,9 +30,9 @@
 	{#each items as crumb, i (i)}
 		{#if i > 0}<Icon name="chevron-right" class="p-i" />{/if}
 		{#if crumb.href && i < items.length - 1}
-			<a href={crumb.href} class={{ "p-crumb-proj": !!crumb.hue }}>{#if crumb.hue}<span class="p-pdot p-hue{crumb.hue}" aria-hidden="true"></span>{/if}{crumb.label}</a>
+			<a href={crumb.href} class={{ "p-crumb-proj": !!crumb.hue }}>{#if crumb.hue}<span class="p-pdot p-hue{crumb.hue}" aria-hidden="true"></span><span class="p-ell">{crumb.label}</span>{:else}{crumb.label}{/if}</a>
 		{:else}
-			<span class={{ "p-crumb-proj": !!crumb.hue }} aria-current={i === items.length - 1 ? "page" : undefined}>{#if crumb.hue}<span class="p-pdot p-hue{crumb.hue}" aria-hidden="true"></span>{/if}{crumb.label}</span>
+			<span class={{ "p-crumb-proj": !!crumb.hue }} aria-current={i === items.length - 1 ? "page" : undefined}>{#if crumb.hue}<span class="p-pdot p-hue{crumb.hue}" aria-hidden="true"></span><span class="p-ell">{crumb.label}</span>{:else}{crumb.label}{/if}</span>
 		{/if}
 	{/each}
 </nav>

@@ -7,7 +7,7 @@
 	 */
 	import { timeAgo } from "@yard/shared";
 	import type { ProjectHome, ProjectHomeWorktree } from "@yard/shared/contract";
-	import { Alert, AvatarStack, Badge, Button, EmptyState, Icon, Progress, Skeleton } from "@yard/shared/ui";
+	import { Alert, AvatarStack, Badge, Button, EmptyState, Icon, IconButton, Menu, MenuItem, Progress, Skeleton } from "@yard/shared/ui";
 	import type { IconName } from "@yard/shared/ui/icons.ts";
 	import type { Snippet } from "svelte";
 	import { STATUS_MARKS } from "#lib/items/format.ts";
@@ -37,11 +37,15 @@
 		onplaytest: () => void;
 		ontree: (tree: ProjectHomeWorktree, action: TreeAction) => void;
 		onbranch: (repo: string) => void;
+		/** "Duplicate project…" in the head's ⋯ menu (editors). */
+		onduplicate?: () => void;
 		/** The `project.overview.card` slot: cards mods add, after the project's own. */
 		cards?: Snippet;
 	}
 
-	let { org, projectKey, name, hue, home, loading, error, running, busy, runError, onretry, onrun, onstop, onask, onplaytest, ontree, onbranch, cards }: Props = $props();
+	let { org, projectKey, name, hue, home, loading, error, running, busy, runError, onretry, onrun, onstop, onask, onplaytest, ontree, onbranch, onduplicate, cards }: Props = $props();
+
+	let moreAt = $state<HTMLElement | null>(null); // ui-state: the head's ⋯ menu is open under this button
 
 	const links = $derived(homeLinks(org, home?.project.key ?? projectKey));
 	const runItems = $derived(home ? runMenu(home) : []);
@@ -68,6 +72,14 @@
 		<Button variant="ghost" icon="gamepad-2" disabled={!home} onclick={onplaytest} data-playtest>Playtest</Button>
 		<Button variant="ghost" icon="bot" onclick={onask} title="⌘J">{agent ? `Ask ${agent}` : "Ask"}</Button>
 		{#if home}<RunMenu items={runItems} {running} {busy} name={home.project.name} {onrun} {onstop} />{/if}
+		{#if home && canEdit && onduplicate}
+			<IconButton label="More for {home.project.name}" haspopup="menu" expanded={!!moreAt} onclick={(e) => (moreAt = moreAt ? null : (e.currentTarget as HTMLElement))} data-project-more><Icon name="ellipsis" class="p-i" /></IconButton>
+			{#if moreAt}
+				<Menu anchor={moreAt} label="{home.project.name} actions" placement="bottom-end" onclose={() => (moreAt = null)}>
+					<MenuItem icon="copy" onselect={() => ((moreAt = null), onduplicate())}>Duplicate project…</MenuItem>
+				</Menu>
+			{/if}
+		{/if}
 	</div>
 </div>
 

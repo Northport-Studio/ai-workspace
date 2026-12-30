@@ -4,14 +4,21 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="color-scheme" content="light dark" />
-		<meta name="theme-color" content="#1e2421" media="(prefers-color-scheme: light)" />
-		<meta name="theme-color" content="#0f1311" media="(prefers-color-scheme: dark)" />
+		<!-- The browser's bar and an installed app's status bar match the phone's top bar (Pane's --panel). -->
+		<meta name="theme-color" content="#f3f2ef" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#1b1b1a" media="(prefers-color-scheme: dark)" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-title" content="Yard" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
 		<!-- Theme, scale and font before the first paint (static/theme.js; a file, so the CSP needs no inline script). -->
 		<script src="/theme.js"></script>
+		<!-- Holds the browser's install offer until the phone shell shows its own (static/install.js). -->
+		<script src="/install.js"></script>
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-		<link rel="manifest" href="/site.webmanifest" />
+		<link rel="manifest" href="/manifest.webmanifest" />
 		<style>
 			html,
 			body {

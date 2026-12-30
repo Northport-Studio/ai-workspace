@@ -95,7 +95,14 @@
 					{#if d.artifacts.length}
 						<ul class="y-files">
 							{#each d.artifacts as a (a.path)}
-								<li><Icon name={ICON[a.kind]} class="p-i sm" /><span class="p-mono truncate">{a.path}</span><span class="p-c3 p-num">{sizeText(a.size)}</span></li>
+								{@const open = page.artifactHref(a.path)}
+								{@const save = page.artifactHref(a.path, true)}
+								<li data-artifact={a.path}>
+									<Icon name={ICON[a.kind]} class="p-i sm" />
+									{#if open}<a class="p-link p-mono truncate" href={open} target="_blank" rel="noopener">{a.path}</a>{:else}<span class="p-mono truncate">{a.path}</span>{/if}
+									<span class="p-c3 p-num">{sizeText(a.size)}</span>
+									{#if save}<Button variant="ghost" size="sm" icon="download" href={save} label="Download {a.path}" data-download={a.path}>Download</Button>{/if}
+								</li>
 							{/each}
 						</ul>
 					{:else}

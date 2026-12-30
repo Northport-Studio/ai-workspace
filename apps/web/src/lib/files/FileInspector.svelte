@@ -39,6 +39,7 @@
 		oncancel,
 		onclose,
 		comments,
+		views,
 	}: {
 		row: FolderRow | null;
 		/** How many entries are selected: more than one shows the count, not one file. */
@@ -70,6 +71,8 @@
 		onclose?: () => void;
 		/** The file's comments (F50, A10): `ObjectCommentsView`, under Versions. */
 		comments?: Snippet;
+		/** The mods' views for a file (the `files.view` slot's `SlotHost`), under Comments; it draws nothing without one. */
+		views?: Snippet;
 	} = $props();
 
 	const MACHINE_ICON: Record<FileCopy["role"], IconName> = { primary: "monitor", on_demand: "laptop", runner_only: "server" };
@@ -197,6 +200,9 @@
 				<div class="p-h4">Comments</div>
 				{@render comments()}
 			</div>
+		{/if}
+		{#if views}
+			<div class="sec" data-files-views>{@render views()}</div>
 		{/if}
 	{/if}
 </aside>

@@ -1,6 +1,15 @@
 <script lang="ts">
-	/* The hover preview of an object (Pane's `.p-preview`): its kind and project, title, what is known of it. `static` draws it in place (the catalog). */
+	/*
+	 * The hover preview of an object (Pane's `.p-preview`): its kind and project, title, what is known of it. `static`
+	 * draws it in place (the catalog). A mod's entity (`studio.video`) also shows the mods' `entity.hover` views for it,
+	 * in its project: what they read of the entity, under what the chip knows.
+	 */
+	import type { Snippet } from "svelte";
+	import { goto } from "$app/navigation";
 	import { Icon } from "@yard/shared/ui";
+	import SlotHost from "#lib/views/slots/SlotHost.svelte";
+	import type { ViewRegistry } from "#lib/views/registry.svelte.ts";
+	import { hoverViews } from "./hover-views.ts";
 	import type { PreviewModel } from "./preview.ts";
 
 	interface Props {
@@ -11,11 +20,23 @@
 		left?: number;
 		top?: number;
 		id?: string;
+		/** The entity the mods' `entity.hover` views are drawn for (`hoverEntity`); none: no views. */
+		entity?: { id: string; kind: string } | null;
+		/** The project (workspace) the entity is in: the views read from it. */
+		workspaceId?: string | null;
+		/** The views to draw from; by default the one the org layout set (`setHoverViews`), none: no views. */
+		registry?: ViewRegistry;
+		/** Drawn in place of the slot's views (the catalog, with fixtures). */
+		views?: Snippet;
 		onpointerenter?: () => void;
 		onpointerleave?: () => void;
 	}
 
-	let { model, static: inPlace = false, left, top, id, onpointerenter, onpointerleave }: Props = $props();
+	let { model, static: inPlace = false, left, top, id, entity = null, workspaceId = null, registry = hoverViews(), views, onpointerenter, onpointerleave }: Props = $props();
+
+	const follow = (ref: unknown) => {
+		if (typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string") void goto(ref.href);
+	};
 </script>
 
 <div
@@ -35,9 +56,26 @@
 		{#if model.href}<a class="p-link" href={model.href}>{model.title}</a>{:else}{model.title}{/if}
 	</div>
 	{#if model.body}<div class="p-preview-body">{model.body}</div>{:else}<div class="pb-2"></div>{/if}
+	{#if views}
+		<div class="hover-views" data-entity-hover>{@render views()}</div>
+	{:else if registry && entity && workspaceId && model.state === "ok" && registry.forSlot("entity.hover").length}
+		<div class="hover-views" data-entity-hover>
+			<SlotHost {registry} slot="entity.hover" {workspaceId} context={{ entity }} open={follow} />
+		</div>
+	{/if}
 	{#if model.meta.length}
 		<div class="p-preview-meta">
 			{#each model.meta as m, i (i)}<span class="p-ell">{m}</span>{/each}
 		</div>
 	{/if}
 </div>
+
+<style>
+	.hover-views {
+		padding: 0 12px 10px;
+		min-width: 0;
+	}
+	.hover-views:empty {
+		display: none;
+	}
+</style>

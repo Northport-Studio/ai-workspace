@@ -2,9 +2,17 @@
 	// The dark sheet (F22): the ranked page, then every component sheet, each in `.p-light` beside `.p-dark`.
 	// Stories render with their default args, as on their own sections.
 	import type { Snippet } from "svelte";
-	import { CATALOG, resolveSection } from "../registry.ts";
+	import type { CatalogSection } from "../registry.ts";
 	import { collectStories, type Story } from "../story.ts";
 	import Hierarchy from "./Hierarchy.svelte";
+
+	// The sections come in as props: registry.ts imports this sheet, so importing it back would be a cycle (HMR breaks).
+	interface Props {
+		catalog: CatalogSection[];
+		resolveSection: (id: string) => string;
+	}
+
+	let { catalog, resolveSection }: Props = $props();
 
 	const THEMES = [
 		["p-light", "Light"],
@@ -15,13 +23,15 @@
 	const OWN = new Set(["foundations", "dark", "hierarchy", "logo-marks"]);
 
 	const stories = collectStories();
-	const coveredIn = new Map<string, string>();
-	for (const s of CATALOG) for (const name of s.covers) coveredIn.set(name, s.id);
+	const coveredIn = $derived(new Map(catalog.flatMap((s) => s.covers.map((name) => [name, s.id] as const))));
 	const sectionOf = (s: Story) => coveredIn.get(s.component) ?? resolveSection(s.section);
 
-	const sheets = CATALOG.filter((s) => !OWN.has(s.id))
-		.map((section) => ({ section, stories: stories.filter((s) => sectionOf(s) === section.id) }))
-		.filter((s) => s.stories.length > 0);
+	const sheets = $derived(
+		catalog
+			.filter((s) => !OWN.has(s.id))
+			.map((section) => ({ section, stories: stories.filter((s) => sectionOf(s) === section.id) }))
+			.filter((s) => s.stories.length > 0),
+	);
 </script>
 
 {#snippet copy(klass: string, label: string, body: Snippet)}

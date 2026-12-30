@@ -80,7 +80,7 @@
 			{#if owner}<Tag>{owner}</Tag>{/if}
 			{#if vault}<span data-runner-vault={vault}><Tag>{vaultLabel ?? VAULT[vault]}</Tag></span>{/if}
 		</span>
-		<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{!online && lastSeen ? `Seen ${lastSeen} · ` : ""}{spec}{note ? ` · ${note}` : ""}</span>
+		<span class="min-w-0 text-(length:--text-sm)/(--lh) text-(--text-2) [overflow-wrap:anywhere]">{!online && lastSeen ? `Seen ${lastSeen} · ` : ""}{spec}{note ? ` · ${note}` : ""}</span>
 		{#if notice}<span class="text-(length:--text-sm)/(--lh) text-warn-text" data-runner-notice>{notice}</span>{/if}
 		{#if vaultProblem}<span class="flex items-start gap-1.5 text-(length:--text-sm)/(--lh) text-warn-text" data-runner-vault-problem><Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />{vaultProblem}</span>{/if}
 		{#if warning}<span class="flex items-start gap-1.5 text-(length:--text-sm)/(--lh) text-warn-text" data-runner-warning><Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}

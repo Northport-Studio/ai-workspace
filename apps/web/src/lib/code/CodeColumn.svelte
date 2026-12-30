@@ -18,8 +18,9 @@
 	 * tree of the one picked with git's letters (`.p-change-st`) on changed files and a dot on folders that hold some,
 	 * and at the foot the Changes count with a commit message and Commit. Stateless: rows in, picks out.
 	 */
-	import { Button, Icon, SidebarGroup, SidebarItem, Spinner } from "@yard/shared/ui";
-	import { changeClass, type CodeRootOption } from "./code-app.svelte.ts";
+	import { Button, Icon, IconButton, Menu, MenuItem, SidebarGroup, SidebarItem, Spinner } from "@yard/shared/ui";
+	import { changeClass, type CodeRootOption, type WorktreeRef } from "./code-app.svelte.ts";
+	import type { WorktreeAction } from "./worktree-actions.svelte.ts";
 	import { fileIcon } from "#lib/files/repo-nodes.ts";
 
 	interface Props {
@@ -43,9 +44,14 @@
 		onopen: (path: string) => void;
 		onmessage: (value: string) => void;
 		oncommit: () => void;
+		/** A worktree's menu: Rename branch or Remove worktree. Without it the worktrees have no menu. */
+		onworktree?: (action: WorktreeAction, worktree: WorktreeRef) => void;
 	}
 
-	let { roots, root, rootHref, rows, loading, error = null, active, changes, changesText, canCommit, message, committing, ontoggle, onopen, onmessage, oncommit }: Props = $props();
+	let { roots, root, rootHref, rows, loading, error = null, active, changes, changesText, canCommit, message, committing, ontoggle, onopen, onmessage, oncommit, onworktree }: Props = $props();
+
+	let menu = $state<{ key: string; anchor: HTMLElement } | null>(null); // ui-state: the worktree whose ⋯ menu is open
+	const menuWorktree = $derived(menu ? (roots.find((r) => r.key === menu!.key)?.worktree ?? null) : null);
 
 	const GROUPS: { id: CodeRootOption["group"]; label: string }[] = [
 		{ id: "home", label: "Code" },
@@ -63,11 +69,27 @@
 			{#if items.length}
 				<SidebarGroup label={group.label}>
 					{#each items as option (option.key)}
-						<SidebarItem label={option.label} icon={option.icon} href={rootHref(option.key)} active={option.key === root} />
+						{#if option.worktree && onworktree}
+							<div class="wt" data-code-worktree={option.key}>
+								<SidebarItem label={option.label} icon={option.icon} href={rootHref(option.key)} active={option.key === root} />
+								<IconButton label="{option.label} worktree" size={20} haspopup="menu" expanded={menu?.key === option.key} class="wt-more" onclick={(e) => (menu = { key: option.key, anchor: e.currentTarget as HTMLElement })} data-code-worktree-menu={option.key}>
+									<Icon name="ellipsis" size="sm" />
+								</IconButton>
+							</div>
+						{:else}
+							<SidebarItem label={option.label} icon={option.icon} href={rootHref(option.key)} active={option.key === root} />
+						{/if}
 					{/each}
 				</SidebarGroup>
 			{/if}
 		{/each}
+		{#if menu && menuWorktree && onworktree}
+			{@const wt = menuWorktree}
+			<Menu anchor={menu.anchor} placement="bottom-end" label="{wt.title} · {wt.repo}" onclose={() => (menu = null)} data={{ "data-code-worktree-actions": menu.key }}>
+				<MenuItem icon="pencil" disabled={wt.pushed} hint={wt.pushed ? "Pushed" : undefined} onselect={() => onworktree("rename", wt)}>Rename branch…</MenuItem>
+				<MenuItem icon="trash-2" tone="danger" onselect={() => onworktree("remove", wt)}>Remove worktree…</MenuItem>
+			</Menu>
+		{/if}
 	</div>
 	<div class="p-mhead head"><span class="p-mono">{current?.sub ?? "~"}</span>{#if current?.readOnly}<span class="p-c3">· read-only</span>{/if}</div>
 	<div class="p-tree tree" role="tree" aria-label="Files" data-code-tree>
@@ -123,6 +145,24 @@
 		overflow: auto;
 		padding: var(--s2) var(--s1);
 		border-bottom: 1px solid var(--line);
+	}
+	.wt {
+		position: relative;
+	}
+	.wt :global(.p-nav-item) {
+		padding-right: 26px;
+	}
+	.wt :global(.wt-more) {
+		position: absolute;
+		top: 50%;
+		right: 2px;
+		transform: translateY(-50%);
+		opacity: 0;
+	}
+	.wt:hover :global(.wt-more),
+	.wt:focus-within :global(.wt-more),
+	.wt :global(.wt-more[aria-expanded="true"]) {
+		opacity: 1;
 	}
 	.head {
 		display: flex;

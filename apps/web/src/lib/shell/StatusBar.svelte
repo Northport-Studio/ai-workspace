@@ -24,9 +24,11 @@
 		onhelp: () => void;
 		sidebarDocked: boolean;
 		ontogglesidebar: () => void;
+		/** The sidebar mod is on (`featuresOff` has no `sidebar`): off, there is no sidebar to toggle. */
+		sidebar?: boolean;
 	}
 
-	let { scope, sync, onsync, runLocation, computers, oncomputers, running, branch = null, slotItems = [], helpKeys, onhelp, sidebarDocked, ontogglesidebar }: Props = $props();
+	let { scope, sync, onsync, runLocation, computers, oncomputers, running, branch = null, slotItems = [], helpKeys, onhelp, sidebarDocked, ontogglesidebar, sidebar = true }: Props = $props();
 
 	const syncShown = $derived(SYNC_LABEL[sync]);
 </script>
@@ -45,6 +47,6 @@
 			<StatusItem icon={item.icon} label={item.label} tone={item.tone} onpress={item.onpress} />
 		{/each}
 		<StatusItem icon="circle-help" label={helpKeys ? `Shortcuts ${helpKeys}` : "Shortcuts"} onpress={onhelp} />
-		{#if !sidebarDocked}<StatusItem icon="panel-left" label="Sidebar" onpress={ontogglesidebar} />{/if}
+		{#if sidebar && !sidebarDocked}<StatusItem icon="panel-left" label="Sidebar" onpress={ontogglesidebar} />{/if}
 	{/snippet}
 </StatusBar>

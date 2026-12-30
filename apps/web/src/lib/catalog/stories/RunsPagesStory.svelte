@@ -15,8 +15,10 @@
 	interface Props {
 		view?: "overview" | "detail" | "running";
 		phone?: boolean;
+		/** The run page's tab (`artifacts` shows Download). */
+		runTab?: "steps" | "log" | "artifacts";
 	}
-	let { view = "overview", phone = false }: Props = $props();
+	let { view = "overview", phone = false, runTab = "steps" }: Props = $props();
 
 	const NOW = new Date("2026-12-30T12:00:00Z");
 	const ago = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
@@ -61,11 +63,11 @@
 			{ id: "s5", label: "Open a pull request", kind: "other", status: "skipped", startedAt: null, durationMs: null, detail: null, added: null, removed: null, log: [] },
 		],
 		log: { lines: ["$ bun test src/timetable", " 40 pass", "Killed", "exit 137"], total: 4 },
-		artifacts: [{ path: ".yard/screenshots/timetable-after.png", size: 182_000, kind: "screenshot" }],
+		artifacts: [{ path: ".yard/screenshots/timetable-after.png", size: 182_000, kind: "screenshot" }, { path: "recordings/timetable.webm", size: 2_400_000, kind: "recording" }, { path: "reports/junit.xml", size: 14_200, kind: "file" }],
 		failures: [],
 		moves: [{ id: "mv1", fromName: "box-eu-1", toName: "box-eu-2", state: "proposed", reason: "box-eu-1 has 4 GB; the tests need 6", at: ago(5) }],
 	};
-	const runApi: RunApi = { detail: async () => detail, fix: async (_id, body) => ({ kind: body.kind, message: "Sent again on box-eu-2.", chatId: "cht_1", remoteRunId: null }) };
+	const runApi: RunApi = { artifactUrl: (id, path, download) => `#/v1/runs/${id}/artifact?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`, detail: async () => detail, fix: async (_id, body) => ({ kind: body.kind, message: "Sent again on box-eu-2.", chatId: "cht_1", remoteRunId: null }) };
 
 	type Container = components["schemas"]["Container"];
 	const proj = (id: string, name: string): Project => ({ id, orgId: "org_1", slug: id, name, key: name.toUpperCase().slice(0, 4), colour: "blue", itemSeq: 1, migrationState: "live", createdAt: ago(1000) }) as Project;
@@ -88,6 +90,7 @@
 	const running = new RunningView(runningApi, () => ({ org: "org_1", projects: [proj("p1", "Ferry"), proj("p2", "Docs")], canEdit: true }));
 	void overview.load();
 	void page.load();
+	$effect(() => page.show(runTab));
 	void running.load();
 	const projects = new Map([["p1", "FERRY"]]);
 </script>

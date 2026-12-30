@@ -115,6 +115,24 @@ describe("shell frame", () => {
 		expect(frame.sidebarOpen).toBe(true);
 	});
 
+	test("the sidebar mod off (featuresOff has sidebar): no sidebar, docked or flyout, and Mod+\\ does nothing", () => {
+		let width = 1440;
+		const frame = new ShellFrame({ prefs: prefs(), storage: memory(), width: () => width });
+		expect(frame.parts).toMatchObject({ sidebar: true, composer: true, preview: true });
+		frame.setFeaturesOff(["sidebar", "composer"]);
+		expect(frame.parts).toMatchObject({ sidebar: false, composer: false, preview: true });
+		expect(frame.sidebarDocked).toBe(false);
+		frame.toggleSidebar();
+		expect(frame.sidebarOpen).toBe(true);
+		width = 1000;
+		frame.toggleSidebar();
+		expect(frame.flyout).toBe(false);
+		expect(frame.sidebarShown).toBe(false);
+		frame.setFeaturesOff([]);
+		width = 1440;
+		expect(frame.sidebarDocked).toBe(true);
+	});
+
 	test("right panels are per app, with defaults", () => {
 		const frame = new ShellFrame({ prefs: prefs(), storage: memory(), width: () => 1440 });
 		expect(frame.rightPanel("items")).toEqual({ open: false, tab: null, width: RIGHT_PANEL.width });
