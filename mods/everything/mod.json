@@ -5,6 +5,7 @@
   "by": "yard",
   "icon": "folder",
   "feature": "everything",
+  "foldedInto": "files",
   "views": ["views/page.json"],
   "nav": [{ "id": "everything", "label": "Everything", "page": "/everything", "where": "top", "order": 50, "phone": true, "keywords": ["files", "folder", "uploads", "search", "all"] }],
   "description": "The one place to browse anything, as columns, a list or a canvas. Off, its page and sidebar row go; ⌘K still finds things."

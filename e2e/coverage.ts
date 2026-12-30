@@ -159,6 +159,17 @@ export const RULES: readonly Rule[] = [
 	},
 
 	// --- inside a workspace ----------------------------------------------------------------------------------------
+	{
+		why: "Apps: the list, a hosted app's page and its tabs, the phone sheet, and the hosting mod folded into them (A71, A73)",
+		paths: [
+			"apps/web/src/routes/(app)/*/*/apps/**",
+			"apps/web/src/lib/apps/**",
+			"apps/api/src/v1/hosted-apps.ts",
+			"packages/shared/src/objects/app.ts",
+			"mods/hosting/**",
+		],
+		run: ["apps", "mods", ...PAGES],
+	},
 	{ why: "the Docs mod's page and its code (a doc open at its address)", paths: ["mods/docs/**"], run: ["docs"] },
 	{ why: "the Tickets mod: its board, a ticket's page, its doc and context, and the frame layer that draws the doc", paths: ["mods/tickets/**", "apps/web/src/lib/views/{FrameTicketLayer.svelte,frame-ticket.svelte.ts}"], run: ["tickets", "mods"] },
 	{

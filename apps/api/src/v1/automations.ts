@@ -16,12 +16,15 @@ import {
 	AutomationToolList,
 	automationToolName,
 	AutomationTriggers,
+	CreateAutomationBody,
 	HealthOverview,
 	ImportAutomationsBody,
 	ImportAutomationsResult,
 	inputsJsonSchema,
 	MoveAutomationBody,
 	RunAutomationBody,
+	SaveFlowBody,
+	SaveFlowResult,
 	SetAutomationEnabledBody,
 } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
@@ -29,6 +32,7 @@ import type { App } from "../app.ts";
 import { automation, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { writePendingBundles } from "../lib/automations/bundles.ts";
+import { automationDetail, createAutomation, saveFlow } from "../lib/automations/edit.ts";
 import { healthOverview } from "../lib/automations/health.ts";
 import { importedFlow, saveImported } from "../lib/automations/import.ts";
 import { automationById, automationSummary, listAutomations } from "../lib/automations/index.ts";
@@ -45,6 +49,8 @@ const runParam = { params: z.object({ run: z.string() }) };
 
 const list = createRoute({ method: "get", path: "/projects/{project}/automations", tags, summary: "A project's automations (indexed and not yet indexed)", request: projectParam, responses: { 200: jsonRes(AutomationList), ...errorResponses } });
 const get = createRoute({ method: "get", path: "/automations/{id}", tags, summary: "One indexed automation and its flow, by its id or the id it was migrated from", request: idParam, responses: { 200: jsonRes(AutomationDetail), ...errorResponses } });
+const create = createRoute({ method: "post", path: "/projects/{project}/automations", tags, summary: "Make an automation from the flow editor; its bundle is written when the project's computer can", request: { ...projectParam, body: jsonBody(CreateAutomationBody) }, responses: { 200: jsonRes(SaveFlowResult), ...errorResponses } });
+const saveFlowRoute = createRoute({ method: "put", path: "/automations/{id}/flow", tags, summary: "Save a new version of an automation's flow from the editor (409 flow_changed over a newer one)", request: { ...idParam, body: jsonBody(SaveFlowBody) }, responses: { 200: jsonRes(SaveFlowResult), ...errorResponses } });
 const writeBundles = createRoute({
 	method: "post",
 	path: "/projects/{project}/automations/write-bundles",
@@ -128,7 +134,18 @@ export function registerAutomationRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(get, async (c) => {
 		const { row } = await automationFor(c, c.req.valid("param").id);
-		return c.json({ ...automationSummary(row), flow: row.spec }, 200);
+		return c.json(await automationDetail(deps, row), 200);
+	});
+
+	v1.openapi(create, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project, "edit");
+		return c.json(await createAutomation(deps, scope.workspace.id, c.req.valid("json").flow, scope.auth.user.id), 200);
+	});
+
+	v1.openapi(saveFlowRoute, async (c) => {
+		const { row, scope } = await automationFor(c, c.req.valid("param").id, "edit");
+		const body = c.req.valid("json");
+		return c.json(await saveFlow(deps, row, body.flow, scope.auth.user.id, body.baseVersion), 200);
 	});
 
 	v1.openapi(writeBundles, async (c) => {

@@ -14,6 +14,10 @@ const account = (id: string, provider: AgentAccount["provider"], over: Partial<A
 	email: null,
 	lastUsedAt: null,
 	createdAt: "2026-01-01T00:00:00Z",
+	monthlyCapCents: null,
+	capAction: "pause",
+	monthSpentCents: 0,
+	overCap: false,
 	...over,
 });
 

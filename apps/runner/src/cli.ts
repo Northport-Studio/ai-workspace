@@ -12,6 +12,9 @@ import { hosterAlias } from "./cli/hoster.ts";
 import { hostingCommand } from "./cli/hosting.ts";
 import { isolateCommand } from "./cli/isolate.ts";
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
+import { machinesCommand } from "./cli/machines.ts";
+import { runCommand } from "./cli/run.ts";
+import { secretsCommand } from "./cli/secrets.ts";
 import { featureCommand, modCommand } from "./cli/mod.ts";
 import { layoutCommand } from "./cli/layout.ts";
 import { addRemoveOrgCommand, adoptDataDirCommand, orgLayoutCommand } from "./cli/orgs.ts";
@@ -128,6 +131,12 @@ Working with Yard:
   yard context list | add | forget --project <slug> | preview <key>…
                                                   What a project was given, and what context would cost in tokens
   yard computer list | show <name>                The computers you and the organization can use, what each has and runs
+  yard machines add <name> --code <code> [--host <host>] [--region <region>]
+                                                  Add this machine (or a server) with a code from Settings → Machines
+  yard machines check [<name>] | list [--json]    Are the organization's machines online, with room on their disks
+  yard run [--on <machine>] [--tests] [--project <id>] -- <command…>
+                                                  Run a command on a machine of the organization (yard.toml [runs]), or here
+  yard secrets set <NAME> [--project <p>] | list  A project's secrets: the value from stdin or typed, sealed here; list shows names only
   (These take --workspace <ws>, or $YARD_WORKSPACE in a box. Add --json for the API's answer.)
 
 Hosting apps: turn on Hosting in a computer's settings in Yard (Computers); see yard runner hosting --help.
@@ -175,6 +184,9 @@ async function main(): Promise<number> {
 	if (top === "mod" || top === "mods") return modCommand();
 	if (top === "feature" || top === "features") return featureCommand();
 	if (top === "computer" || top === "computers") return computerCommand();
+	if (top === "machines" || top === "machine") return machinesCommand();
+	if (top === "run") return runCommand();
+	if (top === "secrets" || top === "secret") return secretsCommand();
 	if (top === "agent" || top === "agents") return agentCommand();
 	if (top === "context") return contextCommand();
 	if (top === "search") return searchCommand();

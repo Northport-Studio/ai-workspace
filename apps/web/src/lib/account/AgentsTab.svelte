@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { onMount } from "svelte";
 	import { AgentAccountRow, Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, TextField, Icon, Menu, MenuItem, Modal, SettingsHeading, Skeleton } from "@yard/shared/ui";
 	import AgentDialogs from "#lib/chat/AgentDialogs.svelte";
 	import { AgentsTabView } from "./agents-tab.svelte.ts";
 
 	const view = new AgentsTabView();
+	onMount(view.mount);
 	const { agents, startRename, confirmRename, signedIn, submitKey, useAccount, confirmRemove, copyUserCode } = view;
 
 	let addAnchor = $state<HTMLElement | null>(null); // ui-state: the add menu is open, hanging from this element

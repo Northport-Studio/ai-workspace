@@ -426,9 +426,11 @@ describe("mods", () => {
 		const orgDecided = await t.deps.db.select().from(modInstall).where(eq(modInstall.scope, "org"));
 		const orgOn = orgDecided.filter((i) => i.enabled).map((i) => i.modId);
 		expect(orgOn).toContain("plan");
-		expect(on).toEqual([...new Set([...NEW_WORKSPACE_MODS, ...orgOn])].filter((id) => mods.some((m) => m.id === id && m.source === "byyard")).sort());
-		expect(mods.find((m) => m.id === "tickets")?.on).toBe(false);
+		// Plan is folded into Items (plan O59): the org's decision stands, but a folded mod is never on.
+		expect(on).toEqual([...new Set([...NEW_WORKSPACE_MODS, ...orgOn])].filter((id) => mods.some((m) => m.id === id && m.source === "byyard" && !m.foldedInto)).sort());
+		expect(mods.find((m) => m.id === "plan")?.on).toBe(false);
+		expect(mods.find((m) => m.id === "calendar")?.on).toBe(false);
 		// The workspace made before keeps every mod on.
-		expect((await json<{ mods: ModSummary[] }>(alex.get(`${base}/mods`))).mods.find((m) => m.id === "tickets")?.on).toBe(true);
+		expect((await json<{ mods: ModSummary[] }>(alex.get(`${base}/mods`))).mods.find((m) => m.id === "calendar")?.on).toBe(true);
 	});
 });

@@ -50,9 +50,13 @@ describe("Yard's features as mods", () => {
 
 	test("every feature is a By Yard mod, on by default", async () => {
 		const { mods } = await json<{ mods: ModSummary[] }>(alex.get(`${base}/mods`));
-		for (const id of ["actions", "insights", "health-checks", "feedback", "prototypes", "hosting", "plan", "messages", "docs", "sidebar", "composer", "preview", "running", "everything"]) {
+		for (const id of ["actions", "insights", "health-checks", "feedback", "prototypes", "messages", "docs", "sidebar", "composer", "preview", "running"]) {
 			expect(mods.find((m) => m.id === id)).toMatchObject({ source: "byyard", on: true });
 		}
+		// Folded into core apps (plan O59): not on as mods, but their features stay on.
+		expect(mods.find((m) => m.id === "plan")).toMatchObject({ source: "byyard", on: false, foldedInto: "items" });
+		expect(mods.find((m) => m.id === "everything")).toMatchObject({ source: "byyard", on: false, foldedInto: "files" });
+		expect(mods.find((m) => m.id === "hosting")).toMatchObject({ source: "byyard", on: false, foldedInto: "apps" });
 		expect(await off()).toEqual([]);
 	});
 
@@ -88,12 +92,13 @@ describe("Yard's features as mods", () => {
 	});
 
 	test("the shell's parts are mods too: off, each is listed off for the page to hide, and back on when turned on", async () => {
-		for (const mod of ["sidebar", "composer", "preview", "running", "everything"]) await turn(mod, false);
-		expect([...(await off())].sort()).toEqual(["composer", "everything", "preview", "running", "sidebar"]);
+		// Everything folded into Files (plan O59): it is no longer a part that turns off.
+		for (const mod of ["sidebar", "composer", "preview", "running"]) await turn(mod, false);
+		expect([...(await off())].sort()).toEqual(["composer", "preview", "running", "sidebar"]);
 		// They own no routes: the core and the other features carry on.
 		expect(await box({ op: "mods.list" })).toBe("ok");
 		expect(await box({ op: "insights.list" })).not.toBe("feature_off");
-		for (const mod of ["sidebar", "composer", "preview", "running", "everything"]) await turn(mod, true);
+		for (const mod of ["sidebar", "composer", "preview", "running"]) await turn(mod, true);
 		expect(await off()).toEqual([]);
 	});
 

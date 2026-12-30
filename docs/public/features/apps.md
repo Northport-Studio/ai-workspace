@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your compu
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-12-10
+updated: 2026-12-30
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -88,6 +88,25 @@ A workspace app needs the workspace's computer on 0.24.0 or newer, and a second
 domain needs the hosting computer on 0.24.0 or newer. An older computer still
 runs project previews under its default domain, and Yard says which computer to
 update.
+
+## An app's own page
+
+On the organization's **Apps** page, an app's name opens its own page, with
+**Restart**, **Start** and **Stop** at the top and five tabs:
+
+- **Overview**: whether it runs, where, who can open it, what it keeps, its
+  address, its uptime and its latest starts.
+- **Logs**: the app's output, the requests it was sent, and its starts. You
+  can follow new lines, search and download.
+- **Config**: the app's `app.yaml`. Press **Save** (or ⌘S / Ctrl+S) to keep a
+  change, and deploy again for it to run. A file Yard cannot read, or one
+  someone changed since you opened it, is not saved, and the page says why.
+- **Ports**: each port with its address and who may open it.
+- **Data**: what the app keeps between starts, its volumes and, for an app
+  that starts fresh each day, the data it starts from.
+
+On a phone, tapping an app in the list opens it in a sheet from the bottom,
+with **Open page** to go to its page.
 
 ## Environments
 

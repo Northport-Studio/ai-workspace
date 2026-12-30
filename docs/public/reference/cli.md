@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a computer and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-12-09
+updated: 2026-12-30
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -198,6 +198,38 @@ and your own: online or not, whose, how many workspaces and what each has.
 graphics card, agent command lines and Git, and what runs on it now. Both
 take `--json`. They need an API key with the `runners` scope; `yard connect`
 gives the terminal one.
+
+## Machines {#machines}
+
+The commands for your organization's [machines](../computers/another-computer.md):
+which computers keep a copy of each project, and which run work.
+
+| Command | What it does |
+| --- | --- |
+| `yard machines add <name> --code <code>` | Registers this computer with a code from **Settings → Machines → Add a machine**, then starts it with `yard runner up`. The code works once and for 15 minutes. `--region <r>` names where it is, `--host <h>` what it is called on the network, `--server <url>` the Yard it belongs to, `--no-start` only registers it, `--json` prints what came back. The setup token goes to the runner in its environment, never on the command line. |
+| `yard machines list` | Every machine, what it keeps (full copy, newest files, on demand, runner only) and its free space. A phone shows as an upload source. Takes `--json`. |
+| `yard machines check [name]` | Says what is wrong with each machine, or with one: offline, low on space, or no longer taking copies. Exits 1 when something is wrong. Takes `--json`. |
+
+## Run a command elsewhere {#run}
+
+`yard run [--on <machine|local|remote_box|own_machine>] [--tests] [--fallback local|none] [--max-minutes <n>] [--project <id>] -- <command>…`
+runs a command on another machine and streams its output back. With no `--on`, it
+follows [`[runs]` in `yard.toml`](yard-toml.md): `--tests` uses `[runs.tests]`, anything else
+`default`. A remote run needs the project's container: `--project`, or `$YARD_CONTAINER` inside a box.
+
+- If the machine is a box that is asleep, it prints `Waiting for box: <name>` and waits up to 5 minutes.
+  When it does not wake it prints `Box unreachable: <name>` and runs the command here, unless the fallback is `none`, which fails.
+- If the run passes `max_minutes` (at most 120), it stops and prints `Over run-minutes`.
+- The exit code is the command's.
+
+## Secrets {#secrets}
+
+| Command | What it does |
+| --- | --- |
+| `yard secrets set <NAME> --project <id>` | Sets a project secret. The value is read from standard input when it is piped (`printf %s "$KEY" \| yard secrets set STRIPE_KEY`), or asked for without echo. It is sealed on this computer with the organization's vault key before it is sent: Yard never sees the value. The value is never an argument, so it does not end up in your shell history. `--visibility owners` (the default) lets only you and the organization's admins see the name; `members` lets everyone in the project. |
+| `yard secrets list --project <id>` | The project's secret names, whether each is set and who can see it. Never the values. |
+
+The project defaults to `$YARD_WORKSPACE`. Both need a personal API key: an organization's key may not set secrets.
 
 ## What the CLI and the app cover {#coverage}
 

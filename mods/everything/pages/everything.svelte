@@ -28,7 +28,7 @@
 	import { recordVisit } from "@yard/web/lib/workspace/recent.svelte.ts";
 	import { useShell } from "@yard/web/lib/workspace/shell.ts";
 	import { EverythingEntities } from "@yard/web/lib/everything/everything-rows.svelte.ts";
-	import { focusOfRef } from "@yard/web/lib/everything/filters.ts";
+	import { focusOfRef } from "@yard/web/lib/files/filters.ts";
 	import ViewSlot from "@yard/web/lib/views/ViewSlot.svelte";
 	import { viewRegistry } from "@yard/web/lib/views/registry.svelte.ts";
 

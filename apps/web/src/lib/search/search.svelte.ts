@@ -7,7 +7,7 @@ import type { SearchResult } from "@yard/shared/contract";
 import { ENTITY_SEARCH_FILTERS, entityKindOf } from "@yard/shared/entity";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
-import { modKindWord } from "#lib/everything/filters.ts";
+import { modKindWord } from "#lib/files/filters.ts";
 import { hub } from "#lib/realtime/hub.ts";
 
 /** How long typing pauses before the server is asked. */

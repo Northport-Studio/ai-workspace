@@ -125,6 +125,9 @@ export const EnvSchema = z.object({
 			"Dual run of automations (A55): off (actions, health-check flows and cron monitors run as before; an automation made from one runs on the merged engine only when someone starts it) or on (schedules, webhooks and events of those automations also run on the merged engine, beside the old rows, until cut-over).",
 		set: true,
 	}),
+	BILLING_PROVIDER: z.enum(["none"]).default("none").meta({
+		description: "Who takes payments for plans and Yard Cloud backup (plan O, O26). none: no billing on this server; every org keeps its plan, and Billing says it is not set up.",
+	}),
 	CUSTOMER_SECRETS_SEALED: bool(false, {
 		description: "1 once every organization's secrets moved into its vault (decision 22): the master-key store then refuses customer secrets.",
 	}),

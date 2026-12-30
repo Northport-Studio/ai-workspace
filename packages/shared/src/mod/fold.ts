@@ -8,9 +8,13 @@
 export const STAY_MODS = ["studio", "feedback", "insights", "calendar", "local-models", "jira", "checklist", "composer", "messages", "preview", "sidebar"] as const;
 export type StayMod = (typeof STAY_MODS)[number];
 
+/** The core apps a mod can fold into (`mod.json` `foldedInto`, `mod_install.folded_into`). */
+export const FOLD_TARGETS = ["items", "automations", "docs", "prototypes", "apps", "runs", "files"] as const;
+export type FoldTarget = (typeof FOLD_TARGETS)[number];
+
 /** The core object a folded mod's data is handed to, and the plan step that imports it. */
 export interface ModFold {
-	into: "items" | "automations" | "docs" | "prototypes" | "apps" | "runs" | "files";
+	into: FoldTarget;
 	/** The data step that moves its data (plan D). */
 	step: "DM11" | "DM15" | "DM18" | "DM19" | "DM20" | "DM34" | "DM41";
 }

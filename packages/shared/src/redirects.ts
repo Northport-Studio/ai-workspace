@@ -12,6 +12,7 @@
  * Unchanged, so not rows here: `/status/<slug>…`, doc share links, `/feedback/<slug>`, `/open-app`,
  * `/v1/hooks/flows/<token>`, `/v1/ping/<token>`, mod webhooks and `<label>.yrd.sh`.
  */
+import { foldOf } from "./mod/fold.ts";
 
 /** What a row needs to know about the org. Each answers null when there is nothing (then the row does not apply). */
 export interface RedirectLookups {
@@ -62,6 +63,7 @@ export const REDIRECT_ROWS = [
 	"files",
 	"search",
 	"mod-page",
+	"folded-mod",
 	"org-runners",
 	"org-hosters",
 	"org-project",
@@ -80,9 +82,15 @@ export const REDIRECT_ROWS = [
 ] as const;
 export type RedirectRowId = (typeof REDIRECT_ROWS)[number];
 
-/** A container page's tab, in the item's tabs. Old names fold into the tab that has their content now. */
+/**
+ * A container page's tab (and the names from before those), as the item page's `?tab=` value
+ * (`apps/web/src/lib/items/tabs.ts`, mapped in `lib/items/legacy-tabs.ts`). Old names fold into the tab that has
+ * their content now; null is the item's own address (Conversation).
+ */
 export const ITEM_TABS: Readonly<Record<string, string | null>> = {
 	overview: null,
+	page: null,
+	talk: null,
 	changes: "changes",
 	git: "changes",
 	context: "context",
@@ -93,11 +101,11 @@ export const ITEM_TABS: Readonly<Record<string, string | null>> = {
 	progress: "plan",
 	spec: "plan",
 	screens: "screens",
-	sheet: "sheet",
+	sheet: "canvas",
 	files: "files",
-	apps: "apps",
-	ports: "apps",
-	talk: "talk",
+	apps: "preview",
+	ports: "preview",
+	terminal: "terminals",
 	mods: "mods",
 	crew: "crew",
 };
@@ -143,6 +151,29 @@ const WORKSPACE_PAGES = new Set([
 	"feedback",
 	"settings",
 ]);
+
+/** An old task number (`T-42`): the item it became keeps the number (plan D2), in the project's key. */
+const TASK_REF = /^T-(\d+)$/i;
+
+/** The item ref an old `T-42` became in the project with key `key`; null when `ref` is not one. */
+export function taskRefItem(ref: string, key: string): string | null {
+	const m = TASK_REF.exec(ref.trim());
+	return m ? `${key}-${Number(m[1])}` : null;
+}
+
+/** Text with each old `T-42` mention written as the item it became (`KEY-42`). */
+export function rewriteTaskRefs(text: string, key: string): string {
+	return text.replace(/(^|[^\w-])T-(\d+)\b/g, (_, before: string, n: string) => `${before}${key}-${Number(n)}`);
+}
+
+/**
+ * The redirect-row helper for folded mods (O59): a mod that folded into a core app (`@yard/shared/mod` `FOLDED_MODS`)
+ * has its old pages land on that app in the project. Null when `mod` did not fold.
+ */
+export function foldedModRedirect(org: string, key: string, mod: string): Redirect | null {
+	const fold = foldOf(mod);
+	return fold ? { href: `/${org}/${key}/${fold.into}`, row: "folded-mod", place: fold.into } : null;
+}
 
 /** `?a=1&b=2` from pairs, leaving out empty values; "" when there are none. */
 function query(pairs: [string, string | null | undefined][]): string {
@@ -225,6 +256,8 @@ export async function resolveRedirect(org: string, pathname: string, search: str
 		const item = second.toUpperCase();
 		return { href: `/${org}/${keyOf(item)}/items/${item}`, row: "org-item", place: "items" };
 	}
+	// A folded mod's page in the new shape (`/[org]/[KEY]/mods/<mod>`): the app it folded into.
+	if (first && /^[A-Z][A-Z0-9]{1,5}$/.test(first) && second === "mods" && path[2]) return foldedModRedirect(org, first, path[2]);
 	if (first !== "w" || !second) return null;
 	return workspaceRedirect(org, second, path.slice(2), params, lookups);
 }
@@ -312,13 +345,15 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 			if (!a) return go("projects", "items", at("items"));
 			const item = await lookups.itemRef(workspace, { container: a });
 			if (!item) return null;
-			const tab = b ? itemTab(b) : null;
+			// The tab in the path (`c/<slug>/<tab>`) or, as the old pages wrote it, `?tab=<view>`.
+			const old = b ?? params.get("tab");
+			const tab = old ? itemTab(old) : null;
 			return go("container", "items", at("items", item, query([["tab", tab ?? null]])));
 		}
 		case "plan": {
 			const task = params.get("task");
 			if (task) {
-				const item = await lookups.itemRef(workspace, { task });
+				const item = taskRefItem(task, key) ?? (await lookups.itemRef(workspace, { task }));
 				if (item) return go("plan", "items", at("items", item));
 			}
 			const cycle = params.get("cycle");
@@ -365,7 +400,7 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 		case "accounts":
 			return go("accounts", "settings", `/${org}/settings/agents`);
 		case "mods":
-			return go("mods", "mods", at("mods", encPath(rest.slice(1).join("/"))));
+			return (a && foldedModRedirect(org, key, a)) || go("mods", "mods", at("mods", encPath(rest.slice(1).join("/"))));
 		case "actions":
 			// An action and its runs: the automation it became.
 			return go("actions", "automations", at("automations", a ? enc(a) : ""));
@@ -399,7 +434,7 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 			return go("search", "files", at("files", "", query([["q", params.get("q")]])));
 		default:
 			if (WORKSPACE_PAGES.has(page)) return null;
-			// A mod's page (`[...path]`): under the project's Mods.
-			return go("mod-page", "mods", at("mods", encPath(rest.join("/"))));
+			// A mod's page (`[...path]`): the app it folded into, else under the project's Mods.
+			return foldedModRedirect(org, key, page) ?? go("mod-page", "mods", at("mods", encPath(rest.join("/"))));
 	}
 }

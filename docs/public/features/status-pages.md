@@ -5,11 +5,11 @@ description: A public status page built from a workspace's flows and cron monito
 section: How-to
 group: Connect and configure
 order: 21
-updated: 2026-12-10
+updated: 2026-12-30
 covers:
   - apps/api/src/lib/status/*.ts
-  - mods/health-checks/api/status-pages.ts
-  - mods/health-checks/api/incidents.ts
+  - apps/api/src/v1/status-pages.ts
+  - apps/api/src/v1/incidents.ts
   - apps/api/src/v1/status-public.ts
   - packages/shared/src/contract/status.ts
   - packages/shared/src/status/*.ts
@@ -25,9 +25,8 @@ Anyone can read a published page without signing in.
 
 ## Set up a page
 
-On the **Monitors** page, open **Alerts, status pages and incidents** and
-press **New status page**: a title and an address, then **Create status
-page**. A new page is a draft. Its page has:
+On the **Automations** page, open the **Status** tab, type a title and
+press **New status page**. A new page is a draft. Its page has:
 
 - **Components**: add one by name (**Add component**), tick the flows and
   cron monitors it is built from, reorder or remove it.
@@ -75,9 +74,18 @@ A component's state comes from its monitors:
   no data too.
 - A **cron monitor**: healthy is operational; late, failed or stuck is down;
   new or paused is no data.
+- An **automation with a health block**: what its health block said on the
+  last run. Up is operational, slow (degraded) makes the component degraded,
+  down is down; a paused automation or one that has not run is no data. A
+  health block can name its component (`component:` in `flow.yaml`); the
+  **Add health checks** button on the **Status** tab of Automations makes one
+  component per name.
 - Some monitors down and others up makes the component **degraded**; all of
   them down makes it **down**. Maintenance in progress shows
   **maintenance**.
+
+Under the overall state the page says what is wrong by component name ("API
+is down.", "Search is slow."), and nothing when everything is up.
 
 The 90-day bars show each day from the checks that ran that day. Runs are
 kept as long as the workspace's run retention (30 days unless you change

@@ -117,13 +117,23 @@ export const SecretNameText = z
  * DM38: a named secret, a view over a stored value (its sealed row is never changed by a rename). `set`: a value is
  * stored; `requested`: an agent asked for it and no one has entered it yet; `missing`: neither.
  */
+/**
+ * A project secret's value, sealed in the browser or the CLI to the org vault (plan O, O23, O30). There is no plaintext
+ * field: the API refuses anything but an envelope. `owners`: seen by whoever set it first and org admins.
+ */
+export const PutProjectSecretBody = z
+	.object({ sealed: SealedSecret, visibility: z.enum(["owners", "members"]).optional() })
+	.strict()
+	.meta({ id: "PutProjectSecretBody" });
+export type PutProjectSecretBody = z.infer<typeof PutProjectSecretBody>;
+
 export const SecretNameView = z
 	.object({
 		id: z.string(),
 		name: z.string(),
 		/** Null: the whole org. */
 		projectId: z.string().nullable(),
-		/** `owners`: org admins see it; `members`: every member does. */
+		/** `owners`: whoever named it and org admins see it; `members`: every member does. */
 		visibility: z.enum(["owners", "members"]),
 		state: z.enum(["set", "requested", "missing"]),
 		requestedByAgentId: z.string().nullable(),

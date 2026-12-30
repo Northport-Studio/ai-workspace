@@ -48,6 +48,8 @@ export const statusComponent = pgTable(
 		position: integer("position").notNull().default(0),
 		flowIds: jsonb("flow_ids").$type<string[]>().notNull().default([]),
 		cronIds: jsonb("cron_ids").$type<string[]>().notNull().default([]),
+		/** Automations (object ids) whose `health` block this component shows (A63). */
+		automationIds: jsonb("automation_ids").$type<string[]>().notNull().default([]),
 		createdAt: createdAt(),
 	},
 	(t) => [index("status_component_page_idx").on(t.pageId)],

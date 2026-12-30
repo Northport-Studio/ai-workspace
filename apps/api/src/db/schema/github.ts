@@ -53,6 +53,8 @@ export const githubConnection = pgTable(
 		name: text("name"),
 		email: text("email").notNull(),
 		isDefault: boolean("is_default").notNull().default(false),
+		/** A name the person gave it ("Work", "Client X"); null shows the login. */
+		label: text("label"),
 		/** The sealed row's name (user scope): `github` for connections copied from `github_identity`, else `github:<id>`. */
 		secretName: text("secret_name").notNull(),
 		expiresAt: ts("expires_at"),

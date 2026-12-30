@@ -133,7 +133,7 @@
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	const picked = $derived(inbox.selected);
 	/**
-	 * "Prototype", "Write spec" and "New project": the start box in a dialog over the inbox, with the entries as its text
+	 * "Prototype", "Write spec" and "New item": the start box in a dialog over the inbox, with the entries as its text
 	 * and as a chip. Nothing is made until it is sent there; what it makes is said in a toast with a link to it, listed on
 	 * the entries, and the inbox stays open for the next one.
 	 */
@@ -392,7 +392,7 @@
 									? [
 											{ id: "prototype", label: "Prototype", group: "make" },
 											{ id: "spec", label: "Write spec", group: "make" },
-											{ id: "work", label: "New project", group: "make" },
+											{ id: "work", label: "New item", group: "make" },
 											...(ticketsOn ? [{ id: "ticket", label: picked.length === 1 ? "Ticket" : "Ticket each", group: "make", disabled: inbox.busy !== null }] : []),
 										]
 									: []),
@@ -422,7 +422,7 @@
 	<Menu anchor={menu.anchor} placement="bottom-end" width={200} label={`Make from "${feedbackHeadline(entry)}"`} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => make([entry], "prototype", false, anchor)}>{#snippet leading()}<Icon name="square-dashed" size={16} class="flex-none text-fg-muted" />{/snippet}Prototype</MenuItem>
 		<MenuItem onselect={() => make([entry], "work", true, anchor)}>{#snippet leading()}<Icon name="file" size={16} class="flex-none text-fg-muted" />{/snippet}Write spec</MenuItem>
-		<MenuItem onselect={() => make([entry], "work", false, anchor)}>{#snippet leading()}<Icon name="play" size={16} class="flex-none text-fg-muted" />{/snippet}New project</MenuItem>
+		<MenuItem onselect={() => make([entry], "work", false, anchor)}>{#snippet leading()}<Icon name="play" size={16} class="flex-none text-fg-muted" />{/snippet}New item</MenuItem>
 		{#if ticketsOn}
 			<MenuItem disabled={inbox.busy !== null} onselect={() => void makeTickets([entry])}>{#snippet leading()}<Icon name="ticket" size={16} class="flex-none text-fg-muted" />{/snippet}Ticket</MenuItem>
 		{/if}

@@ -1,17 +1,17 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError, sha256Hex } from "@yard/shared";
-import { ChangePasswordBody, EmailPreferences, EmailUnsubscribed, EmailUnsubscribeQuery, Me, Ok, type Preferences, PreferencesResponse, SignInBody, SignUpBody, TwoFactorChallenge, UpdateEmailPreferencesBody, UpdatePreferencesBody, UpdateProfileBody, UserResponse, VerifyBody } from "@yard/shared/contract";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { ChangePasswordBody, type EmailCategory, EmailPreferences, EmailUnsubscribed, EmailUnsubscribeQuery, Me, Ok, type Preferences, PreferencesResponse, SignInBody, SignUpBody, TwoFactorChallenge, UpdateEmailPreferencesBody, UpdatePreferencesBody, UpdateProfileBody, UserResponse, VerifyBody } from "@yard/shared/contract";
+import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { accessChanged } from "../lib/access-changed.ts";
 import { dummyVerify, hashPassword, verifyPassword } from "../auth/password.ts";
 import { endAllSessions, endSession, startSession } from "../auth/session.ts";
 import type { Db } from "../db/client.ts";
-import { emailVerification, org, orgMember, user, userPreference } from "../db/schema/index.ts";
+import { emailVerification, org, orgMember, user, notificationPref, userPreference } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { toUser } from "../lib/dto.ts";
 import { verificationCodeEmail } from "../lib/emails.ts";
-import { EMAIL_CATEGORIES, preferenceColumns, toEmailPreferences, verifyUnsubscribeToken } from "../lib/email-preferences.ts";
+import { CATEGORY_IDS, EMAIL_CATEGORIES, eventsOfCategory, preferenceColumns, toEmailPreferences, verifyUnsubscribeToken } from "../lib/email-preferences.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { clientIp, requireAuth } from "../middleware/auth.ts";
@@ -144,6 +144,12 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ preferences }, 200);
 	});
 
+	/** A category switched the old way: its events' own email rows go, so the switch is what they read again. */
+	async function clearEventEmail(userId: string, categories: EmailCategory[]): Promise<void> {
+		const events = categories.flatMap(eventsOfCategory);
+		if (events.length) await db.delete(notificationPref).where(and(eq(notificationPref.userId, userId), eq(notificationPref.channel, "email"), inArray(notificationPref.event, events)));
+	}
+
 	v1.openapi(getEmailPreferences, async (c) => {
 		const auth = requireAuth(c, { allowUnverified: true });
 		return c.json(toEmailPreferences(auth.user), 200);
@@ -151,8 +157,10 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(putEmailPreferences, async (c) => {
 		const auth = requireAuth(c, { allowUnverified: true });
-		const set = preferenceColumns(c.req.valid("json"));
+		const body = c.req.valid("json");
+		const set = preferenceColumns(body);
 		const [row] = Object.keys(set).length ? await db.update(user).set(set).where(eq(user.id, auth.user.id)).returning() : [auth.user];
+		await clearEventEmail(auth.user.id, CATEGORY_IDS.filter((k) => body[k] !== undefined));
 		return c.json(toEmailPreferences(row!), 200);
 	});
 
@@ -162,6 +170,7 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		if (!verifyUnsubscribeToken(deps, u, category, t)) throw new RequestError(400, "invalid_link", "This unsubscribe link is not valid.");
 		const [row] = await db.update(user).set({ [EMAIL_CATEGORIES[category].column]: false }).where(eq(user.id, u)).returning({ id: user.id });
 		if (!row) throw new RequestError(400, "invalid_link", "This unsubscribe link is not valid.");
+		await clearEventEmail(u, [category]);
 		return c.json({ category }, 200);
 	});
 
@@ -218,7 +227,7 @@ export async function readPreferences(db: Db, userId: string): Promise<Preferenc
 /** Each section of `change` merged into the stored one; a section left out stays as it is. */
 export function mergePreferences(stored: Preferences, change: Preferences): Preferences {
 	const next: Preferences = { ...stored };
-	for (const key of ["layout", "files", "canvas", "context", "composer", "previews", "sidebar", "modSuggest"] as const) {
+	for (const key of ["layout", "files", "canvas", "context", "composer", "previews", "sidebar", "modSuggest", "appearance"] as const) {
 		if (change[key]) next[key] = { ...stored[key], ...change[key] } as never;
 	}
 	// Pins are kept per workspace: a workspace's list given replaces the stored one.

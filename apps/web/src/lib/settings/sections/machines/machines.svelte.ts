@@ -1,0 +1,221 @@
+/**
+ * Org → Machines (plan O20): every machine of the org and its members' own, what each keeps (its storage mode), the
+ * org's policy (when a disk fills, the warn threshold, how long on-demand copies stay, phones on cellular), the Yard
+ * Cloud backup strip, adding a machine with a one-time code, the keep list, and one machine's detail
+ * (`?machine=<id>`). The section's system: its component is stateless.
+ */
+import { goto } from "$app/navigation";
+import { page } from "$app/state";
+import type { components } from "@yard/shared/client";
+import { isLowSpace, MACHINE_KEEP_DAYS, MACHINE_WARN_GB, type MachineStorageMode } from "@yard/shared/contract";
+import { api, unwrap } from "#lib/api.ts";
+import { copyText, errorText } from "#lib/format/nav.ts";
+import type { OrgState } from "#lib/state/orgs.svelte.ts";
+import { toasts } from "#lib/state/toasts.svelte.ts";
+import type { SectionContext } from "../../registry.ts";
+
+export type MachineList = components["schemas"]["MachineList"];
+export type MachineRow = components["schemas"]["MachineRow"];
+export type MachinePolicy = components["schemas"]["MachinePolicy"];
+export type MachineCode = components["schemas"]["MachineCode"];
+export type OrgProject = { id: string; name: string; key: string | null };
+
+const GB = 1024 ** 3;
+
+export const MODE_LABEL: Record<MachineStorageMode, string> = { full: "Full copy", newest: "Newest files", on_demand: "On demand", runner_only: "Runner only" };
+export const MODE_HINT: Record<MachineStorageMode, string> = {
+	full: "Keeps every project",
+	newest: "Keeps the newest files that fit",
+	on_demand: "Fetches a project when it is opened",
+	runner_only: "Keeps no copies, only runs work",
+};
+export const MODE_OPTIONS = (Object.keys(MODE_LABEL) as MachineStorageMode[]).map((value) => ({ value, label: MODE_LABEL[value], hint: MODE_HINT[value] }));
+
+export const WARN_OPTIONS = MACHINE_WARN_GB.map((gb) => ({ value: String(gb), label: `${gb} GB` }));
+export const KEEP_DAYS_OPTIONS = MACHINE_KEEP_DAYS.map((d) => ({ value: String(d), label: `${d} days` }));
+export const FILL_OPTIONS = [
+	{ value: "keep_newest", label: "Keep the newest" },
+	{ value: "stop_and_warn", label: "Stop and warn" },
+];
+
+/** "120 GB free of 500 GB", or why there is no figure. */
+export function diskText(m: Pick<MachineRow, "disk" | "kind">): string {
+	if (m.kind === "phone") return "Uploads only";
+	if (!m.disk) return "No disk report yet";
+	const gb = (b: number) => `${b >= 100 * GB ? Math.round(b / GB) : (b / GB).toFixed(1)} GB`;
+	return `${gb(m.disk.freeBytes)} free of ${gb(m.disk.totalBytes)}`;
+}
+
+/** How full the disk is, 0–1, for the meter; null when unknown. */
+export function diskUsed(m: Pick<MachineRow, "disk">): number | null {
+	if (!m.disk || m.disk.totalBytes <= 0) return null;
+	return Math.min(1, Math.max(0, 1 - m.disk.freeBytes / m.disk.totalBytes));
+}
+
+export const STATUS: Record<MachineRow["status"], { label: string; tone: "success" | "warning" | "danger" | "idle" }> = {
+	online: { label: "Online", tone: "success" },
+	offline: { label: "Offline", tone: "idle" },
+	low_space: { label: "Low on space", tone: "warning" },
+	stopped: { label: "Stopped taking copies", tone: "danger" },
+	setup: { label: "Waiting to connect", tone: "idle" },
+};
+
+export function whoseText(m: Pick<MachineRow, "scope" | "owner">): string {
+	if (m.scope === "official") return "By Yard";
+	if (m.scope === "personal") return m.owner ? `${m.owner.name}'s` : "Personal";
+	return "The organization's";
+}
+
+export class MachinesSystem {
+	list = $state<MachineList | null>(null);
+	projects = $state.raw<OrgProject[]>([]);
+	error = $state<string | null>(null);
+	/** What is being saved: `mode:<id>`, `policy`, `code`, `keep`, `remove:<id>`. */
+	busy = $state<string | null>(null);
+	/** The Add a machine dialog: open, and the code once made (shown once). */
+	adding = $state(false); // ui-state: the dialog is open
+	addName = $state(""); // ui-state: the dialog's field
+	addRegion = $state(""); // ui-state: the dialog's field
+	code = $state<MachineCode | null>(null);
+	addError = $state<string | null>(null);
+	/** The Keep these projects dialog: the machine, and the picked project ids. */
+	keeping = $state<MachineRow | null>(null);
+	keepPicked = $state<string[]>([]); // ui-state: the dialog's checkboxes
+	removing = $state<MachineRow | null>(null);
+
+	constructor(readonly orgState: OrgState) {}
+
+	get orgId(): string {
+		return this.orgState.org?.id ?? "";
+	}
+	get canManage(): boolean {
+		return !!this.list?.canManage;
+	}
+	get machines(): MachineRow[] {
+		return this.list?.machines ?? [];
+	}
+	get policy(): MachinePolicy | null {
+		return this.list?.policy ?? null;
+	}
+	/** The machines below the warn threshold, for the alert above the table. */
+	get lowSpace(): MachineRow[] {
+		const warn = this.policy?.warnGb ?? 50;
+		return this.machines.filter((m) => m.kind !== "phone" && isLowSpace(m.disk?.freeBytes, warn));
+	}
+	get primaries(): MachineRow[] {
+		return this.machines.filter((m) => m.primary);
+	}
+	/** The machine the address names (`?machine=<id>`): its detail is drawn in place of the list. */
+	get detailId(): string | null {
+		return page.url.searchParams.get("machine");
+	}
+	get detail(): MachineRow | null {
+		const id = this.detailId;
+		return id ? (this.machines.find((m) => m.id === id) ?? null) : null;
+	}
+	detailHref(m: MachineRow): string {
+		const url = new URL(page.url.href);
+		url.searchParams.set("machine", m.id);
+		return `${url.pathname}${url.search}`;
+	}
+	get listHref(): string {
+		const url = new URL(page.url.href);
+		url.searchParams.delete("machine");
+		return `${url.pathname}${url.search}`;
+	}
+	projectName(id: string): string {
+		return this.projects.find((p) => p.id === id)?.name ?? id;
+	}
+
+	mount = () => {
+		void this.load();
+	};
+
+	async load() {
+		if (!this.orgId) return;
+		try {
+			const [list, projects] = await Promise.all([
+				unwrap(api.GET("/v1/orgs/{org}/machines", { params: { path: { org: this.orgId } } })),
+				unwrap(api.GET("/v1/orgs/{org}/projects", { params: { path: { org: this.orgId } } })).catch(() => ({ projects: [] as OrgProject[] })),
+			]);
+			this.list = list;
+			this.projects = projects.projects.map((p) => ({ id: p.id, name: p.name, key: p.key }));
+			this.error = null;
+		} catch (err) {
+			this.error = errorText(err);
+		}
+	}
+
+	async #run(busy: string, work: () => Promise<unknown>, done?: string): Promise<boolean> {
+		this.busy = busy;
+		try {
+			await work();
+			if (done) toasts.show(done);
+			await this.load();
+			return true;
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	setMode = (m: MachineRow, mode: string) =>
+		void this.#run(`mode:${m.id}`, () => unwrap(api.PATCH("/v1/runners/{id}/storage", { params: { path: { id: m.id } }, body: { org: this.orgId, mode: mode as MachineStorageMode } })), `${m.name} now keeps: ${MODE_LABEL[mode as MachineStorageMode].toLowerCase()}`);
+
+	setPolicy = (patch: Partial<MachinePolicy>) => void this.#run("policy", () => unwrap(api.PATCH("/v1/orgs/{org}/machine-policy", { params: { path: { org: this.orgId } }, body: patch })));
+
+	openAdd = () => {
+		this.adding = true;
+		this.code = null;
+		this.addError = null;
+		this.addName = "";
+		this.addRegion = "";
+	};
+	closeAdd = () => {
+		this.adding = false;
+		this.code = null;
+		void this.load();
+	};
+	makeCode = async () => {
+		this.busy = "code";
+		this.addError = null;
+		try {
+			const name = this.addName.trim();
+			const region = this.addRegion.trim();
+			this.code = await unwrap(api.POST("/v1/orgs/{org}/machine-codes", { params: { path: { org: this.orgId } }, body: { ...(name ? { name } : {}), ...(region ? { region } : {}) } }));
+		} catch (err) {
+			this.addError = errorText(err);
+		} finally {
+			this.busy = null;
+		}
+	};
+	copy = async (text: string) => {
+		const ok = await copyText(text);
+		toasts.show(ok ? "Copied" : "Could not copy", ok ? "default" : "error");
+	};
+
+	openKeep = (m: MachineRow) => {
+		this.keeping = m;
+		this.keepPicked = [...m.keepProjectIds];
+	};
+	toggleKeep = (id: string, on: boolean) => {
+		this.keepPicked = on ? [...new Set([...this.keepPicked, id])] : this.keepPicked.filter((p) => p !== id);
+	};
+	saveKeep = async () => {
+		const m = this.keeping;
+		if (!m) return;
+		if (await this.#run("keep", () => unwrap(api.PUT("/v1/runners/{id}/keep", { params: { path: { id: m.id } }, body: { org: this.orgId, projectIds: this.keepPicked } })), `${m.name} keeps ${this.keepPicked.length} project${this.keepPicked.length === 1 ? "" : "s"} in full`)) this.keeping = null;
+	};
+
+	confirmRemove = async () => {
+		const m = this.removing;
+		if (!m) return;
+		const ok = await this.#run(`remove:${m.id}`, () => (m.scope === "personal" ? unwrap(api.DELETE("/v1/me/runners/{id}", { params: { path: { id: m.id } } })) : unwrap(api.DELETE("/v1/orgs/{org}/runners/{id}", { params: { path: { org: this.orgId, id: m.id } } }))), `${m.name} removed`);
+		this.removing = null;
+		if (ok && this.detailId === m.id) void goto(this.listHref);
+	};
+}
+
+export const create = (ctx: SectionContext) => new MachinesSystem(ctx.orgState);

@@ -53,12 +53,15 @@ export interface TopicPayloads {
 	/** A sidebar count moved (F38): `CountsEvent`. */
 	counts: { orgId: string; scope: string; app: string; view: string; n: number };
 	"run.move": { projectId: string; moveId: string; runId: string; chatId: string | null; state: string; fromRunnerId: string; toRunnerId: string; error?: string | null };
+	/** A machine's disk report, storage mode or keep list changed (plan O, O19). */
+	"machine.storage": { orgId: string; machineId: string; freeBytes?: number | null; totalBytes?: number | null; lowSpace?: boolean };
+	"machine.status": { orgId: string; machineId: string; online: boolean };
 }
 export type TopicEventName = keyof TopicPayloads & ServerEventName;
 
 /** Which topic kind each event goes out on. `views.changed` goes on `org` for shared views and `user` for a person's own. */
 export const TOPIC_EVENTS: Record<TopicKind, readonly TopicEventName[]> = {
 	project: ["item.created", "item.changed", "item.moved", "item.deleted", "item.relation", "queue.changed", "comment.thread", "project.migration", "run.move"],
-	org: ["views.changed", "conversation.changed", "conversation.message", "conversation.reaction", "run.started", "run.ended", "counts"],
+	org: ["views.changed", "conversation.changed", "conversation.message", "conversation.reaction", "run.started", "run.ended", "counts", "machine.storage", "machine.status"],
 	user: ["inbox.entry", "inbox.thread", "pins.changed", "views.changed", "conversation.changed", "conversation.message", "conversation.reaction"],
 };

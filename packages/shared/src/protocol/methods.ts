@@ -1204,6 +1204,8 @@ export const runnerEvents = {
 		used: z.object({ boxes: z.number().int(), apps: z.number().int(), cpu: z.number(), memoryMb: z.number() }),
 		limit: z.object({ boxes: z.number().int().optional(), apps: z.number().int().optional(), cpu: z.number().optional(), memoryMb: z.number().optional() }),
 	}),
+	/** The machine's disk (the volume its homes are on): on connect, then every 10 minutes. Since 0.71.0. */
+	"runner.disk": z.object({ totalBytes: z.number().min(0), freeBytes: z.number().min(0), at: z.string() }),
 	/** The load gate changed state (`load.ts`). */
 	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),

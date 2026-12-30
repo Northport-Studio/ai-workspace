@@ -153,6 +153,11 @@ const NEVER: Rule[] = [
 	{ method: "POST", path: "/v1/orgs/*/secret-names", exact: true },
 	{ method: "PATCH", path: "/v1/orgs/*/secret-names/*", exact: true },
 	{ method: "PUT", path: "/v1/orgs/*/secret-names/*/value", exact: true },
+	// A machine code makes a machine and its setup token (O19); buying a plan or backup is for a person, signed in (O26).
+	{ method: "POST", path: "/v1/orgs/*/machine-codes", exact: true },
+	{ method: "POST", path: "/v1/orgs/*/billing/checkout", exact: true },
+	{ method: "POST", path: "/v1/orgs/*/billing/portal", exact: true },
+	{ method: "PUT", path: "/v1/orgs/*/backup", exact: true },
 	// A spend cap is a person's to set, in the app (DM28).
 	{ method: "PUT", path: "/v1/agent-accounts/*/cap", exact: true },
 	{ writes: true, path: "/v1/admin/storage" },
@@ -160,6 +165,8 @@ const NEVER: Rule[] = [
 	{ writes: true, path: "/v1/admin/settings" },
 
 	{ method: "DELETE", path: "/v1/orgs/*", exact: true },
+	// Handing the org to someone else is for its owner, signed in (O15).
+	{ method: "POST", path: "/v1/orgs/*/transfer", exact: true },
 ];
 
 /** A person's own things: an org key, which acts for an organization, does not reach them. */
@@ -173,6 +180,8 @@ const PERSONAL: Rule[] = [
 	{ path: "/v1/invites/*/accept" },
 	{ path: "/v1/admin" },
 	{ path: "/v1/orgs", exact: true },
+	// A project secret is sealed on the person's own machine (`yard secrets set`): their key, not the org's.
+	{ method: "PUT", path: "/v1/projects/*/secrets/*", exact: true },
 ];
 
 const RUNNER_PATHS = ["/v1/orgs/*/runners", "/v1/admin/runners", "/v1/me/runners"];
@@ -191,7 +200,7 @@ export function keyRefusal(key: ApiKeyAuth, isAdmin: boolean, method: string, pa
 	return method === "GET" || method === "HEAD" ? need("read") : need("write");
 }
 
-const RANK: Record<OrgRole, number> = { viewer: -1, member: 0, admin: 1, owner: 2 };
+const RANK: Record<OrgRole, number> = { guest: -2, viewer: -1, member: 0, admin: 1, owner: 2 };
 
 /**
  * The org role a request acts with. For an org key: 404 outside its own

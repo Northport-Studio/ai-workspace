@@ -29,6 +29,8 @@ export interface FolderDeps {
 	notify?: Notice;
 	/** Show hidden between visits; the browser's storage by default. */
 	remember?: { get(): boolean; set(value: boolean): void };
+	/** The starred paths, for `is:starred` in the filter bar (A14). */
+	starred?: () => ReadonlySet<string>;
 }
 
 export const NO_SELECTION: Selection = { ids: [], anchor: null, cursor: null };
@@ -64,6 +66,7 @@ export class FolderState {
 	readonly #client: FilesClient;
 	readonly #notify: Notice;
 	readonly #remember: NonNullable<FolderDeps["remember"]>;
+	readonly #starred: NonNullable<FolderDeps["starred"]>;
 	#seq = 0;
 
 	constructor(
@@ -74,6 +77,7 @@ export class FolderState {
 		this.#client = deps.client ?? filesApi;
 		this.#notify = deps.notify ?? (() => {});
 		this.#remember = deps.remember ?? storage;
+		this.#starred = deps.starred ?? (() => new Set());
 		this.showHidden = this.#remember.get();
 	}
 
@@ -84,7 +88,7 @@ export class FolderState {
 
 	/** What the table shows: hidden entries only with the switch on, then the filter, then the sort. */
 	get rows(): FolderRow[] {
-		return sortRows(filterRows(visibleEntries(this.all, this.showHidden), this.filter), this.sort);
+		return sortRows(filterRows(visibleEntries(this.all, this.showHidden), this.filter, this.#starred()), this.sort);
 	}
 
 	/** How many entries the switch hides here. */

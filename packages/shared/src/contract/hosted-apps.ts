@@ -157,6 +157,41 @@ export type HostedAppLogs = z.infer<typeof HostedAppLogs>;
 export const AppDeployList = z.object({ deploys: z.array(AppDeployEntry) }).meta({ id: "AppDeployList" });
 export type AppDeployList = z.infer<typeof AppDeployList>;
 
+/** A port of the app as its page's Ports tab shows it (`AppSpec.ports`, defaults filled in). */
+export const AppConfigPort = z
+	.object({
+		name: z.string(),
+		port: z.number().int(),
+		protocol: z.enum(["http", "ws", "tcp"]),
+		public: z.boolean(),
+		/** Who may open it; null: the app's own access. */
+		visibility: z.enum(["team", "public", "link"]).nullable(),
+		forward: z.array(z.object({ path: z.string(), app: z.string() })),
+	})
+	.meta({ id: "AppConfigPort" });
+export type AppConfigPort = z.infer<typeof AppConfigPort>;
+
+/**
+ * An app's `app.yaml` (A71), read on its runner and parsed here, for the app page's Config, Ports and Data tabs: the
+ * text to edit (saved through `PUT /objects/{id}/file`, `mtimeMs` its base) and what it says. `online` false: the
+ * project's runner is away, nothing could be read. `error`: why the file does not read as `yard/app@1`.
+ */
+export const HostedAppConfig = z
+	.object({
+		online: z.boolean(),
+		yaml: z.string().nullable(),
+		mtimeMs: z.number().nullable(),
+		error: z.string().nullable(),
+		kind: z.string().nullable(),
+		source: z.object({ repo: z.string(), ref: z.string().nullable() }).nullable(),
+		ports: z.array(AppConfigPort),
+		volumes: z.array(z.object({ name: z.string(), path: z.string() })),
+		/** `reset_daily`: the bundle folder the data starts from each day. */
+		seed: z.string().nullable(),
+	})
+	.meta({ id: "HostedAppConfig" });
+export type HostedAppConfig = z.infer<typeof HostedAppConfig>;
+
 /** Moving an app to another runner: with its saves (`keep` persistence), copied through the storage bucket. */
 export const MoveAppRequest = z.object({ runnerId: z.string().min(1) }).meta({ id: "MoveAppRequest" });
 export type MoveAppRequest = z.infer<typeof MoveAppRequest>;

@@ -22,6 +22,7 @@ import { keys } from "./storage.ts";
 import { reportRun, statusOf } from "./runs/ingest.ts";
 import { OVER_RUN_MINUTES, runLimit } from "./runs-on.ts";
 import { runnerKind } from "./workspace-scope.ts";
+import { meterRemoteRun } from "./billing/metering.ts";
 
 type ContainerRow = typeof container.$inferSelect;
 type WorkspaceRow = typeof workspace.$inferSelect;
@@ -493,6 +494,8 @@ export class RemoteRuns {
 			await db.insert(runnerNeedCheck).values({ runnerId: row.runnerId, needKey: row.needKey, confirmedAt: now, remoteRunId: row.id }).onConflictDoUpdate({ target: [runnerNeedCheck.runnerId, runnerNeedCheck.needKey], set: { confirmedAt: now, remoteRunId: row.id } });
 		}
 		this.publish(row);
+		// Run minutes (O26): once per run, whatever ends it.
+		await meterRemoteRun(db, row);
 		return row;
 	}
 

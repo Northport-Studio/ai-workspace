@@ -208,4 +208,27 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "studio-music", path: "/:org/w/:workspace/studio?tab=library", waitFor: "[data-view='studio'] [data-studio-clip-panel]", steps: [{ click: "[data-studio-filter='music']" }, { waitFor: "[data-studio-clip-panel]" }], needsStack: true, as: "alex", only: "desktop" },
 	{ id: "studio-make", path: "/:org/w/:workspace/studio?tab=templates", waitFor: "[data-view='studio'] [data-studio-plan]", steps: [{ click: "[data-studio-make]" }], needsStack: true, as: "alex", only: "desktop" },
 	{ id: "studio-suggestions", path: "/:org/w/:workspace/studio", waitFor: "[data-view='studio'] [data-studio-showcase]", steps: [{ click: "[data-studio-suggest]" }, { waitFor: "[data-studio-suggestions] [data-studio-suggestion]" }], needsStack: true, as: "alex" },
+	// ── Wave 7: calendar, onboarding, connect a machine and the admin sections ──
+	{ id: "calendar", path: "/:org/w/:workspace/calendar", waitFor: "[data-calendar]", needsStack: true, as: "alex" },
+	{ id: "calendar-month", path: "/:org/w/:workspace/calendar", waitFor: "[data-calendar]", steps: [{ clickIfPresent: "button:text-is('Month')" }, { waitFor: "[data-calendar-month]" }], needsStack: true, as: "alex" },
+	...([1, 2, 3] as const).map(
+		(step): CaptureTarget => ({
+			id: `onboarding-${step}`,
+			path: "/onboarding",
+			waitFor: "form[data-page='onboarding'][data-onboarding-step='1']",
+			needsStack: true,
+			as: "hannah",
+			// Seeded people are onboarded: the page is shown as a new account sees it.
+			mocks: [{ path: "/v1/auth/me$", body: { user: { id: "u-new", email: "new@northport.dev", name: "New Person", emailVerified: true, isAdmin: false, pendingApproval: false, onboarded: false, twoFactor: { totp: false, email: false, passkeys: 0, recoveryCodesLeft: 0, preferred: null }, createdAt: "2026-12-01T00:00:00.000Z" }, orgs: [] } }],
+			steps: Array.from({ length: step - 1 }, (): Step => ({ click: "form[data-page='onboarding'] button[type='submit']" })),
+		}),
+	),
+	{ id: "connect-machine", path: "/connect", waitFor: "[data-connect-add]", needsStack: true, as: "alex" },
+	{ id: "admin-overview", path: "/admin", waitFor: "[data-admin-overview]", needsStack: true, as: "alex" },
+	{ id: "admin-users", path: "/admin/users", waitFor: "[data-admin-users]", needsStack: true, as: "alex" },
+	{ id: "admin-storage", path: "/admin/storage", waitFor: "[data-page='admin'] h1", needsStack: true, as: "alex" },
+	{ id: "admin-audit", path: "/admin/audit", waitFor: "[data-admin-audit], [data-page='admin'] .p-empty", needsStack: true, as: "alex" },
+	{ id: "admin-system", path: "/admin/system", waitFor: "[data-admin-system]", needsStack: true, as: "alex" },
+	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace]", needsStack: true, as: "alex" },
+	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin'] h1", needsStack: true, as: "alex" },
 ];

@@ -1,5 +1,5 @@
 import { isOrgAdmin, notFound, RequestError, type OrgRole } from "@yard/shared";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
 import type { AuthContext } from "../auth/session.ts";
@@ -27,6 +27,17 @@ export async function findMembership(db: Db, userId: string, orgRef: string): Pr
 	return row ?? null;
 }
 
+/** The org an old slug pointed to before a rename, if the caller belongs to it. */
+export async function findByPreviousSlug(db: Db, userId: string, slug: string): Promise<{ org: OrgRow; role: OrgRole } | null> {
+	const [row] = await db
+		.select({ org, role: orgMember.role })
+		.from(org)
+		.innerJoin(orgMember, and(eq(orgMember.orgId, org.id), eq(orgMember.userId, userId)))
+		.where(sql`${org.slugPrevious} @> ${JSON.stringify([slug])}::jsonb`)
+		.limit(1);
+	return row ?? null;
+}
+
 /**
  * The caller must belong to the org. A non-member gets 404, the same as a
  * missing org, so org names and ids cannot be probed.
@@ -45,6 +56,7 @@ export async function requireOrgMember(c: Context<AppEnv>, orgRef: string): Prom
 export async function requireOrgEditor(c: Context<AppEnv>, orgRef: string): Promise<OrgScope> {
 	const scope = await requireOrgMember(c, orgRef);
 	if (scope.role === "viewer") throw new RequestError(403, "forbidden", "Viewers can look at everything but not change it.");
+	if (scope.role === "guest") throw new RequestError(403, "forbidden", "Guests work only in the projects shared with them.");
 	return scope;
 }
 

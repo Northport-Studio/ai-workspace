@@ -656,6 +656,21 @@ export class Runner {
 	}
 
 	private housekeeping: ReturnType<typeof setInterval> | null = null;
+	private diskTimer: ReturnType<typeof setInterval> | null = null;
+
+	/** Tells the API how full the homes' disk is (plan O, O19): on connect, then every 10 minutes while linked. */
+	private reportDisk(): void {
+		const send = () => {
+			if (!this.link?.connected) return;
+			const { diskUsedBytes, diskTotalBytes } = this.hostSampler.sample();
+			if (diskUsedBytes === null || diskTotalBytes === null) return;
+			this.api.emit("runner.disk", { totalBytes: diskTotalBytes, freeBytes: Math.max(0, diskTotalBytes - diskUsedBytes), at: new Date().toISOString() });
+		};
+		send();
+		if (this.diskTimer) return;
+		this.diskTimer = setInterval(send, 600_000);
+		this.diskTimer.unref?.();
+	}
 
 	/** Empties trash and old archives now and every hour, and pings the heartbeat URL after each run when one is set. */
 	private startHousekeeping(): void {
@@ -757,6 +772,7 @@ export class Runner {
 				this.credentialReturns.flush();
 				// The API forgets a waiting update whenever the link comes or goes: say it again.
 				if (this.updatePending) link.emit("runner.updatePending", { pending: true });
+				this.reportDisk();
 				onLink?.(true, runnerId);
 			},
 			onDisconnected: () => {
@@ -796,6 +812,8 @@ export class Runner {
 		this.load.stop();
 		if (this.housekeeping) clearInterval(this.housekeeping);
 		this.housekeeping = null;
+		if (this.diskTimer) clearInterval(this.diskTimer);
+		this.diskTimer = null;
 		this.logins.stop();
 		this.docs.stop();
 		this.meta?.stop();

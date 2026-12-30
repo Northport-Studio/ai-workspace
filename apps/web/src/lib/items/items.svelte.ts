@@ -1,0 +1,393 @@
+/**
+ * The Items list (sub-plan W 2.1, step W6): a scope's items (one project's, or with `all` every project the person can
+ * open), grouped by status in the list's order, each group folding (kept per scope in local storage), filtered by the
+ * view's tokens and what the person types. The keyboard of 2.1 (J/K or arrows move, ↵ opens the split detail, ⇧↵ the
+ * page, X selects, ⌘A all, Esc clears, C a new item, / the filter) and the bulk bar's actions work on it. Moves are a
+ * person's (`ItemMove`), never start an agent, and go on the Undo stack. The board (`board.svelte.ts`) reads the same
+ * rows. Realtime `item.*` events of the project read the list again.
+ */
+import type { Item, ItemCreate, ItemList, ItemQuery, ItemStatus, ItemStoredStatus, ItemSummary } from "@yard/shared/contract";
+import type { BulkSpec } from "#lib/patterns/selection.svelte.ts";
+import { bulkActions, Selection } from "#lib/patterns/selection.svelte.ts";
+import type { UndoEntry } from "#lib/undo/undo.svelte.ts";
+import { COLUMN_MOVES, movedLabel, queryOf, STATUS_MARKS, STATUS_ORDER, statusAfterMove, viewOf, type ItemsView } from "./format.ts";
+
+/** Where the list reads: the org, and the project (null: every project of the org). */
+export interface ItemsScope {
+	org: string | null;
+	project: string | null;
+}
+
+/** What the list reads and calls: the API in the app (`items-api.ts`), fakes in tests. */
+export interface ItemsDeps {
+	list(scope: { org: string; project: string | null }, query: ItemQuery): Promise<ItemList>;
+	create(project: string, body: ItemCreate): Promise<Item>;
+	move(id: string, status: ItemStoredStatus | null): Promise<Item>;
+	remove(id: string): Promise<Item>;
+	restore(id: string): Promise<Item>;
+	/** Follows a project's `item.*` events; returns what stops it. */
+	follow?(project: string, onchange: () => void): () => void;
+	undo?: { push(entry: UndoEntry, opts?: { toast?: boolean }): void };
+	toast?: (text: string, tone?: "default" | "error") => void;
+	storage?: Pick<Storage, "getItem" | "setItem"> | null;
+}
+
+export interface ItemGroupRows {
+	id: ItemStatus;
+	label: string;
+	count: number;
+	collapsed: boolean;
+	items: ItemSummary[];
+}
+
+const PAGE = 100;
+const COLLAPSE_KEY = "yard.items.collapsed:";
+const message = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
+
+export class ItemsListState {
+	items = $state.raw<ItemSummary[]>([]);
+	/** Counts per status for the whole filter (the API's groups). */
+	counts = $state.raw<Partial<Record<ItemStatus, number>>>({});
+	total = $state(0);
+	nextCursor = $state<string | null>(null);
+	/** Filter tokens the API did not understand: shown as broken chips. */
+	invalid = $state.raw<string[]>([]);
+	loading = $state(false);
+	loaded = $state(false);
+	error = $state<string | null>(null);
+	/** What the person typed in the filter. */
+	typed = $state("");
+	view = $state.raw<ItemsView>(viewOf(""));
+	/** The row the keyboard is on. */
+	focused = $state<string | null>(null);
+	/** The row shown in the split detail (`?item=KEY-n`): its key. */
+	open = $state<string | null>(null);
+	collapsed = $state.raw<ReadonlySet<ItemStatus>>(new Set());
+	/** The bulk action going through the selection now. */
+	running = $state<string | null>(null);
+	/** The quick add's draft, and which group it opens in. */
+	adding = $state<ItemStatus | null>(null);
+	readonly selection = new Selection<string>();
+
+	#request = 0;
+	#scopeKey = "";
+
+	constructor(
+		readonly deps: ItemsDeps,
+		readonly scope: () => ItemsScope,
+	) {}
+
+	/** The rows, grouped in the list's order; the view's groups only when it names some. */
+	readonly groups = $derived.by((): ItemGroupRows[] => {
+		const only = this.view.groups;
+		return STATUS_ORDER.filter((id) => !only || only.includes(id))
+			.map((id) => {
+				const items = this.items.filter((item) => item.status === id);
+				return { id, label: STATUS_MARKS[id].label, count: this.counts[id] ?? items.length, collapsed: this.collapsed.has(id), items };
+			})
+			.filter((group) => group.items.length > 0 || (group.count > 0 && !this.typed));
+	});
+
+	/** The keys of the rows on screen, in order (folded groups left out): J/K, ranges and ⌘A follow it. */
+	readonly order = $derived(this.groups.flatMap((group) => (group.collapsed ? [] : group.items.map((item) => item.key))));
+
+	readonly selected = $derived(this.items.filter((item) => this.selection.has(item.key)));
+	readonly openItem = $derived(this.open ? (this.items.find((item) => item.key === this.open) ?? null) : null);
+	readonly empty = $derived(this.loaded && !this.error && this.items.length === 0);
+	readonly filtered = $derived(!!this.typed.trim() || !!this.view.q);
+
+	byKey(key: string): ItemSummary | null {
+		return this.items.find((item) => item.key === key) ?? null;
+	}
+
+	// ── Reading ─────────────────────────────────────────────────────────────
+
+	get #query(): ItemQuery {
+		const q = queryOf(this.view, this.typed);
+		return { ...(q ? { q } : {}), group: "status", sort: "updated", dir: "desc", limit: PAGE };
+	}
+
+	async load(): Promise<void> {
+		const { org, project } = this.scope();
+		if (!org) return;
+		this.#restoreCollapsed(project ?? "all");
+		const request = ++this.#request;
+		this.loading = true;
+		try {
+			const list = await this.deps.list({ org, project }, this.#query);
+			if (request !== this.#request) return;
+			this.#take(list, false);
+			this.error = null;
+		} catch (err) {
+			if (request === this.#request) this.error = message(err);
+		} finally {
+			if (request === this.#request) {
+				this.loading = false;
+				this.loaded = true;
+			}
+		}
+	}
+
+	/** The next page, after the last row. */
+	async more(): Promise<void> {
+		const { org, project } = this.scope();
+		if (!org || !this.nextCursor || this.loading) return;
+		const request = ++this.#request;
+		this.loading = true;
+		try {
+			const list = await this.deps.list({ org, project }, { ...this.#query, cursor: this.nextCursor });
+			if (request === this.#request) this.#take(list, true);
+		} catch (err) {
+			if (request === this.#request) this.error = message(err);
+		} finally {
+			if (request === this.#request) this.loading = false;
+		}
+	}
+
+	#take(list: ItemList, append: boolean): void {
+		const items = append ? [...this.items, ...list.items.filter((row) => !this.items.some((have) => have.id === row.id))] : list.items;
+		this.items = items;
+		this.counts = Object.fromEntries(list.groups.map((g) => [g.id, g.count]));
+		this.total = list.total;
+		this.nextCursor = list.nextCursor;
+		this.invalid = list.invalid;
+		this.selection.prune(items.map((item) => item.key));
+		if (this.focused && !items.some((item) => item.key === this.focused)) this.focused = null;
+	}
+
+	setTyped(text: string): void {
+		this.typed = text;
+	}
+
+	setView(view: ItemsView): void {
+		if (view.id === this.view.id && view.q === this.view.q) return;
+		this.view = view;
+	}
+
+	/** Reads the list again on the project's item events while the page shows. Returns what stops it. */
+	follow(): () => void {
+		const project = this.scope().project;
+		if (!project || !this.deps.follow) return () => {};
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		const off = this.deps.follow(project, () => {
+			if (timer) clearTimeout(timer);
+			timer = setTimeout(() => void this.load(), 250);
+		});
+		return () => {
+			if (timer) clearTimeout(timer);
+			off();
+		};
+	}
+
+	/** Puts a row the server sent back in place (a move, a rename). */
+	put(row: ItemSummary): void {
+		this.items = this.items.some((item) => item.id === row.id) ? this.items.map((item) => (item.id === row.id ? { ...item, ...row } : item)) : [row, ...this.items];
+	}
+
+	// ── Groups ──────────────────────────────────────────────────────────────
+
+	#restoreCollapsed(scope: string): void {
+		if (scope === this.#scopeKey) return;
+		this.#scopeKey = scope;
+		try {
+			const raw = this.deps.storage?.getItem(COLLAPSE_KEY + scope);
+			const ids = raw ? (JSON.parse(raw) as string[]) : [];
+			this.collapsed = new Set(ids.filter((id): id is ItemStatus => (STATUS_ORDER as readonly string[]).includes(id)));
+		} catch {
+			this.collapsed = new Set();
+		}
+	}
+
+	toggleGroup(id: ItemStatus): void {
+		const next = new Set(this.collapsed);
+		if (!next.delete(id)) next.add(id);
+		this.collapsed = next;
+		try {
+			this.deps.storage?.setItem(COLLAPSE_KEY + (this.scope().project ?? "all"), JSON.stringify([...next]));
+		} catch {
+			// Storage full or off: the fold holds for this page.
+		}
+	}
+
+	// ── The keyboard ────────────────────────────────────────────────────────
+
+	/** J/K: the next or previous row. */
+	step(by: 1 | -1): string | null {
+		const order = this.order;
+		if (!order.length) return null;
+		const at = this.focused ? order.indexOf(this.focused) : -1;
+		const next = order[Math.max(0, Math.min(order.length - 1, at < 0 ? (by > 0 ? 0 : order.length - 1) : at + by))]!;
+		this.focused = next;
+		if (this.open) this.open = next;
+		return next;
+	}
+
+	/** Opens a row in the split detail (null closes it). */
+	show(key: string | null): void {
+		this.open = key;
+		if (key) this.focused = key;
+	}
+
+	/**
+	 * The list's keys, from its `keydown`. `page` opens an item's page (⇧↵); `create` the quick add (C); `filter`
+	 * focuses the filter (/). True when the key was the list's.
+	 */
+	keydown(event: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">, act: { page?: (key: string) => void; create?: () => void; filter?: () => void } = {}): boolean {
+		if (event.altKey) return false;
+		const mod = event.metaKey || event.ctrlKey;
+		const key = event.key;
+		if (!mod && (key === "j" || key === "ArrowDown")) return !!this.step(1);
+		if (!mod && (key === "k" || key === "ArrowUp")) return !!this.step(-1);
+		if (key === "Enter" && this.focused) {
+			if (event.shiftKey || mod) act.page?.(this.focused);
+			else this.show(this.focused);
+			return true;
+		}
+		if (!mod && (key === "x" || key === " ") && this.focused) {
+			if (event.shiftKey) this.selection.range(this.focused, this.order);
+			else this.selection.toggle(this.focused);
+			return true;
+		}
+		if (!mod && key === "c" && act.create) {
+			act.create();
+			return true;
+		}
+		if (!mod && key === "/" && act.filter) {
+			act.filter();
+			return true;
+		}
+		if (key === "Escape") {
+			if (this.open) {
+				this.open = null;
+				return true;
+			}
+			if (this.selection.any) {
+				this.selection.clear();
+				return true;
+			}
+			return false;
+		}
+		return this.selection.keydown(event, this.order);
+	}
+
+	/** A click on a row: ⌘ adds it, ⇧ a range, a plain click opens the split detail. */
+	press(key: string, how: { shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean }): void {
+		if (how.shiftKey || how.metaKey || how.ctrlKey) {
+			this.selection.pick(key, this.order, how);
+			this.focused = key;
+			return;
+		}
+		this.show(key);
+	}
+
+	// ── Moves ───────────────────────────────────────────────────────────────
+
+	/**
+	 * Moves rows by hand to `stored` (null: derived again). The rows move at once; Undo puts each one's earlier
+	 * override back. A failure puts the row back and says why.
+	 */
+	async move(keys: readonly string[], stored: ItemStoredStatus | null, label?: string): Promise<number> {
+		const rows = keys.map((key) => this.byKey(key)).filter((row): row is ItemSummary => !!row);
+		if (!rows.length) return 0;
+		const before = rows.map((row) => ({ row, stored: row.statusOverride as ItemStoredStatus | null }));
+		const apply = async (targets: { row: ItemSummary; stored: ItemStoredStatus | null }[]) => {
+			let done = 0;
+			for (const { row, stored: to } of targets) {
+				this.put({ ...row, status: statusAfterMove(to, row.status), statusOverride: to === "done" || to === "dropped" || to === "planned" ? to : null });
+				try {
+					this.put(await this.deps.move(row.id, to));
+					done++;
+				} catch (err) {
+					this.put(row);
+					this.deps.toast?.(`Could not move ${row.key}: ${message(err)}`, "error");
+				}
+			}
+			return done;
+		};
+		const moved = await apply(rows.map((row) => ({ row, stored })));
+		if (moved) {
+			const to = statusAfterMove(stored, rows[0]!.status);
+			this.deps.undo?.push(
+				{
+					label: label ?? (rows.length === 1 ? `${movedLabel(rows[0]!.key, to)} · by hand, no agent starts` : `Moved ${moved} items to ${STATUS_MARKS[to].label}`),
+					undo: () => apply(before),
+					redo: () => apply(rows.map((row) => ({ row, stored }))),
+				},
+				{ toast: true },
+			);
+		}
+		return moved;
+	}
+
+	/** Puts rows in the trash; Undo takes them out again. */
+	async remove(keys: readonly string[]): Promise<number> {
+		const rows = keys.map((key) => this.byKey(key)).filter((row): row is ItemSummary => !!row);
+		const gone: ItemSummary[] = [];
+		for (const row of rows) {
+			try {
+				await this.deps.remove(row.id);
+				gone.push(row);
+			} catch (err) {
+				this.deps.toast?.(`Could not delete ${row.key}: ${message(err)}`, "error");
+			}
+		}
+		if (!gone.length) return 0;
+		const ids = new Set(gone.map((row) => row.id));
+		this.items = this.items.filter((item) => !ids.has(item.id));
+		this.selection.prune(this.items.map((item) => item.key));
+		if (this.open && gone.some((row) => row.key === this.open)) this.open = null;
+		this.deps.undo?.push(
+			{
+				label: gone.length === 1 ? `Deleted ${gone[0]!.key}` : `Deleted ${gone.length} items`,
+				undo: async () => {
+					for (const row of gone) this.put(await this.deps.restore(row.id));
+				},
+			},
+			{ toast: true },
+		);
+		return gone.length;
+	}
+
+	/** Makes an item in the project (the quick add, C). Null when there is no project to make it in. */
+	async create(title: string, status: ItemStatus | null = this.adding): Promise<ItemSummary | null> {
+		const project = this.scope().project;
+		const text = title.trim();
+		if (!project || !text) return null;
+		try {
+			const made = await this.deps.create(project, { title: text });
+			this.put(made);
+			if (status && status !== made.status && status !== "planned") await this.move([made.key], COLUMN_MOVES[status]);
+			this.adding = null;
+			this.focused = made.key;
+			return made;
+		} catch (err) {
+			this.deps.toast?.(`Could not make the item: ${message(err)}`, "error");
+			return null;
+		}
+	}
+
+	// ── The bulk bar ────────────────────────────────────────────────────────
+
+	readonly bulkSpecs: readonly BulkSpec<ItemSummary>[] = [
+		{ id: "done", label: "Mark done", icon: "circle-check", applies: (row) => row.status !== "done" },
+		{ id: "planned", label: "Move to Planned", icon: "circle-dashed", applies: (row) => row.status !== "planned" },
+		{ id: "queued", label: "Queue", icon: "clock", applies: (row) => row.status === "planned" },
+		{ id: "derived", label: "Back to automatic", icon: "rotate-ccw", applies: (row) => row.statusOverride !== null },
+		{ id: "delete", label: "Delete", icon: "trash-2", danger: true },
+	];
+
+	readonly bulk = $derived(bulkActions(this.bulkSpecs, this.selected));
+
+	async runBulk(id: string): Promise<void> {
+		const keys = this.selected.filter((row) => this.bulkSpecs.find((spec) => spec.id === id)?.applies?.(row) ?? true).map((row) => row.key);
+		if (!keys.length || this.running) return;
+		this.running = id;
+		try {
+			if (id === "delete") await this.remove(keys);
+			else await this.move(keys, id === "derived" ? null : (id as ItemStoredStatus));
+			this.selection.clear();
+		} finally {
+			this.running = null;
+		}
+	}
+}

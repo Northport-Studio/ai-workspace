@@ -92,9 +92,46 @@ export const AgentAccount = z
 		email: z.string().nullable(),
 		lastUsedAt: z.string().nullable(),
 		createdAt: z.string(),
+		/** Its monthly spend cap in cents; null: none. */
+		monthlyCapCents: z.number().int().nullable(),
+		/** At the cap: its turns wait (`pause`) or the next account takes over (`fallback`). */
+		capAction: z.enum(["pause", "fallback"]),
+		/** What it cost this calendar month (UTC), in cents. */
+		monthSpentCents: z.number().int(),
+		/** At or past its cap this month: its runs are refused ("Over cap"). */
+		overCap: z.boolean(),
 	})
 	.meta({ id: "AgentAccount" });
 export type AgentAccount = z.infer<typeof AgentAccount>;
+
+/** One account on an org's Agents page: whose it is, what it spent, and the org's projects it is the default in. */
+export const AgentRosterEntry = z
+	.object({
+		id: z.string(),
+		provider: BuiltinProvider,
+		label: z.string(),
+		status: z.enum(["pending", "active", "expired"]),
+		owner: z.object({ userId: z.string(), name: z.string() }),
+		/** The owner's account for its agent wherever it is not pinned. */
+		isDefault: z.boolean(),
+		monthlyCapCents: z.number().int().nullable(),
+		monthSpentCents: z.number().int(),
+		overCap: z.boolean(),
+		/** Projects of this org it is pinned to. */
+		projects: z.array(z.object({ id: z.string(), name: z.string() })),
+	})
+	.meta({ id: "AgentRosterEntry" });
+export type AgentRosterEntry = z.infer<typeof AgentRosterEntry>;
+
+/** The org's agents: its people's accounts, and the presets each project uses. */
+export const AgentRoster = z
+	.object({
+		accounts: z.array(AgentRosterEntry),
+		/** Crew presets (`workspace_agent`) by provider and model, with the projects using each. */
+		presets: z.array(z.object({ name: z.string(), provider: z.string(), model: z.string().nullable(), projects: z.array(z.object({ id: z.string(), name: z.string() })) })),
+	})
+	.meta({ id: "AgentRoster" });
+export type AgentRoster = z.infer<typeof AgentRoster>;
 
 export const AgentAccountWorkspaceParam = z.object({ id: z.string(), ws: z.string() });
 

@@ -54,6 +54,16 @@ export class WorkbenchState {
 	/** Uncommitted changes by path, for the `A` / `M` / `D` badges. Empty where the root is not under git. */
 	#badges = $state.raw<ReadonlyMap<string, Badge>>(new Map());
 
+	/** Uncommitted changes by path (`A` / `M` / `D`), for the Code app's tree and its Changes count. */
+	get changes(): ReadonlyMap<string, Badge> {
+		return this.#badges;
+	}
+
+	/** Reads the change badges again (after a commit). */
+	reloadChanges(): void {
+		this.#loadBadges();
+	}
+
 	/** The path picked in the tree; `file` catches up when it has loaded. */
 	path = $state<string | null>(null);
 	file = $state.raw<OpenFile | null>(null);

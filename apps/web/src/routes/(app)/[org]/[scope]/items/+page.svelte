@@ -1,0 +1,413 @@
+<script lang="ts">
+	/*
+	 * Items (W6, W8, W9): `/[org]/[scope]/items` lists the scope's items in status groups, or as a board
+	 * (`?layout=board`), under a view (`?view=mine|active|backlog`, the places' views) and a filter. A row opens the
+	 * item beside the list (`?item=KEY-n`, the split detail); ⇧↵ or Open full page goes to `items/KEY-n`. The page makes
+	 * the systems (`#lib/items/*.svelte.ts` on `items-api.ts`) and hands them to the views.
+	 * The `all` scope (W21) draws every project's items with `AllItems` (its state from `cross/all-items.svelte.ts`);
+	 * a sidebar view there becomes its filter. In a project, `?view=cycles` and `?view=backlog` are the builtin Cycles
+	 * and Backlog views (W23, `CyclesView`), and Import (from the Cycles bar or the ⋯ menu) opens `ImportDialog`.
+	 * `?new=1` (⌘K Add an item…, W24) opens the quick add and leaves the address.
+	 */
+	import { untrack } from "svelte";
+	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
+	import { Button, EmptyState, Icon, IconButton, Menu, MenuItem, PageShell, Segmented } from "@yard/shared/ui";
+	import { NEW_PARAM } from "#lib/commands/item-actions.ts";
+	import { commands } from "#lib/commands/registry.svelte.ts";
+	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
+	import ItemView from "#lib/items/ItemView.svelte";
+	import ItemsBoard from "#lib/items/ItemsBoard.svelte";
+	import ItemsList from "#lib/items/ItemsList.svelte";
+	import { BoardState } from "#lib/items/board.svelte.ts";
+	import AllItems from "#lib/items/cross/AllItems.svelte";
+	import CyclesView from "#lib/items/cross/CyclesView.svelte";
+	import ImportDialog from "#lib/items/cross/ImportDialog.svelte";
+	import { AllItemsState } from "#lib/items/cross/all-items.svelte.ts";
+	import { httpAllItems, httpCycles, httpImport } from "#lib/items/cross/cross-api.ts";
+	import { CyclesState } from "#lib/items/cross/cycles.svelte.ts";
+	import { ImportState } from "#lib/items/cross/import.svelte.ts";
+	import { itemHref, queryOf, viewOf, type ItemsView } from "#lib/items/format.ts";
+	import { ItemPageState } from "#lib/items/item.svelte.ts";
+	import { httpItemPage, httpItems, itemTools } from "#lib/items/items-api.ts";
+	import { ItemsListState } from "#lib/items/items.svelte.ts";
+	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
+	import { getOrgState } from "#lib/state/orgs.svelte.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { undo } from "#lib/undo/undo.svelte.ts";
+
+	const org = getOrgState();
+	const panel = getPanelState();
+	const slug = $derived(page.params.org ?? "");
+	const scope = $derived(page.params.scope ?? "all");
+	const toast = (text: string, tone: "default" | "error" = "default") => void toasts.show(text, tone);
+
+	const scopes = new ScopeProjects(() => org.org?.id);
+	const project = $derived(scopes.of(scope));
+	const ready = $derived(!!org.org?.id && scopes.loaded && project !== undefined);
+
+	const list = new ItemsListState(httpItems({ undo, toast }), () => ({ org: org.org?.id ?? null, project: project?.id ?? null }));
+	const board = new BoardState(list, typeof localStorage === "undefined" ? null : localStorage);
+	const detail = new ItemPageState(httpItemPage({ undo, toast }), itemTools(toast), (key) => setOpen(key));
+
+	// The cross-project list (W21), the Cycles and Backlog views (W23) and the import (W23).
+	const all = new AllItemsState(() => org.org?.id ?? null, httpAllItems());
+	const cycles = new CyclesState(() => project?.id ?? null, httpCycles());
+	const importer = new ImportState(() => project?.id ?? null, httpImport(toast));
+
+	/** The builtin views drawn by `CyclesView` in a project; in `all` they read as filters. */
+	const CYCLE_VIEWS: readonly ItemsView[] = [{ id: "cycles", label: "Cycles", q: "", layout: "list" }];
+	const view = $derived(viewOf(page.url.searchParams.get("view"), CYCLE_VIEWS));
+	const isAll = $derived(ready && project === null);
+	const cycleView = $derived<"cycles" | "backlog" | null>(project && (view.id === "cycles" || view.id === "backlog") ? view.id : null);
+	const listing = $derived(ready && !isAll && !cycleView);
+	const layout = $derived<"list" | "board">((page.url.searchParams.get("layout") as "list" | "board" | null) ?? view.layout);
+	const phone = $derived(viewport.phone);
+	const openKey = $derived(page.url.searchParams.get("item"));
+	const canCreate = $derived(!!project);
+	const shown = $derived(cycleView ?? layout);
+	const scopeName = $derived(project ? project.name : "this org");
+
+	let filterInput = $state<HTMLInputElement | null>(null); // ui-state: the filter field, focused by /
+	let renameRequest = $state(0); // ui-state: F2 on the split detail opens its title's edit
+	let moreButton = $state<HTMLElement | null>(null); // ui-state: the ⋯ menu's anchor
+	let moreOpen = $state(false); // ui-state: the ⋯ menu is open
+	let importing = $state(false); // ui-state: the import dialog is open
+
+	$effect(() => {
+		if (org.org?.id) void scopes.load();
+	});
+	// The view and what is typed make the query; a new one reads the list again.
+	$effect(() => list.setView(view));
+	$effect(() => {
+		if (!listing) return;
+		void queryOf(list.view, list.typed);
+		void project;
+		untrack(() => void list.load());
+	});
+	$effect(() => {
+		if (listing) return untrack(() => list.follow());
+	});
+	// Every project's items: the sidebar's view is the filter it starts from.
+	$effect(() => {
+		if (!isAll) return;
+		const q = view.q;
+		untrack(() => void all.setQuery(q));
+	});
+	$effect(() => {
+		if (!cycleView || !project) return;
+		void project.id;
+		untrack(() => void cycles.load());
+	});
+	// `?new=1` (⌘K Add an item…): the quick add opens, and the address forgets it.
+	$effect(() => {
+		if (!ready || page.url.searchParams.get(NEW_PARAM) !== "1") return;
+		untrack(() => {
+			const url = new URL(page.url.href);
+			url.searchParams.delete(NEW_PARAM);
+			if (canCreate) {
+				if (cycleView) url.searchParams.delete("view");
+				if (layout === "board") url.searchParams.set("layout", "list");
+				list.adding = "planned";
+			}
+			void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+		});
+	});
+	$effect(() => board.restore(project?.id ?? "all"));
+
+	// `?item=` is the split detail's item: the list's open row and the detail's load follow the address.
+	let synced: string | null = null; // the `?item=` both sides last agreed on
+	$effect(() => {
+		const key = openKey;
+		if (key === synced) return;
+		synced = key;
+		untrack(() => list.show(key));
+	});
+	$effect(() => {
+		const key = list.open;
+		if (key === synced) return;
+		synced = key;
+		untrack(() => setOpen(key));
+	});
+	$effect(() => {
+		if (!ready || !openKey || !org.org?.id) return;
+		const [orgId, ref, projectId] = [org.org.id, openKey, project?.id ?? null];
+		untrack(() => void detail.load(orgId, ref, projectId));
+	});
+	$effect(() => {
+		if (openKey && detail.status === "ready" && detail.item?.id) return untrack(() => detail.follow());
+	});
+	$effect(() => {
+		if (!panel || !openKey || !detail.item) return;
+		return panel.setObject({ id: detail.item.id, kind: "item", title: `${detail.key} ${detail.title}`, ref: detail.key, href: itemHref(slug, scope, detail.key), props: detail.props, comments: true });
+	});
+
+	// ⌘K: New in this app opens the quick add; Rename the open item's title.
+	$effect(() => {
+		if (!canCreate) return;
+		return commands.provide("compose", () => {
+			if (layout === "board") setLayout("list");
+			list.adding = "planned";
+		});
+	});
+	$effect(() => {
+		if (!openKey) return;
+		return commands.provide("rename", () => void (renameRequest += 1));
+	});
+
+	function setParam(name: string, value: string | null) {
+		const url = new URL(page.url.href);
+		if (value) url.searchParams.set(name, value);
+		else url.searchParams.delete(name);
+		if (url.search === page.url.search) return;
+		void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+	}
+	function setOpen(key: string | null) {
+		if (phone && key) {
+			void goto(itemHref(slug, scope, key));
+			return;
+		}
+		setParam("item", key);
+	}
+	function setLayout(value: "list" | "board") {
+		setParam("layout", value === view.layout ? null : value);
+	}
+	/** The view switch: List and Board are layouts of the list; Cycles and Backlog are their own views. */
+	function setShown(value: string) {
+		if (value === "cycles" || value === "backlog") {
+			const url = new URL(page.url.href);
+			url.searchParams.set("view", value);
+			url.searchParams.delete("layout");
+			url.searchParams.delete("item");
+			void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+			return;
+		}
+		const url = new URL(page.url.href);
+		if (cycleView) url.searchParams.delete("view");
+		const base = cycleView ? "list" : view.layout;
+		if (value === base) url.searchParams.delete("layout");
+		else url.searchParams.set("layout", value);
+		if (url.search !== page.url.search) void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+	}
+	function openImport() {
+		moreOpen = false;
+		importer.reset();
+		importing = true;
+	}
+	async function submitImport() {
+		const result = await importer.submit();
+		if (!result) return;
+		if (cycleView) void cycles.load();
+		else void list.load();
+		if (!result.skipped.length) importing = false;
+	}
+	const projectName = (id: string) => scopes.projects.find((p) => p.id === id)?.name ?? "";
+	const openPage = (key: string) => void goto(itemHref(slug, scope, key));
+	function clearFilter() {
+		list.setTyped("");
+		if (view.id) setParam("view", null);
+	}
+</script>
+
+<svelte:head><title>{view.id ? `${view.label} · ` : ""}Items</title></svelte:head>
+
+<div class="items-page" class:with-detail={!!openKey && !phone && listing} class:phone data-items-page={isAll ? "all" : shown}>
+	<PageShell title={isAll ? (view.id ? `${view.label} · All projects` : "All items") : view.id ? view.label : "Items"}>
+		{#snippet actions()}
+			{#if !isAll}
+				<Segmented
+					items={[
+						{ value: "list", label: "List", icon: "list" },
+						{ value: "board", label: "Board", icon: "layout-dashboard" },
+						...(project
+							? [
+									{ value: "cycles", label: "Cycles", icon: "refresh-cw" as const },
+									{ value: "backlog", label: "Backlog", icon: "circle-dashed" as const },
+								]
+							: []),
+					]}
+					value={shown}
+					onchange={setShown}
+					label="View"
+					compact={phone}
+					data-items-layout
+				/>
+			{/if}
+			{#if canCreate}
+				<Button variant="primary" icon="plus" onclick={() => { if (cycleView || layout === "board") setShown("list"); list.adding = "planned"; }} data-items-new>{phone ? "New" : "New item"}</Button>
+				<span bind:this={moreButton} class="more">
+					<IconButton label="More" size={28} onclick={() => (moreOpen = !moreOpen)} data-items-more><Icon name="ellipsis" class="p-i" /></IconButton>
+				</span>
+			{/if}
+		{/snippet}
+		{#snippet bar()}
+			{#if listing}
+			<div class="bar">
+			<label class="filter">
+				<Icon name="search" class="p-i" />
+				<input
+					bind:this={filterInput}
+					class="p-input"
+					value={list.typed}
+					placeholder={view.q ? `${view.q} · filter, e.g. priority:high` : "Filter, e.g. status:planned priority:high  (/)"}
+					aria-label="Filter items"
+					oninput={(e) => list.setTyped(e.currentTarget.value)}
+					onkeydown={(e) => e.key === "Escape" && (e.currentTarget.value ? list.setTyped("") : e.currentTarget.blur())}
+					data-items-filter
+				/>
+			</label>
+			{#if list.invalid.length}<span class="p-c3">Not understood: {list.invalid.join(", ")}</span>{/if}
+			<span class="p-c3 p-num count">{list.loaded ? `${list.total} item${list.total === 1 ? "" : "s"}` : ""}</span>
+			</div>
+			{/if}
+		{/snippet}
+
+		{#if scopes.error}
+			<EmptyState title="The projects could not be read" icon="triangle-alert">{scopes.error}</EmptyState>
+		{:else if scopes.loaded && project === undefined}
+			<EmptyState title="No such project" icon="folder-open">There is no project “{scope}” in this org, or you cannot open it.</EmptyState>
+		{:else if isAll}
+			<div class="body">
+				<div class="main">
+					<AllItems
+						q={all.q}
+						groups={all.groups}
+						display={all.display}
+						archived={all.archived}
+						invalid={all.invalid}
+						loading={all.loading}
+						error={all.error}
+						more={!!all.list?.nextCursor}
+						total={all.list?.total ?? 0}
+						{projectName}
+						href={(key) => itemHref(slug, scope, key)}
+						onquery={(q) => void all.setQuery(q)}
+						onarchived={(on) => void all.setArchived(on)}
+						ondisplay={(patch) => void all.setDisplay(patch)}
+						oncolumn={(column) => void all.toggleColumn(column)}
+						ongroup={(id) => all.toggleGroup(id)}
+						onmore={() => void all.more()}
+					/>
+				</div>
+			</div>
+		{:else if cycleView}
+			<div class="body">
+				<div class="main">
+					<CyclesView view={cycleView} rows={cycles.rows} backlog={cycles.backlog} loading={cycles.loading} error={cycles.error} href={(key) => itemHref(slug, scope, key)} onimport={openImport} />
+				</div>
+			</div>
+		{:else}
+			<div class="body">
+				<div class="main">
+					{#if layout === "board"}
+						<ItemsBoard {board} {phone} {canCreate} onopen={(key) => setOpen(key)} />
+					{:else}
+						<ItemsList {list} {canCreate} {scopeName} onpage={openPage} onclearfilter={clearFilter} onfilter={() => filterInput?.focus()} />
+					{/if}
+				</div>
+				{#if openKey && !phone}
+					<aside class="detail" aria-label="Item" data-items-detail={openKey}>
+						<ItemView
+							page={detail}
+							split
+							fullHref={itemHref(slug, scope, openKey, detail.tabParam)}
+							{renameRequest}
+							childHref={(key) => itemHref(slug, scope, key)}
+							ontab={(value) => detail.setTab(value)}
+							onclose={() => setOpen(null)}
+							onerror={(text) => toast(text, "error")}
+							oncopy={() => void navigator.clipboard?.writeText(detail.key).then(() => toast(`Copied ${detail.key}`))}
+							onbacktolist={() => setOpen(null)}
+						/>
+					</aside>
+				{/if}
+			</div>
+		{/if}
+	</PageShell>
+</div>
+
+{#if moreOpen && moreButton}
+	<Menu anchor={moreButton} label="Items actions" placement="bottom-end" onclose={() => (moreOpen = false)}>
+		<MenuItem icon="upload" onselect={openImport}>Import CSV or TSV…</MenuItem>
+		<MenuItem icon="refresh-cw" onselect={() => { moreOpen = false; setShown("cycles"); }}>Cycles</MenuItem>
+	</Menu>
+{/if}
+
+{#if importing}
+	<ImportDialog
+		text={importer.text}
+		preview={importer.preview}
+		withCycle={importer.withCycle}
+		cycleName={importer.cycleName}
+		startsOn={importer.startsOn}
+		endsOn={importer.endsOn}
+		cycleProblem={importer.cycleProblem}
+		ready={importer.ready}
+		busy={importer.busy}
+		error={importer.error}
+		skipped={importer.result?.skipped ?? []}
+		ontext={(value) => (importer.text = value)}
+		oncycle={(patch) => Object.assign(importer, patch)}
+		onsubmit={() => void submitImport()}
+		onclose={() => (importing = false)}
+	/>
+{/if}
+
+<style>
+	.items-page {
+		display: flex;
+		flex: 1;
+		height: 100%;
+		min-height: 0;
+	}
+	.items-page > :global(.p-main) {
+		grid-area: auto;
+		flex: 1;
+		min-width: 0;
+	}
+	.bar {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: var(--s2);
+		min-width: 0;
+		padding: var(--s1) var(--s3);
+		border-bottom: 1px solid var(--line);
+	}
+	.filter {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: var(--s1);
+		max-width: 520px;
+		color: var(--text-3);
+	}
+	.filter input {
+		flex: 1;
+	}
+	.count {
+		margin-left: auto;
+	}
+	.body {
+		display: flex;
+		height: 100%;
+		min-height: 0;
+	}
+	.main {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+		overflow: auto;
+	}
+	.detail {
+		display: flex;
+		flex: none;
+		width: 460px;
+		max-width: 50%;
+		border-left: 1px solid var(--line);
+		background: var(--panel);
+		overflow: hidden;
+	}
+</style>

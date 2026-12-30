@@ -11,6 +11,11 @@
 	import { Modal, Segmented } from "@yard/shared/ui";
 	import FileInspector from "#lib/files/FileInspector.svelte";
 	import FilesCanvasView from "#lib/files/FilesCanvasView.svelte";
+	import FilesCollection from "#lib/files/FilesCollection.svelte";
+	import { recentFiles, starredFiles, trayFiles } from "#lib/files/collections.ts";
+	import { tray } from "#lib/everything/tray.svelte.ts";
+	import { getShellState } from "#lib/shell/shell.svelte.ts";
+	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import FilesColumns from "#lib/files/FilesColumns.svelte";
 	import FilesGrid from "#lib/files/FilesGrid.svelte";
 	import FilesPage from "#lib/files/FilesPage.svelte";
@@ -52,7 +57,9 @@
 	const project = $derived(scopes.of(scope));
 	const projectId = () => project?.id ?? null;
 
-	const folder = new FolderState(projectId, () => folderPath, { notify });
+	const shell = getShellState();
+	const starredPaths = $derived(new Set(starredFiles(shell?.pins.pins ?? [], project?.id ?? "", () => "").map((row) => row.id)));
+	const folder = new FolderState(projectId, () => folderPath, { notify, starred: () => starredPaths });
 	// The top of the project, for the column's folders: read once per project.
 	const root = new FolderState(projectId, () => "", { notify });
 	const trash = new TrashState(projectId, { notify });
@@ -72,6 +79,15 @@
 	const allVersions = new DocHistoryState(projectId, () => allVersionsOf, { notify });
 
 	const href = (to: string) => filesHref(slug, scope, to);
+	// Recent, Starred and Tray (A14), folded in from Everything: each row opens the folder its file sits in.
+	const collection = $derived.by(() => {
+		if (!project) return [];
+		if (view.view === "recent") return recentFiles(preferences.value.recent ?? [], project.id, href);
+		if (view.view === "starred") return starredFiles(shell?.pins.pins ?? [], project.id, href);
+		if (view.view === "tray") return trayFiles(tray.items, href);
+		return [];
+	});
+	const trayCount = $derived(tray.items.filter((item) => item.kind === "file").length);
 	const title = $derived(project ? project.name : "All projects");
 	let uploadInput = $state<HTMLInputElement | null>(null);
 
@@ -163,7 +179,8 @@
 		}
 	}
 
-	const crumbs = $derived(view.view === "folder" ? crumbsOf(folderPath, href) : [{ label: "Files", href: href("") }, { label: view.view === "history" ? "History" : "Trash" }]);
+	const SIDE_TITLES = { history: "History", trash: "Trash", recent: "Recent", starred: "Starred", tray: "Tray" } as const;
+	const crumbs = $derived(view.view === "folder" ? crumbsOf(folderPath, href) : [{ label: "Files", href: href("") }, { label: SIDE_TITLES[view.view] }]);
 	const topFolders = $derived(
 		visibleEntries(root.all, folder.showHidden)
 			.filter((row) => row.dir && !row.bundle)
@@ -201,7 +218,7 @@
 </script>
 
 <svelte:window {onkeydown} />
-<svelte:head><title>{view.view === "folder" ? "Files" : view.view === "history" ? "History" : "Trash"} · {title}</title></svelte:head>
+<svelte:head><title>{view.view === "folder" ? "Files" : SIDE_TITLES[view.view]} · {title}</title></svelte:head>
 
 {#snippet actions()}
 	{#if project && view.view === "folder"}
@@ -249,6 +266,10 @@
 	historyHref={project ? href("~history") : null}
 	trashHref={project ? href("~trash") : null}
 	trashCount={project && trash.loaded ? trash.entries.length : null}
+	recentHref={project ? href("~recent") : null}
+	starredHref={project ? href("~starred") : null}
+	trayHref={project ? href("~tray") : null}
+	{trayCount}
 	{actions}
 >
 	{#if project === undefined}
@@ -285,6 +306,8 @@
 			onconfirm={() => void history.confirmRevert()}
 			oncancel={() => history.cancelRevert()}
 		/>
+	{:else if view.view === "recent" || view.view === "starred" || view.view === "tray"}
+		<FilesCollection kind={view.view} rows={collection} loading={view.view === "starred" && !shell?.pins.loaded} onremove={view.view === "tray" ? (row) => tray.remove({ kind: "file", id: row.id }) : undefined} />
 	{:else if view.view === "trash"}
 		<TrashView
 			rows={trash.rows}

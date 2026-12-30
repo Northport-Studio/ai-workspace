@@ -21,13 +21,17 @@
 		filtered?: boolean;
 		/** Show which project each app is of (the `all` scope). */
 		showProject?: boolean;
+		/** The app's own page (A71): its title links there. */
+		href?: (app: HostedApp) => string;
+		/** A phone: a list of rows (title, status, address) instead of the table. */
+		compact?: boolean;
 		onselect?: (id: string) => void;
 		onredeploy?: (app: HostedApp) => void;
 		onstop?: (app: HostedApp) => void;
 		ondeploy?: () => void;
 	}
 
-	let { apps, selected = null, loading = false, error = null, busy = null, noRunner = false, filtered = false, showProject = true, onselect, onredeploy, onstop, ondeploy }: Props = $props();
+	let { apps, selected = null, loading = false, error = null, busy = null, noRunner = false, filtered = false, showProject = true, href, compact = false, onselect, onredeploy, onstop, ondeploy }: Props = $props();
 
 	const columns: TableColumn[] = [
 		{ key: "app", label: "App" },
@@ -55,6 +59,23 @@
 			Deploy a demo of a project and it gets its own address, served by one of your runners.
 		{/if}
 	</EmptyState>
+{:else if compact}
+	<div class="p-card">
+		<ul class="p-list lined" aria-label="Hosted apps" data-apps-list>
+			{#each apps as app (app.id)}
+				{@const look = STATUS_LOOK[app.status]}
+				<li class="p-row xtall" class:is-selected={selected === app.id} data-app-row={app.id}>
+					<Icon name={look.icon} size="sm" class="{look.tone}{look.spin ? ' spin' : ''}" />
+					<button type="button" class="p-row-main pick" onclick={() => onselect?.(app.id)}>
+						<span class="p-int-name">{app.title}{#if showProject && app.projectKey}<span class="p-c3"> · {app.projectKey}</span>{/if}</span>
+						<span class="p-row-sub p-mono">{app.url ? app.url.replace(/^https?:\/\//, "") : app.subdomain}</span>
+						<span class="p-row-sub" data-status={app.status}>{look.label}{app.runsOn ? ` on ${app.runsOn.name}` : ""} · {uptimeText(app)}</span>
+					</button>
+					{#if href}<a class="p-ib" href={href(app)} aria-label="Open {app.title}" data-app-open><Icon name="chevron-right" size="sm" /></a>{/if}
+				</li>
+			{/each}
+		</ul>
+	</div>
 {:else}
 	<div class="p-card">
 		<Table {columns} rows={apps as HostedApp[]} selected={selected ? [selected] : []} onselect={(id) => onselect?.(id)} class="tall" label="Hosted apps" data-apps-list>
@@ -62,7 +83,7 @@
 				{#if column.key === "app"}
 					<div class="p-cellstack">
 						<span class="p-int-name">
-							{app.title}
+							{#if href}<a class="title" href={href(app)} onclick={(e) => e.stopPropagation()} data-app-open>{app.title}</a>{:else}{app.title}{/if}
 							{#if showProject && app.projectKey}
 								<span class="p-proj" title={app.projectName}><span class="p-pdot p-hue{hueOf(app.projectKey)}" aria-hidden="true"></span>{app.projectKey}</span>
 							{/if}
@@ -112,6 +133,26 @@
 		gap: 10px;
 		padding: 12px;
 	}
+	.title {
+		color: inherit;
+		text-decoration: none;
+	}
+	.title:hover {
+		text-decoration: underline;
+	}
+	.pick {
+		all: unset;
+		cursor: pointer;
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.pick:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
 	.acts {
 		display: inline-flex;
 		gap: 2px;
@@ -123,7 +164,8 @@
 	.p-cellstack a.p-mono:hover {
 		text-decoration: underline;
 	}
-	:global(.p-trig .spin) {
+	:global(.p-trig .spin),
+	.p-list :global(.spin) {
 		animation: p-spin 0.9s linear infinite;
 	}
 </style>

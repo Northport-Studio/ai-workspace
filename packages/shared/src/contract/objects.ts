@@ -29,6 +29,8 @@ export const ObjectSummary = z
 		id: z.string(),
 		projectId: z.string(),
 		kind: z.string(),
+		/** The bundle's own id (a doc's `doc_…`, what its live document is named by), or its path when it has none. */
+		refId: z.string(),
 		bundleKind: ObjectBundleKind,
 		/** The bundle in the project home: `.yard/prototypes/onboarding.yproto`. */
 		path: z.string(),

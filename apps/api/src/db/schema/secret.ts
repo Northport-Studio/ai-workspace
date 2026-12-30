@@ -2,6 +2,7 @@ import { index, integer, pgTable, text, unique } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { org } from "./org.ts";
 import { project } from "./project.ts";
+import { user } from "./auth.ts";
 
 /** Sealed values (AES-256-GCM). Ciphertext and nonce are base64. */
 export const secret = pgTable(
@@ -42,6 +43,8 @@ export const secretName = pgTable(
 		requestedAt: ts("requested_at"),
 		useCount: integer("use_count").notNull().default(0),
 		lastUsedAt: ts("last_used_at"),
+		/** Who named it: with org admins, the only one who sees an `owners` name (plan O, O23). Null: made by a job or before this column. */
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
 	(t) => [unique("secret_name_org_project_name").on(t.orgId, t.projectId, t.name).nullsNotDistinct(), index("secret_name_sealed_idx").on(t.sealedScope, t.sealedOwner, t.sealedName)],

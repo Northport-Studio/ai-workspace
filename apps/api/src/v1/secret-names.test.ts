@@ -81,3 +81,16 @@ test("a run resolving a named value counts the use; names over other rows keep t
 	expect((await owner.put(`/v1/orgs/${orgId}/secret-names/${view!.id}/value`, { value: "x" })).status).toBe(409);
 	expect((await names(owner)).find((n) => n.id === view!.id)?.state).toBe("missing");
 });
+
+test("a project secret is taken sealed only: plaintext is refused and never stored", async () => {
+	const ws = await t.addWorkspace(orgId, owner, { slug: "sealed-only", name: "Sealed only" });
+	const path = `/v1/projects/${ws}/secrets/PLAIN_TRY`;
+	expect((await owner.put(path, { value: "sk-plaintext-never" })).status).toBe(400);
+	const sealed = { id: "sec_aaaaaaaaaaaaaaaaaaaaaaaaaa", sealed: `yv1.vlt_nosuchvault.${"A".repeat(43)}.${"B".repeat(16)}.${"C".repeat(22)}` };
+	expect((await owner.put(path, { sealed, value: "sk-plaintext-never" })).status).toBe(400);
+	const stored = await t.deps.db.select().from(secret);
+	expect(JSON.stringify(stored)).not.toContain("sk-plaintext-never");
+	expect((await outsider.put(path, { sealed })).status).toBe(404);
+	const listed = (await (await owner.get(`/v1/projects/${ws}/secrets`)).json()) as { names: { name: string }[] };
+	expect(listed.names.map((n) => n.name)).not.toContain("PLAIN_TRY");
+});

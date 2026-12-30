@@ -175,7 +175,7 @@ export interface SheetGoal {
 }
 
 /** Splits one CSV or TSV line, with quoted fields. */
-function splitLine(line: string, sep: string): string[] {
+export function splitLine(line: string, sep: string): string[] {
 	const out: string[] = [];
 	let field = "";
 	let quoted = false;

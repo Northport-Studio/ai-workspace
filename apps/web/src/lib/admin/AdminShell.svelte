@@ -143,6 +143,10 @@
 	.admin-page :global(.admin-table) {
 		overflow-x: auto;
 	}
+	/* The columns keep their widths and the first one its room; a narrow window scrolls the table sideways. */
+	.admin-page :global(.admin-table > .p-table) {
+		min-width: 560px;
+	}
 	.admin-page :global(.admin-table-foot) {
 		display: flex;
 		align-items: center;
@@ -171,6 +175,14 @@
 	}
 	@media (max-width: 900px) {
 		.admin-page :global(.admin-split.open) {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.admin-page :global(.p-stats) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@media (max-width: 520px) {
+		.admin-page :global(.p-stats) {
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}

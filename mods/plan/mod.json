@@ -5,11 +5,11 @@
   "by": "yard",
   "icon": "sliders",
   "feature": "plan",
+  "foldedInto": "items",
   "views": ["views/page.json"],
   "needs": ["core.task.start"],
   "nav": [
-    { "id": "calendar", "label": "Calendar", "icon": "calendar", "page": "/calendar", "group": 1, "order": 10, "keywords": ["events", "today", "schedule"] },
     { "id": "plan", "label": "Plan", "page": "/plan", "group": 1, "order": 20, "keywords": ["tasks", "cycles", "roadmap"] }
   ],
-  "description": "Tasks, cycles and the calendar. Turn it off to plan in Jira or Linear instead."
+  "description": "Tasks and cycles; folded into Items (cycles, backlog, import). The calendar is its own mod now."
 }

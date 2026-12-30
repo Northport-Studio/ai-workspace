@@ -4,7 +4,7 @@ import { AdminClaimState, AdminOrg, AdminOverview, AdminRunner, AdminSystem, Adm
 import { and, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { accessChanged } from "../lib/access-changed.ts";
-import { agentUsage, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, runnerPromotion, session, user, workspace } from "../db/schema/index.ts";
+import { adminClaim, agentUsage, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, runnerPromotion, session, setting, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { AdminClaims, audit, claimMethod, hasAdmin } from "../lib/admin.ts";
 
@@ -280,6 +280,12 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 			const result = (await db.execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`)) as unknown as { rows?: { n: number }[] } | { n: number }[];
 			migrations = Number((Array.isArray(result) ? result[0]?.n : result.rows?.[0]?.n) ?? 0);
 		} catch {}
+		const settings = (await db.select({ key: setting.key, value: setting.value, updatedAt: setting.updatedAt }).from(setting).orderBy(setting.key)).map((s) => {
+			const json = JSON.stringify(s.value) ?? "null";
+			return { key: s.key, value: json.length > 200 ? `${json.slice(0, 199)}…` : json, updatedAt: s.updatedAt.toISOString() };
+		});
+		const people = await db.select({ id: user.id, name: user.name, email: user.email, isOwner: user.isOwner }).from(user).where(or(eq(user.isAdmin, true), eq(user.isOwner, true))).orderBy(desc(user.isOwner), user.name);
+		const [claims] = await db.select({ open: sql<number>`count(*) filter (where ${adminClaim.expiresAt} > now())`, last: sql<string | null>`max(${adminClaim.createdAt})` }).from(adminClaim);
 		return c.json(
 			{
 				version: API_VERSION,
@@ -290,7 +296,8 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 				masterKey: env.MASTER_KEY ? ("env" as const) : ("file" as const),
 				directTickets: (await db.select({ n: count() }).from(runner).where(isNotNull(runner.directUrl)))[0]!.n > 0,
 				signupRequiresApproval: await signupRequiresApproval(deps),
-
+				settings,
+				admins: { people, claimMethod: claimMethod(env), openClaims: Number(claims?.open ?? 0), lastClaimAt: claims?.last ? new Date(claims.last).toISOString() : null },
 			},
 			200,
 		);

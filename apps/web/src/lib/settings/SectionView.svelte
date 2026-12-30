@@ -18,9 +18,13 @@
 		classic?: string | null;
 		/** A section the route draws itself (the project's Danger zone). */
 		children?: Snippet;
+		/** The section's system (`draw.system`), being made; handed to its component as `system`. */
+		system?: Promise<object> | null;
 	}
 
-	let { section, reason = null, input = {}, classic = null, children }: Props = $props();
+	let { section, reason = null, input = {}, classic = null, children, system = null }: Props = $props();
+
+	const loading = $derived(section.draw ? Promise.all([section.draw.load(), system]) : null);
 </script>
 
 <div class="section" data-settings-section={`${section.level}:${section.id}`}>
@@ -38,11 +42,11 @@
 		</section>
 	{:else if children}
 		{@render children()}
-	{:else if section.draw}
-		{#await section.draw.load()}
+	{:else if loading}
+		{#await loading}
 			<div class="p-vstack" aria-busy="true"><Skeleton shape="title" width="40%" /><Skeleton /><Skeleton width="70%" /></div>
-		{:then mod}
-			<mod.default {...input} />
+		{:then [mod, made]}
+			{#if made}<mod.default {...input} system={made} />{:else}<mod.default {...input} />{/if}
 		{:catch}
 			<Alert tone="danger" title="This section did not load">Reload the page to try again.</Alert>
 		{/await}

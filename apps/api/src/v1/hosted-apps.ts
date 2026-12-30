@@ -24,6 +24,7 @@ import {
 	DeployResult,
 	type DeployStep,
 	HostedApp,
+	HostedAppConfig,
 	HostedAppList,
 	type HostedAppStatus,
 	RESERVED_SUBDOMAINS,
@@ -32,7 +33,7 @@ import {
 	SubdomainQuery,
 	UptimeSeries,
 } from "@yard/shared/contract";
-import { AppSubdomain } from "@yard/shared/objects";
+import { AppBundle, AppSubdomain } from "@yard/shared/objects";
 import { OBJECTS_FEATURE } from "@yard/shared/protocol";
 import { and, count, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Context } from "hono";
@@ -68,6 +69,7 @@ const wake = createRoute({ method: "post", path: "/apps/{id}/wake", tags, summar
 const move = createRoute({ method: "post", path: "/apps/{id}/move", tags, summary: "Move an app to another runner of the organization, with its saves", request: { params: idParam, body: jsonBody(MoveAppRequest) }, responses: { 200: jsonRes(HostedApp), ...errorResponses } });
 const logs = createRoute({ method: "get", path: "/apps/{id}/logs", tags, summary: "An app's log on its runner: its own lines or the proxy's", request: { params: idParam, query: AppLogsQuery }, responses: { 200: jsonRes(HostedAppLogs), ...errorResponses } });
 const deploys = createRoute({ method: "get", path: "/apps/{id}/deploys", tags, summary: "An app's starts, newest first (the last 50)", request: { params: idParam }, responses: { 200: jsonRes(AppDeployList), ...errorResponses } });
+const config = createRoute({ method: "get", path: "/apps/{id}/config", tags, summary: "An app's app.yaml and what it says: ports, volumes, source (the app page's tabs)", request: { params: idParam }, responses: { 200: jsonRes(HostedAppConfig), ...errorResponses } });
 const gate = createRoute({ method: "get", path: "/hosted/apps/gate", tags, summary: "What opening an app address needs: a sign-in, a password, or nothing", request: { query: z.object({ url: z.string().max(2000) }) }, responses: { 200: jsonRes(AppGate), ...errorResponses } });
 const unlock = createRoute({ method: "post", path: "/hosted/apps/unlock", tags, summary: "Open a password app with its password: a ticket for its address", request: { body: jsonBody(AppUnlockRequest) }, responses: { 200: jsonRes(AppUnlockResult), ...errorResponses } });
 /** Wrong passwords per address and per client before a pause. */
@@ -112,6 +114,32 @@ export function deploySteps(state: "deploying" | "waiting", channel: string | nu
 		["post", channel ? `Post the link in #${channel}` : "Post the link"],
 	];
 	return labels.map(([id, label], i) => ({ id, label, state: state === "waiting" ? (i === 0 ? "waiting" : "pending") : i === 0 ? "running" : "pending", ms: null, note: state === "waiting" && i === 0 ? "Waiting for the runner" : null }));
+}
+
+/** What an `app.yaml` says, for the app page (A71); null text: the runner is away. A file that does not parse keeps its text. */
+export function appConfig(yaml: string | null, mtimeMs: number | null): HostedAppConfig {
+	const empty: HostedAppConfig = { online: yaml !== null, yaml, mtimeMs, error: null, kind: null, source: null, ports: [], volumes: [], seed: null };
+	if (yaml === null) return empty;
+	let raw: unknown;
+	try {
+		raw = Bun.YAML.parse(yaml);
+	} catch (err) {
+		return { ...empty, error: `app.yaml is not YAML: ${err instanceof Error ? err.message : String(err)}` };
+	}
+	const parsed = AppBundle.safeParse(raw ?? {});
+	if (!parsed.success) {
+		const issue = parsed.error.issues[0];
+		return { ...empty, error: issue ? `${issue.path.join(".") || "app.yaml"}: ${issue.message}` : "app.yaml is not a yard/app@1 file." };
+	}
+	const b = parsed.data;
+	return {
+		...empty,
+		kind: b.build.kind,
+		source: b.source,
+		ports: (b.build.ports ?? []).map((p) => ({ name: p.name, port: p.port, protocol: p.protocol, public: p.public, visibility: p.visibility ?? null, forward: (p.forward ?? []).map((f) => ({ path: f.path, app: f.app })) })),
+		volumes: (b.build.volumes ?? []).map((v) => ({ name: v.name, path: v.path })),
+		seed: b.seed,
+	};
 }
 
 export function registerHostedAppRoutes(v1: App, deps: AppDeps): void {
@@ -382,6 +410,17 @@ export function registerHostedAppRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(deploys, async (c) => {
 		const { row } = await appFor(c, c.req.valid("param").id, "view");
 		return c.json({ deploys: await bundles.deploys(row.objectId) }, 200);
+	});
+
+	v1.openapi(config, async (c) => {
+		const { row, scope } = await appFor(c, c.req.valid("param").id, "view");
+		const [obj] = await db.select().from(object).where(eq(object.id, row.objectId));
+		if (!obj?.path || obj.deletedAt) throw new RequestError(409, "object_trashed", "This app is in the trash: restore it first.");
+		const ws = scope.workspace;
+		if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) return c.json(appConfig(null, null), 200);
+		const home = liveRunnerWith(links, scope, OBJECTS_FEATURE);
+		const file = await runnerCall(() => links.call(home, "objects.read", { workspaceId: ws.id, bundle: obj.path!, path: "app.yaml" }));
+		return c.json(appConfig(file.content, file.mtimeMs), 200);
 	});
 
 	/** The address an `/open-app` link is for; an unknown one is a 404, like an app of another org. */

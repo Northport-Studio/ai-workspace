@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import { app, appUptimeBucket, runner } from "../db/schema/index.ts";
 import { fakeRunner } from "../testing/fake-runner.ts";
 import { caps, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
-import { deploySteps, subdomainRefusal, uptimeDays } from "./hosted-apps.ts";
+import { appConfig, deploySteps, subdomainRefusal, uptimeDays } from "./hosted-apps.ts";
 
 let t: TestApp;
 let ada: TestUser;
@@ -51,6 +51,18 @@ describe("pure parts", () => {
 	test("a deploy waiting for its runner starts nothing", () => {
 		expect(deploySteps("waiting", null).map((s) => s.state)).toEqual(["waiting", "pending", "pending", "pending", "pending"]);
 		expect(deploySteps("deploying", "shed").at(-1)?.label).toBe("Post the link in #shed");
+	});
+	test("app.yaml for the app page (A71): ports with defaults, volumes, and why a bad file does not read", () => {
+		const yaml = "schema: yard/app@1\nname: remap\nbuild:\n  kind: service\n  ports:\n    - port: 3000\n    - name: admin\n      port: 4000\n      public: false\n  volumes:\n    - name: data\n      path: /data\n";
+		const ok = appConfig(yaml, 12);
+		expect(ok).toMatchObject({ online: true, mtimeMs: 12, error: null, kind: "service", volumes: [{ name: "data", path: "/data" }] });
+		expect(ok.ports).toEqual([
+			{ name: "web", port: 3000, protocol: "http", public: true, visibility: null, forward: [] },
+			{ name: "admin", port: 4000, protocol: "http", public: false, visibility: null, forward: [] },
+		]);
+		expect(appConfig("schema: nope\n", 1).error).toContain("schema");
+		expect(appConfig("a: [", 1).error).toContain("not YAML");
+		expect(appConfig(null, null)).toMatchObject({ online: false, yaml: null, ports: [] });
 	});
 });
 

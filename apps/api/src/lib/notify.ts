@@ -1,8 +1,8 @@
-import type { EmailCategory, Notification } from "@yard/shared/contract";
+import type { EmailCategory, Notification, NotificationEvent } from "@yard/shared/contract";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { notification, projectOrgId, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { EMAIL_CATEGORIES } from "./email-preferences.ts";
+import { EMAIL_CATEGORIES, emailAllowed, inboxAllowed } from "./email-preferences.ts";
 import { notificationEmail } from "./emails.ts";
 import { fromNotification, settleSubject } from "./inbox/produce.ts";
 
@@ -41,19 +41,20 @@ export const subjects = {
  * that cannot be sent is logged and never fails the action that caused it. With `subject`, it replaces that
  * person's earlier unsettled notifications about the same thing (they are settled first).
  */
-export async function notify(deps: AppDeps, input: { userId: string; workspaceId: string | null; kind: NotificationRow["kind"]; title: string; body: string; href: string; email?: EmailCategory; subject?: string }): Promise<void> {
-	const { email, ...values } = input;
+export async function notify(deps: AppDeps, input: { userId: string; workspaceId: string | null; kind: NotificationRow["kind"]; title: string; body: string; href: string; email?: EmailCategory; subject?: string; event?: NotificationEvent }): Promise<void> {
+	const { email, event, ...values } = input;
 	if (input.subject) await settle(deps, input.subject, { userId: input.userId });
 	const [row] = await deps.db.insert(notification).values({ ...values, orgId: values.workspaceId ? projectOrgId(values.workspaceId) : null }).returning();
 	if (!row) return;
 	deps.broker.publish(`user:${input.userId}`, "notification", toNotification(row));
 	// Plan W (W28): the same thing as an Inbox thread; the row above stays for the toasts and the email switches.
-	await fromNotification(deps, input);
+	// With an `event`, the person's Notifications table decides (O11).
+	if (!event || (await inboxAllowed(deps, input.userId, event))) await fromNotification(deps, values);
 	if (!email) return;
 	try {
 		const column = EMAIL_CATEGORIES[email].column;
 		const [to] = await deps.db.select({ email: user.email, on: user[column], disabledAt: user.disabledAt }).from(user).where(eq(user.id, input.userId));
-		if (!to?.on || to.disabledAt) return;
+		if (!to || to.disabledAt || !(event ? await emailAllowed(deps, input.userId, event) : to.on)) return;
 		await deps.mailer.send({ to: to.email, kind: email === "security" ? "security" : "activity", ...notificationEmail(deps, { userId: input.userId, category: email, title: input.title, body: input.body, href: input.href }) });
 	} catch (err) {
 		console.error(JSON.stringify({ tag: "notify_email_failed", userId: input.userId, category: email, error: String(err instanceof Error ? err.message : err) }));

@@ -10,7 +10,7 @@ import { OrgUsageState } from "#lib/settings/org-usage.svelte.ts";
 import { appearance } from "#lib/state/appearance.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import type { OrgState } from "#lib/state/orgs.svelte.ts";
-import { classicHref, DEFAULT_SECTION, ORG_PAGE_SECTIONS, PROJECT_SECTIONS, sectionById, sectionHref, type SettingsSectionDef } from "./registry.ts";
+import { classicHref, DEFAULT_SECTION, ORG_PAGE_SECTIONS, PROJECT_SECTIONS, sectionById, sectionHref, type SectionContext, type SettingsSectionDef } from "./registry.ts";
 import { searchSettings, sectionAccess } from "./search.ts";
 
 type SectionValues = Record<string, unknown>;
@@ -159,9 +159,26 @@ export class SettingsPageState {
 		return this.section?.draw?.input === "org-usage" && org.org ? untrack(() => new OrgUsageState(() => org.org?.id)) : null;
 	});
 
+	/** What a section's system is made from. */
+	get context(): SectionContext {
+		return { org: this.#d.org, orgState: this.#d.orgState, project: this.project, phone: this.#d.phone, register: (form, write) => this.register(form, write) };
+	}
+
+	/** The org has loaded: a boolean, so a saved org (a new `org` object) does not make the section's system again. */
+	readonly #hasOrg = $derived.by(() => !!this.#d.orgState.org);
+
+	/** The open section's system (`draw.system`), made once per section opened: a promise the section view waits for. */
+	readonly system = $derived.by((): Promise<object> | null => {
+		const make = this.section?.draw?.system;
+		if (!make || !this.#hasOrg) return null;
+		return untrack(() => make().then((m) => m.create(this.context)));
+	});
+
 	/** What the open section's component is handed. */
 	get input(): Record<string, unknown> {
 		switch (this.section?.draw?.input) {
+			case "system":
+				return { orgState: this.#d.orgState, ctx: this.context };
 			case "user":
 				return { user: auth.user };
 			case "appearance":
@@ -179,6 +196,7 @@ export class SettingsPageState {
 	/** The section's component can be drawn: what it needs is there. */
 	get ready(): boolean {
 		const input = this.section?.draw?.input;
+		if (input === "system") return !!this.#d.orgState.org;
 		if (input === "org" || input === "org-integrations" || input === "org-usage") return !!this.#d.orgState.org && (input !== "org-integrations" || !!this.integrations) && (input !== "org-usage" || !!this.usage);
 		return true;
 	}

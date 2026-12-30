@@ -3,6 +3,7 @@ import { AgentAccount, AgentAccountWorkspaceParam, AgentLoginCodeBody, AgentLogi
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { toAgentAccount } from "../lib/agents.ts";
+import { monthSpend } from "../lib/agent-usage.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { requireAuth } from "../middleware/auth.ts";
@@ -44,7 +45,8 @@ export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(list, async (c) => {
 		const auth = requireAuth(c);
 		const [rows, links] = await Promise.all([agents.list(auth.user.id), agents.linksOf(auth.user.id)]);
-		return c.json({ accounts: rows.map((row) => toAgentAccount(row, links.get(row.id))) }, 200);
+		const spent = await monthSpend(deps.db, rows.map((r) => r.id));
+		return c.json({ accounts: rows.map((row) => toAgentAccount(row, links.get(row.id), spent.get(row.id) ?? 0)) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {

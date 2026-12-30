@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FEATURES } from "../mod/features.ts";
+import { FOLD_TARGETS } from "../mod/fold.ts";
 import { ViewQuery } from "../view/schema.ts";
 import { SealedSecret } from "./vault.ts";
 
@@ -363,6 +364,11 @@ export const ModManifest = z
 		oauth: z.record(z.string().regex(OAUTH_PROVIDER, "a provider: lowercase letters, digits and dashes"), ModOAuthProvider).optional(),
 		/** The Yard feature this mod is (`mod/features.ts`): only that feature's own mod, or a copy of it, says so. */
 		feature: z.enum(FEATURES).optional(),
+		/**
+		 * Yard folded this mod into a core app (plan O59): its pages, nav, views, actions and systems stop registering, its
+		 * id keeps resolving, and its old pages redirect there. Only a By Yard mod in `FOLDED_MODS` says so.
+		 */
+		foldedInto: z.enum(FOLD_TARGETS).optional(),
 		/** Its rows in the sidebar, ⌘K and the phone's bar (`ModNavRow`), shown while it is on. */
 		nav: z
 			.array(ModNavRow)
@@ -417,6 +423,8 @@ export const ModSummary = z
 		on: z.boolean(),
 		/** The feature of Yard this mod is (its `feature`, when it checks clean), whatever the mod is called. */
 		feature: z.enum(FEATURES).nullable().default(null),
+		/** Folded into this core app (plan O59): never on, its pages redirect there. */
+		foldedInto: z.enum(FOLD_TARGETS).nullable().default(null),
 		/** Where it was turned on or off; nothing said means By Yard's default (on). */
 		installs: z.array(ModInstallDto),
 		/** The slots and surfaces its views and actions show in, for the filter. */
@@ -486,6 +494,21 @@ export const PendingMod = z
 export type PendingMod = z.infer<typeof PendingMod>;
 
 export const ModList = z.object({ mods: z.array(ModSummary), pending: z.array(PendingMod).optional() }).meta({ id: "ModList" });
+
+/** `POST /orgs/{org}/mods/fold` (plan O59): fold mods into their core apps for the org, or (`undo`) take that back. */
+export const FoldMods = z
+	.object({
+		/** The mods to fold; by default those whose `mod.json` says `foldedInto`. */
+		mods: z.array(ModId).max(20).optional(),
+		undo: z.boolean().default(false),
+	})
+	.meta({ id: "FoldMods" });
+export type FoldMods = z.infer<typeof FoldMods>;
+
+export const FoldModsResult = z
+	.object({ folded: z.array(z.object({ id: z.string(), into: z.enum(FOLD_TARGETS), installs: z.number().int() })) })
+	.meta({ id: "FoldModsResult" });
+export type FoldModsResult = z.infer<typeof FoldModsResult>;
 
 /** What a page loads to draw the mods that are on: their views, actions and kinds, parsed and checked. */
 export const ActiveMod = z

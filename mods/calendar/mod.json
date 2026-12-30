@@ -1,0 +1,12 @@
+{
+  "id": "calendar",
+  "name": "Calendar",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "calendar",
+  "views": ["views/page.json"],
+  "nav": [
+    { "id": "calendar", "label": "Calendar", "icon": "calendar", "page": "/calendar", "group": 1, "order": 10, "keywords": ["events", "today", "schedule"] }
+  ],
+  "description": "My entries and the ones shared with the project, with cycle key dates and due dates, by week or month. Split out of Plan when Plan folded into Items."
+}

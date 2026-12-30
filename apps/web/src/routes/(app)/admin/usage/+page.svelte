@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { ChartLegend, ColumnChart, DeltaBadge, EmptyState, Segmented, Select, SettingsHeading, Skeleton, StatTile, TrendChart, type ChartTone } from "@yard/shared/ui";
+	import { ChartLegend, ColumnChart, DeltaBadge, EmptyState, Meter, Segmented, Select, SettingsHeading, Skeleton, StatTile, Table, TrendChart, type ChartTone, type TableColumn } from "@yard/shared/ui";
+	import Stat from "#lib/admin/Stat.svelte";
 	import { admin, type AiUsageGroup, type AiUsageTotals } from "#lib/admin/admin.svelte.ts";
 	import InsightCard from "#lib/admin/InsightCard.svelte";
 	import PeriodBar from "#lib/admin/PeriodBar.svelte";
@@ -17,6 +18,15 @@
 	const NOUN: Record<AiUsageGroup, [string, string]> = { org: ["organization", "organizations"], user: ["person", "people"], provider: ["agent", "agents"], model: ["model", "models"], day: ["day", "days"] };
 	const TONES: ChartTone[] = ["darkest", "dark", "mid", "light", "faint"];
 	const u = $derived(admin.usage);
+	// Remote-run minutes: this calendar month against the one before, from billing, by organization.
+	const rm = $derived(u?.runMinutes ?? null);
+	const RM_COLUMNS: TableColumn[] = [
+		{ key: "name", label: "Organization" },
+		{ key: "minutes", label: "Run minutes", width: "260px" },
+		{ key: "box", label: "On a box", width: "110px" },
+		{ key: "previous", label: "Month before", width: "130px" },
+	];
+	const rmTop = $derived(Math.max(1, ...(rm?.orgs ?? []).map((o) => o.minutes)));
 	const compareView = $derived(admin.usageView === "compare");
 	const buckets = $derived(u ? bucketLabels(u.range) : null);
 	const before = $derived(beforeName(admin.days, admin.compare));
@@ -281,3 +291,47 @@
 		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Costs are what the tools report. {u.uncosted.map((x) => `${x.label} reported no cost for ${n(x.turns)} ${x.turns === 1 ? "turn" : "turns"}`).join("; ")}: those count in turns and tokens only.</p>
 	{/if}
 {/if}
+
+{#if rm}
+	<section class="run-minutes" data-admin-run-minutes={rm.period}>
+		<div class="rm-head"><h2 class="p-h3">Run minutes</h2><p class="p-c2">Remote runs in {rm.period}, against {rm.previous.period}. Billing counts these, not the period above.</p></div>
+		<div class="p-stats">
+			<Stat label="Run minutes" icon="cpu" value={n(rm.minutes)} current={rm.minutes} previous={rm.previous.minutes} kind="count" good="neither" note="was {n(rm.previous.minutes)}" />
+			<Stat label="On a box" icon="server" value={n(rm.boxMinutes)} current={rm.boxMinutes} previous={rm.previous.boxMinutes} kind="count" good="neither" note="was {n(rm.previous.boxMinutes)}" />
+			<Stat label="Organizations" value={String(rm.orgs.length)} note="ran remotely this month" />
+		</div>
+		{#if rm.orgs.length === 0}
+			<EmptyState icon="cpu" title="No remote runs this month">Minutes show here once an organization runs an agent on a remote machine.</EmptyState>
+		{:else}
+			<div class="p-card admin-table">
+				<Table columns={RM_COLUMNS} rows={rm.orgs} label="Run minutes by organization">
+					{#snippet cell(o, c)}
+						{#if c.key === "name"}{o.name}
+						{:else if c.key === "minutes"}<Meter label="Run minutes for {o.name}" value={o.minutes / rmTop} text={n(o.minutes)} />
+						{:else if c.key === "box"}{n(o.boxMinutes)}
+						{:else}{n(o.previousMinutes)}{/if}
+					{/snippet}
+				</Table>
+				<div class="admin-table-foot"><span>The 10 organizations with the most minutes</span></div>
+			</div>
+		{/if}
+	</section>
+{/if}
+
+<style>
+	.run-minutes {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s3);
+		margin-top: var(--s5);
+	}
+	.rm-head {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s1);
+	}
+	.rm-head h2,
+	.rm-head p {
+		margin: 0;
+	}
+</style>

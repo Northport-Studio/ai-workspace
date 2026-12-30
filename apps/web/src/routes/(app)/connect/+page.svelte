@@ -1,12 +1,23 @@
 <script lang="ts">
+	/*
+	 * Connect a machine. With a code (`yard connect` or Yard Desktop opened this page): confirm the machine and choose
+	 * what it may do. Without one: the "+ Add machine" dialog's body (install Yard, then connect it), so the page and
+	 * the dialog say the same.
+	 */
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
-	import { AuthShell, Banner, Button, Checkbox, Icon, Skeleton, Tag, Toggle } from "@yard/shared/ui";
+	import { Alert, AuthShell, Button, Checkbox, Icon, Skeleton, Tag, Toggle } from "@yard/shared/ui";
+	import ConnectMachineSteps from "#lib/runners/ConnectMachineSteps.svelte";
+	import { ConnectMachineState } from "#lib/runners/connect-machine.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { machineLine, RunnerConnectState } from "#lib/state/runner-connect.svelte.ts";
+	import { RunnersState } from "#lib/state/runners.svelte.ts";
 
-	const connect = new RunnerConnectState(page.url.searchParams.get("code") ?? "", page.url.searchParams.get("workspace"));
-	onMount(() => void connect.load());
+	const code = page.url.searchParams.get("code") ?? "";
+	const connect = new RunnerConnectState(code, page.url.searchParams.get("workspace"));
+	const runners = new RunnersState(() => undefined);
+	const machine = new ConnectMachineState(() => runners.releases);
+	onMount(() => void (code ? connect.load() : runners.loadReleases()));
 
 	/** "useyard.app · official", or the address of a self-hosted Yard. */
 	const serverLine = $derived.by(() => {
@@ -24,97 +35,186 @@
 <svelte:head><title>Connect a machine · Yard</title></svelte:head>
 
 <AuthShell>
-	<div class="flex flex-col gap-2" data-page="connect">
-		<h1 class="m-0 text-h2 font-semibold">{connect.request ? `Connect ${connect.request.machine.hostname}?` : "Connect a machine"}</h1>
-		<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">
-			Only confirm if you just started this on the machine and it shows the same code{#if connect.request}: <span class="font-mono font-semibold text-fg" data-connect-code>{connect.request.code}</span>{/if}.
-		</p>
+	<div class="cn-head" data-page="connect">
+		<h1 class="p-h2">{connect.request ? `Connect ${connect.request.machine.hostname}?` : "Connect a machine"}</h1>
+		{#if code}
+			<p class="p-c2">Only confirm if you just started this on the machine and it shows the same code{#if connect.request}: <span class="p-mono cn-code" data-connect-code>{connect.request.code}</span>{/if}.</p>
+		{:else}
+			<p class="p-c2">Agents work on a computer: this one through Yard Desktop, or a server with one command. Your code and files stay on it.</p>
+		{/if}
 	</div>
 
-	{#if !connect.loaded}
-		<div class="flex flex-col gap-2" aria-busy="true" aria-label="Loading"><Skeleton width={160} /><Skeleton width={240} /></div>
+	{#if !code}
+		<!-- The same body as the "+ Add machine" dialog. -->
+		<section class="p-card" data-connect-add>
+			<div class="p-card-body cn-body">
+				<ConnectMachineSteps state={machine} />
+				<div class="cn-row">
+					{#if machine.step === 1}
+						<Button variant="secondary" size="sm" onclick={() => (machine.step = 2)}>Next: connect it</Button>
+					{:else}
+						<Button variant="ghost" size="sm" onclick={() => (machine.step = 1)}>Back</Button>
+					{/if}
+				</div>
+			</div>
+		</section>
+	{:else if !connect.loaded}
+		<div class="cn-body" aria-busy="true" aria-label="Loading"><Skeleton width={160} /><Skeleton width={240} /></div>
 	{:else if !connect.request}
-		<Banner tone="red">{connect.error ?? "No machine is waiting for this code. Run yard connect again on the machine."}</Banner>
+		<Alert tone="danger" title="No machine is waiting">{connect.error ?? "No machine is waiting for this code. Run yard connect again on the machine."}</Alert>
 	{:else}
 		{@const request = connect.request}
-		<div class="flex flex-col rounded-(--r-3) border border-line bg-(--panel)">
-			<div class="flex items-center gap-3 px-3 py-2.5">
-				<span class="grid size-8 flex-none place-items-center rounded-(--r-2) border border-line bg-bg-subtle text-(--text-2)" aria-hidden="true"><Icon name="monitor" size={16} /></span>
-				<span class="flex min-w-0 flex-col">
-					<span class="truncate font-mono text-(length:--text-sm)/(--lh) font-semibold text-fg" data-connect-machine>{request.machine.hostname}</span>
-					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{machineLine(request.machine)}</span>
+		<section class="p-card">
+			<div class="cn-line">
+				<span class="cn-ic" aria-hidden="true"><Icon name="monitor" size={16} /></span>
+				<span class="cn-text">
+					<span class="p-mono cn-strong" data-connect-machine>{request.machine.hostname}</span>
+					<span class="p-c2">{machineLine(request.machine)}</span>
 				</span>
 			</div>
-			<div class="flex items-center gap-3 border-t border-line px-3 py-2.5">
-				<span class="grid size-8 flex-none place-items-center rounded-(--r-2) border border-line bg-bg-subtle text-(--text-2)" aria-hidden="true"><Icon name="globe" size={16} /></span>
-				<span class="flex min-w-0 flex-col">
-					<span class="text-(length:--text-sm)/(--lh) text-fg" data-connect-server>{serverLine}</span>
-					<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">Signed in as {auth.user?.name ?? ""} · {auth.user?.email ?? ""}</span>
+			<div class="cn-line cn-divided">
+				<span class="cn-ic" aria-hidden="true"><Icon name="globe" size={16} /></span>
+				<span class="cn-text">
+					<span data-connect-server>{serverLine}</span>
+					<span class="p-c2 cn-trunc">Signed in as {auth.user?.name ?? ""} · {auth.user?.email ?? ""}</span>
 				</span>
 			</div>
-		</div>
+		</section>
 
 		{#if request.status === "pending"}
-			<div class="flex flex-col gap-3" data-connect-choices>
-				<h2 class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">What this machine may do</h2>
+			<div class="cn-body" data-connect-choices>
+				<h2 class="p-h4 cn-sub">What this machine may do</h2>
 				{#if connect.unified}
-					<div class="flex items-start gap-3" data-connect-terminal>
+					<div class="p-choice" data-connect-terminal>
 						<Checkbox checked={true} disabled label="Use Yard from its terminal" />
-						<span class="flex flex-col">
-							<span class="text-(length:--text-sm)/(--lh) font-semibold">Use Yard from its terminal</span>
-							<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">yard commands act as you: list workspaces, open a shell, push files. Always on.</span>
-						</span>
+						<span class="cn-text"><span class="cn-strong">Use Yard from its terminal</span><span class="p-c2">yard commands act as you: list workspaces, open a shell, push files. Always on.</span></span>
 					</div>
-					<div class="flex items-start gap-3" data-connect-runner={connect.runner ? "on" : "off"}>
+					<div class="p-choice" data-connect-runner={connect.runner ? "on" : "off"}>
 						<Toggle checked={connect.runner} label="Run workspaces and agents' commands on it" onchange={(v) => (connect.runner = v)} />
-						<span class="flex flex-col">
-							<span class="text-(length:--text-sm)/(--lh) font-semibold">Run workspaces and agents' commands on it</span>
-							<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Makes it a computer for your workspaces. It only dials out to Yard; no port is opened.</span>
-						</span>
+						<span class="cn-text"><span class="cn-strong">Run workspaces and agents' commands on it</span><span class="p-c2">Makes it a computer for your workspaces. It only dials out to Yard; no port is opened.</span></span>
 					</div>
 				{/if}
 				{#if connect.makesRunner}
-					<fieldset class="m-0 flex flex-col gap-2 border-0 p-0 {connect.unified ? 'pl-12' : ''}">
-						<legend class="mb-1 p-0 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Who can use it</legend>
+					<fieldset class={["cn-set", { indent: connect.unified }]}>
+						<legend class="p-h4 cn-sub">Who can use it</legend>
 						{#if !connect.adding}
-							<label class="flex items-start gap-3">
+							<label class="p-choice">
 								<Checkbox checked={connect.personal} label="Only me" onchange={() => connect.togglePersonal()} />
-								<span class="flex flex-col"><span class="text-(length:--text-sm)/(--lh) font-semibold">Only me</span><span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Your own computer, in every organization you are in.</span></span>
+								<span class="cn-text"><span class="cn-strong">Only me</span><span class="p-c2">Your own computer, in every organization you are in.</span></span>
 							</label>
 						{/if}
 						{#each request.orgs as o (o.id)}
-							<label class="flex items-start gap-3 {o.canShare ? '' : 'opacity-60'}" data-connect-org={o.slug}>
+							<label class={["p-choice", { "cn-off": !o.canShare }]} data-connect-org={o.slug}>
 								<Checkbox checked={connect.orgIds.includes(o.id)} label="Share with {o.name}" disabled={!o.canShare} onchange={() => connect.toggleOrg(o.id)} />
-								<span class="flex min-w-0 flex-col">
-									<span class="flex items-center gap-1.5 text-(length:--text-sm)/(--lh) font-semibold">{o.name} <Tag>{o.role}</Tag></span>
-									<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{o.canShare ? `Everyone in ${o.name} can use it.` : `Only owners and admins can share a machine with ${o.name}.`}</span>
+								<span class="cn-text">
+									<span class="cn-strong cn-row">{o.name} <Tag>{o.role}</Tag></span>
+									<span class="p-c2">{o.canShare ? `Everyone in ${o.name} can use it.` : `Only owners and admins can share a machine with ${o.name}.`}</span>
 								</span>
 							</label>
 						{/each}
 						{#if connect.workspaces.length}
-							<span class="mt-2 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Allow it in</span>
-							<span class="-mt-1 text-(length:--text-sm)/(--lh) text-(--text-2)">Agents there may run commands on it: another OS, a real screen, a GPU. Change it later in each workspace's settings.</span>
+							<span class="p-h4 cn-sub">Allow it in</span>
+							<span class="p-c2">Agents there may run commands on it: another OS, a real screen, a GPU. Change it later in each workspace's settings.</span>
 							{#each connect.workspaces as w (w.id)}
-								<label class="flex items-center gap-3" data-connect-workspace={w.slug}>
+								<label class="p-choice" data-connect-workspace={w.slug}>
 									<Checkbox checked={connect.workspaceIds.includes(w.id)} label="Allow in {w.name}" onchange={() => connect.toggleWorkspace(w.id)} />
-									<span class="text-(length:--text-sm)/(--lh)">{w.name}</span>
+									<span>{w.name}</span>
 								</label>
 							{/each}
 						{/if}
 					</fieldset>
 				{/if}
 			</div>
-			{#if connect.error}<Banner tone="red">{connect.error}</Banner>{/if}
-			<div class="flex flex-col gap-2">
+			{#if connect.error}<Alert tone="danger" title="Not connected">{connect.error}</Alert>{/if}
+			<div class="cn-actions">
 				<Button variant="primary" size="lg" full loading={connect.busy === "approve"} disabled={connect.busy !== null || !connect.valid} onclick={() => void connect.answer("approve")}>Connect {request.machine.hostname}</Button>
 				<Button variant="ghost" size="lg" full loading={connect.busy === "deny"} disabled={connect.busy !== null} onclick={() => void connect.answer("deny")}>This was not me</Button>
 			</div>
 		{:else if request.status === "approved"}
-			<Banner tone="info">Connected. Go back to the machine: it finishes by itself{connect.makesRunner ? " and shows under Computers" : ""}.</Banner>
+			<Alert tone="success" title="Connected">Go back to the machine: it finishes by itself{connect.makesRunner ? " and shows under Computers" : ""}.</Alert>
 		{:else if request.status === "denied"}
-			<Banner tone="info">Refused. The machine is told so; nothing was connected.</Banner>
+			<Alert tone="info" title="Refused">The machine is told so; nothing was connected.</Alert>
 		{:else}
-			<Banner tone="info">This code has expired. Run yard connect again on the machine.</Banner>
+			<Alert tone="warning" title="This code has expired">Run yard connect again on the machine.</Alert>
 		{/if}
 	{/if}
 </AuthShell>
+
+<style>
+	.cn-head,
+	.cn-body,
+	.cn-set,
+	.cn-actions {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s3);
+	}
+	.cn-head h1,
+	.cn-head p,
+	.cn-sub {
+		margin: 0;
+	}
+	.cn-code,
+	.cn-strong {
+		font-weight: 600;
+		color: var(--text);
+	}
+	.cn-set {
+		margin: 0;
+		padding: 0;
+		border: none;
+		gap: var(--s2);
+	}
+	.cn-set.indent {
+		padding-left: var(--s6);
+	}
+	.cn-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s2);
+	}
+	.cn-line {
+		display: flex;
+		align-items: center;
+		gap: var(--s3);
+		padding: var(--s2) var(--s3);
+	}
+	.cn-divided {
+		border-top: 1px solid var(--line);
+	}
+	.cn-ic {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		border: 1px solid var(--line);
+		border-radius: var(--r-2);
+		color: var(--text-2);
+	}
+	.cn-text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		font-size: var(--text-sm);
+	}
+	.cn-trunc {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.cn-off {
+		opacity: 0.6;
+	}
+	/* Phone: 48px controls. */
+	@media (max-width: 767px) {
+		.cn-actions :global(.p-btn),
+		.cn-body :global(.p-btn) {
+			min-height: 48px;
+		}
+		.cn-set.indent {
+			padding-left: 0;
+		}
+	}
+</style>

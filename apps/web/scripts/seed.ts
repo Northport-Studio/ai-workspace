@@ -270,6 +270,28 @@ export async function seedAgents(seeded: Seeded, origin: string): Promise<void> 
 }
 
 /**
+ * Makes Alex the instance admin, the way a person does on a fresh instance: ask for a code, read it from the API's
+ * console (the API runs in this process), claim with it. Only for the admin shots: the claim screen needs no admin.
+ */
+export async function seedAdmin(seeded: Seeded, origin: string): Promise<void> {
+	const { apiUrl, cookies } = seeded;
+	let code: string | undefined;
+	const log = console.log;
+	console.log = (...parts: unknown[]) => {
+		const match = typeof parts[0] === "string" ? /^admin claim code for .+?: (\d{4}-\d{4})/.exec(parts[0]) : null;
+		if (match) code = match[1];
+		else log(...parts);
+	};
+	try {
+		await call(apiUrl, origin, "/v1/admin/claim/request", { method: "POST", cookie: cookies.alex });
+	} finally {
+		console.log = log;
+	}
+	if (!code) throw new Error("admin claim: no code on the console");
+	await call(apiUrl, origin, "/v1/admin/claim", { json: { code }, cookie: cookies.alex });
+}
+
+/**
  * The Studio of the demo workspace: two Worth showing items, a video with outputs (one needs a look, because its clip
  * shows an older build), a template, clips with where they came from, and the voice library.
  */

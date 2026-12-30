@@ -5,7 +5,7 @@
  */
 import { afterEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { agentUsage, user, workspace } from "../db/schema/index.ts";
+import { agentUsage, runMinuteUsage, user, workspace } from "../db/schema/index.ts";
 import { claimAdmin, createTestApp, type TestApp } from "../testing/harness.ts";
 import { insightWindow } from "./admin-insights.ts";
 
@@ -128,4 +128,25 @@ test("overview, usage, compare, organizations and people count this period again
 	expect(p.cohorts).toHaveLength(7);
 	expect(p.cohorts.at(-1).active).toHaveLength(1);
 	expect(p.weeklyActive.current).toBe(2);
+});
+
+test("usage carries remote-run minutes for this month and the one before, by organization", async () => {
+	const alex = await adminApp();
+	const north = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
+	const kelp = ((await (await alex.post("/v1/orgs", { name: "Kelp" })).json()) as { id: string }).id;
+	const month = new Date().toISOString().slice(0, 7);
+	const [y, m] = month.split("-").map(Number) as [number, number];
+	const last = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+	await t.deps.db.insert(runMinuteUsage).values([
+		{ orgId: north, period: month, minutes: 40, boxMinutes: 10 },
+		{ orgId: north, period: last, minutes: 25, boxMinutes: 0 },
+		{ orgId: kelp, period: month, minutes: 5, boxMinutes: 5 },
+		{ orgId: kelp, period: "2001-01", minutes: 999, boxMinutes: 0 },
+	]);
+	const u = (await (await alex.get("/v1/admin/insights/usage?days=7")).json()) as any;
+	expect(u.runMinutes).toMatchObject({ period: month, minutes: 45, boxMinutes: 15, previous: { period: last, minutes: 25, boxMinutes: 0 } });
+	expect(u.runMinutes.orgs.map((o: any) => [o.name, o.minutes, o.boxMinutes, o.previousMinutes])).toEqual([
+		["Northport", 40, 10, 25],
+		["Kelp", 5, 5, 0],
+	]);
 });

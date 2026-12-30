@@ -2,13 +2,13 @@
 	/*
 	 * Automations (A57, A61, A62): `/[org]/[scope]/automations` lists a project's automations with the selected
 	 * one's inspector beside the list; `?tab=health` shows its health checks and heartbeats. Run now asks for the
-	 * automation's inputs first; each automation's button is a "Run <label>…" command in ⌘K while the page is open.
+	 * automation's inputs first; each automation's button is a "Run <label>…" command in ⌘K on every page.
 	 * The page makes the systems (`#lib/automations/automations.svelte.ts`, `checks.svelte.ts`) and hands their
 	 * fields to the stateless views.
 	 */
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { EmptyState, PageShell, SearchField, Segmented } from "@yard/shared/ui";
+	import { Button, EmptyState, PageShell, SearchField, Segmented } from "@yard/shared/ui";
 	import AutomationInspector from "#lib/automations/AutomationInspector.svelte";
 	import AutomationsList from "#lib/automations/AutomationsList.svelte";
 	import ChecksView from "#lib/automations/ChecksView.svelte";
@@ -18,6 +18,8 @@
 	import RunInputsForm from "#lib/automations/RunInputsForm.svelte";
 	import { AutomationsState, type KindFilter } from "#lib/automations/automations.svelte.ts";
 	import { AutomationHealthState } from "#lib/automations/checks.svelte.ts";
+	import { untrack } from "svelte";
+	import { RUN_PARAM } from "#lib/commands/automation-buttons.svelte.ts";
 	import { commands } from "#lib/commands/registry.svelte.ts";
 	import type { Notice } from "#lib/files/folder.svelte.ts";
 	import { filesHref } from "#lib/files/listing.ts";
@@ -64,12 +66,19 @@
 		];
 		return () => offs.forEach((off) => off());
 	});
+	// Every automation's button is in ⌘K on every page (`#lib/commands/automation-buttons.svelte.ts`); one with
+	// inputs comes here with `?run=<id>`: its form opens.
 	$effect(() => {
-		const buttons = autos.buttons;
-		if (!buttons.length) return;
-		return commands.register(
-			buttons.map((a) => ({ id: `automation.button.${a.id}`, title: `Run ${a.button!.label}${a.inputs.length ? "…" : ""}`, group: "Automations", icon: "play" as const, keywords: `${a.title} ${a.slug}`, run: () => autos.startRun(a) })),
-		);
+		const id = page.url.searchParams.get(RUN_PARAM);
+		const a = id ? autos.automations.find((x) => x.id === id) : undefined;
+		if (!a) return;
+		untrack(() => {
+			autos.select(a.id);
+			autos.startRun(a);
+			const url = new URL(page.url.href);
+			url.searchParams.delete(RUN_PARAM);
+			void goto(`${url.pathname}${url.search}`, { replaceState: true });
+		});
 	});
 
 	const KINDS = $derived<{ value: KindFilter; label: string }[]>([
@@ -81,10 +90,13 @@
 	const TABS = [
 		{ value: "list", label: "Automations", icon: "workflow" as const },
 		{ value: "health", label: "Health", icon: "activity" as const },
+		{ value: "status", label: "Status", icon: "signal" as const },
 	];
 
 	function setTab(value: string) {
 		const url = new URL(page.url.href);
+		// Status pages (A63) are their own route under the tab.
+		if (value === "status") return void goto(`${url.pathname.replace(/\/$/, "")}/status`);
 		if (value === "health") url.searchParams.set("tab", "health");
 		else url.searchParams.delete("tab");
 		void goto(`${url.pathname}${url.search}`, { replaceState: true });
@@ -100,6 +112,7 @@
 	<PageShell title="Automations">
 		{#snippet actions()}
 			<Segmented items={TABS} value={tab} onchange={setTab} size="sm" role="tabs" label="View" />
+			{#if project}<Button variant="primary" size="sm" icon="plus" href={`/${page.params.org}/${scope}/automations/new`} data-automations-new>New automation</Button>{/if}
 		{/snippet}
 
 		{#if scopes.error}
@@ -150,6 +163,7 @@
 			ownerName={ownerName(selected.ownerId)}
 			runnerName={autos.runnerName(selected.runsOn)}
 			filesHref={flowFolder(selected.path)}
+			editHref={`/${page.params.org}/${scope}/automations/${selected.id}/edit`}
 			{now}
 			onrun={() => autos.startRun(selected)}
 			ontest={() => autos.startRun(selected, true)}

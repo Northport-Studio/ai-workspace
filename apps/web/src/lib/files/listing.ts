@@ -4,9 +4,12 @@
  */
 import { BUNDLE_KINDS, kindOfBundleName } from "@yard/shared/objects";
 import type { FolderEntry } from "@yard/shared/contract";
+import { datePasses, parseFileFilter, type RowKind } from "./filters.ts";
 
-/** A folder, or one of the two places beside it: `~history` and `~trash`. */
-export type FilesView = { view: "folder"; path: string } | { view: "history" } | { view: "trash" };
+/** A folder, or one of the places beside it: `~history`, `~trash`, and the gathered lists `~recent`, `~starred`, `~tray` (A14). */
+export type FilesView = { view: "folder"; path: string } | { view: "history" } | { view: "trash" } | { view: "recent" } | { view: "starred" } | { view: "tray" };
+
+const SIDE_VIEWS = ["history", "trash", "recent", "starred", "tray"] as const;
 
 /** The `[...path]` param as the page reads it: `docs/specs` is a folder, `~history` and `~trash` the two side views. */
 export function parseFilesPath(param: string | undefined): FilesView {
@@ -14,9 +17,8 @@ export function parseFilesPath(param: string | undefined): FilesView {
 		.split("/")
 		.filter((part) => part !== "" && part !== "." && part !== "..")
 		.join("/");
-	if (path === "~history") return { view: "history" };
-	if (path === "~trash") return { view: "trash" };
-	return { view: "folder", path };
+	const side = SIDE_VIEWS.find((name) => path === `~${name}`);
+	return side ? { view: side } : { view: "folder", path };
 }
 
 /** The address of a folder, or of a side view, under a scope. Each part is encoded; the slashes stay. */
@@ -106,11 +108,31 @@ export function sortRows(rows: readonly FolderRow[], sort: FilesSort): FolderRow
 	});
 }
 
-/** The rows whose name holds the filter's words, in any order, case ignored. */
-export function filterRows(rows: readonly FolderRow[], filter: string): FolderRow[] {
-	const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-	if (!words.length) return [...rows];
-	return rows.filter((row) => words.every((word) => row.name.toLowerCase().includes(word)));
+/** A typed `kind:` against a row's kind word: `folder` is a plain folder, `doc` a Doc bundle, `upload` any plain file. */
+function kindMatches(row: FolderRow, kind: RowKind): boolean {
+	if (kind === "folder") return row.dir && !row.bundle;
+	if (kind === "upload") return !row.dir;
+	const word = BUNDLE_WORDS[kind === "prototype" ? "proto" : kind === "task" ? "item" : kind];
+	return !!word && row.bundle && row.kind === word;
+}
+
+/**
+ * The rows the filter bar keeps (A14, `parseFileFilter`): `kind:` and `modified:` narrow them, `is:starred` keeps the
+ * starred paths, and the words left must all be in the name, in any order, case ignored. Tags name no folder entry,
+ * so `tag:` keeps nothing until the folder knows its tags.
+ */
+export function filterRows(rows: readonly FolderRow[], typed: string, starred: ReadonlySet<string> = new Set(), now = Date.now()): FolderRow[] {
+	const filter = parseFileFilter(typed);
+	const words = filter.text.toLowerCase().split(/\s+/).filter(Boolean);
+	if (!words.length && !filter.kinds.length && filter.modified === "any" && !filter.starred && !filter.tags.length) return [...rows];
+	return rows.filter(
+		(row) =>
+			!filter.tags.length &&
+			(!filter.kinds.length || filter.kinds.some((kind) => kindMatches(row, kind))) &&
+			datePasses(new Date(row.mtimeMs).toISOString(), filter.modified, now) &&
+			(!filter.starred || starred.has(row.path)) &&
+			words.every((word) => row.name.toLowerCase().includes(word)),
+	);
 }
 
 /** Clicking the head of a column: the same column flips, another starts ascending (dates and sizes newest/biggest first). */

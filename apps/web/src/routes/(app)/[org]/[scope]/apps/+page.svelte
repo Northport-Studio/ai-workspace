@@ -5,11 +5,13 @@
 	 * The page makes the systems (`#lib/apps/hosted.svelte.ts`, `deploy.svelte.ts`) and hands their fields to the views.
 	 * A72: a selected app opens its panel (Restart, Start, Move, logs: `#lib/apps/app-logs.svelte.ts`) when Deploy is
 	 * closed; Move opens a dialog; the page provides the app commands to ⌘K while it is open.
+	 * A71: an app's title opens its own page (`apps/[app]`); `?app=<id>` selects one (the way back from its page).
+	 * A73: on a phone the list is rows, and the Deploy panel and the app's panel open in a BottomSheet.
 	 */
 	import { onDestroy } from "svelte";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
-	import { Button, EmptyState, PageShell } from "@yard/shared/ui";
+	import { BottomSheet, Button, EmptyState, PageShell } from "@yard/shared/ui";
 	import AppPanel from "#lib/apps/AppPanel.svelte";
 	import AppsList from "#lib/apps/AppsList.svelte";
 	import MoveDialog from "#lib/apps/MoveDialog.svelte";
@@ -23,6 +25,7 @@
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	const org = getOrgState();
 	const scope = $derived(page.params.scope ?? "all");
@@ -41,6 +44,8 @@
 	const panelApp = $derived(deploy.open ? null : hosted.selectedApp);
 
 	const ready = $derived(scopes.loaded && project !== undefined);
+	const phone = $derived(viewport.phone);
+	const appHref = (app: { id: string }) => `/${page.params.org}/${scope}/apps/${encodeURIComponent(app.id)}`;
 	const hostingRunners = $derived(hosted.runners.filter((r) => r.hosting));
 
 	$effect(() => {
@@ -87,6 +92,16 @@
 		URL.revokeObjectURL(url);
 	}
 
+	// `?app=<id>` selects that app once the list is read (coming back from its page), then leaves the address.
+	$effect(() => {
+		const want = page.url.searchParams.get("app");
+		if (!hosted.loaded || !want) return;
+		if (hosted.shown.some((a) => a.id === want)) hosted.select(want);
+		const url = new URL(page.url.href);
+		url.searchParams.delete("app");
+		void goto(`${url.pathname}${url.search}`, { replaceState: true });
+	});
+
 	// `?deploy=1` opens the panel once the runners are known.
 	$effect(() => {
 		if (hosted.loaded && page.url.searchParams.get("deploy") === "1" && !deploy.open && project) deploy.start();
@@ -105,12 +120,12 @@
 	}
 </script>
 
-<div class="apps-page" class:with-panel={deploy.open || panelApp} data-apps-page>
+<div class="apps-page" class:with-panel={!phone && (deploy.open || panelApp)} class:phone data-apps-page>
 	<PageShell title="Hosted apps">
 		{#snippet actions()}
-			<span class="p-c3">demos and previews, served by your own runners</span>
+			{#if !phone}<span class="p-c3">demos and previews, served by your own runners</span>{/if}
 			{#if project}
-				<Button variant="primary" icon="rocket" onclick={openDeploy} disabled={deploy.open} data-deploy-open>Deploy demo</Button>
+				<Button variant="primary" icon="rocket" onclick={openDeploy} disabled={deploy.open} data-deploy-open>{phone ? "Deploy" : "Deploy demo"}</Button>
 			{/if}
 		{/snippet}
 
@@ -130,6 +145,8 @@
 					noRunner={hosted.loaded && !hostingRunners.length}
 					filtered={hosted.runnerFilter !== null}
 					showProject={project === null}
+					href={appHref}
+					compact={phone}
 					onselect={(id) => hosted.select(id)}
 					onredeploy={(app) => deploy.start(app)}
 					onstop={(app) => void hosted.stop(app)}
@@ -143,6 +160,25 @@
 	</PageShell>
 
 	{#if deploy.open}
+		{#if phone}
+			<BottomSheet label="Deploy demo" onclose={closeDeploy} class="apps-sheet">
+				{@render deployPanel()}
+			</BottomSheet>
+		{:else}
+			{@render deployPanel()}
+		{/if}
+	{:else if panelApp}
+		{#if phone}
+			<BottomSheet label={panelApp.title} title={panelApp.title} onclose={() => hosted.select(null)} class="apps-sheet">
+				{@render appPanel(panelApp, true)}
+			</BottomSheet>
+		{:else}
+			{@render appPanel(panelApp, false)}
+		{/if}
+	{/if}
+</div>
+
+{#snippet deployPanel()}
 		<DeployPanel
 			app={deploy.app}
 			projectName={project?.name ?? null}
@@ -175,7 +211,9 @@
 			onsubmit={() => void deploy.submit()}
 			onclose={closeDeploy}
 		/>
-	{:else if panelApp}
+{/snippet}
+
+{#snippet appPanel(panelApp: NonNullable<typeof hosted.selectedApp>, sheet: boolean)}
 		<AppPanel
 			app={panelApp}
 			busy={hosted.busy === panelApp.id}
@@ -188,6 +226,8 @@
 			follow={logs.follow}
 			query={logs.query}
 			canMove={hostingRunners.some((r) => r.id !== panelApp.runsOn?.id)}
+			href={appHref(panelApp)}
+			{sheet}
 			onview={(v) => logs.setView(v)}
 			onfollow={(on) => logs.setFollow(on)}
 			onquery={(q) => logs.setQuery(q)}
@@ -199,8 +239,7 @@
 			onmove={() => hosted.openMove(panelApp)}
 			onclose={() => hosted.select(null)}
 		/>
-	{/if}
-</div>
+{/snippet}
 
 {#if hosted.moving}
 	<MoveDialog app={hosted.moving} runners={hosted.moveTargets} value={hosted.moveTo} busy={hosted.busy === hosted.moving.id} onpick={(id) => hosted.pickMove(id)} onmove={() => void hosted.move()} onclose={() => hosted.closeMove()} />
@@ -219,6 +258,10 @@
 	/* Pane's `.p-main` names its shell grid area; here it is the first column. */
 	.apps-page > :global(.p-main) {
 		grid-area: auto;
+	}
+	/* A phone's sheet: the panel's own ground gives way to the sheet's. */
+	:global(.apps-sheet .p-deploy) {
+		background: transparent;
 	}
 	.stack {
 		display: flex;

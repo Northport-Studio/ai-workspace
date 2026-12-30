@@ -29,6 +29,8 @@ export const GithubConnection = z
 		/** Git author email for commits made through it. */
 		email: z.string(),
 		kind: z.enum(["app", "pat"]),
+		/** A name the person gave it ("Work"); null: shown by its login. */
+		label: z.string().nullable(),
 		/** Used for new repositories and for pushes no repository names a connection for. */
 		isDefault: z.boolean(),
 		/** False: its token expired or cannot be opened: Reconnect. */
@@ -41,6 +43,8 @@ export const GithubConnection = z
 	})
 	.meta({ id: "GithubConnection" });
 export type GithubConnection = z.infer<typeof GithubConnection>;
+
+export const UpdateGithubConnectionBody = z.object({ label: z.string().trim().max(60).nullable() }).meta({ id: "UpdateGithubConnectionBody" });
 
 export const GithubConnections = z
 	.object({

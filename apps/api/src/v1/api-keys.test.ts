@@ -88,6 +88,12 @@ describe("API keys", () => {
 			["POST", `/v1/orgs/${orgId}/vault/grants/rnr_whatever`, {}],
 			["DELETE", `/v1/orgs/${orgId}/vault/grants/rnr_whatever`],
 			["POST", `/v1/orgs/${orgId}/vault/rotate`, {}],
+			// The login vault and named secrets (DM38, DM39): a stored sign-in or a secret value is a credential.
+			["POST", `/v1/orgs/${orgId}/vault/logins`, { domain: "app.example.com" }],
+			["DELETE", "/v1/vault/logins/lgn_whatever"],
+			["POST", `/v1/orgs/${orgId}/secret-names`, { name: "API_TOKEN" }],
+			["PATCH", `/v1/orgs/${orgId}/secret-names/sec_whatever`, {}],
+			["PUT", `/v1/orgs/${orgId}/secret-names/sec_whatever/value`, {}],
 			// Sessions that hold agent credentials: a chat's agent in a terminal, and a sign-in's terminal.
 			["POST", "/v1/chats/cht_whatever/terminal", {}],
 			["DELETE", "/v1/chats/cht_whatever/terminal"],

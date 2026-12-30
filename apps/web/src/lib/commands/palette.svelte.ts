@@ -10,7 +10,7 @@
  *   items         #    items (`SHED-41`)
  *
  * A prefix typed in search mode switches mode (`>`, `@`, `#`); Backspace on an empty query goes back. Other parts of
- * the page add rows through `addSource` (the workspace's own palette does, `lib/palette/PaletteHost.svelte`).
+ * the page add rows through `addSource` (the workspace's own palette does, `CommandPalette.attach` in `lib/palette/`).
  * Ranking is `lib/palette/rank.ts`'s fuzzy score.
  */
 import { getContext, setContext, untrack } from "svelte";

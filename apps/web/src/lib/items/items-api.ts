@@ -1,0 +1,76 @@
+/**
+ * The Items app's systems on the API and the realtime topics. Route pages hand these to `ItemsListState`,
+ * `ItemPageState` and `ItemChanges`; components never import them.
+ */
+import type { CrewOverview, Item, ItemList, ItemLookup, WorkspaceUsage } from "@yard/shared/contract";
+import { api, unwrap } from "#lib/api.ts";
+import { AppsView } from "#lib/apps/apps.svelte.ts";
+import { WorktreeGit } from "#lib/code/git.svelte.ts";
+import { projectPreviews } from "#lib/container/previews.svelte.ts";
+import { subscribeTopic } from "#lib/realtime/topics.ts";
+import { TerminalList } from "#lib/terminal/list.svelte.ts";
+import { ItemChanges } from "./changes.svelte.ts";
+import type { ItemContainer, ItemPageDeps, ItemTools } from "./item.svelte.ts";
+import type { ItemsDeps } from "./items.svelte.ts";
+
+const ITEM_EVENTS = ["item.created", "item.changed", "item.moved", "item.deleted", "item.relation", "queue.changed"] as const;
+
+const storage = () => (typeof localStorage === "undefined" ? null : localStorage);
+
+type Toast = (text: string, tone?: "default" | "error") => void;
+
+export function httpItems(extra: Pick<ItemsDeps, "undo" | "toast">): ItemsDeps {
+	return {
+		...extra,
+		storage: storage(),
+		async list(scope, query) {
+			const q = { ...query } as Record<string, string | number | undefined>;
+			if (scope.project) return (await unwrap(api.GET("/v1/projects/{project}/items", { params: { path: { project: scope.project }, query: q } }))) as ItemList;
+			return (await unwrap(api.GET("/v1/orgs/{org}/items", { params: { path: { org: scope.org }, query: q } }))) as ItemList;
+		},
+		create: async (project, body) => (await unwrap(api.POST("/v1/projects/{project}/items", { params: { path: { project } }, body }))) as Item,
+		move: async (id, status) => (await unwrap(api.POST("/v1/items/{id}/move", { params: { path: { id } }, body: { status } }))) as Item,
+		remove: async (id) => (await unwrap(api.DELETE("/v1/items/{id}", { params: { path: { id } } }))) as Item,
+		restore: async (id) => (await unwrap(api.POST("/v1/items/{id}/restore", { params: { path: { id } } }))) as Item,
+		follow: (project, onchange) => subscribeTopic("project", project, ITEM_EVENTS, () => onchange()),
+	};
+}
+
+export function httpItemPage(extra: Pick<ItemPageDeps, "undo" | "toast">): ItemPageDeps {
+	const items = httpItems({});
+	return {
+		...extra,
+		lookup: async (org, ref, project) => (await unwrap(api.GET("/v1/orgs/{org}/items/{ref}", { params: { path: { org, ref }, query: project ? { project } : {} } }))) as ItemLookup,
+		container: async (id) => (await unwrap(api.GET("/v1/containers/{id}", { params: { path: { id } } }))) as ItemContainer,
+		patch: async (id, body) => (await unwrap(api.PATCH("/v1/items/{id}", { params: { path: { id } }, body }))) as Item,
+		renameContainer: (id, title) => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { title } })),
+		move: items.move,
+		remove: items.remove,
+		restore: items.restore,
+		usage: async (ws) => (await unwrap(api.GET("/v1/workspaces/{ws}/usage", { params: { path: { ws } } }))) as WorkspaceUsage,
+		crew: async (id) => (await unwrap(api.GET("/v1/containers/{id}/crew", { params: { path: { id } } }))) as CrewOverview,
+		follow: (project, itemId, onchange) =>
+			subscribeTopic("project", project, ITEM_EVENTS, (event) => {
+				const payload = event.payload as { id?: string; itemId?: string } | undefined;
+				if (!payload || payload.id === itemId || payload.itemId === itemId || event.name === "queue.changed") onchange();
+			}),
+	};
+}
+
+/** The tabs' systems for a container: Changes (its worktrees' git), Preview (apps and ports), Terminals. */
+export function itemTools(toast: Toast): ItemTools<WorktreeGit, AppsView, ReturnType<typeof projectPreviews>, TerminalList> {
+	return {
+		changes: (container) =>
+			new ItemChanges({
+				storage: storage(),
+				repos: () => container.repos.map((repo) => ({ ...repo })),
+				git: (repo) => {
+					const full = container.repos.find((r) => r.linkId === repo.linkId)!;
+					return new WorktreeGit({ workspaceId: container.workspaceId, container: { slug: container.slug, title: container.title }, repo: full, toast });
+				},
+			}),
+		apps: (container) => new AppsView({ containerId: container.id, workspaceId: container.workspaceId, toast }),
+		previews: (container) => projectPreviews(container.id),
+		terminals: (container) => new TerminalList(container.workspaceId, container.slug),
+	};
+}

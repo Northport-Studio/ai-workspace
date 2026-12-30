@@ -24,10 +24,10 @@
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
-	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import { globalPalette } from "#lib/commands/palette.svelte.ts";
 	import InspectLayer from "#lib/inspect/InspectLayer.svelte";
 	import { inspect } from "#lib/inspect/inspect.svelte.ts";
-	import TrayDock from "#lib/everything/TrayDock.svelte";
+	import TrayDock from "#lib/files/TrayDock.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { BOTTOM_PANEL, CHAT_FLOAT, chatDocks, chatFloatWidth, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
 	import { fileDialog } from "#lib/files/file-dialog.svelte.ts";
@@ -488,6 +488,9 @@
 			if (await auth.signOut()) await goto("/signin");
 		},
 	});
+	// Its rows (docs, sheets, blocks, files of this workspace) in the global palette's search mode.
+	const global = globalPalette();
+	$effect(() => palette.attach(global));
 	$effect(() => {
 		if (org.org?.id) return nav.workspaces.watch();
 	});
@@ -902,7 +905,6 @@
 					<FileDialogHost {session} subject={fileDialog.subject} bench={fileBench} panel={filesPanel} onclose={() => fileDialog.close()} />
 				{/key}
 			{/if}
-			<PaletteHost {palette} register={(rows) => hotkeys.register(rows)} />
 			<InspectLayer {inspect} views={viewRegistry.views} register={(rows) => hotkeys.register(rows)} />
 			<TrayDock {session} {tray} />
 			<!-- A phone has Chats in its bottom bar instead: a conversation opens full screen in Inbox. -->

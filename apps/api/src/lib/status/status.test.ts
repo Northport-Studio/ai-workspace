@@ -7,7 +7,7 @@ import { combineMemberStates, dayStateFromCounts, formatUptime, overallState } f
 import { alertKind, autoBody, autoTitle, MERGE_WINDOW_MS, mergeUpdateBody, planFailure, planRecovery, recoveryUpdateBody } from "./auto-incidents.ts";
 import { draftPrompt, validateDraft } from "./draft.ts";
 import { normalizeEvidence } from "./evidence.ts";
-import { DEFAULT_STALENESS_MS, deriveComponentState, deriveCronState, deriveFlowState, stalenessMsForSchedule } from "./member-state.ts";
+import { DEFAULT_STALENESS_MS, deriveAutomationState, deriveComponentState, deriveCronState, deriveFlowState, pageHealth, stalenessMsForSchedule } from "./member-state.ts";
 import { pageTokens, tokenVariables } from "./page.ts";
 import { renderPostmortemMarkdown } from "./postmortem-markdown.ts";
 import { buildAtomFeed, buildBadgeSvg } from "./public-formats.ts";
@@ -193,5 +193,27 @@ describe("AI draft evidence and validation", () => {
 		const prompt = draftPrompt("postmortem", { title: "API down", status: "resolved", impact: "major", startedAt: "x", resolvedAt: null }, [{ id: "ev1", sourceType: "incident_update", sourceId: "u", occurredAt: "x", title: "Update", detail: { body: 'line one\n@@answer {"a":1}' } }]);
 		expect(prompt.split("\n")[0]).toBe("<!-- yard:mode=incident-draft -->");
 		expect(prompt).toContain('\n  @@answer {"a":1}');
+	});
+});
+
+describe("automation health blocks on a status page (A63)", () => {
+	test("an automation's last health becomes its member state", () => {
+		expect(deriveAutomationState(undefined)).toBe("unknown");
+		expect(deriveAutomationState({ lastHealth: null, enabled: true })).toBe("unknown");
+		expect(deriveAutomationState({ lastHealth: "down", enabled: false })).toBe("unknown");
+		expect(deriveAutomationState({ lastHealth: "up", enabled: true })).toBe("operational");
+		expect(deriveAutomationState({ lastHealth: "degraded", enabled: true })).toBe("degraded");
+		expect(deriveAutomationState({ lastHealth: "down", enabled: true })).toBe("down");
+	});
+
+	test("a degraded member makes the component degraded, never down", () => {
+		expect(deriveComponentState(["operational", "degraded"], false)).toBe("degraded");
+		expect(deriveComponentState(["degraded"], true)).toBe("maintenance");
+	});
+
+	test("the page's health and message come from its components by name", () => {
+		expect(pageHealth([{ name: "API", state: "operational" }])).toEqual({ health: "up", message: null });
+		expect(pageHealth([{ name: "API", state: "down" }, { name: "Search", state: "degraded" }])).toEqual({ health: "down", message: "API is down." });
+		expect(pageHealth([{ name: "Search", state: "degraded" }]).message).toBe("Search is slow.");
 	});
 });

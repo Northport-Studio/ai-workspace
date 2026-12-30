@@ -1,5 +1,9 @@
 <script lang="ts">
-	import { cx, portal } from "@yard/shared/ui";
+	/*
+	 * The format bar over a text selection (Pane's `.p-floatbar`, plan A28): Bold, Italic, Code, Link as icon buttons,
+	 * then the selection's actions (Comment, Quote in chat, Task, Start a project) as text buttons.
+	 */
+	import { Icon, portal } from "@yard/shared/ui";
 	import type { SelectionActions } from "./selection-actions.ts";
 
 	interface Props {
@@ -24,8 +28,6 @@
 	}
 
 	let { bubble, marks, linkOpen, linkValue, selectionActions, selectionBusy, menu = $bindable(), ontoggle, onlink, onlinkinput, onlinkkey, onlinkblur, onapplylink, onaction }: Props = $props();
-
-	const BUTTON = "h-8 rounded-(--r-2) border-none px-[8px] text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover)";
 </script>
 
 <!-- The editor keeps focus (and its selection) while the menu is pressed. -->
@@ -36,7 +38,7 @@
 	aria-label="Text formatting"
 	tabindex="-1"
 	data-nodrag="1"
-	class="fixed z-[60] flex -translate-x-1/2 -translate-y-full items-center gap-[2px] whitespace-nowrap rounded-(--r-3) border border-line-strong bg-(--panel) p-[3px] shadow-overlay"
+	class="p-floatbar bubble"
 	style="left:{bubble.left}px;top:{bubble.top - 8}px"
 	onmousedown={(event) => {
 		if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
@@ -49,31 +51,53 @@
 			value={linkValue}
 			placeholder="Paste or type a link"
 			aria-label="Link address"
-			class="w-[220px] rounded-(--r-2) border border-line-strong bg-bg px-[8px] py-[4px] text-(length:--text-sm)/(--lh) text-fg outline-none focus:border-accent-text"
+			class="link"
 			oninput={(event) => onlinkinput(event.currentTarget.value)}
 			onkeydown={onlinkkey}
 			onblur={onlinkblur}
 		/>
-		<button type="button" class={cx(BUTTON, "bg-(--press)")} onclick={onapplylink}>Add</button>
+		<button type="button" class="p-tbtn" onclick={onapplylink}>Add</button>
 	{:else}
-		<button type="button" aria-pressed={marks.bold} class={cx(BUTTON, "font-semibold", marks.bold ? "bg-(--press)" : "bg-transparent")} onclick={() => ontoggle("bold")}>Bold</button>
-		<button type="button" aria-pressed={marks.italic} class={cx(BUTTON, "italic", marks.italic ? "bg-(--press)" : "bg-transparent")} onclick={() => ontoggle("italic")}>Italic</button>
-		<button type="button" aria-pressed={marks.code} class={cx(BUTTON, "font-mono", marks.code ? "bg-(--press)" : "bg-transparent")} onclick={() => ontoggle("code")}>Code</button>
-		<button type="button" aria-pressed={marks.link} class={cx(BUTTON, marks.link ? "bg-(--press)" : "bg-transparent")} onclick={onlink}>{marks.link ? "Unlink" : "Link"}</button>
+		<button type="button" class="p-ib" aria-label="Bold" title="Bold" aria-pressed={marks.bold} onclick={() => ontoggle("bold")}><Icon name="bold" class="p-i" /></button>
+		<button type="button" class="p-ib" aria-label="Italic" title="Italic" aria-pressed={marks.italic} onclick={() => ontoggle("italic")}><Icon name="italic" class="p-i" /></button>
+		<button type="button" class="p-ib" aria-label="Code" title="Code" aria-pressed={marks.code} onclick={() => ontoggle("code")}><Icon name="code" class="p-i" /></button>
+		<button type="button" class="p-ib" aria-label={marks.link ? "Unlink" : "Link"} title={marks.link ? "Unlink" : "Link"} aria-pressed={marks.link} onclick={onlink}><Icon name={marks.link ? "unlink" : "link"} class="p-i" /></button>
 		{#if selectionActions}
-			<span aria-hidden="true" class="mx-[2px] h-5 w-px bg-line"></span>
+			<span class="p-vsep" aria-hidden="true"></span>
 			{#if selectionActions.comment}
-				<button type="button" data-selection-comment class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => onaction("comment")}>Comment</button>
+				<button type="button" class="p-tbtn" data-selection-comment disabled={selectionBusy} onclick={() => onaction("comment")}><Icon name="message-square-plus" class="p-i" />Comment</button>
 			{/if}
 			{#if selectionActions.quote}
-				<button type="button" data-selection-quote class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => onaction("quote")}>Quote in chat</button>
+				<button type="button" class="p-tbtn" data-selection-quote disabled={selectionBusy} onclick={() => onaction("quote")}><Icon name="text-quote" class="p-i" />Quote in chat</button>
 			{/if}
 			{#if selectionActions.task}
-				<button type="button" data-selection-task class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => onaction("task")}>Task</button>
+				<button type="button" class="p-tbtn" data-selection-task disabled={selectionBusy} onclick={() => onaction("task")}><Icon name="circle-dot" class="p-i" />Task</button>
 			{/if}
 			{#if selectionActions.project}
-				<button type="button" data-selection-project class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => onaction("project")}>Start a project</button>
+				<button type="button" class="p-tbtn agent" data-selection-project disabled={selectionBusy} onclick={() => onaction("project")}><Icon name="bot" class="p-i" />Start a project</button>
 			{/if}
 		{/if}
 	{/if}
 </div>
+
+<style>
+	/* Pane's bar sits in the flow; this one is put over the selection in the viewport. */
+	.bubble {
+		position: fixed;
+		z-index: 60;
+		transform: translate(-50%, -100%);
+	}
+	.link {
+		all: unset;
+		width: 220px;
+		height: 24px;
+		padding: 0 var(--s2);
+		border-radius: var(--r-2);
+		box-shadow: inset 0 0 0 1px var(--line);
+		font-size: var(--text-sm);
+		color: var(--text);
+	}
+	.link:focus {
+		box-shadow: inset 0 0 0 1px var(--accent);
+	}
+</style>

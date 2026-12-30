@@ -1,0 +1,112 @@
+<script lang="ts">
+	/*
+	 * The Docs app (plan A27, §2.2): the column (New doc, search, the places, the project's docs) beside the list
+	 * (`docs`) or one doc (`docs/<doc>`). The layout makes the systems the column and the pages share.
+	 */
+	import type { Snippet } from "svelte";
+	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
+	import { commands } from "#lib/commands/registry.svelte.ts";
+	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
+	import { errorText } from "#lib/format/nav.ts";
+	import DocsSidebar, { type DocsSideGroup } from "#lib/library/DocsSidebar.svelte";
+	import { createDoc, type DocRow, type DocsPlace, DocsState, setDocsApp } from "#lib/library/docs.svelte.ts";
+	import { auth } from "#lib/state/auth.svelte.ts";
+	import { getOrgState } from "#lib/state/orgs.svelte.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
+
+	let { children }: { children: Snippet } = $props();
+
+	const org = getOrgState();
+	const slug = $derived(page.params.org ?? "");
+	const scope = $derived(page.params.scope ?? "all");
+	const scopes = new ScopeProjects(() => org.org?.id);
+	const project = $derived(scopes.of(scope));
+	const docs = new DocsState(() => (project ? [project] : project === null ? scopes.projects : []));
+	const PLACES: DocsPlace[] = ["all", "recent", "agents"];
+	const place = $derived.by((): DocsPlace | null => {
+		if (page.params.doc) return null;
+		const asked = page.url.searchParams.get("place") as DocsPlace | null;
+		return asked && PLACES.includes(asked) ? asked : "all";
+	});
+
+	const base = $derived(`/${slug}/${scope}/docs`);
+	const href = (doc: DocRow | string) => `${base}/${encodeURIComponent(typeof doc === "string" ? doc : doc.docId || doc.slug)}`;
+	let making = false;
+
+	async function newDoc() {
+		if (!project || making) return;
+		making = true;
+		try {
+			const id = await createDoc(project.id, { title: "Untitled", by: auth.user?.name ?? undefined, byId: auth.user?.id ?? undefined });
+			await goto(href(id));
+			void docs.load();
+		} catch (err) {
+			toasts.show(`The doc could not be made: ${errorText(err)}`, "error");
+		} finally {
+			making = false;
+		}
+	}
+
+	setDocsApp({
+		docs,
+		get project() {
+			return project;
+		},
+		projectOf: (id) => scopes.projects.find((p) => p.id === id) ?? null,
+		get newDoc() {
+			return project ? () => void newDoc() : null;
+		},
+		href,
+	});
+
+	$effect(() => {
+		if (org.org?.id) void scopes.load();
+	});
+	$effect(() => {
+		if (project === undefined) return;
+		void project?.id;
+		void docs.load();
+	});
+	// New in Files opens `docs?new=1`: make the doc once the project is known.
+	$effect(() => {
+		if (project && page.url.searchParams.get("new") === "1") void newDoc();
+	});
+	// C (New in this app) makes a doc here.
+	$effect(() => (project ? commands.provide("compose", () => void newDoc()) : undefined));
+
+	const groups = $derived.by((): DocsSideGroup[] => {
+		const side = (rows: DocRow[]) => rows.map((r) => ({ docId: r.docId || r.slug, title: r.title, href: href(r), folder: r.folder, agent: !!r.madeBy }));
+		if (project) return [{ label: `Docs in ${project.name}`, docs: side(docs.shown("all")) }];
+		return docs.byProject("all").map((g) => ({ label: g.project.name, docs: side(g.rows) }));
+	});
+</script>
+
+<div class="docs-app" data-docs-app>
+	<DocsSidebar
+		{place}
+		placeHref={(p) => (p === "all" ? base : `${base}?place=${p}`)}
+		counts={{ all: docs.count("all"), agents: docs.count("agents") }}
+		{groups}
+		active={page.params.doc ?? null}
+		query={docs.query}
+		onquery={(value) => (docs.query = value)}
+		searchLabel={project ? `Search docs in ${project.name}` : "Search docs"}
+		onnew={project ? () => void newDoc() : undefined}
+		trashHref={project ? `/${slug}/${scope}/files/~trash` : null}
+	/>
+	{@render children()}
+</div>
+
+<style>
+	.docs-app {
+		display: grid;
+		grid-template-columns: 220px minmax(0, 1fr);
+		height: 100%;
+		min-height: 0;
+	}
+	.docs-app > :global(.p-main) {
+		grid-area: auto;
+		min-height: 0;
+	}
+</style>

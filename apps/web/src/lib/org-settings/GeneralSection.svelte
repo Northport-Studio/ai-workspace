@@ -110,11 +110,11 @@
 					<p class="m-0 text-(length:--text-md)/(--lh) text-fg">
 						This removes the organization with its workspaces, members and pending invites for everyone. It cannot be undone.
 					</p>
-					<TextField label="Type {org.name} to confirm" name="confirm-name" autocomplete="off" error={view.deleteError} value={view.deleteText} oninput={(v) => (view.deleteText = v)} />
+					<TextField label="Type {org.slug} to confirm" name="confirm-name" autocomplete="off" error={view.deleteError} value={view.deleteText} oninput={(v) => (view.deleteText = v)} />
 				</DialogBody>
 				<DialogFooter>
 					<Button variant="ghost" size="sm" disabled={view.deleting} onclick={() => (view.deleteOpen = false)}>Cancel</Button>
-					<Button type="submit" variant="danger" size="sm" class="px-[14px]!" loading={view.deleting} disabled={view.deleteText.trim() !== org.name}>Delete organization</Button>
+					<Button type="submit" variant="danger" size="sm" class="px-[14px]!" loading={view.deleting} disabled={view.deleteText.trim().toLowerCase() !== org.slug}>Delete organization</Button>
 				</DialogFooter>
 			</form>
 		</Modal>

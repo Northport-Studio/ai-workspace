@@ -91,6 +91,17 @@ export const AdminSystem = z
 		directTickets: z.boolean(),
 		/** Early access: new accounts wait for an admin's approval (`signup.requiresApproval`). */
 		signupRequiresApproval: z.boolean(),
+		/** The instance's stored settings (the `setting` table): each key, its value as short JSON (at most 200 characters), and when it changed. */
+		settings: z.array(z.object({ key: z.string(), value: z.string(), updatedAt: z.string() })),
+		/** Who runs this instance (`user.isAdmin`/`isOwner`) and the first-admin claim (`admin_claim`). */
+		admins: z.object({
+			people: z.array(z.object({ id: z.string(), name: z.string(), email: z.string(), isOwner: z.boolean() })),
+			/** How a first admin is claimed: a code from the API's console, or a button (IGNORE_INITIAL_ADMIN). */
+			claimMethod: z.enum(["code", "button"]),
+			/** Claim codes asked for that have not expired. */
+			openClaims: z.number().int(),
+			lastClaimAt: z.string().nullable(),
+		}),
 	})
 	.meta({ id: "AdminSystem" });
 
@@ -165,6 +176,19 @@ export const AiUsageInsightRow = z
 	})
 	.meta({ id: "AiUsageInsightRow" });
 
+/** Remote-run minutes this calendar month (UTC) and the one before, with the organizations that used most this month. */
+export const AdminRunMinutes = z
+	.object({
+		/** `YYYY-MM`. */
+		period: z.string(),
+		minutes: z.number().int(),
+		/** The part that ran on a box. */
+		boxMinutes: z.number().int(),
+		previous: z.object({ period: z.string(), minutes: z.number().int(), boxMinutes: z.number().int() }),
+		orgs: z.array(z.object({ id: z.string(), name: z.string(), minutes: z.number().int(), boxMinutes: z.number().int(), previousMinutes: z.number().int() })),
+	})
+	.meta({ id: "AdminRunMinutes" });
+
 export const AdminUsageInsights = z
 	.object({
 		range: AdminInsightRange,
@@ -180,6 +204,8 @@ export const AdminUsageInsights = z
 		}),
 		/** Agents that report no cost, and their turns in the period. */
 		uncosted: z.array(z.object({ provider: z.string(), label: z.string(), turns: z.number().int() })),
+		/** Remote-run minutes (`run_minute_usage`). They are counted by calendar month, not by the period. */
+		runMinutes: AdminRunMinutes,
 	})
 	.meta({ id: "AdminUsageInsights" });
 

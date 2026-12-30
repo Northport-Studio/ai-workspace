@@ -1,0 +1,303 @@
+<script lang="ts">
+	/*
+	 * An item, as its page and the list's split detail show it (step W9): the head (status, the title edited in place
+	 * with F2, key and why it has its status, Start work, Close or Reopen, ⋯) over the tabs (Conversation, Plan,
+	 * Changes, Outputs, Preview, Terminals, Runs, Canvas, More). The head is a link zone: drop a thing on it to link it.
+	 * Loading, not found, deleted (with Restore) and a setup failure are drawn here too. The page makes the systems.
+	 */
+	import type { Snippet } from "svelte";
+	import { Alert, Badge, Button, ConfirmDelete, DropTarget, EmptyState, Icon, IconButton, InlineEdit, Menu, MenuDivider, MenuItem, Skeleton, StartWork, TabBar, type DropState } from "@yard/shared/ui";
+	import type { AppsView } from "#lib/apps/apps.svelte.ts";
+	import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
+	import type { StartWorkState } from "#lib/patterns/start-work.svelte.ts";
+	import SetupFailureDetails from "#lib/project/SetupFailureDetails.svelte";
+	import type { TerminalList } from "#lib/terminal/list.svelte.ts";
+	import ChangesTab from "./ChangesTab.svelte";
+	import ItemStatusIcon from "./ItemStatusIcon.svelte";
+	import MoreTab from "./MoreTab.svelte";
+	import OutputsTab from "./OutputsTab.svelte";
+	import PlanTab from "./PlanTab.svelte";
+	import PreviewTab from "./PreviewTab.svelte";
+	import TerminalsTab from "./TerminalsTab.svelte";
+	import { agentBadge, PRIORITY_MARKS, reasonLabel, STATUS_MARKS } from "./format.ts";
+	import type { ItemPageState } from "./item.svelte.ts";
+	import { ITEM_TABS, TAB_LABELS, tabValue, type MoreTab as MoreTabId } from "./tabs.ts";
+
+	interface Props {
+		page: ItemPageState<AppsView, ProjectPreviews, TerminalList>;
+		start?: StartWorkState | null;
+		/** In the list's split detail: a compact head with Open full page and Close. */
+		split?: boolean;
+		fullHref?: string;
+		/** Bumped by F2 / ⌘K Rename: opens the title's edit. */
+		renameRequest?: number;
+		link?: { target: string; state: DropState } | null;
+		childHref: (key: string) => string;
+		fileHref?: (path: string) => string | null;
+		filesHref?: string | null;
+		/** The item's conversation (W10's thread); a seam until then. */
+		conversation?: Snippet;
+		/** The Canvas tab's body (A51, `#lib/canvas/ItemCanvas.svelte`), made by the item's page. */
+		canvas?: Snippet;
+		mods?: Snippet;
+		ontab: (value: string | null) => void;
+		onstart?: () => void;
+		oncopy?: () => void;
+		onclose?: () => void;
+		onerror?: (text: string) => void;
+		onbacktolist?: () => void;
+	}
+
+	let { page, start = null, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, canvas, mods, ontab, onstart, oncopy, onclose, onerror, onbacktolist }: Props = $props();
+
+	let menuAnchor = $state<HTMLElement | null>(null); // ui-state: the ⋯ menu's button while it is open
+	let copiedFailure = $state(false); // ui-state: the setup failure's Copy said Copied
+	let menuRename = $state(0); // ui-state: ⋯ Rename's own request, added to the page's
+
+	const item = $derived(page.item);
+	const agent = $derived(agentBadge(item?.agentState ?? null));
+	const priority = $derived(item ? PRIORITY_MARKS[item.priority] : null);
+	const tabs = $derived(
+		ITEM_TABS.map((id) => ({
+			value: id,
+			label: TAB_LABELS[id].label,
+			icon: TAB_LABELS[id].icon,
+			count: id === "changes" && page.diffStat && page.diffStat.add + page.diffStat.del > 0 ? `+${page.diffStat.add} −${page.diffStat.del}` : id === "more" && item && page.detail?.children.length ? page.detail.children.length : undefined,
+		})),
+	);
+	const working = $derived(item?.agentState === "running" || item?.agentState === "background");
+
+	// The box's use and the crew are read when their tab first shows.
+	$effect(() => {
+		if (page.tab === "terminals" && page.container && !page.boxLoaded) void page.loadBox();
+	});
+	$effect(() => {
+		if (page.tab === "more" && page.more === "crew" && page.container) void page.loadCrew();
+	});
+
+	const pick = (value: string) => ontab(tabValue({ tab: value as never, more: value === "more" ? "context" : null, mod: null }));
+	const pickMore = (more: MoreTabId) => ontab(tabValue({ tab: "more", more, mod: null }));
+
+	async function rename(title: string) {
+		await page.rename(title);
+	}
+
+	function copyFailure() {
+		const detail = page.failure?.detail;
+		if (!detail) return;
+		void navigator.clipboard?.writeText([page.failure?.message, detail.output ?? ""].filter(Boolean).join("\n\n"));
+		copiedFailure = true;
+		setTimeout(() => (copiedFailure = false), 1500);
+	}
+</script>
+
+<div class="item" class:split data-item-view={page.status}>
+	{#if page.status === "loading"}
+		<div class="loading" aria-busy="true"><Skeleton shape="title" width="60%" /><Skeleton width="40%" /><Skeleton height={240} /></div>
+	{:else if page.status === "not-found"}
+		<EmptyState title="No such item" icon="search" size="page">
+			There is no item {page.key} here, or you cannot open it.
+			{#snippet action()}{#if onbacktolist}<Button onclick={onbacktolist}>Back to Items</Button>{/if}{/snippet}
+		</EmptyState>
+	{:else if page.status === "error"}
+		<EmptyState title="The item could not be read" icon="triangle-alert" size="page">
+			{page.error}
+			{#snippet action()}<Button onclick={() => void page.refresh()}>Try again</Button>{/snippet}
+		</EmptyState>
+	{:else if item}
+		<DropTarget label={item.key} kind={link ? "link" : undefined} target={link?.target} state={link?.state ?? "idle"} hint={link ? `Link to ${item.key}` : undefined} hintIcon="link" class="head-zone">
+			<header class="head" data-item-head>
+				<div class="top">
+					<ItemStatusIcon status={item.status} size={18} />
+					<span class="key p-mono p-c3" data-item-key>{item.key}</span>
+					<div class="title p-h2">
+						<InlineEdit value={page.title} label="Title" requested={renameRequest + menuRename} disabled={page.deleted} validate={(v) => (v.trim() ? (v.length > (page.legacy ? 80 : 300) ? `At most ${page.legacy ? 80 : 300} characters` : null) : "A title is needed")} oncommit={rename} />
+					</div>
+					<div class="actions">
+						{#if split}
+							{#if fullHref}<IconButton label="Open full page (⇧↵)" size={28} onclick={() => fullHref && (location.href = fullHref)} data-item-full><Icon name="maximize-2" class="p-i" /></IconButton>{/if}
+							{#if onclose}<IconButton label="Close (Esc)" size={28} onclick={onclose}><Icon name="x" class="p-i" /></IconButton>{/if}
+						{/if}
+					</div>
+				</div>
+				<div class="meta">
+					<span class="p-c2">{STATUS_MARKS[item.status].label}</span>
+					<span class="p-c3">· {reasonLabel(item.statusReason)}{item.statusOverride ? " · set by hand" : ""}</span>
+					{#if agent}<Badge tone={agent.tone} icon={agent.pulse ? "loader-circle" : "bot"}>{agent.label}</Badge>{/if}
+					{#if priority?.icon}<Badge tone={priority.tone === "danger" ? "danger" : priority.tone === "warning" ? "warning" : "neutral"} icon={priority.icon}>{priority.label}</Badge>{/if}
+					<span class="grow"></span>
+					{#if !page.deleted}
+						{#if start && !page.closed && !working}
+							<StartWork
+								agent={start.choice?.agent ?? "claude"}
+								account={start.choice?.account ?? ""}
+								accounts={start.choices.map((c) => ({ agent: c.agent, account: c.account, owner: c.owner }))}
+								primary
+								planFirst={start.planFirst}
+								places={start.places}
+								place={start.place.id}
+								busy={start.starting}
+								onstart={onstart}
+								onpick={(c) => start.pick(c)}
+								onplanfirst={(on) => (start.planFirst = on)}
+								onplace={(id) => start.pickPlace(id)}
+								data-item-start
+							/>
+						{/if}
+						{#if page.closed}
+							<Button size="md" icon="rotate-ccw" loading={page.busy === "move"} onclick={() => void page.reopen()} data-item-reopen>Reopen</Button>
+						{:else}
+							<Button size="md" icon="circle-check" loading={page.busy === "move"} onclick={() => void page.close()} data-item-close>Close</Button>
+						{/if}
+					{/if}
+					<IconButton label="More actions" size={28} haspopup="menu" expanded={!!menuAnchor} onclick={(e) => (menuAnchor = menuAnchor ? null : (e.currentTarget as HTMLElement))} data-item-menu>
+						<Icon name="ellipsis" class="p-i" />
+					</IconButton>
+				</div>
+				{#if start?.error}<Alert tone="danger" title="Could not start the work">{start.error}</Alert>{/if}
+			</header>
+		</DropTarget>
+
+		{#if page.deleted}
+			<Alert tone="warning" title="This item is in the trash" bar>
+				It is kept for 30 days, then deleted for good.
+				{#snippet action()}<Button size="sm" loading={page.busy === "restore"} onclick={() => void page.restore()} data-item-restore>Restore</Button>{/snippet}
+			</Alert>
+		{/if}
+		{#if page.failure}
+			<Alert tone="danger" title="The box could not be set up" bar>
+				{page.failure.message}
+				{#if page.failure.detail}
+					<SetupFailureDetails detail={page.failure.detail} expanded={page.failureOpen} ontoggle={() => page.toggleFailure()} copied={copiedFailure} oncopy={copyFailure} />
+				{/if}
+			</Alert>
+		{/if}
+
+		<TabBar items={tabs} value={page.tab} label="Item" onchange={pick} class="tabs" data-item-tabs />
+
+		<div class="tab" data-item-tab={page.tab}>
+			{#if page.tab === "conversation"}
+				{#if conversation}{@render conversation()}{:else}
+					<EmptyState title="The conversation is on its way" icon="message-square">The item's thread with its agents and people opens here in a coming release. Use Start work to begin.</EmptyState>
+				{/if}
+			{:else if page.tab === "plan"}
+				<PlanTab container={page.container} />
+			{:else if page.tab === "changes"}
+				{#if page.changes}<ChangesTab changes={page.changes} />{:else}<EmptyState title="No worktree" icon="git-compare">This item has no box with a repository, so there are no changes to show.</EmptyState>{/if}
+			{:else if page.tab === "outputs"}
+				<OutputsTab outputs={page.detail?.outputs ?? null} {fileHref} />
+			{:else if page.tab === "preview"}
+				<PreviewTab apps={page.apps} previews={page.previews} repos={page.repos.map((r) => r.slug)} readOnly={page.deleted} />
+			{:else if page.tab === "terminals"}
+				<TerminalsTab terminals={page.terminals} box={page.box} boxLoaded={page.boxLoaded || !page.container} {onerror} />
+			{:else if page.tab === "runs"}
+				<EmptyState title="No runs yet" icon="play">Runs of this item's checks and automations show here.</EmptyState>
+			{:else if page.tab === "canvas"}
+				{#if canvas}{@render canvas()}{:else}
+					<EmptyState title="The canvas is on the item's page" icon="layout-dashboard">Open the full page to see and draw on this item's canvas.</EmptyState>
+				{/if}
+			{:else if page.tab === "more"}
+				<MoreTab more={page.more ?? "context"} container={page.container} children={page.detail?.children ?? []} crew={page.crew} {childHref} {fileHref} onmore={pickMore} {mods} />
+			{/if}
+		</div>
+
+		<ConfirmDelete open={page.confirming} name={`${item.key} ${page.title}`} detail="It goes to the trash; Undo or Restore brings it back." busy={page.busy === "delete"} onconfirm={() => void page.remove()} oncancel={() => page.cancelDelete()} />
+	{/if}
+</div>
+
+{#if menuAnchor && item}
+	<Menu anchor={menuAnchor} label="Item actions" placement="bottom-end" onclose={() => (menuAnchor = null)}>
+		<MenuItem icon="pencil" shortcut="F2" disabled={page.deleted} onselect={() => { menuAnchor = null; menuRename += 1; }}>Rename</MenuItem>
+		<MenuItem icon="copy" onselect={() => { menuAnchor = null; oncopy?.(); }}>Copy ID</MenuItem>
+		{#if filesHref}<MenuItem icon="folder" onselect={() => { menuAnchor = null; location.href = filesHref; }}>Show in Files</MenuItem>{/if}
+		<MenuDivider />
+		{#if page.closed}
+			<MenuItem icon="rotate-ccw" onselect={() => { menuAnchor = null; void page.reopen(); }}>Reopen</MenuItem>
+		{:else}
+			<MenuItem icon="circle-check" onselect={() => { menuAnchor = null; void page.close(); }}>Close</MenuItem>
+		{/if}
+		{#if page.deleted}
+			<MenuItem icon="archive-restore" onselect={() => { menuAnchor = null; void page.restore(); }}>Restore</MenuItem>
+		{:else}
+			<MenuItem icon="trash-2" tone="danger" disabled={page.legacy} hint={page.legacy ? "close it instead" : undefined} onselect={() => { menuAnchor = null; page.askDelete(); }}>Delete</MenuItem>
+		{/if}
+	</Menu>
+{/if}
+
+<style>
+	.item {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+	}
+	.loading {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s2);
+		padding: var(--s4);
+	}
+	.head {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s1);
+		padding: var(--s3) var(--s4) var(--s2);
+	}
+	.split .head {
+		padding: var(--s2) var(--s3);
+	}
+	.top {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		min-width: 0;
+	}
+	.key {
+		flex: none;
+	}
+	.title {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+	}
+	.actions {
+		display: flex;
+		flex: none;
+		gap: var(--s-1);
+	}
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s1);
+		font-size: var(--text-sm);
+	}
+	.grow {
+		flex: 1;
+	}
+	.item :global(.tabs) {
+		flex: none;
+		padding: 0 var(--s3);
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.tab {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-height: 0;
+		overflow: auto;
+	}
+	@media (max-width: 640px) {
+		.head {
+			padding: var(--s2);
+		}
+		.top {
+			flex-wrap: wrap;
+		}
+		.item :global(.tabs) {
+			overflow-x: auto;
+		}
+	}
+</style>

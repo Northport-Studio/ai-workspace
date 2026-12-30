@@ -45,7 +45,11 @@ describe("Tickets and Local models, imported", () => {
 		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
 		base = `/v1/workspaces/${wsId}`;
 		for (const id of ["tickets", "local-models"]) {
-			await t.deps.db.insert(modSource).values({ orgId, modId: id, home: "workspace", homeId: wsId, files: folder(id), rev: 1 });
+			// Tickets is folded into Items (plan O59); a local copy without `foldedInto` still runs as a mod, as tested here.
+			const files = folder(id);
+			const { foldedInto: _folded, ...manifest } = JSON.parse(files["mod.json"]!) as Record<string, unknown>;
+			files["mod.json"] = JSON.stringify(manifest);
+			await t.deps.db.insert(modSource).values({ orgId, modId: id, home: "workspace", homeId: wsId, files, rev: 1 });
 			await json(alex.put(`${base}/mods/${id}/enabled`, { scope: "workspace", enabled: true }));
 		}
 	});

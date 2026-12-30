@@ -123,7 +123,6 @@ export const FOOTER_LINKS: NavLink[] = [
 	{ label: "Terms", href: "/terms" },
 	{ label: "Sign in", href: "/signin" },
 ];
-export const DOCS_FOOTER_LINKS: NavLink[] = [{ label: "Website", href: "/" }, ...FOOTER_LINKS.filter((link) => link.href !== "/docs")];
 
 /** The home page (`/`). */
 export const HOME = {

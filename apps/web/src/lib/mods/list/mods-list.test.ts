@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 
 function mod(over: Partial<ModSummary> = {}): ModSummary {
-	return { id: "running", name: "Running", description: "", by: "Yard", icon: null, version: "2.4.0", source: "byyard", home: "byyard", projectId: null, on: true, feature: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], ...over };
+	return { id: "running", name: "Running", description: "", by: "Yard", icon: null, version: "2.4.0", source: "byyard", home: "byyard", projectId: null, on: true, feature: null, foldedInto: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], ...over };
 }
 const install = (scope: "workspace" | "user" | "org", enabled: boolean) => ({ scope, scopeId: "x", enabled, version: "1", settings: null });
 

@@ -18,9 +18,9 @@ import { undoDeletes, type DeletePart } from "#lib/state/undo-delete.svelte.ts";
 import type { WorkspaceFiles } from "./files.svelte.ts";
 import { rowOfEntity, rowOfProject, modKindLabel, type EverythingEntities, type ExtraRow } from "#lib/everything/everything-rows.svelte.ts";
 import { modActionLabel, runModAction } from "#lib/everything/selection.ts";
-import { FILE_KINDS, datePasses, kindPasses, sharedOf, type DateFilter, type KindFilter, type RowKind } from "#lib/everything/filters.ts";
+import { FILE_KINDS, datePasses, kindPasses, sharedOf, type DateFilter, type KindFilter, type RowKind } from "./filters.ts";
 import { tray } from "#lib/everything/tray.svelte.ts";
-import { EverythingTags, markedBy } from "#lib/everything/tags.svelte.ts";
+import { EverythingTags, markedBy } from "./tags.svelte.ts";
 
 export type FileKind = RowKind;
 export type FileFilter = KindFilter;

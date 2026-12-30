@@ -102,7 +102,7 @@ export async function tellAboutComment(deps: AppDeps, at: { orgId: string; works
 	for (const userId of to) {
 		// Only people who can still see the workspace are told.
 		if (!(await workspaceAccess(db, userId, row.workspaceId))) continue;
-		await notify(deps, { userId, workspaceId: row.workspaceId, kind: "needs_input", title: `${author.name} ${mentioned.size && !isReply ? "mentioned you" : "commented"} in ${at.workspaceName}`, body: body.slice(0, 280), href, email: "comments", subject: subjects.thread(row.id) }).catch(() => {});
+		await notify(deps, { userId, workspaceId: row.workspaceId, kind: "needs_input", title: `${author.name} ${mentioned.size && !isReply ? "mentioned you" : "commented"} in ${at.workspaceName}`, body: body.slice(0, 280), href, email: "comments", event: "mentioned", subject: subjects.thread(row.id) }).catch(() => {});
 	}
 }
 

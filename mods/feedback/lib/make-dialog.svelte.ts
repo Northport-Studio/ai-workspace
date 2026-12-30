@@ -1,5 +1,5 @@
 /**
- * The Feedback page's Make dialog: "Prototype", "Write spec" and "New project" on an entry or on the selected entries
+ * The Feedback page's Make dialog: "Prototype", "Write spec" and "New item" on an entry or on the selected entries
  * open the start box in a dialog over the inbox, on a draft of its own (the dock's draft is left as it is). What it
  * makes is said in a toast with a button to go there; the page itself never moves, so the next entry is one click away.
  *
@@ -153,7 +153,7 @@ export class FeedbackMakeDialog {
 	/** What it makes, as the dialog's title says it: it follows the composer's mode and Write spec switch. */
 	get title(): string {
 		if (this.draft.mode === "prototype") return "Prototype";
-		return this.draft.specFirst ? "Write spec" : "New project";
+		return this.draft.specFirst ? "Write spec" : "New item";
 	}
 
 	/** "Export over 10 MB", or "3 entries". */
@@ -163,12 +163,12 @@ export class FeedbackMakeDialog {
 
 	/** One thing, or "Prototype" / "project" said for several. */
 	get #noun(): string {
-		return this.draft.mode === "prototype" ? "prototype" : "project";
+		return this.draft.mode === "prototype" ? "prototype" : "item";
 	}
 
 	get splitItems(): { value: MakeSplit; label: string }[] {
 		return [
-			{ value: "one", label: this.draft.mode === "prototype" ? "One prototype" : "One project" },
+			{ value: "one", label: this.draft.mode === "prototype" ? "One prototype" : "One item" },
 			{ value: "each", label: "One per entry" },
 		];
 	}
@@ -236,7 +236,8 @@ export class FeedbackMakeDialog {
 		const made = items.length - result.failed.length;
 		if (result.failed.length === 0) {
 			const plural = `${made} ${noun}${made === 1 ? "" : "s"} made`;
-			session.toast(plural, "default", { label: noun === "prototype" ? "Open prototypes" : "Open projects", run: () => void goto(`${this.#options.base}/${noun}s`) });
+			// An item's old list (`/projects`) redirects to Items once the new shell is on (W26).
+			session.toast(plural, "default", { label: noun === "prototype" ? "Open prototypes" : "Open items", run: () => void goto(`${this.#options.base}/${noun === "prototype" ? "prototypes" : "projects"}`) });
 			this.#finish();
 			return;
 		}
@@ -262,7 +263,8 @@ export class FeedbackMakeDialog {
 			return;
 		}
 		const next = container.flow === "spec" ? "its agent drafts spec.md, then waits for you" : container.unstarted ? "its agent starts with your first message or spec.md edit" : "its agent starts working once it is set up";
-		session.toast(`Project "${container.title}" made: ${next}.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
+		// The container is written to its item (DM12) and started: "New item" is an item with Start work (W24).
+		session.toast(`Item "${container.title}" made: ${next}.`, "default", { label: "Open item", run: () => session.openContainer(container.id, container.slug) });
 	}
 
 	#feedbackOf(entries: FeedbackEntry[]): WorkFeedback {

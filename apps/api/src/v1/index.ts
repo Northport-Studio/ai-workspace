@@ -11,6 +11,7 @@ import { registerOrgConversationRoutes } from "./conversations-org.ts";
 import { registerInboxSourceRoutes } from "./inbox-sources.ts";
 import { registerInboundMailRoutes } from "./inbound-mail.ts";
 import { registerItemRoutes } from "./items.ts";
+import { registerItemImportRoutes } from "./items-import.ts";
 import { registerObjectRoutes } from "./objects.ts";
 import { registerPhotoRoutes } from "./photos.ts";
 import { registerFileRoutes } from "./files.ts";
@@ -25,7 +26,9 @@ import { registerProjectRoutes } from "./projects.ts";
 import { registerOrgHomeRoutes } from "./org-home.ts";
 import { registerAutomationRoutes } from "./automations.ts";
 import { registerObjectSearchRoutes } from "./object-search.ts";
+import { registerIncidentRoutes } from "./incidents.ts";
 import { registerLoginRoutes } from "./logins.ts";
+import { registerStatusPageRoutes } from "./status-pages.ts";
 
 
 import { registerTestRoutes } from "./tests.ts";
@@ -69,11 +72,16 @@ import { registerRunnerConnectRoutes } from "./runner-connect.ts";
 import { registerIntegrationRoutes } from "./integrations.ts";
 import { registerInviteRoutes } from "./invites.ts";
 import { registerOrgRoutes } from "./orgs.ts";
+import { registerPeopleRoutes } from "./people.ts";
+import { registerAgentRosterRoutes } from "./agent-roster.ts";
+import { registerNotificationPrefRoutes } from "./notification-prefs.ts";
 import { registerRunnerReleaseRoutes } from "./runner-releases.ts";
 import { registerPublicHostingRoutes } from "./public-hosting.ts";
 import { registerRunnerRoutes } from "./runners.ts";
 import { registerRunnerPromotionRoutes } from "./runner-promotions.ts";
 import { registerSecretNameRoutes } from "./secret-names.ts";
+import { registerMachineRoutes } from "./machines.ts";
+import { registerBillingRoutes } from "./billing.ts";
 import { registerVaultRoutes } from "./vault.ts";
 import { registerScreenRoutes } from "./screens.ts";
 import { registerSheetRoutes } from "./sheets.ts";
@@ -99,6 +107,9 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerHealthRoutes(v1, deps.env.PUBLIC_WEB_URL);
 	registerAuthRoutes(v1, deps);
 	registerOrgRoutes(v1, deps);
+	registerPeopleRoutes(v1, deps);
+	registerAgentRosterRoutes(v1, deps);
+	registerNotificationPrefRoutes(v1, deps);
 	registerApiKeyRoutes(v1, deps);
 	registerCliLoginRoutes(v1, deps);
 	registerRunnerConnectRoutes(v1, deps);
@@ -108,6 +119,8 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerRunnerPromotionRoutes(v1, deps);
 	registerVaultRoutes(v1, deps);
 	registerSecretNameRoutes(v1, deps);
+	registerMachineRoutes(v1, deps);
+	registerBillingRoutes(v1, deps);
 	registerPublicHostingRoutes(v1, deps);
 	registerRunnerReleaseRoutes(v1, deps);
 	registerStorageRoutes(v1, deps);
@@ -167,6 +180,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerOrgConversationRoutes(v1, deps);
 	registerInboundMailRoutes(v1, deps);
 	registerItemRoutes(v1, deps);
+	registerItemImportRoutes(v1, deps);
 	registerObjectRoutes(v1, deps);
 	registerPhotoRoutes(v1, deps);
 	registerFileRoutes(v1, deps);
@@ -182,5 +196,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAutomationRoutes(v1, deps);
 	registerObjectSearchRoutes(v1, deps);
 	registerLoginRoutes(v1, deps);
+	registerStatusPageRoutes(v1, deps);
+	registerIncidentRoutes(v1, deps);
 	registerTestSupportRoutes(v1, deps);
 }

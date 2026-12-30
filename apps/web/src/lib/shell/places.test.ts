@@ -5,7 +5,7 @@ import { hrefAtScope, isScope, ORG_APPS, PLACES, phoneTabs, placeById, placeOfPa
 
 describe("places", () => {
 	test("the rail lists the apps in the plan's order", () => {
-		expect(PLACES.map((p) => p.id)).toEqual(["home", "inbox", "items", "chat", "docs", "files", "runs", "automations", "apps", "code", "photos", "prototypes", "canvas"]);
+		expect(PLACES.map((p) => p.id)).toEqual(["home", "inbox", "items", "chat", "docs", "files", "runs", "automations", "apps", "code", "photos", "prototypes", "canvas", "people", "agents"]);
 		expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length);
 		for (const p of PLACES) expect(isIconName(p.icon)).toBe(true);
 	});
@@ -31,13 +31,15 @@ describe("places", () => {
 		expect(placeById("inbox")!.href("ACME", "north")).toBe("/north/inbox?project=ACME");
 		expect(SCOPE_APPS.has("items")).toBe(true);
 		expect(SCOPE_APPS.has("home")).toBe(false);
-		expect([...ORG_APPS]).toEqual(["inbox", "chat"]);
+		expect([...ORG_APPS]).toEqual(["inbox", "chat", "people", "agents"]);
+		expect(placeById("agents")!.href("ACME", "north")).toBe("/north/agents");
 	});
 
 	test("which place an address is", () => {
 		expect(placeOfPath("/north/ACME/items/ACME-12", "north")).toEqual({ scope: "ACME", app: "items" });
 		expect(placeOfPath("/north/all", "north")).toEqual({ scope: "all", app: "home" });
 		expect(placeOfPath("/north/inbox/", "north")).toEqual({ scope: null, app: "inbox" });
+		expect(placeOfPath("/north/people", "north")).toEqual({ scope: null, app: "people" });
 		expect(placeOfPath("/north/w/main", "north")).toBeNull();
 		expect(placeOfPath("/north/settings", "north")).toBeNull();
 		expect(placeOfPath("/other/ACME", "north")).toBeNull();

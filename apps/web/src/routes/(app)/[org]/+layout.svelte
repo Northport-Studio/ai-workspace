@@ -5,7 +5,7 @@
 	import { isOrgAdmin } from "@yard/shared";
 	import { Banner, Button, Logo, Sheet, Spinner } from "@yard/shared/ui";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
-	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import { globalPalette } from "#lib/commands/palette.svelte.ts";
 	import { hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -26,6 +26,10 @@
 	import InspectLayer from "#lib/inspect/InspectLayer.svelte";
 	import { inspect } from "#lib/inspect/inspect.svelte.ts";
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
+	import { ModLoader } from "#lib/views/mods.svelte.ts";
+	import { navRows } from "#lib/workspace/mod-nav.ts";
+	import { AutomationButtons } from "#lib/commands/automation-buttons.svelte.ts";
+	import { itemActionCommands } from "#lib/commands/item-actions.ts";
 	import DragLayer from "#lib/shell/DragLayer.svelte";
 	import { dragLink } from "#lib/links/drag-link-app.svelte.ts";
 	import BottomHost from "#lib/shell/bottom/BottomHost.svelte";
@@ -50,6 +54,8 @@
 	import { ChromeSlots } from "#lib/shell/panel/slots.svelte.ts";
 	import { StatusState } from "#lib/shell/panel/status.svelte.ts";
 	import ShellToasts from "#lib/shell/notify/ShellToasts.svelte";
+	import ShareMenu from "#lib/share/ShareMenu.svelte";
+	import { ShareHost, setShareHost } from "#lib/share/share.svelte.ts";
 
 	let { children } = $props();
 
@@ -66,6 +72,13 @@
 
 	$effect(() => {
 		if (org.org) localStorage.setItem(LAST_ORG_KEY, org.org.slug);
+	});
+
+	// An old address (O15): the API answers a renamed org's previous slug with the org; move to its current one.
+	$effect(() => {
+		const current = org.org?.slug;
+		if (!current || org.loading || current === slug) return;
+		untrack(() => void goto(`/${current}${page.url.pathname.slice(slug.length + 1)}${page.url.search}${page.url.hash}`, { replaceState: true }));
 	});
 
 	const base = $derived(`/${slug}`);
@@ -140,6 +153,41 @@
 		});
 		return shell.watch();
 	});
+	// The open project's mods (O32): their views go in the registry, their rows in the rail, the sidebar, the More
+	// sheet and the phone's bar. Their pages are still drawn under the project's `/w/<slug>`.
+	let projectMods = $state.raw<ModLoader | null>(null);
+	$effect(() => {
+		const id = inShell ? shell.project?.id : undefined;
+		if (!id) return;
+		const loader = untrack(() => new ModLoader(id));
+		projectMods = loader;
+		return () => {
+			loader.destroy();
+			if (projectMods === loader) projectMods = null;
+		};
+	});
+	$effect(() => {
+		const project = shell.project;
+		const mods = projectMods?.mods;
+		if (!inShell || !project || !mods) return;
+		const rows = navRows(mods, `/${slug}/w/${project.slug}`, null);
+		return untrack(() => shell.mods.setRows("project-mods", rows));
+	});
+	// The project's automation buttons as "Run <label>" in ⌘K on every page (A61).
+	const automationButtons = new AutomationButtons({
+		project: () => shell.project?.id ?? null,
+		automationsHref: () => (shell.project ? shell.hrefOf("automations") : null),
+		goto: (href) => void goto(href),
+		notify: (text, tone) => toasts.show(text, tone),
+	});
+	$effect(() => {
+		void shell.project?.id;
+		if (inShell) untrack(() => void automationButtons.load());
+	});
+	$effect(() => {
+		const list = automationButtons.commands;
+		if (inShell && list.length) return untrack(() => commands.register(list));
+	});
 	// Another scope: its counts.
 	$effect(() => {
 		void shell.linkScope;
@@ -171,13 +219,17 @@
 	const follow = (href: string) => {
 		if (href.startsWith("/")) void goto(href);
 	};
+	// The top bar's Share (A31): the menu for what the page gave (`ShareHost.provide`), or the page's link.
+	const shareHost = setShareHost(
+		new ShareHost({
+			copy: (text) => navigator.clipboard.writeText(text),
+			notify: (text, tone) => toasts.show(text, tone),
+			here: () => page.url.href,
+			orgName: () => org.org?.name ?? "",
+		}),
+	);
 	async function share() {
-		try {
-			await navigator.clipboard.writeText(page.url.href);
-			toasts.show("Link copied");
-		} catch {
-			toasts.show("Could not copy the link", "error");
-		}
+		await shareHost.toggle(document.querySelector<HTMLElement>('[data-shell="share"]'));
 	}
 	// What each of these reads while starting is not a reason to start again: only `inShell` is.
 	$effect(() => {
@@ -218,6 +270,36 @@
 			return ask.watch();
 		});
 	});
+	// `?ask=<question>` (from `/app`, the docs' "Ask the agent"): Ask opens with the question in its composer.
+	$effect(() => {
+		const question = inShell && org.org ? page.url.searchParams.get("ask")?.trim() : undefined;
+		if (!question) return;
+		untrack(() => {
+			ask.draft = question;
+			panel.show("ask");
+			panel.focusAsk += 1;
+			const url = new URL(page.url.href);
+			url.searchParams.delete("ask");
+			void goto(`${url.pathname}${url.search}${url.hash}`, { replaceState: true });
+		});
+	});
+	// The folded tickets mod's actions (W24): Add an item, Items from notes, Find an agent or rule, while a project is open.
+	$effect(() => {
+		if (!inShell || !shell.project) return;
+		const list = untrack(() =>
+			itemActionCommands({
+				itemsHref: () => (shell.project ? shell.hrefOf("items") : null),
+				settingsHref: (section) => (shell.project ? `${shell.hrefOf("settings")}/${section}` : null),
+				goto: (href) => void goto(href),
+				ask: (draft) => {
+					ask.draft = draft;
+					panel.show("ask");
+					panel.focusAsk += 1;
+				},
+			}),
+		);
+		return untrack(() => commands.register(list));
+	});
 	// The object's comments, while its tab is open.
 	$effect(() => {
 		const id = panel.object?.id;
@@ -254,6 +336,11 @@
 			if (await auth.signOut()) await goto("/signin");
 		},
 		workspaces: () => nav.workspaces.workspaces,
+	});
+	// Its rows (workspaces, settings pages) in the global palette; a workspace attaches its own.
+	const global = globalPalette();
+	$effect(() => {
+		if (!inWorkspace) return untrack(() => palette.attach(global));
 	});
 
 	async function createWorkspace(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null) {
@@ -334,6 +421,7 @@
 		{/snippet}
 		{#snippet overlays()}
 			<ShellToasts toasts={toasts.shown} ondismiss={(id) => toasts.dismiss(id)} onaction={(id) => toasts.act(id)} onhold={(id, by, held) => toasts.hold(id, by, held)} />
+			{#if shareHost.open}<ShareMenu share={shareHost} onmanage={follow} />{/if}
 			{#if panel.sheet && panel.open}
 				<Sheet title={panel.tabs.find((t) => t.id === panel.tab)?.label ?? "Ask"} bare onclose={() => panel.close()} data={{ shell: "panel-sheet" }}>
 					<RightPanel {panel} {ask} {comments} {slots} userId={auth.user?.id ?? null} sheet />
@@ -355,7 +443,6 @@
 	</Shell>
 	<InspectLayer {inspect} views={viewRegistry.views} register={(rows) => hotkeys.register(rows)} registry={commands} />
 	<DragLayer drag={dragLink} />
-	<PaletteHost {palette} placeholder="Search workspaces, settings and actions" register={(rows) => hotkeys.register(rows)} />
 	<DialogRoute {dialogs} {nav} orgState={org} user={auth.user} {appearance} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
 {:else}
 	<div class="flex min-h-dvh flex-col bg-bg text-fg pad-safe">
@@ -378,7 +465,6 @@
 			</div>
 		</main>
 	</div>
-	{#if !inWorkspace}<PaletteHost {palette} placeholder="Search workspaces, settings and actions" register={(rows) => hotkeys.register(rows)} />{/if}
 	<DialogRoute {dialogs} {nav} orgState={org} user={auth.user} {appearance} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
 	{#if nav.newOpen}
 		<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} connectHref={dialogs.connectHref()} buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />

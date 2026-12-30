@@ -50,6 +50,8 @@ export const ID_PREFIXES = [
 	"ptp", "lga",
 	// Hosted apps (A72): an app's deploy history.
 	"adp",
+	// Machines (plan O, O19): a one-time code for adding a machine.
+	"mcd",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

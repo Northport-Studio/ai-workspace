@@ -15,7 +15,7 @@ export type AppearanceScale = z.infer<typeof AppearanceScale>;
 export const AppearanceFont = z.enum(["geist", "atkinson", "opendyslexic"]);
 export type AppearanceFont = z.infer<typeof AppearanceFont>;
 
-export const AppearancePrefs = z.object({ theme: AppearanceTheme, scale: AppearanceScale, font: AppearanceFont }).partial();
+export const AppearancePrefs = z.object({ theme: AppearanceTheme, scale: AppearanceScale, font: AppearanceFont, reduceMotion: z.boolean() }).partial();
 export type AppearancePrefs = z.infer<typeof AppearancePrefs>;
 
-export const APPEARANCE_DEFAULTS = { theme: "system", scale: "compact", font: "geist" } as const satisfies Required<AppearancePrefs>;
+export const APPEARANCE_DEFAULTS = { theme: "system", scale: "compact", font: "geist", reduceMotion: false } as const satisfies Required<AppearancePrefs>;

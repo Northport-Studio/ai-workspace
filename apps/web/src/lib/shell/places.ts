@@ -5,7 +5,7 @@ import type { IconName } from "@yard/shared/ui/icons.ts";
  *
  *   /[org]/[scope]          a project's Home (scope = project key) or every project's (`all`)
  *   /[org]/[scope]/[app]    a project app: items, docs, files, runs, automations, apps, code, photos, prototypes, canvas
- *   /[org]/<app>            an org-wide app: inbox, chat
+ *   /[org]/<app>            an org-wide app: inbox, chat, people, agents
  *
  * Each W, A and O app registers its place here; a mod adds `rail.app` entries beside them (`mod-slots.svelte.ts`).
  * `built`: the app's new page exists. A place that is not built yet still has its address; the shell draws a
@@ -80,23 +80,26 @@ export const PLACES: readonly Place[] = [
 		count: true,
 		phone: "tab",
 		keys: "g t",
-		built: false,
+		built: true,
 		views: [
 			{ id: "mine", label: "My items", icon: "user", query: "?view=mine" },
 			{ id: "active", label: "Active", icon: "circle-dot", query: "?view=active" },
 			{ id: "backlog", label: "Backlog", icon: "circle-dashed", query: "?view=backlog" },
+			{ id: "cycles", label: "Cycles", icon: "refresh-cw", query: "?view=cycles" },
 		],
 	},
 	{ id: "chat", label: "Chat", icon: "messages-square", level: "org", href: (scope, org) => (scope === ALL ? `/${org}/chat` : `/${org}/chat?project=${scope}`), count: true, phone: "tab", keys: "g c", built: false },
-	{ id: "docs", label: "Docs", icon: "file-text", level: "scope", href: at("docs"), phone: "more", keys: "g d", built: false },
+	{ id: "docs", label: "Docs", icon: "file-text", level: "scope", href: at("docs"), phone: "more", keys: "g d", built: true },
 	{ id: "files", label: "Files", icon: "folder", level: "scope", href: at("files"), phone: "more", keys: "g f", built: true },
 	{ id: "runs", label: "Runs", icon: "play", level: "scope", href: at("runs"), count: true, phone: "more", keys: "g r", built: false, views: [{ id: "running", label: "Running", icon: "loader-circle", query: "?view=running" }] },
-	{ id: "automations", label: "Automations", icon: "workflow", level: "scope", href: at("automations"), phone: "more", built: false },
+	{ id: "automations", label: "Automations", icon: "workflow", level: "scope", href: at("automations"), phone: "more", built: true },
 	{ id: "apps", label: "Apps", icon: "app-window", level: "scope", href: at("apps"), phone: "more", built: true },
-	{ id: "code", label: "Code", icon: "code-xml", level: "scope", href: at("code"), built: false },
+	{ id: "code", label: "Code", icon: "code-xml", level: "scope", href: at("code"), built: true },
 	{ id: "photos", label: "Photos", icon: "images", level: "scope", href: at("photos"), phone: "more", built: false },
-	{ id: "prototypes", label: "Prototypes", icon: "pen-tool", level: "scope", href: at("prototypes"), built: false },
-	{ id: "canvas", label: "Canvas", icon: "layout-dashboard", level: "scope", href: at("canvas"), built: false },
+	{ id: "prototypes", label: "Prototypes", icon: "pen-tool", level: "scope", href: at("prototypes"), built: true },
+	{ id: "canvas", label: "Canvas", icon: "layout-dashboard", level: "scope", href: at("canvas"), built: true },
+	{ id: "people", label: "People", icon: "users", level: "org", href: (_scope, org) => `/${org}/people`, phone: "more", built: true },
+	{ id: "agents", label: "Agents", icon: "bot", level: "org", href: (_scope, org) => `/${org}/agents`, phone: "more", built: true },
 ];
 
 const BY_ID = new Map(PLACES.map((p) => [p.id, p]));

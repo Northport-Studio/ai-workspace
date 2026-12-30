@@ -36,7 +36,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 import { CAPTURE_TARGETS, THEMES, VIEWPORTS } from "../src/lib/catalog/targets.ts";
-import { seedStudio, type Seeded } from "./seed.ts";
+import { seedAdmin, seedStudio, type Seeded } from "./seed.ts";
 import { servePreviewFixture } from "./preview-fixture.ts";
 import { serveBuild } from "./serve.ts";
 import { bootDemoStack, type DemoStack } from "./stack.ts";
@@ -87,6 +87,8 @@ if (withStack) {
 	seeded = stack.seeded;
 	// The Studio's shots need its content; the browser tests' stack goes without it.
 	await seedStudio(seeded, baseUrl!);
+	// The admin sections need an instance admin; the claim screen needs there to be none.
+	if (targets.some((t) => t.path.startsWith("/admin") && t.id !== "admin-claim")) await seedAdmin(seeded, baseUrl!);
 }
 
 // A page for link blocks to preview, for the targets that put its address (`{fixture}`) on a canvas.

@@ -82,6 +82,7 @@ export async function healthOverview(deps: Pick<AppDeps, "db" | "env">, projectI
 			nextRunAt: a.nextRunAt?.toISOString() ?? null,
 			steps: a.spec.steps.filter((s) => s.type !== "health").length,
 			alerting: a.alertState.alerting,
+			...(health.type === "health" && health.component ? { component: health.component } : {}),
 		});
 	}
 

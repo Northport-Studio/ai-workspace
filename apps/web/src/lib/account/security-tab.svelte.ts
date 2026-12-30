@@ -1,10 +1,9 @@
-import { onMount } from "svelte";
 import { copyText } from "#lib/format/nav.ts";
 import { auth, type PrimaryFactor } from "#lib/state/auth.svelte.ts";
 import { SecurityState } from "#lib/state/security.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 
-/** Account → Security: the password form, and what the sign-in methods say when they change. Create while the tab starts. */
+/** Account → Security: the password form, and what the sign-in methods say when they change. Call `mount` when it shows. */
 export class SecurityTabView {
 	readonly security = new SecurityState();
 
@@ -16,8 +15,11 @@ export class SecurityTabView {
 
 	constructor() {
 		auth.clearError();
-		onMount(() => void this.security.loadPasskeys());
 	}
+
+	mount = () => {
+		void this.security.loadPasskeys();
+	};
 
 	get authBusy(): boolean {
 		return auth.busy;

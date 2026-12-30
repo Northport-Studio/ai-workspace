@@ -11,7 +11,9 @@ export type Member = components["schemas"]["Member"];
 export type Invite = components["schemas"]["Invite"];
 export type CreatedInvite = components["schemas"]["CreatedInvite"];
 export type OrgPatch = components["schemas"]["UpdateOrgBody"];
-export type InviteRole = "admin" | "member" | "viewer";
+export type InviteRole = "admin" | "member" | "viewer" | "guest";
+/** A guest joins one project only; members may also be granted one. */
+export type InviteGrant = { workspaceId: string; workspaceRole?: "editor" | "viewer" };
 
 /**
  * One organization with its members and pending invites. Created per org
@@ -97,21 +99,39 @@ export class OrgState {
 		return this.update({ allowedEmailDomains: domains });
 	}
 
-	/** Deletes the organization. The caller navigates away afterwards. */
-	remove(): Promise<boolean> {
+	/** Deletes the organization; `confirm` is the slug typed back. The caller navigates away afterwards. */
+	remove(confirm: string): Promise<boolean> {
 		return this.#run(async (org) => {
-			await unwrap(api.DELETE("/v1/orgs/{org}", { params: { path: { org } } }));
+			await unwrap(api.DELETE("/v1/orgs/{org}", { params: { path: { org } }, body: { confirm } }));
+		});
+	}
+
+	/** Makes `userId` the owner; you stay on as an admin. */
+	transfer(userId: string): Promise<boolean> {
+		return this.#run(async (org) => {
+			await unwrap(api.POST("/v1/orgs/{org}/transfer", { params: { path: { org } }, body: { userId } }));
+			this.members = this.members.map((m) => (m.userId === userId ? { ...m, role: "owner" } : m.role === "owner" ? { ...m, role: "admin" } : m));
+			if (this.org) this.org = { ...this.org, role: "admin" };
 		});
 	}
 
 	/** Invites `email`, or creates a shareable link when it is omitted. The URL in the result is shown once. */
-	async invite(email: string | undefined, role: InviteRole): Promise<CreatedInvite | null> {
+	async invite(email: string | undefined, role: InviteRole, grant?: InviteGrant): Promise<CreatedInvite | null> {
 		let created: CreatedInvite | null = null;
 		await this.#run(async (org) => {
-			created = await unwrap(api.POST("/v1/orgs/{org}/invites", { params: { path: { org } }, body: email ? { email, role } : { role } }));
+			const body = { ...(email ? { email } : {}), role, ...(grant ?? {}) };
+			created = await unwrap(api.POST("/v1/orgs/{org}/invites", { params: { path: { org } }, body }));
 			this.invites = [created.invite, ...this.invites];
 		});
 		return created;
+	}
+
+	/** Sends an email invite again with a fresh link; the old link stops working. */
+	resendInvite(id: string): Promise<boolean> {
+		return this.#run(async (org) => {
+			const created = await unwrap(api.POST("/v1/orgs/{org}/invites/{id}/resend", { params: { path: { org, id } } }));
+			this.invites = [created.invite, ...this.invites.filter((i) => i.id !== id)];
+		});
 	}
 
 	revokeInvite(id: string): Promise<boolean> {

@@ -52,7 +52,8 @@ export type AutomationSummary = z.infer<typeof AutomationSummary>;
 export const AutomationList = z.object({ automations: z.array(AutomationSummary) }).meta({ id: "AutomationList" });
 export type AutomationList = z.infer<typeof AutomationList>;
 
-export const AutomationDetail = AutomationSummary.extend({ flow: FlowBundle }).meta({ id: "AutomationDetail" });
+/** One automation with its flow; `version`: its newest saved version (0 before the first), what a save names as its base. */
+export const AutomationDetail = AutomationSummary.extend({ flow: FlowBundle, version: z.number().int() }).meta({ id: "AutomationDetail" });
 export type AutomationDetail = z.infer<typeof AutomationDetail>;
 
 // ---------------------------------------------------------------------------
@@ -139,6 +140,8 @@ export const HealthCheckView = z
 		/** Steps before the health block. */
 		steps: z.number().int(),
 		alerting: z.boolean(),
+		/** The status page component its health block names (`component:` in flow.yaml), when it names one (A63). */
+		component: z.string().optional(),
 	})
 	.meta({ id: "HealthCheckView" });
 export type HealthCheckView = z.infer<typeof HealthCheckView>;
@@ -187,6 +190,31 @@ export const ImportAutomationsResult = z
 	.object({ flow: FlowBundle, warnings: z.array(z.string()), automation: AutomationSummary.nullable() })
 	.meta({ id: "ImportAutomationsResult" });
 export type ImportAutomationsResult = z.infer<typeof ImportAutomationsResult>;
+
+// ---------------------------------------------------------------------------
+// The flow editor (A58): make an automation, save its flow
+// ---------------------------------------------------------------------------
+
+/** A new automation from the editor. Its folder name comes from `flow.name`, made free if taken. */
+export const CreateAutomationBody = z.object({ flow: FlowBundle }).meta({ id: "CreateAutomationBody" });
+export type CreateAutomationBody = z.infer<typeof CreateAutomationBody>;
+
+/**
+ * A save from the editor. `baseVersion`: the version it was opened at, so a save over someone else's newer one is
+ * refused (409 `flow_changed`). The folder name stays the automation's (`flow.name` is set to it).
+ */
+export const SaveFlowBody = z.object({ flow: FlowBundle, baseVersion: z.number().int().min(0).optional() }).meta({ id: "SaveFlowBody" });
+export type SaveFlowBody = z.infer<typeof SaveFlowBody>;
+
+/**
+ * What a save did. `bundle`: `written` (flow.yaml is on the project's computer), `pending` (the bundle is written when
+ * the computer is next reachable), `offline` (saved in the index, but flow.yaml on the computer still has the old
+ * flow until it is saved again), `failed` (`problem` says why).
+ */
+export const SaveFlowResult = z
+	.object({ automation: AutomationDetail, version: z.number().int(), bundle: z.enum(["written", "pending", "offline", "failed"]), problem: z.string().nullable() })
+	.meta({ id: "SaveFlowResult" });
+export type SaveFlowResult = z.infer<typeof SaveFlowResult>;
 
 // ---------------------------------------------------------------------------
 // Buttons and agent tools (A61), moving to another runner (A57 ⋯ menu)

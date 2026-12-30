@@ -8,7 +8,7 @@
 	import { BulkMenu, Button, ConfirmDialog, cx, type FileTreeNode, FileTree, type ListItem, Icon, ListRow, ListTable, Menu, MenuDivider, MenuItem, NavItemMenu, Select, SelectionBar, TextField } from "@yard/shared/ui";
 	import { modKindLabel } from "#lib/everything/everything-rows.svelte.ts";
 	import { modActionLabel } from "#lib/everything/selection.ts";
-	import { FILE_KINDS } from "#lib/everything/filters.ts";
+	import { FILE_KINDS } from "./filters.ts";
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { actsOnSelection } from "#lib/workspace/selection-menu.ts";

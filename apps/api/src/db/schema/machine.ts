@@ -109,6 +109,14 @@ export const machine = pgTable(
 		/** The name people see (plan D, DM29); null: `name`. */
 		displayName: text("display_name"),
 		kind: text("kind", { enum: ["computer", "box", "phone"] }).default("computer"),
+		/** Its disk as the runner last reported it (`runner.disk`, runner 0.71.0+); null: never reported. */
+		diskTotalBytes: bigint("disk_total_bytes", { mode: "number" }),
+		diskFreeBytes: bigint("disk_free_bytes", { mode: "number" }),
+		diskReportedAt: ts("disk_reported_at"),
+		/** Where it runs, from `yard machines add --region`; shown on its detail page. */
+		region: text("region"),
+		/** When a low-space warning was last sent for it: one warning until space is back above the threshold. */
+		lowSpaceWarnedAt: ts("low_space_warned_at"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
@@ -135,6 +143,8 @@ export const machineOrg = pgTable(
 		evictAfterDays: integer("evict_after_days").default(14),
 		/** Phones: sync over cellular too. */
 		cellular: boolean("cellular").default(false),
+		/** A primary's copy: every file (`full`), or the newest that fit (`newest`). Read only when `role` is `primary`. */
+		copyMode: text("copy_mode", { enum: ["full", "newest"] }).notNull().default("full"),
 	},
 	(t) => [primaryKey({ columns: [t.machineId, t.orgId] })],
 );
@@ -150,8 +160,33 @@ export const machineProject = pgTable(
 			.notNull()
 			.references(() => project.id, { onDelete: "cascade" }),
 		keep: boolean("keep").notNull(),
+		/** When someone last opened the project on this machine: on-demand copies unopened for the org's keep days are evicted. */
+		openedAt: ts("opened_at"),
 	},
 	(t) => [primaryKey({ columns: [t.machineId, t.projectId] })],
+);
+
+/**
+ * A one-time code for adding a machine (`yard machines add <name> --code …`). Only its sha256 is kept; it works once,
+ * for 15 minutes, and redeeming it creates the machine (`runner_id`).
+ */
+export const machineCode = pgTable(
+	"machine_code",
+	{
+		id: id("mcd"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		codeHash: text("code_hash").notNull().unique(),
+		name: text("name"),
+		region: text("region"),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		expiresAt: ts("expires_at").notNull(),
+		usedAt: ts("used_at"),
+		runnerId: text("runner_id").references(() => machine.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [index("machine_code_org_idx").on(t.orgId)],
 );
 
 /** A path of a project pinned to a machine: kept there even when on-demand copies are evicted. */

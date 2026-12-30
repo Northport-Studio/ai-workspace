@@ -135,6 +135,7 @@ export function registerObjectRoutes(v1: App, deps: AppDeps): void {
 			id: row.id,
 			projectId: row.projectId ?? "",
 			kind: row.kind,
+			refId: row.refId,
 			bundleKind: bundleKindOf(row.path) ?? "doc",
 			path,
 			name,

@@ -26,6 +26,34 @@ export interface Manifest {
 	updatedAt: string;
 	files: ManifestEntry[];
 	moves?: ManifestMove[];
+	/**
+	 * v2 only: paths (a file, or a directory and everything under it) a machine keeps whatever its storage mode does
+	 * (plan O, O21): `sync/policy.ts` never evicts them. A v1 manifest has none.
+	 */
+	keep?: string[];
+}
+
+const isEntry = (e: unknown): e is ManifestEntry => {
+	if (!e || typeof e !== "object") return false;
+	const f = e as Record<string, unknown>;
+	return typeof f.path === "string" && MOVE_PATH.test(f.path) && typeof f.size === "number" && f.size >= 0 && typeof f.mtimeMs === "number" && typeof f.sha256 === "string";
+};
+
+/**
+ * Reads a manifest of either version (one downloaded from the bucket, or this runner's own copy) as a v2: a v1 one
+ * gets no moves and no keep list. Entries, moves and keep paths that are not plain relative paths are dropped, since
+ * a bucket's manifest is untrusted. Null: not a manifest at all.
+ */
+export function readManifest(raw: unknown): (Manifest & { moves: ManifestMove[]; keep: string[] }) | null {
+	if (!raw || typeof raw !== "object") return null;
+	const m = raw as Record<string, unknown>;
+	if (m.version !== 1 && m.version !== 2) return null;
+	if (typeof m.workspaceId !== "string" || !Array.isArray(m.files)) return null;
+	const files = m.files.filter(isEntry).map((f) => ({ path: f.path, size: f.size, mtimeMs: f.mtimeMs, sha256: f.sha256 }));
+	const v2 = m.version === 2;
+	const moves = v2 && Array.isArray(m.moves) ? m.moves.filter((x): x is ManifestMove => !!x && typeof x === "object" && typeof x.from === "string" && typeof x.to === "string" && validMove(x)) : [];
+	const keep = v2 && Array.isArray(m.keep) ? m.keep.filter((p): p is string => typeof p === "string" && MOVE_PATH.test(p)) : [];
+	return { version: v2 ? 2 : 1, workspaceId: m.workspaceId, updatedAt: typeof m.updatedAt === "string" ? m.updatedAt : "", files, moves, keep };
 }
 
 /** A file that only moved: its bytes are in the bucket at `from` already, and are copied there, not uploaded. */

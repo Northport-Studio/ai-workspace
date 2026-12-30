@@ -23,7 +23,9 @@ describe("modules from the mods' own folders", () => {
 	const modules = scan(root);
 
 	test("each mod with a pages/ folder is a module named by its folder; the page itself comes first", () => {
-		expect(moduleRoutes(modules, "yard:plan")).toEqual(["/plan", "/calendar"]);
+		expect(moduleRoutes(modules, "yard:plan")).toEqual(["/plan"]);
+		// The calendar split out of plan into its own mod (W23).
+		expect(moduleRoutes(modules, "yard:calendar")).toEqual(["/calendar"]);
 		expect(moduleRoutes(modules, "yard:actions")[0]).toBe("/actions");
 		expect(moduleRoutes(modules, "yard:health-checks")[0]).toBe("/monitors");
 		expect(moduleRoutes(modules, "yard:health-checks")).toContain("/monitors/flows/[id]/edit");

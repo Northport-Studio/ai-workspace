@@ -74,7 +74,7 @@ describe("what the right column reads from the files", () => {
 	});
 });
 
-const detail = (over: Partial<ModDetail> = {}): ModDetail => ({ id: "payouts", name: "Payouts", description: "", by: "you", icon: null, version: "0.1.0", source: "local", home: "workspace", projectId: null, on: false, feature: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], manifest, files, rev: 1, history: [], drafts: [], canEdit: true, canAdmin: true, ...over });
+const detail = (over: Partial<ModDetail> = {}): ModDetail => ({ id: "payouts", name: "Payouts", description: "", by: "you", icon: null, version: "0.1.0", source: "local", home: "workspace", projectId: null, on: false, feature: null, foldedInto: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], manifest, files, rev: 1, history: [], drafts: [], canEdit: true, canAdmin: true, ...over });
 const setup: ModSetupDto = { steps: [], networks: [], rateLimitedUntil: null, problems: [], oauth: [], secrets: [{ name: "STRIPE_KEY", scope: "org", forOrg: true, forMe: false, ready: true, setupStep: null }] };
 
 async function made(over: Partial<ModDetail> = {}, orgAdmin = true) {

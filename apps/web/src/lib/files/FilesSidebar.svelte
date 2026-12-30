@@ -12,6 +12,8 @@
 		key: string;
 		href: string;
 	}
+
+	export type FilesAt = "folder" | "history" | "trash" | "recent" | "starred" | "tray";
 </script>
 
 <script lang="ts">
@@ -29,6 +31,10 @@
 		historyHref = null,
 		trashHref = null,
 		trashCount = null,
+		recentHref = null,
+		starredHref = null,
+		trayHref = null,
+		trayCount = null,
 		at,
 	}: {
 		/** The project's name, or "All projects". */
@@ -39,8 +45,13 @@
 		historyHref?: string | null;
 		trashHref?: string | null;
 		trashCount?: number | null;
-		/** Which place is open: the folder view, History or Trash. */
-		at: "folder" | "history" | "trash";
+		/** The gathered lists folded in from Everything (A14). */
+		recentHref?: string | null;
+		starredHref?: string | null;
+		trayHref?: string | null;
+		trayCount?: number | null;
+		/** Which place is open: the folder view, History, Trash or a gathered list. */
+		at: FilesAt;
 	} = $props();
 </script>
 
@@ -51,6 +62,13 @@
 			{#each folders as folder (folder.href)}
 				<SidebarItem label={folder.name} icon={folder.hidden ? "folder-cog" : "folder"} href={folder.href} active={folder.active} sub />
 			{/each}
+		</SidebarGroup>
+	{/if}
+	{#if recentHref || starredHref || trayHref}
+		<SidebarGroup>
+			{#if recentHref}<SidebarItem label="Recent" icon="clock" href={recentHref} active={at === "recent"} />{/if}
+			{#if starredHref}<SidebarItem label="Starred" icon="star" href={starredHref} active={at === "starred"} />{/if}
+			{#if trayHref}<SidebarItem label="Tray" icon="inbox" href={trayHref} active={at === "tray"} count={trayCount || undefined} />{/if}
 		</SidebarGroup>
 	{/if}
 	{#if projects.length}

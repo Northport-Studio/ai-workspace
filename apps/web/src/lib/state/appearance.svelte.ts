@@ -2,12 +2,13 @@
  * Theme, type scale and font, per browser (Settings → Account → Appearance): `prefs.appearance`
  * (`@yard/shared/contract` `AppearancePrefs`).
  *
- * They live in `localStorage`: the account's preferences do not carry them yet (the API's merge and the
- * `user:<id> prefs` event are still to come). app.html reads the same keys before the first paint, so a reload never
- * flashes the other theme or size; this module keeps `<html data-theme data-scale data-font>` in step afterwards.
+ * The account keeps them (`prefs.appearance`, through `preferences`), so they follow the person to every browser;
+ * `localStorage` keeps this browser's copy, which app.html reads before the first paint, so a reload never flashes the
+ * other theme or size. This module keeps `<html data-theme data-scale data-font data-motion>` in step afterwards.
  * Pane's tokens read those attributes (`[data-scale="comfortable"]`, `[data-font="opendyslexic"]`, ...).
  */
-import { APPEARANCE_DEFAULTS, type AppearanceFont, type AppearanceScale, type AppearanceTheme } from "@yard/shared/contract";
+import { APPEARANCE_DEFAULTS, type AppearanceFont, type AppearancePrefs, type AppearanceScale, type AppearanceTheme } from "@yard/shared/contract";
+import { preferences } from "./preferences.svelte.ts";
 
 export type Theme = AppearanceTheme;
 /** Pane's 13px `compact` scale or the 14px `comfortable` one. */
@@ -18,6 +19,8 @@ export type Font = AppearanceFont;
 export const THEME_KEY = "yard:theme";
 export const SCALE_KEY = "yard:scale";
 export const FONT_KEY = "yard:font";
+/** "reduce": no transitions or animations, whatever the system says. */
+export const MOTION_KEY = "yard:motion";
 /** Before Pane: "default" (14px) or "large". Read once, into `SCALE_KEY`, then removed. */
 export const OLD_TEXT_SIZE_KEY = "yard:text-size";
 /** A key only a browser that has used Yard before has: the account's preferences, cached. */
@@ -101,12 +104,23 @@ function save(value: StoredAppearance): void {
 	}
 }
 
+function saveMotion(on: boolean): void {
+	try {
+		if (on) localStorage.setItem(MOTION_KEY, "reduce");
+		else localStorage.removeItem(MOTION_KEY);
+	} catch {
+		// Storage is blocked: the choice holds for this page, and the account keeps it.
+	}
+}
+
 const darkQuery = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null);
 
 export class Appearance {
 	theme = $state<Theme>(APPEARANCE_DEFAULTS.theme);
 	scale = $state<Scale>(APPEARANCE_DEFAULTS.scale);
 	font = $state<Font>(APPEARANCE_DEFAULTS.font);
+	/** Transitions and animations off, chosen in Yard (the system's own setting turns them off too). */
+	reduceMotion = $state<boolean>(APPEARANCE_DEFAULTS.reduceMotion);
 	/** What the system asks for, kept live so "System" follows a change while the page is open. */
 	systemDark = $state(false);
 
@@ -128,10 +142,38 @@ export class Appearance {
 		});
 		// Another tab changed it.
 		window.addEventListener("storage", (event) => {
-			if (event.key !== THEME_KEY && event.key !== SCALE_KEY && event.key !== FONT_KEY) return;
+			if (event.key !== THEME_KEY && event.key !== SCALE_KEY && event.key !== FONT_KEY && event.key !== MOTION_KEY) return;
 			this.#load();
 			this.#apply();
 		});
+		// The account's copy wins once it is read; an account with none yet takes this browser's.
+		preferences.onLoad((value) => {
+			if (value.appearance) this.adopt(value.appearance);
+			else preferences.update({ appearance: this.prefs });
+		});
+	}
+
+	/** What the account keeps. */
+	get prefs(): Required<AppearancePrefs> {
+		return { ...this.#value(), reduceMotion: this.reduceMotion };
+	}
+
+	/** Takes the account's choice (read on sign-in, or changed on another device) without sending it back. */
+	adopt(value: AppearancePrefs): void {
+		const next = { ...this.prefs, ...value };
+		if (next.theme === this.theme && next.scale === this.scale && next.font === this.font && next.reduceMotion === this.reduceMotion) return;
+		this.theme = next.theme;
+		this.scale = next.scale;
+		this.font = next.font;
+		this.reduceMotion = next.reduceMotion;
+		save(this.#value());
+		saveMotion(this.reduceMotion);
+		this.#apply();
+	}
+
+	setReduceMotion(on: boolean): void {
+		this.reduceMotion = on;
+		this.#commit();
 	}
 
 	setTheme(theme: Theme): void {
@@ -164,15 +206,20 @@ export class Appearance {
 		this.theme = stored.theme;
 		this.scale = stored.scale;
 		this.font = stored.font;
+		this.reduceMotion = storageGet(MOTION_KEY) === "reduce";
 	}
 
 	#commit(): void {
 		save(this.#value());
+		saveMotion(this.reduceMotion);
 		this.#apply();
+		preferences.update({ appearance: this.prefs });
 	}
 
 	#apply(): void {
 		applyAttributes(document.documentElement, this.#value());
+		if (this.reduceMotion) document.documentElement.dataset.motion = "reduce";
+		else document.documentElement.removeAttribute("data-motion");
 		const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
 		if (meta) meta.content = this.theme === "system" ? "light dark" : this.theme;
 		this.#notify();

@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError, APP_HOME_HREF, orgSettingsHref } from "@yard/shared";
-import { GithubConnection, GithubConnectionRepos, GithubConnections, GithubDisconnectPreview, GithubDisconnectResult, GithubIdentity, InstallUrl, Ok, OrgGithub, SetPatBody } from "@yard/shared/contract";
+import { GithubConnection, GithubConnectionRepos, GithubConnections, GithubDisconnectPreview, GithubDisconnectResult, GithubIdentity, InstallUrl, Ok, OrgGithub, SetPatBody, UpdateGithubConnectionBody } from "@yard/shared/contract";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { Context } from "hono";
@@ -40,6 +40,7 @@ const connectUrl = createRoute({ method: "post", path: "/github/connect-url", ta
 const ConnParam = z.object({ id: z.string() });
 const connections = createRoute({ method: "get", path: "/github/connections", tags, summary: "The caller's GitHub connections, the default first", responses: { 200: jsonRes(GithubConnections), ...errorResponses } });
 const setDefaultConnection = createRoute({ method: "put", path: "/github/connections/{id}/default", tags, summary: "Make a GitHub connection the default for new repositories and pushes", request: { params: ConnParam }, responses: { 200: jsonRes(GithubConnection), ...errorResponses } });
+const updateConnection = createRoute({ method: "patch", path: "/github/connections/{id}", tags, summary: "Name one of the caller's GitHub connections", request: { params: ConnParam, body: jsonBody(UpdateGithubConnectionBody) }, responses: { 200: jsonRes(GithubConnection), ...errorResponses } });
 const connectionRepos = createRoute({ method: "get", path: "/github/connections/{id}/repos", tags, summary: "Repositories added with a connection or pushed as it: what unlinking it stops", request: { params: ConnParam }, responses: { 200: jsonRes(GithubConnectionRepos), ...errorResponses } });
 const unlinkConnection = createRoute({ method: "delete", path: "/github/connections/{id}", tags, summary: "Unlink one GitHub connection; agents stop pushing as it. The last one also removes the repositories only it could read", request: { params: ConnParam }, responses: { 200: jsonRes(GithubDisconnectResult), ...errorResponses } });
 
@@ -225,6 +226,11 @@ export function registerGithubRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(setDefaultConnection, async (c) => {
 		const userId = requireAuth(c, { allowUnverified: true }).user.id;
 		return c.json(await githubUsers.describe(await githubUsers.setDefault(userId, c.req.valid("param").id)), 200);
+	});
+
+	v1.openapi(updateConnection, async (c) => {
+		const userId = requireAuth(c, { allowUnverified: true }).user.id;
+		return c.json(await githubUsers.describe(await githubUsers.setLabel(userId, c.req.valid("param").id, c.req.valid("json").label)), 200);
 	});
 
 	v1.openapi(connectionRepos, async (c) => {

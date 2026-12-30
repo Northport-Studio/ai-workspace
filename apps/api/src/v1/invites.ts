@@ -3,7 +3,7 @@ import { randomToken, RequestError, sha256Hex } from "@yard/shared";
 import { AcceptedInvite, CreatedInvite, CreateInviteBody, Invite, InvitePreview, Ok } from "@yard/shared/contract";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { org, orgInvite, orgMember, user } from "../db/schema/index.ts";
+import { org, orgInvite, orgMember, user, workspace, workspaceMember } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { toInvite } from "../lib/dto.ts";
 import { inviteEmail } from "../lib/emails.ts";
@@ -19,6 +19,7 @@ const TokenParam = z.object({ token: z.string().min(20).max(100) });
 
 const create = createRoute({ method: "post", path: "/orgs/{org}/invites", tags, summary: "Invite by email, or create a shareable link", request: { params: OrgParam, body: jsonBody(CreateInviteBody) }, responses: { 200: jsonRes(CreatedInvite), ...errorResponses } });
 const list = createRoute({ method: "get", path: "/orgs/{org}/invites", tags, summary: "Pending invites", request: { params: OrgParam }, responses: { 200: jsonRes(z.object({ invites: z.array(Invite) })), ...errorResponses } });
+const resend = createRoute({ method: "post", path: "/orgs/{org}/invites/{id}/resend", tags, summary: "Send an email invite again", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(z.object({ invite: Invite })), ...errorResponses } });
 const revoke = createRoute({ method: "delete", path: "/orgs/{org}/invites/{id}", tags, summary: "Revoke an invite", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const preview = createRoute({ method: "get", path: "/invites/{token}", tags, summary: "What an invite link grants (public)", request: { params: TokenParam }, responses: { 200: jsonRes(InvitePreview), ...errorResponses } });
 const accept = createRoute({ method: "post", path: "/invites/{token}/accept", tags, summary: "Join the organization", request: { params: TokenParam }, responses: { 200: jsonRes(AcceptedInvite), ...errorResponses } });
@@ -28,7 +29,7 @@ export interface NewInvite {
 	orgName: string;
 	createdBy: { id: string; name: string };
 	email?: string;
-	role: "admin" | "member" | "viewer";
+	role: "admin" | "member" | "viewer" | "guest";
 	maxUses?: number;
 	workspaceId?: string;
 	workspaceRole?: "editor" | "viewer";
@@ -98,6 +99,12 @@ export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 				.where(and(eq(orgMember.orgId, scope.org.id), eq(user.email, body.email)));
 			if (already) throw new RequestError(409, "already_member", "That person is already a member.");
 		}
+		// A guest is invited to a project: without one they would see nothing.
+		if (body.role === "guest" && !body.workspaceId) throw new RequestError(400, "guest_needs_project", "Choose the project the guest joins.");
+		if (body.workspaceId) {
+			const [ws] = await db.select({ id: workspace.id }).from(workspace).where(and(eq(workspace.id, body.workspaceId), eq(workspace.orgId, scope.org.id)));
+			if (!ws) throw new RequestError(404, "workspace_not_found");
+		}
 		const { row, url } = await createInvite(deps, {
 			orgId: scope.org.id,
 			orgName: scope.org.name,
@@ -105,8 +112,31 @@ export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 			email: body.email,
 			role: body.role,
 			maxUses: body.maxUses,
+			workspaceId: body.workspaceId,
+			workspaceRole: body.workspaceId ? (body.workspaceRole ?? (body.role === "viewer" ? "viewer" : "editor")) : undefined,
 		});
 		return c.json({ invite: toInvite(row, scope.auth.user.name), url }, 200);
+	});
+
+	v1.openapi(resend, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param");
+		const scope = await requireOrgAdmin(c, orgRef);
+		await limiter.hit(`invite:${scope.org.id}`, LIMITS.invite);
+		const [old] = await db.select().from(orgInvite).where(and(eq(orgInvite.id, id), eq(orgInvite.orgId, scope.org.id), isNull(orgInvite.revokedAt)));
+		if (!old) throw new RequestError(404, "invite_not_found");
+		if (!old.email) throw new RequestError(409, "invite_is_link", "A link invite has no address to send to; copy the link instead.");
+		// The token is only stored hashed, so a resend is a fresh invite that replaces the old one.
+		const { row } = await createInvite(deps, {
+			orgId: scope.org.id,
+			orgName: scope.org.name,
+			createdBy: scope.auth.user,
+			email: old.email,
+			role: old.role === "owner" ? "admin" : old.role,
+			workspaceId: old.workspaceId ?? undefined,
+			workspaceRole: old.workspaceRole === "editor" || old.workspaceRole === "viewer" ? old.workspaceRole : undefined,
+		});
+		await db.update(orgInvite).set({ revokedAt: new Date() }).where(eq(orgInvite.id, old.id));
+		return c.json({ invite: toInvite(row, scope.auth.user.name) }, 200);
 	});
 
 	v1.openapi(list, async (c) => {
@@ -167,7 +197,14 @@ export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 				.returning({ id: orgInvite.id });
 			if (!claimed) throw new RequestError(404, "invite_not_found", "This invite is no longer valid.");
 			await db.insert(orgMember).values({ orgId: found.org.id, userId: auth.user.id, role: found.invite.role }).onConflictDoNothing();
-
+			// "Start new members in": a member (not a guest) lands in the org's starting project too.
+			if (found.org.startMembersIn && found.invite.role !== "guest" && found.invite.workspaceId !== found.org.startMembersIn) {
+				await db
+					.insert(workspaceMember)
+					.values({ workspaceId: found.org.startMembersIn, userId: auth.user.id, role: found.invite.role === "viewer" ? "viewer" : "editor" })
+					.onConflictDoNothing()
+					.catch(() => undefined);
+			}
 		}
 		// Someone a team invited skips the early-access queue: the organization vouches for them.
 		if (!auth.user.approvedAt) await db.update(user).set({ approvedAt: new Date() }).where(and(eq(user.id, auth.user.id), isNull(user.approvedAt)));

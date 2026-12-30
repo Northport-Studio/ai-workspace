@@ -2,6 +2,8 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin, RequestError, workspaceHref } from "@yard/shared";
 import {
 	ActiveModList,
+	FoldMods,
+	FoldModsResult,
 	CreateModDraft,
 	CreateModWebhook,
 	DecideModDraft,
@@ -53,9 +55,11 @@ import { cookieOptions } from "../auth/session.ts";
 import { safeNext } from "../lib/github/oauth-state.ts";
 import { disconnectOAuth, finishOAuth, MOD_OAUTH_CALLBACK, modOAuthStates, oauthStatus, startOAuth } from "../lib/mods/oauth.ts";
 import type { App, AppEnv } from "../app.ts";
-import { container, modInstall } from "../db/schema/index.ts";
+import { container, modInstall, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { activeDto, activeMods, allowedNeeds, setAllowedNeeds, clearKv, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, listKv, modItemId, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
+import { foldMods } from "../lib/mods/fold.ts";
+import { requireOrgAdmin } from "../lib/scope.ts";
+import { activeDto, activeMods, allowedNeeds, setAllowedNeeds, clearKv, featuresOff, findMod, foldedInto, getKv, installsOf, isOn, kvChanged, listKv, modItemId, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
 import { modRuns } from "../lib/mods/runs.ts";
 import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, pendingDraft, pendingDrafts, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
@@ -135,6 +139,7 @@ const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEq
 const kvList = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/kv", tags, summary: "What a mod keeps that I can see (mine, the project's, the org's): keys and sizes, not values", request: { params: ModParam, query: PlaceQuery }, responses: { 200: jsonRes(ModKvList), ...errorResponses } });
 const kvClear = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/kv", tags, summary: "Clear cache: every value a mod keeps for me, the project or (admins) the org", request: { params: ModParam, query: KvQuery }, responses: { 200: jsonRes(ModKvList), ...errorResponses } });
 const runsList = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/runs", tags, summary: "A mod's runs here, newest first, with who ran each, its steps and how it ended", request: { params: ModParam }, responses: { 200: jsonRes(ModRunList), ...errorResponses } });
+const fold = createRoute({ method: "post", path: "/orgs/{org}/mods/fold", tags, summary: "Fold mods into their core apps for the org (tickets and plan into Items, everything into Files), or take that back; org admins, idempotent", request: { params: z.object({ org: z.string() }), body: jsonBody(FoldMods) }, responses: { 200: jsonRes(FoldModsResult), ...errorResponses } });
 const kvSet = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/kv/{key}", tags, summary: "Keep a value in a mod's key–value cache (null removes it)", request: { params: KvParam, query: KvQuery, body: jsonBody(SetModKv) }, responses: { 200: jsonRes(ModKvValue), ...errorResponses } });
 
 /**
@@ -211,6 +216,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 				projectId: null,
 				on: false,
 				feature: null,
+				foldedInto: null,
 				installs: [],
 				surfaces: [],
 				copiedTo: null,
@@ -243,6 +249,15 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 	}
 
 	// Before `/mods/{mod}/…`: `reload` is not a mod.
+	v1.openapi(fold, async (c) => {
+		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
+		const body = c.req.valid("json");
+		const result = await foldMods(db, scope.org.id, scope.auth.user.id, { mods: body.mods, undo: body.undo });
+		const spaces = await db.select({ id: workspace.id }).from(workspace).where(eq(workspace.orgId, scope.org.id));
+		for (const ws of spaces) for (const m of result.folded) changed({ orgId: scope.org.id, workspaceId: ws.id, userId: scope.auth.user.id, projectId: null }, m.id);
+		return c.json(result, 200);
+	});
+
 	v1.openapi(reload, async (c) => {
 		const ws = c.req.valid("param").ws;
 		const project = c.req.valid("query").project;
@@ -297,6 +312,8 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const body = c.req.valid("json");
 		const actor = await actorFor(c, params.ws, body.scope === "user" ? "view" : "edit", body.scope === "project" ? body.scopeId : undefined);
 		const entry = await findMod(db, actor, params.mod);
+		const into = foldedInto(entry, await installsOf(db, actor.orgId, entry.id));
+		if (into) throw new RequestError(409, "mod_folded", `${entry.checked.manifest?.name ?? entry.id} is part of ${into} now: it can't be turned on or off.`, { foldedInto: into });
 		let scopeId: string;
 		if (body.scope === "user") scopeId = actor.userId;
 		else if (body.scope === "project") {

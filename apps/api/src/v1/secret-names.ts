@@ -7,8 +7,8 @@
  */
 import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin, newId, RequestError } from "@yard/shared";
-import { CreateSecretNameBody, RequestSecretNameBody, SecretNameList, SecretNameValue, SecretNameView, UpdateSecretNameBody } from "@yard/shared/contract";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { CreateSecretNameBody, PutProjectSecretBody, RequestSecretNameBody, SecretNameList, SecretNameText, SecretNameValue, SecretNameView, UpdateSecretNameBody } from "@yard/shared/contract";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { agent, project, secretName } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -16,6 +16,7 @@ import { audit } from "../lib/admin.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { hasCustomerSecret, putCustomerSecret } from "../lib/vault.ts";
+import { requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["vault"];
 const OrgParam = z.object({ org: z.string() });
@@ -27,6 +28,14 @@ const create = createRoute({ method: "post", path: "/orgs/{org}/secret-names", t
 const update = createRoute({ method: "patch", path: "/orgs/{org}/secret-names/{id}", tags, summary: "Rename a secret or change who sees it (org admins); its stored value is not touched", request: { params: NameParam, body: jsonBody(UpdateSecretNameBody) }, responses: { 200: jsonRes(SecretNameView), ...errorResponses } });
 const putValue = createRoute({ method: "put", path: "/orgs/{org}/secret-names/{id}/value", tags, summary: "Enter the value of a secret named here, or one an agent asked for (org admins)", request: { params: NameParam, body: jsonBody(SecretNameValue) }, responses: { 200: jsonRes(SecretNameView), ...errorResponses } });
 const request = createRoute({ method: "post", path: "/orgs/{org}/secret-names/requests", tags, summary: "Ask for a secret by name, for an agent; an org admin enters its value", request: { params: OrgParam, body: jsonBody(RequestSecretNameBody) }, responses: { 200: jsonRes(SecretNameView), ...errorResponses } });
+
+const ProjectParam = z.object({ project: z.string() });
+const ProjectSecretParam = ProjectParam.extend({ name: SecretNameText });
+const projectList = createRoute({ method: "get", path: "/projects/{project}/secrets", tags, summary: "A project's secrets, by name only (never a value); `owners` ones only for whoever set them and org admins", request: { params: ProjectParam }, responses: { 200: jsonRes(SecretNameList), ...errorResponses } });
+const projectPut = createRoute({ method: "put", path: "/projects/{project}/secrets/{name}", tags, summary: "Set a project secret: the body is the value sealed to the org vault, never plaintext (project editors)", request: { params: ProjectSecretParam, body: jsonBody(PutProjectSecretBody) }, responses: { 200: jsonRes(SecretNameView), ...errorResponses } });
+
+/** Who sees a name: `members` ones every member does; `owners` ones whoever named it and org admins. */
+export const canSeeSecretName = (row: Pick<Row, "visibility" | "createdBy">, userId: string, admin: boolean): boolean => admin || row.visibility === "members" || row.createdBy === userId;
 
 const notFound = () => new RequestError(404, "not_found", "No such secret.");
 const taken = () => new RequestError(409, "name_taken", "A secret of that name is already there.");
@@ -77,7 +86,7 @@ export function registerSecretNameRoutes(v1: App, deps: AppDeps): void {
 		if (projectId) await findProject(scope.org.id, projectId);
 		const where = [eq(secretName.orgId, scope.org.id)];
 		if (projectId) where.push(eq(secretName.projectId, projectId));
-		if (!isOrgAdmin(scope.role)) where.push(eq(secretName.visibility, "members"));
+		if (!isOrgAdmin(scope.role)) where.push(or(eq(secretName.visibility, "members"), eq(secretName.createdBy, scope.auth.user.id))!);
 		const rows = await deps.db.select().from(secretName).where(and(...where)).orderBy(asc(secretName.name), asc(secretName.id));
 		return c.json({ names: await Promise.all(rows.map((r) => view(deps, r))) }, 200);
 	});
@@ -88,7 +97,7 @@ export function registerSecretNameRoutes(v1: App, deps: AppDeps): void {
 		await findProject(scope.org.id, body.projectId);
 		if (!body.sealed && body.value === undefined) throw new RequestError(400, "missing_value", "Enter the secret's value.");
 		const id = newId("snm");
-		const row = await insert({ id, orgId: scope.org.id, projectId: body.projectId, name: body.name, sealedScope: "org", sealedOwner: scope.org.id, sealedName: `secret:${id}`, visibility: body.visibility });
+		const row = await insert({ id, orgId: scope.org.id, projectId: body.projectId, name: body.name, sealedScope: "org", sealedOwner: scope.org.id, sealedName: `secret:${id}`, visibility: body.visibility, createdBy: scope.auth.user.id });
 		try {
 			await putCustomerSecret(deps, "org", scope.org.id, row.sealedName, scope.org.id, { sealed: body.sealed ?? null, value: body.value ?? null });
 		} catch (err) {
@@ -147,12 +156,49 @@ export function registerSecretNameRoutes(v1: App, deps: AppDeps): void {
 			.from(secretName)
 			.where(and(eq(secretName.orgId, scope.org.id), body.projectId ? eq(secretName.projectId, body.projectId) : isNull(secretName.projectId), eq(secretName.name, body.name)));
 		if (had) {
-			if (had.visibility !== "members" && !isOrgAdmin(scope.role)) throw taken();
+			if (!canSeeSecretName(had, scope.auth.user.id, isOrgAdmin(scope.role))) throw taken();
 			return c.json(await view(deps, had), 200);
 		}
 		const id = newId("snm");
 		const row = await insert({ id, orgId: scope.org.id, projectId: body.projectId, name: body.name, sealedScope: "org", sealedOwner: scope.org.id, sealedName: `secret:${id}`, visibility: "members", requestedByAgentId: body.agentId, requestedAt: new Date() });
 		await audit(deps, c, { actorId: scope.auth.user.id, action: "secret_name.request", targetKind: "secret_name", targetId: row.id, payload: { orgId: scope.org.id, name: row.name, agentId: body.agentId } });
+		return c.json(await view(deps, row), 200);
+	});
+
+	v1.openapi(projectList, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
+		const admin = isOrgAdmin(scope.orgRole);
+		const rows = await deps.db.select().from(secretName).where(and(eq(secretName.orgId, scope.org.id), eq(secretName.projectId, scope.workspace.id))).orderBy(asc(secretName.name));
+		const seen = rows.filter((r) => canSeeSecretName(r, scope.auth.user.id, admin));
+		return c.json({ names: await Promise.all(seen.map((r) => view(deps, r))) }, 200);
+	});
+
+	v1.openapi(projectPut, async (c) => {
+		const { project: projectId, name } = c.req.valid("param");
+		const scope = await requireWorkspace(c, projectId, "edit");
+		const admin = isOrgAdmin(scope.orgRole);
+		const body = c.req.valid("json");
+		const [had] = await deps.db.select().from(secretName).where(and(eq(secretName.orgId, scope.org.id), eq(secretName.projectId, scope.workspace.id), eq(secretName.name, name)));
+		let row: Row;
+		if (had) {
+			// One the caller cannot see is not there for them; one they see but do not own is an admin's or its owner's to change.
+			if (!canSeeSecretName(had, scope.auth.user.id, admin)) throw notFound();
+			if (!admin && had.createdBy !== scope.auth.user.id) throw new RequestError(403, "forbidden", "Only whoever set this secret, or an org admin, can change it.");
+			if (!ownValue(had)) throw new RequestError(409, "secret_elsewhere", "This secret's value is set where it is used (the action, app or monitor).");
+			row = had;
+			if (body.visibility && body.visibility !== had.visibility) [row] = (await deps.db.update(secretName).set({ visibility: body.visibility }).where(eq(secretName.id, had.id)).returning()) as [Row];
+		} else {
+			const id = newId("snm");
+			row = await insert({ id, orgId: scope.org.id, projectId: scope.workspace.id, name, sealedScope: "org", sealedOwner: scope.org.id, sealedName: `secret:${id}`, visibility: body.visibility ?? "owners", createdBy: scope.auth.user.id });
+		}
+		try {
+			// Sealed only: the body has no plaintext field, so the API never holds the value.
+			await putCustomerSecret(deps, "org", scope.org.id, row.sealedName, scope.org.id, { sealed: body.sealed, value: null });
+		} catch (err) {
+			if (!had) await deps.db.delete(secretName).where(eq(secretName.id, row.id));
+			throw err;
+		}
+		await audit(deps, c, { actorId: scope.auth.user.id, action: "secret_name.set", targetKind: "secret_name", targetId: row.id, payload: { orgId: scope.org.id, projectId: scope.workspace.id, name: row.name } });
 		return c.json(await view(deps, row), 200);
 	});
 }

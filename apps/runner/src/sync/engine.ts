@@ -6,7 +6,7 @@ import { ARCHIVED_DIR, layoutVersion, USER_HOME_DIR, workspaceDirs, YARD_UNSYNCE
 import { openUnder, type Opened } from "../fs/safe.ts";
 import { log } from "../log.ts";
 import { writeFileAtomic } from "../persist.ts";
-import { diffManifest, type Manifest, type ManifestMove, validMove } from "./manifest.ts";
+import { diffManifest, type Manifest, type ManifestMove, readManifest, validMove } from "./manifest.ts";
 
 const movesFile = (stateDir: string, workspaceId: string) => join(stateDir, "sync", `${workspaceId}.moves.json`);
 
@@ -104,7 +104,7 @@ export class SyncEngine {
 		const file = this.manifestFile(workspaceId);
 		if (!existsSync(file)) return null;
 		try {
-			return JSON.parse(readFileSync(file, "utf8")) as Manifest;
+			return readManifest(JSON.parse(readFileSync(file, "utf8")));
 		} catch {
 			return null;
 		}

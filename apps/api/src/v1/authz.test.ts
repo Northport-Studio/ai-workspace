@@ -104,6 +104,7 @@ const ROUTES: Record<string, Route> = {
 	// One's own connections only: anyone else's id is not found (asserted in github-connections.test.ts).
 	"GET /v1/github/connections": { policy: "user" },
 	"PUT /v1/github/connections/{id}/default": { policy: "user" },
+	"PATCH /v1/github/connections/{id}": { policy: "user", body: { label: "Work" } },
 	"GET /v1/github/connections/{id}/repos": { policy: "user" },
 	"DELETE /v1/github/connections/{id}": { policy: "user" },
 	"GET /v1/agent/catalog": { policy: "user" },
@@ -222,12 +223,18 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}": { policy: "org.member" },
 	"PATCH /v1/orgs/{org}": { policy: "org.admin", body: { retentionDays: 90 } },
 	"DELETE /v1/orgs/{org}": { policy: "org.owner" },
+	"POST /v1/orgs/{org}/transfer": { policy: "org.owner", body: { userId: "usr_nobody" } },
+	"GET /v1/orgs/{org}/people": { policy: "org.member" },
+	"GET /v1/orgs/{org}/agent-roster": { policy: "org.member" },
+	"GET /v1/me/notification-prefs": { policy: "user" },
+	"PUT /v1/me/notification-prefs": { policy: "user", body: { digest: "weekly" } },
 	"GET /v1/orgs/{org}/members": { policy: "org.member" },
 	"PATCH /v1/orgs/{org}/members/{userId}": { policy: "org.admin", body: { role: "member" } },
 	"DELETE /v1/orgs/{org}/members/{userId}": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/invites": { policy: "org.admin", body: { role: "member" } },
 	"GET /v1/orgs/{org}/invites": { policy: "org.admin" },
 	"DELETE /v1/orgs/{org}/invites/{id}": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/invites/{id}/resend": { policy: "org.admin", skipAllowed: true },
 	"GET /v1/orgs/{org}/api-keys": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/api-keys": { policy: "org.admin", body: { name: "deploy", scopes: ["read"] } },
 	"POST /v1/orgs/{org}/api-keys/{id}/rotate": { policy: "org.admin", body: { graceHours: 0 } },
@@ -313,6 +320,24 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/orgs/{org}/secret-names/{id}": { policy: "org.admin", body: { visibility: "members" } },
 	"PUT /v1/orgs/{org}/secret-names/{id}/value": { policy: "org.admin", body: { value: "authz-secret-value" } },
 	"POST /v1/orgs/{org}/secret-names/requests": { policy: "org.member", body: { name: "AUTHZ_REQUESTED" } },
+	"GET /v1/projects/{project}/secrets": { policy: "ws.view" },
+	"PUT /v1/projects/{project}/secrets/{name}": { policy: "ws.edit", body: { sealed: { id: "sec_aaaaaaaaaaaaaaaaaaaaaaaaaa", sealed: `yv1.vlt_authzfixture.${"A".repeat(43)}.${"B".repeat(16)}.${"C".repeat(22)}` } } },
+	// O19: machines. `{id}` is the org's runner: org admins manage it (a personal one is its owner's). The body's org is filled in below.
+	"GET /v1/orgs/{org}/machines": { policy: "org.member" },
+	"PATCH /v1/runners/{id}/storage": { policy: "org.admin", body: { org: "", mode: "full" } },
+	"PUT /v1/runners/{id}/keep": { policy: "org.admin", body: { org: "", projectIds: [] } },
+	"PATCH /v1/orgs/{org}/machine-policy": { policy: "org.admin", body: { warnGb: 50 } },
+	// Org members (not org viewers or guests): an admin's code adds an org machine, a member's a personal one.
+	"POST /v1/orgs/{org}/machine-codes": { policy: "org.member", body: { name: "authz-box" } },
+	"POST /v1/machine-codes/redeem": { policy: "public", body: { code: "ymc_not_a_real_code", name: "authz-box" } },
+	// O26: billing. No provider here: checkout and the portal answer 404 `not_found`, turning backup on 402.
+	"GET /v1/pricing": { policy: "public" },
+	"GET /v1/orgs/{org}/billing": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/billing/checkout": { policy: "org.admin", body: { plan: "studio", interval: "month" } },
+	"POST /v1/orgs/{org}/billing/portal": { policy: "org.admin" },
+	"PUT /v1/orgs/{org}/backup": { policy: "org.admin", body: { on: false } },
+	"POST /v1/billing/webhook": { policy: "public" },
+	"GET /v1/orgs/{org}/usage/run-minutes": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
@@ -814,6 +839,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/mods/reload": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/mods": { policy: "ws.edit", body: { id: "authz-new", name: "Authz new" } },
 	"PUT /v1/workspaces/{ws}/mods/{mod}/enabled": { policy: "ws.edit", body: { scope: "workspace", enabled: true } },
+	// Undo is idempotent and leaves nothing behind here (mods-fold.test.ts folds for real).
+	"POST /v1/orgs/{org}/mods/fold": { policy: "org.admin", body: { mods: ["everything"], undo: true } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/drafts": { policy: "ws.edit", body: { summary: "Kinder rules", files: { "rules.md": "Be kind." } } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/drafts/{draft}/decision": { policy: "ws.edit", body: { decision: "refine", feedback: "Shorter" } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/restore": { policy: "ws.edit", body: { rev: 1 } },
@@ -1080,6 +1107,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}/items": { policy: "org.member" },
 	"GET /v1/projects/{project}/items": { policy: "ws.view" },
 	"POST /v1/projects/{project}/items": { policy: "ws.edit", body: { title: "Authz item" } },
+	"POST /v1/projects/{project}/items/import": { policy: "ws.edit", body: { text: "title\nAuthz imported" } },
 	"GET /v1/orgs/{org}/items/{ref}": { policy: "ws.view" },
 	"PATCH /v1/items/{id}": { policy: "ws.edit", body: { priority: "high" } },
 	"POST /v1/items/{id}/move-project": { policy: "ws.edit" },
@@ -1142,6 +1170,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/apps/{id}/move": { policy: "ws.edit", body: { runnerId: "set in beforeAll" }, skipAllowed: true },
 	"GET /v1/apps/{id}/logs": { policy: "ws.view" },
 	"GET /v1/apps/{id}/deploys": { policy: "ws.view" },
+	// The app page's Config, Ports and Data tabs (A71): its app.yaml, read on the runner.
+	"GET /v1/apps/{id}/config": { policy: "ws.view" },
 	"GET /v1/hosted/apps/gate": { policy: "public", query: "url=https%3A%2F%2Fnope.example.net%2F" },
 	// A wrong password is refused with 403 (hosted-apps.test.ts).
 	"POST /v1/hosted/apps/unlock": { policy: "public", body: { url: "https://nope.example.net/", password: "nope" }, skipAllowed: true },
@@ -1165,6 +1195,9 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/projects/{project}/automations": { policy: "ws.view" },
 	"POST /v1/projects/{project}/automations/write-bundles": { policy: "ws.edit" },
 	"GET /v1/automations/{id}": { policy: "ws.view" },
+	// A58: the flow editor makes automations and saves their flows with edit access.
+	"POST /v1/projects/{project}/automations": { policy: "ws.edit", body: { flow: { schema: "yard/flow@1", name: "authz-made", title: "Made", steps: [{ id: "a", name: "A", type: "script", run: "true" }] } } },
+	"PUT /v1/automations/{id}/flow": { policy: "ws.edit", body: { flow: { schema: "yard/flow@1", name: "authz-made", title: "Saved", steps: [{ id: "a", name: "A", type: "script", run: "true" }] } } },
 	// A55, A56, A62: runs, triggers, health and import. No runner: a call that gets through ends in runner_offline.
 	"GET /v1/projects/{project}/automations/health": { policy: "ws.view" },
 	"POST /v1/projects/{project}/automations/import": { policy: "ws.edit", body: { format: "curl", source: "curl https://example.com/health", dryRun: true } },
@@ -1434,6 +1467,8 @@ beforeAll(async () => {
 	await db.insert(integration).values({ objectId: itg, orgId, projectId: ws, name: "authz-fixture", title: "Authz fixture", version: 1, prompt: "Read the orders.", createdBy: owner.id });
 	ids["id@built-integrations"] = itg;
 	(ROUTES["POST /v1/orgs/{org}/built-integrations"]!.body as { project: string }).project = ws;
+	(ROUTES["PATCH /v1/runners/{id}/storage"]!.body as { org: string }).org = ids.org!;
+	(ROUTES["PUT /v1/runners/{id}/keep"]!.body as { org: string }).org = ids.org!;
 	// Some sixty rows and calls: a few seconds, more when every core runs a test file.
 }, 30_000);
 afterAll(() => t.close());
@@ -1556,8 +1591,21 @@ describe("a feature that is off", () => {
 	});
 
 	for (const feature of FEATURES) {
-		test(`${feature}: off answers 404 on each of its routes, on brings them back`, async () => {
+		// A folded mod's feature (plan O59: plan into Items, everything into Files) can't be turned off: its routes stay on.
+		const folded = () => Boolean(byYardMods().get(modOf(feature))?.checked.manifest?.foldedInto);
+		test(`${feature}: off answers 404 on each of its routes, on brings them back (folded: always on)`, async () => {
 			const routes = routesOf(feature);
+			if (folded()) {
+				const wrong: string[] = [];
+				for (const [key, route] of routes) {
+					const actor = callerOf(route);
+					if (!actor) continue;
+					const got = await call(key, route, actor);
+					if (got.code === "feature_off") wrong.push(`${key} as ${actor}: ${got.status} ${got.code}`);
+				}
+				expect(wrong).toEqual([]);
+				return;
+			}
 			await turn(feature, false);
 			const wrong: string[] = [];
 			const off = new Map<string, string>();

@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RequestError } from "@yard/shared";
 import { type ActiveMod, type ModFiles, type ModInstallDto, type ModLink, type ModSummary, modProvider } from "@yard/shared/contract";
-import { agentNeeds, checkModFiles, rebaseModFiles, FEATURES, featureOfMod, grantedNeeds, guardedNeeds, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
+import { agentNeeds, checkModFiles, rebaseModFiles, FEATURES, featureOfMod, foldOf, grantedNeeds, guardedNeeds, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey, type FoldTarget } from "@yard/shared/mod";
 import { MODULE_PREFIX, modFrames } from "@yard/shared/view";
 import { and, eq, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
@@ -185,9 +185,32 @@ export async function findMod(db: Db, place: ModPlace, modId: string): Promise<M
 		ensureKinds(entry);
 		return entry;
 	}
-	const byYard = byYardMods().get(modId) ?? projectModsOf(place.projectId).find((m) => m.id === modId);
+	const byYard = byYardMods().get(modId) ?? projectModsOf(place.projectId).find((m) => m.id === modId) ?? foldedStub(modId);
 	if (!byYard) throw new RequestError(404, "mod_not_found", `No mod "${modId}"`);
 	return byYard;
+}
+
+/**
+ * A folded mod whose folder is gone (plan O59): its id keeps resolving, as a By Yard mod with nothing in it but where
+ * it went, so old links and installs still find it.
+ */
+function foldedStub(modId: string): ModEntry | null {
+	const fold = foldOf(modId);
+	if (!fold) return null;
+	const manifest = { id: modId, name: modId.charAt(0).toUpperCase() + modId.slice(1).replace(/-/g, " "), version: "1.0.0", by: "yard", description: `Folded into ${fold.into}.`, foldedInto: fold.into };
+	const files: ModFiles = { "mod.json": JSON.stringify(manifest) };
+	return { id: modId, source: "byyard", home: "byyard", homeId: null, origin: null, files, rev: 0, checked: checkMod(files, modId, true), copiedFrom: null, baseFiles: null };
+}
+
+/**
+ * The core app a mod was folded into (plan O59): its manifest's `foldedInto`, or an org install row marked by
+ * `POST /orgs/{org}/mods/fold`. Null while it is still a mod. A folded mod is never on, but the feature it is stays on.
+ */
+export function foldedInto(entry: ModEntry, installs: InstallRow[]): FoldTarget | null {
+	const declared = entry.checked.manifest?.foldedInto;
+	if (declared) return declared;
+	const row = installs.find((i) => i.modId === entry.id && i.foldedInto);
+	return (row?.foldedInto as FoldTarget | null | undefined) ?? null;
 }
 
 type InstallRow = typeof modInstall.$inferSelect;
@@ -219,6 +242,7 @@ function relevant(installs: InstallRow[], modId: string, place: ModPlace): Insta
 /** Whether a mod is on at a place. A mod with problems is never on. */
 export function isOn(entry: ModEntry, installs: InstallRow[], place: ModPlace): boolean {
 	if (!entry.checked.manifest || entry.checked.problems.length > 0) return false;
+	if (foldedInto(entry, installs)) return false;
 	const decided = relevant(installs, entry.id, place)[0];
 	if (decided) return decided.enabled;
 	if (entry.source === "byyard") return true;
@@ -234,7 +258,8 @@ export async function seedWorkspaceMods(db: Db, orgId: string, workspaceId: stri
 	if (startOn.includes("all")) return;
 	const decided = new Set((await installsOf(db, orgId)).filter((i) => i.scope === "org").map((i) => i.modId));
 	const values = [...byYardMods().values()]
-		.filter((entry) => !startOn.includes(entry.id) && !decided.has(entry.id))
+		// A folded mod (plan O59) is never on: nothing to decide.
+		.filter((entry) => !startOn.includes(entry.id) && !decided.has(entry.id) && !entry.checked.manifest?.foldedInto)
 		.map((entry) => ({ orgId, modId: entry.id, scope: "workspace" as const, scopeId: workspaceId, source: "byyard" as const, version: entry.checked.manifest?.version ?? "0.0.0", enabled: false, installedBy: by }));
 	if (values.length) await db.insert(modInstall).values(values).onConflictDoNothing();
 }
@@ -288,6 +313,7 @@ export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], in
 			origin: entry.origin,
 			on: isOn(entry, all, place),
 			feature: featureOfEntry(entry),
+			foldedInto: foldedInto(entry, all),
 			installs: relevant(all, entry.id, place).map(installDto),
 			surfaces: modSurfaces(entry.checked),
 			copiedTo: entry.source === "byyard" ? (copies.find((c) => c.copiedFrom === entry.id && homeVisible(c, place))?.modId ?? null) : null,
@@ -354,7 +380,8 @@ export async function featuresOff(db: Db, place: ModPlace): Promise<FeatureKey[]
 	return FEATURES.filter((key) => {
 		const claims = entries.filter((e) => featureOfEntry(e) === key);
 		if (!claims.length) return shipped.has(key);
-		return !claims.some((entry) => isOn(entry, installs, place));
+		// A folded mod's feature lives on in the core app it went to: it never turns the feature off.
+		return !claims.some((entry) => isOn(entry, installs, place) || foldedInto(entry, installs) !== null);
 	});
 }
 

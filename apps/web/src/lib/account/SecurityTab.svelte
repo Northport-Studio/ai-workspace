@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from "svelte";
 	import { Banner, Button, CodeInput, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, QrCode, RecoveryCodes, Select, SettingsHeading, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import type { User } from "#lib/state/auth.svelte.ts";
 	import { groupSecret } from "#lib/format/security.ts";
@@ -13,6 +14,7 @@
 
 	const view = new SecurityTabView();
 	const { security, changePassword, enable, disable, enableEmail, disableEmail, choosePreferred, copyCodes, downloadCodes, copySecret, addPasskey, confirmRemove } = view;
+	onMount(view.mount);
 
 	const used = (iso: string | null) => (iso ? `last used ${relativeTime(iso)}` : "not used yet");
 </script>

@@ -1,15 +1,19 @@
 import { auth } from "#lib/state/auth.svelte.ts";
 import { CONTEXT_DEFAULTS, contextDefaults, type ProjectDefault, type WorkspaceDefault } from "#lib/format/default-context.ts";
 import { preferences } from "#lib/state/preferences.svelte.ts";
+import type { FirstProjectStart } from "./first-project.ts";
 
 /**
- * The two steps a new account is shown once, before the app: how Yard looks (kept in this browser, applied as it
- * is chosen) and what the agent reads when nothing is selected (kept on the account, saved by "Finish setup").
+ * The three steps a new account is shown once, before the app: how Yard looks (kept in this browser, applied as it
+ * is chosen), what the agent reads when nothing is selected (kept on the account, saved by "Finish setup"), and where
+ * the first project starts: a new organization through the setup wizard, or the place the person was going.
  * "Skip setup" on either step and "Finish setup" both mark the account as done (`POST /v1/auth/me/onboarding`),
  * so the steps are not shown again in any browser.
  */
 export class Onboarding {
-	step = $state<1 | 2>(1);
+	step = $state<1 | 2 | 3>(1);
+	/** The third step: set up a new organization and its first project, or go where the person was going. */
+	start = $state<FirstProjectStart>("setup");
 	workspace = $state<WorkspaceDefault>(CONTEXT_DEFAULTS.workspace);
 	project = $state<ProjectDefault>(CONTEXT_DEFAULTS.project);
 	/** Which button is waiting for the account, so only that one spins. */

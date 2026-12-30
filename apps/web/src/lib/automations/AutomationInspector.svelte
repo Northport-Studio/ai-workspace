@@ -21,6 +21,8 @@
 		ownerName?: string | null;
 		runnerName: string;
 		filesHref?: string | null;
+		/** The flow editor (A58), for an indexed automation. */
+		editHref?: string | null;
 		now?: number;
 		onrun: () => void;
 		ontest: () => void;
@@ -77,6 +79,7 @@
 			<Button variant="ghost" size="sm" icon="flask-conical" disabled={p.busy || !a.indexed} onclick={p.ontest} title="Notify steps post only to you">Test run</Button>
 			<Button variant="ghost" size="sm" icon={a.enabled ? "circle-pause" : "circle-play"} disabled={p.busy || !a.indexed} onclick={() => p.ontoggle(!a.enabled)}>{a.enabled ? "Pause" : "Resume"}</Button>
 			<Button variant="ghost" size="sm" icon="arrow-right-left" disabled={p.busy || !a.indexed} onclick={p.onmove} data-automation-move>Move…</Button>
+			{#if p.editHref && a.indexed}<Button variant="ghost" size="sm" icon="pencil" href={p.editHref} data-automation-edit>Edit</Button>{/if}
 			{#if p.filesHref}<Button variant="ghost" size="sm" icon="folder-open" href={p.filesHref}>Show in Files</Button>{/if}
 		</div>
 

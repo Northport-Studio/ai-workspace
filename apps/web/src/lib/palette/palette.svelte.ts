@@ -1,9 +1,10 @@
 /**
  * The command palette of an open workspace (⌘K / Ctrl+K, the sidebar's search icon): one search over its projects,
  * docs, sheets, prototypes, the chats of its projects, the blocks of its canvas, the settings pages and the quick
- * actions. It searches only what this tab already has. The workspace layout owns one and
- * draws it with the shared `CommandPalette`.
+ * actions. It searches only what this tab already has. The workspace layout owns one and `attach`es it to the global
+ * palette (F40, `#lib/commands`): its rows go in the global search mode, and `show()` opens the global palette.
  */
+import type { GlobalPalette } from "#lib/commands/palette.svelte.ts";
 import { openAccount } from "#lib/account/tabs.ts";
 import { goto } from "$app/navigation";
 import type { Block } from "@yard/shared/canvas";
@@ -89,6 +90,9 @@ const RESULT_KIND: Partial<Record<string, PaletteKind>> = { file: "file", projec
 /** How many projects are suggested before anything is typed. */
 const RECENT_PROJECTS = 5;
 export const HOTKEYS_DOCS = "/docs/reference/hotkeys";
+/** Rows in the global palette while nothing is typed (the suggested ones), and while searching. */
+const IDLE_ROWS = 8;
+const SEARCH_ROWS = 30;
 
 export class CommandPalette {
 	open = $state(false);
@@ -180,13 +184,48 @@ export class CommandPalette {
 	});
 	readonly rows: PaletteCommand[] = $derived(flatten(this.sections));
 
+	#global: GlobalPalette | null = null;
+
+	/** Its rows in the global palette's search mode, until the returned function is called. */
+	attach(global: GlobalPalette): () => void {
+		this.#global = global;
+		const off = global.addSource({
+			id: "here",
+			opened: () => this.#reset(),
+			query: (q) => this.search(q),
+			rows: () =>
+				this.rows.slice(0, this.query.trim() ? SEARCH_ROWS : IDLE_ROWS).map((c) => ({
+					id: c.id,
+					label: c.title,
+					icon: c.icon,
+					type: c.hint,
+					shortcut: c.shortcut,
+					group: c.section,
+					run: ({ newTab }) => {
+						if (newTab && c.href) window.open(c.href, "_blank", "noopener");
+						else c.run();
+					},
+				})),
+		});
+		return () => {
+			off();
+			if (this.#global === global) this.#global = null;
+		};
+	}
+
+	/** Opens the palette: the global one once attached. */
 	show(): void {
+		if (this.#global) return this.#global.show("search");
+		this.#reset();
+		this.open = true;
+	}
+
+	#reset(): void {
 		this.query = "";
 		this.server.set("");
 		this.selected = 0;
 		this.scope = "all";
 		this.actionsFor = null;
-		this.open = true;
 		void this.#loadLists();
 	}
 

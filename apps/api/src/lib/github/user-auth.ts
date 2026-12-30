@@ -168,6 +168,13 @@ export class GithubUsers {
 		return { ...row, isDefault: true };
 	}
 
+	/** Names a connection ("Work"); an empty name clears it. */
+	async setLabel(userId: string, connectionId: string, label: string | null): Promise<ConnectionRow> {
+		const row = await this.connection(userId, connectionId);
+		const [next] = await this.db.update(githubConnection).set({ label: label?.trim() || null, updatedAt: new Date() }).where(eq(githubConnection.id, row.id)).returning();
+		return next ?? row;
+	}
+
 	/** Finishes the OAuth redirect: trades the code for tokens and records the connection. */
 	async connectWithCode(userId: string, code: string, opts: { makeDefault?: boolean } = {}): Promise<ConnectionRow> {
 		const tokens = await this.tokensFromCode(code);
@@ -204,7 +211,7 @@ export class GithubUsers {
 	}
 
 	async describe(row: ConnectionRow): Promise<GithubConnection> {
-		return { id: row.id, login: row.login, name: row.name, email: row.email, kind: row.kind, isDefault: row.isDefault, usable: await this.usable(row), expiresAt: row.expiresAt?.toISOString() ?? null, createdAt: row.createdAt.toISOString() };
+		return { id: row.id, login: row.login, name: row.name, email: row.email, kind: row.kind, label: row.label ?? null, isDefault: row.isDefault, usable: await this.usable(row), expiresAt: row.expiresAt?.toISOString() ?? null, createdAt: row.createdAt.toISOString() };
 	}
 
 	/** The person's default connection, as the one-connection API said it. */

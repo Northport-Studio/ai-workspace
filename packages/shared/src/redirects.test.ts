@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { itemTab, REDIRECT_ROWS, type RedirectLookups, type RedirectRowId, resolveRedirect } from "./redirects.ts";
+import { foldedModRedirect, itemTab, REDIRECT_ROWS, type RedirectLookups, type RedirectRowId, resolveRedirect, rewriteTaskRefs, taskRefItem } from "./redirects.ts";
 
 const lookups: RedirectLookups = {
 	projectKey: async (ws) => ({ main: "ACME", old: "OLD" })[ws] ?? null,
@@ -38,19 +38,40 @@ describe("redirects (DM40)", () => {
 		await goes("/north/w/main/c/fix-login", "/north/ACME/items/ACME-12", "container");
 		await goes("/north/w/main/c/fix-login/overview", "/north/ACME/items/ACME-12", "container");
 		await goes("/north/w/main/c/fix-login/git", "/north/ACME/items/ACME-12?tab=changes", "container");
-		await goes("/north/w/main/c/fix-login/ports", "/north/ACME/items/ACME-12?tab=apps", "container");
+		await goes("/north/w/main/c/fix-login/ports", "/north/ACME/items/ACME-12?tab=preview", "container");
+		await goes("/north/w/main/c/fix-login/sheet", "/north/ACME/items/ACME-12?tab=canvas", "container");
+		await goes("/north/w/main/c/fix-login/talk", "/north/ACME/items/ACME-12", "container");
+		await goes("/north/w/main/c/fix-login?tab=progress", "/north/ACME/items/ACME-12?tab=plan", "container");
 		await goes("/north/w/main/c/fix-login/spec", "/north/ACME/items/ACME-12?tab=plan", "container");
 		await goes("/north/w/main/c/fix-login/attached", "/north/ACME/items/ACME-12?tab=context", "container");
 		await goes("/north/w/main/c/fix-login/mod:board", "/north/ACME/items/ACME-12?tab=mod%3Aboard", "container");
 		// A container that has no item yet keeps its page.
 		await stays("/north/w/main/c/not-moved");
-		expect(itemTab("talk")).toBe("talk");
+		expect(itemTab("talk")).toBeNull();
 		expect(itemTab("nonsense")).toBeUndefined();
 	});
 	test("plan: a task is its item, a cycle a milestone filter", async () => {
 		await goes("/north/w/main/plan?task=tsk_1", "/north/ACME/items/ACME-7", "plan");
 		await goes("/north/w/main/plan?cycle=cyc_1", "/north/ACME/items?milestone=cyc_1", "plan");
 		await goes("/north/w/main/plan", "/north/ACME/items", "plan");
+		// An old task number is the item's number, with no lookup.
+		await goes("/north/w/main/plan?task=T-42", "/north/ACME/items/ACME-42", "plan");
+	});
+	test("T-42: an old task number is KEY-n", () => {
+		expect(taskRefItem("T-42", "ACME")).toBe("ACME-42");
+		expect(taskRefItem("t-007", "ACME")).toBe("ACME-7");
+		expect(taskRefItem("tsk_1", "ACME")).toBeNull();
+		expect(rewriteTaskRefs("Fixes T-42 and (T-7); not AT-3 or T-x", "ACME")).toBe("Fixes ACME-42 and (ACME-7); not AT-3 or T-x");
+	});
+	test("folded-mod: a folded mod's pages land on the app it folded into (O59)", async () => {
+		await goes("/north/w/main/mods/plan", "/north/ACME/items", "folded-mod");
+		await goes("/north/w/main/mods/everything/settings", "/north/ACME/files", "folded-mod");
+		await goes("/north/w/main/health-checks", "/north/ACME/automations", "folded-mod");
+		await goes("/north/ACME/mods/tickets", "/north/ACME/items", "folded-mod");
+		await goes("/north/ACME/mods/hosting", "/north/ACME/apps", "folded-mod");
+		// A mod that stays a mod keeps its page.
+		await stays("/north/ACME/mods/calendar");
+		expect(foldedModRedirect("north", "ACME", "jira")).toBeNull();
 	});
 	test("tickets: the items list", () => goes("/north/w/main/tickets", "/north/ACME/items", "tickets"));
 	test("projects: the items list, closed ones done", async () => {

@@ -1,0 +1,60 @@
+import { defineStory } from "../story.ts";
+import ItemsCrossStory from "./ItemsCrossStory.svelte";
+
+/* The folded mods' views (W21, W23, W24, A14): plan and tickets become Items views, everything becomes Files' lists. */
+export default [
+	defineStory({
+		component: "AllItems",
+		title: "AllItems",
+		section: "collections",
+		note: "/[org]/all/items (W21): every project's items, grouped by project; the filter bar takes tokens (#m-filter adds a field), Group, Sort, Display and Archived",
+		render: ItemsCrossStory,
+		frame: { width: 800, height: 720 },
+		argTypes: { state: { control: "select", options: ["grouped", "ungrouped", "loading"] } },
+		args: { kind: "AllItems", state: "grouped" },
+		presets: { "By project": {}, Ungrouped: { state: "ungrouped" } },
+	}),
+	defineStory({
+		component: "CyclesView",
+		title: "CyclesView",
+		section: "collections",
+		note: "the plan mod folded into Items (W23): Cycles (current, upcoming, past, with progress) and the Backlog (open, in no cycle)",
+		render: ItemsCrossStory,
+		frame: { width: 900, height: 720 },
+		argTypes: { state: { control: "select", options: ["cycles", "backlog"] } },
+		args: { kind: "CyclesView", state: "cycles" },
+		presets: { Cycles: {}, Backlog: { state: "backlog" } },
+	}),
+	defineStory({
+		component: "ImportDialog",
+		title: "ImportDialog",
+		section: "collections",
+		note: "import items from a pasted CSV/TSV sheet (W23), optionally into a new cycle; the preview reads the header as the API does",
+		render: ItemsCrossStory,
+		frame: { width: 720, height: 720 },
+		argTypes: { state: { control: "select", options: ["plain", "cycle"] } },
+		args: { kind: "ImportDialog", state: "cycle" },
+		presets: { "Into a cycle": {}, Plain: { state: "plain" } },
+	}),
+	defineStory({
+		component: "ItemsNavCard",
+		title: "ItemsNavCard",
+		section: "collections",
+		note: "the Items entry's hover card (W24): Needs you, In progress, Backlog, each heading to the filtered list",
+		render: ItemsCrossStory,
+		frame: { width: 340 },
+		argTypes: {},
+		args: { kind: "ItemsNavCard" },
+	}),
+	defineStory({
+		component: "FilesCollection",
+		title: "FilesCollection",
+		section: "files",
+		note: "Files' Recent, Starred and Tray (A14, the everything mod folded into Files): each row a file and its folder",
+		render: ItemsCrossStory,
+		frame: { width: 760, height: 420 },
+		argTypes: { state: { control: "select", options: ["recent", "starred", "tray"] } },
+		args: { kind: "FilesCollection", state: "recent" },
+		presets: { Recent: {}, Starred: { state: "starred" }, Tray: { state: "tray" } },
+	}),
+];

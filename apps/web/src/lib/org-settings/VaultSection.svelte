@@ -6,6 +6,8 @@
 	import { Banner, Button, ConfirmDialog, RunnerVaultApproval, SettingsHeading, SettingRow, SettingsPanel, Status, Tag } from "@yard/shared/ui";
 	import type { OrgState } from "#lib/state/orgs.svelte.ts";
 	import type { VaultHolder } from "#lib/state/vault.svelte.ts";
+	import LoginsCard from "#lib/vault/LoginsCard.svelte";
+	import SecretsCard from "#lib/vault/SecretsCard.svelte";
 	import { VaultSectionView } from "./vault-section.svelte.ts";
 
 	interface Props {
@@ -15,7 +17,7 @@
 	let { orgState }: Props = $props();
 
 	const view = new VaultSectionView(() => orgState);
-	const { vault, setUp, approve, confirmRotate, confirmReset, confirmRevoke } = view;
+	const { vault, names, setUp, approve, confirmRotate, confirmReset, confirmRevoke } = view;
 
 	const SCOPE: Record<VaultHolder["scope"], string> = { org: "Organization", personal: "Personal", official: "Official" };
 
@@ -94,6 +96,13 @@
 		{/if}
 	{/if}
 	{#if vault.error && !vault.busy}<Banner tone="red">{vault.error}</Banner>{/if}
+
+	<!-- A65: what flows name, sealed to this vault: named secrets and the login vault. -->
+	{#if names.error}<Banner tone="red">{names.error}</Banner>{/if}
+	<SecretsCard secrets={names.secrets} loading={!names.loaded} canManage={!!vault.data?.canManage} form={names.secret} formError={names.secretError} busy={names.busy} onopen={(s) => names.openSecret(s)} onedit={(patch) => names.editSecret(patch)} onsave={() => void names.saveSecret()} onclose={() => names.closeSecret()} onvisibility={(id, v) => void names.setVisibility(id, v)} />
+	{#if !names.loginsHidden}
+		<LoginsCard logins={names.logins} loading={!names.loaded} form={names.login} formError={names.loginError} busy={names.busy} onopen={() => names.openLogin()} onedit={(patch) => names.editLogin(patch)} onadd={() => void names.addLogin()} onclose={() => names.closeLogin()} onremove={(id) => void names.removeLogin(id)} />
+	{/if}
 </div>
 
 {#if view.rotating}

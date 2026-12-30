@@ -20,6 +20,7 @@
 				if (scale === "comfortable") root.dataset.scale = "comfortable";
 				if (font === "dyslexic") font = "opendyslexic";
 				if (font === "atkinson" || font === "opendyslexic") root.dataset.font = font;
+				if (localStorage.getItem("yard:motion") === "reduce") root.dataset.motion = "reduce";
 				// A stored theme that no longer exists shows the light or dark it was based on, with no flash
 				// (appearance.svelte.ts holds the same table and rewrites the stored choice; a test keeps them in step).
 				var RETIRED_THEMES = { win98: "light", aislop: "light", minimal: "light", saas: "light", web90s: "light", web2000s: "light", web2010s: "light", terminal: "dark", aqua: "light", enterprise: "light", xmin: "light" };

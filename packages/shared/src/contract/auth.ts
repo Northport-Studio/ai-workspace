@@ -2,6 +2,7 @@ import { z } from "zod";
 import { OrgRole } from "../roles.ts";
 import { PASTE_AS_FILE_MAX, PASTE_AS_FILE_MIN } from "../paste-as-file.ts";
 import { ShellPrefs } from "./shell.ts";
+import { AppearancePrefs } from "./appearance.ts";
 
 export const Email = z
 	.string()
@@ -234,6 +235,8 @@ export const Preferences = z
 			.partial(),
 		/** The app shell's frame (F36): widths, open panels, hidden rail apps, last scope per org (`contract/shell.ts`). */
 		shell: ShellPrefs,
+		/** Theme, type scale, font and motion, the same on every device (You → Appearance, D6). */
+		appearance: AppearancePrefs,
 	})
 	.partial()
 	.meta({ id: "Preferences" });

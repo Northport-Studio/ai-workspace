@@ -107,6 +107,16 @@ export const LayoutItem = z.object({
 });
 export type LayoutItem = z.infer<typeof LayoutItem>;
 
+/** A machine's storage mode for one project, as the API sends it with `sync.pull` and `sync.evict`. */
+export const StoragePolicyParams = z.object({
+	mode: z.enum(["full", "newest", "on_demand", "runner_only"]),
+	keep: z.array(z.string().max(1024)).max(500).default([]),
+	budgetBytes: z.number().min(0).optional(),
+	openedAt: z.number().nullable().optional(),
+	keepDays: z.number().int().min(1).max(365).optional(),
+});
+export type StoragePolicyParams = z.input<typeof StoragePolicyParams>;
+
 export const syncMethods = {
 	/**
 	 * Moves a project home to layout v2 (runtime state under `.yard/runtime/`, docs as `.ydoc`, the canvas as a
@@ -172,6 +182,17 @@ export const syncMethods = {
 	),
 	/** Which of the project's files this machine has, by count, and the bytes they take (for `sync_peer_state`). */
 	"sync.status": defineMethod(z.object({ workspaceId: WorkspaceId }), z.object({ files: z.number().int(), bytes: z.number().int(), scannedAt: z.string().nullable() })),
+	/**
+	 * Fills this machine's copy of a project from the bucket as its storage mode wants (plan O, O22), or all of it
+	 * when `opened` (an on-demand machine where someone opened the project). `paths`: only these (a file or a
+	 * directory). Since 0.71.0.
+	 */
+	"sync.pull": defineMethod(
+		z.object({ workspaceId: WorkspaceId, policy: StoragePolicyParams, opened: z.boolean().default(false), paths: z.array(SyncPath).max(500).optional() }),
+		z.object({ pulled: z.number().int(), bytes: z.number(), present: z.number().int(), missing: z.number().int() }),
+	),
+	/** Lets go of what the storage mode no longer wants; `.yard/` and the keep list never go. Since 0.71.0. */
+	"sync.evict": defineMethod(z.object({ workspaceId: WorkspaceId, policy: StoragePolicyParams }), z.object({ evicted: z.number().int(), freedBytes: z.number() })),
 } as const;
 
 export const syncStreams = {

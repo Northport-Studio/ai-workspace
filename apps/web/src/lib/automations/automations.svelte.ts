@@ -147,10 +147,6 @@ export class AutomationsState {
 		return this.automations.find((a) => a.id === this.selected) ?? null;
 	}
 
-	/** The automations with a button in ⌘K (A61). */
-	get buttons(): AutomationSummary[] {
-		return this.automations.filter((a) => a.button?.palette && a.indexed && !a.draft);
-	}
 
 	/** How many of each kind, for the filter's labels. */
 	counts(kind: KindFilter): number {

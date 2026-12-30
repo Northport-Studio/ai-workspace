@@ -5,6 +5,7 @@
   "by": "yard",
   "icon": "grid",
   "feature": "hosting",
+  "foldedInto": "apps",
   "views": ["views/page.json"],
   "nav": [{ "id": "apps", "label": "Apps", "page": "/apps", "group": 2, "order": 40, "keywords": ["running", "ports", "hosting", "domains", "previews"] }],
   "description": "Run your apps on a computer, with previews of each project and public addresses on your own domains."

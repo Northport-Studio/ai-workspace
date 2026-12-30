@@ -139,6 +139,12 @@ export const modInstall = pgTable(
 		version: text("version").notNull(),
 		enabled: boolean("enabled").notNull().default(true),
 		settings: jsonb("settings").$type<Record<string, unknown>>(),
+		/**
+		 * The core app a folded mod's install was handed to (plan O59; `@yard/shared/mod` FOLDED_MODS): items, automations,
+		 * docs, prototypes, apps, runs or files. Set by `POST /orgs/{org}/mods/fold` (`lib/mods/fold.ts`), cleared by its
+		 * undo; the row is kept so the core app's importer still reads the mod's `mod_kv`.
+		 */
+		foldedInto: text("folded_into"),
 		installedBy: text("installed_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),

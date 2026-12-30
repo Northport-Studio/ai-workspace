@@ -95,9 +95,9 @@ export class GeneralSectionView {
 	confirmDelete = async () => {
 		const orgState = this.orgState();
 		const org = orgState.org;
-		if (!org || this.deleting || this.deleteText.trim() !== org.name) return;
+		if (!org || this.deleting || this.deleteText.trim().toLowerCase() !== org.slug) return;
 		this.deleting = true;
-		const ok = await orgState.remove();
+		const ok = await orgState.remove(this.deleteText);
 		if (!ok) {
 			this.deleting = false;
 			this.deleteError = orgState.error;

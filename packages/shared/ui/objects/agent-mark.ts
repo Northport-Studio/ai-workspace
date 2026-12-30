@@ -20,6 +20,7 @@ export const AGENT_MARKS: Record<string, { label: string; bg: string }> = {
 	codex: { label: "Cx", bg: "var(--provider-openai)" },
 	cursor: { label: "Cu", bg: "var(--provider-cursor)" },
 	grok: { label: "Gk", bg: "var(--provider-x)" },
+	// A mod's agent is not named here (core never names a mod): it gets `fallbackColour` and its name's glyph.
 };
 
 /** A hue for an agent the table does not know, the same for the same id. */

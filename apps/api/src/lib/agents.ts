@@ -14,7 +14,7 @@ import type { AgentTurnParams, SealedBundle, SealedCopy } from "@yard/shared/pro
 import { forRunner, requireOpener as requireOpenerFor, type SealedRow } from "./vault.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 import { requestedBy } from "./requested-by.ts";
-import { enforceCap, releaseAccount } from "./agent-usage.ts";
+import { enforceCap, overCap, releaseAccount } from "./agent-usage.ts";
 
 export type AgentAccountRow = typeof agentAccount.$inferSelect;
 
@@ -47,7 +47,7 @@ export interface AccountLink {
 	orgName: string;
 }
 
-export const toAgentAccount = (row: AgentAccountRow, links: AccountLink[] = []): AgentAccount => ({
+export const toAgentAccount = (row: AgentAccountRow, links: AccountLink[] = [], monthSpentCents = 0): AgentAccount => ({
 	id: row.id,
 	provider: row.provider,
 	label: row.label,
@@ -58,6 +58,10 @@ export const toAgentAccount = (row: AgentAccountRow, links: AccountLink[] = []):
 	email: row.identityEmail ?? null,
 	lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
 	createdAt: row.createdAt.toISOString(),
+	monthlyCapCents: row.monthlyCapCents ?? null,
+	capAction: row.capAction ?? "pause",
+	monthSpentCents,
+	overCap: overCap(row, monthSpentCents),
 });
 
 /** What a turn runs with: which CLI, which model, and whose credentials. */

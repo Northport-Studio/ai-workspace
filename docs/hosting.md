@@ -747,6 +747,48 @@ network `yard-net-<workspace>`, the volumes, the database credentials
   a preview at its next start: a port's own `visibility` wins, then an app
   that says `public`, then this.
 
+## Hosted app objects and their page
+
+A hosted app made from the **Apps** page (`/:org/:scope/apps`) is an object:
+a `.app` bundle in the project with an `app.yaml` (`yard/app@1`, `AppBundle`
+in `packages/shared/src/objects/app.ts`) and a row in `app`
+(`apps/api/src/v1/hosted-apps.ts`). The list's name links to the app's own
+page, `/:org/:scope/apps/<id>` (A71), with five tabs kept in `?tab=`:
+
+- **Overview**: status, project, runner, access, saves, idle stop, address,
+  uptime and the latest starts. Restart, Start and Stop are in the header,
+  and ⌘K has "Restart" and "Open its logs" while the page is open.
+- **Logs**: the app's own lines, the proxy's requests and the starts, as in
+  the list's panel (`AppLogs`).
+- **Config**: `app.yaml` as text, saved through
+  `PUT /v1/objects/{id}/file?path=app.yaml` with its `mtimeMs` as the base,
+  so a newer copy is a conflict and not overwritten. A file that does not read
+  as `yard/app@1` is refused with the schema's errors. A save takes effect at
+  the next deploy. A password is never in the file. ConfigDialog stays the
+  editor for the repository-layer `AppSpec` in the workspace apps above.
+- **Ports**: each port of `app.yaml` with its address (the first one on the
+  app's URL, the others on `<subdomain>-<name>`), who may open it and its
+  forwards.
+- **Data**: what the app keeps (`persistence`), its volumes, the seed folder
+  of a `reset_daily` app and the bundle's deploy records. The volumes' live
+  contents need a runner method that does not exist yet.
+
+The tabs read `GET /v1/apps/{id}/config` (`HostedAppConfig`, `ws.view`): the
+API reads `app.yaml` on the project's runner (`objects.read`) and parses it,
+filling in port defaults. With the runner away it answers `online: false`
+and nothing else.
+
+On a phone (under 640 px) the list is one column. Picking a row opens its
+panel in a bottom sheet with **Open page**. The app page's tabs scroll
+sideways, and Stop moves off the header. The `apps` e2e journey
+(`e2e/apps.test.ts`) covers both widths.
+
+The **App hosting** mod (`mods/hosting`) is folded into Apps (O59:
+`"foldedInto": "apps"` in its `mod.json`, `FOLDED_MODS.hosting`, plan step
+DM41). Its API routes and its workspace page (environments, env values,
+project previews, device links) still work as they did. They move into Apps
+when those parts have a place there.
+
 ## Environments
 
 Named sets of instances of the workspace's apps with no project behind them

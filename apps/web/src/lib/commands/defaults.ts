@@ -61,7 +61,7 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "compose", title: "New in this app", group: "Objects", keys: ["C"], menu: "File", icon: "plus", keywords: "compose create" },
 	{ id: "rename", title: "Rename", group: "Objects", keys: ["F2"], menu: "Edit", icon: "pencil" },
 	{ id: "link.to", title: "Link to…", group: "Objects", keys: ["Mod+L"], menu: "Object", icon: "link", keywords: "relate connect" },
-	{ id: "view.raw", title: "View raw", group: "Objects", keys: ["Mod+Shift+R"], menu: "View", icon: "file-code", keywords: "source file" },
+	{ id: "view.raw", title: "View raw", group: "Objects", keys: ["Alt+KeyR", "Mod+Shift+R"], menu: "View", icon: "file-code", keywords: "source file" },
 	// Not inside text fields: a field's own undo stays.
 	{ id: "undo", title: "Undo", group: "Edit", keys: ["Mod+Z"], menu: "Edit", icon: "undo-2" },
 	{ id: "redo", title: "Redo", group: "Edit", keys: ["Mod+Shift+Z"], menu: "Edit", icon: "redo-2" },
@@ -96,12 +96,15 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	go("F", "files", "Files", "folder"),
 	go("R", "runs", "Runs", "activity"),
 	go("A", "automations", "Automations", "workflow"),
-	go("S", "settings", "Settings", "settings"),
+	// ⌘, as on every Mac app, also from a text field; G S beside the other places.
+	{ ...go("S", "settings", "Settings", "settings", "preferences"), keys: ["Mod+,", "G S"], whileTyping: true },
 
 	// Automations (A57, A61): provided by the automations page; a button's "Run <label>…" is registered there too.
 	{ id: "automations.runNow", title: "Run the selected automation now", group: "Automations", menu: "Run", icon: "play" },
 	{ id: "automations.pause", title: "Pause or resume the selected automation", group: "Automations", menu: "Run", icon: "circle-pause", keywords: "enable disable" },
 	{ id: "automations.move", title: "Move the selected automation to another runner", group: "Automations", menu: "Run", icon: "arrow-right-left", keywords: "runner" },
+	// Prototypes (A45): provided by a prototype's page.
+	{ id: "prototype.play", title: "Play or pause the prototype", group: "Prototypes", menu: "View", icon: "play", keywords: "player timeline" },
 	// Hosted apps (A72): provided by the apps page for the selected app.
 	{ id: "apps.deploy", title: "Deploy demo", group: "Apps", menu: "Run", icon: "rocket", keywords: "host preview" },
 	{ id: "apps.restart", title: "Restart the selected app", group: "Apps", menu: "Run", icon: "rotate-cw" },

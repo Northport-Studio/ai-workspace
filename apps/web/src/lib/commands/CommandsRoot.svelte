@@ -11,6 +11,7 @@
 	import { ALL, placeById, placeOfPath } from "#lib/shell/places.ts";
 	import type { GlobalPalette, PaletteMode } from "./palette.svelte.ts";
 	import PaletteHost from "./PaletteHost.svelte";
+	import { desktopCommandOf } from "./desktop.ts";
 	import type { CommandRegistry } from "./registry.svelte.ts";
 	import ShortcutsSheet, { mergeListings } from "./ShortcutsSheet.svelte";
 
@@ -33,9 +34,16 @@
 	onMount(() => {
 		const off = commands.install();
 		const desktop = "__TAURI_INTERNALS__" in window ? commands.enter("desktop") : null;
+		// The desktop app's native menu (`@yard/shared/commands`) sends its item to an open Yard window as `yard-command`.
+		const fromMenu = (event: Event) => {
+			const id = desktopCommandOf(event);
+			if (id) commands.run(id);
+		};
+		window.addEventListener("yard-command", fromMenu);
 		return () => {
 			off();
 			desktop?.();
+			window.removeEventListener("yard-command", fromMenu);
 		};
 	});
 

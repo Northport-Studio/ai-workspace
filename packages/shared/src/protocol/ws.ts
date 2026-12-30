@@ -189,6 +189,9 @@ export const ServerEventName = z.enum([
 	"run.ended",
 	/** On an org's channel: a sidebar count moved, `{ orgId, scope, app, view, n }` (contract/shell.ts); at most once a second. */
 	"counts",
+	// Machines (plan O, O19): a machine's disk or storage settings changed; it came online or went offline.
+	"machine.storage",
+	"machine.status",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

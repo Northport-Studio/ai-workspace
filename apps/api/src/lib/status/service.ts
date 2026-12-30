@@ -23,6 +23,8 @@ import type {
 import { type ComponentState, type DayState, dayStateFromCounts, INCIDENT_STATUS, isValidStatusSlug, overallState, statusIncidentUrl, statusPageUrl } from "@yard/shared/status";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import {
+	automation,
+	automationRun,
 	cronExecution,
 	cronMonitor,
 	flow,
@@ -41,7 +43,7 @@ import type { AppDeps } from "../../deps.ts";
 import type { AlertInput } from "../monitors/alerts.ts";
 import { alertKind, autoBody, autoTitle, mergeUpdateBody, monitorKey, monitorNote, planFailure, planRecovery, recoveryUpdateBody } from "./auto-incidents.ts";
 import { IncidentDrafts } from "./drafts.ts";
-import { deriveComponentState, deriveCronState, deriveFlowState, type MemberState, stalenessMsForSchedule } from "./member-state.ts";
+import { deriveAutomationState, deriveComponentState, deriveCronState, deriveFlowState, type MemberState, pageHealth, stalenessMsForSchedule } from "./member-state.ts";
 import { confirmEmail, unsubscribeToken, updateEmail } from "./notify.ts";
 import { renderPostmortemMarkdown } from "./postmortem-markdown.ts";
 import { buildTimeline, contributingMonitorKeys, type TimelineEvent } from "./timeline.ts";
@@ -138,7 +140,7 @@ export class Status {
 	}
 
 	componentDto(row: ComponentRow, state: ComponentState): StatusComponent {
-		return { id: row.id, pageId: row.pageId, name: row.name, description: row.description, position: row.position, flowIds: row.flowIds, cronIds: row.cronIds, state, createdAt: row.createdAt.toISOString() };
+		return { id: row.id, pageId: row.pageId, name: row.name, description: row.description, position: row.position, flowIds: row.flowIds, cronIds: row.cronIds, automationIds: row.automationIds, state, createdAt: row.createdAt.toISOString() };
 	}
 
 	async pageDto(row: PageRow, now = new Date()): Promise<StatusPage> {
@@ -147,6 +149,7 @@ export class Status {
 		const states = await this.componentStates(row, components, now);
 		const [subs] = await db.select({ n: count() }).from(statusSubscriber).where(and(eq(statusSubscriber.pageId, row.id), sql`${statusSubscriber.confirmedAt} is not null`));
 		const [open] = await db.select({ n: count() }).from(incident).where(and(eq(incident.pageId, row.id), ne(incident.status, "resolved")));
+		const dtos = components.map((c) => this.componentDto(c, states.get(c.id) ?? "unknown"));
 		return {
 			id: row.id,
 			workspaceId: row.workspaceId,
@@ -157,7 +160,8 @@ export class Status {
 			subscriptionsEnabled: row.subscriptionsEnabled,
 			autoIncidentMode: row.autoIncidentMode,
 			publicUrl: this.pageUrl(row.slug),
-			components: components.map((c) => this.componentDto(c, states.get(c.id) ?? "unknown")),
+			components: dtos,
+			...pageHealth(dtos),
 			subscribers: subs?.n ?? 0,
 			openIncidents: open?.n ?? 0,
 			createdAt: row.createdAt.toISOString(),
@@ -226,9 +230,13 @@ export class Status {
 	}
 
 	/** Components show the page's own workspace's monitors only: an id from anywhere else is refused. */
-	private async checkMonitors(workspaceId: string, flowIds: string[], cronIds: string[]): Promise<void> {
+	private async checkMonitors(workspaceId: string, flowIds: string[], cronIds: string[], automationIds: string[] = []): Promise<void> {
 		const { db } = this.deps;
 		const uniq = (ids: string[]) => [...new Set(ids)];
+		if (automationIds.length) {
+			const found = await db.select({ id: automation.objectId }).from(automation).where(and(eq(automation.projectId, workspaceId), inArray(automation.objectId, uniq(automationIds))));
+			if (found.length !== uniq(automationIds).length) throw new RequestError(400, "monitor_not_found", "An automation of this component is not in the page's project.");
+		}
 		if (flowIds.length) {
 			const found = await db.select({ id: flow.id }).from(flow).where(and(eq(flow.workspaceId, workspaceId), inArray(flow.id, uniq(flowIds))));
 			if (found.length !== uniq(flowIds).length) throw new RequestError(400, "monitor_not_found", "A flow of this component is not in the page's workspace.");
@@ -242,9 +250,10 @@ export class Status {
 	async createComponent(page: PageRow, body: CreateStatusComponentBody): Promise<ComponentRow> {
 		const flowIds = [...new Set(body.flowIds ?? [])];
 		const cronIds = [...new Set(body.cronIds ?? [])];
-		await this.checkMonitors(page.workspaceId, flowIds, cronIds);
+		const automationIds = [...new Set(body.automationIds ?? [])];
+		await this.checkMonitors(page.workspaceId, flowIds, cronIds, automationIds);
 		const position = body.position ?? (await this.components(page.id)).length;
-		const [row] = await this.deps.db.insert(statusComponent).values({ id: newId("stc"), pageId: page.id, name: body.name, description: body.description ?? null, position, flowIds, cronIds }).returning();
+		const [row] = await this.deps.db.insert(statusComponent).values({ id: newId("stc"), pageId: page.id, name: body.name, description: body.description ?? null, position, flowIds, cronIds, automationIds }).returning();
 		await this.touch(page.id);
 		return row!;
 	}
@@ -252,10 +261,11 @@ export class Status {
 	async updateComponent(row: ComponentRow, page: PageRow, body: PatchStatusComponentBody): Promise<ComponentRow> {
 		const flowIds = body.flowIds ? [...new Set(body.flowIds)] : row.flowIds;
 		const cronIds = body.cronIds ? [...new Set(body.cronIds)] : row.cronIds;
-		if (body.flowIds || body.cronIds) await this.checkMonitors(page.workspaceId, body.flowIds ? flowIds : [], body.cronIds ? cronIds : []);
+		const automationIds = body.automationIds ? [...new Set(body.automationIds)] : row.automationIds;
+		if (body.flowIds || body.cronIds || body.automationIds) await this.checkMonitors(page.workspaceId, body.flowIds ? flowIds : [], body.cronIds ? cronIds : [], body.automationIds ? automationIds : []);
 		const [updated] = await this.deps.db
 			.update(statusComponent)
-			.set({ name: body.name ?? row.name, description: body.description === undefined ? row.description : body.description, position: body.position ?? row.position, flowIds, cronIds })
+			.set({ name: body.name ?? row.name, description: body.description === undefined ? row.description : body.description, position: body.position ?? row.position, flowIds, cronIds, automationIds })
 			.where(eq(statusComponent.id, row.id))
 			.returning();
 		await this.touch(page.id);
@@ -299,10 +309,17 @@ export class Status {
 			const crons = await db.select({ id: cronMonitor.id, status: cronMonitor.status, active: cronMonitor.active }).from(cronMonitor).where(and(eq(cronMonitor.workspaceId, page.workspaceId), inArray(cronMonitor.id, cronIds)));
 			for (const c of crons) cronState.set(c.id, deriveCronState(c));
 		}
+		const automationIds = [...new Set(components.flatMap((c) => c.automationIds))];
+		const autoState = new Map<string, MemberState>();
+		if (automationIds.length) {
+			// The page's own project only, as for flows: what each health block said on its last run.
+			const rows = await db.select({ id: automation.objectId, lastHealth: automation.lastHealth, enabled: automation.enabled }).from(automation).where(and(eq(automation.projectId, page.workspaceId), inArray(automation.objectId, automationIds)));
+			for (const a of rows) autoState.set(a.id, deriveAutomationState(a));
+		}
 		const active = await db.select().from(maintenanceWindow).where(and(eq(maintenanceWindow.pageId, page.id), lte(maintenanceWindow.startsAt, now), gt(maintenanceWindow.endsAt, now)));
 		const out = new Map<string, ComponentState>();
 		for (const c of components) {
-			const members = [...c.flowIds.map((id) => flowState.get(id) ?? "unknown"), ...c.cronIds.map((id) => cronState.get(id) ?? "unknown")] as MemberState[];
+			const members = [...c.flowIds.map((id) => flowState.get(id) ?? "unknown"), ...c.cronIds.map((id) => cronState.get(id) ?? "unknown"), ...c.automationIds.map((id) => autoState.get(id) ?? "unknown")] as MemberState[];
 			const inMaintenance = active.some((m) => m.componentIds.length === 0 || m.componentIds.includes(c.id));
 			out.set(c.id, deriveComponentState(members, inMaintenance));
 		}
@@ -348,10 +365,21 @@ export class Status {
 				.groupBy(cronExecution.monitorId, day);
 			for (const r of rows) add(`cron:${r.id}`, r.day, r.passed, r.failed);
 		}
+		const automationIds = [...new Set(components.flatMap((c) => c.automationIds))];
+		if (automationIds.length) {
+			// Health block runs: up passes, degraded and down fail; test runs and runs without a health say are left out.
+			const day = sql<string>`to_char(${automationRun.startedAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+			const rows = await db
+				.select({ id: automationRun.objectId, day, passed: sql<number>`count(*) filter (where ${automationRun.health} = 'up')`, failed: sql<number>`count(*) filter (where ${automationRun.health} in ('degraded', 'down'))` })
+				.from(automationRun)
+				.where(and(eq(automationRun.projectId, page.workspaceId), inArray(automationRun.objectId, automationIds), eq(automationRun.test, false), gte(automationRun.startedAt, since)))
+				.groupBy(automationRun.objectId, day);
+			for (const r of rows) add(`automation:${r.id}`, r.day, r.passed, r.failed);
+		}
 		const dates = Array.from({ length: HISTORY_DAYS }, (_, i) => dayKey(new Date(since.getTime() + i * DAY_MS)));
 		const out = new Map<string, ComponentHistory>();
 		for (const c of components) {
-			const keys = [...c.flowIds.map((id) => `flow:${id}`), ...c.cronIds.map((id) => `cron:${id}`)];
+			const keys = [...c.flowIds.map((id) => `flow:${id}`), ...c.cronIds.map((id) => `cron:${id}`), ...c.automationIds.map((id) => `automation:${id}`)];
 			const perDay = dates.map((date) => {
 				let passed = 0;
 				let failed = 0;
@@ -685,6 +713,7 @@ export class Status {
 		return {
 			page: this.pageInfo(page),
 			state: overallState(publicComponents),
+			message: pageHealth(publicComponents).message,
 			updatedAt: now.toISOString(),
 			components: publicComponents,
 			incidents: await this.publicIncidents(open),

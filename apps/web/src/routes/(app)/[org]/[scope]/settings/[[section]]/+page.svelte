@@ -72,7 +72,7 @@
 						<DangerZone actions={danger} onaction={() => general && void goto(general)} />
 					</SectionView>
 				{:else}
-					<SectionView section={settings.section} reason={settings.reason} input={settings.input} classic={settings.classic} />
+					<SectionView section={settings.section} reason={settings.reason} input={settings.input} classic={settings.classic} system={settings.system} />
 				{/if}
 			{/key}
 		{/if}
