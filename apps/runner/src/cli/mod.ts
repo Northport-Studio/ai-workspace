@@ -294,9 +294,12 @@ export function featureCommand(): Promise<number> {
 		if (action === "list" || action === "ls") {
 			const [data, list] = await Promise.all([unwrap(s.client.GET("/v1/workspaces/{ws}/active-mods", { params: { path: { ws } } })), unwrap(s.client.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws }, query: {} } }))]);
 			const off = new Set<string>(data.featuresOff);
-			const rows = FEATURES.map((key) => ({ feature: key, name: FEATURE_DEFS[key].name, mods: featureMods(list.mods, key).map((m) => m.id), on: !off.has(key) }));
+			const rows = FEATURES.map((key) => {
+				const claims = featureMods(list.mods, key);
+				return { feature: key, name: FEATURE_DEFS[key].name, mods: claims.map((m) => m.id), on: !off.has(key), builtIn: builtInto(claims) };
+			});
 			if (has("json")) say(JSON.stringify(rows, null, 2));
-			else for (const r of rows) say(`${r.on ? "on " : "off"}  ${r.feature.padEnd(12)} ${r.name.padEnd(16)} ${r.mods.length ? `(mod ${r.mods.join(", ")})` : "(no mod here)"}`);
+			else for (const r of rows) say(`${r.on ? "on " : "off"}  ${r.feature.padEnd(12)} ${r.name.padEnd(16)} ${r.builtIn ? `(part of ${r.builtIn})` : r.mods.length ? `(mod ${r.mods.join(", ")})` : "(no mod here)"}`);
 			return 0;
 		}
 		if (action !== "on" && action !== "off") {
@@ -307,8 +310,12 @@ export function featureCommand(): Promise<number> {
 		// A feature by its key or name, or by the id of a mod here that is it.
 		const key = FEATURES.find((f) => f === name || FEATURE_DEFS[f].name.toLowerCase() === name?.toLowerCase() || mods.some((m) => m.id === name && m.feature === f)) as FeatureKey | undefined;
 		if (!key) throw new Error(`which feature? One of ${FEATURES.join(", ")}`);
-		const claims = featureMods(mods, key);
-		if (!claims.length) throw new Error(`no mod here is ${FEATURE_DEFS[key].name}; add one (yard mod add) first`);
+		const all = featureMods(mods, key);
+		if (!all.length) throw new Error(`no mod here is ${FEATURE_DEFS[key].name}; add one (yard mod add) first`);
+		// A feature folded into a core app (plan O59) stays on: only its own copies here still turn.
+		const app = builtInto(all);
+		if (app) throw new Error(`${FEATURE_DEFS[key].name} is part of ${app} now: it can't be turned on or off`);
+		const claims = all.filter((m) => !m.foldedInto);
 		const scope = scopeOf(arg("for"), ["workspace", "org"]);
 		// Off: every mod that is it. On: the one named, or the first (one of this workspace's own before Yard's).
 		const turn = action === "off" ? claims : [claims.find((m) => m.id === name) ?? claims[0]!];
@@ -316,4 +323,9 @@ export function featureCommand(): Promise<number> {
 		say(`${FEATURE_DEFS[key].name} is ${action} for ${scopeLabel(scope)} (${turn.map((m) => m.id).join(", ")}).`);
 		return 0;
 	});
+}
+
+/** The core app a feature is part of, when every mod here that is it was folded into one; else null. */
+function builtInto(claims: { foldedInto?: string | null }[]): string | null {
+	return claims.length && claims.every((m) => m.foldedInto) ? (claims[0]!.foldedInto ?? null) : null;
 }

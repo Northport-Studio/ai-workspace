@@ -60,9 +60,12 @@ describe("yard mod and yard feature", () => {
 
 		const features = await yard(["feature", "list", "--workspace", "growth", "--json"]);
 		expect(features.code).toBe(0);
-		const rows = JSON.parse(features.out) as { feature: string; on: boolean }[];
+		const rows = JSON.parse(features.out) as { feature: string; on: boolean; builtIn: string | null }[];
 		expect(rows.length).toBeGreaterThan(0);
-		const f = rows.find((r) => r.on) ?? rows[0]!;
+		// A feature folded into a core app can't be turned; it says which app it is part of.
+		const built = rows.find((r) => r.builtIn);
+		if (built) expect((await yard(["feature", "off", built.feature, "--workspace", "growth"])).err).toContain(`part of ${built.builtIn}`);
+		const f = rows.find((r) => r.on && !r.builtIn)!;
 		expect((await yard(["feature", "off", f.feature, "--workspace", "growth"])).code).toBe(0);
 		const offRows = JSON.parse((await yard(["feature", "list", "--workspace", "growth", "--json"])).out) as { feature: string; on: boolean }[];
 		expect(offRows.find((r) => r.feature === f.feature)?.on).toBe(false);
