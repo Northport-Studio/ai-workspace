@@ -52,13 +52,17 @@ describe("accounts", () => {
 			const steps = "form[data-page='onboarding']";
 			await page.waitForSelector(`${steps}[data-onboarding-step='1']`);
 			expect(new URL(page.url()).pathname).toBe("/onboarding");
-			await page.getByRole("radio", { name: /^Dark/ }).check();
+			await page.getByRole("radio", { name: /^Dark/ }).check({ force: true }); // Pane's radios are a hidden input under a drawn dot: the card is what takes the click.
 			await until("the page is dark", () => page.evaluate(() => document.documentElement.dataset.theme ?? null), (theme) => theme === "dark");
 			await page.getByRole("button", { name: "Continue" }).click();
 			await page.waitForSelector(`${steps}[data-onboarding-step='2']`);
 			const board = page.locator("[data-default-context='workspace']");
 			expect(await board.getByRole("radio", { name: /^Only what I select/ }).isChecked()).toBe(true);
-			await board.getByRole("radio", { name: /^The whole workspace/ }).check();
+			await board.getByRole("radio", { name: /^The whole workspace/ }).check({ force: true });
+			expect((await account(page)).onboarded).toBe(false);
+			// Step 3: where the first project starts; the default is the setup steps.
+			await page.getByRole("button", { name: "Continue" }).click();
+			await page.waitForSelector(`${steps}[data-onboarding-step='3']`);
 			expect((await account(page)).onboarded).toBe(false);
 			await page.getByRole("button", { name: "Finish setup" }).click();
 			await page.waitForURL(/\/setup/);

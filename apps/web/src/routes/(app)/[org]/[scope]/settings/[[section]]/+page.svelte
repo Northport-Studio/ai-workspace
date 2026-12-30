@@ -21,6 +21,8 @@
 		projectKey: () => page.params.scope ?? null,
 		projects: () => shell?.projects ?? [],
 		phone: () => viewport.phone,
+		// A rename shows in the scope picker, the breadcrumbs and the rail at once.
+		onsaved: () => void shell?.loadProjects(),
 	});
 
 	afterNavigate((nav) => noteSettingsReturn(nav.from?.url));

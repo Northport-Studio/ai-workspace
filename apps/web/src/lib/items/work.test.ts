@@ -156,20 +156,20 @@ describe("Plan it and Start work on rows (W7)", () => {
 		expect(out.brief).toBe(long);
 	});
 
-	test("Plan it makes the item, gives it the brief and starts with Plan first", async () => {
+	test("Plan it makes the item, starts it with Plan first and gives the brief to its box", async () => {
 		const calls: string[] = [];
 		const made = { id: "i9", key: "AST-9" } as ItemSummary;
 		const work = new ItemWork(
 			{
 				create: async (project, body) => (calls.push(`create ${project} ${body.title}`), made),
-				brief: async (id, m) => calls.push(`brief ${id} ${m.text} ${m.links.length}`),
+				brief: async (id, box, m) => calls.push(`brief ${id} ${box} ${m.text} ${m.links.length}`),
 				start: async (id, body) => (calls.push(`start ${id} ${body.planFirst}`), result()),
 				body: (planFirst) => ({ planFirst, mode: "work" }),
 			},
 			() => "p1",
 		);
 		expect(await work.planIt({ text: "Fix login\nOn Safari", files: [], links: [{ type: "doc", ref: "d1", title: "Spec", href: null }] })).toBe(true);
-		expect(calls).toEqual(["create p1 Fix login", "brief i9 On Safari 1", "start i9 true"]);
+		expect(calls).toEqual(["create p1 Fix login", "start i9 true", "brief i9 c1 On Safari 1"]);
 		expect(work.last?.item.key).toBe("AST-9");
 		calls.length = 0;
 		await work.planIt({ text: "Just a title", files: [], links: [] });

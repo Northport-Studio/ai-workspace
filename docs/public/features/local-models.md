@@ -41,7 +41,7 @@ Small models are slower and make more mistakes than the large hosted ones. Give 
 
 ## Hand it a ticket
 
-With [Tickets](tickets.md) on, pick **Local model** under **Hand to**, or a rule that uses it. A ticket marked **Start when free** starts once the agent is free.
+Pick **Local model** as the agent that works on an [item](items.md), or a rule that uses it.
 
 ## Limits
 

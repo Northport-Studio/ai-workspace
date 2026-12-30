@@ -122,8 +122,9 @@
 		if (!nav.workspaces.loaded || inWorkspace) return;
 		untrack(() => void nav.loadProjects());
 	});
+	// The status bar counts the computers online on every page, so their status is followed, not read once.
 	$effect(() => {
-		if (nav.newOpen && org.org?.id) return nav.runners.watch();
+		if (org.org?.id && (nav.newOpen || !inWorkspace)) return nav.runners.watch();
 	});
 
 	// The dialogs over any page of the organization, workspaces included, by query parameter (`?runners`,

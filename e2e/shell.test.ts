@@ -62,7 +62,7 @@ describe("shell", () => {
 			await desk.waitForURL(/view=|\/items/, T);
 
 			// Palette: ⌘K runs a place.
-			await viaPalette(desk, "Docs");
+			await viaPalette(desk, "Go to Docs");
 			await desk.waitForURL(/\/docs/, T);
 
 			// Ask: the right panel opens on its Ask tab.

@@ -136,10 +136,10 @@ describe("the project home", () => {
 		journey("project-home-run-keys", pages, async () => {
 			const home = await readHome();
 			// Both commands can run here, so the palette lists them by their titles.
-			const palette = alex.getByRole("dialog", { name: "Search and run" });
+			const palette = alex.locator(".p-palette[role='dialog']");
 			await alex.keyboard.press("ControlOrMeta+k");
 			await palette.waitFor(T);
-			const search = palette.getByRole("combobox", { name: /^Search / });
+			const search = palette.getByRole("combobox");
 			await search.fill("Run locally");
 			await palette.locator("[role='option']", { hasText: "Run locally" }).first().waitFor(T);
 			await search.fill("Run on box");

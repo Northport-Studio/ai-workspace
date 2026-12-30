@@ -9,8 +9,8 @@ import type { ComposerMessage } from "#lib/composer/types.ts";
 
 export interface ItemWorkDeps {
 	create(project: string, body: { title: string }): Promise<ItemSummary>;
-	/** Writes the brief into the item's conversation (the agent reads it with the item). */
-	brief(itemId: string, message: ComposerMessage): Promise<unknown>;
+	/** Writes the brief into the conversation the item page shows: its box's once the start made one, else the item's own. */
+	brief(itemId: string, containerId: string | null, message: ComposerMessage): Promise<unknown>;
 	start(itemId: string, body: StartWork): Promise<WorkResult>;
 	/** The agent, account and place Start work uses (the list's `StartWorkState`). */
 	body(planFirst: boolean): StartWork;
@@ -54,7 +54,7 @@ export class ItemWork {
 		return !!this.project();
 	}
 
-	/** Plan it: makes the item, gives it the brief, starts with Plan first. */
+	/** Plan it: makes the item, starts it with Plan first, then gives it the brief where its page shows it. */
 	async planIt(msg: ComposerMessage): Promise<boolean> {
 		const project = this.project();
 		const { title, brief } = planItText(msg.text);
@@ -63,8 +63,8 @@ export class ItemWork {
 		this.error = null;
 		try {
 			const made = await this.deps.create(project, { title });
-			if (brief || msg.files.length || msg.links.length) await this.deps.brief(made.id, { ...msg, text: brief });
 			const result = await this.deps.start(made.id, this.deps.body(true));
+			if (brief || msg.files.length || msg.links.length) await this.deps.brief(made.id, result.containerId, { ...msg, text: brief });
 			this.last = { item: made, result };
 			this.deps.toast?.(result.outcome === "queued" ? `${made.key} is queued to plan` : `The agent is planning ${made.key}`);
 			this.changed();

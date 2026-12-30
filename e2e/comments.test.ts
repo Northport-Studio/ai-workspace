@@ -30,6 +30,15 @@ async function comment(view: Locator, text: string): Promise<Locator> {
 	return thread;
 }
 
+/** The doc page's Comments column, opened from its head when it is closed. */
+async function docComments(page: Page): Promise<Locator> {
+	const view = page.locator("[data-doc-aside] [data-object-comments]");
+	await page.locator("button[data-object-comments]").waitFor(T);
+	if (!(await view.count())) await page.locator("button[data-object-comments]").click();
+	await view.waitFor(T);
+	return view;
+}
+
 beforeAll(async () => {
 	e2e = await startE2E();
 	project = await seededProject(e2e);
@@ -43,24 +52,28 @@ afterAll(async () => {
 
 describe("comments", () => {
 	test(
-		"on a doc: a new doc's Comments tab takes a comment, which stays after a reload",
+		"on a doc: a new doc's Comments column takes a comment, which stays after a reload",
 		journey("comments-doc", pages, async () => {
+			// A doc's page is its own live document: the project's docs are moved to docs, then to live documents, first
+			// (as an owner does once; no page of the app does it yet).
+			await e2e.api("alex", `/v1/workspaces/${project.id}/migrate-docs`, { method: "POST" });
+			await e2e.api("alex", `/v1/workspaces/${project.id}/docs/move-to-live`, { json: {} });
 			await gotoScope(e2e, alex, project.key, "/docs");
-			await alex.getByRole("button", { name: "New doc", exact: true }).click();
+			// The column's New doc (C): the page head, the project's list and its "+" offer the same.
+			await alex.locator("[data-docs-new]").click();
 			await alex.waitForURL((url) => /\/docs\/doc_[^/]+$/.test(url.pathname), T);
 			const docId = new URL(alex.url()).pathname.split("/").pop()!;
 			await alex.locator(`[data-doc-page='${docId}']`).waitFor(T);
 
-			const panel = await panelTab(alex, "Comments");
-			const view = panel.locator("[data-object-comments]");
-			await view.waitFor(T);
+			// A doc's comments are in the page's own column (A29), opened from the head's Comments toggle.
+			const view = await docComments(alex);
 			const text = "The intro should say who the library is for.";
 			const thread = await comment(view, text);
 			await expect(thread.locator("[data-comment-thread]").getAttribute("data-resolved")).resolves.toBe("false");
 
 			await alex.reload({ waitUntil: "domcontentloaded" });
-			const again = await panelTab(alex, "Comments");
-			await again.locator("[data-object-comments] [data-thread-id]", { hasText: text }).waitFor(T);
+			const again = await docComments(alex);
+			await again.locator("[data-thread-id]", { hasText: text }).waitFor(T);
 			await keepShot(alex, "comments-doc");
 		}),
 		90_000,

@@ -176,6 +176,15 @@ Built: the Automations page (list, inspector, Health tab with checks and heartbe
 - New automation and Edit wait for the editor (A58).
 - A bundle app's `{{…}}` secrets in its env are not filled at start, and a `reset_daily` app's saves are emptied but not seeded again.
 
+### Items, inbox and runs on Pane (W48, A78), the rest
+
+Built: the browser journeys `e2e/items.test.ts`, `inbox.test.ts`, `ask.test.ts` and `runs.test.ts`; project-page, merge-queue, spec-flow, chat, prototype-project, walkthrough and workspace journeys rewritten onto items (Ready to ship, `/KEY/runs/merge-queue`); `e2e/tickets.test.ts` removed; a capture target for every W and A page. Still open:
+
+- A new doc must be moved to live before it opens in the Docs app.
+- A chat with no project answers 410 on the old workspace-chat routes; the journeys that used them were dropped.
+- An item cannot have its own repository yet, so the journeys' work runs in the project's.
+- An agent's DM answers only when the agent is mentioned.
+
 ### Remote runs, the rest
 
 Projects run checks on another runner of the org (docs/runner.md → Remote runs). Still open:

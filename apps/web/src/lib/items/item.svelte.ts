@@ -25,6 +25,8 @@ export interface ItemPageDeps {
 	container(id: string): Promise<ItemContainer>;
 	patch(id: string, body: ItemPatch): Promise<Item>;
 	renameContainer(id: string, title: string): Promise<unknown>;
+	/** Reopens the item's closed box (its worktrees come back). */
+	reopenContainer?(id: string): Promise<unknown>;
 	move(id: string, status: ItemStoredStatus | null): Promise<Item>;
 	remove(id: string): Promise<Item>;
 	restore(id: string): Promise<Item>;
@@ -247,6 +249,23 @@ export class ItemPageState<A = unknown, P = unknown, T = unknown> {
 
 	close = () => this.move("done");
 	reopen = () => this.move(null);
+
+	/** Reopens the closed box (the next step's closed view), then reads the item again. */
+	async reopenBox(): Promise<boolean> {
+		const container = this.container;
+		if (!container || !this.deps.reopenContainer || this.busy) return false;
+		this.busy = "move";
+		try {
+			await this.deps.reopenContainer(container.id);
+			await this.refresh();
+			return true;
+		} catch (err) {
+			this.deps.toast?.(`Could not reopen the work: ${message(err)}`, "error");
+			return false;
+		} finally {
+			this.busy = null;
+		}
+	}
 
 	askDelete(): void {
 		if (this.legacy) {

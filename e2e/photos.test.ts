@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E } from "./harness.ts";
-import { journey, keepShot, WIDE } from "./helpers.ts";
+import { journey, keepShot, seededProject, WIDE } from "./helpers.ts";
 
 /**
  * Photos (A39, A42): a project's Photos page shows its library and albums in the sidebar. An album made through the
@@ -12,15 +12,17 @@ let e2e: E2E;
 let desk: Page | undefined;
 let phone: Page | undefined;
 let albumId = "";
+let key = "";
 
 const T = { timeout: 20_000 };
-const photos = () => e2e.path("/:org/:workspace/photos");
+/** The project's Photos page: its scope is the project's key (`/<org>/<KEY>/photos`). */
+const photos = () => `/${e2e.seeded.org.slug}/${key}/photos`;
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	const ws = e2e.seeded.workspace?.id;
-	if (!ws) throw new Error("The seed made no workspace.");
-	const made = await e2e.api<{ id: string }>("alex", `/v1/projects/${ws}/albums`, { method: "POST", json: { title: "Site visit" } });
+	const project = await seededProject(e2e);
+	key = project.key;
+	const made = await e2e.api<{ id: string }>("alex", `/v1/projects/${project.id}/albums`, { method: "POST", json: { title: "Site visit" } });
 	albumId = made.id;
 }, 180_000);
 

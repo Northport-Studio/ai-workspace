@@ -49,6 +49,7 @@ export function httpItemPage(extra: Pick<ItemPageDeps, "undo" | "toast">): ItemP
 		container: async (id) => (await unwrap(api.GET("/v1/containers/{id}", { params: { path: { id } } }))) as ItemContainer,
 		patch: async (id, body) => (await unwrap(api.PATCH("/v1/items/{id}", { params: { path: { id } }, body }))) as Item,
 		renameContainer: (id, title) => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { title } })),
+		reopenContainer: (id) => unwrap(api.POST("/v1/containers/{id}/reopen", { params: { path: { id } } })),
 		move: items.move,
 		remove: items.remove,
 		restore: items.restore,

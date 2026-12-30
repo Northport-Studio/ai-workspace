@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { CANVAS_READY, journey, openCanvas, setRole, showProjects, toast, moreItem } from "./helpers.ts";
+import { journey, seededProject, setRole, showProjects, toast, moreItem } from "./helpers.ts";
 
 /**
  * The workspace settings dialog: its tabs and their addresses, the settings the old dialog had, limits,
@@ -24,12 +24,62 @@ beforeAll(async () => {
 	slug = e2e.seeded.workspace!.slug;
 	workspaceId = e2e.seeded.workspace!.id;
 	project = e2e.seeded.container!;
-	alex = await openCanvas(e2e, "alex");
-	hannah = await openCanvas(e2e, "hannah");
+	alex = await openOld("alex");
+	hannah = await openOld("hannah");
 }, 120_000);
 afterAll(() => e2e?.stop());
 
 const T = { timeout: 15_000 };
+/** The old frame's canvas, synced (the Canvas app's `CANVAS_READY` is the new shell's). */
+const OLD_READY = "[data-canvas][data-sync='synced'] [data-bid]";
+
+/**
+ * The workspace dialog lives on in the old frame, where the new settings page's classic sections hand over
+ * (`?shell=old`, remembered in the browser). The page opens there once, then at the plain address.
+ */
+async function openOld(who: "alex" | "hannah"): Promise<Page> {
+	const page = await (await e2e.context(who)).newPage();
+	await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/canvases/main?shell=old`, { waitUntil: "domcontentloaded" });
+	await page.waitForSelector(OLD_READY, { state: "attached", timeout: 30_000 });
+	await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/canvases/main`, { waitUntil: "domcontentloaded" });
+	await page.waitForSelector(OLD_READY, { state: "attached", timeout: 30_000 });
+	return page;
+}
+
+test(
+	"the project's settings page: General by default, a section by its address and after a reload, and a classic section hands over to the old dialog",
+	async () => {
+		const context = await e2e.context("alex");
+		const page = await context.newPage();
+		const run = journey("settings-page", () => [page], async () => {
+			const { key, name } = await seededProject(e2e);
+			const section = (id: string) => page.locator(`[data-page='settings'] [data-settings-section='project:${id}']`);
+			await page.goto(`${e2e.baseUrl}/${org}/${key}/settings`, { waitUntil: "domcontentloaded" });
+			await section("general").waitFor({ timeout: 20_000 });
+			await until("the project's name", () => section("general").getByRole("textbox", { name: "Name" }).inputValue().catch(() => ""), (v) => v === name);
+
+			await page.goto(`${e2e.baseUrl}/${org}/${key}/settings/access`, { waitUntil: "domcontentloaded" });
+			await section("access").waitFor({ timeout: 20_000 });
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await section("access").waitFor({ timeout: 20_000 });
+			expect(new URL(page.url()).pathname).toBe(`/${org}/${key}/settings/access`);
+
+			// Processes is not on the page yet: its button opens the old dialog's tab.
+			await page.goto(`${e2e.baseUrl}/${org}/${key}/settings/processes`, { waitUntil: "domcontentloaded" });
+			const open = section("processes").getByRole("link", { name: "Open Processes" });
+			await open.waitFor({ timeout: 20_000 });
+			expect(await open.getAttribute("href")).toBe(`/${org}/w/${slug}?settings=processes&shell=old`);
+			await open.click();
+			await page.locator("[data-dialog='workspace-settings'] [data-settings-panel='processes']").waitFor({ timeout: 20_000 });
+		});
+		try {
+			await run();
+		} finally {
+			await context.close();
+		}
+	},
+	90_000,
+);
 const pages = () => [alex, hannah];
 const dialog = (page: Page) => page.locator("[data-dialog='workspace-settings']");
 /** A tab by its label (Projects carries the number of closed projects after it). */
@@ -105,7 +155,7 @@ describe("workspace settings", () => {
 			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Computers", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"]);
 			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
 			// The canvas under it was not torn down by the address changing.
-			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
+			expect(await alex.locator(OLD_READY).count()).toBeGreaterThan(0);
 
 			for (const [name, label] of [["runner", "Computers"], ["resources", "Resources"], ["processes", "Processes"], ["repositories", "Repositories"], ["projects", "Projects"], ["access", "Access"]] as const) {
 				await show(alex, name, label);
@@ -124,7 +174,7 @@ describe("workspace settings", () => {
 			// A reload stays on the tab; Escape closes and the address is plain again.
 			await alex.reload({ waitUntil: "domcontentloaded" });
 			await panel(alex, "actions").waitFor({ timeout: 20_000 });
-			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await alex.waitForSelector(OLD_READY, { timeout: 20_000 });
 			await alex.keyboard.press("Escape");
 			await dialog(alex).waitFor({ state: "detached", ...T });
 			expect(search(alex)).toBe("");
@@ -632,19 +682,19 @@ test("the theme follows the system by default; Light or Dark in Appearance is ke
 	const page = await context.newPage();
 	try {
 		await page.emulateMedia({ colorScheme: "dark" });
-		await page.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
-		const system = page.getByRole("radio", { name: /^System/ });
+		await page.goto(`${e2e.baseUrl}/${org}/settings/appearance`, { waitUntil: "domcontentloaded" });
+		const system = page.getByRole("tab", { name: /^System/ });
 		await system.waitFor(T);
 		/** How light the page's background is, 0 to 255. */
 		const background = () => page.evaluate(() => Number(getComputedStyle(document.body).backgroundColor.match(/\d+/)?.[0] ?? 0));
 		const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? null);
 		// Nothing chosen: the system's dark.
-		expect(await system.isChecked()).toBe(true);
+		expect(await system.getAttribute("aria-selected")).toBe("true");
 		expect(await theme()).toBe(null);
 		expect(await background()).toBeLessThan(60);
 
 		// Light, chosen here, wins over the system and is kept in this browser.
-		await page.getByRole("radio", { name: /^Light/ }).check();
+		await page.getByRole("tab", { name: /^Light/ }).click();
 		await until("the page is light", background, (v) => v > 200);
 		expect(await theme()).toBe("light");
 		expect(await page.evaluate(() => localStorage.getItem("yard:theme"))).toBe("light");
@@ -655,7 +705,7 @@ test("the theme follows the system by default; Light or Dark in Appearance is ke
 		try {
 			const first = await bare.newPage();
 			await first.route(/\/_app\//, (route) => route.abort());
-			await first.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
+			await first.goto(`${e2e.baseUrl}/${org}/settings/appearance`, { waitUntil: "domcontentloaded" });
 			expect(await first.evaluate(() => document.documentElement.dataset.theme ?? null)).toBe("light");
 			expect(await first.evaluate(() => Number(getComputedStyle(document.body).backgroundColor.match(/\d+/)?.[0] ?? 0))).toBeGreaterThan(200);
 		} finally {
@@ -664,7 +714,7 @@ test("the theme follows the system by default; Light or Dark in Appearance is ke
 
 		// System again: the choice is forgotten and the device decides.
 		await page.reload({ waitUntil: "domcontentloaded" });
-		await page.getByRole("radio", { name: /^System/ }).check();
+		await page.getByRole("tab", { name: /^System/ }).click();
 		await until("the page follows the system again", background, (v) => v < 60);
 		expect(await page.evaluate(() => localStorage.getItem("yard:theme"))).toBe(null);
 	} finally {

@@ -35,6 +35,8 @@ export interface SettingsPageDeps {
 	projectKey: () => string | null;
 	projects: () => readonly SettingsProject[];
 	phone: () => boolean;
+	/** After a section saved: the shell reads again what it shows of the org or project (a renamed project's name). */
+	onsaved?: () => void;
 }
 
 /** Where Close settings goes: the last address before settings opened (kept across the two settings routes). */
@@ -248,7 +250,7 @@ export class SettingsPageState {
 
 	async save(): Promise<void> {
 		const f = this.form;
-		if (f?.form.canSave) await f.form.save(f.write);
+		if (f?.form.canSave && (await f.form.save(f.write))) this.#d.onsaved?.();
 	}
 
 	/**

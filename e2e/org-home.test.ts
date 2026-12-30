@@ -28,12 +28,13 @@ const cards = () => home().locator("[data-project]");
 const cardKeys = async () => cards().evaluateAll((els) => els.map((el) => el.getAttribute("data-project")));
 
 async function openHome(): Promise<void> {
-	await desk!.goto(e2e.path("/:org/all"), { waitUntil: "domcontentloaded" });
+	await desk!.goto(e2e.baseUrl + e2e.path("/:org/all"), { waitUntil: "domcontentloaded" });
 	await home().locator("[data-project], [data-home-empty]").first().waitFor(T);
 }
 
 async function newBlank(name: string, key: string): Promise<void> {
-	await home().locator("[data-home-new]").click();
+	// New sits in the page head, above the home body.
+	await desk!.locator("[data-home-new]").click();
 	await desk!.getByRole("menuitem", { name: "Blank project" }).click();
 	await dialog().locator("[data-create-project]").waitFor(T);
 	await dialog().getByLabel("Project name").fill(name);
@@ -94,11 +95,15 @@ describe("org home", () => {
 			const row = home().locator("[data-home-archived] [data-archived]").filter({ hasText: `Alpha ${stamp}` }).first();
 			await row.waitFor(T);
 			await row.getByRole("button", { name: "Recover" }).click();
+			// With one machine online it goes straight there; with several (or none) the dialog asks which.
 			const recover = desk.locator("[data-dialog='recover-project']");
-			await recover.waitFor(T);
-			await recover.getByRole("button", { name: "Recover" }).click();
-			await recover.waitFor({ state: "detached", ...T });
-			await home().locator(`[data-project='${a}']`).waitFor(T);
+			const card = home().locator(`[data-project='${a}']`);
+			await recover.or(card).first().waitFor(T);
+			if (await recover.count()) {
+				await recover.getByRole("button", { name: "Recover project" }).click();
+				await recover.waitFor({ state: "detached", ...T });
+			}
+			await card.waitFor(T);
 		}),
 		240_000,
 	);
@@ -109,7 +114,7 @@ describe("org home", () => {
 			desk ??= await e2e.open("alex", "/:org/all", WIDE);
 			const secret = `E2E_${stamp}`;
 			await e2e.api("alex", `/v1/orgs/${e2e.seeded.org.id}/secret-names`, { json: { name: secret, value: "e2e-fixture-value" } }).catch(() => null);
-			await desk.goto(e2e.path("/:org/all?new=project"), { waitUntil: "domcontentloaded" });
+			await desk.goto(e2e.baseUrl + e2e.path("/:org/all?new=project"), { waitUntil: "domcontentloaded" });
 			await dialog().locator("[data-create-project]").waitFor(T);
 			await keepShot(desk, "new-project");
 
@@ -123,14 +128,15 @@ describe("org home", () => {
 			const key = `T${stamp}`.slice(0, 6);
 			await dialog().getByLabel("Project name").fill(`Templated ${stamp}`);
 			await dialog().getByLabel("Project key").fill(key);
-			await dialog().getByRole("button", { name: "Template" }).click();
+			await dialog().getByRole("combobox", { name: "Template" }).click();
 			const option = desk.getByRole("option").nth(1);
 			if (await option.count()) await option.click();
 			else await desk.keyboard.press("Escape");
 
 			// A repo of the org, if it has one, and the secret.
 			const repo = dialog().locator("[data-repo] input[type='checkbox']").first();
-			if (await repo.count()) await repo.check();
+			// Pane's checkboxes are a hidden input under a drawn box.
+			if (await repo.count()) await repo.check({ force: true });
 			const grant = dialog().locator("[data-new-project-grants] label").filter({ hasText: secret }).first();
 			if (await grant.count()) await grant.click();
 			await expect(dialog().locator("[data-new-project-counts]").textContent()).resolves.toMatch(/part/);

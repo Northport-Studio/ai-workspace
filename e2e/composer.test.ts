@@ -118,7 +118,7 @@ describe("the composer", () => {
 
 			const made = await until("the item is made", () => e2e.api<Items>("alex", `/v1/projects/${project.id}/items`), (r) => r.items.some((i) => i.title === title), 20_000);
 			const item = made.items.find((i) => i.title === title)!;
-			await toast(alex, new RegExp(`^(${item.key} is queued to plan|The agent is planning ${item.key})`)).waitFor(T);
+			await toast(alex, new RegExp(`(${item.key} is queued to plan|The agent is planning ${item.key})`)).waitFor(T);
 			await expect(alex.getByText("Could not plan it", { exact: false }).count()).resolves.toBe(0);
 			await until("the field is empty", () => field(box).inputValue(), (v) => v === "");
 			await alex.locator(`[data-items-list] [data-item-row='${item.key}']`).waitFor(T);

@@ -150,7 +150,8 @@ export class ProtoReview {
 	/** Items the last pins → items made, by thread. */
 	made = $state.raw<PrototypePinItem[]>([]);
 
-	#objectId: string | null = null;
+	/** The object the comments are of (null: a canvas block). State, so `enabled` follows it once the page knows it. */
+	#objectId = $state<string | null>(null);
 
 	constructor(
 		private readonly player: ReviewPlayer,

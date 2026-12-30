@@ -856,6 +856,19 @@ the POSIX account and the container id.
 `RUNNER_DATA_DIR` defaults to `/var/lib/yard` as root on Linux and to
 `~/.yard` everywhere else.
 
+### A project home's layout (v1 and v2)
+
+A project home (`<dataDir>/home/yws-<id>/`) is laid out one of two ways. v1 is the one above: the canvas as block
+files, one `<slug>/` directory per item's box with its worktrees. v2 keeps the runtime state under
+`.yard/runtime/`, docs as `.ydoc` bundles, the canvas as a `.ycanvas` bundle, each item's box as an item bundle
+with its worktrees under `.yard/worktrees/`, and writes `.yard/layout.json` (`{"v":2}`) last. The apps of the new
+shell that keep objects as bundles (Photos albums, hosted Apps) need v2 and answer `409 layout_v1` on a v1 home.
+
+`RUNNER_LAYOUT_V2_NEW_HOMES=1` makes new homes on v2; a home that has files already keeps its layout until
+`layout.migrate` moves it (backed up, journalled and resumable; `rollbackProjectLayout` puts it back). The flag stays
+off until the migration has run on every home of the org. The test stack (`apps/web/scripts/stack.ts`) sets it, so
+the browser journeys run on v2.
+
 ### One data directory, one runner
 
 The first runner that connects from a data directory claims it in
@@ -1271,6 +1284,13 @@ arrive sealed, are opened on the computer, filled in just before the script
 starts and masked in its output.
 
 ## Remote runs
+
+Every run a runner does for a project, a chat turn, a test run, a remote run or a merge, is reported to the API's run
+index (`reportRun`, `apps/api/src/lib/runs/ingest.ts`) with the machine it ran on, and shows in **Runs**
+(`/<org>/<KEY>/runs`): Running lists what each machine runs now, a run's page its log and artifacts. A chat's live
+run can be moved to another machine of the project (`lib/runs/move.ts`): the old machine commits each checkout's
+work in progress to a WIP ref and packs it with the CLI's session, the new one unpacks it, and the chat's next turns
+run there. Both machines must report `capabilities.runMove`.
 
 A project can run commands on another runner of its organization, for checks
 its own box cannot do: a Windows or macOS app, a window on a real signed-in

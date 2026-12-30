@@ -46,7 +46,8 @@
 	let selected = $state<string | null>(null); // ui-state: the run row chosen
 
 	const machineFacts = $derived(new Map(overview.machines.map((m) => [m.id, { name: m.name, online: m.online }])));
-	const rows = $derived(overview.recent.map((r) => runRow(r, { projects, machines: machineFacts, now })));
+	// A row is a link to the run's page when the page gives the address.
+	const rows = $derived(overview.recent.map((r) => ({ ...runRow(r, { projects, machines: machineFacts, now }), href: runHref?.(r.id) })));
 	const compare = $derived(`vs the ${days} days before`);
 	const machines = $derived(overview.machines.filter((m) => m.kind !== "phone").slice(0, 5));
 

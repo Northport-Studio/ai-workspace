@@ -290,7 +290,8 @@
 	/** Longer than the pause between the clicks of a double-click. */
 	const REQUEST_DELAY_MS = 350;
 	let requestShown = $state(false); // ui-state: the request field is shown, once the press is over
-	const requestWanted = $derived(!!request && (selected.length > 0 || requestOpen));
+	// The selection bar comes up for a selection even where the page has no request field (the Canvas app).
+	const requestWanted = $derived(selected.length > 0 || (!!request && requestOpen));
 	$effect(() => {
 		if (!requestWanted) requestShown = false;
 		else if (!pressing) requestShown = true;
@@ -525,12 +526,12 @@
 
 		<!-- The selection bar, at the bottom of the canvas: centred in it, or in the room left of the open chat panel (`--chat-cover`, set by the frame from the chat's mode and size). A project's page shows only its unsynced edits there. -->
 		<!-- Not while a spec is open: its own footer has the next step, and a view has one primary button. -->
-		{#if bar || (request && requestShown && !canvas.host.container && !docked && !openSpec && !canvas.prototypes.opened && !canvas.expanded)}
+		{#if bar || (requestShown && !canvas.host.container && !docked && !openSpec && !canvas.prototypes.opened && !canvas.expanded)}
 			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:{barBottom}px;left:14px;right:calc(14px + var(--chat-cover, 0px))" data-canvas-selection-bar="beside">
 				<div class={["flex flex-col items-center gap-[8px]", request && !bar ? "w-full max-w-[760px]" : "w-max max-w-full"]}>
 					{#if bar}
 						{@render bar()}
-					{:else if request}
+					{:else}
 						{@render requestBar()}
 					{/if}
 				</div>
@@ -573,7 +574,7 @@
 		<BoardPrototypes {canvas} />
 	</div>
 
-	{#if docked && request && requestShown && !openSpec && !canvas.prototypes.opened && !canvas.expanded}
+	{#if docked && requestShown && !openSpec && !canvas.prototypes.opened && !canvas.expanded}
 		<!-- A narrow board: the request field is a strip across the bottom, right above the chat bar, never a card over the board. -->
 		{#if phone && !requestOpen && onrequestopen}
 			<!-- A phone: the one phone bulk bar along the bottom (as on Files), so the board keeps its height; Project… and Chat… open the field in their mode. -->

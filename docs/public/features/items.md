@@ -1,0 +1,53 @@
+---
+title: Items — the work agents do and you steer
+slug: features/items
+description: Every piece of work in a project is an item with a key (AL-12). List, board, cycles and backlog; Plan it to have an agent plan an item for you to approve; an item's page with its conversation, plan, changes and runs; Ready to ship and the merge queue.
+section: How-to
+group: Run a project
+order: 26
+updated: 2026-12-30
+covers:
+  - apps/web/src/routes/(app)/*/*/items/**
+  - apps/web/src/lib/items/**
+  - apps/api/src/v1/items.ts
+  - apps/api/src/v1/item-work.ts
+---
+
+# Items
+
+An **item** is one piece of work in a project: a feature, a bug, a question for an agent. Each has a key made of the project's key and a number (`AL-12`), a status, a priority and someone who works on it, a person or an agent. Items replace the Tickets board and the old Projects page: their addresses open **Items** now.
+
+Open **Items** from the rail, or press `G T`. Under a project (`/<org>/AL/items`) you see that project's items; under **All projects** (`/<org>/all/items`) every project's, each row with its project.
+
+## The list and the board
+
+The sidebar has the views: **All items**, **My items**, **Active** and **Backlog**, then **Cycles**, **Projects** and **Ready to ship**, then the views you saved. The switch above the list does the same: **List**, **Board**, **Cycles**, **Backlog**, **Projects**, **Ready to ship**.
+
+- **List** groups the items by status. Click a row to open it beside the list; **Open full page** opens its page. Tick rows to change several at once.
+- **Board** shows the same items as cards in status columns.
+- **Filter** (`/`) narrows the list: `status:planned priority:high`, `assignee:me`, or words from the title. Views you save show in the sidebar under **Saved views**.
+
+**New item** adds a row at the top of the list: type a title and press Enter.
+
+## Plan it
+
+The box above the list says *Describe the work, and an agent plans it for you to approve*. Write what you want and click **Plan it**: an item is made, an agent writes its plan, and the item waits on you on its **Plan** tab.
+
+## An item's page
+
+An item's page (`/<org>/AL/items/AL-12`) has its title, status, priority and who works on it at the top, and tabs below:
+
+| Tab | What is in it |
+| --- | --- |
+| **Conversation** | The chat with the agent on the item: what it did, its questions, your replies. |
+| **Plan** | The plan the agent wrote and its done criteria. **Approve plan and run** lets the agent build it; **Request changes** sends a note and the agent plans again. |
+| **Changes** | The files the work changed, as a diff. |
+| **Outputs**, **Preview** | What the work made, and the app it runs when there is one. |
+| **Terminals**, **Runs** | The item's terminals, and every run of its agent and its tests. |
+| **Canvas**, **More** | The item's canvas, and its context, files, screenshots, sub-items, crew and mods. |
+
+A bar under the head says the next step: push the branch, open a pull request, queue it to merge, or close it. **Close** marks the item done; **Reopen** opens it and its work again.
+
+## Ready to ship
+
+**Ready to ship** lists the Done work of each project that is not queued yet. **Queue to merge** puts one in the project's merge queue, **Queue all** puts all of them; the server merges them one after another and closes them. The queue itself is under [Runs › Merge queue](runs.md).

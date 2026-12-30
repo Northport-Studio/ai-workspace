@@ -307,7 +307,7 @@
 			{/snippet}
 			{#snippet nextStep()}
 				{#if item.container}
-					<ItemNextStep next={pr} title={item.title} {prs} closedAt={item.container.closedAt} onreopen={() => void item.reopen()} reopening={item.busy === "move"} />
+					<ItemNextStep next={pr} title={item.title} {prs} closedAt={item.container.closedAt} onreopen={() => void item.reopenBox()} reopening={item.busy === "move"} />
 				{/if}
 			{/snippet}
 			{#snippet screens()}

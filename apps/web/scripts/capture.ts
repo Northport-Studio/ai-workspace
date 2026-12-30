@@ -90,6 +90,13 @@ if (withStack) {
 	// The admin sections need an instance admin; the claim screen needs there to be none.
 	if (targets.some((t) => t.path.startsWith("/admin") && t.id !== "admin-claim")) await seedAdmin(seeded, baseUrl!);
 }
+/** The seeded project's key, for `:project` in a target's path (`/:org/:project/items`): the new shell's scope. */
+const projectKey = seeded?.workspace
+	? await fetch(`${stack!.apiUrl}/v1/projects/${seeded.workspace.id}/home`, { headers: { cookie: seeded.cookies.alex, origin: new URL(baseUrl!).origin } })
+			.then((r) => r.json() as Promise<{ project?: { key?: string | null } }>)
+			.then((home) => home.project?.key ?? "")
+			.catch(() => "")
+	: "";
 
 // A page for link blocks to preview, for the targets that put its address (`{fixture}`) on a canvas.
 const fixture = withStack && targets.some((t) => t.steps?.some((step) => step.fill?.[1].includes("{fixture}"))) ? servePreviewFixture() : undefined;
@@ -156,7 +163,7 @@ for (const target of targets) {
 			consoleErrors.push(failedPath ? `${msg.text()}: ${failedPath}` : msg.text());
 		});
 		page.on("pageerror", (err) => consoleErrors.push(String(err)));
-		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "").replace(":runner", seeded?.runners.online.id ?? "");
+		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":project", projectKey).replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "").replace(":runner", seeded?.runners.online.id ?? "");
 		// Stand-in API answers (see `mocks` in targets.ts), with the CORS headers a credentialed cross-origin call needs.
 		for (const mock of target.mocks ?? []) {
 			const pattern = new RegExp(mock.path);

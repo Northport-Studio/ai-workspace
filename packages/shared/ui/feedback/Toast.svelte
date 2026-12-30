@@ -37,7 +37,7 @@
 	<span class="p-toast-text">{title}</span>
 	{#if action}
 		{#if action.keys}<span class="p-shortcut" aria-hidden="true">{action.keys}</span>{/if}
-		<button type="button" class="p-toast-action" onclick={action.onpress}>{action.label}</button>
+		<button type="button" class="p-toast-action" data-toast-action onclick={action.onpress}>{action.label}</button>
 	{/if}
 	{#if ondismiss}<button type="button" class="p-toast-close" aria-label="Dismiss" onclick={ondismiss}><Icon name="x" class="p-i" /></button>{/if}
 </div>

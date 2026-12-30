@@ -96,7 +96,7 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 	const dataDir = realpathSync(mkdtempSync(join(tmpdir(), "yard-demo-")));
 	const boot = async () => {
 		const next = new Runner(
-			loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1", RUNNER_LOAD_GATE: "0" }),
+			loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1", RUNNER_LOAD_GATE: "0", RUNNER_LAYOUT_V2_NEW_HOMES: "1" }),
 			{ docTimings: { materializeMs: 100 }, loginTimeScale: 0.05 },
 		);
 		// The seeded token is a setup token: after the first connection the runner saved its own token in its place.

@@ -26,8 +26,10 @@ export function httpItemWork(start: StartWorkState, toast?: ItemWorkDeps["toast"
 	return {
 		toast,
 		create: async (project, body) => (await unwrap(api.POST("/v1/projects/{project}/items", { params: { path: { project } }, body }))) as ItemSummary,
-		async brief(id, message) {
-			const conv = (await unwrap(api.GET("/v1/items/{id}/conversation", { params: { path: { id } } }))) as ConversationDto;
+		async brief(id, containerId, message) {
+			const conv = (containerId
+				? await unwrap(api.GET("/v1/containers/{id}/conversation", { params: { path: { id: containerId } } }))
+				: await unwrap(api.GET("/v1/items/{id}/conversation", { params: { path: { id } } }))) as ConversationDto;
 			const files = message.files.map((path) => `[[file:${path}]](${path.split("/").pop() || path})`);
 			const body = [messageBody(message), files.join("\n")].filter(Boolean).join("\n\n");
 			return unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id: conv.id } }, body: { body, attachments: [], alsoInChannel: false } }));

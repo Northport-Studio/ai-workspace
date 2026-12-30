@@ -7,21 +7,21 @@ import { type E2E, snapshotFailure, until, type Who } from "./harness.ts";
 
 /** A block drawn on the canvas itself (not a tile inside a context or container). */
 export const TOP = "[data-canvas-layer] > [data-bid]";
-/** The workspace canvas once its document has arrived. */
-export const CANVAS_READY = "[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]";
+/** The project's main canvas (the Canvas app, `/<org>/<KEY>/canvas`) once its document has arrived. */
+export const CANVAS_READY = "[data-canvas-app] [data-canvas][data-sync='synced'] [data-bid]";
 
 export const WIDE = { width: 1920, height: 1080 };
 
-/** A page on the workspace's own document as a canvas (`/canvases/main`; the harness sends the bare address there for a canvas journey). */
+/**
+ * The seeded project's main canvas in the Canvas app. It opens at the old address (`/w/<workspace>/canvases/main`),
+ * which redirects to `/<org>/<KEY>/canvas` (A77), so the journey follows the redirect too.
+ */
 export async function openCanvas(e2e: E2E, who: Who, viewport?: { width: number; height: number }): Promise<Page> {
 	const context = await e2e.context(who, viewport);
 	const page = await context.newPage();
 	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/canvases/main")}`, { waitUntil: "domcontentloaded" });
 	try {
 		await page.waitForSelector(CANVAS_READY, { state: "attached", timeout: 20_000 });
-		// Under 900px a tab opens as a list: these journeys are about the canvas, which is one press away.
-		if ((viewport?.width ?? 1440) < 900) await page.locator("[data-view-row] [data-board-view='canvas']").click();
-		await page.waitForSelector(`[data-view='canvas'][data-board-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]`, { timeout: 20_000 });
 	} catch (err) {
 		// Often in a `beforeAll`, where no journey would keep what the page showed.
 		await snapshotFailure(`open-canvas-${who}`, [page]);
@@ -450,13 +450,13 @@ export async function findInFiles(page: Page, query: string): Promise<Locator> {
  * are not rows of the sidebar are reached this way, without leaving the app.
  */
 export async function viaPalette(page: Page, command: string): Promise<void> {
-	const palette = page.getByRole("dialog", { name: "Search and run" });
+	const palette = page.locator(".p-palette[role='dialog']");
 	// Pressed once the page has its keys: right after a load the palette may not be listening yet, so it is pressed again.
 	for (let tries = 0; tries < 5 && !(await palette.count()); tries++) {
 		await page.keyboard.press("ControlOrMeta+k");
 		await palette.waitFor({ timeout: 2_000 }).catch(() => {});
 	}
-	const search = palette.getByRole("combobox", { name: /^Search / });
+	const search = palette.getByRole("combobox");
 	await search.waitFor({ timeout: 10_000 });
 	await search.fill(command);
 	await palette.locator("[role='option']", { hasText: command }).first().click();
@@ -556,4 +556,27 @@ export async function panelTab(page: Page, name: string): Promise<Locator> {
 	await tab.waitFor({ timeout: 20_000 });
 	if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
 	return panel;
+}
+
+/**
+ * A prototype bundle (`.yard/prototypes/<name>.yproto`) in a project, made through the API, with one round of two
+ * screens (a page and a picture each) so the player has something to play. `madeBy` names the item it was made in.
+ */
+export async function makePrototype(e2e: E2E, project: string, title: string, opts: { madeBy?: string } = {}): Promise<{ id: string; name: string; path: string }> {
+	const made = await e2e.api<{ id: string; name: string; path: string }>("alex", `/v1/projects/${project}/objects`, { json: { kind: "proto", title, ...(opts.madeBy ? { madeBy: opts.madeBy } : {}) } });
+	const put = async (path: string, content: string) => {
+		const res = await e2e.api<{ ok: boolean; errors?: unknown }>("alex", `/v1/objects/${made.id}/file?path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
+		if (!res.ok) throw new Error(`${path} was not written: ${JSON.stringify(res)}`);
+	};
+	const screens = ["home", "settings"];
+	for (const s of screens) {
+		await put(`round-1/${s}.html`, `<!doctype html><title>${title}</title><h1>${title}: ${s}</h1>\n`);
+		await put(`round-1/${s}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#eef"/><text x="20" y="40">${s}</text></svg>\n`);
+	}
+	const clips = screens.map((s, i) => ({ id: s, kind: "html", src: `round-1/${s}.html`, image: `round-1/${s}.svg`, name: s[0]!.toUpperCase() + s.slice(1), startMs: i * 5000, durationMs: 5000 }));
+	// The rest of what the API wrote (where it was made, its sources) is kept.
+	const was = JSON.parse((await e2e.api<{ content: string }>("alex", `/v1/objects/${made.id}/file?path=prototype.json`)).content) as Record<string, unknown>;
+	await put("prototype.json", JSON.stringify({ ...was, schema: "yard/proto@2", title, rounds: [{ round: 1, tracks: [{ id: "screen", kind: "screen", name: "Screens", clips }] }] }, null, 2));
+	// The app names a bundle without its suffix: `/prototypes/<name>`.
+	return { ...made, name: made.name.replace(/\.yproto$/, "") };
 }

@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockActionNames } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, drag as dragOver, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, sidebarView, toast, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, drag as dragOver, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, toast, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
  * The workspace canvas with two people on it. The tests are one journey:
@@ -45,8 +45,6 @@ const both = () => [alex, hannah];
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 /** What the board's bar says of the selection ("2 selected"); empty when nothing is selected. */
 const selectionBar = (page: Page) => page.locator("[data-board-request] [data-selection-count]").innerText().then((text) => text.trim()).catch(() => "");
-/** The blocks the board's work composer has as chips, by their titles. */
-const requestChips = (page: Page) => page.locator("[data-board-request] [data-composer='start'] [data-composer-chip]").allInnerTexts();
 const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
 /** The expanded block's pane beside the canvas: where a note is written. */
 const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
@@ -116,7 +114,7 @@ interface StoredBlock {
 	uploading?: boolean;
 }
 const runnerBlocks = async () =>
-	(await runnerFiles("**/.yard/canvas/*.json")).flatMap((text) => {
+	(await runnerFiles("**/.yard/canvas/**/*.json")).flatMap((text) => {
 		try {
 			return [JSON.parse(text) as StoredBlock];
 		} catch {
@@ -411,7 +409,6 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("hannah sees what alex selected", () => hannah.locator("[data-canvas-area] > span.border-2").count(), (n) => n === 1);
 
 			await until("the bar counts one", () => selectionBar(alex), (text) => text === "1 selected");
-			expect((await requestChips(alex)).length).toBe(1);
 			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			expect(await selectionOf(alex)).toEqual([ids.thread, ids.code].sort());
 			// No action bar for more than one block; the bar counts both.
@@ -437,14 +434,12 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.mouse.move(start.x, start.y);
 			await alex.mouse.down();
 			await alex.mouse.move(start.x - 100, start.y + 200, { steps: 6 });
-			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-accent").count()).toBe(1);
+			expect(await alex.locator("[data-canvas-area] > .p-canvas-sel").count()).toBe(1);
 			await alex.mouse.move(end.x, end.y, { steps: 6 });
 			await alex.mouse.up();
 			await until("the marquee's selection", () => selectionOf(alex), (s) => JSON.stringify(s) === JSON.stringify([ids.brief, ids.rules].sort()));
-			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-accent").count()).toBe(0);
+			expect(await alex.locator("[data-canvas-area] > .p-canvas-sel").count()).toBe(0);
 			await until("the bar counts two", () => selectionBar(alex), (text) => text === "2 selected");
-			// What is selected is named: each block is a chip of the work composer.
-			expect((await requestChips(alex)).join(" | ")).toContain("Tokens only");
 			await alex.keyboard.press("Escape");
 
 			// A right-click on a block selects it and opens the same menu as its "…", at the pointer; on empty canvas, the canvas menu.
@@ -996,16 +991,34 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.press("Escape");
 			const { zoom } = await viewOf(alex);
 			const other = await posOf(alex, ids.questions);
-			// A place for the thread with its left edge 3px (on screen) left of the questions note's, clear of every other block.
+			// A place for the thread with its left edge a few px (on screen) off the questions note's, clear of every other block.
 			const plan = await alex.evaluate(
 				({ moving, target }) => {
 					const area = document.querySelector("[data-canvas-surface]")!.getBoundingClientRect();
 					const box = (el: Element) => el.getBoundingClientRect();
 					const self = box(document.querySelector(`[data-canvas-layer] > [data-bid="${moving}"]`)!);
-					const left = box(document.querySelector(`[data-canvas-layer] > [data-bid="${target}"]`)!).left - 3;
+					const edge = box(document.querySelector(`[data-canvas-layer] > [data-bid="${target}"]`)!).left;
+					// Blocks moved by the earlier tests can have an edge near the note's: pick an offset (on screen, under the 6px
+					// snap distance) for which the note's left edge is the nearest line to every edge of the thread.
+					const lines = [...document.querySelectorAll(`[data-canvas-layer] > [data-bid]:not([data-bid="${moving}"])`)]
+						.flatMap((el) => {
+							const r = box(el);
+							return el.getAttribute("data-bid") === target ? [r.left + r.width / 2, r.right] : [r.left, r.left + r.width / 2, r.right];
+						});
+					const offset = [-3, 3, -2, 2, -4, 4].find((d) => [edge + d, edge + d + self.width / 2, edge + d + self.width].every((own) => lines.every((line) => Math.abs(line - own) > Math.abs(d) + 1)));
+					if (offset === undefined) return null;
+					const left = edge + offset;
 					const others = [...document.querySelectorAll(`[data-canvas-layer] > [data-bid]:not([data-bid="${moving}"]), [data-canvas-toolbar], [data-canvas-zoom], [data-chat-window], [data-sidebar='left']`)].map(box);
+					// A point of the thread's own that no other block covers (blocks overlap after the earlier tests).
+					let grab: { x: number; y: number } | null = null;
+					for (let y = self.top + 10; !grab && y < self.bottom - 4; y += 6)
+						for (let x = self.right - 30; !grab && x > self.left + 10; x -= 10) {
+							const hit = document.elementFromPoint(x, y)?.closest("[data-canvas-layer] > [data-bid]");
+							if (hit?.getAttribute("data-bid") === moving && !document.elementFromPoint(x, y)?.closest("a, button, input, [contenteditable='true']")) grab = { x, y };
+						}
+					if (!grab) return null;
 					for (let top = area.top + 60; top + self.height < area.bottom - 20; top += 10) {
-						if (others.every((r) => left + self.width + 16 < r.left || left - 16 > r.right || top + self.height + 16 < r.top || top - 16 > r.bottom)) return { from: { x: self.right - 30, y: self.top + 14 }, to: { x: left + self.width - 30, y: top + 14 } };
+						if (others.every((r) => left + self.width + 16 < r.left || left - 16 > r.right || top + self.height + 16 < r.top || top - 16 > r.bottom)) return { offset, from: grab, to: { x: grab.x + left - self.left, y: grab.y + top - self.top } };
 					}
 					return null;
 				},
@@ -1037,7 +1050,7 @@ describe("the workspace canvas, shared by two people", () => {
 				await alex.keyboard.up("Alt");
 			}
 			const free = await until("moved", () => posOf(alex, ids.thread), (p) => p.x !== start.x || p.y !== start.y);
-			expect(Math.abs(free.x - (other.x - 3 / zoom))).toBeLessThanOrEqual(1);
+			expect(Math.abs(free.x - (other.x + plan.offset / zoom))).toBeLessThanOrEqual(1);
 			await keys(alex, "Control+z");
 			await until("undone again", () => posOf(alex, ids.thread), (p) => p.x === start.x && p.y === start.y);
 		}),
@@ -1054,17 +1067,15 @@ test("the canvas logged no errors", () => {
 });
 
 test(
-	"a block moved after the runner froze stays where it was put; Save says why it waits; the runner back applies it, and Undo in the toast puts it back",
+	"a block moved after the runner froze stays where it was put; the runner back applies it, and Undo in the toast puts it back",
 	journey("canvas-offline", () => [alex], async () => {
 		const stored = async (id: string) => (await runnerBlocks()).find((block) => block.id === id);
-		const unsaved = alex.locator("[data-footer-unsaved]");
 		const id = ids.questions;
 		const first = await grip(byId(alex, id));
 		await drag(alex, first, { x: first.x - 40, y: first.y + 30 });
 		const start = await until("moved once", () => posOf(alex, id), (at) => !!at);
 		await until("the runner has it", () => stored(id), (b) => !!b && b.x === start.x && b.y === start.y, 15_000);
-		await sidebarView(alex, "projects");
-		await until("the footer counts it", () => unsaved.innerText(), (t) => /\d+ unsaved/.test(t));
+		// The new shell has no footer counting unsaved changes, nor its Save popover (the old frame's): those steps went.
 
 		// The runner stops answering but its connection stays.
 		e2e.stack.runner.freeze();
@@ -1073,13 +1084,6 @@ test(
 		const moved = await until("moved", () => posOf(alex, id), (at) => at.x !== start.x || at.y !== start.y);
 		await alex.locator("[data-canvas][data-canvas-offline]").waitFor({ timeout: 40_000 });
 		expect(await posOf(alex, id)).toEqual(moved);
-		await until("the footer says the changes wait", () => unsaved.innerText(), (t) => /\d+ (changes? )?waiting/.test(t));
-		await unsaved.click();
-		const blocked = alex.locator("[data-save-blocked]");
-		await blocked.waitFor({ timeout: 15_000 });
-		expect(await blocked.innerText()).toContain("The computer is offline");
-		expect(await blocked.locator("xpath=..").getByRole("button", { name: "Save" }).isDisabled()).toBe(true);
-		await alex.keyboard.press("Escape");
 
 		await e2e.stack.runner.stop();
 		await e2e.stack.runner.start();

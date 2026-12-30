@@ -37,7 +37,7 @@ export const PRODUCT_MENU: SiteMenuColumn[] = [
 	{
 		heading: "Apps, all linked to each other",
 		items: [
-			{ label: "Items", href: "/docs/features/tickets", icon: "circle-dot", tone: "o-issue", note: "Work agents do and you steer, linked to everything" },
+			{ label: "Items", href: "/docs/features/items", icon: "circle-dot", tone: "o-issue", note: "Work agents do and you steer, linked to everything" },
 			{ label: "Docs", href: "/docs/features/notes", icon: "file-text", tone: "o-doc", note: "Specs and briefs that stay in step with the work" },
 			{ label: "Chat", href: "/docs/features/chat", icon: "message-square", tone: "o-message", note: "Threads with people and agents in one place" },
 			{ label: "Files", href: "/docs/features/files", icon: "file-image", tone: "o-file", note: "Storage with previews, versions and comments" },

@@ -57,7 +57,7 @@ describe("ask", () => {
 			await looking.locator(`.p-chip:not(.dropped)[data-ref='item:${item.key}']`).waitFor(T);
 
 			const question = `What is left on ${item.key}?`;
-			await panel.locator("[data-composer-text]").fill(question);
+			await panel.locator("[data-composer-field]").fill(question);
 			await panel.locator("[data-composer-send]").click();
 			await panel.locator("[data-message='person']", { hasText: question }).waitFor(T);
 		}),
