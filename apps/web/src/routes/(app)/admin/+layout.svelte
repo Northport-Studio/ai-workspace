@@ -3,8 +3,6 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Banner, Button, EmptyState, Skeleton, TextField } from "@yard/shared/ui";
-	import AccountSettingsDialog from "#lib/account/AccountSettingsDialog.svelte";
-	import { ACCOUNT_PARAM, closeAccount, openAccount, parseAccountTab } from "#lib/account/tabs.ts";
 	import { admin } from "#lib/admin/admin.svelte.ts";
 	import AdminShell from "#lib/admin/AdminShell.svelte";
 	import { adminPaletteRows, adminSection } from "#lib/admin/sections.ts";
@@ -12,7 +10,6 @@
 	import { globalPalette } from "#lib/commands/palette.svelte.ts";
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import { LAST_ORG_KEY } from "#lib/format/nav.ts";
-	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
@@ -42,8 +39,8 @@
 		});
 	});
 
-	// Account settings: a dialog over the admin page, as on every page of an organisation (`?account=security`).
-	const accountTab = $derived(parseAccountTab(page.url.searchParams.get(ACCOUNT_PARAM)));
+	// Account settings: the settings page of the organisation open last, or `/app` without one.
+	const accountHref = $derived(orgSlug ? `/${orgSlug}/settings/account` : "/app");
 	const current = $derived(adminSection(page.url.pathname));
 
 	async function claim(event: SubmitEvent) {
@@ -57,15 +54,13 @@
 {#if !admin.claim}
 	<div class="admin-loading" aria-busy="true" aria-label="Loading"><Skeleton width={180} /><Skeleton width={320} /></div>
 {:else if admin.claim.isAdmin}
-	<AdminShell {current} {back} user={auth.user?.name ?? ""} onsearch={() => palette.show("search")} onfeedback={() => feedback.show({})} onaccount={() => void openAccount()}>
+	<AdminShell {current} {back} user={auth.user?.name ?? ""} onsearch={() => palette.show("search")} onfeedback={() => feedback.show({})} onaccount={() => void goto(accountHref)}>
 		{#snippet notice()}
 			{#if admin.error}<Banner tone="red">{admin.error}</Banner>{/if}
 		{/snippet}
 		{@render children()}
 	</AdminShell>
-	{#if accountTab}
-		<AccountSettingsDialog user={auth.user} {appearance} tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
-	{/if}
+
 {:else if !admin.claim.open}
 	<!-- Not an admin: the page is not there for them (plan 2.11), and the API answers 403 to anything they try. -->
 	<div class="admin-missing" data-page="admin-missing">

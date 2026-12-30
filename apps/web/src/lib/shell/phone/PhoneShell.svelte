@@ -36,7 +36,7 @@
 		onsearch?: () => void;
 		/** The floating button: what it does here. */
 		fab?: { label: string; icon: IconName; run: () => void } | null;
-		onclassic?: () => void;
+
 		/** Inside a catalog frame: the frame's box, not the window's. */
 		contained?: boolean;
 		/** None while the sidebar mod is off: no sidebar button, drawer or More row. */
@@ -44,7 +44,7 @@
 		children: Snippet;
 	}
 
-	let { title, sub, back, tabs, current, more, chrome, moreOpen, onmore, sidebarOpen, onsidebar, onsearch, fab, onclassic, contained = false, sidebar, children }: Props = $props();
+	let { title, sub, back, tabs, current, more, chrome, moreOpen, onmore, sidebarOpen, onsidebar, onsearch, fab, contained = false, sidebar, children }: Props = $props();
 
 	$effect(() => {
 		if (typeof window === "undefined" || contained) return;
@@ -78,7 +78,8 @@
 		<InstallPrompt kind={chrome.install.kind} busy={chrome.install.busy} oninstall={() => void chrome.install.install()} ondismiss={() => chrome.install.dismiss()} />
 	{/if}
 
-	<div class="p-phone-body" data-mount="main" onscroll={(event) => chrome.scrolled(event.currentTarget.scrollTop)}>
+	<!-- With the floating button, the page ends above it, so its last card is never under the button. -->
+	<div class={["p-phone-body", { "fab-clear": fab && !chrome.hideTabs }]} data-mount="main" onscroll={(event) => chrome.scrolled(event.currentTarget.scrollTop)}>
 		{@render children()}
 	</div>
 
@@ -93,7 +94,7 @@
 		<div class="drawer" data-tap-region="sidebar">{@render sidebar()}</div>
 	{/if}
 	{#if moreOpen}
-		<MoreSheet rows={more} inline onclose={() => onmore(false)} onsidebar={sidebar ? () => onsidebar(true) : undefined} {onclassic} />
+		<MoreSheet rows={more} inline onclose={() => onmore(false)} onsidebar={sidebar ? () => onsidebar(true) : undefined} />
 	{/if}
 </div>
 
@@ -135,6 +136,10 @@
 	.hide-tabs :global(.p-tabbar) {
 		margin-bottom: -82px;
 		transform: translateY(100%);
+	}
+	/* The button sits 14px to 66px above the tab bar (Pane's phone.css): the body's end clears it. */
+	.fab-clear {
+		padding-bottom: 76px;
 	}
 	.hide-tabs .p-fab {
 		display: none;

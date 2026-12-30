@@ -41,10 +41,12 @@ export function agentMarkFor(provider: string, catalog: readonly MarkSource[] = 
 	const entry = catalog.find((a) => a.provider === provider);
 	const known = AGENT_MARKS[provider];
 	const name = entry?.name ?? provider;
+	const bg = entry?.mark?.bg ?? known?.bg ?? fallbackColour(provider);
 	return {
 		label: entry?.mark?.label ?? known?.label ?? glyph(name),
-		bg: entry?.mark?.bg ?? known?.bg ?? fallbackColour(provider),
-		fg: entry?.mark?.fg ?? "var(--on-accent)",
+		bg,
+		// The label hues are lighter in dark, so their glyph takes the inverse text (white in light, near black in dark).
+		fg: entry?.mark?.fg ?? (bg.startsWith("var(--label-") ? "var(--text-inv)" : "var(--on-accent)"),
 		...(entry?.mark?.icon ? { icon: entry.mark.icon } : {}),
 		title: name,
 	};

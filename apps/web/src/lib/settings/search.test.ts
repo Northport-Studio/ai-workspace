@@ -19,7 +19,7 @@ describe("settings registry", () => {
 	test("addresses", () => {
 		expect(sectionHref("north", { id: "members", level: "org" })).toBe("/north/settings/members");
 		expect(sectionHref("north", { id: "repos", level: "project" }, "SHED")).toBe("/north/SHED/settings/repos");
-		expect(classicHref("north", { kind: "project", tab: "runner" }, { slug: "shed", key: "SHED" })).toBe("/north/w/shed?settings=runner&shell=old");
+
 		expect(classicHref("north", { kind: "mods" }, { slug: "shed", key: "SHED" })).toBe("/north/SHED/mods");
 		expect(classicHref("north", { kind: "mods" })).toBe("/north/mods");
 	});

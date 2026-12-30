@@ -1,67 +1,103 @@
 ---
 title: Hotkeys
 slug: reference/hotkeys
-description: Every keyboard shortcut in Yard, in a workspace, on a canvas, in notes and specs, in chat, in files and in terminals.
+description: Every keyboard shortcut in Yard, in the app's frame and its palette, on a canvas, in docs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
+  - apps/web/src/lib/commands/defaults.ts
+  - apps/web/src/lib/commands/keys.ts
+  - apps/web/src/lib/commands/palette.svelte.ts
+  - apps/web/src/lib/commands/CommandsRoot.svelte
+  - apps/web/src/lib/commands/ShortcutsSheet.svelte
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
-  - apps/web/src/lib/palette/palette.svelte.ts
   - apps/web/src/lib/canvas/gestures.ts
+  - apps/web/src/lib/canvas/toolbar.svelte.ts
   - apps/web/src/lib/editor/RichEditor.svelte
   - packages/shared/src/doc/schema.ts
   - apps/web/src/lib/code/FileWorkbench.svelte
   - apps/web/src/lib/workspace/StartBox.svelte
   - packages/shared/ui/app/Composer.svelte
   - apps/web/src/lib/terminal/session.svelte.ts
-  - apps/web/src/lib/workspace/views.svelte.ts
-  - apps/web/src/lib/library/DocShell.svelte
   - packages/shared/ui/app/FileDialog.svelte
 ---
 
-On a Mac, `⌘` stands in for `Ctrl` everywhere below unless a row says
-otherwise.
+On a Mac, `⌘` stands in for `Ctrl` and `⌥` for `Alt` everywhere below unless
+a row says otherwise. Press `?` anywhere (while you are not typing) to see the
+keys that work on the page you are on: the sheet lists only the ones that do
+something there.
 
-## Workspace
+## Everywhere {#everywhere}
 
-These work anywhere in a workspace: on a doc or a canvas, in a note, in the chat
-and in Everything. Inside a terminal or the code editor,
-`Ctrl+K` stays theirs.
-
-| Keys | What they do |
-| --- | --- |
-| `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a doc's, a file's name, a person, a mod, a settings page or an action (Go to projects, Go to Everything, Go to monitors, Go to the canvas, New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
-| `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. Matches from the whole workspace (the text of docs, comments, uploads) arrive under **Everywhere** a moment after the palette's own. |
-| `⌘↵` (Mac) or `Ctrl+Enter` | In the command palette: open the chosen row in a new pane. |
-| `⌘+` / `⌘−` / `⌘0` (Mac) or `Ctrl` | Zoom the focused pane in, out, or back to 100 % (not the browser's zoom). Each pane keeps its zoom in this browser. Not on a phone. |
-| `⇥` | In the command palette: add the chosen row to the chat. |
-| `⌥↵` (Mac) or `Alt+Enter` | In the command palette: show what can be done with the chosen row. |
-| `/f`, `/docs`, `/people` … | In the command palette, before the words: only that kind (the chips' names). |
-| `⌘J` (Mac) or `Ctrl+J` | **New project**: start a draft above the page. |
-| `⇧⌘P` (Mac) or `Ctrl+Shift+P` | Pin the tab on screen, or unpin it. |
-| `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to its button in the bottom bar, or open it again (on a canvas tab, a box floating at the bottom right; elsewhere a column beside the page on a window 1150px and wider, a panel over it below that). |
-| `G`, then `S` | Open the **Settings** menu in the top bar: press the keys one after the other. Not on a phone. |
-| `/` | In the workspace switcher or the Settings menu: go to its filter field. |
-| `⌘.` (Mac) or `Ctrl+.` | On a doc: hide the chats column beside it, or show it again. The choice is kept in this browser. Not on a phone. |
-| `←` `→`, `Home` | On the edge of the sidebar's list or of a doc's chats column: resize it by 16 pixels; `Home` goes back to the default width. |
-
-The account menu (your avatar, top right) leads to **Account settings**,
-**Appearance**, **Organisation settings** (for admins) and **Sign out**.
-Account and organization settings open as a dialog over the page you are on.
-
-## Views
-
-Anywhere in a workspace, while you are not typing, the number keys switch
-between the places of the workspace, or a project's page and the views its
-header links to.
+These work in every app of an organization. A key marked "also while typing"
+works from a text field too; the others leave a text field's own keys alone.
+Inside a terminal, `Ctrl+K`, `Ctrl+P` and `Ctrl+O` stay the terminal's.
 
 | Keys | What they do |
 | --- | --- |
-| `1` `2` `3` | Workspace: Home, Projects, Monitors. |
-| `1` `2` `3` `4` | Project: Overview, Plan, Changes and Files. |
-| `Esc` | In a project, with something [opened over a pane](../features/projects-and-specs.md#opens-in-place): back one step, in the pane last opened in. |
+| `⌘K` | Search: projects, commands, and everything in the organization (items, docs, files, people, chats). Also while typing. |
+| `⌘P` | Switch project: pick the project the apps show, or all projects. Also while typing. It takes the browser's Print while Yard has focus; Print is in the **File** menu. |
+| `⇧⌘P` | Command palette: every command that can run here, with its keys. Also while typing. |
+| `⌘O` | Go to a file of the project in view. Also while typing. |
+| `⇧⌘F` | Search in the project's files. Also while typing. |
+| `?` | The keyboard shortcuts of this page. |
+| `⌘J` or `⇧⌘J` | **Ask**: open the right panel's chat about what is on screen; again closes it. Also while typing. |
+| `⌘.` | Chat on the object you are looking at. |
+| `⌥⌘N` | New project. |
+| `C` | New in this app: a new item in Items, a new doc in Docs. |
+| `F2` | Rename what is open: an item, a doc. |
+| `⌘L` | Link what is open to something else. |
+| `⌥R` or `⇧⌘R` | View raw: the file behind what you are looking at. |
+| `⌘Z`, `⇧⌘Z` | Undo and redo, while there is something to take back (a link made by dragging, a rename, a move, a delete). A text field keeps its own undo. |
+| `⌥⌘B` or `⇧⌘B` | Show or hide the right panel. |
+| `` Ctrl+` `` | Show or hide the bottom panel (terminal, output, problems). Also while typing. |
+| `⌥I` | Inspect: which mod fills each part of the page. |
+| `⌥⌘P` | Pin the tab on screen, or unpin it. |
+| `⌘=` / `⌘-` / `⌘0` | Zoom the focused pane in, out, or back to 100 % (not the browser's zoom). |
+
+## Go to {#go-to}
+
+Two keys one after the other, within a second: `G`, then a letter. Not while
+you are typing.
+
+| Keys | Goes to |
+| --- | --- |
+| `G` `H` | Home |
+| `G` `I` | Inbox |
+| `G` `T` | Items |
+| `G` `C` | Chat |
+| `G` `D` | Docs |
+| `G` `F` | Files |
+| `G` `R` | Runs |
+| `G` `A` | Automations |
+| `G` `S`, or `⌘,` | Settings. `⌘,` also while typing. |
+
+## In a project's home {#project-home}
+
+| Keys | What they do |
+| --- | --- |
+| `⌘R` | **Run locally**: start or stop the project on this computer. On other pages `⌘R` stays the browser's reload. |
+| `⌥⌘R` | **Run on box**: start the project on the organization's box. |
+
+## In the palette {#palette}
+
+| Keys | What they do |
+| --- | --- |
+| `↑` `↓`, then `Enter` | Choose a row, and open or run it. `Esc` closes the palette. |
+| `⌘↵` | Open the chosen row in a new tab. |
+| `>`, `@`, `#` | Typed first in Search: switch to commands, people (and agents), or items (by title or key, such as `SHED-41`). `Backspace` on an empty query goes back to Search. |
+| `Tab` | Go through the palette's scopes: Commands, Projects, Files, People, Items. |
+
+Commands that have no key, such as **Split right**, **Reopen closed tab**,
+**Share**, **Notifications** or **Choose where runs go**, are in the command
+palette (`⇧⌘P`) and the menus.
+
+## In Yard for desktop {#desktop}
+
+[Yard for desktop](../install/desktop.md) has a menu bar of its own (Yard,
+File, Edit, View, Item, Agent, Window, Help) that runs the same commands.
 
 ## On a canvas
 
@@ -139,7 +175,7 @@ a quote and ` ``` ` for code.
 | `Enter` | Send the message. While the agent is working it waits in the queue and goes next. |
 | `⌘/Ctrl+Enter` | While the agent is working: steer the message into the running turn instead of queueing it (Claude Code). |
 | `Shift+Enter` | A new line in the message. |
-| `Enter` / `Esc` | In the picker over a conversation dropped on the box: add the messages chosen, or take the conversation back out. See [a conversation as context](../features/chat.md#conversation-context). |
+| `Enter` / `Esc` | In the picker over a conversation dropped on the box: add the messages chosen, or take the conversation back out. See [a conversation as context](../features/chat.md#attachments). |
 | `←` `→` `↑` `↓` | On a resize handle of the chat window (its top edge, left edge or top-left corner): resize it by 20 pixels. |
 | `⌘/Ctrl+Enter` | In a work composer (**Start work**, Home, a canvas): start the work. `Enter` is a new line there. |
 | `⌘/Ctrl+Enter` | In the work composer (Home's, or a board's): start what it is set to, such as a project. `Enter` is a new line there. |

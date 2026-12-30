@@ -1,11 +1,11 @@
 ---
 title: Entities, components, systems
 slug: features/entities
-description: Everything in a workspace is an entity with components — a Title, a Status, a Schedule — that search, links, lists and mods all read the same way. Systems are what run when they change.
+description: Everything in a project is an entity with components — a Title, a Status, a Schedule — that search, links, lists and mods all read the same way. Systems are what run when they change.
 section: How-to
 group: Connect and configure
 order: 6
-updated: 2026-12-12
+updated: 2026-12-30
 covers:
   - packages/shared/src/entity/components.ts
   - packages/shared/src/entity/systems.ts
@@ -15,10 +15,12 @@ covers:
   - packages/shared/src/entity/mod-kinds.ts
 ---
 
-Docs, chats, monitors, tasks, projects and whatever a mod adds are all
-**entities**. An entity has a kind (`doc`, `conversation`, `monitor`, `task`,
-`jira.issue`) and a set of **components**: small typed pieces of data such as
-a `Title`, a `Status` or a `Due` date.
+Docs, chats, checks, items and whatever a mod adds are all **entities**. An
+entity has a kind (`doc`, `conversation`, `monitor`, `task`, `jira.issue`)
+and a set of **components**: small typed pieces of data such as a `Title`, a
+`Status` or a `Due` date. Some kinds keep their old names in the API: an
+[item](items.md) is a `task` or a `project`, and a health check is a
+`monitor`.
 
 What an entity can do follows from its components, not its kind:
 
@@ -52,8 +54,9 @@ webhook or on a schedule. See [Mod reference](../mods/reference.md#systems).
 
 ## Reading and filtering
 
-`GET /v1/workspaces/{ws}/entities` lists entities newest first, including
-docs, chats, monitors, projects, tasks and computers. Narrow it with:
+In the API, `{ws}` is the project's id. `GET /v1/workspaces/{ws}/entities`
+lists entities newest first, including docs, chats, monitors, projects,
+tasks, agents and computers. Narrow it with:
 
 | Query | Example | Means |
 | --- | --- | --- |
@@ -69,29 +72,30 @@ and the fields lists can filter on.
 From a terminal, `yard entity list`, `get`, `set` and `delete` do the same
 (see the [CLI reference](../reference/cli.md#entity)).
 
-## Docs, chats and monitors
+## Docs, chats, checks and more
 
-These are shown as entities but kept where they always were. Each has:
+These are shown as entities but kept by their own part of Yard: docs in Docs, chats in Chat, checks in [Automations](automations.md). Each has:
 
 | Kind | Components | Notes |
 | --- | --- | --- |
 | `doc` | `Title`, `Context`, `Preview` | `get` includes the doc's text as of its last save. |
 | `conversation` | `Title`, `Status`, `Chat`, `Context`, `Preview`, `UsedIn` | A channel or DM is listed only for its members. `Status` is `unread`, `open` or `archived`. A project's chat is in its project (`UsedIn`). |
-| `monitor` | `Title`, `Status`, `Schedule`, `Owner`, `Context`, `Preview` | Flows and cron monitors. `Status` is `draft`, `paused`, `active` or `failing` for a flow, and the last check for a cron monitor. |
-| `computer` | `Title`, `Status`, `Capabilities`, `Owner`, `Tags`, `Context`, `Preview` | The computers the workspace's people see. `Tags` says what it is to this workspace: `home` holds its files and boxes, `allowed` every project may run commands on it (a ticket's **Runs on**). |
-| `person` | `Title`, `Context` | The workspace's people, by name: who a ticket can be handed to (its **Works on it**). Only someone in the workspace lists them. |
+| `monitor` | `Title`, `Status`, `Schedule`, `Owner`, `Context`, `Preview` | Workflows and checks from Automations. `Status` is `draft`, `paused`, `active` or `failing` for a flow, and the last check for a cron monitor. |
+| `computer` | `Title`, `Status`, `Capabilities`, `Owner`, `Tags`, `Context`, `Preview` | The computers the project's people see. `Tags` says what it is to this project: `home` holds its files and boxes, `allowed` means work may run commands on it. |
+| `agent` | `Title`, `Status`, `Tags`, `Context` | The project's agents and the crew's rules. `Status` is `busy`, `free` or `off`; `Tags` has the provider and model. |
+| `person` | `Title`, `Context` | The project's people, by name: who an item can be handed to. Only someone in the project lists them. |
 | `feedback` | `Title`, `Text`, `Status`, `Tags`, `Context`, `Preview` | An entry of the [feedback inbox](feedback-inbox.md), newest first; archived ones are left out of a list. `Status` is `new`, `seen`, `in_progress` or `done`, and `Tags` has its kind (`feature`, `bug`, `other`). |
 
-When one is made, renamed or deleted, search, ⌘K and
-[Everything](everything.md) follow. So do a project's rename and a
-monitor's status change: they are entity changes like any other.
+When one is made, renamed or deleted, search and ⌘K follow. So do an
+item's rename and a check's status change: they are entity changes like
+any other.
 
 ## Searching
 
 `GET /v1/workspaces/{ws}/entities/search?q=…` searches every entity with a
 `Title`, ranked by title first and then by text, and only what you may see.
-`kinds=task,doc` narrows it. Each result opens the page its kind names. ⌘K,
-Everything and `yard search` all use it. See [Search](search.md).
+`kinds=task,doc` narrows it. Each result opens the page its kind names. ⌘K and
+`yard search` both use it. See [Search](search.md).
 
 ## Changing a component
 
@@ -103,14 +107,14 @@ out to write regardless.
 `visibleTo` (a list of user ids) narrows a component to those people. Others
 do not see it in reads, filters or search.
 
-Docs, chats, monitors, projects, tasks and computers are shown here but
-changed on their own pages: setting or deleting one answers
+Docs, chats, checks (`monitor`), items (`project` and `task`) and computers
+are shown here but changed on their own pages: setting or deleting one answers
 `400 kind_has_own_routes`.
 
 ## As context, and personal data
 
 Given to a chat, an entity is a Markdown file of its components (see
-[Chat](chat.md#things-and-personal-data)). Its `PersonalData` component lists
+[Personal data and context](../mods/personal-data.md#personal-fields-stay-hidden)). Its `PersonalData` component lists
 fields (`jira.Priority.reporter`) the AI does not read until they are
 allowed: in every chat (`allowed`), or in one chat only (`allowedIn`, a list
 of `{ chat, fields }`). A `Context` component with `contextual: false` keeps
@@ -128,5 +132,5 @@ lists the place, once, with how it is used there. A chart keeps its data in
 
 ## Who can do what
 
-Anyone who can open the workspace reads its entities. Members and admins
+Anyone who can open the project reads its entities. Members and admins
 change them; viewers cannot.

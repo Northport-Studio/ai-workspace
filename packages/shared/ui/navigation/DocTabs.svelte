@@ -25,7 +25,9 @@
 	 * Pane's DocTabs (`.p-doctabs > .p-doctab`): open files and documents above an editor. A tablist: Ctrl+Tab and
 	 * Ctrl+Shift+Tab go to the next and previous tab, Mod+W closes the active one, Mod+Shift+P pins it, Delete closes
 	 * the focused one and the arrows move focus. The close and unpin buttons are for the pointer: out of the tab order,
-	 * the keyboard has Delete (said in `aria-keyshortcuts`). Presentational: the caller keeps the list and the choice.
+	 * the keyboard has Delete (said in `aria-keyshortcuts`), so they are not buttons (a control inside a tab is a
+	 * nested one). The tablist is the tabs alone: `trailing` sits beside it, in the bar. Presentational: the caller
+	 * keeps the list and the choice.
 	 */
 	interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "onselect" | "onclose" | "onkeydown"> {
 		tabs: DocTab[];
@@ -56,7 +58,8 @@
 	}
 </script>
 
-<div {...rest} class={["p-doctabs", klass]} role="tablist" aria-label={label} tabindex="-1" {onkeydown}>
+<div {...rest} class={["p-doctabs", klass]}>
+	<div class="p-doctabs-list" role="tablist" aria-label={label} tabindex="-1" {onkeydown}>
 	{#each tabs as tab (tab.id)}
 		<div
 			class="p-doctab"
@@ -76,17 +79,24 @@
 			{#if tab.agent}<span class="p-avatar agent sm" style:--ag-bg={tab.agent.bg} style:--ag-fg={tab.agent.fg} title={tab.agent.name} aria-hidden="true">{tab.agent.label}</span>{:else if tab.icon}<Icon name={tab.icon} class="p-i sm" />{/if}
 			<span class="truncate">{tab.title}</span>
 			{#if tab.pinned}
-				<button type="button" class="p-ib pin" tabindex="-1" aria-hidden="true" title="Unpin {tab.title}" onclick={(e) => (e.stopPropagation(), onpin?.(tab.id))}><Icon name="pin" class="p-i xs" /></button>
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<span class="p-ib pin" aria-hidden="true" title="Unpin {tab.title}" onclick={(e) => (e.stopPropagation(), onpin?.(tab.id))}><Icon name="pin" class="p-i xs" /></span>
 			{:else if closable}
 				{#if tab.dirty}<span class="p-moddot" aria-hidden="true"></span>{/if}
-				<button type="button" class="p-ib" tabindex="-1" aria-hidden="true" title="Close {tab.title}" onclick={(e) => (e.stopPropagation(), onclose?.(tab.id))}><Icon name="x" class="p-i xs" /></button>
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<span class="p-ib" aria-hidden="true" title="Close {tab.title}" onclick={(e) => (e.stopPropagation(), onclose?.(tab.id))}><Icon name="x" class="p-i xs" /></span>
 			{/if}
 		</div>
 	{/each}
+	</div>
 	{#if trailing}<span class="p-right">{@render trailing()}</span>{/if}
 </div>
 
 <style>
+	/* The tabs lay out in the bar as if the list were not there. */
+	.p-doctabs-list {
+		display: contents;
+	}
 	.p-right {
 		margin-left: auto;
 		display: flex;

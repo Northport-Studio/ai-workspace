@@ -1,113 +1,108 @@
 ---
-title: Your first project
+title: Your first item
 slug: tutorials/first-project
-description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
+description: Hand a piece of work to a coding agent, from describing it as an item to a merged pull request, with a demo of the road at the end.
 section: Tutorials
 order: 2
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
-  - apps/web/src/lib/container/**
-  - packages/shared/ui/container/NextStepBar.svelte
+  - apps/web/src/routes/(app)/*/*/items/**
+  - apps/web/src/lib/items/item-work.svelte.ts
+  - apps/web/src/lib/items/PlanTab.svelte
+  - apps/web/src/lib/items/ItemNextStep.svelte
+  - apps/web/src/lib/items/pr.svelte.ts
   - apps/web/src/lib/container/done-bar.ts
+  - packages/shared/ui/objects/StartWork.svelte
+  - packages/shared/ui/container/NextStepBar.svelte
   - apps/web/src/lib/docs/demos/spec-flow.svelte.ts
-  - apps/web/src/lib/workspace/work-draft.svelte.ts
 ---
 
-A project is a piece of work handed to an agent. It starts from a spec,
-runs in its own container on your computer, and ends with pull requests you
-review and merge. This tutorial walks the whole road once.
+An item is one piece of work in a project. You describe it, an agent plans
+it for you to approve, then it works in its own container on your machine
+and ends with pull requests you review and merge. This tutorial walks the
+whole road once.
 
-You need a workspace on a computer, an agent account connected under
-**Account settings**, **Agents**, and for code changes a repository in the workspace (see
-[repositories and git](../features/repositories-and-git.md)).
+You need a project on a machine, an agent account under **Settings**,
+**Agent accounts**, and for code changes a repository attached to the project
+(see [repositories and git](../features/repositories-and-git.md)).
 
-## 1. Gather what describes the work
+## 1. Describe the work
 
-Work starts in the [work composer](../features/canvas.md#work-composer).
-Press `⌘/Ctrl+J` on any page to open it, or use the one on Home. On a
-canvas, select blocks and it comes up with them as its chips. Give
-it what the agent should start from: the note or doc that describes the
-change, the mockup, the link to the research, the repository. **+** and `@`
-add more; on a doc, **Add this doc** adds the doc and its repositories.
-Nothing else goes along by itself. Your pins are bookmarks, not context:
-`@` offers them first, under **Pinned**, when you want one. You can also
-drop something on a project's row in the sidebar later to add it to that
-project's context ([Drag in context](../context/drag-in.md)).
+Open **Items** (`G T`) in your project. The box above the list says
+*Describe the work, and an agent plans it for you to approve*. Write what
+should happen; the first line becomes the item's title, the rest goes to the
+agent as its brief:
 
-## 2. Start with a spec
+```text
+Add bulk select to the asset grid
+Shift-click selects a range; a floating bar offers Move to folder and
+Delete. Delete can be undone for 8 seconds.
+```
 
-Open the mode menu (it says **Project**) and tick **Write a spec first**, right under **Project**. Then:
+Click **Plan it**. An item is made (`AL-12`), its agent starts planning, and
+a toast says so. To give the agent more to start from (a screenshot, a file,
+a doc), add it in the item's conversation.
 
-- write what the project should do, in a sentence or two (for example
-  "Add bulk select to the asset grid using the sketch. Keep Undo.");
-- pick the agent and model with the model button.
+You can also make an item with **New item** and start it later: **Start
+with Claude** on its row or its page starts the work, and the caret beside it
+picks another agent or account, **Plan first**, and the machine it runs on.
 
-If the instructions name a note that is not on the workspace canvas, the dialog warns
-that the project will not get it. Each repository in the context gets a worktree the agent may change,
-unless the workspace keeps it read-only. Press **Start with a spec** (or
-`⌘/Ctrl+Enter`). The project opens with its agent drafting `spec.md`: a
-goal and acceptance criteria, and for a change people see, pictures of the
-page today and of how it could look
-([pictures in the spec](../features/projects-and-specs.md#spec-pictures)). Read it and edit
-it like any note, together with your team, until it says what you mean.
+## 2. Approve the plan
+
+Open the item. Its **Plan** tab says *The plan waits for you* once the agent
+is done planning: the steps it means to take and the **Done criteria**,
+grouped as must, should and nice. Read them, then:
+
+- **Approve plan and run** lets the agent build it;
+- **Request changes** sends a note (*What should the agent change?*) and the
+  agent plans again.
+
+A criterion that does not matter this time can be skipped with a note.
 
 ## 3. Work
 
-Choose **Start work**. The agent plans first, then works through its
-plan in its own container, in a worktree of each repository on a
-`<project>` branch. You see each step as it runs, and the criteria tick
-off as soon as each one is verified (Yard keeps each tick with the commit it
-was verified on). **Stop** halts it at any time.
+The agent works through its plan in its own container, in a worktree of each
+repository on a branch of its own. The **Conversation** tab shows each step
+as it runs, its questions and your replies; the criteria tick off as each one
+is verified. **Changes** shows the diff so far, and **Runs** every run of the
+agent and its tests.
 
-If the agent stops with steps of its plan unfinished, the bar says how
-many are not done and **Continue working** is its main button; merging
-stays beside it.
+If the agent is missing something it asks: the step shows **Needs input**,
+the question waits in the conversation, and you hear about it in your
+[Inbox](../features/inbox.md).
 
-If the agent is missing something it asks: the project shows **Needs
-input** and the questions appear in its chat as a short form.
+## 4. Push, review, merge
 
-The project's chat is a column at the right of its pane. When you add
-context to a message there, each chip says its size and a bar under the
-box shows the total against the model's budget
-([Context size](../features/chat.md#context-size)).
+When the work is done the bar under the item's head always names the next
+step, and a button that cannot be pressed yet says why:
 
-Here is the whole road on sample data. Choose **Start work**, wait for
-the plan to finish, then follow the bar.
+1. **Push branch** sends the branches to GitHub. They are pushed as you;
+   agents never push. (If the agent left changes uncommitted, the bar offers
+   **Review changes** first, in the Changes tab.)
+2. **Open PRs** opens a pull request for each repository, also as you. If the
+   agent left criteria open, the bar offers **Review criteria**, **Continue
+   working** or **Accept as is** first; only open must-haves hold up the
+   merge.
+3. **Merge PRs and finish** once they are approved: it merges, then closes
+   the work. **Merge PRs only**, in the menu beside it, merges and leaves it
+   open. **Queue for merge** puts it in the project's merge queue instead
+   ([Runs › Merge queue](../features/runs.md)). If a pull request conflicts
+   with its base, the bar offers **Resolve conflicts**: the agent merges the
+   base in and commits, you push, and then it can be merged.
+4. Closed work reads *The work is closed*, with its pull requests, and
+   **Reopen** brings it back.
+
+Work without a repository, or without commits, ends differently: the bar
+offers **Take files into the workspace…** to keep what the agent made in the
+project's files, then closes.
+
+Here is the bar on sample data. Choose **Start work**, wait for the plan to
+finish, then follow the bar.
 
 ```demo spec-flow
 ```
 
-## 4. Push, review, merge
-
-When the work is done the next-step bar under the tabs always names the next step,
-and a button that cannot be pressed yet says why:
-
-1. **Push branch** sends the branches to GitHub. They are pushed as you;
-   agents never push. (If the agent left changes uncommitted, the bar
-   offers **Review changes** first, in the project's Changes tab.)
-2. **Open PRs** opens a pull request for each repository, also as you.
-   Review them on GitHub or in the project's Changes tab. If the agent left
-   criteria open, the project reads **K criteria open** instead of **Done**,
-   Yard asks before opening, and the pull requests open as drafts that list
-   the open criteria first; they are marked ready once the criteria are
-   ticked or you accept the project as it is. In a spec that marks its
-   criteria `(must)`, `(should)` or `(nice)`, only open must-haves do this:
-   the others are listed in the pull request without holding it up.
-3. **Merge PRs and finish** once they are approved: it merges, then
-   closes the project. **Merge PRs only**, in the menu beside it, merges
-   and leaves the project open. If a pull request conflicts with its base,
-   the bar offers **Resolve conflicts** instead: the agent merges the base
-   in and commits, you push, and then it can be merged.
-4. **Close project** archives the project with its chat and files. It
-   stays under **Done** on the Projects page (**Go to projects** in the
-command palette) and can be reopened. The blocks it
-   linked keep a **Done in "<project>"** badge; its menu can archive them.
-
-A project without a repository, or without commits, ends differently: the
-bar offers **Take files into the workspace…** to bring what the agent made
-into the workspace, then **Close project**.
-
 ## Next
 
-- [Projects and specs](../features/projects-and-specs.md) in full.
+- [Items](../features/items.md) in full: the board, cycles and Ready to ship.
 - [Example prompts](../examples.md) to start from.

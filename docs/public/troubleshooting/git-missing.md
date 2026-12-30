@@ -4,7 +4,7 @@ slug: troubleshooting/git-missing
 description: Yard needs Git to work with your repositories on this computer.
 section: Reference
 order: 37
-updated: 2026-12-06
+updated: 2026-12-30
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/windows/tools.ts

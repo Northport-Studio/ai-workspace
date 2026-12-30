@@ -4,6 +4,62 @@ Finished work and settled decisions taken out of [roadmap.md](roadmap.md). The r
 is left to build or to prove; when a change there finishes something, its entry moves here. The git history has the
 details, and the docs describe how each thing works now.
 
+## 0.73.0: Yard on Pane (2026-12-30)
+
+Yard is rebuilt on the Pane design system. Every page was redrawn, the data moved to a new model, and many features
+that were mods became parts of Yard's own apps. The public docs (docs/public) were rewritten for it.
+
+### The new Yard, by area
+
+- **The frame.** A rail of apps on the left, a sidebar, the pages as tabs in panes you can split and pin, a right
+  panel for Ask and chat (⌘J), a bottom panel for the terminal, output and problems (Ctrl+\`), and one palette: ⌘K
+  searches everything, ⌘P switches project, ⇧⌘P runs commands, ⌘O opens a file. Every key is in one table, and `?`
+  lists the ones that work on the page (docs/public/reference/hotkeys.md). The classic view (`?shell=old`) is gone.
+- **The apps.** Home, Inbox, Items, Chat, Runs, Docs, Files, Code, Photos, Prototypes, Canvas, Automations (with
+  status pages) and Apps, each with its own page under `/<org>/<project or all>/<app>`. A project's home runs it
+  locally (⌘R) or on a box (⌥⌘R), and shows its prototypes, items, docs, repos, apps, automations and activity.
+- **Projects.** A project is what a workspace was: new projects start from templates (Client website among them),
+  and people get access through grants.
+- **Settings.** One Settings page for the account, the organization and each project, searchable, with Members,
+  Machines, Agents, Items, Automations, API keys, Mods and the rest as sections. Share is a menu (who can open, copy
+  link, add people).
+- **Machines.** Settings → Machines lists every computer, which one is primary and which keep a backup; a new
+  computer joins with a code (`yard machines add <name> --code <code>`).
+- **Mods.** A mod fills named slots of the frame (a rail app, a sidebar section, a pane tab, an item tab,
+  `entity.hover` and others). Inspect (⌥I) shows which mod fills each part of the page.
+- **The phone.** The same apps in a phone layout, installable as an app. Offline it still opens and says so, instead
+  of the browser's error page; your data is not kept on the phone.
+- **The site and the docs.** The public site and the docs are drawn with Pane too; the docs have new pages for each
+  app, projects, machines and the phone.
+- **Admin.** The instance admin pages moved to Pane, with the data migration's pages among them.
+
+### The data migration (DM44)
+
+- Workspaces became projects. Tasks and project containers became **items** (`KEY-n`), with their plans,
+  criteria and sub-items. Runners became machines of the organization.
+- Every object (item, doc, file, chat, run, automation) has an entry in one object registry, so search, links and
+  hover cards work the same for all of them. Old ids and names keep working as aliases.
+- A project's folder on its computer moves to layout v2, with a backup kept for 30 days
+  (`yard runner layout status|rollback|prune-backups`).
+- Orgs are moved one at a time by an instance admin, can be rolled back, and the old tables stay until a 30-day soak
+  with no rollback has passed (docs/runbooks/migration-rollout.md).
+
+### Folded into Yard's apps
+
+These were By Yard mods and are now parts of an app. Their old pages redirect, and `yard feature list` shows them as
+`(part of <app>)`:
+
+- Plan and Tickets → **Items**. Everything → **Files**. Hosting → **Apps**. Actions and health checks →
+  **Automations** and status pages. Running → **Runs**. Docs → **Docs**. Prototypes → **Prototypes**.
+- The calendar is a mod of its own now, `yard:calendar`.
+
+### Redirects
+
+Every old address goes to its new one (`packages/shared/src/redirects.ts`): workspace pages to the project, a
+project container or task to its item, docs, canvases, prototypes and automation runs to their new pages. A row only
+applies once its new page exists, so no address redirects to a page that is not there. Status pages, shared doc
+links, feedback links, `/open-app`, hooks and `<label>.yrd.sh` addresses did not change.
+
 ## Decisions
 
 ### Components kept apart on purpose

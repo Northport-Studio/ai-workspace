@@ -15,7 +15,6 @@
 	import { resolveActionId } from "../../lib/resolve.ts";
 	import { copyText } from "@yard/web/lib/format/nav.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";
-	import PageWithChat from "@yard/web/lib/workspace/PageWithChat.svelte";
 	import { showActionChat } from "../../lib/action-chat.ts";
 
 	const session = useSession();
@@ -92,13 +91,12 @@
 		});
 	});
 
-	const chips = $derived(action ? [{ id: "action", label: action.title }, { id: "action-folder", label: `actions/${action.slug}/` }] : []);
+
 	const projects = $derived(session.containers.map((c) => ({ id: c.id, title: c.title ?? c.slug })));
 </script>
 
 <svelte:head><title>{action?.title ?? "Action"} · {workspace.name} · Yard</title></svelte:head>
 
-<PageWithChat {session} title="Chat" mark={action?.title} placeholder="Ask the agent to change this action…" {chips}>
 	{#if missing}
 		<div class="p-6"><Banner tone="red">This workspace has no action “{params.action}”.</Banner></div>
 	{:else if model?.missing}
@@ -108,4 +106,3 @@
 	{:else}
 		<ActionPage page={model} {tab} {base} {projects} canEdit={session.canEdit} ontab={setTab} onask={ask} />
 	{/if}
-</PageWithChat>

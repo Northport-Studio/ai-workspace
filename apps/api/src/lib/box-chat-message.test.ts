@@ -44,7 +44,7 @@ afterAll(() => t.close());
 describe("chat scope", () => {
 	test("old rows read their scope from their columns", () => {
 		const row = { blockId: null, sheetId: null, containerId: null, scope: null, docId: null };
-		expect(chatScopeOf(row)).toEqual({ scope: "project", id: null });
+		expect(chatScopeOf(row)).toEqual({ scope: "workspace", id: null });
 		expect(chatScopeOf({ ...row, containerId: "ctr_1" })).toEqual({ scope: "project", id: "ctr_1" });
 		expect(chatScopeOf({ ...row, blockId: "blk_1", sheetId: "sht_1" })).toEqual({ scope: "prototype", id: "blk_1" });
 		expect(chatScopeOf({ ...row, sheetId: "sht_1" })).toEqual({ scope: "investigation", id: "sht_1" });

@@ -2,7 +2,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { DangerZone, type DangerAction } from "@yard/shared/ui";
-	import { classicHref } from "#lib/settings/registry.ts";
+
 	import SectionView from "#lib/settings/SectionView.svelte";
 	import SettingsPage from "#lib/settings/SettingsPage.svelte";
 	import { noteSettingsReturn, SettingsPageState } from "#lib/settings/settings-page.svelte.ts";
@@ -37,8 +37,8 @@
 		if (settings.key(event, { focusFind, close })) event.preventDefault();
 	}
 
-	// The Danger zone's actions keep their confirm dialogs in the classic project settings for now.
-	const general = $derived(settings.project ? classicHref(settings.org, { kind: "project", tab: "general" }, settings.project) : null);
+	// The Danger zone's actions keep their confirm dialog in the project's old General tab (drawn under API keys).
+	const general = $derived(settings.project?.key ? `/${settings.org}/${settings.project.key}/settings/api-keys` : null);
 	const danger = $derived<DangerAction[]>([
 		{ id: "archive", label: "Archive this project", description: `Hides ${settings.project?.name ?? "the project"} from the rail and search; everything in it is kept and it can be restored.`, action: "Archive…", icon: "archive" },
 		{ id: "delete", label: "Delete this project", description: `Deletes ${settings.project?.name ?? "the project"} with its items, docs, chats and runs, for everyone. This cannot be undone.`, action: "Delete project…", tone: "danger", icon: "trash-2", disabled: !settings.isAdmin, reason: settings.isAdmin ? undefined : `Only admins of ${settings.orgName} can delete a project` },

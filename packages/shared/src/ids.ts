@@ -52,6 +52,8 @@ export const ID_PREFIXES = [
 	"adp",
 	// Machines (plan O, O19): a one-time code for adding a machine.
 	"mcd",
+	// The model change's rollout record (DM44): an org going live, a rollback, a cleanup step.
+	"mge",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

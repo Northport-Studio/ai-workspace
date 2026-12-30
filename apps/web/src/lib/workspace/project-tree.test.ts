@@ -1,8 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { continueMessage, followUpText, madeFrom, subProjectOf } from "#lib/container/project-report.svelte.ts";
-import { depthIn, parentChoices } from "#lib/project/sub-projects.svelte.ts";
+
 import { descendants, holds, projectLines, projectTree } from "./project-tree.ts";
 
 type P = { id: string; parentId: string | null; title: string };
@@ -55,29 +54,5 @@ describe("report follow-ups as sub-projects", () => {
 		expect(text).toContain("these follow-ups");
 		expect(text).toContain("> - Critical: SSRF in the image proxy: The proxy fetches any URL.");
 		expect(text).toContain("> - High: CSRF: Billing hooks");
-	});
-});
-
-describe("Move under", () => {
-	const c = (id: string, parentId: string | null = null) => ({ id, parentId, slug: id, title: id }) as unknown as ContainerDto;
-	const all = [c("top"), c("mid", "top"), c("low", "mid"), c("pair"), c("pair-kid", "pair"), c("lone")];
-
-	test("offers no cycle, not the current parent, and nothing that would pass three levels", () => {
-		expect(depthIn(all, "low")).toBe(3);
-		const forTop = parentChoices(all, all[0]!).map((x) => x.id);
-		expect(forTop).not.toContain("mid");
-		expect(forTop).not.toContain("low");
-		expect(forTop).not.toContain("top");
-		// "pair" has a child: it fits under a top-level project only.
-		const forPair = parentChoices(all, all[3]!).map((x) => x.id);
-		expect(forPair).toContain("top");
-		expect(forPair).toContain("lone");
-		expect(forPair).not.toContain("mid");
-		// "lone" fits under level one or two, not three.
-		const forLone = parentChoices(all, all[5]!).map((x) => x.id);
-		expect(forLone).toEqual(expect.arrayContaining(["top", "mid", "pair", "pair-kid"]));
-		expect(forLone).not.toContain("low");
-		// Its own parent is not offered again.
-		expect(parentChoices(all, all[2]!).map((x) => x.id)).not.toContain("mid");
 	});
 });

@@ -3,11 +3,12 @@
  * the alias table.
  *
  * This file is the bridge (F11). It loads Pane, then maps Yard's Tailwind names (bg-surface, text-fg,
- * text-fg-muted, border-line, bg-accent, text-ok-text, rounded-control, text-small, ...) onto Pane variables.
+ * text-fg-muted, border-line, bg-accent, text-ok-text, rounded-control, ...) onto Pane variables.
  * Pane names win: Yard never declares `--bg`, `--line`, `--accent`, `--text`, `--font-mono`, ... itself, and
  * Pane's variables are never redeclared inside `@theme` (Pane's `--text-*` sizes would otherwise land in
  * Tailwind's `--text-*` utility namespace). Yard's older variable names (`--surface`, `--text-muted`,
- * `--gray-*`, ...) are aliases kept until the ports retire them (F15-F54).
+ * ...) are aliases kept until the ports retire them. The gray steps, `brand-*` colours and `text-small` /
+ * `text-body` went at F54: use Pane's `--text*`, `--line*`, `--brand-*` and `text-sm` / `text-md`.
  * `scripts/check-tokens.ts` fails on arbitrary sizes, radii and raw hex in components.
  */
 /* Atkinson and OpenDyslexic: the Appearance font choices and their samples. Faces are only fetched once used. */
@@ -45,10 +46,11 @@
 	--text-*: initial;
 	--text-tiny: var(--text-xs);
 	--text-tiny--line-height: var(--lh);
-	--text-small: var(--text-sm);
-	--text-small--line-height: var(--lh);
-	--text-body: var(--text-md);
-	--text-body--line-height: var(--lh);
+	/* `text-sm` and `text-md` read Pane's own variables (Pane's base layer wins over this theme layer, as with `--font-mono`). */
+	--text-sm: var(--text-sm);
+	--text-sm--line-height: var(--lh);
+	--text-md: var(--text-md);
+	--text-md--line-height: var(--lh);
 	--text-reading: var(--text-lg);
 	--text-reading--line-height: var(--lh);
 	--text-h3: var(--text-lg);
@@ -66,19 +68,6 @@
 	--font-weight-semibold: 600;
 	--font-weight-bold: 600;
 
-	/* Neutral steps (legacy, removed at F54): aliases onto Pane tokens. */
-	--color-gray-1: var(--gray-1);
-	--color-gray-2: var(--gray-2);
-	--color-gray-3: var(--gray-3);
-	--color-gray-4: var(--gray-4);
-	--color-gray-5: var(--gray-5);
-	--color-gray-6: var(--gray-6);
-	--color-gray-7: var(--gray-7);
-	--color-gray-8: var(--gray-8);
-	--color-gray-9: var(--gray-9);
-	--color-gray-10: var(--gray-10);
-	--color-gray-11: var(--gray-11);
-	--color-gray-12: var(--gray-12);
 
 	/* Backgrounds */
 	--color-bg: var(--bg);
@@ -108,15 +97,7 @@
 
 	--color-logo-word: var(--logo-word);
 	--color-logo-drop: var(--brand-tomato);
-	/* Brand (legacy aliases, removed at F54). */
-	--color-brand-sun: var(--brand-sun);
-	--color-brand-orange: var(--brand-orange);
-	--color-brand-tomato: var(--brand-tomato);
-	--color-brand-lichen: var(--brand-lichen);
-	--color-brand-turf: var(--brand-turf);
-	--color-brand-pine: var(--brand-pine);
-	--color-brand-cream: var(--brand-cream);
-	--color-brand-dusk: var(--brand-dusk);
+
 	--color-logo-claude: var(--provider-claude);
 	--color-logo-openai: var(--provider-openai);
 	--color-logo-cursor: var(--provider-cursor);
@@ -190,18 +171,6 @@
 .p-dark,
 .p-light,
 .frame-stone {
-	--gray-1: var(--bg);
-	--gray-2: var(--panel);
-	--gray-3: var(--sunken);
-	--gray-4: var(--sunken);
-	--gray-5: var(--line);
-	--gray-6: var(--line-strong);
-	--gray-7: var(--line-strong);
-	--gray-8: var(--track);
-	--gray-9: var(--text-3);
-	--gray-10: var(--text-3);
-	--gray-11: var(--text-2);
-	--gray-12: var(--text);
 
 	--bg-subtle: var(--panel);
 	--canvas: var(--panel);

@@ -13,7 +13,6 @@
 	import { ActionEditorState } from "../../../lib/editor.svelte.ts";
 	import { resolveActionId } from "../../../lib/resolve.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";
-	import PageWithChat from "@yard/web/lib/workspace/PageWithChat.svelte";
 
 	const session = useSession();
 	const workspace = $derived(session.workspace!);
@@ -39,10 +38,6 @@
 	});
 
 	const title = $derived(editor?.action?.title ?? "Action");
-	const chips = $derived([
-		...(editor?.action ? [{ id: "action", label: title }, { id: "action-folder", label: `actions/${editor.action.slug}/` }] : []),
-		...(editor?.open && editor.action ? [{ id: "action-file", label: editor.open }] : []),
-	]);
 
 	function ask(path: string) {
 		const chat = session.chat;
@@ -53,7 +48,6 @@
 
 <svelte:head><title>Edit {title} · {workspace.name} · Yard</title></svelte:head>
 
-<PageWithChat {session} title="Chat" mark={title} placeholder="Ask the agent to change this action…" {chips}>
 	{#if missing}
 		<div class="p-6"><Banner tone="red">This workspace has no action “{params.action}”.</Banner></div>
 	{:else if !editor}
@@ -61,4 +55,3 @@
 	{:else}
 		<ActionEditor {editor} {base} onask={ask} />
 	{/if}
-</PageWithChat>

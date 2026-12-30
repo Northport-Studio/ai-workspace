@@ -167,12 +167,12 @@
 {#snippet taskRow(task: TaskDto)}
 	<div class="flex flex-col gap-1 rounded-panel border border-line bg-surface p-2" data-plan-task={task.ref}>
 		<button type="button" class="flex items-start gap-2 text-left" onclick={() => toggle(task)}>
-			<span class="text-small text-fg-muted tabular-nums">{task.ref}</span>
-			<span class={cx("min-w-0 flex-1 text-body text-fg", task.status === "done" && "line-through decoration-1", task.status === "dropped" && "text-fg-muted line-through")}>{task.title}</span>
+			<span class="text-sm text-fg-muted tabular-nums">{task.ref}</span>
+			<span class={cx("min-w-0 flex-1 text-md text-fg", task.status === "done" && "line-through decoration-1", task.status === "dropped" && "text-fg-muted line-through")}>{task.title}</span>
 			{#if task.assignee}<Avatar name={task.assignee.name} seed={task.assignee.id} size={18} />{/if}
 		</button>
 		{#if task.project}
-			<a class="flex flex-wrap items-center gap-1.5 text-small text-fg-muted hover:text-fg" href={`${base}/c/${task.project.slug}`} data-plan-task-project>
+			<a class="flex flex-wrap items-center gap-1.5 text-sm text-fg-muted hover:text-fg" href={`${base}/c/${task.project.slug}`} data-plan-task-project>
 				<Icon name="layers" size={12} />{task.project.title} · {task.project.status}{#if task.project.agentState !== "idle"} · {task.project.agentState}{/if}
 				{#each task.project.pulls as pull (pull.number)}<span class={PR_TONE[pull.state]}>#{pull.number} {pull.state}</span>{/each}
 			</a>
@@ -189,7 +189,7 @@
 						<Select size="sm" label="Goal" value={task.cycleGoalId ?? ""} options={goalOptions} onchange={(value) => plan.updateTask(task, { cycleGoalId: value || null })} />
 					{/if}
 					<Select size="sm" label="Cycle" value={task.cycleId ?? ""} options={moveOptions} onchange={(value) => plan.updateTask(task, { cycleId: value || null, plannedOn: null })} />
-					<label class="flex flex-col gap-1 text-small text-fg-muted">Due<input type="date" class="h-8 rounded-control border border-line bg-bg px-2 text-small text-fg" value={task.dueOn ?? ""} onchange={(event) => plan.updateTask(task, { dueOn: event.currentTarget.value || null })} /></label>
+					<label class="flex flex-col gap-1 text-sm text-fg-muted">Due<input type="date" class="h-8 rounded-control border border-line bg-bg px-2 text-sm text-fg" value={task.dueOn ?? ""} onchange={(event) => plan.updateTask(task, { dueOn: event.currentTarget.value || null })} /></label>
 				</div>
 				<div class="flex flex-wrap gap-2">
 					{#if !task.project}<Button size="xs" variant="secondary" disabled={starting === task.id} onclick={() => startProject(task)}><Icon name="play" size={12} />Start a project</Button>{/if}
@@ -221,19 +221,19 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if plan?.error}<p class="mx-6 mt-3 text-small text-danger-text max-sm:mx-4" role="alert">{plan.error}</p>{/if}
+	{#if plan?.error}<p class="mx-6 mt-3 text-sm text-danger-text max-sm:mx-4" role="alert">{plan.error}</p>{/if}
 
 	{#if making}
 		<form class="mx-6 mt-4 flex flex-col gap-3 rounded-panel border border-line bg-surface p-4 max-sm:mx-4" onsubmit={(event) => (event.preventDefault(), make())} data-plan-make={making}>
 			<div class="grid grid-cols-3 gap-3 max-sm:grid-cols-1">
 				<TextField size="sm" label="Name" placeholder={making === "event" ? "Offsite" : "Cycle 12"} value={draft.name} oninput={(value) => (draft.name = value)} />
-				<label class="flex flex-col gap-1 text-small text-fg-muted">Starts<input type="date" class="h-8 rounded-control border border-line bg-bg px-2 text-small text-fg" bind:value={draft.startsOn} /></label>
-				<label class="flex flex-col gap-1 text-small text-fg-muted">Ends<input type="date" class="h-8 rounded-control border border-line bg-bg px-2 text-small text-fg" bind:value={draft.endsOn} /></label>
+				<label class="flex flex-col gap-1 text-sm text-fg-muted">Starts<input type="date" class="h-8 rounded-control border border-line bg-bg px-2 text-sm text-fg" bind:value={draft.startsOn} /></label>
+				<label class="flex flex-col gap-1 text-sm text-fg-muted">Ends<input type="date" class="h-8 rounded-control border border-line bg-bg px-2 text-sm text-fg" bind:value={draft.endsOn} /></label>
 			</div>
 			{#if making === "import"}
 				<TextArea rows={6} ariaLabel="Sprint sheet" placeholder={"Paste the sheet with its header row: Area, Goal, Driver, Contributors, Informed, Effort, Impact, and any date columns (key dates)"} value={draft.text} oninput={(value) => (draft.text = value)} />
 			{:else if making === "cycle"}
-				<p class="m-0 text-small text-fg-muted">Key dates start as COB, Onward, Code freeze and End; change them after.</p>
+				<p class="m-0 text-sm text-fg-muted">Key dates start as COB, Onward, Code freeze and End; change them after.</p>
 			{/if}
 			<div class="flex gap-2">
 				<Button size="sm" variant="primary" type="submit" disabled={!draft.name.trim() || draft.endsOn < draft.startsOn || (making === "import" && !draft.text.trim())}>{making === "import" ? "Import" : "Create"}</Button>
@@ -246,7 +246,7 @@
 		{#if cycle && plan}
 			<section class="flex flex-col gap-2" data-plan-dates>
 				<div class="flex items-center gap-2">
-					<h2 class="m-0 text-body font-semibold">Key dates</h2>
+					<h2 class="m-0 text-md font-semibold">Key dates</h2>
 					<IconButton label="Edit key dates" size={24} onclick={() => editDates(cycle)}><Icon name="pencil" size={14} /></IconButton>
 					<span class="flex-1"></span>
 					{#if cycle.archivedAt}<Button size="xs" variant="ghost" onclick={() => plan.updateCycle(cycle.id, { archived: false })}>Restore</Button>{:else}<Button size="xs" variant="ghost" onclick={() => plan.updateCycle(cycle.id, { archived: true })}><Icon name="archive" size={12} />Archive</Button>{/if}
@@ -256,7 +256,7 @@
 						{#each dates as date, i (i)}
 							<div class="flex items-center gap-2">
 								<TextField size="sm" ariaLabel="Key date name" value={date.label} oninput={(value) => (dates[i]!.label = value)} />
-								<input type="date" aria-label="Day" class="h-8 rounded-control border border-line bg-bg px-2 text-small text-fg" bind:value={dates[i]!.on} />
+								<input type="date" aria-label="Day" class="h-8 rounded-control border border-line bg-bg px-2 text-sm text-fg" bind:value={dates[i]!.on} />
 								<IconButton label="Remove" size={24} onclick={() => (dates = dates.filter((_, j) => j !== i))}><Icon name="x" size={14} /></IconButton>
 							</div>
 						{/each}
@@ -268,15 +268,15 @@
 					</div>
 				{:else}
 					<ol class="m-0 flex list-none flex-wrap gap-2 p-0">
-						{#each cycle.milestones as m (m.label + m.on)}<li class={cx("rounded-panel border border-line px-2 py-1 text-small", m.on < now ? "text-fg-muted" : "text-fg")}><span class="font-medium">{m.label}</span> · {m.on}</li>{/each}
+						{#each cycle.milestones as m (m.label + m.on)}<li class={cx("rounded-panel border border-line px-2 py-1 text-sm", m.on < now ? "text-fg-muted" : "text-fg")}><span class="font-medium">{m.label}</span> · {m.on}</li>{/each}
 					</ol>
 				{/if}
 			</section>
 
 			<section class="flex flex-col gap-2" data-plan-goals>
-				<h2 class="m-0 text-body font-semibold">Goals <span class="font-normal text-fg-muted">· {cycle.done}/{cycle.all} tasks done</span></h2>
+				<h2 class="m-0 text-md font-semibold">Goals <span class="font-normal text-fg-muted">· {cycle.done}/{cycle.all} tasks done</span></h2>
 				<div class="overflow-x-auto">
-					<table class="w-full border-collapse text-small">
+					<table class="w-full border-collapse text-sm">
 						<thead class="text-left text-fg-muted"><tr><th class="py-1 pr-2 font-medium">Area</th><th class="py-1 pr-2 font-medium">Goal</th><th class="py-1 pr-2 font-medium">Driver</th><th class="py-1 pr-2 font-medium">Effort</th><th class="py-1 pr-2 font-medium">Impact</th><th class="py-1 pr-2 font-medium">Progress</th><th></th></tr></thead>
 						<tbody>
 							{#each cycle.goals as goal, i (goal.id)}
@@ -309,7 +309,7 @@
 
 			{#if cycleLinked?.key === `cycle:${cycle.id}`}
 				<section class="flex max-w-3xl flex-col gap-2" data-plan-cycle-linked>
-					<h2 class="m-0 text-body font-semibold">Linked</h2>
+					<h2 class="m-0 text-md font-semibold">Linked</h2>
 					<EntityLinkedPanel state={cycleLinked} title={cycle.name} canEdit={session.canEdit} me={session.user.id} own={ownItems} onopen={openLinked} class="rounded-panel border border-line" />
 				</section>
 			{/if}
@@ -327,11 +327,11 @@
 							{@const tasks = plan.tasks.filter((t) => weekIndex([week], t.plannedOn) === 0 && t.status !== "dropped")}
 							{@const done = week.past ? doneIn(plan.tasks, week) : null}
 							<div class={cx("flex w-64 flex-none flex-col gap-2 rounded-panel border p-2", week.current ? "border-accent" : "border-line", week.past && "bg-surface")} data-plan-week={week.from} data-current={week.current || undefined}>
-								<div class="flex items-baseline gap-2"><span class="text-body font-semibold">{week.label}</span><span class="text-small text-fg-muted">{week.from.slice(5)} – {week.to.slice(5)}</span>{#if week.current}<span class="text-small text-accent-text">This week</span>{/if}</div>
-								{#each week.milestones as m (m.label)}<div class="rounded-panel bg-surface-active px-2 py-0.5 text-small" data-plan-milestone><Icon name="target" size={12} /> {m.label} · {m.on.slice(5)}</div>{/each}
+								<div class="flex items-baseline gap-2"><span class="text-md font-semibold">{week.label}</span><span class="text-sm text-fg-muted">{week.from.slice(5)} – {week.to.slice(5)}</span>{#if week.current}<span class="text-sm text-accent-text">This week</span>{/if}</div>
+								{#each week.milestones as m (m.label)}<div class="rounded-panel bg-surface-active px-2 py-0.5 text-sm" data-plan-milestone><Icon name="target" size={12} /> {m.label} · {m.on.slice(5)}</div>{/each}
 								{#each tasks as task (task.id)}{@render taskRow(task)}{/each}
 								{#if done && (done.tasks.length || done.pulls.length)}
-									<div class="flex flex-col gap-1 border-t border-line pt-2 text-small text-fg-muted" data-plan-week-done>
+									<div class="flex flex-col gap-1 border-t border-line pt-2 text-sm text-fg-muted" data-plan-week-done>
 										<span>Done: {done.tasks.map((t) => t.ref).join(", ") || "—"}</span>
 										{#each done.pulls as pull (pull.url)}<a class="hover:text-fg" href={pull.url} target="_blank" rel="noreferrer"><Icon name="git-merge" size={12} /> #{pull.number} merged · {pull.task}</a>{/each}
 									</div>
@@ -340,7 +340,7 @@
 							</div>
 						{/each}
 						<div class="flex w-64 flex-none flex-col gap-2 rounded-panel border border-dashed border-line p-2" data-plan-unplanned>
-							<span class="text-body font-semibold">Not in a week</span>
+							<span class="text-md font-semibold">Not in a week</span>
 							{#each unplanned as task (task.id)}{@render taskRow(task)}{/each}
 							{@render adder({ cycleId: cycle.id }, "Add a task")}
 						</div>
@@ -355,7 +355,7 @@
 				<div class="grid grid-cols-4 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1" data-plan-board>
 					{#each BOARD as status (status)}
 						<div class="flex flex-col gap-2 rounded-panel border border-line p-2" data-plan-column={status}>
-							<span class="text-body font-semibold">{STATUS_LABEL[status]} <span class="font-normal text-fg-muted">{plan.tasks.filter((t) => t.status === status).length}</span></span>
+							<span class="text-md font-semibold">{STATUS_LABEL[status]} <span class="font-normal text-fg-muted">{plan.tasks.filter((t) => t.status === status).length}</span></span>
 							{#each plan.tasks.filter((t) => t.status === status) as task (task.id)}{@render taskRow(task)}{/each}
 							{#if status === "todo"}{@render adder({ cycleId: cycle.id, status }, "Add a task")}{/if}
 						</div>
@@ -363,7 +363,7 @@
 				</div>
 			{:else if plan}
 				<div class="flex max-w-3xl flex-col gap-2" data-plan-backlog>
-					{#each plan.backlog as task (task.id)}{@render taskRow(task)}{:else}<p class="m-0 text-small text-fg-muted">Nothing in the backlog.</p>{/each}
+					{#each plan.backlog as task (task.id)}{@render taskRow(task)}{:else}<p class="m-0 text-sm text-fg-muted">Nothing in the backlog.</p>{/each}
 					{@render adder({ cycleId: null }, "Add to the backlog")}
 				</div>
 			{/if}

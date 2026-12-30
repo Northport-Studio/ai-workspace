@@ -3,20 +3,18 @@
 	import { Icon, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
 
 	/**
-	 * The sidebar's head (Pane's `.p-side-head`): the org's name, opening its menu (settings, people, other orgs, the
-	 * classic view).
+	 * The sidebar's head (Pane's `.p-side-head`): the org's name, opening its menu (settings, people, computers, other
+	 * orgs).
 	 */
 	interface Props {
 		name: string;
 		slug: string;
 		admin: boolean;
-		/** Back to the classic chrome (turns the new shell off in this browser). */
-		onclassic: () => void;
 		/** Fold the sidebar (Mod+\). */
 		onfold: () => void;
 	}
 
-	let { name, slug, admin, onclassic, onfold }: Props = $props();
+	let { name, slug, admin, onfold }: Props = $props();
 
 	// ui-state: the org menu is open
 	let open = $state(false);
@@ -38,18 +36,11 @@
 </div>
 {#if open}
 	<Menu anchor={button} label="Organization" onclose={() => (open = false)}>
-		<MenuItem icon="settings" onselect={go(`?org-settings=general`)}>Settings</MenuItem>
-		{#if admin}<MenuItem icon="users" onselect={go(`?org-settings=members`)}>People</MenuItem>{/if}
-		<MenuItem icon="monitor" onselect={go(`/${slug}/runners`)}>Computers</MenuItem>
+		<MenuItem icon="settings" onselect={go(`/${slug}/settings/general`)}>Settings</MenuItem>
+		{#if admin}<MenuItem icon="users" onselect={go(`/${slug}/settings/members`)}>People</MenuItem>{/if}
+		<MenuItem icon="monitor" onselect={go(`/${slug}/settings/machines`)}>Computers</MenuItem>
 		<MenuDivider />
 		<MenuItem icon="arrow-right-left" onselect={go("/app")}>Switch organization</MenuItem>
-		<MenuItem
-			icon="history"
-			onselect={() => {
-				open = false;
-				onclassic();
-			}}>Classic view</MenuItem
-		>
 	</Menu>
 {/if}
 

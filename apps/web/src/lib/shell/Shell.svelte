@@ -23,8 +23,6 @@
 	interface Props {
 		shell: ShellState;
 		pathname: string;
-		/** Back to the classic chrome. */
-		onclassic: () => void;
 		children: Snippet;
 		/** The main body as panes (`panes/PaneArea.svelte`), given what the page draws. */
 		panes?: Snippet<[Snippet]>;
@@ -52,7 +50,7 @@
 		railCard?: Snippet<[string]>;
 	}
 
-	let { shell, pathname, onclassic, children, panes, rightPanel, rightWidth = 360, bottom, status, top, statusBar, overlays, contained = false, onsearch, fab = null, railHover, railCard }: Props = $props();
+	let { shell, pathname, children, panes, rightPanel, rightWidth = 360, bottom, status, top, statusBar, overlays, contained = false, onsearch, fab = null, railHover, railCard }: Props = $props();
 
 	const frame = $derived(shell.frame);
 	const mode = $derived(frame.mode);
@@ -100,9 +98,9 @@
 {/snippet}
 
 {#snippet sidebar(style?: string)}
-	<Sidebar {shell} {pathname} {onclassic} {style} />
+	<Sidebar {shell} {pathname} {style} />
 {/snippet}
-{#snippet phoneSidebar()}<Sidebar {shell} {pathname} {onclassic} />{/snippet}
+{#snippet phoneSidebar()}<Sidebar {shell} {pathname} />{/snippet}
 
 {#if mode === "phone"}
 	<PhoneShell
@@ -120,7 +118,6 @@
 		sidebar={sidebarOn ? phoneSidebar : undefined}
 		{onsearch}
 		{fab}
-		{onclassic}
 		{contained}
 	>
 		{@render body()}

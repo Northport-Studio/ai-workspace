@@ -163,7 +163,11 @@ export function migrateDocsToYdoc(home: Y.Doc, target: YdocTarget, options: Docs
 				// Only what differs changes: the mirror kept the two in step, so usually nothing does.
 				applyNodeToFragment(pageFragment(home, meta.id), fragmentToNode(ydocPage(target.doc(meta.id), meta.id)), origin);
 			}
-			if (!dryRun) settingsMap(home).set("docsVersion", DOCS_VERSION);
+			if (!dryRun) {
+				settingsMap(home).set("docsVersion", DOCS_VERSION);
+				// Opening a doc does not move them again on its own (`doc/live-store.ts`); the next move does.
+				settingsMap(home).set("docsRolledBack", true);
+			}
 		};
 		if (dryRun) restore();
 		else home.transact(restore, origin);
@@ -183,6 +187,10 @@ export function migrateDocsToYdoc(home: Y.Doc, target: YdocTarget, options: Docs
 		target.save(meta.id);
 	}
 	// Written last: a run that stopped part way leaves the workspace on version 1, and the next run keeps what it copied.
-	if (!dryRun && from < DOCS_YDOC_VERSION) home.transact(() => settingsMap(home).set("docsVersion", DOCS_YDOC_VERSION), origin);
+	if (!dryRun && (from < DOCS_YDOC_VERSION || readSettings(home).docsRolledBack))
+		home.transact(() => {
+			settingsMap(home).set("docsVersion", DOCS_YDOC_VERSION);
+			settingsMap(home).delete("docsRolledBack");
+		}, origin);
 	return { docs, from, to: dryRun ? from : Math.max(from, DOCS_YDOC_VERSION), dryRun };
 }

@@ -54,7 +54,7 @@
 			{:else if !commits.length}
 				<EmptyState title="No history yet" icon="history">Each change an agent or a person saves in this project shows here, with the run that made it.</EmptyState>
 			{:else}
-				<div class="p-list lined">
+				<div class="p-list lined" role="list" aria-label="Commits">
 					{#each commits as commit (commit.sha)}
 						<CommitRow sha={commit.short} message={commit.message} author={commit.author} at={timeAgo(commit.date, { now })} selected={commit.sha === open} onOpen={() => onopen(commit.sha)}>
 							{#snippet actions()}

@@ -2,12 +2,11 @@
 import { describe, expect, test } from "bun:test";
 import type { Preferences } from "@yard/shared/contract";
 import { shellMode } from "#lib/breakpoints.ts";
-import { FRAME_KEY } from "#lib/state/layout.svelte.ts";
-import { BOTTOM, clampBottom, clampRightPanel, clampSidebar, migrateFrame, readShellFlag, readShellPrefs, RIGHT_PANEL, SHELL_FLAG_KEY, SHELL_KEY, ShellFrame, shellFlag, SIDEBAR } from "./frame.svelte.ts";
+import { BOTTOM, clampBottom, clampRightPanel, clampSidebar, FRAME_KEY, migrateFrame, readShellPrefs, RIGHT_PANEL, SHELL_KEY, ShellFrame, SIDEBAR } from "./frame.svelte.ts";
 
 function memory(seed: Record<string, string> = {}) {
 	const data = new Map(Object.entries(seed));
-	return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+	return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
 }
 
 function prefs(value: Preferences = {}) {
@@ -78,8 +77,15 @@ describe("shell frame", () => {
 		expect(frame.sidebarOpen).toBe(false);
 		expect(frame.sidebarWidth).toBe(300);
 		expect(JSON.parse(storage.data.get(SHELL_KEY)!)).toEqual({ sidebarOpen: false, sidebarWidth: 300 });
-		// The old key stays for the old frame.
-		expect(storage.data.has(FRAME_KEY)).toBe(true);
+		// The old keys are read once and forgotten.
+		expect(storage.data.has(FRAME_KEY)).toBe(false);
+	});
+
+	test("the old shell switch is forgotten; a browser that has its frame drops the old frame too", () => {
+		const storage = memory({ "yard:shell-flag": "old", [FRAME_KEY]: JSON.stringify({ sidebarWidth: 300 }), [SHELL_KEY]: JSON.stringify({ sidebarWidth: 220 }) });
+		const frame = new ShellFrame({ prefs: prefs(), storage, width: () => 1440 });
+		expect(frame.sidebarWidth).toBe(220);
+		expect([...storage.data.keys()]).toEqual([SHELL_KEY]);
 	});
 
 	test("the account copy wins once it is read; changes go to both", () => {
@@ -151,18 +157,4 @@ describe("shell frame", () => {
 		expect(account.value.shell?.lastScope).toEqual({ o1: "ACME", o2: "all" });
 	});
 
-	test("the shell=pane flag: the address, then this browser, then the account; on by default", () => {
-		expect(shellFlag(null, null, undefined)).toBe(true);
-		expect(shellFlag(null, null, false)).toBe(false);
-		expect(shellFlag(null, null, true)).toBe(true);
-		expect(shellFlag(null, "old", true)).toBe(false);
-		expect(shellFlag("pane", "old", false)).toBe(true);
-		expect(shellFlag("old", "pane", true)).toBe(false);
-		const storage = memory();
-		expect(readShellFlag("pane", storage, false)).toBe(true);
-		expect(storage.data.get(SHELL_FLAG_KEY)).toBe("pane");
-		expect(readShellFlag(null, storage, false)).toBe(true);
-		expect(readShellFlag("old", storage, true)).toBe(false);
-		expect(readShellFlag(null, storage, true)).toBe(false);
-	});
 });

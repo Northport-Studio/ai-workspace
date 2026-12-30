@@ -13,6 +13,7 @@
 	import SetupFailureDetails from "#lib/project/SetupFailureDetails.svelte";
 	import type { TerminalList } from "#lib/terminal/list.svelte.ts";
 	import ChangesTab from "./ChangesTab.svelte";
+	import ItemReposPicker from "./ItemReposPicker.svelte";
 	import ItemStatusIcon from "./ItemStatusIcon.svelte";
 	import MoreTab from "./MoreTab.svelte";
 	import OutputsTab from "./OutputsTab.svelte";
@@ -23,6 +24,7 @@
 	import PreviewTab from "./PreviewTab.svelte";
 	import TerminalsTab from "./TerminalsTab.svelte";
 	import { agentBadge, PRIORITY_MARKS, reasonLabel, STATUS_MARKS } from "./format.ts";
+	import type { ItemRepos } from "./item-repos.svelte.ts";
 	import type { ItemPageState } from "./item.svelte.ts";
 	import { shownTabs, TAB_LABELS, tabValue, type MoreTab as MoreTabId } from "./tabs.ts";
 	import { getShellState } from "#lib/shell/shell.svelte.ts";
@@ -30,6 +32,8 @@
 	interface Props {
 		page: ItemPageState<AppsView, ProjectPreviews, TerminalList>;
 		start?: StartWorkState | null;
+		/** The repositories its box checks out (`ItemRepos`), made by the page; null leaves them out of the head. */
+		repos?: ItemRepos | null;
 		/** In the list's split detail: a compact head with Open full page and Close. */
 		split?: boolean;
 		fullHref?: string;
@@ -69,7 +73,7 @@
 		phone?: boolean;
 	}
 
-	let { page, start = null, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false }: Props = $props();
+	let { page, start = null, repos = null, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false }: Props = $props();
 	let startSheet = $state(false); // ui-state: the phone's Start work sheet is open
 	const planView = $derived(plan ?? readOnlyPlan(page.container));
 
@@ -81,7 +85,8 @@
 	const agent = $derived(agentBadge(item?.agentState ?? null));
 	const priority = $derived(item ? PRIORITY_MARKS[item.priority] : null);
 	// The project's mods: Preview off leaves its tab out (plan 05). No shell (the catalog): every tab.
-	const shellFrame = getShellState()?.frame ?? null;
+	const shellState = getShellState();
+	const shellFrame = shellState?.frame ?? null;
 	const previewOn = $derived(shellFrame?.parts.preview ?? true);
 	const tabs = $derived(
 		shownTabs({ preview: previewOn }).map((id) => ({
@@ -152,6 +157,7 @@
 					{#if agent}<Badge tone={agent.tone} icon={agent.pulse ? "loader-circle" : "bot"}>{agent.label}</Badge>{/if}
 					{#if priority?.icon}<Badge tone={priority.tone === "danger" ? "danger" : priority.tone === "warning" ? "warning" : "neutral"} icon={priority.icon}>{priority.label}</Badge>{/if}
 					<span class="grow"></span>
+					{#if repos && !page.deleted}<ItemReposPicker {repos} org={shellState?.org?.id ?? ""} />{/if}
 					{#if !page.deleted}
 						{#if start && !page.closed && !working && phone}
 							<Button size="md" variant="primary" icon={start.planFirst ? "list-checks" : "play"} loading={start.starting} onclick={() => (startSheet = true)} data-item-start>

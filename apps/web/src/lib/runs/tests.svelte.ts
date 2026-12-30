@@ -110,7 +110,9 @@ export class TestsState {
 
 	async #read(project: TestsProject, repo: WorkspaceRepo["repo"]): Promise<RepoTests> {
 		try {
-			const [config, baseline] = await Promise.all([this.http.config(project.id, repo.id), this.http.baseline(project.id, repo.id)]);
+			// The baseline says whether the repository has a test config; with none, its config is not asked for (a 404).
+			const baseline = await this.http.baseline(project.id, repo.id);
+			const config = baseline.configured ? await this.http.config(project.id, repo.id) : null;
 			return { project, repo, config, baseline, error: null, busy: false };
 		} catch (err) {
 			return { project, repo, config: null, baseline: null, error: errorText(err), busy: false };

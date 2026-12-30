@@ -210,11 +210,11 @@
 {#snippet repositories(close: () => void)}
 	<FileTreeSection title="Repositories" count={repoFiles.loaded && !repoFiles.error ? repoFiles.repos.length : undefined}>
 		{#if !repoFiles.loaded}
-			<p class="m-0 px-2 py-1.5 text-small text-fg-muted">Listing repositories…</p>
+			<p class="m-0 px-2 py-1.5 text-sm text-fg-muted">Listing repositories…</p>
 		{:else if repoFiles.error}
-			<p class="m-0 px-2 py-1.5 text-small text-danger-text">{repoFiles.error}</p>
+			<p class="m-0 px-2 py-1.5 text-sm text-danger-text">{repoFiles.error}</p>
 		{:else if repoFiles.repos.length === 0}
-			<p class="m-0 px-2 py-1.5 text-small text-fg-muted" data-repo-files-empty>No repository is in the workspace yet. Add one, and its files can be read here.</p>
+			<p class="m-0 px-2 py-1.5 text-sm text-fg-muted" data-repo-files-empty>No repository is in the workspace yet. Add one, and its files can be read here.</p>
 		{:else}
 			<div class="min-w-0" data-repo-files>
 				<FileTree
@@ -245,10 +245,10 @@
 		<section class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={open.path} data-repo-file={repoKey(open.repo.repo.slug, open.path)}>
 			<RepoFileHead crumbs={open.crumbs} branch={open.branch} href={open.githubUrl} adding={repoFiles.adding} onexport={preview.kind === "markdown" && preview.text?.status === "ready" ? (as) => repoFiles.exportMarkdown(as) : undefined} onadd={shell.canEdit ? () => void repoFiles.addToCanvas() : undefined} {onfiles} />
 			{#if preview.kind === "other"}
-				<p class="m-0 px-4 py-3 text-small text-fg-muted" data-repo-file-notice>There is no preview for this kind of file. It can be opened on GitHub.</p>
+				<p class="m-0 px-4 py-3 text-sm text-fg-muted" data-repo-file-notice>There is no preview for this kind of file. It can be opened on GitHub.</p>
 			{:else}
 				{#if preview.cut}
-					<p class="m-0 flex-none border-b border-line bg-surface-hover px-4 py-1.5 text-small text-fg-muted" data-repo-file-notice>This file is large: only its beginning is shown. The whole file is on GitHub.</p>
+					<p class="m-0 flex-none border-b border-line bg-surface-hover px-4 py-1.5 text-sm text-fg-muted" data-repo-file-notice>This file is large: only its beginning is shown. The whole file is on GitHub.</p>
 				{/if}
 				<MarkdownPictures><FilePreview kind={preview.kind} name={open.path} mode="full" src={preview.src} text={preview.text} offline={!shell.runnerOnline} /></MarkdownPictures>
 			{/if}
@@ -273,7 +273,7 @@
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="everything" data-files-view="browse">
 		<PageHeader variant="bar" bold title="Files" description="The workspace's own files, and the repositories connected to it." titleData={{ "data-view-bar": "" }}>
 			{#snippet action()}
-				<a href={`${base}/everything?kind=files`} class="inline-flex h-9 flex-none items-center gap-2 rounded-control px-2 text-small font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg" data-files-all>All files</a>
+				<a href={`${base}/everything?kind=files`} class="inline-flex h-9 flex-none items-center gap-2 rounded-control px-2 text-sm font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg" data-files-all>All files</a>
 				<FileFinder class="w-[260px] flex-none max-sm:order-last max-sm:w-full pane-compact:order-none! pane-compact:w-auto! pane-compact:min-w-0 pane-compact:flex-[1_1_8rem]" query={repoFiles.query} groups={repoFiles.hits} loading={repoFiles.finding} onquery={(value) => repoFiles.find(value)} onfocus={() => repoFiles.prepare()} onpick={found} />
 				{#if files && shell.canEdit}
 					<Button variant="secondary" class="flex-none" loading={files.uploading} onclick={() => picker?.click()}>{#if !files.uploading}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/if}<span class="pane-compact:sr-only">Upload</span></Button>

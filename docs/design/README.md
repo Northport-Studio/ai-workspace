@@ -32,8 +32,7 @@ own docs are the reference for every rule; this folder says how Yard uses them.
 `/design-system` is a component viewer: pick a component in the tree, see one live instance and change its props
 from the controls panel. See [Stories](#stories) for how to add one. `bun run check:catalog` keeps it complete, the
 browser test `e2e/overlays.test.ts` keeps it free of dialogs that open on their own, `bun run check:tokens` keeps
-components on the tokens, `bun run check:pane` keeps the list of files still on the old names
-(`scripts/pane-baseline.txt`) shrinking, and `bun run check:stateless` keeps shared components free of their own
+components on the tokens, `bun run check:pane` fails on any file that uses the old Yard names, and `bun run check:stateless` keeps shared components free of their own
 state.
 
 The catalog's Hierarchy sheet draws the org → scope → app → object hierarchy from the live `PLACES` list

@@ -19,7 +19,8 @@
 	import ItemView from "#lib/items/ItemView.svelte";
 	import { itemEntity, itemHref } from "#lib/items/format.ts";
 	import { ItemPageState } from "#lib/items/item.svelte.ts";
-	import { httpItemPage, itemTools } from "#lib/items/items-api.ts";
+	import { httpItemPage, httpItemRepos, itemTools } from "#lib/items/items-api.ts";
+	import { ItemRepos } from "#lib/items/item-repos.svelte.ts";
 	import { itemTabParam } from "#lib/items/legacy-tabs.ts";
 	import { dragLink } from "#lib/links/drag-link-app.svelte.ts";
 	import ObjectPage from "#lib/objects/ObjectPage.svelte";
@@ -69,6 +70,7 @@
 		void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
 	});
 	const start = new StartWorkState(httpStartWork);
+	const repos = new ItemRepos(httpItemRepos(toast), () => item.item, (next) => item.take(next));
 
 	let renameRequest = $state(0); // ui-state: F2 / ⌘K Rename / ⋯ Rename open the title's edit
 
@@ -266,6 +268,7 @@
 	<div class="item-page" data-item-page={item.key}>
 		<ItemView
 			page={item}
+			{repos}
 			{start}
 			{renameRequest}
 			{link}

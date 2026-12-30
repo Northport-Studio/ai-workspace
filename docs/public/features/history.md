@@ -1,112 +1,52 @@
 ---
 title: History
 slug: features/history
-description: How a workspace saves every change to git, and how to save by hand, look back and revert.
+description: Every change to a project's files is saved in git. Look back at a project's commits, see what each changed, and revert a commit, a file or one change, or restore the project.
 section: How-to
 group: Run a project
 order: 11
-updated: 2026-12-06
+updated: 2026-12-30
 covers:
-  - apps/web/src/routes/(app)/*/w/*/history/**
-  - apps/web/src/lib/workspace/CommitDiffOverlay.svelte
-  - apps/web/src/lib/state/history.svelte.ts
-  - apps/web/src/lib/state/offline-edits.ts
-  - apps/web/src/lib/canvas/timeline.ts
-  - apps/web/src/lib/settings/GeneralTab.svelte
-  - packages/shared/ui/app/HistoryList.svelte
-  - packages/shared/ui/app/SavePanel.svelte
+  - apps/web/src/routes/(app)/\[org\]/\[scope\]/history/**
+  - apps/web/src/lib/history/**
+  - apps/api/src/v1/history.ts
   - apps/runner/src/doc/store.ts
   - apps/runner/src/git/ops.ts
 ---
 
-Everything in a workspace is plain files in a git repository on its computer:
-docs and notes as Markdown, uploads as they are, and the layout of each
-canvas. Every
-change is saved there, so you can always look back and go back.
+Everything in a project is plain files in a git repository on its machine: docs as Markdown, canvases, uploads as they are. Every change is saved there, so you can always look back and go back.
 
-## Everything is git
-
-The workspace's history covers its docs, its canvases, its notes, its
-uploaded files and its groups. Changes made by people and by agents end up in the same history,
-each entry with an author and a message.
-
-Repositories are separate. Their code lives on GitHub and in each project's
-own branch; see [repositories and git](repositories-and-git.md).
+Repositories are separate. Their code lives on GitHub and in each piece of work's own branch; see [repositories and git](repositories-and-git.md).
 
 ## Saving happens by itself
 
-You never have to save a doc or a canvas. Yard collects your changes and saves them
-as one history entry 20 seconds after you stop editing. While changes are
-waiting, the Resources header shows an amber **● N unsaved** chip.
-
-## Saving by hand
-
-Click **● N unsaved** to open **Save to history**. It lists what changed. Add
-an optional description and press **Save** (or `Enter`). Use this when you
-want a named point to come back to, such as "Before the redesign".
-
-Viewers cannot save. While the computer is offline, Save explains that the
-changes are kept and can be saved once it is back. The same holds while the
-connection lags: the workspace switcher reads **Lagging, read-only** until it
-recovers.
+You never have to save a doc or a canvas. Yard collects your changes and saves them as one commit 20 seconds after you stop editing. Changes made by people and by agents end up in the same history, each commit with an author and a message.
 
 ## Looking back
 
-**More → History** shows the current entry, for example
-"a1b2c3d on main" (on a phone too, **History** is in **More**
-menu). Click it to open **Workspace history**: the latest
-entries, each with its short id, message and age. Click an entry to see what
-it changed, file by file.
+Open **History** in the Files sidebar, or pick **Go to history** in the command palette (`⌘/Ctrl+K`). It is at `/<org>/AL/history`, one project at a time; under **All projects** it asks you to pick one.
 
-## Reverting
+The list shows the project's commits, newest first, each with its short id, message, author and age. A commit an agent made shows the run it came from: click it to open the [run](runs.md).
 
-Every entry except the current one has **Revert**. Yard asks first, then
-puts the workspace back to how it was at that entry. The revert is saved as a
-new entry, so nothing in the history is lost, and you can revert the revert.
+Click a commit to see its files, with the lines added and removed. When it changed many files, **Filter files** narrows the list. Click a file to see its diff, one change at a time.
 
-Viewers cannot revert, and history is not available while the computer is
-offline.
+## Reverting and restoring
 
-## Undo reaches into history
+Each one asks first, and each makes a new commit, so nothing in the history is lost:
 
-**Undo** on a canvas (`⌘/Ctrl+Z`) first takes back your own steps in this
-session. Keep going and it reaches saved entries made by others or by
-agents, undoing each as a new entry. A message names what was undone, and
-**Redo** puts it back. Typing inside a note has the note's own Undo while the
-cursor is in it.
+| Button | What it does |
+| --- | --- |
+| **Revert** (on the commit) | Undoes what the commit changed. |
+| **Revert file** | Undoes what the commit changed in that one file. Parts changed again since stay as they are. |
+| **Revert this change** (on one change of a file) | Undoes that change only; the rest of the commit stays. |
+| **Restore project to here** | Puts every file back as it was at that commit. Later changes stay in the history and can be brought back. |
 
-## Changes made while the computer was away {#changes-made-while-the-runner-was-away}
+A very long diff shows its first part only, and reverts as a whole file or commit.
 
-If the computer goes offline while edits are on their way, they are kept, and
-the Resources header shows **● N changes waiting for the computer**. When the computer is
-back, Yard first saves an entry called "Before changes made while the computer
-was away", then applies the edits. A message says how many were applied,
-with **Undo** to return to that entry.
+On a phone the commits fill the screen; tap one to open it, and **Commits** to go back.
 
 ## Two changes to one file
 
-When two people or agents change the same file, Yard merges the changes
-when it can. When it cannot, the file keeps its current version, the other
-is kept aside, and the Resources header and a Needs you row show **N conflicts**. Open it to compare the
-versions and keep one, the other, or both.
+When two people or agents change the same file, Yard merges the changes when it can. When it cannot, the file keeps its current version, the other is kept aside, and you are asked to compare the versions and keep one, the other, or both. See [the Code app](code.md).
 
-## Keeping a copy elsewhere
-
-A workspace owner can push every history entry to a GitHub repository, as a
-backup or to read it elsewhere. Open **Workspace settings**, choose
-**General**, and under **History remote** click **Choose repository**. The list shows the
-repositories of your organization's GitHub connection that your own GitHub
-account can see; search it, pick one, and click **Save**. Entries go to the
-branch `yard/` followed by the workspace's name. Click **Remove** and save
-to stop.
-
-If the list is not offered, GitHub is not connected yet: follow the link to
-the organization's **Repositories** settings and connect it there (see
-[repositories and git](repositories-and-git.md)).
-
-A workspace that was given another git address before repositories were
-picked from a list shows it as **Custom remote**. It keeps working, and it
-can be removed but not edited.
-
-Deleted and archived work is also kept for a while, as your organization's
-[storage](storage.md) settings decide.
+Deleted and archived work is also kept for a while, as your organization's [storage](storage.md) settings decide.

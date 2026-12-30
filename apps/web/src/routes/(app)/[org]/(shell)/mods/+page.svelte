@@ -18,6 +18,7 @@
 	});
 	const mods = new ModsRouteState(page.params.org!, () => project, () => page.url);
 	$effect(() => mods.follow());
+	$effect(() => mods.followMake(() => canEdit));
 	const canEdit = $derived(!!org.org && org.org.role !== "viewer");
 	const addHref = $derived(`/${page.params.org}/mods/add${project?.key ? `?project=${project.key}` : ""}`);
 	const options = $derived((shell?.projects ?? []).filter((p) => p.key).map((p) => ({ value: p.key!, label: p.name })));
@@ -43,12 +44,15 @@
 		orgName={org.org?.name ?? page.params.org!}
 		projectName={project.name}
 		base={mods.base}
-		pageBase={mods.pageBase}
+
 		{canEdit}
 		selected={mods.selected}
 		picked={!!mods.picked}
 		{addHref}
-		makeHref={mods.makeHref}
+		making={mods.making}
+		canOrg={org.isAdmin}
+		onmake={() => mods.startMaking()}
+		onmakeclose={() => (mods.making = null)}
 		{switcher}
 		onselect={(id) => mods.select(id)}
 		oncatalog={() => void goto(addHref)}

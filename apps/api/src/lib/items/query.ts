@@ -44,6 +44,7 @@ export function itemDto(row: ItemRow, projectKey: string | null): Item {
 		bundlePath: row.bundlePath,
 		accountId: row.accountId,
 		remoteMachineId: row.remoteMachineId,
+		repoIds: row.repoIds ?? [],
 		containerId: row.containerId,
 		taskId: row.taskId,
 		lifecycle: row.lifecycle ?? null,

@@ -60,7 +60,9 @@
 	</span>
 {/snippet}
 
-{#if layout === "list"}
+{#if layout === "list" && !rows.length}
+	<p class={cx("p-c3 px-3 py-2", klass)}>{empty}</p>
+{:else if layout === "list"}
 	<div class={cx("p-list", klass)} role="list" aria-label={label}>
 		{#each rows as row (row.id)}
 			<div class={cx("p-row xtall y-run-row", selected === row.id && "is-selected")} role="listitem">
@@ -74,8 +76,6 @@
 					</span>
 				</span>
 			</div>
-		{:else}
-			<p class="p-c3 px-3 py-2">{empty}</p>
 		{/each}
 	</div>
 {:else}

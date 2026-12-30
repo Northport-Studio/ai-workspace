@@ -22,6 +22,7 @@
 .p-phone .p-row:active { background: var(--press); }
 .p-phone .p-group-head { height: 34px; font-size: 13px; color: var(--text-2); font-weight: 500; padding: 0 16px; background: var(--bg); border-bottom: 0; }
 .p-phone .p-btn { height: 40px; font-size: 15px; padding: 0 16px; }
+.p-phone .p-btn.primary, .p-phone .p-split > .p-btn { height: var(--row-touch); }
 .p-phone .p-input { height: 40px; font-size: 15px; } .p-phone .p-input input { font-size: 15px; }
 .p-phone .p-search { height: 36px; font-size: 15px; margin: 8px 16px; }
 .p-phone .p-chip { height: 26px; font-size: 13px; }

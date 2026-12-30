@@ -105,7 +105,7 @@
     "editor.foreground": "#ecebe8",
     "editorLineNumber.foreground": "#928f87",
     "editorLineNumber.activeForeground": "#ecebe8",
-    "editorCursor.foreground": "#5b8cff",
+    "editorCursor.foreground": "#3366e0",
     "editor.selectionBackground": "#2a3756",
     "editor.inactiveSelectionBackground": "#21293c",
     "editor.lineHighlightBackground": "#1d1d1c",
@@ -116,7 +116,7 @@
     "editorIndentGuide.activeBackground1": "#3d3c39",
     "editorWhitespace.foreground": "#2c2c2a",
     "editorBracketMatch.border": "#3d3c39",
-    "editorBracketMatch.background": "#1d2230",
+    "editorBracketMatch.background": "#181e2c",
     "editorGutter.background": "#141414",
     "editorGutter.addedBackground": "#45b97a",
     "editorGutter.modifiedBackground": "#5b8cff",
@@ -137,6 +137,6 @@
     "scrollbarSlider.hoverBackground": "#928f8766",
     "scrollbarSlider.activeBackground": "#928f878c",
     "minimap.background": "#141414",
-    "focusBorder": "#5b8cff"
+    "focusBorder": "#3366e0"
   }
 }

@@ -29,7 +29,7 @@
 
 <div class="flex min-w-0 flex-col gap-4" data-actions-secrets>
 	<div class="flex min-w-0 flex-wrap items-center gap-3">
-		<p class="m-0 min-w-0 flex-1 text-body text-fg-muted">Secrets actions use. Values are never shown again: scripts get them as environment variables; agents and logs only ever see the name.</p>
+		<p class="m-0 min-w-0 flex-1 text-md text-fg-muted">Secrets actions use. Values are never shown again: scripts get them as environment variables; agents and logs only ever see the name.</p>
 		<Button variant="primary" size="sm" disabled={!secrets.canEdit} title={secrets.canEdit ? undefined : "Viewers cannot add secrets."} onclick={() => secrets.add()}><Icon name="plus" size={14} /><span data-secrets-add>Add a secret</span></Button>
 	</div>
 
@@ -72,22 +72,22 @@
 			<div class="flex min-w-0 flex-col gap-4">
 				<TextField label="Name" mono value={draft.name} disabled={draft.id !== null} placeholder="ITCH_API_KEY" autofocus={draft.id === null} oninput={(v) => secrets.update({ name: v.toUpperCase().replace(/[^A-Z0-9_]/g, "_") })} data={{ "data-secret-name": "" }} />
 				<div class="flex min-w-0 flex-col gap-1.5">
-					<span class="text-body font-semibold">Value</span>
+					<span class="text-md font-semibold">Value</span>
 					<div class="flex min-w-0 items-center gap-2">
 						<TextField type={draft.reveal ? "text" : "password"} mono ariaLabel="Value" autocomplete="new-password" value={draft.value} autofocus={draft.id !== null} placeholder={draft.id ? "The new value" : "Leave empty to only name it"} oninput={(v) => secrets.update({ value: v })} class="min-w-0 flex-1" data={{ "data-secret-value": "" }} />
 						<IconButton label={draft.reveal ? "Hide the value" : "Show the value"} toggle active={draft.reveal} onclick={() => secrets.update({ reveal: !draft.reveal })}><Icon name={draft.reveal ? "eye-off" : "eye"} size={16} /></IconButton>
 					</div>
-					<span class="text-small text-fg-muted">Stored encrypted. Scripts get it as an environment variable; agents and logs only ever see the name.</span>
+					<span class="text-sm text-fg-muted">Stored encrypted. Scripts get it as an environment variable; agents and logs only ever see the name.</span>
 				</div>
 				<div class="flex min-w-0 flex-col gap-1.5">
-					<span class="text-body font-semibold">Available to</span>
+					<span class="text-md font-semibold">Available to</span>
 					<Segmented role="radio" label="Available to" items={SCOPES} value={draft.scope} onchange={(v) => secrets.update({ scope: v as ActionSecretScope })} class="self-start max-w-full" />
 					{#if draft.scope === "actions"}
 						<div class="flex max-h-48 min-w-0 flex-col gap-1 overflow-y-auto rounded-control border border-line p-2" data-secret-actions>
 							{#each secrets.actions as action (action.id)}
-								<label class="flex min-w-0 items-center gap-2 text-body"><Checkbox checked={draft.actionIds.includes(action.id)} label={action.title} onchange={(on) => secrets.toggleAction(action.id, on)} /><span class="min-w-0 truncate">{action.title}</span></label>
+								<label class="flex min-w-0 items-center gap-2 text-md"><Checkbox checked={draft.actionIds.includes(action.id)} label={action.title} onchange={(on) => secrets.toggleAction(action.id, on)} /><span class="min-w-0 truncate">{action.title}</span></label>
 							{:else}
-								<span class="text-small text-fg-muted">No actions yet.</span>
+								<span class="text-sm text-fg-muted">No actions yet.</span>
 							{/each}
 						</div>
 					{:else if draft.scope === "step"}
@@ -100,15 +100,15 @@
 				{#if draft.askedBy}
 					{@const asked = draft.askedBy}
 					<div class="flex min-w-0 flex-col gap-1.5" data-secret-asked-by>
-						<span class="text-body font-semibold">Asked for by</span>
-						<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-body"><Icon name="user" size={14} class="flex-none" />An agent, while drafting “{asked.title}”{#if chatHref} · <a class="text-fg underline" href={chatHref(asked.chatId)}>see the chat</a>{/if}</span>
+						<span class="text-md font-semibold">Asked for by</span>
+						<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-md"><Icon name="user" size={14} class="flex-none" />An agent, while drafting “{asked.title}”{#if chatHref} · <a class="text-fg underline" href={chatHref(asked.chatId)}>see the chat</a>{/if}</span>
 					</div>
 				{/if}
 				{#if secrets.saveError}<Banner tone="red">{secrets.saveError}</Banner>{/if}
 			</div>
 		</DialogBody>
 		<DialogFooter>
-			{#if secrets.problem && (draft.name || draft.value)}<span class="mr-auto min-w-0 text-small text-fg-muted">{secrets.problem}</span>{/if}
+			{#if secrets.problem && (draft.name || draft.value)}<span class="mr-auto min-w-0 text-sm text-fg-muted">{secrets.problem}</span>{/if}
 			<Button variant="secondary" size="md" disabled={secrets.saving} onclick={() => (secrets.draft = null)}>Cancel</Button>
 			<Button variant="primary" size="md" loading={secrets.saving} disabled={!!secrets.problem} onclick={() => void secrets.save()}><span data-secret-save>Save secret</span></Button>
 		</DialogFooter>

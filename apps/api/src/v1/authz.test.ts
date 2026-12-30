@@ -190,6 +190,12 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/admin/runners": { policy: "instance.admin" },
 	"GET /v1/admin/usage/ai": { policy: "instance.admin" },
 	"GET /v1/admin/migrations": { policy: "instance.admin" },
+	// The rollout (DM44): rollout.test.ts covers what an instance admin gets.
+	"GET /v1/admin/migrations/dry-run": { policy: "instance.admin" },
+	"PUT /v1/admin/migrations/orgs/{org}/flag": { policy: "instance.admin", body: { state: "on" } },
+	"POST /v1/admin/migrations/orgs/{org}/rollback": { policy: "instance.admin", body: { reason: "authz" } },
+	"GET /v1/admin/migrations/soak": { policy: "instance.admin" },
+	"POST /v1/admin/migrations/cleanup/{step}": { policy: "instance.admin", body: { confirm: "task" } },
 	"GET /v1/admin/insights/overview": { policy: "instance.admin" },
 	"GET /v1/admin/insights/usage": { policy: "instance.admin" },
 	"GET /v1/admin/insights/usage/compare": { policy: "instance.admin", query: "a=opus&b=sonnet" },
@@ -1318,6 +1324,7 @@ beforeAll(async () => {
 	const ch = await add(chat, { workspaceId: ws, containerId: ctr, userId: member });
 	ids["id@doc-edits"] = await add(docEdit, { workspaceId: ws, docId: "doc_none", chatId: ch, batchId: "turn_authz:doc_none", before: "a", after: "b" });
 	ids["id@suggestions"] = "sug_00000000000000000000000000000000";
+	ids["step@cleanup"] = "task";
 	ids["id@installations"] = await add(githubInstallation, { orgId, installationId: 7, accountLogin: "northport" });
 	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
 	ids["id@notifications"] = await add(notification, { userId: member, workspaceId: ws, kind: "done", title: "Done", body: "", href: "/" });

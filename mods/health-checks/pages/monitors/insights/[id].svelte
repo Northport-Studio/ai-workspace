@@ -45,7 +45,7 @@
 
 <div class="grid min-h-0 flex-1 place-items-center p-6" data-view="monitors" data-insight-redirect={problem ?? "opening"}>
 	{#if problem === null}
-		<span class="flex items-center gap-2 text-body text-fg-muted" role="status"><Spinner size={14} />Opening the tab this insight board became.</span>
+		<span class="flex items-center gap-2 text-md text-fg-muted" role="status"><Spinner size={14} />Opening the tab this insight board became.</span>
 	{:else}
 		<EmptyState title={problem === "missing" ? "This insight board is gone" : "This insight board is not a tab yet"} size="page">
 			{problem === "missing"

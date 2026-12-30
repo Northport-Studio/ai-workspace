@@ -4,7 +4,7 @@ slug: troubleshooting/update-rolled-back
 description: The new version did not come online in time, so Yard went back to the one that worked.
 section: Reference
 order: 46
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/desktop-update.ts

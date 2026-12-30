@@ -142,13 +142,11 @@ export class SettingsPageState {
 		return this.section ? sectionAccess(this.section, { isAdmin: this.isAdmin, orgName: this.orgName }).reason : null;
 	}
 
-	/** The open section's place in the classic view, or the Mods page. */
+	/** The page the open section lives on instead (the Mods page), or null. */
 	get classic(): string | null {
 		const s = this.section;
 		if (!s?.classic) return null;
-		const project = s.level === "project" || s.classic.kind === "mods" ? this.project : null;
-		if (s.classic.kind === "mods" && s.level !== "project") return `/${this.#d.org}/mods`;
-		return classicHref(this.#d.org, s.classic, project);
+		return classicHref(this.#d.org, s.classic, s.level === "project" ? this.project : null);
 	}
 
 	/** The org's integrations and usage, made while their section is open. */

@@ -192,6 +192,11 @@ export class ItemPageState<A = unknown, P = unknown, T = unknown> {
 
 	// ── The head's actions ──────────────────────────────────────────────────
 
+	/** Takes an item saved elsewhere on the page (its repositories). */
+	take(item: Item): void {
+		this.#put(item);
+	}
+
 	#put(item: Item): void {
 		if (this.detail) this.detail = { ...this.detail, item: { ...this.detail.item, ...item } };
 	}

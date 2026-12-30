@@ -53,6 +53,19 @@ describe("a project in the shell", () => {
 	);
 
 	test(
+		"the workspace's own chat of before (no project of its own) opens from its old address as an agent DM in Chat",
+		journey("workspace-chat", pages, async () => {
+			const ws = e2e.seeded.workspace!;
+			const made = await e2e.api<{ id: string; containerId: string | null }>("alex", `/v1/workspaces/${ws.id}/chats`, { method: "POST", json: { title: "Workspace chat of before" } });
+			expect(made.containerId).toBeNull();
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${ws.slug}/chat?id=${made.id}`, { waitUntil: "domcontentloaded" });
+			await until("the old chat address to open the agent DM", () => new URL(alex.url()).pathname, (p) => p === `/${org}/chat/agent/${made.id}`, 20_000);
+			await alex.locator(`[data-agent-dm='${made.id}'] [data-composer-field]`).waitFor(T);
+		}),
+		60_000,
+	);
+
+	test(
 		"two people on the project's Home see each other; Share says who can open it",
 		journey("workspace-presence-share", pages, async () => {
 			await home(alex);

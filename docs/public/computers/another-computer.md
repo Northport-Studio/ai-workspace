@@ -1,58 +1,45 @@
 ---
 title: Add another computer
 slug: computers/another-computer
-description: Add a machine to your organization with a one-time code, choose what each machine keeps, and what happens when one runs low on space.
+description: Add a computer or a server to your organization with a one-time code.
 section: How-to
 group: Connect and configure
-order: 2
+order: 3
 updated: 2026-12-30
 covers:
   - apps/api/src/v1/machines.ts
   - apps/runner/src/cli/machines.ts
-  - apps/runner/src/sync/policy.ts
+  - apps/web/src/lib/settings/sections/machines/AddMachineDialog.svelte
 ---
 
-**Settings → Machines** lists every computer in your organization, and the
-personal computers of its members: whether each is online, how much space it
-has, and what it keeps.
+Add a computer or a server with a one-time code. Once it connects, it keeps
+your projects and runs work, like any other [machine](machines.md).
 
 ## Add a machine
 
 1. Open **Settings → Machines** and choose **Add a machine**.
-2. Give it a name, and a region if you like.
-3. Yard shows a code that works once, for 15 minutes, and two commands:
-   - On a computer that already has `yard`: `yard machines add <name> --code <code>`.
-   - On a fresh server: one line that installs `yard` and then runs the same command.
-4. The machine shows up in the list as soon as it connects.
+2. Give it a **Name**: lowercase letters, numbers and dashes. Leave it empty
+   to type the name on the machine instead.
+3. Add a **Region** if you like, such as `eu-west`.
+4. Choose **Make a code**.
+5. Yard shows the code, which works once, for 15 minutes. It is not shown
+   again. Copy one of these and run it on the machine:
+   - **On a computer that has Yard**: `yard machines add <name> --code <code>`.
+   - **On a server without Yard yet**: one line that installs `yard` and then
+     runs the same command.
+   - Or download Yard for desktop and paste the code when it asks.
+6. The machine shows up in the list as soon as it connects.
 
-A code made by an organization admin adds a machine for the whole
-organization. A code made by anyone else adds a personal machine, which only
-they manage.
+If you are an organization admin, the machine joins the organization: it can
+keep copies of every project and run work. If you are not, it is a personal
+machine: it keeps and runs only what you open on it, and only you change it.
 
-## What each machine keeps
+## Choose what it keeps
 
-| Mode | What it keeps |
-| --- | --- |
-| **Full copy** | Every project of the organization. |
-| **Newest files** | The newest files of each project, as far as its free space allows, keeping some space free. |
-| **On demand** | Only the projects opened on it, for a set number of days after they were last opened. |
-| **Runner only** | No copies: it only runs work. Phones are always this, and upload what they make. |
-
-Choose **Keep these projects** on a machine to always keep some projects in
-full, whatever its mode.
-
-## When a machine runs low on space
-
-Each machine reports its free space every 10 minutes. Below the organization's
-warning level (50 GB unless changed), the people who manage it get one
-notification, which goes away again once there is space. The organization
-chooses what then happens on the primary machine:
-
-- **Keep the newest**: it carries on, keeping the newest files, and warns.
-- **Stop and warn**: it stops taking new copies until there is space.
-
-A primary machine of an organization that stops and warns also sends a
-notification when it has been offline for 10 minutes.
+Once it is in the list, choose what the machine keeps: **Full copy**, **Newest
+files**, **On demand** or **Runner only**. See
+[Machines](machines.md#modes) for what each one does, and for what happens
+[when a disk fills](machines.md#disk-fills).
 
 ## From the command line
 

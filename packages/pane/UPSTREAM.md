@@ -54,7 +54,11 @@ Marked F for "fundamental": should also go upstream as is.
   `docs/shape.md` phone rule.
 - (F) `tokens/tokens.json` extended (see `CHANGELOG.md`); `scripts/build-tokens.ts` generates
   `web/css/tokens.css` and the new `web/tokens.ts`; `tokens/tokens.test.ts` (sync, dark coverage, contrast).
-- (F) `--text-3` contrast fix (light `#6e6a63`, dark `#928f87`).
+- (F) `--text-3` contrast fix (light `#6e6a63`, dark `#928f87`); light then `#67635c` (AA on `--sunken` too).
+- (F) Contrast for white text on fills: dark `accent` `#3366e0` (hover `#3d70ec`, press `#2d5bcc`) and dark
+  `select` `#3366e0`; provider and agent mark `claude` `#ad5a35` in both themes (was `#b8613a`, 4.37:1). `.p-site-navsearch`
+  label is `--text-2` (dark `--text-3` on `--sunken` is 3.75:1); `.p-btn.primary > .p-acct` no longer fades (3.9:1).
+- (F) `layout/phone.css`: primary buttons (and both halves of a split) are `--row-touch` (44px) tall on a phone.
 - (F) Dark block repeats `var()`-based tokens (focus, shadows) so `.p-dark` subtrees are correct; `base.css`
   gives `.p-dark` its text colour and `color-scheme`.
 - (F) Every colour literal in `web/css/{components,layout,patterns}` replaced by tokens; `--syn-*` and `--gm-*`

@@ -73,7 +73,7 @@ export class LiveDocState {
 		if (this.sync !== "unavailable") return null;
 		switch (this.errorCode) {
 			case "not_migrated":
-				return "This project's docs have not moved to documents of their own yet. Open them from the project's home once to move them.";
+				return "This project's docs were moved back out of documents of their own. They open again once an owner moves them back.";
 			case "not_found":
 				return "There is no such doc in this project.";
 			case "forbidden":

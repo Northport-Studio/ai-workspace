@@ -1240,6 +1240,13 @@
       "when": 1798630403767,
       "tag": "0176_careless_absorbing_man",
       "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1798661341153,
+      "tag": "0177_easy_vapor",
+      "breakpoints": true
     }
   ]
 }

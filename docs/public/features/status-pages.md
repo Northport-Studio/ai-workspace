@@ -1,7 +1,7 @@
 ---
 title: Status pages and incidents
 slug: features/status-pages
-description: A public status page built from a workspace's flows and cron monitors, with incidents, maintenance, email subscribers and AI-drafted postmortems you review before they count.
+description: A public status page built from a project's health checks and heartbeats, with incidents, maintenance, email subscribers, drafted updates and postmortems.
 section: How-to
 group: Connect and configure
 order: 21
@@ -15,29 +15,38 @@ covers:
   - packages/shared/src/status/*.ts
   - packages/shared/ui/status/*.svelte
   - apps/web/src/routes/(status)/**
+  - apps/web/src/lib/status/**
+  - apps/web/src/lib/incidents/**
+  - apps/web/src/routes/(app)/[[]org]/[[]scope]/automations/status/**
 ---
 
 A status page tells the people who use your service whether it works. In
-Yard it belongs to a workspace and is made of **components**, each built from
-that workspace's flows and cron monitors. The page shows each component's
-state now, 90 days of history, open incidents and scheduled maintenance.
-Anyone can read a published page without signing in.
+Yard it belongs to a project and is made of **components**, each built from
+that project's health checks and heartbeats: [automations](automations.md)
+with a `health` block, and older flows and cron monitors. The page shows each
+component's state now, 90 days of history, open incidents and scheduled
+maintenance. Anyone can read a published page without signing in.
 
 ## Set up a page
 
-On the **Automations** page, open the **Status** tab, type a title and
-press **New status page**. A new page is a draft. Its page has:
+Open **Automations** in a project and pick the **Status** tab
+(`/<org>/<project>/automations/status`). Type a title under **Status pages**
+and press **New page**. A new page is a draft. The editor next to the list
+has:
 
-- **Components**: add one by name (**Add component**), tick the flows and
-  cron monitors it is built from, reorder or remove it.
-- **Maintenance**: **Schedule maintenance** with a title, details, start,
-  end and components.
-- **Details**: title, description and address, saved with **Save details**.
-- **Settings**: **Published** (off, the address answers "not found"),
-  **Email subscriptions**, and **Incidents from failing monitors** (**Off**,
-  **Open drafts** or **Open and publish**).
-- **Subscribers**, and **View page** and **Unpublish** or **Publish page** in
-  the header. Its **More** menu has **Incidents**.
+- The page's overall health and message, its **Public page** address, the
+  **Published** switch (off: only your team sees it) and **Email
+  subscriptions**.
+- **Components**: add one by name (**Add component**), pick the checks it is
+  made of (**Pick checks**), reorder or remove it. **Add health checks** adds
+  every health check no component shows yet, grouped by the component its
+  health block names.
+- **Maintenance**: **Schedule** a window with a title, what happens, start,
+  end and the components it affects (none: the whole page).
+- **Subscribers**: who subscribed and whether they confirmed.
+- **Incidents**: the page's incidents, and **Report incident**.
+
+**Delete** in the header removes the page.
 
 ## The public address
 
@@ -59,10 +68,8 @@ Next to the page:
 | `/v1/status/<slug>/badge.svg` | A badge with the overall state, for a README |
 
 An unpublished page answers 404 everywhere, exactly like a page that does
-not exist. So does every page of a workspace with the **Health checks**
-[mod by Yard](../mods/by-yard.md#feature-off) turned off: the page, its
-history, feed, badge and summary answer `404` until it is on again. The
-confirm and unsubscribe links in emails already sent keep working.
+not exist. The confirm and unsubscribe links in emails already sent keep
+working.
 
 ## What a visitor sees, and what they never see
 
@@ -77,9 +84,8 @@ A component's state comes from its monitors:
 - An **automation with a health block**: what its health block said on the
   last run. Up is operational, slow (degraded) makes the component degraded,
   down is down; a paused automation or one that has not run is no data. A
-  health block can name its component (`component:` in `flow.yaml`); the
-  **Add health checks** button on the **Status** tab of Automations makes one
-  component per name.
+  health block can name its component; **Add health checks** groups the
+  checks by that name.
 - Some monitors down and others up makes the component **degraded**; all of
   them down makes it **down**. Maintenance in progress shows
   **maintenance**.
@@ -88,7 +94,7 @@ Under the overall state the page says what is wrong by component name ("API
 is down.", "Search is slow."), and nothing when everything is up.
 
 The 90-day bars show each day from the checks that ran that day. Runs are
-kept as long as the workspace's run retention (30 days unless you change
+kept as long as the project's run retention (30 days unless you change
 it), so older days show "No data".
 
 Public answers carry the component's name and nothing else about its
@@ -98,10 +104,17 @@ someone publishes it.
 
 ## Incidents
 
-Open an incident on a page with a title, an impact and a first update. Each
-update sets the incident's status (investigating, identified, monitoring,
-resolved). A published incident is on the page at once and emailed to
-subscribers; a draft stays private until you publish it.
+Under **Incidents** on the Status tab, **Report incident** asks for a title,
+a first update, an impact and the components it **Affects**. With **Publish
+now** on, the incident is on the page at once and subscribers are emailed;
+off, it is a draft only your team sees until you turn on **On the public
+page**.
+
+Open an incident to see its timeline. Each update sets the incident's status
+(investigating, identified, monitoring, resolved); **Post update** adds it.
+**Draft update** asks your agent for the next public update from the health
+checks' states. The draft waits for you: **Accept** posts it, **Edit**
+changes it first, **Discard** drops it.
 
 **Auto-incidents.** A page's auto-incident setting is off, draft (the
 default) or publish. When a monitor of one of its components starts
@@ -125,16 +138,22 @@ the start and end of maintenance. Every email has an unsubscribe link and a
 one-click `List-Unsubscribe` header. Subscribing is rate limited per address
 and per page.
 
-## AI-drafted briefs and postmortems
+## Postmortems
 
-On an incident's page, **Draft brief** or **Draft postmortem** asks your own agent
-account (Claude Code, as for other one-shot questions) to write a draft:
+Under an incident's timeline, **Postmortem** has a field each for
+**Summary**, **Impact**, **Root cause**, **Contributing factors**,
+**Resolution** and **Lessons**, plus **Action items** with an owner, a due
+date and **Done**. **Save** keeps it private; **Publish** puts it on the
+incident's public page, and **Unpublish** takes it back.
+
+An agent can draft a brief or a postmortem too (the `drafts` routes of an
+incident in the API reference). It uses your own agent account:
 
 1. Yard collects the evidence from the incident's time range: runs and
    failed steps (status, code, error and assertion results; never response
    bodies), cron pings and executions, alerts and the incident's updates.
    Secrets are masked on your computer, including every secret value of the
-   workspace's monitor environments, before anything is stored or sent.
+   project's monitor environments, before anything is stored or sent.
 2. The agent answers with observations and hypotheses, each citing evidence.
    A claim without a valid citation is dropped (the draft says how many).
 3. You read the draft next to its evidence and apply the fields you choose to
@@ -145,6 +164,6 @@ The postmortem can be copied as Markdown with the incident's timeline.
 
 ## Who can do what
 
-Everyone who can see the workspace can read its pages, incidents and
+Everyone who can see the project can read its pages, incidents and
 subscribers; editors create and change them. The routes are in the API
 reference under `status`.

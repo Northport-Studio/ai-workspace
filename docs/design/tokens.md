@@ -31,8 +31,8 @@ In order of preference:
 
 Never raw hex, a px text size (`text-[13px]`) or an arbitrary radius (`rounded-[8px]`): `bun run check:tokens`
 fails on them, and `--fix` maps old values onto tokens. The old Yard utility names in the table below are being
-retired; new code does not use them, and `bun run check:pane` fails on them outside the baseline
-(`scripts/pane-baseline.txt`). A file leaves the baseline once it is on Pane names; never add one to it.
+retired; no code uses them, and `bun run check:pane` fails on any file that does (there is no baseline of
+exceptions).
 
 ## Type scale (D6)
 
@@ -87,8 +87,7 @@ script in `app.html` applies them before the first paint, so a reload never flas
 Until the ports finish, `tokens.css` maps Yard's older Tailwind names onto Pane variables so unported pages still
 render in Pane. Rules: Pane names win (Yard declares none of Pane's own names); `@theme inline` declares only
 Yard's utility names and never redeclares a Pane `--text-*`; Yard's colour `--focus` is `--focus-color`. When you
-touch a file that uses a name on the left, replace it with the Pane form on the right and remove the file from
-`scripts/pane-baseline.txt`.
+use a name on the left, use the Pane form on the right instead: `bun run check:pane` fails on the old one.
 
 | Yard utility | Pane variable |
 | --- | --- |

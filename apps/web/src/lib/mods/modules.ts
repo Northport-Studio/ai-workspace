@@ -46,9 +46,12 @@ export function modulesOf(files: Record<string, Load>): Modules {
 	return out;
 }
 
-/** The address under the workspace a pathname is (`/plan`), or null outside a workspace (`/<org>/w/<workspace>`). */
+/** A project's base address: the old `/<org>/w/<workspace>`, or the shell's `/<org>/<KEY>`. */
+const PROJECT_BASE = /^\/[^/]+\/(?:w\/[^/]+|[A-Z][A-Z0-9]{1,5})(?=\/|$)/;
+
+/** The address under the project a pathname is (`/plan`), or null outside one (`/<org>/<KEY>`, `/<org>/w/<workspace>`). */
 export function workspacePath(pathname: string | null | undefined): string | null {
-	const match = /^\/[^/]+\/w\/[^/]+(\/.*)?$/.exec(pathname ?? "");
+	const match = new RegExp(`${PROJECT_BASE.source}(\\/.*)?$`).exec(pathname ?? "");
 	if (!match) return null;
 	return (match[1] ?? "/").replace(/(.)\/$/, "$1");
 }
@@ -62,7 +65,7 @@ export function workspacePath(pathname: string | null | undefined): string | nul
 export function inWorkspace(href: string, pathname: string | null | undefined): string | null {
 	if (!href.startsWith("/") || href.startsWith("//")) return null;
 	if (workspacePath(href.split(/[?#]/)[0]) != null) return href;
-	const base = /^\/[^/]+\/w\/[^/]+/.exec(pathname ?? "")?.[0];
+	const base = PROJECT_BASE.exec(pathname ?? "")?.[0];
 	const to = href.replace(/^\/projects\/(?=[^/?#]+(?:[?#]|$))/, "/c/");
 	return base ? `${base}${to === "/" ? "" : to}` : null;
 }

@@ -27,7 +27,7 @@
 
 {#if list}
 	<div class="mods-fold-story" data-mods-fold-story>
-		<ModsPage {list} orgName="Northport" projectName="Shop" base="/north/w/shop" pageBase="/north/ACME" canEdit selected={picked} picked={Boolean(picked)} addHref="/north/ACME/mods?add=github" makeHref="/north/ACME/mods?make=1" onselect={() => {}} oncatalog={() => {}} />
+		<ModsPage {list} orgName="Northport" projectName="Shop" base="/north/ACME" canEdit selected={picked} picked={Boolean(picked)} addHref="/north/ACME/mods?add=github" making={null} canOrg={false} onmake={() => {}} onmakeclose={() => {}} onselect={() => {}} oncatalog={() => {}} />
 	</div>
 {:else}
 	<div class="p-card checklist-story" data-checklist-story={state}>

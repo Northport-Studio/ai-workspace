@@ -5,16 +5,16 @@ description: Run Yard itself on your own machine with yard server, and point the
 section: How-to
 group: Connect and configure
 order: 2
-updated: 2026-12-08
+updated: 2026-12-30
 covers:
   - apps/runner/src/cli/server.ts
   - apps/desktop/src/lib/screens/ServerChoice.svelte
   - apps/desktop/src/lib/screens/Settings.svelte
 ---
 
-Most teams use Yard at useyard.app and connect their own computers to it. You can also run all of Yard on your own machine: the web app, the API and the database. That is a Yard server. Its accounts and data stay on that machine.
+Most teams use Yard at useyard.app and connect their own machines to it. You can also run all of Yard on your own machine: the web app, the API and the database. That is a Yard server. Its accounts and data stay on that machine.
 
-A server is not the same as a computer. A computer runs workspaces for a Yard; a server is the Yard. One machine can be both. See [What a computer is](what-a-computer-is.md).
+A server is not the same as a machine you connect. A connected machine runs projects for a Yard; a server is the Yard. One computer can be both. See [What a computer is](what-a-computer-is.md).
 
 ## Start one
 
@@ -36,7 +36,7 @@ The database and keys are kept in `~/.yard-server`, or in `/var/lib/yard-server`
 | `--host <address>` | The address both listen on. The default, `127.0.0.1`, is this machine only. `0.0.0.0` listens on every network. |
 | `--public-url <address>` | The web app's address as people's browsers reach it. |
 | `--api-url <address>` | The API's address as browsers and computers reach it. |
-| `--runner` | Also run a computer on this machine, shared with every organization on this server. It needs Docker. |
+| `--runner` | Also connect this computer as a machine, shared with every organization on this server. It needs Docker. |
 | `--runner-mode direct` | With `--runner`: run agents as this user, without containers. |
 
 For a team, give it real addresses:
@@ -56,7 +56,7 @@ In the Yard app, open **Settings**, **Server**. You can pick:
 - **Your own Yard server**: enter the address of its API, then **Use this server**.
 - **Yard on this computer**: **Start it and use it** runs `yard server` here, with this computer as its only computer. It is for trying Yard, or a team on one machine.
 
-Each server has its own accounts, so you sign in again after switching. A computer that is already set up stays with the server it was set up with. To run workspaces for the new server, connect it again. See [Yard for desktop](../install/desktop.md#server).
+Each server has its own accounts, so you sign in again after switching. A computer that is already set up stays with the server it was set up with. To run projects for the new server, connect it again. See [Yard for desktop](../install/desktop.md#server).
 
 ## Use it from the command line
 

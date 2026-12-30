@@ -466,9 +466,16 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 			return go("files", "files", at("files", rest[2] === "uploads" ? "uploads" : ""));
 		case "search":
 			return go("search", "files", at("files", "", query([["q", params.get("q")]])));
+		case "calendar":
+		case "studio":
+		case "feedback":
+			// The kept mods' pages: under the project, where the shell draws a mod's page (`[scope]/[app]/[...rest]`).
+			return go("mod-page", "mods", at(encPath(rest.join("/"))));
+		case "settings":
+			return go("settings-project", "settings", at("settings", a ? (PROJECT_TAB_SECTIONS[a] ?? enc(a)) : ""));
 		default:
 			if (WORKSPACE_PAGES.has(page)) return null;
-			// A mod's page (`[...path]`): the app it folded into, else under the project's Mods.
-			return foldedModRedirect(org, key, page) ?? go("mod-page", "mods", at("mods", encPath(rest.join("/"))));
+			// A mod's page (`[...path]`): the app it folded into, else the mod's page under the project.
+			return foldedModRedirect(org, key, page) ?? go("mod-page", "mods", at(encPath(rest.join("/"))));
 	}
 }

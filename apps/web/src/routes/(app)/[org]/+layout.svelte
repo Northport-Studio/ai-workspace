@@ -7,20 +7,13 @@
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import { globalPalette } from "#lib/commands/palette.svelte.ts";
 	import { hotkeys } from "#lib/hotkeys.svelte.ts";
-	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
 	import { LAST_ORG_KEY } from "#lib/format/nav.ts";
 	import { OrgState, setOrgState } from "#lib/state/orgs.svelte.ts";
-	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";
-	import { runnersPanelUrl } from "#lib/runners/settings-param.ts";
-	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 	import { provideOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
-	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
-	import DialogRoute from "#lib/shell/DialogRoute.svelte";
-	import { DialogRouteState } from "#lib/shell/dialog-route.svelte.ts";
 	import { ShellFrame } from "#lib/shell/frame.svelte.ts";
+	import { setProjectMods } from "#lib/shell/project-mods.ts";
 	import Shell from "#lib/shell/Shell.svelte";
 	import { commands } from "#lib/commands/registry.svelte.ts";
 	import InspectLayer from "#lib/inspect/InspectLayer.svelte";
@@ -94,14 +87,11 @@
 		untrack(() => void goto(`/${current}${page.url.pathname.slice(slug.length + 1)}${page.url.search}${page.url.hash}`, { replaceState: true }));
 	});
 
-	const base = $derived(`/${slug}`);
-	const path = $derived(page.url.pathname.replace(/\/$/, ""));
-	// A workspace is a full-window surface with its own top bar: while one is open this chrome is not rendered,
-	// so nothing behind the workspace frame can be focused or is read out.
-	const inWorkspace = $derived(path.startsWith(`${base}/w/`));
 	const admin = $derived(isOrgAdmin(org.org?.role));
+	/** Where a computer is added or looked at: Settings → Machines. */
+	const machinesHref = $derived(`/${slug}/settings/machines`);
 
-	// The top bar: the breadcrumb's switchers, the runner pill and the Settings menu, the projects that need you.
+	// The org's workspaces (⌘K opens one) and computers (the status bar's count and run location).
 	const nav = provideOrgNav(
 		new WorkspaceNav(
 			() => org.org?.id,
@@ -109,41 +99,20 @@
 		),
 	);
 	$effect(() => {
-		if (!org.org?.id || inWorkspace) return;
+		if (!org.org?.id) return;
 		return nav.workspaces.watch();
 	});
 	$effect(() => {
-		if (!org.org?.id || inWorkspace) return;
+		if (!org.org?.id) return;
 		untrack(() => void nav.runners.load());
-	});
-	// "Needs you": the open projects of every workspace, read again when the list changes.
-	$effect(() => {
-		void nav.workspaces.workspaces;
-		if (!nav.workspaces.loaded || inWorkspace) return;
-		untrack(() => void nav.loadProjects());
 	});
 	// The status bar counts the computers online on every page, so their status is followed, not read once.
 	$effect(() => {
-		if (org.org?.id && (nav.newOpen || !inWorkspace)) return nav.runners.watch();
+		if (org.org?.id) return nav.runners.watch();
 	});
 
-	// The dialogs over any page of the organization, workspaces included, by query parameter (`?runners`,
-	// `?connect`, `?runner=`, `?org-settings=`, `?account=`): `#lib/shell/dialog-route.svelte.ts`.
-	const dialogs = new DialogRouteState({
-		url: () => page.url,
-		org,
-		nav,
-		slug: () => slug,
-		admin: () => admin,
-		workspaceSlug: () => (inWorkspace ? (page.params.workspace ?? null) : null),
-	});
-	dialogs.mount();
-	const onRunners = $derived(dialogs.runnersOpen);
-	const onSettings = $derived(!!dialogs.orgSection);
-
-	// The new shell (plan F36–F38): its routes (`[scope]`, the org-wide apps in `(shell)`) are drawn in it; the old
-	// pages keep the old chrome.
-	const inShell = $derived(!!page.route.id && (page.route.id.startsWith("/(app)/[org]/[scope]") || page.route.id.startsWith("/(app)/[org]/(shell)")));
+	// The shell (plan F36–F38): every page of the org is drawn in it. The old dialogs' addresses (`?runners`,
+	// `?org-settings=`, `?account=`, …) go to the settings pages (the redirect table, `+layout.ts`).
 	const shell = setShellState(
 		new ShellState({
 			frame: new ShellFrame({ prefs: preferences, storage: typeof localStorage === "undefined" ? null : localStorage, width: () => viewport.width }),
@@ -156,10 +125,10 @@
 	);
 	// Mod+L "Link to…" (F49): the page's object, linked to what is picked.
 	$effect(() => {
-		if (inShell) return dragLink.provide(commands);
+		return dragLink.provide(commands);
 	});
 	$effect(() => {
-		if (!inShell || !org.org?.id) return;
+		if (!org.org?.id) return;
 		untrack(() => {
 			void shell.loadProjects();
 			void shell.loadViews();
@@ -168,10 +137,15 @@
 		return shell.watch();
 	});
 	// The open project's mods (O32): their views go in the registry, their rows in the rail, the sidebar, the More
-	// sheet and the phone's bar. Their pages are still drawn under the project's `/w/<slug>`.
+	// sheet and the phone's bar; their pages are drawn under the project (`[scope]/[app]/[...rest]`).
 	let projectMods = $state.raw<ModLoader | null>(null);
+	setProjectMods({
+		get loader() {
+			return projectMods;
+		},
+	});
 	$effect(() => {
-		const id = inShell ? shell.project?.id : undefined;
+		const id = shell.project?.id;
 		if (!id) return;
 		const loader = untrack(() => new ModLoader(id));
 		projectMods = loader;
@@ -182,14 +156,14 @@
 	});
 	// The features the project's mods turn off (plan 05): the shell leaves out the sidebar, the composer, the preview.
 	$effect(() => {
-		const off = inShell ? projectMods?.featuresOff : undefined;
+		const off = projectMods?.featuresOff;
 		untrack(() => shell.frame.setFeaturesOff(off ?? []));
 	});
 	$effect(() => {
 		const project = shell.project;
 		const mods = projectMods?.mods;
-		if (!inShell || !project || !mods) return;
-		const rows = navRows(mods, `/${slug}/w/${project.slug}`, null);
+		if (!project || !mods) return;
+		const rows = project.key ? navRows(mods, `/${slug}/${project.key}`, null) : [];
 		return untrack(() => shell.mods.setRows("project-mods", rows, mods));
 	});
 	// The project's automation buttons as "Run <label>" in ⌘K on every page (A61).
@@ -201,16 +175,16 @@
 	});
 	$effect(() => {
 		void shell.project?.id;
-		if (inShell) untrack(() => void automationButtons.load());
+		untrack(() => void automationButtons.load());
 	});
 	$effect(() => {
 		const list = automationButtons.commands;
-		if (inShell && list.length) return untrack(() => commands.register(list));
+		if (list.length) return untrack(() => commands.register(list));
 	});
 	// Another scope: its counts.
 	$effect(() => {
 		void shell.linkScope;
-		if (inShell && org.org?.id) untrack(() => void shell.loadCounts());
+		if (org.org?.id) untrack(() => void shell.loadCounts());
 	});
 	// The shell's chrome (F39, F41, F44, F45): the top bar, the right panel (Ask, the page's object), the status bar,
 	// the bell and the toasts, who else is here. Pages and mods add to it through `slots`.
@@ -223,10 +197,9 @@
 	$effect(() => {
 		const views = viewRegistry.views;
 		const mods = projectMods?.mods ?? [];
-		if (inShell) return untrack(() => shell.mods.setViews("project-views", views, mods));
+		return untrack(() => shell.mods.setViews("project-views", views, mods));
 	});
 	$effect(() => {
-		if (!inShell) return;
 		const chrome = chromeEntries(shell.mods, { go: (href) => void goto(href), show: (key) => panel.show(`slot:${key}`) });
 		const tabs = chrome.tabs.map((t) => ({ key: t.key, label: t.label, icon: t.icon, body: modViewTab }));
 		return untrack(() => slots.set("mod-views", { actions: chrome.actions, items: chrome.items, tabs }));
@@ -263,9 +236,8 @@
 	async function share() {
 		await shareHost.toggle(document.querySelector<HTMLElement>('[data-shell="share"]'));
 	}
-	// What each of these reads while starting is not a reason to start again: only `inShell` is.
+	// What each of these reads while starting is not a reason to start again: they start once.
 	$effect(() => {
-		if (!inShell) return;
 		const offs = untrack(() => [
 			panel.install(commands),
 			toasts.host(),
@@ -286,16 +258,15 @@
 	});
 	$effect(() => {
 		const userId = auth.user?.id;
-		if (inShell && userId) return untrack(() => notifications.start(userId));
+		if (userId) return untrack(() => notifications.start(userId));
 	});
 	// The bell reads the Inbox (W32).
 	const inboxBell = new InboxBell({ org: () => shell.org ?? null, inboxHref: () => shell.hrefOf("inbox") });
 	$effect(() => {
 		const userId = auth.user?.id;
-		if (inShell && userId && shell.org?.id) return untrack(() => inboxBell.start(userId));
+		if (userId && shell.org?.id) return untrack(() => inboxBell.start(userId));
 	});
 	$effect(() => {
-		if (!inShell) return;
 		const path = page.url.pathname;
 		const look = () => notifications.viewing(document.visibilityState === "visible" ? path : null);
 		untrack(look);
@@ -304,7 +275,7 @@
 	});
 	// Ask: the person's own thread, read once the shell is up and followed while it is.
 	$effect(() => {
-		if (!inShell || !org.org?.id || !auth.user?.id) return;
+		if (!org.org?.id || !auth.user?.id) return;
 		return untrack(() => {
 			void ask.load();
 			return ask.watch();
@@ -312,7 +283,7 @@
 	});
 	// `?ask=<question>` (from `/app`, the docs' "Ask the agent"): Ask opens with the question in its composer.
 	$effect(() => {
-		const question = inShell && org.org ? page.url.searchParams.get("ask")?.trim() : undefined;
+		const question = org.org ? page.url.searchParams.get("ask")?.trim() : undefined;
 		if (!question) return;
 		untrack(() => {
 			ask.draft = question;
@@ -325,7 +296,7 @@
 	});
 	// The folded tickets mod's actions (W24): Add an item, Items from notes, Find an agent or rule, while a project is open.
 	$effect(() => {
-		if (!inShell || !shell.project) return;
+		if (!shell.project) return;
 		const list = untrack(() =>
 			itemActionCommands({
 				itemsHref: () => (shell.project ? shell.hrefOf("items") : null),
@@ -343,18 +314,15 @@
 	// The object's comments, while its tab is open.
 	$effect(() => {
 		const id = panel.object?.id;
-		if (inShell && panel.open && panel.tab === "comments" && id) untrack(() => void comments.load(id));
+		if (panel.open && panel.tab === "comments" && id) untrack(() => void comments.load(id));
 	});
 	// Who else is in this project, and where.
 	$effect(() => {
-		if (!inShell) return;
 		const project = shell.project?.id ?? null;
 		const view = here;
 		untrack(() => presence.join(project, view));
 	});
-	$effect(() => {
-		if (inShell) return () => untrack(() => presence.leave());
-	});
+	$effect(() => () => untrack(() => presence.leave()));
 
 	// The shell's panes (kept in localStorage) and its bottom panel's tab.
 	const paneState = new PaneState({ storage: typeof localStorage === "undefined" ? null : localStorage });
@@ -375,34 +343,22 @@
 	});
 	/** A card section's list: the Items view that shows it. */
 	const NAV_CARD_VIEW: Record<string, string> = { "status:needs_you": "needs-you", "status:agents_working,queued": "active", "status:planned": "backlog" };
-	const links = $derived([
-		{ label: "All workspaces", href: base, current: path === base },
-		{ label: "Computers", href: runnersPanelUrl(page.url.href, true), count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
-		{ label: "Settings", href: orgSettingsUrl(page.url.href, "general"), current: onSettings },
-	]);
 
 	const palette = new CommandPalette({
 		session: () => null,
 		orgSlug: () => slug,
 		orgAdmin: () => admin,
 		canTerminal: () => false,
-		newWorkspace: () => nav.openNew(),
+		newWorkspace: () => void goto(`/${slug}/all?new=project`),
 		share: () => {},
 		signOut: async () => {
 			if (await auth.signOut()) await goto("/signin");
 		},
 		workspaces: () => nav.workspaces.workspaces,
 	});
-	// Its rows (workspaces, settings pages) in the global palette; a workspace attaches its own.
+	// Its rows (workspaces, settings pages) in the global palette.
 	const global = globalPalette();
-	$effect(() => {
-		if (!inWorkspace) return untrack(() => palette.attach(global));
-	});
-
-	async function createWorkspace(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null) {
-		const href = await nav.create(name, runnerId, useGpu, storageBucketId);
-		if (href) await goto(href);
-	}
+	$effect(() => untrack(() => palette.attach(global)));
 </script>
 
 {#snippet modViewTab()}
@@ -420,17 +376,16 @@
 		<div class="flex max-w-[400px] flex-col items-center gap-4 text-center">
 			<Logo href="/" />
 			<h1 class="m-0 mt-2 text-h2 font-bold">Organisation not found</h1>
-			<p class="m-0 text-body text-fg-muted">
-				There is no organisation at <span class="break-all font-mono text-small text-fg">useyard.app/{slug}</span>, or you are not a member of it.
+			<p class="m-0 text-md text-(--text-2)">
+				There is no organisation at <span class="break-all font-mono text-sm text-fg">useyard.app/{slug}</span>, or you are not a member of it.
 			</p>
 			<Button variant="secondary" href="/app">Go to your organisations</Button>
 		</div>
 	</div>
-{:else if inShell}
+{:else}
 	<Shell
 		{shell}
 		pathname={page.url.pathname}
-		onclassic={() => void goto(`/${slug}?shell=old`)}
 		onsearch={() => commands.run("palette.search")}
 		fab={{ label: "Ask", icon: "message-circle-question", run: () => commands.run("ask") }}
 		rightPanel={panel.open && !panel.sheet ? sidePanel : undefined}
@@ -478,9 +433,9 @@
 				scope={shell.currentScope.name}
 				sync={status.sync}
 				onsync={() => hub.start()}
-				runLocation={{ current: status.current, options: status.options, project: shell.project?.name ?? null, onpick: (value) => status.pick(value), onadd: () => void goto(runnersPanelUrl(page.url.href, true)) }}
+				runLocation={{ current: status.current, options: status.options, project: shell.project?.name ?? null, onpick: (value) => status.pick(value), onadd: () => void goto(machinesHref) }}
 				computers={{ online: status.onlineCount, total: status.computers.length, loaded: nav.runners.loaded }}
-				oncomputers={() => void goto(runnersPanelUrl(page.url.href, true))}
+				oncomputers={() => void goto(machinesHref)}
 				running={shell.count("runs")}
 				slotItems={slots.items}
 				helpKeys={commands.keysOf("shortcuts")}
@@ -514,32 +469,6 @@
 	</Shell>
 	<InspectLayer {inspect} views={viewRegistry.views} register={(rows) => hotkeys.register(rows)} registry={commands} />
 	<DragLayer drag={dragLink} />
-	<DialogRoute {dialogs} {nav} orgState={org} user={auth.user} {appearance} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
-{:else}
-	<div class="flex min-h-dvh flex-col bg-bg text-fg pad-safe">
-		{#if !inWorkspace}
-			<AppTopBar {nav} orgSlug={slug} org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null} {admin} {links} home={path === base} onsearch={() => palette.show()} onfeedback={() => feedback.show({ orgId: org.org?.id })} />
-		{/if}
-
-		<main class="min-w-0 flex-1">
-			<div class={inWorkspace ? "contents" : "mx-auto box-content flex max-w-[1100px] flex-col gap-6 px-4 pb-16 pt-6 md:px-8 md:pt-8"}>
-				{#if org.org}
-					{@render children()}
-				{:else if org.error}
-					<Banner tone="red">
-						{org.error}
-						{#snippet action()}<Button variant="secondary" size="sm" onclick={() => org.load(slug)}>Try again</Button>{/snippet}
-					</Banner>
-				{:else}
-					<div class="flex justify-center py-20"><Spinner size={20} /></div>
-				{/if}
-			</div>
-		</main>
-	</div>
-	<DialogRoute {dialogs} {nav} orgState={org} user={auth.user} {appearance} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
-	{#if nav.newOpen}
-		<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} connectHref={dialogs.connectHref()} buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
-	{/if}
 {/if}
 
 <style>

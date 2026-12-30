@@ -1,11 +1,11 @@
 ---
 title: Mods by Yard
 slug: mods/by-yard
-description: The mods that ship with Yard, what each one does, and what happens when you turn one off.
+description: The mods that ship with Yard, what each one does, what happens when you turn one off, and the ones that are part of Yard's apps now.
 section: Reference
 group: Mods
 order: 2
-updated: 2026-12-11
+updated: 2026-12-30
 covers:
   - mods/*/mod.json
   - mods/*/views/page.json
@@ -15,6 +15,7 @@ covers:
   - apps/api/scripts/mod-routes.ts
   - packages/shared/src/mod/rebase.ts
   - packages/shared/src/mod/features.ts
+  - packages/shared/src/mod/fold.ts
   - apps/api/src/lib/features.ts
   - apps/web/src/lib/mods/FeatureOff.svelte
   - apps/web/src/lib/views/PageSlot.svelte
@@ -23,91 +24,92 @@ covers:
 
 # Mods by Yard
 
-These mods ship with Yard. Each line is the mod's own description.
-
-A new workspace starts with App hosting, Composer, Docs, Prototypes, Running and Sidebar on, and every other mod off: turn on the ones you want on the Mods page. A mod your org turned on or off for the whole org follows that instead. Workspaces made before this keep their mods as they were.
+These mods ship with Yard. They are listed under **Built into Yard** on the [Mods page](mods.md), made with the same parts as the mods you make. Each line is close to the mod's own description.
 
 | Mod | What it does |
 | --- | --- |
-| Actions | Repeatable scripts, forms and workflows that run on a computer, as buttons, in ⌘K and as tools for agents. |
-| App hosting | Run your apps on a computer, with previews of each project and public addresses on your own domains. |
-| Checklist | A short checklist on a project, in the sidebar or in a doc. Agents can add and tick items too. |
-| Docs | Folded into the Docs app of each project: it is no longer a mod you turn on or off, and its docs, comments and agent edits stay where they were. An old Docs mod address opens the same doc in the app. See [Docs](../features/docs.md). |
-| Feedback | An inbox for what people send from your app or a hosted form, with a spec, work or a prototype one click away. |
-| Health checks | Flows, cron monitors and environments that check your apps, incidents when they fail, and public status pages. |
-| Insights | Charts and numbers from your databases, read-only. A query an agent writes waits for a person; a chart can be dropped into a doc, a chat or a project. |
-| Jira | Jira issues in the workspace, kept fresh by a sync every 5 minutes and, if you add it, Jira's webhook. Start a project from an issue; the issue moves on when the project is ready. |
-| Messages | Direct messages, groups and channels with the people in the workspace. A project's chat with its agent stays either way. |
-| Plan | Tasks, cycles and the calendar. Turn it off to plan in Jira or Linear instead. |
-| Prototypes | Screens an agent builds to look at before the work: rounds, variants and a page to review them. |
+| Calendar | Your entries and the ones shared with the project, with cycle key dates and due dates, by week or month. It was part of Plan. See [Calendar](../features/calendar.md). |
+| Checklist | A short checklist on an item, in the sidebar or in a doc. Agents can add and tick items too. |
+| Composer | Where you write to the agent: **+**, **@** and **/**, the agent, its model and the computer it runs on. |
+| Feedback | An inbox for what people send from your app or a hosted form, with a spec, work or a prototype one click away. See [Feedback inbox](../features/feedback-inbox.md). |
+| Insights | Charts and numbers from your databases, read only. A query an agent writes waits for a person; a chart can be dropped into a doc, a chat or an item. |
+| Jira | Jira issues in the project, kept fresh by Jira's webhook and a sync every 5 minutes. Start work from an issue; the issue moves on when the work is ready. |
+| Local models | Models you serve yourself (Ollama, LM Studio, llama.cpp, vLLM: anything that speaks the OpenAI API) as an agent in the crew. See [Local models](../features/local-models.md). |
+| Messages | Direct messages, groups and channels with the people in the org, in Chat. A project's chat with its agent stays either way. |
+| Preview | The agent clicks through your app and shows what it saw, as an item's **Preview** tab and a chat card. Port previews and publishing are the Apps app's. |
+| Sidebar | The column beside the rail: the org, the project you're in, the current app's views, saved views, mods' sections and pinned things. |
+| Studio | Videos about what your projects build: what agents flag as worth showing, videos and their outputs, templates, and a library of clips and voice lines. See [Studio](../features/studio.md). |
 
-Jira needs setup before it does anything, and its sync runs only once someone turns it on with the workspace's switch. See [Keys, webhooks and setup](setup.md).
+Jira needs setup before it does anything, and its sync runs only once someone turns it on for the project. See [Keys, webhooks and setup](setup.md).
+
+## Part of Yard now {#folded}
+
+These mods became part of Yard's own apps. They are listed under **Part of Yard now**, can't be turned on or off, and their old pages open the app they went into. Everything they held is there.
+
+| Mod | Now part of |
+| --- | --- |
+| Tickets | [Items](../features/items.md) |
+| Plan | [Items](../features/items.md): cycles, the backlog and the sheet import. The calendar is the Calendar mod. |
+| Actions | [Automations](../features/automations.md) |
+| Health checks | [Automations](../features/automations.md) and [status pages](../features/status-pages.md) |
+| Docs | [Docs](../features/docs.md) |
+| Prototypes | [Prototypes](../features/prototypes.md) |
+| App hosting | [Apps](../features/apps.md) |
+| Running | [Runs](../features/runs.md) |
+| Everything | [Files](../features/files.md) |
+
+A mod that is part of Yard never turns its feature off, and adds nothing to the screen. See [Part of Yard now](mods.md#part-of-yard-now).
 
 ## Yard's own features
 
-All of these except Checklist and Jira are parts of Yard itself. Turning one off takes away that part:
+Some of these mods are parts of Yard itself. Turning one off takes that part away:
 
 | Mod | What goes when it is off |
 | --- | --- |
-| Actions | The Actions page and `yard action` |
-| App hosting | The Apps page, `yard app` and previews |
-| Canvas | Canvases other than a project's own |
-| Docs | Nothing now: Docs is a core app (always on) |
-| Feedback | The Feedback inbox, its sidebar row and `yard feedback` |
-| Health checks | Monitors, incidents and their `yard` commands |
+| Feedback | The Feedback inbox, its rail button, hosted forms and `yard feedback` |
 | Insights | The Insights page and `yard insight` |
-| Messages | Messages and `yard conversation` |
-| Plan | Plan, Calendar and `yard task` |
-| Prototypes | The Prototypes pages |
+| Messages | Direct messages, groups and channels, and `yard conversation` |
+| Studio | The Studio page |
+| Sidebar | The column beside the rail. The rail and a compact switcher at the top take its place |
+| Composer | Writing in a chat. Chats become read only; agents still post |
+| Preview | The agent's click-through: an item's **Preview** tab and its chat card |
 
-The agent's rules for that part go too.
+The agent's rules for that part go too. Calendar, Checklist, Jira and Local models are not features of Yard: turning one off takes away only what the mod adds.
 
-The workspace's frame is made of mods as well, so you can switch it back to a plain chat one part at a time:
-
-| Mod | What goes when it is off |
-| --- | --- |
-| Sidebar | The column on the left. A compact switcher at the top shows the workspace and its places instead |
-| Composer | Writing in a chat. Chats become read-only, with **Turn on Composer**; agents still post |
-| Preview | The preview cards of a project's running ports in its chat. Publishing a port stays with App hosting |
-| Running | The Running page, its sidebar row and its phone tab. What runs keeps running |
-| Everything | The Everything page, its sidebar row and its phone tab. ⌘K still finds things |
-
-Mods, Computers, Home, Inbox, projects and the agent itself cannot be turned off.
+Items, Files, Docs, Runs, Automations, Apps, Prototypes, Home, Inbox, Chat and the agent itself cannot be turned off.
 
 ## Turning one off
 
-Turn a mod off on the Mods page, with its **Workspace** or **Me** switch. See [What a mod is](mods.md#turning-a-mod-on).
+Turn a mod off on the Mods page, with its switch. See [What a mod is](mods.md#turning-a-mod-on).
 
-Turning a mod off hides it. It does not delete anything. Its rows leave the sidebar and ⌘K, and its views and actions go. The things it made stay, with all their data.
+Turning a mod off hides it. It does not delete anything. Its rows leave the rail, the sidebar and ⌘K, and its views and actions go. The things it made stay, with all their data.
 
-An old link to a page of a feature that is off says so:
+An old link to the page of a mod that is off says so:
 
-> Plan is turned off here. Turn the Plan mod on in Mods to use it again; nothing it kept was removed.
+> Studio is turned off here. Turn the Studio mod on in Mods to use it again; nothing it kept was removed.
 
-An agent that runs one of its commands is told the same. Turn the mod on again and everything is back, at the same addresses.
+**Open the Studio mod** goes to its page on the Mods page. An agent that runs one of its commands is told the same. Turn the mod on again and everything is back, at the same addresses.
 
 ### Its pages are the mod's view {#page-view}
 
-A feature's page is a view of its mod: `views/page.json`, in the `pane.tab` slot, with the id `page`. Every mod in the table above that has a page declares one; Messages and Canvas live in the sidebar and a project, so they have none. The view's body draws the page's code as a [module](views.md#modules), `{ "module": { "src": "yard:plan" } }`, and that code is loaded only then.
+A mod's page is one of its views: `views/page.json`, in the `pane.tab` slot, with the id `page`. Mods without a page of their own, such as Messages, Sidebar and Composer, have none. The view's body draws the page's code as a [module](views.md#modules), `{ "module": { "src": "yard:calendar" } }`, and that code is loaded only then.
 
-The page's code is in the mod's own folder, under `pages/`. Each file's path is its address: `mods/plan/pages/plan.svelte` is `/plan` in a workspace, `mods/health-checks/pages/monitors/flows/[id].svelte` is a flow's page. Yard has no route of its own for any of them. A mod's page is at `/<its id>` and at the addresses of the modules its page view draws. Yard's own pages, such as projects or settings, always win over a mod's.
+The page's code is in the mod's own folder, under `pages/`. Each file's path is its address: `mods/calendar/pages/calendar.svelte` is `/calendar` in a project, `mods/studio/pages/studio.svelte` is `/studio`. Yard has no route of its own for any of them. A mod's page is at `/<its id>` and at the addresses of the modules its page view draws. Yard's own pages, such as Items or Settings, always win over a mod's.
 
-A mod is its folder. Copy `mods/plan` to `mods/acme-plan` and it is a second mod, `acme-plan`: its kinds, actions and settings are renamed to `acme-plan.*` and kept apart from Plan's, and its page is at `/acme-plan`. It is still the Plan feature, because `feature` in its `mod.json` says so. The same holds when the folder is installed from GitHub under another name, or kept in a project's `.yard/mods/`.
+A mod is its folder. Copy `mods/studio` to `mods/acme-studio` and it is a second mod, `acme-studio`: its kinds, actions and settings are renamed to `acme-studio.*` and kept apart from Studio's, and its page is at `/acme-studio`. It is still the Studio feature, because `feature` in its `mod.json` says so. The same holds when the folder is installed from GitHub under another name, or kept in a project's `.yard/mods/`.
 
-A copy of the mod can change that body. It can put its own elements around the module, such as a stat row over the Plan board, or drop the module and draw the page from elements and [frames](views.md#custom-elements) alone. A body must draw something, so the manifest check refuses an empty one.
+A copy of the mod can change that body. It can put its own elements around the module, such as a stat row over the page, or drop the module and draw the page from elements and [frames](views.md#custom-elements) alone. A body must draw something, so the manifest check refuses an empty one.
 
-When the mod is off, the view is gone and the page says the mod is off, with **Open the … mod** to turn it on again. An address no mod's page has shows **No page here**. If a copy of the mod drops `views/page.json`, the feature stays on but its page says it has no page here; its other parts still work.
+When the mod is off, the view is gone and the page says the mod is off, as above. An address no mod's page has shows **No page here**. If a copy of the mod drops `views/page.json`, the feature stays on but its page says it has no page here; its other parts still work.
 
 ### Its API answers 404 {#feature-off}
 
-A feature's REST routes are in the mod's folder too, under `api/`: each file there, such as `mods/plan/api/tasks.ts`, adds its routes to the API, and those routes belong to the mod's feature. Yard finds the files by folder, as it finds pages. Only the mods that ship with Yard run code in the API. A copied or imported mod's `api/` folder is never run. A few routes that a feature shares with Yard's own resources, such as a project's apps at `/v1/containers/{id}/apps`, stay in Yard's code and still belong to the feature.
+A mod's REST routes are in its folder too, under `api/`: each file there, such as `mods/calendar/api/calendar.ts`, adds its routes to the API. Yard finds the files by folder, as it finds pages. Only the mods that ship with Yard run code in the API. A copied or imported mod's `api/` folder is never run.
 
-When a feature is off, every REST route that belongs to it answers `404` with the code `feature_off`, whoever calls it. This includes API keys and agents. Whether a feature is off is decided where the request's rows are: their workspace, their organization, the person calling, and the project for `/v1/containers/{id}/…` routes. Nothing in the request itself can turn it back on.
+When a feature is off, every REST route that belongs to it answers `404` with the code `feature_off`, whoever calls it. This includes API keys and agents. Whether a feature is off is decided where the request's rows are: their project, their organization and the person calling. Nothing in the request itself can turn it back on. A hosted feedback form answers `404` while Feedback is off.
 
-Some public addresses go away too. A status page, its feed and its badge answer `404` while Health checks is off. A hosted feedback form answers `404` while Feedback is off. So does a flow's webhook URL. The confirm and unsubscribe links in status emails keep working.
-
-Routes that belong to the core keep working. These include projects, the agent, entities, files, the Library list, the inbox and the sign-in ticket for app hosts.
+Routes that belong to the core keep working. These include items, the agent, entities, files, the inbox and the sign-in ticket for app hosts.
 
 ## Changing one
 
-You can change a By Yard mod, for example its rules. The change is a draft. When you approve it, the workspace gets its own copy, tagged **Copy**. The copy is still that feature. See [Change a mod, approve or reject](drafts.md).
+You can change a By Yard mod, for example its rules. On its page, **Copy and change** makes your own copy to change; the copy is still that feature. See [Change a mod, approve or reject](drafts.md).

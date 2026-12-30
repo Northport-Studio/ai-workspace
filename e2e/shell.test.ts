@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E } from "./harness.ts";
-import { gotoScope, journey, keepShot, makeItem, panelTab, seededProject, viaPalette, WIDE } from "./helpers.ts";
+import { journey, keepShot, makeItem, panelTab, seededProject, viaPalette, WIDE } from "./helpers.ts";
 
 /**
  * The shell's journey (plan F53): signed in, the org opens on every project's Home; the org menu offers the other
@@ -43,16 +43,19 @@ describe("shell", () => {
 			await orgMenu.getByRole("menuitem", { name: "Switch organization" }).waitFor(T);
 			await desk.keyboard.press("Escape");
 
-			// Scope switch: Items at All projects, then the project; the app stays Items.
-			await gotoScope(e2e, desk, "all", "/items");
+			// Scope switch: Items at All projects (from the rail, in the page: a full load here tore down the first
+			// document while its requests were in flight, and Playwright's client could then get an event for a request
+			// it had already let go, "Object with guid request@… was not bound"), then the project; the app stays Items.
+			const rail = desk.getByRole("navigation", { name: "Apps" });
+			await rail.waitFor(T);
+			await rail.locator("a[data-tip='Items']").first().click();
+			await desk.waitForURL(new RegExp(`/${e2e.seeded.org.slug}/all/items`), T);
 			await desk.locator("[data-mount='main']").first().waitFor(T);
 			await desk.getByRole("button", { name: /^Scope: / }).click();
 			await desk.getByRole("menu", { name: "Scope" }).getByRole("menuitemradio", { name: new RegExp(project.name) }).first().click();
 			await desk.waitForURL(new RegExp(`/${e2e.seeded.org.slug}/${project.key}/items`), T);
 
 			// Nav count: the rail's Items carries the open items.
-			const rail = desk.getByRole("navigation", { name: "Apps" });
-			await rail.waitFor(T);
 			await expect(rail.locator("[data-tip='Items'] .p-count, [aria-label^='Items'] .p-count").first().textContent(T)).resolves.toMatch(/\d+/);
 
 			// Saved view: listed under Saved views, and opens.

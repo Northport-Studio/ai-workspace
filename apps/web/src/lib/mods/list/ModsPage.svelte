@@ -6,6 +6,8 @@
 	 */
 	import type { ModSummary } from "@yard/shared/contract";
 	import { Alert, Button, EmptyState, Icon, Segmented, Skeleton } from "@yard/shared/ui";
+	import MakeModDialog from "../MakeModDialog.svelte";
+	import type { MakeModState } from "../make-mod-dialog.svelte.ts";
 	import ModSwitchAskDialog from "../ModSwitchAskDialog.svelte";
 	import ModPanel from "./ModPanel.svelte";
 	import ModRow from "./ModRow.svelte";
@@ -15,25 +17,26 @@
 	interface Props {
 		list: ModsListState;
 		orgName: string;
-		/** The project the mods are seen from: its name, and the classic base (`/[org]/w/<slug>`) mod pages live under. */
+		/** The project the mods are seen from: its name, and where its mod pages and the editor draw (`/[org]/[KEY]`). */
 		projectName: string;
 		base: string;
-		/** Where the mod page draws (`/[org]/[KEY]`, O32); the editor (O33) draws there too. Defaults to `base`. */
-		pageBase?: string;
 		canEdit: boolean;
 		/** The mod in the panel, and whether it was picked (`?mod=`) rather than the first one shown. */
 		selected: ModSummary | null;
 		picked: boolean;
 		addHref: string;
-		/** Make a mod: in the classic view for now. */
-		makeHref: string;
+		/** Make a mod: its dialog while open (the route's), and whether "The org" can be picked. */
+		making: MakeModState | null;
+		canOrg: boolean;
+		onmake: () => void;
+		onmakeclose: () => void;
 		/** On All projects: the other projects to see the mods from. */
 		switcher?: import("svelte").Snippet;
 		onselect: (id: string | null) => void;
 		oncatalog: () => void;
 	}
 
-	let { list, orgName, projectName, base, pageBase, canEdit, selected, picked, addHref, makeHref, switcher, onselect, oncatalog }: Props = $props();
+	let { list, orgName, projectName, base, canEdit, selected, picked, addHref, making, canOrg, onmake, onmakeclose, switcher, onselect, oncatalog }: Props = $props();
 
 	const scopes = $derived([
 		{ value: "all", label: "All" },
@@ -64,7 +67,7 @@
 		<div class="p-main-actions">
 			<Button variant="ghost" size="sm" href="/docs/mods/mods">How mods work</Button>
 			{#if canEdit}<Button size="sm" icon="github" href={addHref} data-mods-add>Add from GitHub</Button>{/if}
-			{#if canEdit}<Button variant="primary" size="sm" icon="pencil" href={makeHref} data-make-mod-open>Make a mod</Button>{/if}
+			{#if canEdit}<Button variant="primary" size="sm" icon="pencil" onclick={onmake} data-make-mod-open>Make a mod</Button>{/if}
 		</div>
 	</div>
 
@@ -93,7 +96,7 @@
 						<ul class="p-list lined mods-rows">
 							{#each list.pending as mod (mod.id)}
 								<li data-mod-pending={mod.id}>
-									<a class="p-row tall" href={`${pageBase ?? base}/mods/${mod.id}/edit`}>
+									<a class="p-row tall" href={`${base}/mods/${mod.id}/edit`}>
 										<span class="p-kind sm k-auto"><Icon name="pencil" size="sm" class="p-i" /></span>
 										<span class="p-row-main"><span class="p-row-title p-ell">{mod.name}</span><span class="p-row-sub p-ell">{mod.summary}{mod.by ? ` · ${mod.by}` : ""}</span></span>
 										<span class={["p-badge", mod.status === "refining" ? "accent" : "warning"]}>{mod.status === "refining" ? "Sent back" : "Draft to review"}</span>
@@ -138,7 +141,7 @@
 							<div class="p-card-head" id="mods-folded"><Icon name="check" class="p-i" />Part of Yard now<span class="p-c3">their pages and data moved into Yard's apps</span></div>
 							<ul class="p-list lined mods-rows">
 								{#each sections.folded as mod (mod.id)}
-									{@const place = foldedPlace(pageBase ?? base, mod.foldedInto!)}
+									{@const place = foldedPlace(base, mod.foldedInto!)}
 									<li class={["p-row tall mods-folded-row", selected?.id === mod.id && "is-selected"]} data-mod-row={mod.id} data-mod-folded={mod.foldedInto}>
 										<button type="button" class="mods-folded-select" onclick={() => onselect(mod.id)} data-mod-select={mod.id}>
 											<span class="p-kind sm k-repo"><Icon name={modIcon(mod)} size="sm" class="p-i" /></span>
@@ -162,7 +165,7 @@
 			{#if picked}<button type="button" class="mods-scrim" aria-label="Close" onclick={() => onselect(null)}></button>{/if}
 			<aside class={["mods-panel", !picked && "is-auto"]} aria-label={mod.name} data-mods-panel>
 				{#if mod.foldedInto}
-					{@const place = foldedPlace(pageBase ?? base, mod.foldedInto)}
+					{@const place = foldedPlace(base, mod.foldedInto)}
 					<div class="p-vstack p-gap14 mods-folded-panel" data-mod-panel={mod.id} data-mod-folded={mod.foldedInto}>
 						<div class="p-main-title"><Icon name={modIcon(mod)} size="md" />{mod.name}<span class="p-badge accent">Part of {place.label}</span></div>
 						<p class="p-c2 p-sm">{mod.name} is part of {place.label} now: it can't be turned on or off. Its pages open {place.label}, and everything it held is there.</p>
@@ -173,7 +176,7 @@
 						</div>
 					</div>
 				{:else}
-					<ModPanel {mod} {base} {pageBase} {canEdit} workspaceName={projectName} onturn={(scope, on) => turn(mod, scope, on)} onclose={() => onselect(null)} />
+					<ModPanel {mod} {base} {canEdit} workspaceName={projectName} onturn={(scope, on) => turn(mod, scope, on)} onclose={() => onselect(null)} />
 				{/if}
 			</aside>
 		{/if}
@@ -181,6 +184,7 @@
 </div>
 
 <ModSwitchAskDialog ask={list.ask} />
+{#if making}<MakeModDialog model={making} {canOrg} onclose={onmakeclose} />{/if}
 
 <style>
 	.mods {

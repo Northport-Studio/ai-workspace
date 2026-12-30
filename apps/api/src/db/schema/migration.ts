@@ -1,5 +1,6 @@
 import { index, integer, jsonb, pgTable, text, unique } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
+import { org } from "./org.ts";
 
 export type DataMigrationState = "pending" | "running" | "done" | "failed" | "rolled_back";
 export type DataMigrationScope = "global" | "org" | "project";
@@ -57,4 +58,42 @@ export const legacyArchive = pgTable(
 		archivedAt: createdAt(),
 	},
 	(t) => [unique("legacy_archive_row").on(t.tableName, t.rowId), index("legacy_archive_project_idx").on(t.projectId)],
+);
+
+/**
+ * The model change's rollout for one org (plan D, DM44): staged per org. `on` moves the org's project folders to
+ * layout v2 even while the instance only rehearses (`LAYOUT_V2_MOVE=rehearse`); `off` keeps them on layout 1 (only
+ * rehearsed) even when the instance moves everyone (`on`). No row: the instance's setting applies. A rollback sets
+ * `off`. `liveAt` is the first time it was turned on and is kept through later changes.
+ */
+export const orgMigration = pgTable("org_migration", {
+	orgId: text("org_id")
+		.primaryKey()
+		.references(() => org.id, { onDelete: "cascade" }),
+	state: text("state", { enum: ["on", "off"] }).notNull(),
+	liveAt: ts("live_at"),
+	/** Who changed it last (a user id); null: Yard itself. */
+	updatedBy: text("updated_by"),
+	updatedAt: updatedAt(),
+});
+
+/**
+ * The soak record of the rollout (DM44): every org turned on or off, every project that went live on layout v2, every
+ * rollback (an admin's, or a move that rolled itself back) and every cleanup step applied. The cleanup gate counts the
+ * days since the last rollback from here. No foreign keys, so the record outlives what it names; never deleted.
+ */
+export const migrationEvent = pgTable(
+	"migration_event",
+	{
+		id: id("mge"),
+		orgId: text("org_id"),
+		projectId: text("project_id"),
+		kind: text("kind", { enum: ["enabled", "disabled", "project_live", "rollback", "move_rolled_back", "cleanup"] }).notNull(),
+		/** The user who did it; null: Yard itself. */
+		actor: text("actor"),
+		/** A reason, the cleanup step's id, or what a rollback did; short and without values. */
+		detail: text("detail"),
+		at: createdAt(),
+	},
+	(t) => [index("migration_event_kind_at_idx").on(t.kind, t.at), index("migration_event_org_idx").on(t.orgId)],
 );

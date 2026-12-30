@@ -6,7 +6,6 @@
 	 * tabs and status line; each tab is its own file.
 	 */
 	import { Alert, Button, Icon, Popover, Segmented, Spinner, TabBar, Toggle } from "@yard/shared/ui";
-	import PageWithChat from "@yard/web/lib/workspace/PageWithChat.svelte";
 	import { SHOWCASE_LEVELS, STUDIO_LINES, STUDIO_TABS, isStudioTab } from "@yard/web/lib/studio/studio.ts";
 	import type { StudioState } from "./studio.svelte.ts";
 	import StudioPipeline from "./StudioPipeline.svelte";
@@ -31,10 +30,9 @@
 	const counts = $derived<Record<string, number | undefined>>({ pipeline: studio.worthShowing.length + studio.inTheWorks.length, videos: studio.videos.length, templates: studio.templates.length, library: studio.clips.length + studio.phrases.length });
 	const tabs = $derived(STUDIO_TABS.map((t) => ({ value: t.value, label: t.label, count: studio.loaded ? counts[t.value] : undefined })));
 	const line = $derived(STUDIO_LINES[studio.tab === "library" && studio.filter === "voice" ? "voice" : studio.tab]);
-	const room = { tag: "Studio agent", name: "Studio", subtitle: "Works in studio/", reads: { what: "the Studio", after: ": its videos, library, templates and design brief." }, intro: "The Studio agent makes videos from what your projects made, in studio/. What you ask here starts a Studio project, and the agent answers there." };
+
 </script>
 
-<PageWithChat session={studio.session} title="Studio agent" {room} placeholder="Ask the Studio…" ask={(text) => studio.send(text)}>
 	<div class="studio" data-view="studio">
 		<div class="p-main-head studio-head">
 			<h1 class="p-main-title studio-title"><Icon name="film" size="md" />Studio</h1>
@@ -83,7 +81,6 @@
 			<span class="p-ell">{studio.statusLine}</span>
 		</footer>
 	</div>
-</PageWithChat>
 
 {#if studio.suggestionsOpen}
 	<Popover anchor={suggestAnchor} placement="bottom-end" width={340} padding={8} label="Suggestions" onclose={() => studio.toggleSuggestions(false)}>

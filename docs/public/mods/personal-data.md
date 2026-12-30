@@ -5,7 +5,7 @@ description: What an agent reads from the things a mod adds, how personal fields
 section: How-to
 group: Connect and configure
 order: 34
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - packages/shared/src/entity/mod-kinds.ts
   - packages/shared/src/entity/components.ts
@@ -19,7 +19,7 @@ The things a mod adds, such as Jira issues, work like any other thing in Yard. Y
 
 ## Give a mod's thing to a chat
 
-Drag the thing's row from [Everything](../features/everything.md) onto the chat, or onto a project's row in the sidebar to add it to that project's context, or choose **Add as context** in its row menu. This works as soon as the mod is on. Its chip in the composer says how many tokens it adds; see [Drag in context](../context/drag-in.md).
+Drag the thing's row from [Files](../features/files.md) onto the chat, or onto an item's row in the sidebar to add it to that item's context, or choose **Add as context** in its row menu. This works as soon as the mod is on. Its chip in the composer says how many tokens it adds; see [Drag in context](../context/drag-in.md).
 
 The agent gets one Markdown file for the thing:
 
@@ -45,7 +45,7 @@ Some fields are someone's personal data, such as an issue's reporter. The thing'
 (2 personal fields withheld until someone allows them for this chat.)
 ```
 
-The chip in the composer says **N personal hidden**. Choose it to let the AI read those fields **in this chat only**. Other chats still do not get them. See [Chat](../features/chat.md#things-and-personal-data).
+The chip in the composer says **N personal hidden**. Choose it to let the AI read those fields **in this chat only**. Other chats still do not get them. See [Personal fields stay hidden](#personal-fields-stay-hidden).
 
 ## Keep a thing out of chats
 
@@ -55,7 +55,7 @@ A component with `visibleTo` is seen only by the people it lists. Others do not 
 
 ## What a mod's actions see
 
-An action runs as the person who runs it. Its `query` steps return only what that person may see. An action that runs on a project's events runs as the person who started the project.
+An action runs as the person who runs it. Its `query` steps return only what that person may see. An action that runs on an item's events runs as the person who started the item.
 
 An `ai` step sends its prompt to the agent of the person running the action. Personal fields are not hidden there: what the prompt names, the agent reads. Name only the fields the step needs, such as `pluck(issues, 'Title.text')`, not whole things. Keys are never filled into an `ai` step. See [Mod reference](reference.md#ai).
 

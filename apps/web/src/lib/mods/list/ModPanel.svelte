@@ -14,10 +14,8 @@
 
 	interface Props {
 		mod: ModSummary;
-		/** `/<org>/w/<workspace>`. */
+		/** Where the mod page draws (`/[org]/[KEY]`, O32). */
 		base: string;
-		/** Where the mod page draws (`/[org]/[KEY]`, O32); defaults to `base`. */
-		pageBase?: string;
 		canEdit: boolean;
 		/** Whom "everyone" is: the workspace's name. */
 		workspaceName: string;
@@ -29,14 +27,14 @@
 		oncopy?: () => void;
 	}
 
-	let { mod, base, pageBase, canEdit, workspaceName, onturn, onclose, onask, oncopy }: Props = $props();
+	let { mod, base, canEdit, workspaceName, onturn, onclose, onask, oncopy }: Props = $props();
 
 	const toggle = $derived(rowSwitch(mod, canEdit));
 	const level = $derived(modLevel(mod));
 	const forEveryone = $derived(onForWorkspace(mod));
 	const mine = $derived(mod.installs.find((i) => i.scope === "user"));
 	const where = $derived(whereItShows(mod));
-	const href = $derived(modHref(pageBase ?? base, mod));
+	const href = $derived(modHref(base, mod));
 	const broken = $derived(mod.problems.length > 0);
 	const subtitle = $derived([mod.source === "byyard" ? "built in" : sourceLabel(mod).toLowerCase(), `v${mod.version}`, mod.source === "byyard" ? "" : mod.by ? `by ${mod.by}` : ""].filter(Boolean).join(" · "));
 	const whoLine = $derived(
@@ -102,7 +100,7 @@
 	{#if mod.needsMods?.length || mod.neededBy?.length}
 		<section class="flex flex-col gap-2" aria-labelledby="mod-panel-deps">
 			<h3 id="mod-panel-deps" class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Other mods</h3>
-			<ModDeps name={mod.name} needs={mod.needsMods ?? []} neededBy={mod.neededBy ?? []} href={(id) => `${pageBase ?? base}/mods/${id}`} />
+			<ModDeps name={mod.name} needs={mod.needsMods ?? []} neededBy={mod.neededBy ?? []} href={(id) => `${base}/mods/${id}`} />
 		</section>
 	{/if}
 
@@ -117,7 +115,7 @@
 	{/if}
 	<div class="flex flex-wrap gap-2">
 		<Button variant="secondary" size="sm" {href} data-mod-panel-open>Open</Button>
-		<Button variant="secondary" size="sm" href={`${pageBase ?? base}/mods/${mod.id}/edit`} data-mod-panel-files><Icon name="code" size={16} />Open its files</Button>
+		<Button variant="secondary" size="sm" href={`${base}/mods/${mod.id}/edit`} data-mod-panel-files><Icon name="code" size={16} />Open its files</Button>
 		{#if oncopy && canEdit}<Button variant="secondary" size="sm" onclick={oncopy} data-mod-panel-copy><Icon name="copy" size={16} />Copy as a new mod</Button>{/if}
 	</div>
 </div>

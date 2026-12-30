@@ -571,6 +571,11 @@ export const CanvasSettings = z.object({
 	layout: CanvasLayout.default("free").catch("free"),
 	/** A board: 1 once its tabs were migrated into docs (`migrate-docs.ts` on the runner). */
 	docsVersion: z.number().int().optional().catch(undefined),
+	/**
+	 * A board whose docs were moved back out of their own documents (`docs-to-ydoc.ts` rollback): opening a doc does
+	 * not move them again on its own; only the next move does (and clears this).
+	 */
+	docsRolledBack: z.boolean().optional().catch(undefined),
 	/** A board: how the agent files what it makes, as Markdown. Unset: `DEFAULT_FILING_RULES`. */
 	filingRules: z.string().max(4000).optional().catch(undefined),
 });

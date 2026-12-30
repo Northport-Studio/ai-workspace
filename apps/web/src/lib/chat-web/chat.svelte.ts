@@ -224,6 +224,7 @@ export class ChatSystem {
 	readonly presence: PresenceState;
 	readonly deps: ChatDeps;
 	#off: (() => void)[] = [];
+	#agentDmRequest = 0;
 
 	constructor(deps: ChatDeps) {
 		this.deps = deps;
@@ -336,7 +337,10 @@ export class ChatSystem {
 	async loadAgentDms(): Promise<void> {
 		const me = this.deps.me()?.id;
 		if (!me) return;
-		this.agentDms = (await loadAgentDms(this.deps.projects(), me)).map((d) => ({ id: d.id, title: d.title, working: d.working }));
+		// Only the newest call's answer counts (one made before the projects were there answers empty).
+		const request = ++this.#agentDmRequest;
+		const dms = await loadAgentDms(this.deps.projects(), me);
+		if (request === this.#agentDmRequest) this.agentDms = dms.map((d) => ({ id: d.id, title: d.title, working: d.working }));
 	}
 
 	byId(id: string): ConversationDto | undefined {

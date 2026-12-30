@@ -27,22 +27,22 @@
 	<section class="flex flex-col gap-3">
 		<div class="flex flex-col gap-1">
 			<h2 class="m-0 text-h3 font-semibold">Channels</h2>
-			<p class="m-0 text-small text-fg-muted">Everyone with access gets alerts in the app, and by email when they chose to. Channels send them on as well: a webhook, Slack, Discord or one more email address.</p>
+			<p class="m-0 text-sm text-fg-muted">Everyone with access gets alerts in the app, and by email when they chose to. Channels send them on as well: a webhook, Slack, Discord or one more email address.</p>
 		</div>
 		{#if !store.loaded.has("channels")}
-			<p class="m-0 text-body text-fg-muted">Loading…</p>
+			<p class="m-0 text-md text-fg-muted">Loading…</p>
 		{:else if store.channels.length === 0}
-			<p class="m-0 text-body text-fg-muted">No channels yet.</p>
+			<p class="m-0 text-md text-fg-muted">No channels yet.</p>
 		{:else}
 			<ul class="m-0 flex list-none flex-col p-0">
 				{#each store.channels as channel (channel.id)}
 					<li class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line py-3" data-channel={channel.name}>
 						<span class="flex min-w-[200px] flex-1 flex-col">
-							<span class="text-body font-medium text-fg">{channel.name}</span>
-							<span class="truncate text-small text-fg-muted">{KIND[channel.kind]}{channel.target ? `, ${channel.target}` : ""}</span>
+							<span class="text-md font-medium text-fg">{channel.name}</span>
+							<span class="truncate text-sm text-fg-muted">{KIND[channel.kind]}{channel.target ? `, ${channel.target}` : ""}</span>
 						</span>
 						{#if canEdit}
-							<span class="flex items-center gap-2 text-small text-fg"><Toggle checked={channel.enabled} label="Send to {channel.name}" onchange={(on) => view.setChannelEnabled(channel, on)} />{channel.enabled ? "On" : "Off"}</span>
+							<span class="flex items-center gap-2 text-sm text-fg"><Toggle checked={channel.enabled} label="Send to {channel.name}" onchange={(on) => view.setChannelEnabled(channel, on)} />{channel.enabled ? "On" : "Off"}</span>
 							<Button variant="secondary" size="sm" loading={view.testing === channel.id} onclick={() => view.testChannel(channel)}>Send test</Button>
 							<Button variant="ghost" size="sm" onclick={() => view.deleteChannel(channel)}>Remove</Button>
 						{:else}
@@ -62,7 +62,7 @@
 			<ul class="m-0 flex list-none flex-col p-0">
 				{#each view.alerts.slice(0, 50) as alert (alert.id)}
 					{@const word = EVENT[alert.event] ?? { label: alert.event, tone: "neutral" as const }}
-					<li class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line py-2.5 text-small">
+					<li class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line py-2.5 text-sm">
 						<Status label={word.label} tone={word.tone} />
 						<span class="font-medium text-fg">{alert.monitorName}</span>
 						<span class="min-w-0 flex-1 text-fg-muted">{alert.message}</span>

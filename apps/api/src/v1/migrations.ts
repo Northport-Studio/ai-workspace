@@ -1,13 +1,15 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { DataMigrationList, ProjectLayout, ProjectLayoutMoveInput } from "@yard/shared/contract";
+import { CleanupRunInput, CleanupStep, DataMigrationList, MigrationDryRun, MigrationSoak, OrgMigrationFlag, OrgMigrationFlagInput, OrgRollbackInput, OrgRollbackResult, ProjectLayout, ProjectLayoutMoveInput } from "@yard/shared/contract";
 import { desc, eq, inArray } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { dataMigration, project } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { layoutStatus, migrateProjectLayout } from "../lib/layout-v2.ts";
+import { migrationSoak, runCleanupStep } from "../lib/migrate/cleanup.ts";
 import { resetFailed } from "../lib/migrate/index.ts";
-import { errorResponses, jsonRes } from "../lib/openapi.ts";
+import { dryRun, orgFlags, resolveOrg, rollbackOrg, setOrgFlag } from "../lib/migrate/rollout.ts";
+import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgOwner } from "../lib/scope.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
 import { requireInstanceAdmin } from "../middleware/auth.ts";
@@ -26,6 +28,20 @@ const layoutMove = createRoute({
 	responses: { 202: jsonRes(ProjectLayout), ...errorResponses },
 });
 const adminList = createRoute({ method: "get", path: "/admin/migrations", tags, summary: "Every data migration on this instance (instance admins)", responses: { 200: jsonRes(DataMigrationList), ...errorResponses } });
+// The rollout (DM44): dry run, staged per org, rollback per org, the soak, and the gated cleanup.
+const OrgParam = z.object({ org: z.string() });
+const adminDryRun = createRoute({ method: "get", path: "/admin/migrations/dry-run", tags, summary: "What the rollout would do for each org, and what blocks it; changes nothing", request: { query: z.object({ org: z.string().optional() }) }, responses: { 200: jsonRes(MigrationDryRun), ...errorResponses } });
+const adminFlag = createRoute({ method: "put", path: "/admin/migrations/orgs/{org}/flag", tags, summary: "Turn the move to the new model on or off for one org (staged rollout)", request: { params: OrgParam, body: jsonBody(OrgMigrationFlagInput) }, responses: { 200: jsonRes(OrgMigrationFlag), ...errorResponses } });
+const adminRollback = createRoute({ method: "post", path: "/admin/migrations/orgs/{org}/rollback", tags, summary: "Roll one org back: its flag off and its project folders back on layout 1", request: { params: OrgParam, body: jsonBody(OrgRollbackInput) }, responses: { 200: jsonRes(OrgRollbackResult), ...errorResponses } });
+const adminSoak = createRoute({ method: "get", path: "/admin/migrations/soak", tags, summary: "Days since the last rollback, the cleanup gate and the cleanup steps", responses: { 200: jsonRes(MigrationSoak), ...errorResponses } });
+const adminCleanup = createRoute({
+	method: "post",
+	path: "/admin/migrations/cleanup/{step}",
+	tags,
+	summary: "Run one cleanup step; refused (409 cleanup_refused) unless the soak gate is open and the step's id is typed to confirm",
+	request: { params: z.object({ step: z.string() }), body: jsonBody(CleanupRunInput) },
+	responses: { 200: jsonRes(CleanupStep), ...errorResponses },
+});
 
 type Row = typeof dataMigration.$inferSelect;
 const dto = (r: Row) => ({
@@ -70,6 +86,8 @@ export function registerMigrationRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "own");
 		const input = ProjectLayoutMoveInput.parse((await c.req.json().catch(() => ({}))) ?? {});
 		const status = await layoutStatus(deps, scope.workspace.id);
+		// An org that was turned off (or rolled back) is only rehearsed until an admin turns it on again.
+		if (!input.rehearse && (await orgFlags(deps, [scope.workspace.orgId])).get(scope.workspace.orgId)?.state === "off") throw new RequestError(409, "migration_off", "The move to the new layout is turned off for this organization.");
 		if (status.blocker) throw new RequestError(409, "runner_unavailable", status.blocker);
 		if (status.migrationState !== "live" && status.migrationState !== "failed") throw new RequestError(409, "layout_moving", "This project is being moved already.");
 		void migrateProjectLayout(deps, scope.workspace.id, { rehearseOnly: input.rehearse }).catch((err) => console.error(JSON.stringify({ tag: "layout_v2_move_failed", workspaceId: scope.workspace.id, error: String(err) })));
@@ -80,5 +98,34 @@ export function registerMigrationRoutes(v1: App, deps: AppDeps): void {
 		requireInstanceAdmin(c);
 		const rows = await db.select().from(dataMigration).orderBy(desc(dataMigration.createdAt)).limit(500);
 		return c.json({ migrations: rows.map(dto) }, 200);
+	});
+
+	v1.openapi(adminDryRun, async (c) => {
+		requireInstanceAdmin(c);
+		const only = c.req.valid("query").org;
+		return c.json(await dryRun(deps, only ? (await resolveOrg(deps, only)).id : undefined), 200);
+	});
+
+	v1.openapi(adminFlag, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const target = await resolveOrg(deps, c.req.valid("param").org);
+		const input = c.req.valid("json");
+		return c.json(await setOrgFlag(deps, target.id, input.state, auth.user.id, input.reason), 200);
+	});
+
+	v1.openapi(adminRollback, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const target = await resolveOrg(deps, c.req.valid("param").org);
+		return c.json(await rollbackOrg(deps, target.id, auth.user.id, c.req.valid("json").reason), 200);
+	});
+
+	v1.openapi(adminSoak, async (c) => {
+		requireInstanceAdmin(c);
+		return c.json(await migrationSoak(deps), 200);
+	});
+
+	v1.openapi(adminCleanup, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		return c.json(await runCleanupStep(deps, c.req.valid("param").step, { confirm: c.req.valid("json").confirm, actor: auth.user.id }), 200);
 	});
 }

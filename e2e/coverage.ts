@@ -114,7 +114,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/*",
 			"apps/web/src/routes/+layout.*",
 			"apps/web/src/routes/(app)/+layout.*",
-			"apps/web/src/routes/(app)/*/w/*/+layout.svelte",
+
 			"apps/web/src/lib/{api,env,no-page-zoom}.ts",
 			"apps/web/src/lib/realtime/**",
 			"apps/web/src/lib/format/nav.ts",
@@ -249,9 +249,21 @@ export const RULES: readonly Rule[] = [
 		run: ["chat", "composer"],
 	},
 	{
-		why: "the people, agents and pinned pages, history and the object links every app shares",
+		why: "the org's People page and its section: members, roles, invites and Remove (O12)",
+		paths: ["apps/web/src/routes/(app)/*/(shell)/people/**", "apps/web/src/lib/settings/sections/people/**", "apps/api/src/v1/people.ts"],
+		run: ["people", "shell"],
+	},
+	{
+		why: "the org's Agents page and its section: the default agent and the roster (O14)",
+		paths: ["apps/web/src/routes/(app)/*/(shell)/agents/**", "apps/web/src/lib/settings/sections/org-agents/**", "apps/api/src/v1/agent-roster.ts"],
+		run: ["agents", "shell"],
+	},
+	{ why: "the org's repositories and its GitHub link (Settings → Repos, GitHub)", paths: ["apps/web/src/lib/settings/sections/{repos,org-github}/**"], run: ["repos", "settings"] },
+	{ why: "the org's machines (Settings → Machines): the list, a machine's detail, adding one", paths: ["apps/web/src/lib/settings/sections/machines/**"], run: ["machines", "settings"] },
+	{
+		why: "the pinned page, history and the object links every app shares",
 		paths: [
-			"apps/web/src/routes/(app)/*/(shell)/{people,agents,pinned}/**",
+			"apps/web/src/routes/(app)/*/(shell)/pinned/**",
 			"apps/web/src/routes/(app)/*/*/history/**",
 			"apps/web/src/lib/{history,pins,objects,patterns,projects,incidents}/**",
 			"apps/api/src/v1/{people,agent-roster,history,objects,object-search,projects,incidents}.ts",
@@ -263,14 +275,13 @@ export const RULES: readonly Rule[] = [
 	{ why: "the Canvas app (A50–A55)", paths: ["apps/web/src/routes/(app)/*/*/canvas/**"], run: ["canvas", "smoke"] },
 	{
 		why: "the Mods page, Make a mod, a mod's copy and its editor",
-		paths: ["apps/web/src/routes/(app)/*/w/*/mods/**", "apps/web/src/lib/mods/**", "packages/shared/src/mod/**", "mods/**", "apps/api/src/v1/{mods*,mod-*}.ts", "apps/api/src/lib/mods/**"],
+		paths: ["apps/web/src/lib/mods/**", "packages/shared/src/mod/**", "mods/**", "apps/api/src/v1/{mods*,mod-*}.ts", "apps/api/src/lib/mods/**"],
 		run: ["mods", ...PAGES, "settings"],
 	},
 	{
 		why: "features with no journey of their own (actions, insights, monitors, prototypes, apps, mods, the suite pages, feedback, crew, hosting)",
 		paths: [
-			"apps/web/src/routes/(app)/*/w/*/{actions,insights,monitors,prototypes,apps,feedback,plan,calendar,inbox,uploads,repos,b,g,pinned,git,conflicts}/**",
-			"apps/web/src/lib/{actions,insights,monitors,prototypes,apps,mods,views,plan,calendar,messages,crew,feedback,inspect,integrations,running,everything,search,review,studio}/**",
+			"apps/web/src/lib/{actions,insights,monitors,prototypes,apps,mods,views,plan,calendar,messages,crew,feedback,inspect,integrations,running,everything,search,studio}/**",
 			"packages/shared/ui/{actions,monitors,board,draft}/**",
 			"packages/shared/src/{mod,status,review}/**",
 			"packages/monitors/**",
@@ -293,10 +304,10 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "projects: the spec page, the project page with its chat column and Changes, the Projects page",
 		paths: [
-			"apps/web/src/routes/(app)/*/w/*/{c,projects}/**",
+
 			"apps/web/src/lib/{container,project,code,terminal,repos}/**",
 			"apps/web/src/lib/state/containers.svelte.ts",
-			"apps/web/src/lib/workspace/{PageWithChat.svelte,chat-pin.ts,ProjectsList.svelte,ContextDialog.svelte,ContextBlocksPane.svelte,context-dialog.svelte.ts}",
+			"apps/web/src/lib/workspace/{chat-pin.ts,ContextDialog.svelte,ContextBlocksPane.svelte,context-dialog.svelte.ts}",
 			"packages/shared/ui/container/**",
 			"packages/shared/ui/container.ts",
 			"apps/api/src/v1/{containers,container-*,fs,sub-projects,tests,direct}.ts",
@@ -307,13 +318,13 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "files beside the canvas and their previews",
-		paths: ["apps/web/src/routes/(app)/*/w/*/files/**", "apps/web/src/lib/files/**", "apps/web/src/lib/uploads.ts", "packages/shared/ui/files/**", "packages/shared/ui/files.ts", "packages/shared/ui/canvas/File*.svelte", "apps/api/src/lib/{files,file-stream}.ts"],
+		paths: ["apps/web/src/lib/files/**", "apps/web/src/lib/uploads.ts", "packages/shared/ui/files/**", "packages/shared/ui/files.ts", "packages/shared/ui/canvas/File*.svelte", "apps/api/src/lib/{files,file-stream}.ts"],
 		run: ["files", "docs", "canvas"],
 	},
 	{
 		why: "the chat and the agent",
 		paths: [
-			"apps/web/src/routes/(app)/*/w/*/chats/**",
+
 			"apps/web/src/lib/chat/**",
 			"apps/web/src/lib/canvas/blocks/ChatLog.svelte",
 			"packages/shared/ui/canvas/ChatLogBlock.svelte",
@@ -348,7 +359,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "the vault: secrets the runner keeps and the browser seals", paths: ["apps/api/src/{lib,v1}/vault*.ts", "apps/runner/src/vault/**", "apps/web/src/lib/vault.ts"], run: ["vault-vector", "settings", "chat"] },
 	{ why: "the runner's workspace homes, sync and transfer", paths: ["apps/runner/src/{workspace,sync,doc}/**"], run: ["workspace", "files", "canvas", "notes", "docs"] },
 	{
-		why: "the workspace frame: header, sidebars, footer, Home, the palette, sharing, links and what is left of the API and runner",
+		why: "the old workspace addresses (redirects only), the workspace state, the palette, links and what is left of the API and runner",
 		paths: [
 			"apps/web/src/routes/(app)/*/w/*/**",
 			"apps/web/src/lib/{workspace,palette,state,format,github,links}/**",

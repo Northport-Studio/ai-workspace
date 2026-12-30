@@ -77,7 +77,7 @@
 <div class="contents" data-sheet-host>
 {#if bottom && !inline}
 	<!-- The page above a bottom sheet: dimmed, and a tap on it closes the sheet. -->
-	<div use:mount class="fixed inset-0 bg-[color-mix(in_srgb,var(--gray-12)_40%,transparent)]" style="z-index:{z}" aria-hidden="true" onclick={onclose} data-sheet-scrim></div>
+	<div use:mount class="fixed inset-0 bg-(--scrim)" style="z-index:{z}" aria-hidden="true" onclick={onclose} data-sheet-scrim></div>
 {/if}
 <div
 	use:mount

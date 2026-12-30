@@ -19,7 +19,7 @@ import { applyNodeToFragment, copyFragment, fragmentToNode, isLiveCanvasBundle }
 import * as Y from "yjs";
 
 /** Settings only a board (the docs' library) has: not part of a canvas. */
-const BOARD_SETTINGS = new Set(["docsVersion", "filingRules"]);
+const BOARD_SETTINGS = new Set(["docsVersion", "docsRolledBack", "filingRules"]);
 
 export interface CanvasSource {
 	/** The collaborative document id: `sheet:<ws>:<id>`, `ws:<id>` or `ctr:<ws>:<slug>`. */

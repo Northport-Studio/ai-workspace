@@ -9,7 +9,7 @@ import { sheetAccess } from "../../workspace-scope.ts";
 import type { PromptLibrary, PromptLink, PromptWhere, PromptInput } from "../prompt.ts";
 import { familyOf } from "../../sub-projects.ts";
 import { ChatEngineBase } from "./base.ts";
-import { type ChatRow, type MessageRow, type UserRow, DOC_TITLES_WAIT_MS, TRANSCRIPT_MESSAGES, TRANSCRIPT_CHARS, TRANSCRIPT_MESSAGE_CHARS, FORK_DEPTH, withinBudget, shownBackground, isSheetChat, chatScopeOf, workspaceChatGone } from "./helpers.ts";
+import { type ChatRow, type MessageRow, type UserRow, DOC_TITLES_WAIT_MS, TRANSCRIPT_MESSAGES, TRANSCRIPT_CHARS, TRANSCRIPT_MESSAGE_CHARS, FORK_DEPTH, withinBudget, shownBackground, isSheetChat, chatScopeOf } from "./helpers.ts";
 
 /** Chat rows: finding and making a place's chats, listing them, their messages and what a turn is told of them. */
 export abstract class ChatEngineRows extends ChatEngineBase {
@@ -107,15 +107,15 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 
 	protected readonly ensuring = new Map<string, Promise<ChatRow>>();
 
-	/** This person's chat in a container: their newest open one, made when they have none. The workspace has no chat of its own. */
+	/** This person's chat in a container, or with no container their agent DM in the project (shown in Chat): their newest open one, made when they have none. */
 	ensure(workspaceId: string, containerId: string | null, userId: string | null): Promise<ChatRow> {
-		if (!containerId) return Promise.reject(workspaceChatGone());
 		const key = `${workspaceId}/${containerId}/${userId ?? ""}`;
 		let pending = this.ensuring.get(key);
 		if (!pending) {
 			pending = (async () => {
 				const { db } = this.deps;
-				const where = and(this.scopeWhere(workspaceId, containerId), userId ? eq(chat.userId, userId) : isNull(chat.userId), isNull(chat.closedAt));
+				// An agent DM (no container) is not one of the project's doc chats.
+				const where = and(this.scopeWhere(workspaceId, containerId), containerId ? undefined : isNull(chat.docId), userId ? eq(chat.userId, userId) : isNull(chat.userId), isNull(chat.closedAt));
 				const [existing] = await db.select().from(chat).where(where).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
 				if (existing) return existing;
 				const [made] = await db.insert(chat).values({ workspaceId, containerId, userId }).returning();
@@ -134,12 +134,11 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 	 */
 	async create(workspaceId: string, containerId: string | null, userId: string, place: { docId?: string; sheetId?: string; title?: string } = {}): Promise<ChatRow> {
 		const { db } = this.deps;
-		if (!containerId && !place.docId) throw workspaceChatGone();
 		// Started from a doc (its composer): stored with that doc, in the document kept apart `sheetId` that keeps it (the
 		// caller checked it), and its title when one was given.
 		const store = !containerId && place.docId ? (place.sheetId ?? null) : null;
 		const where = containerId ? {} : { ...(place.docId ? { docId: place.docId } : {}), ...(store ? { sheetId: store, scope: "doc" as const } : {}), ...(place.title ? { blockTitle: place.title } : {}) };
-		const [newest] = await db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId), eq(chat.userId, userId), isNull(chat.closedAt))).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
+		const [newest] = await db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId), containerId || place.docId ? undefined : isNull(chat.docId), eq(chat.userId, userId), isNull(chat.closedAt))).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
 		if (newest && newest.nextSeq === 1 && !this.isRunning(newest.id) && !(await this.queue(newest.id)).length) {
 			if (!Object.keys(where).length) return newest;
 			// The empty one is taken for this doc instead of another empty one beside it.

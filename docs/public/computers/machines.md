@@ -1,0 +1,114 @@
+---
+title: Machines
+slug: computers/machines
+description: Settings → Machines lists every computer, server and phone of your organization, what each keeps, and what happens when a disk fills.
+section: How-to
+group: Connect and configure
+order: 2
+updated: 2026-12-30
+covers:
+  - apps/api/src/v1/machines.ts
+  - apps/api/src/lib/sync-peers.ts
+  - apps/runner/src/sync/**
+  - apps/web/src/lib/settings/sections/machines/**
+  - packages/shared/src/contract/machines.ts
+  - apps/api/drizzle/0173_smart_valeria_richards.sql
+  - apps/api/drizzle/0174_crazy_prodigy.sql
+---
+
+A machine is a computer, a server or a phone that runs Yard. It keeps copies
+of your projects and runs work for them. **Settings → Machines** lists every
+machine of your organization, and the personal machines of its members.
+
+## The list
+
+Each row shows:
+
+- the machine's name, and **Primary** if it keeps a copy of the projects;
+- its status: **Online**, **Offline**, **Low on space**, **Stopped taking
+  copies** or **Waiting to connect**;
+- a disk meter, such as "120 GB free of 500 GB";
+- what it keeps, which you can change right there.
+
+A phone shows **Upload source** instead: it uploads what it makes and keeps no
+copies.
+
+The line above the list says how many machines keep a copy of every project.
+If none does, it says "None keeps a copy yet: set one to Full copy". Set at
+least one machine to **Full copy** so your files live somewhere besides the
+machine that made them.
+
+Choose **Add a machine** to add one with a one-time code. See
+[Add another computer](another-computer.md).
+
+## What each machine keeps {#modes}
+
+| Mode | What it keeps |
+| --- | --- |
+| **Full copy** | Every project of the organization. |
+| **Newest files** | The newest files that fit. Older ones are fetched when you open them. |
+| **On demand** | Nothing until a project is opened on it. A copy goes once it has not been opened for a set number of days. |
+| **Runner only** | No copies. It only runs work. A phone is always this. |
+
+A machine set to **Full copy** or **Newest files** is a **Primary** machine.
+
+Two things are never cleared to make space: a project's `.yard/` folder (its
+docs, sheets and settings), and the projects a machine always keeps.
+
+## One machine {#detail}
+
+Open a machine to see:
+
+- **Whose**: **The organization's** (it can keep copies of every project and
+  run work) or **Personal** (it keeps and runs only what its owner opens on it).
+- **Disk**: free space, "Reported every 10 minutes while it is online".
+- **What it keeps**: the mode.
+- **Always keeps**: choose **Keep these projects…** to pick projects that stay
+  on it in full and are never cleared to make space.
+- **Remove…**: "It stops running work and keeping copies for the organization.
+  The files already on it stay on it."
+
+## When a disk fills {#disk-fills}
+
+These settings are for every machine of the organization. Only admins change
+them.
+
+| Setting | Choices |
+| --- | --- |
+| **On a primary machine** | **Keep the newest** (carry on with the newest files, and warn) or **Stop and warn** (stop taking copies until there is space). |
+| **Warn below** | 20, 50 or 100 GB free. 50 GB unless changed. |
+| **On-demand copies stay** | 7, 14 or 30 days after a project was last opened on the machine. 14 unless changed. |
+| **Phones upload on cellular** | Off: phones wait for Wi-Fi. |
+
+When a machine drops below the warning level, whoever manages it is told once,
+until there is space again. In an organization that stops and warns, a primary
+machine that is offline for 10 minutes also sends a notification, because its
+copies are not kept up to date while it is away.
+
+## Yard Cloud backup {#backup}
+
+**Yard Cloud backup** keeps a copy off your machines, for a set number of days.
+Turn it on under **Billing** (**Open Billing**). On a server without billing it
+says "Not available on this server".
+
+## How machines stay in step {#peer-sync}
+
+When a file changes on one machine, Yard offers the change to the other
+machines that keep the project: the project's home machine, and every
+**Primary** machine that always keeps it. Each one fetches what it is missing.
+
+If the same file changed on two machines, both versions are kept. The other
+one is saved next to it as `name (conflict from <machine>).ext`, for example
+`notes/plan (conflict from laptop).md`. Open both and keep what you want.
+
+## Who manages what
+
+- Organization admins add organization machines, change them, and set the
+  disk rules.
+- Anyone else can add a personal machine. Only its owner changes it.
+- Settings you cannot change are greyed out.
+
+## From the command line
+
+`yard machines list` and `yard machines check` show the same thing; see the
+[CLI reference](../reference/cli.md#machines).

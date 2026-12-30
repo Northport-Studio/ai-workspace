@@ -77,8 +77,8 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="cron-monitor">
 	<MonitorsRow {base} phone={viewport.phone} section="cron" back>
 		{#if monitor}
-			<h1 class="m-0 min-w-0 truncate text-body font-semibold">{monitor.name}</h1>
-			{#if draft}<span class="inline-flex h-6 flex-none items-center rounded-control bg-surface-hover px-2 text-small font-medium text-fg-muted" data-draft-word>Draft</span>{/if}
+			<h1 class="m-0 min-w-0 truncate text-md font-semibold">{monitor.name}</h1>
+			{#if draft}<span class="inline-flex h-6 flex-none items-center rounded-control bg-surface-hover px-2 text-sm font-medium text-fg-muted" data-draft-word>Draft</span>{/if}
 			{#if status}<span class="flex-none max-sm:hidden" data-cron-status={status.label}><Status label={status.label} tone={status.tone} /></span>{/if}
 			<span class="ml-auto flex flex-none items-center gap-2">
 				{#if draft}
@@ -102,19 +102,19 @@
 					<section class="flex flex-col gap-3 rounded-panel border border-line p-5 max-sm:p-4">
 						<div class="flex flex-wrap items-baseline justify-between gap-2">
 							<h2 class="m-0 text-h3 font-semibold">Last {done.length || ""} executions</h2>
-							<span class="text-small text-fg-muted">{counts || "None yet"}</span>
+							<span class="text-sm text-fg-muted">{counts || "None yet"}</span>
 						</div>
 						{#if done.length}
 							<HistoryBars bars={done.map((e) => ({ tone: e.slow && e.status === "succeeded" ? "warn" : barTone(e.status), label: `${EXEC[e.status].label}${e.slow ? ", slow" : ""}, ${durationText(e.durationMs)}, ${relativeTime(e.startedAt ?? e.finishedAt)}` }))} label="Executions" height={28} class="flex-wrap" />
 						{:else}
-							<p class="m-0 text-small text-fg-muted">No execution yet. The first ping to the URL on the right starts the record.</p>
+							<p class="m-0 text-sm text-fg-muted">No execution yet. The first ping to the URL on the right starts the record.</p>
 						{/if}
 					</section>
 					{#if durations.length > 1}
 						<section class="flex flex-col gap-3 rounded-panel border border-line p-5 max-sm:p-4">
 							<div class="flex flex-wrap items-baseline justify-between gap-2">
 								<h2 class="m-0 text-h3 font-semibold">Runtime</h2>
-								<span class="text-small text-fg-muted">Median {durationText(median)}. Runs well above it are flagged slow.</span>
+								<span class="text-sm text-fg-muted">Median {durationText(median)}. Runs well above it are flagged slow.</span>
 							</div>
 							<LineChart labels={durations.map((e) => (e.startedAt ? new Date(e.startedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""))} series={[{ name: "Runtime", values: durations.map((e) => e.durationMs) }]} label="Runtime of each execution" format={(v) => durationText(v)} marked={durations.flatMap((e, i) => (e.slow ? [i] : []))} markedLabel="slow" />
 						</section>
@@ -123,7 +123,7 @@
 						<h2 class="m-0 text-h3 font-semibold">Recent executions</h2>
 						{#if detail.executions.length}
 							<div class="overflow-x-auto">
-								<table class="w-full border-collapse text-small">
+								<table class="w-full border-collapse text-sm">
 									<thead><tr class="text-left text-fg-muted"><th scope="col" class="border-b border-line px-3 py-2 font-medium">Started</th><th scope="col" class="border-b border-line px-3 py-2 font-medium">Status</th><th scope="col" class="border-b border-line px-3 py-2 font-medium">Duration</th></tr></thead>
 									<tbody>
 										{#each detail.executions.slice(0, 30) as e (e.id)}
@@ -137,7 +137,7 @@
 								</table>
 							</div>
 						{:else}
-							<p class="m-0 text-small text-fg-muted">None yet.</p>
+							<p class="m-0 text-sm text-fg-muted">None yet.</p>
 						{/if}
 					</section>
 					{#if detail.pings.length}
@@ -145,7 +145,7 @@
 							<h2 class="m-0 text-h3 font-semibold">Pings</h2>
 							<ul class="m-0 flex list-none flex-col p-0">
 								{#each detail.pings.slice(0, 30) as ping (ping.id)}
-									<li class="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line py-2 text-small">
+									<li class="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line py-2 text-sm">
 										<span class="w-24 font-medium text-fg">{ping.kind === "start" ? "Start" : ping.kind === "fail" ? "Failure" : "Success"}</span>
 										<span class="text-fg">{new Date(ping.receivedAt).toLocaleString()}</span>
 										{#if ping.durationMs !== null}<span class="text-fg-muted">took {durationText(ping.durationMs)}</span>{/if}
@@ -159,12 +159,12 @@
 				<aside class="flex min-w-0 flex-col gap-6">
 					<section class="flex flex-col gap-3 rounded-panel border border-line p-5 max-sm:p-4">
 						<h2 class="m-0 text-h3 font-semibold">Ping URL</h2>
-						<p class="m-0 text-small text-fg-muted">Call it from the job when it ends well. Add <code class="font-mono">/start</code> when it begins, to measure how long it takes, and <code class="font-mono">/fail</code> when it fails.</p>
+						<p class="m-0 text-sm text-fg-muted">Call it from the job when it ends well. Add <code class="font-mono">/start</code> when it begins, to measure how long it takes, and <code class="font-mono">/fail</code> when it fails.</p>
 						<PingUrl url={monitor.pingUrl} schedule={monitor.schedule} oncopy={copy} />
 					</section>
 					<section class="flex flex-col gap-3 rounded-panel border border-line p-5 max-sm:p-4">
 						<h2 class="m-0 text-h3 font-semibold">Schedule</h2>
-						<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-small">
+						<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
 							<dt class="text-fg-muted">Expected</dt><dd class="m-0 text-fg">{scheduleLabel(monitor.schedule)}</dd>
 							<dt class="text-fg-muted">Time zone</dt><dd class="m-0 text-fg">{monitor.timezone}</dd>
 							<dt class="text-fg-muted">Grace period</dt><dd class="m-0 text-fg">{durationText(monitor.graceSeconds * 1000)}</dd>

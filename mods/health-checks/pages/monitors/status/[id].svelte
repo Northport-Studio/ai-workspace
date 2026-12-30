@@ -77,7 +77,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="status-page">
 	<MonitorsRow {base} phone={viewport.phone} section="status" back>
 		{#if statusPage && published}
-			<h1 class="m-0 min-w-0 truncate text-body font-semibold">{statusPage.title}</h1>
+			<h1 class="m-0 min-w-0 truncate text-md font-semibold">{statusPage.title}</h1>
 			<span class="flex-none max-sm:hidden" data-page-status={published.label}><Status label={published.label} tone={published.tone} /></span>
 			<span class="ml-auto flex flex-none items-center gap-2">
 				{#if statusPage.published}<Button variant="secondary" size="sm" href={statusPage.publicUrl} external class="max-sm:hidden"><Icon name="external-link" size={16} />View page</Button>{/if}
@@ -105,7 +105,7 @@
 							<h2 class="m-0 text-h3 font-semibold">Components</h2>
 							{#if components.length}<Status label={overall.label} tone={overall.tone} variant="plain" />{/if}
 						</div>
-						<p class="m-0 text-small text-fg-muted">Each component groups flows and cron monitors of this workspace. It is down when all of them fail, degraded when some do. Only its name is public.</p>
+						<p class="m-0 text-sm text-fg-muted">Each component groups flows and cron monitors of this workspace. It is down when all of them fail, degraded when some do. Only its name is public.</p>
 						{#if components.length}
 							<ol class="m-0 flex list-none flex-col gap-2 p-0">
 								{#each components as c, i (c.id)}
@@ -115,7 +115,7 @@
 											{#if canEdit}
 												<TextField class="min-w-[160px] flex-1" size="sm" value={names[c.id] ?? c.name} oninput={(v) => (names = { ...names, [c.id]: v })} onblur={() => rename(c)} onenter={() => rename(c)} />
 											{:else}
-												<span class="min-w-0 flex-1 truncate text-body font-medium text-fg">{c.name}</span>
+												<span class="min-w-0 flex-1 truncate text-md font-medium text-fg">{c.name}</span>
 											{/if}
 											<Status label={state.label} tone={state.tone} />
 											{#if canEdit}
@@ -127,30 +127,30 @@
 											{/if}
 										</div>
 										<details class="group">
-											<summary class="flex cursor-pointer list-none items-center gap-1.5 rounded-control text-small text-fg-muted hover:text-fg">
+											<summary class="flex cursor-pointer list-none items-center gap-1.5 rounded-control text-sm text-fg-muted hover:text-fg">
 												<Icon name="chevron-right" size={16} class="transition-transform duration-150 group-open:rotate-90" />{members(c)}
 											</summary>
 											<div class="mt-2 grid grid-cols-2 gap-4 max-md:grid-cols-1">
 												<fieldset class="m-0 flex min-w-0 flex-col gap-1 border-none p-0">
-													<legend class="mb-1 p-0 text-small font-medium text-fg">Flows</legend>
+													<legend class="mb-1 p-0 text-sm font-medium text-fg">Flows</legend>
 													{#each store.flows as flow (flow.id)}
-														<span class="flex min-w-0 items-center gap-2 text-small text-fg">
+														<span class="flex min-w-0 items-center gap-2 text-sm text-fg">
 															<Checkbox checked={c.flowIds.includes(flow.id)} label={flow.name} disabled={!canEdit} onchange={(on) => toggleMember(c, "flowIds", flow.id, on)} />
 															<span class="min-w-0 truncate">{flow.name}</span>
 														</span>
 													{:else}
-														<span class="text-small text-fg-muted">No flows in this workspace.</span>
+														<span class="text-sm text-fg-muted">No flows in this workspace.</span>
 													{/each}
 												</fieldset>
 												<fieldset class="m-0 flex min-w-0 flex-col gap-1 border-none p-0">
-													<legend class="mb-1 p-0 text-small font-medium text-fg">Cron monitors</legend>
+													<legend class="mb-1 p-0 text-sm font-medium text-fg">Cron monitors</legend>
 													{#each store.cron as monitor (monitor.id)}
-														<span class="flex min-w-0 items-center gap-2 text-small text-fg">
+														<span class="flex min-w-0 items-center gap-2 text-sm text-fg">
 															<Checkbox checked={c.cronIds.includes(monitor.id)} label={monitor.name} disabled={!canEdit} onchange={(on) => toggleMember(c, "cronIds", monitor.id, on)} />
 															<span class="min-w-0 truncate">{monitor.name}</span>
 														</span>
 													{:else}
-														<span class="text-small text-fg-muted">No cron monitors in this workspace.</span>
+														<span class="text-sm text-fg-muted">No cron monitors in this workspace.</span>
 													{/each}
 												</fieldset>
 											</div>
@@ -159,7 +159,7 @@
 								{/each}
 							</ol>
 						{:else}
-							<p class="m-0 text-small text-fg-muted">None yet. Add one for each part of your service people care about, such as "Checkout" or "API".</p>
+							<p class="m-0 text-sm text-fg-muted">None yet. Add one for each part of your service people care about, such as "Checkout" or "API".</p>
 						{/if}
 						{#if canEdit}
 							<div class="flex flex-wrap items-end gap-2">
@@ -180,8 +180,8 @@
 									{@const state = maintenanceStatus(w.state)}
 									<li class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line py-3 last:border-b-0" data-maintenance={w.id}>
 										<div class="flex min-w-[200px] flex-1 flex-col gap-0.5">
-											<span class="break-words text-body font-medium text-fg">{w.title}</span>
-											<span class="text-small text-fg-muted">{shortDateTime(w.startsAt)} to {shortDateTime(w.endsAt)}. {w.componentIds.length ? `Affects ${affectedLabel(w.componentIds, components)}` : "The whole page"}</span>
+											<span class="break-words text-md font-medium text-fg">{w.title}</span>
+											<span class="text-sm text-fg-muted">{shortDateTime(w.startsAt)} to {shortDateTime(w.endsAt)}. {w.componentIds.length ? `Affects ${affectedLabel(w.componentIds, components)}` : "The whole page"}</span>
 										</div>
 										<Status label={state.label} tone={state.tone} />
 										{#if canEdit}
@@ -194,7 +194,7 @@
 								{/each}
 							</ul>
 						{:else}
-							<p class="m-0 text-small text-fg-muted">None scheduled. During a window its components show as under maintenance, and subscribers hear when it starts and ends.</p>
+							<p class="m-0 text-sm text-fg-muted">None scheduled. During a window its components show as under maintenance, and subscribers hear when it starts and ends.</p>
 						{/if}
 					</section>
 				</div>
@@ -211,9 +211,9 @@
 								{#if editor.dirty}<Button variant="ghost" size="sm" onclick={() => editor?.resetDetails()}>Discard</Button>{/if}
 							</div>
 						{:else}
-							<p class="m-0 whitespace-pre-line text-body text-fg">{statusPage.description || "No description."}</p>
+							<p class="m-0 whitespace-pre-line text-md text-fg">{statusPage.description || "No description."}</p>
 						{/if}
-						<p class="m-0 break-all text-small text-fg-muted">
+						<p class="m-0 break-all text-sm text-fg-muted">
 							Public address:
 							{#if statusPage.published}<a href={statusPage.publicUrl} target="_blank" rel="noopener noreferrer" class="font-mono text-accent-text" data-public-url>{statusPage.publicUrl}</a>{:else}<span class="font-mono">{statusPage.publicUrl}</span>, answers once the page is published.{/if}
 						</p>
@@ -223,33 +223,33 @@
 						<h2 class="m-0 text-h3 font-semibold">Settings</h2>
 						<div class="flex items-start gap-3">
 							<Toggle checked={statusPage.published} label="Published" disabled={!canEdit} onchange={(v) => editor?.patch({ published: v })} />
-							<span class="flex flex-col gap-0.5 text-small"><span class="font-medium text-fg">Published</span><span class="text-fg-muted">{statusPage.published ? "Anyone with the address can read it." : "Only your team sees it; the address answers not found."}</span></span>
+							<span class="flex flex-col gap-0.5 text-sm"><span class="font-medium text-fg">Published</span><span class="text-fg-muted">{statusPage.published ? "Anyone with the address can read it." : "Only your team sees it; the address answers not found."}</span></span>
 						</div>
 						<div class="flex items-start gap-3">
 							<Toggle checked={statusPage.subscriptionsEnabled} label="Email subscriptions" disabled={!canEdit} onchange={(v) => editor?.patch({ subscriptionsEnabled: v })} />
-							<span class="flex flex-col gap-0.5 text-small"><span class="font-medium text-fg">Email subscriptions</span><span class="text-fg-muted">Readers can subscribe to incident and maintenance updates.</span></span>
+							<span class="flex flex-col gap-0.5 text-sm"><span class="font-medium text-fg">Email subscriptions</span><span class="text-fg-muted">Readers can subscribe to incident and maintenance updates.</span></span>
 						</div>
 						<Select label="Incidents from failing monitors" value={statusPage.autoIncidentMode} options={AUTO} full disabled={!canEdit} onchange={(v) => editor?.patch({ autoIncidentMode: v as "off" | "draft" | "publish" })} />
-						<span class="-mt-2 text-small text-fg-muted">{AUTO.find((a) => a.value === statusPage.autoIncidentMode)?.hint}</span>
+						<span class="-mt-2 text-sm text-fg-muted">{AUTO.find((a) => a.value === statusPage.autoIncidentMode)?.hint}</span>
 					</section>
 
 					<section class="flex flex-col gap-2 rounded-panel border border-line p-5 max-sm:p-4" data-status-subscribers>
 						<div class="flex flex-wrap items-baseline justify-between gap-2">
 							<h2 class="m-0 text-h3 font-semibold">Subscribers</h2>
-							<span class="text-small text-fg-muted">{plural(statusPage.subscribers, "confirmed", "confirmed")}</span>
+							<span class="text-sm text-fg-muted">{plural(statusPage.subscribers, "confirmed", "confirmed")}</span>
 						</div>
 						{#if editor.subscribers.length}
 							<ul class="m-0 flex list-none flex-col p-0">
 								{#each editor.subscribers.slice(0, 50) as s (s.id)}
 									<li class="flex min-w-0 items-center gap-3 border-b border-line py-2 last:border-b-0">
-										<span class="min-w-0 flex-1 truncate text-small text-fg">{s.email}</span>
+										<span class="min-w-0 flex-1 truncate text-sm text-fg">{s.email}</span>
 										<Status label={s.confirmed ? "Confirmed" : "Waiting"} tone={s.confirmed ? "ok" : "neutral"} variant="plain" />
 									</li>
 								{/each}
 							</ul>
-							{#if editor.subscribers.length > 50}<span class="text-small text-fg-muted">And {editor.subscribers.length - 50} more.</span>{/if}
+							{#if editor.subscribers.length > 50}<span class="text-sm text-fg-muted">And {editor.subscribers.length - 50} more.</span>{/if}
 						{:else}
-							<p class="m-0 text-small text-fg-muted">{statusPage.subscriptionsEnabled ? "None yet." : "Subscriptions are off."}</p>
+							<p class="m-0 text-sm text-fg-muted">{statusPage.subscriptionsEnabled ? "None yet." : "Subscriptions are off."}</p>
 						{/if}
 					</section>
 				</aside>
@@ -282,28 +282,28 @@
 			<TextField label="Title" value={w.title} placeholder="Database upgrade" autofocus oninput={(v) => (editor!.window = { ...w, title: v })} />
 			<TextArea label="Details" value={w.body} rows={3} placeholder="Checkout may be slow for a few minutes." oninput={(v) => (editor!.window = { ...w, body: v })} />
 			<div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-				<label class="flex flex-col gap-1.5 text-small text-fg">
+				<label class="flex flex-col gap-1.5 text-sm text-fg">
 					<span class="font-medium">Starts</span>
-					<input type="datetime-local" class="h-10 min-w-0 rounded-control border border-gray-9 bg-surface px-3 text-body text-fg" value={w.startsAt} oninput={(e) => (editor!.window = { ...w, startsAt: e.currentTarget.value })} />
+					<input type="datetime-local" class="h-10 min-w-0 rounded-control border border-(--text-3) bg-surface px-3 text-md text-fg" value={w.startsAt} oninput={(e) => (editor!.window = { ...w, startsAt: e.currentTarget.value })} />
 				</label>
-				<label class="flex flex-col gap-1.5 text-small text-fg">
+				<label class="flex flex-col gap-1.5 text-sm text-fg">
 					<span class="font-medium">Ends</span>
-					<input type="datetime-local" class="h-10 min-w-0 rounded-control border border-gray-9 bg-surface px-3 text-body text-fg" value={w.endsAt} oninput={(e) => (editor!.window = { ...w, endsAt: e.currentTarget.value })} />
+					<input type="datetime-local" class="h-10 min-w-0 rounded-control border border-(--text-3) bg-surface px-3 text-md text-fg" value={w.endsAt} oninput={(e) => (editor!.window = { ...w, endsAt: e.currentTarget.value })} />
 				</label>
 			</div>
 			{#if components.length}
 				<fieldset class="m-0 flex flex-col gap-1 border-none p-0">
-					<legend class="mb-1 p-0 text-small font-medium text-fg">Components</legend>
+					<legend class="mb-1 p-0 text-sm font-medium text-fg">Components</legend>
 					{#each components as c (c.id)}
-						<span class="flex min-w-0 items-center gap-2 text-small text-fg">
+						<span class="flex min-w-0 items-center gap-2 text-sm text-fg">
 							<Checkbox checked={w.componentIds.includes(c.id)} label={c.name} onchange={(on) => setWindowComponent(c.id, on)} />
 							<span class="min-w-0 truncate">{c.name}</span>
 						</span>
 					{/each}
-					<span class="text-small text-fg-muted">None chosen: the whole page.</span>
+					<span class="text-sm text-fg-muted">None chosen: the whole page.</span>
 				</fieldset>
 			{/if}
-			{#if editor.windowError}<span class="text-small text-danger-text" role="alert">{editor.windowError}</span>{/if}
+			{#if editor.windowError}<span class="text-sm text-danger-text" role="alert">{editor.windowError}</span>{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => editor?.closeWindow()}>Cancel</Button>

@@ -69,8 +69,7 @@ to is [`component-api.md`](../../packages/pane/docs/component-api.md).
   `apps/web/src/lib/testing/runes.ts`). A rare piece of local UI state (an open menu) carries a
   `// ui-state:` comment saying why.
 - **Checks**: `bun run check:pane` fails on old names and non-sprite icons in `packages/shared/ui` and
-  `apps/web/src` outside the baseline (`scripts/pane-baseline.txt`; when you clean a file, delete its line by
-  hand). `bun run check:stateless` fails on a shared component that fetches, uses storage or copies a prop into an
+  `apps/web/src`, in any file (there is no baseline of exceptions). `bun run check:stateless` fails on a shared component that fetches, uses storage or copies a prop into an
   unmarked `$state`. `bun run check:tokens` fails on raw
   values.
 

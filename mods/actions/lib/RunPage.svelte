@@ -33,7 +33,7 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="action-run" data-run-status={run.status}>
 	<div class="flex min-w-0 flex-wrap items-center gap-2 border-b border-line px-6 py-3 max-sm:px-4">
-		<nav class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-body" aria-label="Breadcrumb">
+		<nav class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-md" aria-label="Breadcrumb">
 			<a href={`${base}/actions`} class="flex flex-none items-center gap-1.5 text-fg-muted no-underline hover:text-fg"><Icon name="zap" size={16} />Actions</a>
 			<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />
 			<a href={actionHref} class="min-w-0 truncate text-fg-muted no-underline hover:text-fg">{run.actionTitle}</a>
@@ -41,7 +41,7 @@
 			<span class="flex-none font-medium" data-run-heading>Run {run.number}{run.preview ? " (test)" : ""}</span>
 		</nav>
 		<span data-run-status-chip={status.label}><Status label={status.label} tone={status.tone} icon={status.icon} /></span>
-		<span class="text-small text-fg-muted">{[run.label, `started ${started}`, run.versionNumber ? `v${run.versionNumber}` : null].filter(Boolean).join(" · ")}</span>
+		<span class="text-sm text-fg-muted">{[run.label, `started ${started}`, run.versionNumber ? `v${run.versionNumber}` : null].filter(Boolean).join(" · ")}</span>
 		{#if page.active && canEdit}<Button variant="secondary" size="sm" loading={page.busy === "cancel"} onclick={() => void page.cancel()}><span data-run-cancel>Cancel</span></Button>{/if}
 	</div>
 
@@ -87,27 +87,27 @@
 				{#if selected}
 					<div class="flex min-w-0 flex-wrap items-start gap-3">
 						<div class="flex min-w-0 flex-1 flex-col">
-							<span class="text-small text-fg-muted">Step {index + 1} · log{selected.exitCode !== null ? ` · exit ${selected.exitCode}` : ""}{selected.durationMs ? ` · ${duration(selected.durationMs)}` : ""}</span>
-							<h2 class="m-0 truncate text-body font-semibold">{selected.name}</h2>
+							<span class="text-sm text-fg-muted">Step {index + 1} · log{selected.exitCode !== null ? ` · exit ${selected.exitCode}` : ""}{selected.durationMs ? ` · ${duration(selected.durationMs)}` : ""}</span>
+							<h2 class="m-0 truncate text-md font-semibold">{selected.name}</h2>
 						</div>
 						{#if canEdit && !page.active}<Button variant="secondary" size="sm" loading={page.busy === "again"} onclick={() => void page.again(selected.stepId)}><Icon name="play" size={14} /><span data-run-again>Run again from here</span></Button>{/if}
 					</div>
 					<div class="min-w-0 overflow-hidden rounded-panel border border-line bg-bg-subtle" data-run-log={selected.stepId}>
 						{#if page.logError}
-							<p class="m-0 px-3 py-2 text-small text-danger-text">{page.logError}</p>
+							<p class="m-0 px-3 py-2 text-sm text-danger-text">{page.logError}</p>
 						{:else if page.logLoading && !page.log?.text}
-							<div class="flex items-center gap-2 px-3 py-2 text-small text-fg-muted"><Spinner size={10} />Reading the log…</div>
+							<div class="flex items-center gap-2 px-3 py-2 text-sm text-fg-muted"><Spinner size={10} />Reading the log…</div>
 						{:else if !page.log?.text}
-							<p class="m-0 px-3 py-2 text-small text-fg-muted">{selected.status === "not_run" || selected.status === "pending" ? "This step has not run." : "Nothing in the log."}</p>
+							<p class="m-0 px-3 py-2 text-sm text-fg-muted">{selected.status === "not_run" || selected.status === "pending" ? "This step has not run." : "Nothing in the log."}</p>
 						{:else}
-							{#if page.log.truncated}<p class="m-0 border-b border-line px-3 py-1.5 text-small text-fg-muted">The last 256 KB of the log.</p>{/if}
-							<pre class="m-0 max-h-[420px] overflow-auto whitespace-pre-wrap px-3 py-2 font-mono text-small leading-relaxed [overflow-wrap:anywhere]">{#each lines as line, i (i)}<span class={lineClass(line)}>{line}</span>{"\n"}{/each}</pre>
+							{#if page.log.truncated}<p class="m-0 border-b border-line px-3 py-1.5 text-sm text-fg-muted">The last 256 KB of the log.</p>{/if}
+							<pre class="m-0 max-h-[420px] overflow-auto whitespace-pre-wrap px-3 py-2 font-mono text-sm leading-relaxed [overflow-wrap:anywhere]">{#each lines as line, i (i)}<span class={lineClass(line)}>{line}</span>{"\n"}{/each}</pre>
 						{/if}
 					</div>
 				{/if}
 
 				{#if run.repos?.length}
-					<div class="flex min-w-0 flex-col gap-1 text-small text-fg-muted" data-run-repos>
+					<div class="flex min-w-0 flex-col gap-1 text-sm text-fg-muted" data-run-repos>
 						{#each run.repos as r (`${r.slug}@${r.ref}`)}
 							<div class="flex min-w-0 flex-wrap items-center gap-1.5" data-run-repo={r.slug}>
 								<Icon name="git-branch" size={14} />

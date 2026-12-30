@@ -6,13 +6,14 @@
  * project's are `/[org]/[KEY]/settings/<id>`. Old ids and the old dialogs' tabs go to these by the redirect table
  * (`@yard/shared/redirects`: `settings-section`, `settings-account`, `settings-project`).
  *
- * `draw` says which of today's sections draws it and what it is handed; a section without one has no page in the new
- * shell yet (it moves in a later O step) and shows the way to it in the classic view (`classic`).
+ * `draw` says which of today's sections draws it and what it is handed. A section without one is drawn by the page
+ * (Danger zone), or lives on another page (`classic`: the Mods page).
  */
 import type { Component } from "svelte";
 import type { SettingsForm } from "@yard/shared/ui";
 import type { IconName } from "@yard/shared/ui/icons.ts";
 import type { OrgState } from "#lib/state/orgs.svelte.ts";
+import type { SettingsTab } from "./tabs.ts";
 
 export type SettingsLevel = "you" | "org" | "project";
 
@@ -37,8 +38,8 @@ export interface SectionSystemModule {
 	create: (ctx: SectionContext) => object;
 }
 
-/** Where a section not drawn here yet is in the classic view: a dialog's section, a workspace settings tab, a page. */
-export type ClassicPlace = { kind: "org"; section: string } | { kind: "account"; tab: string } | { kind: "project"; tab: string } | { kind: "runners" } | { kind: "mods" };
+/** The page a section lives on instead of here: the Mods page. */
+export type ClassicPlace = { kind: "mods" };
 
 export interface SettingsSectionDef {
 	id: string;
@@ -53,7 +54,7 @@ export interface SettingsSectionDef {
 	admin?: boolean;
 	/** The component that draws it, loaded when the section opens, and what it is handed. */
 	draw?: { input: SectionInput; load: () => Promise<{ default: Component<any> }>; system?: () => Promise<SectionSystemModule> };
-	/** Where it is in the classic view, while it has no page here. */
+	/** The page it lives on instead (Mods). */
 	classic?: ClassicPlace;
 }
 
@@ -87,18 +88,25 @@ const ORG: SettingsSectionDef[] = [
 	{ id: "mods", level: "org", title: "Mods", icon: "puzzle", description: "Mods on for everyone in the org.", keywords: ["mods", "extensions", "plugins"], classic: { kind: "mods" } },
 ];
 
+/** A project section drawn by an old workspace settings tab, over the project's session (`sections/project-tab`). */
+const oldTab = (tab: SettingsTab): SettingsSectionDef["draw"] => ({
+	input: "system",
+	load: () => import("./sections/project-tab/ProjectTabSection.svelte"),
+	system: () => import("./sections/project-tab/project-tab.svelte.ts").then((m) => m.tab(tab)),
+});
+
 const PROJECT: SettingsSectionDef[] = [
 	{ id: "general", level: "project", title: "General", icon: "settings-2", description: "Name, key, colour and logo.", keywords: ["name", "key", "colour", "color", "logo", "description"], draw: { input: "system", load: () => import("./sections/project-general/ProjectGeneralSection.svelte"), system: () => import("./sections/project-general/project-general.svelte.ts") } },
-	{ id: "members", level: "project", title: "Members", icon: "users", description: "Who is in the project, and their role.", keywords: ["people", "access", "role", "invite", "guest"], classic: { kind: "project", tab: "access" } },
-	{ id: "repos", level: "project", title: "Repos", icon: "git-branch", description: "The project's repos, main repo and who can edit.", keywords: ["repositories", "github", "worktrees", "main repo", "fork"], classic: { kind: "project", tab: "repositories" } },
+	{ id: "members", level: "project", title: "Members", icon: "users", description: "Who is in the project, and their role.", keywords: ["people", "access", "role", "invite", "guest"], draw: oldTab("access") },
+	{ id: "repos", level: "project", title: "Repos", icon: "git-branch", description: "The project's repos, main repo and who can edit.", keywords: ["repositories", "github", "worktrees", "main repo", "fork"], draw: oldTab("repositories") },
 	{ id: "access", level: "project", title: "Access to org resources", icon: "key-round", description: "Machines, secrets and logins the project may use.", keywords: ["runner", "machine", "secrets", "logins", "computer"], draw: { input: "system", load: () => import("./sections/project-access/ProjectAccessSection.svelte"), system: () => import("./sections/project-access/project-access.svelte.ts") } },
-	{ id: "agents", level: "project", title: "Agents", icon: "bot", description: "The project's default agent and presets.", keywords: ["model", "default agent", "effort", "presets"], classic: { kind: "project", tab: "agents" } },
-	{ id: "resources", level: "project", title: "Resources", icon: "cpu", description: "Limits for the project's work.", keywords: ["cpu", "memory", "limits", "concurrency"], classic: { kind: "project", tab: "resources" } },
-	{ id: "processes", level: "project", title: "Processes", icon: "list-checks", description: "Long-running processes and dev servers.", keywords: ["dev server", "process", "ports", "start"], classic: { kind: "project", tab: "processes" } },
-	{ id: "field-access", level: "project", title: "Field access", icon: "lock", description: "Who may see and change each field.", keywords: ["fields", "permissions", "hide"], classic: { kind: "project", tab: "field-access" } },
-	{ id: "items", level: "project", title: "Items", icon: "circle-dot", description: "Statuses, labels and item kinds.", keywords: ["statuses", "labels", "issues", "tasks", "workflow"], classic: { kind: "project", tab: "projects" } },
-	{ id: "automations", level: "project", title: "Automations", icon: "workflow", description: "The project's actions and their defaults.", keywords: ["actions", "cron", "webhook", "schedule"], classic: { kind: "project", tab: "actions" } },
-	{ id: "api-keys", level: "project", title: "API keys", icon: "key-round", description: "Keys scoped to this project.", keywords: ["token", "cli", "api", "key"], classic: { kind: "project", tab: "general" } },
+	{ id: "agents", level: "project", title: "Agents", icon: "bot", description: "The project's default agent and presets.", keywords: ["model", "default agent", "effort", "presets"], draw: oldTab("agents") },
+	{ id: "resources", level: "project", title: "Resources", icon: "cpu", description: "Limits for the project's work.", keywords: ["cpu", "memory", "limits", "concurrency"], draw: oldTab("resources") },
+	{ id: "processes", level: "project", title: "Processes", icon: "list-checks", description: "Long-running processes and dev servers.", keywords: ["dev server", "process", "ports", "start"], draw: oldTab("processes") },
+	{ id: "field-access", level: "project", title: "Field access", icon: "lock", description: "Who may see and change each field.", keywords: ["fields", "permissions", "hide"], draw: oldTab("field-access") },
+	{ id: "items", level: "project", title: "Items", icon: "circle-dot", description: "Statuses, labels and item kinds.", keywords: ["statuses", "labels", "issues", "tasks", "workflow"], draw: oldTab("projects") },
+	{ id: "automations", level: "project", title: "Automations", icon: "workflow", description: "The project's actions and their defaults.", keywords: ["actions", "cron", "webhook", "schedule"], draw: oldTab("actions") },
+	{ id: "api-keys", level: "project", title: "API keys", icon: "key-round", description: "Keys scoped to this project.", keywords: ["token", "cli", "api", "key"], draw: oldTab("general") },
 	{ id: "mods", level: "project", title: "Mods", icon: "puzzle", description: "The project's mods.", keywords: ["mods", "extensions", "plugins"], draw: { input: "system", load: () => import("./sections/project-mods/ProjectModsSection.svelte"), system: () => import("./sections/project-mods/project-mods.svelte.ts") } },
 	{ id: "danger", level: "project", title: "Danger zone", icon: "octagon-alert", description: "Archive, transfer or delete the project.", keywords: ["delete", "archive", "transfer", "remove"] },
 ];
@@ -122,18 +130,7 @@ export function sectionHref(org: string, section: Pick<SettingsSectionDef, "id" 
 	return section.level === "project" ? `/${org}/${projectKey}/settings/${section.id}` : `/${org}/settings/${section.id}`;
 }
 
-/** The way to a section in the classic view (`?shell=old`), while it has no page here. */
-export function classicHref(org: string, place: ClassicPlace, project?: { slug: string; key: string | null } | null): string {
-	switch (place.kind) {
-		case "org":
-			return `/${org}?org-settings=${place.section}&shell=old`;
-		case "account":
-			return `/${org}?account=${place.tab}&shell=old`;
-		case "runners":
-			return `/${org}?runners&shell=old`;
-		case "project":
-			return project ? `/${org}/w/${project.slug}?settings=${place.tab}&shell=old` : `/${org}?shell=old`;
-		case "mods":
-			return project?.key ? `/${org}/${project.key}/mods` : `/${org}/mods`;
-	}
+/** The page a section lives on instead (the Mods page: the project's, or the org's). */
+export function classicHref(org: string, _place: ClassicPlace, project?: { slug: string; key: string | null } | null): string {
+	return project?.key ? `/${org}/${project.key}/mods` : `/${org}/mods`;
 }

@@ -12,8 +12,9 @@ describe("agent marks", () => {
 		const mark = agentMarkFor("zed", catalog);
 		expect(mark.bg).toBe("var(--label-4)");
 		expect(mark.label).toBe("Ze");
-		expect(mark.fg).toBe("var(--on-accent)");
+		expect(mark.fg).toBe("var(--text-inv)");
 		expect(mark.title).toBe("Zed Agent");
+		expect(agentMarkFor("claude").fg).toBe("var(--on-accent)");
 	});
 
 	test("an agent with no colour anywhere gets a label hue from its id, the same each time", () => {

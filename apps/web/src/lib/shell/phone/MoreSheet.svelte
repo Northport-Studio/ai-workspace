@@ -12,13 +12,12 @@
 		onclose: () => void;
 		/** Opens the sidebar drawer (projects, saved views, pins); none while the sidebar mod is off. */
 		onsidebar?: () => void;
-		/** Back to the classic chrome. */
-		onclassic?: () => void;
+
 		/** Drawn in the phone frame's box (the design system), not over the page. */
 		inline?: boolean;
 	}
 
-	let { rows, onclose, onsidebar, onclassic, inline = false }: Props = $props();
+	let { rows, onclose, onsidebar, inline = false }: Props = $props();
 	const own = $derived(rows.filter((r) => !r.mod));
 	const mods = $derived(rows.filter((r) => r.mod));
 </script>
@@ -49,9 +48,7 @@
 				}}><Icon name="panel-left" class="p-i" /><span class="label">Projects and views</span></button
 			>
 		{/if}
-		{#if onclassic}
-			<button type="button" class="p-mi" onclick={onclassic}><Icon name="history" class="p-i" /><span class="label">Classic view</span></button>
-		{/if}
+
 	</nav>
 </BottomSheet>
 

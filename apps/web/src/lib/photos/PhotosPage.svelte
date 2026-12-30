@@ -122,15 +122,18 @@
 {/snippet}
 
 {#snippet chips()}
-	<div class="placechips" role="tablist" aria-label="Photos">
+	<!-- Places are links, not tabs: the one shown is the current page. -->
+	<nav class="placechips" aria-label="Photos">
 		{#each [["all", "All"], ["favourites", "Favourites"], ["recent", "Recent"]] as [id, label] (id)}
-			<a class={["p-filter", { on: samePlace(place, id as PhotosPlace) }]} href={placeHref(id as PhotosPlace)}>{label}</a>
+			{@const on = samePlace(place, id as PhotosPlace)}
+			<a class={["p-filter", { on }]} href={placeHref(id as PhotosPlace)} aria-current={on ? "page" : undefined}>{label}</a>
 		{/each}
 		{#each photos.albums as album (album.id)}
-			<a class={["p-filter", { on: samePlace(place, { album: album.id }) }]} href={placeHref({ album: album.id })}>{#if album.sharedGroupId}<Icon name="users" class="p-i sm" />{/if}{album.title}</a>
+			{@const on = samePlace(place, { album: album.id })}
+			<a class={["p-filter", { on }]} href={placeHref({ album: album.id })} aria-current={on ? "page" : undefined}>{#if album.sharedGroupId}<Icon name="users" class="p-i sm" />{/if}{album.title}</a>
 		{/each}
-		{#if canEdit}<a class={["p-filter", { on: deleted }]} href={placeHref("deleted")}>Deleted{#if photos.deletedCount}<span class="p-c3">{photos.deletedCount}</span>{/if}</a>{/if}
-	</div>
+		{#if canEdit}<a class={["p-filter", { on: deleted }]} href={placeHref("deleted")} aria-current={deleted ? "page" : undefined}>Deleted{#if photos.deletedCount}<span class="p-c3">{photos.deletedCount}</span>{/if}</a>{/if}
+	</nav>
 {/snippet}
 
 <div class={["photos-app", { phone }]} data-photos-app>
@@ -176,7 +179,7 @@
 		{:else if !photos.loading && count === 0}
 			<EmptyState size="page" icon={deleted ? "trash-2" : "images"} title={emptyTitle} data={{ "data-photos-empty": "" }}>
 				{#if deleted}Deleted photos stay here for 30 days.{:else if photos.query || photos.kind !== "all"}Nothing matches the search and filters.{:else}Photos and videos anywhere in the project's folder show here.{/if}
-				{#snippet action()}{#if addHref && canEdit && !deleted && !photos.query}<Button variant="primary" icon="plus" href={addHref}>Add photos</Button>{/if}{/snippet}
+				{#snippet action()}{#if addHref && canEdit && !deleted && !photos.query}<Button icon="plus" href={addHref}>Add photos</Button>{/if}{/snippet}
 			</EmptyState>
 		{:else}
 			<JustifiedGrid

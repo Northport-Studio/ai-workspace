@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { compare, format, owner, parse, reasons, scan } from "./check-pane.ts";
+import { problemsOf, reasons, scan } from "./check-pane.ts";
 import type { SourceFile } from "./lib/walk.ts";
 
 const file = (rel: string, text: string): SourceFile => ({ path: `/repo/${rel}`, rel, text });
@@ -32,37 +32,13 @@ describe("what is pre-Pane", () => {
 	});
 });
 
-describe("the ledger", () => {
-	test("each file's owner is the step that re-skins its group", () => {
-		expect(owner("packages/shared/ui/controls/Select.svelte")).toBe("F30");
-		expect(owner("packages/shared/ui/app/ProposalCard.svelte")).toBe("F31");
-		expect(owner("packages/shared/ui/app/ShareDialog.svelte")).toBe("F32");
-		expect(owner("packages/shared/ui/app/sidebar/Row.svelte")).toBe("F33");
-		expect(owner("packages/shared/ui/container/Header.svelte")).toBe("F33 W(items-detail)");
-		expect(owner("packages/shared/ui/canvas/BlockFrame.svelte")).toBe("F34");
-		expect(owner("packages/shared/ui/Button.svelte")).toBe("F35");
-		expect(owner("apps/web/src/lib/account/AgentsTab.svelte")).toBe("F35");
-	});
-
-	test("written and read back", () => {
-		const text = format([{ file: "b/B.svelte", owner: "F34", why: ["px-text"] }, { file: "a/A.svelte", owner: "F33 W(items-detail)", why: ["old-theme", "yard-icon"] }]);
-		expect(parse(text)).toEqual([
-			{ file: "a/A.svelte", owner: "F33 W(items-detail)" },
-			{ file: "b/B.svelte", owner: "F34" },
-		]);
-	});
-
-	test("may only shrink", () => {
-		const ledger = parse("a/A.svelte  F35  old-theme\nb/B.svelte  F35  old-theme\n");
-		const now = new Map([
-			["a/A.svelte", ["old-theme" as const]],
-			["c/C.svelte", ["px-text" as const]],
-		]);
-		const problems = compare(ledger, now, parse("a/A.svelte  F35  old-theme\n"));
-		expect(problems).toHaveLength(3);
-		expect(problems[0]).toContain("c/C.svelte uses pre-Pane styling");
-		expect(problems[1]).toContain("b/B.svelte is clean");
-		expect(problems[2]).toContain("b/B.svelte was added");
-		expect(compare(parse("a/A.svelte  F35\n"), new Map([["a/A.svelte", ["old-theme" as const]]]))).toEqual([]);
+describe("no ledger", () => {
+	test("every pre-Pane file fails, sorted", () => {
+		const now = scan([file("b/B.svelte", '<p class="text-[13px]">'), file("a/A.svelte", '<div class="bg-surface">'), file("c/C.svelte", "<p>x</p>")]);
+		const problems = problemsOf(now);
+		expect(problems).toHaveLength(2);
+		expect(problems[0]).toContain("a/A.svelte uses pre-Pane styling (old-theme)");
+		expect(problems[1]).toContain("b/B.svelte uses pre-Pane styling (px-text)");
+		expect(problemsOf(new Map())).toEqual([]);
 	});
 });

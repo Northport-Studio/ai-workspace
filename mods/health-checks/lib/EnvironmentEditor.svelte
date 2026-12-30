@@ -58,16 +58,16 @@
 <div class="flex min-w-0 flex-col gap-4" data-environment-editor data-monitors-environments>
 	<div class="flex flex-col gap-1">
 		<h2 class="m-0 text-h3 font-bold">Environment</h2>
-		<p class="m-0 text-small text-fg-muted">Values the checks read as <code class="font-mono">{"{{env.NAME}}"}</code>. The same checks run against another environment by switching it.</p>
+		<p class="m-0 text-sm text-fg-muted">Values the checks read as <code class="font-mono">{"{{env.NAME}}"}</code>. The same checks run against another environment by switching it.</p>
 	</div>
 
 	{#if !store.loaded.has("environments")}
-		<p class="m-0 text-small text-fg-muted" role="status">Loading the environments.</p>
+		<p class="m-0 text-sm text-fg-muted" role="status">Loading the environments.</p>
 	{:else if store.errors.environments}
-		<p class="m-0 text-small text-danger-text" role="alert">The environments could not be read: {store.errors.environments}</p>
+		<p class="m-0 text-sm text-danger-text" role="alert">The environments could not be read: {store.errors.environments}</p>
 	{:else if !env}
 		<div class="flex flex-col items-start gap-3 rounded-control bg-bg-subtle p-3" data-environment-none>
-			<p class="m-0 text-small text-fg-muted">No environment yet. One holds the address and the test sign-in your checks use, so the same checks can run against production and staging.</p>
+			<p class="m-0 text-sm text-fg-muted">No environment yet. One holds the address and the test sign-in your checks use, so the same checks can run against production and staging.</p>
 			{#if canEdit}<Button variant="secondary" size="sm" onclick={onnew}><Icon name="plus" size={16} class="text-fg-muted" />New environment</Button>{/if}
 		</div>
 	{:else}
@@ -94,11 +94,11 @@
 			{/if}
 		</div>
 
-		<p class="m-0 rounded-control bg-bg-subtle p-3 text-small text-fg-muted" data-environment-used>
+		<p class="m-0 rounded-control bg-bg-subtle p-3 text-sm text-fg-muted" data-environment-used>
 			{used.checks || used.drafts ? `Used by ${plural(used.checks, "check")} and ${plural(used.drafts, "draft")}.` : "No check uses it yet."}
 			{#if others.length}
 				Other environments:
-				{#each others as other, i (other.id)}{i ? ", " : ""}<button type="button" class="min-h-6 rounded-control border-none bg-transparent p-0 text-small text-accent-text underline" data-environment-other={other.name} onclick={() => (checks.environmentId = other.id)}>{other.name}</button>{/each}.
+				{#each others as other, i (other.id)}{i ? ", " : ""}<button type="button" class="min-h-6 rounded-control border-none bg-transparent p-0 text-sm text-accent-text underline" data-environment-other={other.name} onclick={() => (checks.environmentId = other.id)}>{other.name}</button>{/each}.
 			{/if}
 		</p>
 

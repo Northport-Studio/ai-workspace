@@ -22,8 +22,10 @@
  * the targets that need a signed-in session.
  *
  * `--audit` also runs axe on every shot (WCAG 2.2 A and AA) and checks the design rules a page can show (one
- * accent-filled button, primaries 44px tall, no arrows or capitals in labels), and fails on any finding; each target
- * is captured in both themes, so both are audited. Every run fails on text below 14px.
+ * accent-filled button, primaries 44px tall on a phone, no arrows or capitals in labels), and fails on any finding;
+ * each target is captured in both themes, so both are audited. Every run fails on text below Pane's minimum (the
+ * smallest step of its type scale, `--text-xs`: 11px, 12px at the comfortable scale). A page taller than Chromium can
+ * draw at once is shot down to `MAX_SHOT_PX`.
  *
  * A target with `pane` is captured as a split pane of that size shows it, instead of at the two viewports: its steps
  * run in the desktop window, then the page they reached is drawn alone, as a pane's frame draws it, in a window the
@@ -117,7 +119,7 @@ interface Shot {
 	overflowPx: number;
 	/** Design rules a screenshot can check: more than one accent-filled button, a primary under 44px, arrows or capitals in labels. */
 	designIssues: string[];
-	/** Visible text set below 14px (the board's zoomed layer aside, which follows the zoom). */
+	/** Visible text set below Pane's minimum, `--text-xs` (the board's zoomed layer aside, which follows the zoom). */
 	smallText: string[];
 	/** Bars marked `data-no-clip` whose content is wider than they are, and by how much. */
 	clipped: string[];
@@ -130,6 +132,8 @@ const shots: Shot[] = [];
 
 /** The name a split pane's frame has (`SPLIT_FRAME` in `lib/workspace/layout.svelte.ts`): the page draws only itself and its chat. */
 const SPLIT_FRAME = "yard-split";
+/** The tallest full-page shot: Chromium cannot draw a texture past 16384px, and a taller page (the API reference) fails. */
+const MAX_SHOT_PX = 16_000;
 
 for (const target of targets) {
 	const viewports = target.pane ? [{ id: "pane", width: target.pane[0], height: target.pane[1] }] : VIEWPORTS;
@@ -307,21 +311,23 @@ for (const target of targets) {
 						return [...new Set(found)].slice(0, 16);
 					})
 				: [];
-		// No text below 14px: the smallest step of the type scale. The board's layer is scaled by its zoom, so it is left out.
+		// No text below Pane's minimum: the smallest step of its type scale. The board's layer is scaled by its zoom, so it is left out,
+		// and so are the marks Pane sizes itself in its component CSS (avatar initials, count badges, key hints), which are not text runs.
 		const smallText = await page.evaluate(() => {
 			const found: string[] = [];
+			const min = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--text-xs")) || 11;
 			const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
 			for (let node = walker.nextNode(); node && found.length < 8; node = walker.nextNode()) {
 				const text = node.textContent?.trim();
 				const el = node.parentElement;
-				if (!text || !el || el.closest("[data-canvas-layer], svg, [aria-hidden='true'], .xterm, .monaco-editor, [inert]")) continue;
+				if (!text || !el || el.closest("[data-canvas-layer], svg, [aria-hidden='true'], .xterm, .monaco-editor, [inert], .p-avatar, .p-count, .p-kbd")) continue;
 				const size = parseFloat(getComputedStyle(el).fontSize);
 				const rect = el.getBoundingClientRect();
-				if (size < 13.95 && rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden") found.push(`${size}px "${text.slice(0, 40)}" in <${el.tagName.toLowerCase()} class="${el.className.toString().slice(0, 60)}">`);
+				if (size < min - 0.05 && rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden") found.push(`${size}px "${text.slice(0, 40)}" in <${el.tagName.toLowerCase()} class="${el.className.toString().slice(0, 60)}">`);
 			}
 			return found;
 		});
-		const designIssues = await page.evaluate(() => {
+		const designIssues = await page.evaluate((phone) => {
 			const issues: string[] = [];
 			const visible = (el: Element) => {
 				const r = el.getBoundingClientRect();
@@ -354,7 +360,8 @@ for (const target of targets) {
 			const filled = controls.filter((el) => (!top || top.contains(el)) && getComputedStyle(el).backgroundColor === accent && (el.textContent ?? "").trim().length > 1 && onTop(el));
 			// The design-system catalog shows every variant side by side: it is a gallery, not one view of the product.
 			if (filled.length > 1 && !location.pathname.startsWith("/design-system")) issues.push(`${filled.length} accent-filled buttons: ${filled.map((el) => `"${el.textContent?.trim().slice(0, 30)}"`).join(", ")}`);
-			for (const el of filled) if (el.getBoundingClientRect().height < 43.5) issues.push(`primary "${el.textContent?.trim().slice(0, 30)}" is ${Math.round(el.getBoundingClientRect().height)}px tall`);
+			// A primary is a touch target on a phone (`--row-touch`); on a desktop it is a row's height, as Pane draws it.
+			if (phone) for (const el of filled) if (el.getBoundingClientRect().height < 43.5) issues.push(`primary "${el.textContent?.trim().slice(0, 30)}" is ${Math.round(el.getBoundingClientRect().height)}px tall`);
 			const ACRONYM = /^(API|CLI|PR|PRS|URL|SSH|GPU|CPU|ID|S3|R2|GCS|AI|UI|OK|HTTP|HTTPS|JSON|CSV|PDF|SVG|PNG|TLS|DNS|IP|AWS|GB|MB|KB|RAM|OS|SDK|MCP|OAUTH|TOTP|QR|CI|YAML|VS|HEAD|README|SPEC|MD)$/;
 			for (const el of controls.concat([...document.querySelectorAll("label, th, h1, h2, h3, h4, legend, [role='tab'], [role='menuitem']")].filter(visible))) {
 				if (el.closest("pre, code, .font-mono, [data-canvas-layer] .paper-doc, .prose, kbd")) continue;
@@ -365,7 +372,7 @@ for (const target of targets) {
 				if (getComputedStyle(el).textTransform === "uppercase") issues.push(`text-transform uppercase on "${text.slice(0, 40)}"`);
 			}
 			return [...new Set(issues)].slice(0, 12);
-		});
+		}, viewport.id === "mobile");
 		const violations: Shot["violations"] = [];
 		if (audit) {
 			const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
@@ -384,6 +391,15 @@ for (const target of targets) {
 						return b.width > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
 					});
 				};
+				// Low contrast says by how much and in which colours, so the fix can be found without a second run.
+				if (v.id === "color-contrast")
+					nodes = v.nodes.map((n) => {
+						const data = (n.any[0]?.data ?? {}) as { contrastRatio?: number; fgColor?: string; bgColor?: string };
+						return `${n.target.join(" ")} (${data.contrastRatio}:1, ${data.fgColor} on ${data.bgColor})`;
+					});
+				// The structural rules say what is wrong with the element (the child that is not allowed, the control inside).
+				else if (v.id === "aria-required-children" || v.id === "nested-interactive" || v.id === "aria-required-parent")
+					nodes = v.nodes.map((n) => `${n.target.join(" ")} (${(n.failureSummary ?? "").split("\n").slice(1, 3).map((l) => l.trim()).join(" ")})`);
 				if (v.id === "target-size") nodes = (await Promise.all(nodes.map(async (sel) => ((await page.evaluate(exempt, sel).catch(() => false)) ? null : sel)))).filter((sel): sel is string => !!sel);
 				if (nodes.length) violations.push({ id: v.id, impact: v.impact ?? null, help: v.help, targets: nodes.slice(0, 5) });
 			}
@@ -393,10 +409,11 @@ for (const target of targets) {
 		// full-page shot leaves one below the fold blank. With frames on the page, the window is as tall as the page.
 		const frames = !target.marketing && (await page.locator("[data-view-frame]").count()) > 0;
 		if (frames) {
-			await page.setViewportSize({ width: size.width, height: Math.max(size.height, await page.evaluate(() => document.documentElement.scrollHeight)) });
+			await page.setViewportSize({ width: size.width, height: Math.min(MAX_SHOT_PX, Math.max(size.height, await page.evaluate(() => document.documentElement.scrollHeight))) });
 			await page.waitForTimeout(300);
 		}
-		await page.screenshot({ path: join(outDir, file), fullPage: !target.marketing });
+		const tall = !target.marketing && (await page.evaluate(() => document.documentElement.scrollHeight)) > MAX_SHOT_PX;
+		await page.screenshot({ path: join(outDir, file), fullPage: !target.marketing, ...(tall ? { clip: { x: 0, y: 0, width: size.width, height: MAX_SHOT_PX } } : {}) });
 		if (frames) await page.setViewportSize(size);
 		// Marketing shots go where the site serves them from; the page itself drops the mouse first.
 		if (target.marketing) {
@@ -428,7 +445,7 @@ writeFileSync(join(root, "test-results", "screenshots", "latest.json"), `${JSON.
 
 const failed = shots.filter((s) => s.consoleErrors.length > 0 || s.overflowPx > 1 || s.clipped.length > 0 || s.smallTargets.length > 0 || s.violations.length > 0 || s.smallText.length > 0 || (audit && s.designIssues.length > 0));
 for (const s of shots) {
-	const flags = [s.consoleErrors.length ? `${s.consoleErrors.length} console error(s)` : "", s.overflowPx > 1 ? `overflows by ${s.overflowPx}px` : "", s.clipped.length ? `${s.clipped.length} clipped bar(s)` : "", s.smallTargets.length ? `${s.smallTargets.length} tap target(s) under 44px` : "", s.violations.length ? `${s.violations.length} accessibility violation(s)` : "", s.smallText.length ? "text below 14px" : "", audit && s.designIssues.length ? `${s.designIssues.length} design rule(s)` : ""].filter(Boolean);
+	const flags = [s.consoleErrors.length ? `${s.consoleErrors.length} console error(s)` : "", s.overflowPx > 1 ? `overflows by ${s.overflowPx}px` : "", s.clipped.length ? `${s.clipped.length} clipped bar(s)` : "", s.smallTargets.length ? `${s.smallTargets.length} tap target(s) under 44px` : "", s.violations.length ? `${s.violations.length} accessibility violation(s)` : "", s.smallText.length ? "text below Pane's minimum" : "", audit && s.designIssues.length ? `${s.designIssues.length} design rule(s)` : ""].filter(Boolean);
 	console.log(`${flags.length ? "✗" : "✓"} ${s.file}${flags.length ? `: ${flags.join(", ")}` : ""}`);
 	for (const e of s.consoleErrors.slice(0, 3)) console.log(`    ${e}`);
 	for (const t of s.smallText) console.log(`    ${t}`);

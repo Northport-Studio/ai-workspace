@@ -5,7 +5,7 @@ description: When a mod stops working, Report broken reads its last failed run, 
 section: How-to
 group: Connect and configure
 order: 35
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - packages/shared/src/mod/diagnose.ts
   - apps/api/src/lib/mods/report.ts
@@ -18,12 +18,12 @@ Use Report broken when a mod does not do what you expect: issues stop arriving, 
 
 ## Run it
 
-1. Open **Mods** in the sidebar, then the mod.
+1. Open **Mods**, then the mod.
 2. Press **Report broken** at the top. A webhook that keeps refusing calls has its own **Report broken** button too.
-3. Optional: write what you expected under **What did you expect?**
+3. Optional: write what you expected under **What did you expect? (optional)**.
 4. Press **Look**.
 
-Yard reads the mod's last failed run, its webhooks' calls and its setup. It names one cause and the fixes for it.
+Yard reads the mod's last failed run, its webhooks' calls and its setup. It names one cause, and lists what to do under **Suggested fixes**. To read it all again, press **Look again**.
 
 ## What it can find
 
@@ -41,7 +41,14 @@ Yard reads the mod's last failed run, its webhooks' calls and its setup. It name
 
 A `script` or `ai` step that failed shows as **The script step failed** or **The ai step failed**, with the step's own reason: a script's exit code and the last lines it wrote to stderr, or an answer that did not fit the step's schema. A script that stops because the service answered 401 or 403, and says `401 Unauthorized` or `403 Forbidden` on stderr, counts as a refused key; the Jira mod's sync does this. A service you signed in to with **Connect** that refused its token fails the run with a note to connect again; press **Connect** on the setup page. See [Mod reference](reference.md#script).
 
-When the fix is a key, its button says which setup step: **Enter JIRA_TOKEN again (setup step 4)**. Press it and the page goes to that step. The other fix buttons close the dialog; do the fix yourself.
+Each fix has a button that takes you there:
+
+- **Set the key** or **Open setup** opens the **Set up** tab, at the step that asks for it, such as step 4 for `JIRA_TOKEN`.
+- **Open webhooks** opens the **Webhooks** tab.
+- **Draft change** opens the mod's editor.
+- **Look again** reads the run again.
+
+A fix that is only waiting, such as a rate limit, has no button: it clears by itself.
 
 ## Hand it to an agent
 

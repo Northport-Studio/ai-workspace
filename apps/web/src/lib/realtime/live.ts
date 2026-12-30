@@ -105,7 +105,7 @@ function open(docId: string, page: (doc: Y.Doc) => Y.XmlFragment | null, liveId:
 	};
 }
 
-/** Opens one doc's live document; the runner refuses it (`not_migrated`) until the workspace's docs were moved to live ones. */
+/** Opens one doc's live document (the runner moves the workspace's docs to live ones on the way; it refuses, `not_migrated`, after a rollback). */
 export function liveDoc(workspaceId: string, docId: string): LiveDocument {
 	return open(liveDocIds.doc(workspaceId, docId), (doc) => ydocPage(doc, docId), docId);
 }

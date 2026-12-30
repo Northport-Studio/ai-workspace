@@ -15,12 +15,11 @@
 	interface Props {
 		shell: ShellState;
 		pathname: string;
-		onclassic: () => void;
 		/** Inline width (a resized sidebar); unset keeps Pane's. */
 		style?: string;
 	}
 
-	let { shell, pathname, onclassic, style }: Props = $props();
+	let { shell, pathname, style }: Props = $props();
 
 	const app = $derived(shell.app ? placeById(shell.app) : undefined);
 	const nav: NavItem[] = $derived.by(() => {
@@ -33,7 +32,7 @@
 </script>
 
 <aside class="p-sidebar" aria-label="Sidebar" {style}>
-	<OrgHead name={shell.org?.name ?? ""} slug={shell.slug} admin={shell.org?.role === "owner" || shell.org?.role === "admin"} {onclassic} onfold={() => shell.frame.toggleSidebar()} />
+	<OrgHead name={shell.org?.name ?? ""} slug={shell.slug} admin={shell.org?.role === "owner" || shell.org?.role === "admin"} onfold={() => shell.frame.toggleSidebar()} />
 	<ScopePicker current={shell.currentScope} scopes={shell.scopes} open={shell.pickerOpen} onopen={(open) => (shell.pickerOpen = open)} onpick={(scope) => shell.pickScope(scope)} />
 	<div class="scroll">
 		<Nav label={app && app.id !== "home" ? app.label : undefined} items={nav} />

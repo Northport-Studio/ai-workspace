@@ -92,7 +92,7 @@
 		<TextField size="sm" icon="search" value={inbox.filters.search} placeholder="Search" ariaLabel="Search the inbox" oninput={(v) => inbox.setFilters({ search: v })} class="search" />
 	</div>
 
-	<div class="rows" role="listbox" aria-label="Threads" aria-multiselectable="true">
+	<div class="rows">
 		{#if inbox.error && !inbox.threads.length}
 			<EmptyState title="Could not load the inbox" icon="circle-alert">{inbox.error}</EmptyState>
 		{:else if inbox.loading && !inbox.loaded}
@@ -102,6 +102,8 @@
 				{inbox.filters.search ? "No thread has that." : "Questions, reviews, mail and failures land here."}
 			</EmptyState>
 		{/if}
+		<!-- The listbox holds only the day heads (presentation) and the options; the states and Show more sit outside it. -->
+		{#if groups.length}<div role="listbox" aria-label="Threads" aria-multiselectable="true">
 		{#each groups as g (g.label)}
 			<GroupHead label={g.label} count={g.threads.length} />
 			{#each g.threads as t (t.id)}
@@ -131,6 +133,7 @@
 				/>
 			{/each}
 		{/each}
+		</div>{/if}
 		{#if inbox.nextCursor}
 			<div class="more"><Button size="sm" variant="ghost" loading={inbox.loading} onclick={() => void inbox.more()}>Show more</Button></div>
 		{/if}

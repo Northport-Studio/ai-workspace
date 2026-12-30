@@ -162,8 +162,12 @@ at one project.
 | `yard mod remove <mod>` | Remove a mod installed from GitHub. |
 
 `yard feature list` shows Yard's own features (each one a [By Yard mod](../mods/by-yard.md)) and
-whether each is on in the workspace. `yard feature on|off <feature>` turns
-one on or off for the workspace, or with `--for org` for the organization.
+whether each is on in the workspace. A feature that is now part of one of
+Yard's apps shows `(part of <app>)`, for example the old plan board as part of
+Items; it is always on, and `on` or `off` for it fails with
+`<Name> is part of <app> now: it can't be turned on or off`.
+`yard feature on|off <feature> [--for workspace|org]` turns any other one on
+or off for the workspace (the default) or the organization.
 Every command takes `--json`.
 
 ## Agents {#agent}
@@ -242,10 +246,10 @@ The project defaults to `$YARD_WORKSPACE`. Both need a personal API key: an orga
 | Features | **Mods → By Yard** · `/v1/workspaces/{ws}/active-mods` | `yard feature` | Not shown |
 | Agents | **Settings → Agents**, chat · `/v1/workspaces/{ws}/agents`, `/v1/chats/{id}/messages` | `yard agent` | Not shown |
 | Context | Project **Context**, chat chips · `/v1/containers/{id}/links`, `/v1/workspaces/{ws}/context/preview` | `yard context`, `yard agent run --context` | Not shown |
-| Computers | **Computers** · `/v1/orgs/{org}/runners`, `/v1/me/runners` | `yard computer` | **This computer**, and a link to **Computers** |
-| This computer's capabilities | **Computers** · the computer's details | `yard computer show` | **What this computer has** |
+| Computers | **Settings → Machines** · `/v1/orgs/{org}/runners`, `/v1/me/runners` | `yard computer`, `yard machines` | **This computer**, and a link to **Settings → Machines** |
+| This computer's capabilities | **Settings → Machines** · the machine's details | `yard computer show` | **What this computer has** |
 | Agent sessions on a computer | Not shown | Not shown | **Agent sessions here** |
-| Adding this computer | **Computers → Register computer**, the connect page | `yard connect` | Setup screen, **Run workspaces on this computer** |
+| Adding this computer | **Settings → Machines → Add a machine**, the connect page | `yard connect`, `yard machines add` | Setup screen, **Run workspaces on this computer** |
 
 ## Computer {#runner}
 
@@ -263,15 +267,22 @@ without `runner` (`yard up`, `yard start`, …) and under the older name
 | `yard runner list` | Every computer service on this machine, with its data directory and state. Takes `--json`. |
 | `yard runner config show` | The computer's settings and where each one comes from. Takes `--json`. |
 | `yard runner config set token\|mode\|api\|data-dir\|home-root <value>` | Change one setting (`home-root`: the folder for new workspaces). The service is restarted and followed until it is online; `--no-restart` only saves it. |
+| `yard runner config set debug git\|off` | `git` logs every git command with its timing and git's own trace; `off` stops it. |
+| `yard runner config set gpu auto\|off\|"<GPU name>"` | What graphics card this computer says it has: found by itself (`auto`), none, or one named by hand (direct mode only; Docker boxes reach a GPU through Docker's nvidia runtime). |
+| `yard runner config set display auto\|on\|off` | Whether this computer says it has a desktop session for programs that open windows. |
+| `yard runner config set auto-update on\|off` | Yard for desktop only: install signed updates by themselves when no agent is working (`on`), or only offer them (`off`). Other computers use `RUNNER_AUTO_UPDATE=1`. |
 | `yard runner add-org <org-id> <token>` | Let this computer serve another organization too (a **multi computer machine**). It starts within seconds, with no restart. Run again for an organization already added, it checks the new and the saved token with Yard: a rotated token is updated, a removed computer is replaced and its directory released, a computer that still works only with `--replace`. A token Yard refuses, or no answer from Yard, changes nothing. |
 | `yard runner remove-org <org-id>` | Stop serving an organization. Its data stays under `<data-dir>/orgs/<org-id>`. |
 | `yard runner org-layout rollback` | Restore the state taken before the per-organization data layout. Stop the computer first, then start the previous version. |
+| `yard runner layout status [<workspace-id>]` | Which project homes on this computer were moved to the new folder layout (layout v2), from their backups: the state, how many moves, the home and its backup. `--org <id>` for an added organization. |
+| `yard runner layout rollback <workspace-id>` | Put one project home back to the old layout from its backup. Stop Yard on this computer first. Then an instance admin tells Yard too (`POST /v1/admin/migrations/orgs/<org>/rollback`), which records it and starts the 30-day wait again. `--org <id>` for an added organization. |
+| `yard runner layout prune-backups [--confirm]` | Delete the layout backups of homes moved more than 30 days ago. Without `--confirm` it only lists what it would delete. A backup of a home rolled back, stopped mid-move or without a journal is always kept. Stop Yard first. `--org <id>` for an added organization. |
 | `yard runner adopt-data-dir --yes` | Let the next computer to connect claim this data directory, when the computer it belonged to is gone for good. |
 | `yard runner adopt-data-dir --org <org-id> --yes` | The same for one added organization's directory, `<data-dir>/orgs/<org-id>`. The running service opens its session again within seconds. |
 | `yard runner doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities, and hosting's listen address and any clash with a direct address (JSON). |
 | `yard runner check [--mode docker\|direct]` | What this computer has and lacks to host workspaces: room to work, free disk, Git, the container engine (Docker Desktop, OrbStack, Colima, Rancher Desktop), WSL and virtualization on Windows, the workspace image. Each problem names its error code and guide. Exits 0 when the computer can host workspaces. Takes `--json`. |
 | `yard runner install docker\|git\|python\|wsl` | Install what `check` found missing: `winget` on Windows, the Docker Desktop download on a Mac, `get.docker.com` on Linux. Asks first; `--yes` when you agreed already. Takes `--json`. |
-| `yard runner config set control ask\|approved\|org` | What Yard may do on this computer without asking you ([local control](/docs/install/desktop#control)). Only works on the computer itself. |
+| `yard runner config set control ask\|approved\|org` | What Yard may do on this computer without asking you ([local control](../install/desktop.md#control)). Only works on the computer itself. |
 | `--json` on `up`, `setup`, `check`, `install` | One JSON object per line on stdout (`step`, `detail`, `progress`, `check`, `install`, `next` with the error code and guide, `done`), never a question; text for people goes to stderr. This is what Yard for desktop reads. |
 | `yard runner help` | Print the command summary. Also `yard runner` and `yard runner --help`. |
 
@@ -285,7 +296,7 @@ own service. `up` and `start` never run two computers on one data directory.
 | Flag | What it does |
 | --- | --- |
 | `--server <url>` | The Yard to connect to, with `--token`. Default: `YARD_SERVER`, then the saved one, then `https://api.useyard.app`. |
-| `--token <token>` | The computer's token, from **Register computer** on the Computers page. Not needed after `yard connect`, which hands it over. |
+| `--token <token>` | The computer's token, from **Settings → Machines** in Yard. Not needed after `yard connect`, which hands it over. |
 | `--mode docker` or `--mode direct` | How workspaces run: in a container each (default), or as processes on the machine (discouraged). Saved for later runs. |
 | `--home-root <folder>` | The folder for workspaces (default `<data dir>/home`; on Windows in direct mode the first run asks, Enter for `%USERPROFILE%\yard`). Saved for later runs. |
 | `--yes` | Skip the confirmation for direct mode. |
@@ -340,7 +351,7 @@ Flags:
 
 Serve terminals and file downloads to browsers on the computer's own https
 address. An organization admin then sets the address in the computer's
-Settings on the Computers page. Restart the computer after changing this. See
+settings with `PUT /v1/orgs/{org}/runners/{id}/direct` (it is not on **Settings → Machines** yet). Restart the computer after changing this. See
 [A computer's own address](../install/runner.md#own-address).
 
 | Command | What it does |
@@ -402,6 +413,34 @@ prints the new command: `status` and `doctor` run `yard runner hosting
 status|doctor`, `start` runs `yard runner start`, and `up` says to set up a
 computer and turn on Hosting in its settings. A hoster's settings
 (`hoster.json`) move into the computer's settings on its first start.
+
+## Run your own Yard {#server}
+
+`yard server` runs a whole Yard (the API, the web app and the database) on
+this machine, from the one executable. See [Your own Yard on a
+server](../computers/server.md). `yard server --help` prints every option.
+
+| Flag | What it does |
+| --- | --- |
+| `--data-dir <dir>` | Where the database, the master key and the computer's files are kept. Default: `~/.yard-server`. |
+| `--port <n>` | The web app's port. Default: `8080`. |
+| `--api-port <n>` | The API's port. Default: `8787`. |
+| `--host <address>` | The address both listen on. Default: `127.0.0.1`, this machine only; `0.0.0.0` for every interface. |
+| `--public-url <url>` | The web app's address as people's browsers reach it. Default: `http://localhost:<port>`. |
+| `--api-url <url>` | The API's address as browsers and computers reach it. Default: `http://localhost:<api-port>`. |
+| `--runner` | Also run a computer here, shared with every organization on this Yard. Needs Docker, or `--runner-mode direct` to run agents as this user without containers. |
+
+The API's environment variables (`DATABASE_URL`, `EMAIL_TRANSPORT`,
+`GITHUB_APP_*`, `S3_*`, …) are passed through. Point the desktop app or the
+CLI at it with `yard connect --server <api-url>`.
+
+## Yard for desktop's backend {#desktop}
+
+`yard desktop` is started by [Yard for desktop](../install/desktop.md)'s
+window: it serves the window's pages and its API on `127.0.0.1` until it is
+stopped. You do not run it yourself. Its flags are `--ui <dir>` (the window's
+pages), `--port <n>` and `--port-file <file>` (where it writes the port it
+chose).
 
 ## Inside a Yard box
 
@@ -473,11 +512,11 @@ everything it can do needs edit access to the workspace anyway.
 | `yard feedback connect` | This workspace's feedback form, for connecting an app to its [Feedback inbox](../features/feedback-inbox.md#connect-your-app): published or a draft (or none yet), the address the app's server posts entries to (`YARD_FEEDBACK_URL`), whether it asks for an email address, and the fields an entry takes. Reads only. |
 | `yard flow list` | The workspace's [flows](../features/monitors.md): health, schedule, step count and last run. |
 | `yard flow show <flw_…>` | A flow's steps and its last run, step by step, with why a failing step failed. |
-| `yard flow create <file.json> [--draft] [--source <repo>:<path>]…` | Create a flow from `{ "name", "steps": […], "schedule", "active", "environmentId" }` (the environment by name or id). Prints its id and the commands to run it and put it on the canvas. `--draft` makes a [draft](../features/monitors.md#drafts) with its block in the workspace's docs, connected to its repositories; in a project's box it is always a draft of the project. `--source` (repeatable) records a [file it was written from](../features/monitors.md#linked-files). Needs edit access. |
+| `yard flow create <file.json> [--draft] [--source <repo>:<path>]…` | Create a flow from `{ "name", "steps": […], "schedule", "active", "environmentId" }` (the environment by name or id). Prints its id and the commands to run it and put it on the canvas. `--draft` makes a [draft](../features/automations.md#make-one) with its block in the workspace's docs, connected to its repositories; in a project's box it is always a draft of the project. `--source` (repeatable) records a [file it was written from](../features/automations.md#make-one). Needs edit access. |
 | `yard flow update <flw_…> <file.json> [--source <repo>:<path>]…` | Change the fields the file holds. New steps mark the flow's linked files as checked; `--source` links more. Needs edit access. |
 | `yard flow run <flw_…> [--env <name>]` | Run it now on the workspace's computer and print each step: status, response code and time, and for a failing step its error, failed assertions and the start of the body. Exits non-zero unless it passed. Recorded as an `agent` run from an agent's turn. Needs edit access. |
 | `yard flow runs <flw_…>` | Its recent runs. |
-| `yard cron list\|show <cmon_…>\|create <file.json>` | [Cron monitors](../features/monitors.md#cron-monitors): their status, one with its ping URL and executions, or a new one from `{ "name", "schedule", "graceSeconds", "maxRuntimeSeconds" }`. `create` takes `--draft` and `--source` like `yard flow create`; a draft gets its ping URL when it is turned on. |
+| `yard cron list\|show <cmon_…>\|create <file.json>` | [Cron monitors](../features/automations.md#the-list) (automations now): their status, one with its ping URL and executions, or a new one from `{ "name", "schedule", "graceSeconds", "maxRuntimeSeconds" }`. `create` takes `--draft` and `--source` like `yard flow create`; a draft gets its ping URL when it is turned on. |
 | `yard env list` | Monitor environments and their variables; a secret shows only that it is set. |
 | `yard env set <environment> <NAME> [<value>\|-] [--secret] [--create]` | Set a variable (`-` reads the value from stdin, so a secret never appears in the command line); `--create` makes the environment, with `--draft` and `--source` like `yard flow create`. A secret's value is never shown again. Without a value the variable is only named, for a person to fill in (draft environments only), and a secret of a draft is always only named. Needs edit access. |
 | `yard insight list` | The connected databases and the stats on the workspace's canvases. Not available in a project. |

@@ -69,10 +69,11 @@
 		color: var(--text);
 		font-weight: 500;
 	}
+	/* A 24px target (WCAG 2.5.8), drawn where the 18px one was: the margins take the extra back. */
 	.sib {
-		width: 18px;
-		height: 18px;
-		margin-left: -4px;
+		width: 24px;
+		height: 24px;
+		margin: -3px -3px -3px -7px;
 		color: var(--text-3);
 	}
 </style>

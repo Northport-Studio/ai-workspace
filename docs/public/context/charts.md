@@ -1,11 +1,11 @@
 ---
 title: Charts as context
 slug: context/charts
-description: What an agent reads when you give it a chart, live or as a dated snapshot, and how stats from your canvases reach a workspace chat.
+description: What an agent reads when you give it a chart, live or as a dated snapshot, and how stats from your canvases reach a project chat.
 section: How-to
 group: Work together
 order: 21
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - packages/shared/src/entity/mod-kinds.ts
   - packages/shared/src/entity/components.ts
@@ -14,7 +14,7 @@ covers:
   - apps/api/src/lib/monitors/insights.ts
 ---
 
-You can give an agent a chart the same way as anything else: drag it onto a chat or a project, or add it from ⌘K. See [Drag in context](drag-in.md).
+You can give an agent a chart the same way as anything else: attach it to a message or link it to an item. See [Drag in context](drag-in.md).
 
 ## What the agent reads
 
@@ -36,15 +36,13 @@ A chart you drop on a chat comes in live: its chip in the message box says **Liv
 
 A snapshot keeps the chart's rows as they were and leaves out its query. It does not change when the chart does. Switching a snapshot back to live is not available.
 
-In [Everything](../features/everything.md), a chart shows where it is used ("Used in N"), and a snapshot shows its date.
-
 ## Personal fields
 
-Some fields of a thing can be personal, such as a person's name in a row. These are left out, and the file says how many were withheld. The chip then says **N personal hidden ·**. Choosing it asks: "Let the AI read this thing's personal fields in this chat? Other chats still won't." See [Chat](../features/chat.md#things-and-personal-data).
+Some fields of a thing can be personal, such as a person's name in a row. These are left out, and the file says how many were withheld. The chip then says **N personal hidden ·**. Choosing it asks: "Let the AI read this thing's personal fields in this chat? Other chats still won't." See [Chat](../mods/personal-data.md#personal-fields-stay-hidden).
 
 ## Stats from your canvases
 
-The numbers, graphs and tables on your canvases are stats, a different thing from charts. See [Stats](../features/stats.md). In a workspace chat, the agent can read your approved stats:
+The numbers, graphs and tables on your canvases are stats, a different thing from charts. See [Stats](../features/stats.md). In a project chat, the agent can read your approved stats:
 
 - each one's title, how it is shown, its source and question, the approved query, and its last result (at most 40 rows)
 - only stats on canvases you may open, at most 30

@@ -57,17 +57,13 @@ describe("live docs on the runner", () => {
 	const store = newStore();
 	let docId = "";
 
-	test("a workspace not moved yet has no live documents", async () => {
+	test("the move copies the page into a document of its own, saved in the runtime dir", async () => {
 		const ws = await store.open(wsRef);
 		ws.doc.transact(() => {
 			settingsMap(ws.doc).set("docsVersion", 1);
 			docId = addDoc(ws.doc, { title: "Plan" }).id;
 			applyMarkdownToFragment(pageFragment(ws.doc, docId), "# Plan\n\nFirst draft.\n", "api");
 		}, "api");
-		await expect(store.state(liveRef(docId))).rejects.toMatchObject({ code: "not_migrated" });
-	});
-
-	test("the move copies the page into a document of its own, saved in the runtime dir", async () => {
 		const result = await store.live.migrate(WS, {});
 		expect(result).toMatchObject({ from: 1, to: 2, docs: [{ id: docId, action: "copy" }] });
 		expect(existsSync(join(home, ".yard/docs/ydoc", `${docId}.ybin`))).toBe(true);
@@ -122,10 +118,58 @@ describe("live docs on the runner", () => {
 		expect(result).toMatchObject({ from: 2, to: 1, docs: [{ id: docId, action: "restore" }] });
 		const ws = await again.open(wsRef);
 		expect(fragmentToMarkdown(pageFragment(ws.doc, docId))).toContain("Added in the file.");
+		// Rolled back: opening the doc does not move the docs again on its own.
 		await expect(again.state(liveRef(docId))).rejects.toMatchObject({ code: "not_migrated" });
 		expect(existsSync(join(home, ".yard/docs/ydoc", `${docId}.ybin`))).toBe(true);
+		// The next move does, and keeps what the live document had.
+		expect(await again.live.migrate(WS, {})).toMatchObject({ from: 1, to: 2, docs: [{ id: docId, action: "keep" }] });
+		const replica = await client(again, liveRef(docId));
+		expect(fragmentToMarkdown(ydocPage(replica, docId))).toContain("Added in the file.");
+		again.stop();
 	});
 });
+
+describe("a doc opened before its workspace's docs were moved", () => {
+	const WS2 = "ws_live000000000000000000001";
+	const home2 = tempDir("yard-live-new-");
+	const account2 = { workspaceId: WS2, home: home2, uid: 1000, gid: 1000 } as never;
+	const store = new DocStore({ ...deps, dirFor: () => ({ account: account2, dir: home2 }) });
+	stores.push(store);
+	const ref = (id: string): DocRef => ({ workspaceId: WS2, container: null, sheet: null, live: { kind: "ydoc", id } });
+
+	test("a new doc opens right away: the workspace's docs move to documents of their own on the way", async () => {
+		const ws = await store.open({ workspaceId: WS2, container: null, sheet: null });
+		let older = "";
+		let made = "";
+		ws.doc.transact(() => {
+			settingsMap(ws.doc).set("docsVersion", 1);
+			older = addDoc(ws.doc, { title: "Older" }).id;
+			applyMarkdownToFragment(pageFragment(ws.doc, older), "# Older\n\nKept.\n", "api");
+			made = addDoc(ws.doc, { title: "Untitled" }).id;
+		}, "api");
+		const replica = await client(store, ref(made));
+		expect(ydocMeta(replica).get("title")).toBe("Untitled");
+		expect(readSettingsVersion(ws.doc)).toBe(2);
+		// The other doc moved too, its page copied.
+		expect(existsSync(join(home2, ".yard/docs/ydoc", `${older}.ybin`))).toBe(true);
+		expect(fragmentToMarkdown(ydocPage(await client(store, ref(older)), older))).toBe("# Older\n\nKept.\n");
+	});
+
+	test("a doc of a workspace whose tabs were never moved opens on its own, the version left for that move", async () => {
+		const WS3 = "ws_live000000000000000000002";
+		const home3 = tempDir("yard-live-tabs-");
+		const own = new DocStore({ ...deps, dirFor: () => ({ account: { workspaceId: WS3, home: home3, uid: 1000, gid: 1000 } as never, dir: home3 }) });
+		stores.push(own);
+		const ws = await own.open({ workspaceId: WS3, container: null, sheet: null });
+		const id = addDoc(ws.doc, { title: "Notes" }, "api").id;
+		applyMarkdownToFragment(pageFragment(ws.doc, id), "# Notes\n", "api");
+		const replica = await client(own, { workspaceId: WS3, container: null, sheet: null, live: { kind: "ydoc", id } });
+		expect(fragmentToMarkdown(ydocPage(replica, id))).toBe("# Notes\n");
+		expect(readSettingsVersion(ws.doc)).toBeUndefined();
+	});
+});
+
+const readSettingsVersion = (doc: Y.Doc) => settingsMap(doc).get("docsVersion") as number | undefined;
 
 describe("live canvases on the runner", () => {
 	test("an extra canvas keeps its state and writes canvas.json in its bundle", async () => {

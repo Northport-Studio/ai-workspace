@@ -1,6 +1,6 @@
 import type { Project } from "@yard/shared/contract";
 import { foldOf } from "@yard/shared/mod";
-import { type Redirect, type RedirectLookups, type RedirectRowId, resolveRedirect } from "@yard/shared/redirects";
+import { type Redirect, type RedirectLookups, resolveRedirect } from "@yard/shared/redirects";
 import { api, unwrap } from "#lib/api.ts";
 import { placeById } from "./places.ts";
 
@@ -10,47 +10,32 @@ import { placeById } from "./places.ts";
  * `redirect(308, …)` (`routes/(app)/[org]/+layout.ts`), which SvelteKit follows as a client-side `goto` with the
  * old entry replaced.
  *
- * A row applies only when
- *   - the new shell is on (`shell=pane`, `frame.svelte.ts`), and
- *   - the place it goes to is built (`places.ts`), so nobody lands on a page that is not there yet.
- * Rows whose place is not a shell place (settings, mods) wait for the app that owns them to list it in `BUILT_EXTRA`.
+ * A row applies only when the place it goes to is built (`places.ts`), so nobody lands on a page that is not there.
+ * Rows whose place is not a shell place (settings, mods) are listed in `BUILT_EXTRA`. There is no old shell to fall
+ * back to: an old address no row takes ends at the route that is there (`w/[workspace]/[...rest]`, the org's home).
  */
 
-/** Places outside `places.ts` whose new pages exist: Settings (O1, `/[org]/settings/<section>`). Project Mods are not built yet. */
-const BUILT_EXTRA: ReadonlySet<string> = new Set<string>(["settings"]);
+/** Places outside `places.ts` whose new pages exist: Settings (O1, `/[org]/settings/<section>`) and Mods (`/[org]/<KEY>/mods`). */
+const BUILT_EXTRA: ReadonlySet<string> = new Set<string>(["settings", "mods"]);
 
 export const placeBuilt = (place: string): boolean => placeById(place)?.built ?? BUILT_EXTRA.has(place);
-
-/**
- * Rows whose old page is gone once its mod folded (O59): they apply with the old shell too, since there is no old
- * page to open. Their places (Items, Files, …) are drawn in the new shell whichever shell is on. The rows of a mod's
- * own page share its id, so the fold table (`mod/fold.ts`) names them, not core.
- */
-const foldedRow = (row: RedirectRowId): boolean => row === "folded-mod" || (!!foldOf(row) && !KEPT_PAGES.has(row));
-
-/** Folded mods whose old workspace page is still a page of the old shell (it moves with the new shell's app). */
-const KEPT_PAGES: ReadonlySet<string> = new Set(["docs", "running"]);
 
 /** Whether an address is a folded mod's old page: `/[org]/w/<ws>/<mod>…`, `…/mods/<mod>…` or `/[org]/<KEY>/mods/<mod>`. */
 export function maybeFolded(org: string, url: Pick<URL, "pathname">): boolean {
 	const [first, second, third, fourth] = url.pathname.split("/").filter(Boolean).slice(1);
-	if (first === "w" && second) return !!third && ((!!foldOf(third) && !KEPT_PAGES.has(third)) || (third === "mods" && !!fourth && !!foldOf(fourth)));
+	if (first === "w" && second) return !!third && (!!foldOf(third) || (third === "mods" && !!fourth && !!foldOf(fourth)));
 	return !!first && second === "mods" && !!third && !!foldOf(third);
 }
 
 export interface LegacyOptions {
-	/** The new shell is on. */
-	enabled: boolean;
 	/** Which places' pages exist; `placeBuilt` by default. */
 	built?: (place: string) => boolean;
 }
 
-/** Where an old address goes, when its row applies; else null and the old page opens. */
-export async function legacyRedirect(org: string, url: Pick<URL, "pathname" | "search">, lookups: RedirectLookups, options: LegacyOptions): Promise<Redirect | null> {
-	if (!options.enabled && !maybeFolded(org, url)) return null;
+/** Where an old address goes, when its row applies; else null. */
+export async function legacyRedirect(org: string, url: Pick<URL, "pathname" | "search">, lookups: RedirectLookups, options: LegacyOptions = {}): Promise<Redirect | null> {
 	const found = await resolveRedirect(org, url.pathname, url.search, lookups);
 	if (!found) return null;
-	if (!options.enabled && !foldedRow(found.row)) return null;
 	if (!(options.built ?? placeBuilt)(found.place)) return null;
 	// A row that would send the address to itself (a table mistake) never loops.
 	if (found.href === `${url.pathname}${url.search}`) return null;

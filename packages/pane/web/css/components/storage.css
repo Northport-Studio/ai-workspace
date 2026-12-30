@@ -42,6 +42,6 @@
 .p-mi > .p-acct { margin-left: -4px; }
 .p-menu.p-model-menu { min-width: 300px; }
 .p-btn > .p-acct { font-weight: 400; }
-.p-btn.primary > .p-acct { color: inherit; opacity: .78; }
+.p-btn.primary > .p-acct { color: inherit; }
 /* ---- storage: end ---- */
 

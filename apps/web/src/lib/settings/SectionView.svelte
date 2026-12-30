@@ -1,8 +1,8 @@
 <script lang="ts">
 	/*
 	 * One settings section on the settings page (plan O9): today's section component, loaded when it opens and handed
-	 * what the route made for it; or, for a section only admins may open, why it is disabled; or, for one whose page
-	 * comes in a later step, the way to it in the classic view. Stateless.
+	 * what the route made for it; or, for a section only admins may open, why it is disabled; or, for one that lives on
+	 * another page (Mods), the way there. Stateless.
 	 */
 	import type { Snippet } from "svelte";
 	import { Alert, Button, Icon, Skeleton } from "@yard/shared/ui";
@@ -14,7 +14,7 @@
 		reason?: string | null;
 		/** What the section's component is handed. */
 		input?: Record<string, unknown>;
-		/** The section in the classic view, or the page that has it (Mods). */
+		/** The page that has the section (Mods). */
 		classic?: string | null;
 		/** A section the route draws itself (the project's Danger zone). */
 		children?: Snippet;
@@ -64,11 +64,11 @@
 				{:else}
 					<div class="p-setting">
 						<div class="p-setting-text">
-							<span class="p-setting-label">{section.classic?.kind === "mods" ? "On the Mods page" : "In the classic view for now"}</span>
-							<div class="p-setting-desc">{section.classic?.kind === "mods" ? "Mods are switched on and off, added and made on their own page." : "This section moves onto this page in a later step; its settings are where they were."}</div>
+							<span class="p-setting-label">On the Mods page</span>
+							<div class="p-setting-desc">Mods are switched on and off, added and made on their own page.</div>
 						</div>
 						{#if classic}
-							<div class="p-setting-ctl"><Button size="sm" href={classic} icon={section.classic?.kind === "mods" ? "puzzle" : "external-link"}>{section.classic?.kind === "mods" ? "Open Mods" : `Open ${section.title}`}</Button></div>
+							<div class="p-setting-ctl"><Button size="sm" href={classic} icon="puzzle">Open Mods</Button></div>
 						{/if}
 					</div>
 				{/if}

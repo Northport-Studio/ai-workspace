@@ -104,14 +104,16 @@ describe("render", () => {
 			],
 			active: "a",
 		});
-		expect(out).toMatch(/class="p-doctabs[^"]*" role="tablist"/);
+		expect(out).toMatch(/class="p-doctabs[^"]*"><div class="p-doctabs-list[^"]*" role="tablist"/);
 		expect(out).toContain('aria-label="README.md, unsaved"');
 		expect(out).toContain('class="p-moddot"');
 		expect(out).toContain('title="Close README.md"');
 		expect(out).toContain('title="Unpin app.ts"');
 		expect(out).toContain("--ag-bg: var(--provider-claude)");
 		expect(out.match(/tabindex="0"/g)?.length).toBe(1);
-		expect(out.match(/<button[^>]*tabindex="-1"/g)?.length).toBe(3);
+		// The close and unpin controls are for the pointer, and not controls inside the tab (nested-interactive).
+		expect(out).not.toContain("<button");
+		expect(out.match(/<span class="p-ib[^"]*" aria-hidden="true"/g)?.length).toBe(3);
 	});
 
 	test("StatusBar and StatusItem", async () => {

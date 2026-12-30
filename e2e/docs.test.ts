@@ -42,9 +42,8 @@ beforeAll(async () => {
 	const spec = [...new Glob(`**/${slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0];
 	if (!spec) throw new Error("the seeded project has no directory on the runner");
 	home = dirname(dirname(spec));
-	// A doc's page is its own live document: the project's docs move to live documents first, as an owner does once.
-	await e2e.api("alex", `/v1/workspaces/${project.id}/migrate-docs`, { method: "POST" });
-	await e2e.api("alex", `/v1/workspaces/${project.id}/docs/move-to-live`, { json: {} });
+	// Nothing is moved first: a doc made in the app opens at once (the runner moves the project's docs to live documents
+	// the first time one is opened).
 	alex = await (await e2e.context("alex", undefined, { docs: true })).newPage();
 	hannah = await (await e2e.context("hannah", undefined, { docs: true })).newPage();
 }, 120_000);

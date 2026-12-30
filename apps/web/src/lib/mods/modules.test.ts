@@ -43,6 +43,9 @@ describe("modules from the mods' own folders", () => {
 		expect(workspacePath("/northport/w/shop/plan/")).toBe("/plan");
 		expect(workspacePath("/northport/w/shop")).toBe("/");
 		expect(workspacePath("/northport/settings")).toBeNull();
+		expect(workspacePath("/northport/SHOP/calendar/c1")).toBe("/calendar/c1");
+		expect(workspacePath("/northport/SHOP")).toBe("/");
+		expect(workspacePath("/northport/all/calendar")).toBeNull();
 		expect(workspacePath(null)).toBeNull();
 	});
 
@@ -56,6 +59,7 @@ describe("modules from the mods' own folders", () => {
 		expect(inWorkspace("/plan?task=tsk_1", at)).toBe("/northport/w/shop/plan?task=tsk_1");
 		expect(inWorkspace("/", at)).toBe("/northport/w/shop");
 		expect(inWorkspace("/northport/w/shop/inbox", at)).toBe("/northport/w/shop/inbox");
+		expect(inWorkspace("/calendar?day=1", "/northport/SHOP/calendar")).toBe("/northport/SHOP/calendar?day=1");
 		expect(inWorkspace("//evil.example/x", at)).toBeNull();
 		expect(inWorkspace("https://evil.example", at)).toBeNull();
 		expect(inWorkspace("/projects/x", "/northport/settings")).toBeNull();

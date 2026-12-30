@@ -33,6 +33,9 @@ export const TOPICS: readonly DocTopic[] = [
 		blurb: "Projects and their chat, agents and their tasks, reviewing and pushing.",
 		slugs: [
 			"features/projects-and-specs",
+			"projects/project-home",
+			"projects/templates",
+			"projects/grants",
 			"features/chat",
 			"features/agents",
 			"features/items",
@@ -42,6 +45,7 @@ export const TOPICS: readonly DocTopic[] = [
 			"projects/another-computer",
 			"features/start-from-a-selection",
 			"features/repositories-and-git",
+			"features/code",
 			"features/history",
 			"features/terminals",
 			"features/ports",
@@ -88,14 +92,15 @@ export const TOPICS: readonly DocTopic[] = [
 		label: "Docs and plans",
 		icon: "file-text",
 		blurb: "Write together, plan the work and prototype it.",
-		slugs: ["features/canvas", "features/docs", "features/notes", "features/plan", "features/prototypes", "features/studio", "features/calendar", "features/comments"],
+		slugs: ["features/canvas", "features/docs", "features/notes", "features/plan", "features/prototypes", "features/studio", "features/calendar", "features/comments", "features/photos"],
 	},
 	{
 		id: "ship",
 		label: "After you ship",
 		icon: "activity",
-		blurb: "Checks, status pages, feedback and asking why something broke.",
+		blurb: "Automations, status pages, feedback and asking why something broke.",
 		slugs: [
+			"features/automations",
 			"features/actions",
 			"features/monitors",
 			"features/status-pages",
@@ -113,7 +118,7 @@ export const TOPICS: readonly DocTopic[] = [
 		label: "Computers",
 		icon: "monitor",
 		blurb: "Where agents run: Yard Desktop on your own machine, or a server.",
-		slugs: ["computers/what-a-computer-is", "computers/another-computer", "features/run-locally", "install/desktop", "install/runner", "computers/hosting", "features/apps", "install/cli"],
+		slugs: ["computers/what-a-computer-is", "computers/machines", "computers/another-computer", "features/run-locally", "install/desktop", "install/phone", "install/runner", "computers/hosting", "features/apps", "install/cli"],
 	},
 	{
 		id: "self-hosting",
@@ -158,7 +163,7 @@ export const POPULAR_TASKS: readonly { label: string; slug: string; hash?: strin
 
 /** The hub's three ways in, before the topics. */
 export const START_CARDS: readonly { kicker: string; title: string; text: string; slug: string; cta: string }[] = [
-	{ kicker: "A few minutes", title: "Get started", text: "Set up your organization: workspace, your tools, a computer, an AI account and your first project.", slug: "getting-started", cta: "Start here" },
+	{ kicker: "A few minutes", title: "Get started", text: "Set up your organization: your tools, a computer, an AI account and your first project.", slug: "getting-started", cta: "Start here" },
 	{ kicker: "Tutorial", title: "Your first project", text: "Ask for a small change, read the plan, check the result and push the branch.", slug: "tutorials/first-project", cta: "Follow along" },
 	{ kicker: "Download", title: "Yard on your computer", text: "Yard Desktop for Mac, Windows and Linux. Agents work on your own machine.", slug: "install/desktop", cta: "Download" },
 ];

@@ -6,6 +6,7 @@ import { item, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { RunnerCallError } from "./link-registry.ts";
 import { writeProjectMeta } from "./meta-mirror.ts";
+import { moveMode, orgFlags, recordEvent } from "./migrate/rollout.ts";
 import { publishProject } from "./realtime.ts";
 
 /**
@@ -75,6 +76,8 @@ export function moveBlocker(deps: Pick<AppDeps, "links">, runnerId: string | nul
 	return null;
 }
 
+const orgOf = async (deps: Pick<LayoutDeps, "db">, workspaceId: string) => (await deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, workspaceId)))[0]?.orgId ?? null;
+
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 500);
 
 export async function migrateProjectLayout(deps: LayoutDeps, workspaceId: string, options: { rehearseOnly?: boolean; drainMs?: number } = {}): Promise<LayoutMoveResult> {
@@ -127,6 +130,8 @@ export async function migrateProjectLayout(deps: LayoutDeps, workspaceId: string
 		}
 		if (result.version === 2) await writeProjectMeta(deps, workspaceId);
 		await setState(deps, workspaceId, { migrationState: "live", layoutVersion: result.version }, "done");
+		// The soak record (DM44): the first time the project is live on v2.
+		if (result.version === 2 && ws.layoutVersion !== 2) await recordEvent(deps, { kind: "project_live", projectId: workspaceId, orgId: await orgOf(deps, workspaceId) });
 		return { outcome: result.migrated ? "moved" : "nothing", moved, layoutVersion: result.version };
 	} catch (err) {
 		const error = message(err);
@@ -136,9 +141,11 @@ export async function migrateProjectLayout(deps: LayoutDeps, workspaceId: string
 			await links.call(runnerId, "layout.rollback", { workspaceId }, { timeoutMs: 30 * 60_000 });
 			await db.update(item).set({ bundlePath: null }).where(eq(item.projectId, workspaceId));
 			await setState(deps, workspaceId, { migrationState: "live", layoutVersion: 1 }, "rollback", error);
+			await recordEvent(deps, { kind: "move_rolled_back", projectId: workspaceId, orgId: await orgOf(deps, workspaceId), detail: error });
 			return { outcome: "rolled_back", moved, layoutVersion: 1, error };
 		} catch (rollbackErr) {
 			await setState(deps, workspaceId, { migrationState: "failed" }, "rollback", `${error}; the rollback failed too: ${message(rollbackErr)}`);
+			await recordEvent(deps, { kind: "move_rolled_back", projectId: workspaceId, orgId: await orgOf(deps, workspaceId), detail: `${error}; the rollback failed too` });
 			return { outcome: "failed", moved, layoutVersion: ws.layoutVersion, error };
 		}
 	} finally {
@@ -155,6 +162,9 @@ const BACKOFF_MS = [0, 30 * 60_000, 4 * 60 * 60_000];
  * them, one project at a time, a few a pass. Projects whose computer is offline or too old wait for a later pass; a
  * project that failed is tried again with a backoff, `MAX_ATTEMPTS` times. Projects on v2 with items that have no
  * bundle yet are moved incrementally.
+ *
+ * Staged per org (DM44): an org's flag (`org_migration`) turns the move on for it while the instance only rehearses,
+ * or keeps it to rehearsals while the instance moves everyone (`moveMode`). `off` here stops the pass for every org.
  */
 export class LayoutMoves {
 	private timer: (() => void) | null = null;
@@ -180,22 +190,25 @@ export class LayoutMoves {
 	/** Projects to look at: on layout 1, or on 2 with an item that has a folder and no bundle yet. */
 	async candidates(): Promise<string[]> {
 		const { db } = this.deps;
-		const v1 = await db.select({ id: workspace.id, runnerId: workspace.runnerId }).from(workspace).where(and(eq(workspace.layoutVersion, 1), or(eq(workspace.migrationState, "live"), eq(workspace.migrationState, "failed")), isNotNull(workspace.runnerId)));
+		const v1 = await db.select({ id: workspace.id, orgId: workspace.orgId, runnerId: workspace.runnerId }).from(workspace).where(and(eq(workspace.layoutVersion, 1), or(eq(workspace.migrationState, "live"), eq(workspace.migrationState, "failed")), isNotNull(workspace.runnerId)));
 		const v2 = await db
-			.selectDistinct({ id: workspace.id, runnerId: workspace.runnerId })
+			.selectDistinct({ id: workspace.id, orgId: workspace.orgId, runnerId: workspace.runnerId })
 			.from(workspace)
 			.innerJoin(item, eq(item.projectId, workspace.id))
 			.where(and(eq(workspace.layoutVersion, 2), eq(workspace.migrationState, "live"), isNotNull(item.slug), isNull(item.bundlePath), isNull(item.deletedAt)));
 		const now = Date.now();
-		return [...v1, ...v2].filter((w) => !moveBlocker(this.deps, w.runnerId) && (this.attempts.get(w.id)?.next ?? 0) <= now && (this.attempts.get(w.id)?.n ?? 0) < MAX_ATTEMPTS).map((w) => w.id);
+		// A project on v2 is only brought up to date where its org moves; rehearsing what was added helps nobody.
+		const flags = await orgFlags(this.deps);
+		return [...v1, ...v2.filter((w) => moveMode(this.deps.env.LAYOUT_V2_MOVE, flags.get(w.orgId)?.state ?? null) === "on")].filter((w) => !moveBlocker(this.deps, w.runnerId) && (this.attempts.get(w.id)?.next ?? 0) <= now && (this.attempts.get(w.id)?.n ?? 0) < MAX_ATTEMPTS).map((w) => w.id);
 	}
 
 	pass(): Promise<number> {
 		this.running ??= (async () => {
-			const mode = this.deps.env.LAYOUT_V2_MOVE;
-			if (mode === "off") return 0;
+			if (this.deps.env.LAYOUT_V2_MOVE === "off") return 0;
 			let done = 0;
+			const flags = await orgFlags(this.deps);
 			for (const id of (await this.candidates()).slice(0, this.perPass)) {
+				const mode = moveMode(this.deps.env.LAYOUT_V2_MOVE, flags.get((await orgOf(this.deps, id)) ?? "")?.state ?? null);
 				const result = await migrateProjectLayout(this.deps, id, { rehearseOnly: mode === "rehearse" }).catch((err): LayoutMoveResult => ({ outcome: "failed", moved: 0, layoutVersion: 0, error: message(err) }));
 				const ok = result.outcome === "moved" || result.outcome === "nothing" || result.outcome === "rehearsed";
 				const n = (this.attempts.get(id)?.n ?? 0) + 1;

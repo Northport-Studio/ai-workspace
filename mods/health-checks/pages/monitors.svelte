@@ -215,16 +215,16 @@
 				{/if}
 			{/snippet}
 
-			{#if runnerNote}<p class="m-0 text-small text-fg-muted" role="status">{runnerNote}</p>{/if}
+			{#if runnerNote}<p class="m-0 text-sm text-fg-muted" role="status">{runnerNote}</p>{/if}
 			{#if !loaded}
-				<p class="m-0 text-body text-fg-muted" role="status" data-monitors-state="loading">Loading the monitors.</p>
+				<p class="m-0 text-md text-fg-muted" role="status" data-monitors-state="loading">Loading the monitors.</p>
 			{:else if error}
-				<p class="m-0 text-body text-danger-text" role="alert" data-monitors-state="error">The monitors could not be read: {error}</p>
+				<p class="m-0 text-md text-danger-text" role="alert" data-monitors-state="error">The monitors could not be read: {error}</p>
 			{:else}
 				{#if draftCount > 0 && filter !== "drafts"}
 					<div data-drafts-banner={draftCount}>
 						<Banner tone="info">
-							<span class="text-fg">The agent wrote {plural(draftCount, "draft check")}{#if draftsFrom}{" "}from <span class={draftsFrom.mono ? "font-mono text-small" : ""}>{draftsFrom.label}</span>{/if}. {draftCount === 1 ? "It does" : "They do"} not run until you turn {draftCount === 1 ? "it" : "them"} on.</span>
+							<span class="text-fg">The agent wrote {plural(draftCount, "draft check")}{#if draftsFrom}{" "}from <span class={draftsFrom.mono ? "font-mono text-sm" : ""}>{draftsFrom.label}</span>{/if}. {draftCount === 1 ? "It does" : "They do"} not run until you turn {draftCount === 1 ? "it" : "them"} on.</span>
 							{#snippet action()}<Button variant="secondary" size="sm" onclick={() => (filter = "drafts")}>Review drafts</Button>{/snippet}
 						</Banner>
 					</div>
@@ -239,11 +239,11 @@
 				{#if !nothing}
 				<section class="flex min-w-0 flex-col" aria-labelledby="monitors-checks">
 					<div class="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 pb-2">
-						<h2 id="monitors-checks" class="m-0 text-body font-bold">{filter === "drafts" ? "Drafts" : "Checks"}</h2>
+						<h2 id="monitors-checks" class="m-0 text-md font-bold">{filter === "drafts" ? "Drafts" : "Checks"}</h2>
 						<span class="flex min-w-0 flex-none" data-monitors-filters><Segmented items={filters} value={filter} onchange={(value) => (filter = value as MonitorFilter)} label="Show" /></span>
 						{#if filter !== "drafts" && canEdit && checks.environments.length > 0 && flows.length > 0}
 							<span class="ml-auto flex flex-none items-center gap-2" data-run-with={checks.runWithId ?? ""}>
-								<span class="text-small text-fg-muted">Run with</span>
+								<span class="text-sm text-fg-muted">Run with</span>
 								<Select value={checks.runWithId ?? ""} options={checks.runWithOptions} label="Run the checks with" hideLabel size="sm" disabled={!shell.runnerOnline || checks.trying.size > 0} onchange={runWith} />
 							</span>
 						{/if}
@@ -260,7 +260,7 @@
 										{/snippet}
 									</MonitorRow>
 								{:else}
-									<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="drafts">No drafts. "New check" can have the agent draft some from your repositories.</p>
+									<p class="m-0 px-3 py-3 text-sm text-fg-muted" data-monitors-none="drafts">No drafts. "New check" can have the agent draft some from your repositories.</p>
 								{/each}
 							</ListSection>
 							<ListSection label="Waiting in projects" count={waiting?.projects.reduce((sum, row) => sum + row.count, 0) ?? 0} open={!foldedDrafts.has("projects")} ontoggle={() => foldDrafts("projects")} data={{ "data-monitors-group": "projects" }}>
@@ -272,13 +272,13 @@
 										{/snippet}
 									</MonitorRow>
 								{:else}
-									<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="projects">No project has monitors waiting to be merged.</p>
+									<p class="m-0 px-3 py-3 text-sm text-fg-muted" data-monitors-none="projects">No project has monitors waiting to be merged.</p>
 								{/each}
 							</ListSection>
 						</div>
 					{:else}
 						{#if runWithName}
-							<p class="m-0 pb-2 text-small text-fg-muted" role="status" data-run-with-note>
+							<p class="m-0 pb-2 text-sm text-fg-muted" role="status" data-run-with-note>
 								{checks.trying.size ? `Running ${plural(checks.trying.size, "check")} once with ${runWithName}.` : `These are the results of one run with ${runWithName}.`} The checks keep their own environment; choose "{checks.runWithOptions[0]?.label}" to see how they do in it.
 							</p>
 						{/if}
@@ -316,16 +316,16 @@
 								{#snippet details()}
 									{@const steps = problem ? [] : checks.steps(flow)}
 									{#if problem}
-										<p class="m-0 text-small text-fg" role="status">{problem}</p>
+										<p class="m-0 text-sm text-fg" role="status">{problem}</p>
 									{:else if steps === null}
-										<p class="m-0 text-small text-fg-muted" role="status">Loading the steps.</p>
+										<p class="m-0 text-sm text-fg-muted" role="status">Loading the steps.</p>
 									{:else}
 										<div role="list" class="flex min-w-0 flex-col" data-check-steps>
 											{#each steps as item (item.number)}<StepRow variant="line" number={item.number} method={item.method} target={item.target} status={item.status} />{/each}
 										</div>
 									{/if}
 									<div class="flex min-w-0 flex-wrap items-center gap-2">
-										<p class="m-0 min-w-0 flex-1 basis-[12rem] text-small text-fg-muted" data-check-since>{runWithName ? `One run with ${runWithName}.` : failingLine(flow)}</p>
+										<p class="m-0 min-w-0 flex-1 basis-[12rem] text-sm text-fg-muted" data-check-since>{runWithName ? `One run with ${runWithName}.` : failingLine(flow)}</p>
 										{#if state.run}<Button variant="secondary" size="sm" href="{base}/monitors/runs/{state.run.id}">Open last run</Button>{/if}
 									</div>
 								{/snippet}
@@ -340,7 +340,7 @@
 								{/snippet}
 							{/each}
 							{#if shownFlows.length + shownCrons.length === 0}
-								<p class="m-0 px-4 py-3 text-small text-fg-muted" data-monitors-none="running">{filter === "failing" ? "Nothing is failing." : "Nothing runs yet. Turn on a draft, or write a check by hand."}</p>
+								<p class="m-0 px-4 py-3 text-sm text-fg-muted" data-monitors-none="running">{filter === "failing" ? "Nothing is failing." : "Nothing runs yet. Turn on a draft, or write a check by hand."}</p>
 							{/if}
 						</div>
 					{/if}

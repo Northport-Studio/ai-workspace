@@ -1,4 +1,4 @@
-import { memoryKillText, RequestError } from "@yard/shared";
+import { memoryKillText } from "@yard/shared";
 import { keepsDocs, DEFAULT_FILING_RULES, docSlugs, folderCounts, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
 import type { ChatQuestion } from "@yard/shared/chat";
 import type { AgentChoice, AgentLimitWindow, AgentTodo, BackgroundProcess, ChatBackgroundProcess, ChatActivity, ChatLoadNotice, ChatMemoryNotice, ChatSubagent, ChatSummary, ChatContextDoc, ChatContextLink, ContextEntity, ChatFromChat, ChatPlace, ChatScopeKind, PrototypePrefs, QueueReason } from "@yard/shared/contract";
@@ -364,11 +364,9 @@ export function chatScopeOf(row: Pick<ChatRow, "blockId" | "sheetId" | "containe
 	if (row.scope === "doc") return row.docId ? { scope: "doc", id: row.docId } : { scope: "project", id: null };
 	if (row.sheetId) return { scope: "investigation", id: row.sheetId };
 	if (row.docId) return { scope: "doc", id: row.docId };
-	return { scope: "project", id: null };
+	// A chat of a person's own with no container: their agent DM, in the workspace's box (Chat lists it).
+	return { scope: "workspace", id: null };
 }
-
-/** The refusal wherever something asks for the workspace's own chat: conversations start as projects now. */
-export const workspaceChatGone = (): RequestError => new RequestError(410, "workspace_chat_removed", "The workspace has no chat of its own any more. Start a project, or write to one with `yard project message`.");
 
 /** The model a turn ran: what the CLI said it ran ("auto"/"default" say nothing), beating the alias it was given, or none for the CLI's default. */
 export function ranModel(turn: { reportedModel: string | null; agent: { model: string | null } | null }): string | null {

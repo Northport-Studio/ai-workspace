@@ -5,7 +5,7 @@ description: Put web pages on a canvas as preview cards, or show the live page i
 section: How-to
 group: Plan in docs
 order: 4
-updated: 2026-12-06
+updated: 2026-12-30
 covers:
   - apps/web/src/lib/canvas/LinkDialog.svelte
   - apps/web/src/lib/canvas/blocks/Link.svelte
@@ -13,10 +13,12 @@ covers:
   - packages/shared/ui/canvas/LinkBlock.svelte
   - packages/shared/ui/canvas/WebFrame.svelte
   - apps/runner/src/preview.ts
+  - apps/web/src/lib/canvas/canvas-menus.svelte.ts
+  - apps/web/src/lib/canvas/toolbar.svelte.ts
 ---
 
-A link block keeps a web page on a [canvas](canvas.md#canvas): a design file, a
-ticket, an article, documentation. It shows as a card with the page's title,
+A link block keeps a web page on a [canvas](canvas.md): a design file, an
+issue, an article, documentation. It shows as a card with the page's title,
 or as the live page itself.
 
 ## Adding a link
@@ -31,8 +33,8 @@ or as the live page itself.
 ## Previews
 
 When a link is added, Yard reads the page and fills in its title,
-description, site name and image. The page is fetched from the workspace's
-computer, not from your browser. If you gave the link a title yourself, it
+description, site name and image. The page is fetched from the project's
+machine, not from your browser. If you gave the link a title yourself, it
 stays.
 
 To read the page again, choose **Refresh preview** from the block's **…**
@@ -52,7 +54,7 @@ moves to the nearest free place instead. A slim bar above the page shows the sit
 **Open**. **Show card** turns it back into a card.
 
 Which one a block shows is saved with the block, so everyone in the
-workspace sees the same.
+project sees the same.
 
 While a page is shown, the canvas still comes first: you can drag, select
 and pan over it as usual. To scroll or click inside the page, select the
@@ -87,7 +89,6 @@ Expand shows the title, description and address, with **Open link**.
 
 ## Using links with agents
 
-Like any block, a link can be pinned to the sidebar, linked to a project or selected as the
-starting point of a spec. **Ask the agent** in its action bar asks the workspace's
-agent about it. See [projects and specs](projects-and-specs.md) and
-[chat](chat.md).
+Like any block, a link can be selected as context for work or a question.
+**Ask the agent** in its menu asks the project's agent about it. See
+[start from a selection](start-from-a-selection.md) and [chat](chat.md).

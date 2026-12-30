@@ -10,7 +10,7 @@ import { ChromeSlots } from "./slots.svelte.ts";
 
 function memory() {
 	const data = new Map<string, string>();
-	return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+	return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
 }
 
 function prefs(value: Preferences = {}) {

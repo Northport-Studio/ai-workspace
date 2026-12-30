@@ -110,7 +110,17 @@ export class LiveDocStore {
 		let home: CanvasDoc | null = null;
 		if (kind === "ydoc") {
 			const ws = await this.homes.open(workspace);
-			if (!docsInYdoc(ws.doc)) throw new RpcError("not_migrated", "The workspace's docs are not in documents of their own yet.");
+			if (!docsInYdoc(ws.doc)) {
+				// A doc opened in a workspace whose docs were not moved yet (a new project, a doc just made): the move is
+				// lossless, so it happens now, for all of them. Not after a rollback: then only the next move does it.
+				const settings = readSettings(ws.doc);
+				if (settings.docsRolledBack) throw new RpcError("not_migrated", "The workspace's docs were moved back out of documents of their own.");
+				// A workspace whose tabs were never moved into docs keeps them for that move: only this doc opens live.
+				if ((settings.docsVersion ?? 0) >= 1) {
+					const moved = await this.migrate(ref.workspaceId, {});
+					log.info("docs_moved_to_live", { workspaceId: ref.workspaceId, docs: moved.docs.filter((d) => d.action === "copy").length });
+				}
+			}
 			home = ref.sheet ? await this.homes.open({ ...workspace, sheet: ref.sheet }) : ws;
 			if (!getDoc(home.doc, id)) throw new RpcError("not_found", "doc does not exist");
 		} else if (!isLiveCanvasBundle(id) || statPath(dir, id)?.dir !== true) {

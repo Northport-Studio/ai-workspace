@@ -538,8 +538,9 @@ export class BoxCli {
 				const fromChat = ownRow ? await chats.describe(ownRow) : { chatId: "", title: "a terminal", scope: "project" as const };
 				const to = request.to.trim();
 				let target: ChatRow | null = null;
-				if (to === "workspace") throw new RequestError(410, "workspace_chat_removed", "The workspace has no chat of its own any more. Write to a project with `yard project message <slug>`, or start one with `yard project create`.");
-				if (to.startsWith("doc:")) {
+				// The person's agent DM in this project (Chat shows it), made when they have none.
+				if (to === "workspace") target = await chats.ensure(ws.id, null, me.id);
+				else if (to.startsWith("doc:")) {
 					const docId = to.slice("doc:".length);
 					const [found] = await db.select().from(chat).where(and(eq(chat.workspaceId, ws.id), eq(chat.docId, docId), eq(chat.userId, me.id), isNull(chat.containerId), isNull(chat.blockId), isNull(chat.closedAt))).orderBy(desc(chat.createdAt)).limit(1);
 					target = found ?? (await chats.create(ws.id, null, me.id, { docId }));

@@ -92,7 +92,7 @@
 		<span>Prototypes</span><span aria-hidden="true">/</span>
 	{/if}
 	{#if screen}
-		<button type="button" class="truncate border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" onclick={() => proto.openScreen(null)}>{proto.title}</button><span aria-hidden="true">›</span><span class="truncate font-medium text-fg" data-screen-crumb>{screen.name}</span>
+		<button type="button" class="truncate border-none bg-transparent p-0 text-sm font-medium text-fg hover:underline" onclick={() => proto.openScreen(null)}>{proto.title}</button><span aria-hidden="true">›</span><span class="truncate font-medium text-fg" data-screen-crumb>{screen.name}</span>
 	{:else}
 		<span class="truncate font-medium text-fg">{proto.title}</span>
 	{/if}
@@ -102,8 +102,8 @@
 	<header class="frame-stone flex h-14 flex-none items-center gap-1 bg-bg px-1 text-fg" data-library-phone-head data-tap-region>
 		<IconButton label={screen ? "All screens" : `Back to ${library.current?.title || "the docs"}`} size={44} onclick={back}><Icon name="arrow-left" size={18} /></IconButton>
 		<div class="flex min-w-0 flex-1 flex-col px-1">
-			<span class="truncate text-small text-fg-muted">{screen ? `${proto.title} · round ${proto.pictureRound} · ${index} of ${proto.thumbs.length}` : "Prototype"}</span>
-			<span class="truncate text-body font-semibold" data-prototype-title>{screen ? screen.name : proto.title}</span>
+			<span class="truncate text-sm text-fg-muted">{screen ? `${proto.title} · round ${proto.pictureRound} · ${index} of ${proto.thumbs.length}` : "Prototype"}</span>
+			<span class="truncate text-md font-semibold" data-prototype-title>{screen ? screen.name : proto.title}</span>
 		</div>
 		{#if screen}
 			<IconButton label="Previous screen" size={44} disabled={index <= 1} onclick={() => step(-1)}><Icon name="chevron-left" size={18} /></IconButton>

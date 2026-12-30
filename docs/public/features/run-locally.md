@@ -12,6 +12,7 @@ covers:
   - apps/runner/src/desktop/local-runs.ts
   - apps/runner/src/desktop/backend.ts
   - apps/runner/src/desktop/server.ts
+  - apps/desktop/src/lib/screens/Run.svelte
 ---
 
 # Run locally and playtest
@@ -22,7 +23,7 @@ never runs it: the computer's runner does, in its sandbox, as it hosts every app
 
 ## Run it on your computer
 
-1. Connect your computer with Yard for desktop, and turn on hosting for it in **Settings → Machines**.
+1. Connect your computer with Yard for desktop, and turn on hosting for it in **Settings → Machines** (see [Machines](../computers/machines.md)).
 2. Open the project's home (`/<org>/<KEY>`) and press **Run locally**, or ⌘R (Ctrl+R on Windows and Linux).
 
 The app moves to your computer with its saved data and starts there. When it is already on your computer, it just

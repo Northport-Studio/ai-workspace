@@ -27,7 +27,7 @@
 <ViewRow {phone}>
 	<div class="flex min-w-0 flex-1 items-center gap-2" data-monitors-row>
 		{#if back}
-			<a href={sectionHref(base, section)} class="flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-small text-fg-muted no-underline hover:bg-surface-hover hover:text-fg" data-monitors-back>
+			<a href={sectionHref(base, section)} class="flex h-9 flex-none items-center gap-1.5 rounded-control px-2 text-sm text-fg-muted no-underline hover:bg-surface-hover hover:text-fg" data-monitors-back>
 				<Icon name="arrow-left" size={16} /><span class="max-sm:sr-only">Monitors</span>
 			</a>
 			<Icon name="chevron-right" size={14} class="flex-none text-fg-muted max-sm:hidden" />

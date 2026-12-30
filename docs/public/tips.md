@@ -1,15 +1,22 @@
 ---
 title: Tips
 slug: tips
-description: Get better results from Yard's agents and keep a canvas easy to work with: selecting context, the design system, short specs and more.
+description: Get better results from Yard's agents and keep your apps easy to work with: pointing at context, the design system, clear done criteria and more.
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-12-11
+updated: 2026-12-30
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
-  - apps/web/src/lib/chat/**
+  - apps/web/src/lib/items/PlanTab.svelte
+  - apps/web/src/lib/items/plan.svelte.ts
+  - apps/web/src/lib/items/ProgressSteps.svelte
+  - packages/shared/src/criteria.ts
+  - packages/shared/src/progress.ts
+  - apps/web/src/lib/chat-web/AgentDm.svelte
+  - apps/web/src/lib/shell/Rail.svelte
+  - apps/web/src/lib/shell/Pinned.svelte
 ---
 
 ## Give the agent the design system
@@ -17,7 +24,7 @@ covers:
 An agent builds UI the way you show it. Keep the design system in a
 doc: a note listing the components and when to use them,
 a screenshot of the colour and spacing tokens, and a link to the live
-component catalogue (Yard's own is at `/design-system`). Drag the doc in
+component catalogue (Yard's own is at `/design-system`). Link the doc
 when you start UI work, and say "use the components in the design system
 doc" in the prompt.
 
@@ -25,89 +32,77 @@ doc" in the prompt.
 
 The less the agent has to guess, the better the result:
 
-- **A repository**: select its block to give the agent the whole
-  repository.
-- **Some lines**: highlight them in the repository explorer and add a note
-  saying what is wrong with them.
-- **One file**: extract it onto a canvas as a block and select only that.
-- **In writing**: type `@` in a project's spec to mention a block, a file
-  or a repository.
-- **By dragging**: drop a block, a sidebar row or a file onto the chat's
-  message box to add it as context for the next message, or onto a
-  project's row in the sidebar to add it to that project's context
-  ([Drag in context](context/drag-in.md)).
+- **What you are looking at**: **Ask** (`⌘J`) takes the open item, file,
+  run or thread as **Looking at** chips; drop the ones the question is not
+  about.
+- **A file or an object**: link it with **Attach** (**From Files**, **Link
+  object**) or type `#` and its name.
+- **Some lines**: highlight them in a repository block's explorer and add a
+  note saying what is wrong with them.
+- **A person or another agent**: type `@`.
 
-See [pointing an agent at blocks](tutorials/pointing-agents.md).
+See [Pointing an agent at things](tutorials/pointing-agents.md).
 
 ## Keep what is always true at hand
 
-Nothing goes with a message unless you select it. Pin the blocks you reach
-for every time (the product brief, conventions, the design system); your
-pins are on the **Pinned** page, under **More in workspace** (`⋯` at the
-foot of the sidebar). A pin does not go with a message by itself: type
-**@** in the work composer and your pins come first, under **Pinned**, or
-drag one from the Pinned page onto it. A pin whose doc or block was
-archived or deleted is neither counted nor offered: it waits, muted, on
-the Pinned page until you unpin it.
+Nothing goes with a message unless you link it. Pin what you reach for
+every time (the product brief, conventions, the design system) with
+**Pin** in its menu; your pins show under **Pinned** in the sidebar, and
+**All pinned** opens the Pinned page. A pin does not go with a message by
+itself: link it with `#` when you need it.
 
 ## Watch the context size
 
-In a chat, each context chip says how many tokens it adds, and a bar under
-the box shows the total against the model's budget: amber from 80 %, red
-past it. Something the agent would not get (personal data you did not
-allow, for example) counts 0. Drop the biggest chip, or a doc you only
-need part of, before you send. See [Context size](features/chat.md#context-size).
+In a chat with an agent, the meter by the message box shows how much of
+the model's context the conversation uses, in %, and turns amber from
+80 %. When it fills, type `/compact`: the agent summarises the
+conversation and you carry on in a fresh chat that starts from the
+summary.
 
-## Put the mods you use where you see them
+## Keep the rail to the apps you use
 
-A mod's page shows either in the sidebar, under Search, or as a row of
-**More in workspace** (`⋯` at the foot of the sidebar). Right-click it in
-either place to move it, or open **Customize sidebar** from More to set
-them all at once. It is your own choice: it follows your account to every
-workspace and changes nothing for anyone else.
+Right-click an app in the rail and choose **Hide … from the rail** to put
+it away; the hidden apps are listed in the same menu, under **Hidden
+apps**, to bring back. Mods can add their own apps to the rail.
 
 ## Frame by piece of work
 
 Gather everything about one feature (the note, mockups, research links)
-into a [frame](features/groups-and-contexts.md). Selecting the frame selects
-all of it, it moves as one, and the canvas stays readable as it grows.
-`⌘/Ctrl+G` frames the selection.
+into a [frame](features/groups-and-contexts.md) on a canvas. Selecting the
+frame selects all of it, it moves as one, and the canvas stays readable as
+it grows. `⌘/Ctrl+G` frames the selection.
 
-## Keep specs short and checkable
+## Keep done criteria short and checkable
 
-A good spec is a goal in a sentence or two and acceptance criteria that can
+A good plan has a goal in a sentence or two and done criteria that can
 each be checked: "Delete can be undone for 8 seconds", not "Deleting
-should feel safe". The agent ticks the criteria off as it meets them, so you
-see progress against what you asked for. Mark what matters: `(must)` for what
-cannot ship without, `(nice)` for what may stay open, and group them under
-`###` areas with `#tags` (see [areas, priorities and tags](features/projects-and-specs.md#criteria-marks)):
-only open must-haves hold up the merge. Its own steps go in
-`.yard/progress.md`, not in the spec: write the **Plan** as numbered steps,
-grouped into `### Phase N: <title>` sections for bigger work, and the
-agent's progress file (and its commits, one per phase) follows them. To
-change what it does next, edit that file in the project's terminal or ask in
-the chat.
+should feel safe". The item's **Plan** tab shows the **Done criteria** by
+priority, **Must**, **Should** and **Nice to have**, and the agent ticks
+them off as it meets them, so you see progress against what you asked
+for. When you ask for changes to a plan, say which criteria matter: mark a
+line `(must)`, `(should)` or `(nice)` (see [areas, priorities and
+tags](features/projects-and-specs.md#criteria-marks)).
 
-## A project or a chat beside a doc?
+The agent keeps its own steps in `.yard/progress.md`, grouped into
+`## Phase N: <title>` sections for bigger work; the **Steps** on the
+**Plan** tab follow that file.
 
-- Ask in the **chat beside a doc** to explain or summarise it.
-- Start a **project** for anything else: it gets its own directory, and when it builds something,
-  its own container and branches, ending in pull requests or files.
+## Ask, or make an item?
+
+- **Ask** (`⌘J`) or a chat to explain or summarise something, without
+  changing anything.
+- Make an item with **Plan it**, or **Start with** an agent on an item,
+  for anything else: the agent works in its own branch and ends in pull
+  requests or files.
 
 ## Answer questions quickly
 
-When an agent is missing context it stops and asks, and the project shows
-**Needs input**. You are notified; answering in the project's chat
-lets it carry on.
-
-## Long chat? Compact it
-
-When a chat has grown long, type `/compact`: the agent summarises the
-conversation and you carry on in a fresh chat that starts from the
-summary.
+When an agent is missing context it stops and asks: its step shows
+**Needs input** and the question lands in your
+[Inbox](features/inbox.md). Answering lets it carry on.
 
 ## Let history be your undo
 
-Everything in docs, on canvases, in notes and in specs is saved with history.
+Everything in docs, on canvases and in notes is saved with history.
 Rearrange freely: you can see who changed what and revert from
 [history](features/history.md).

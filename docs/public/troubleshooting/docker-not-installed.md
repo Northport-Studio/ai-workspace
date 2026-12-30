@@ -4,7 +4,7 @@ slug: troubleshooting/docker-not-installed
 description: Yard runs each workspace in a container, and this computer has no container engine yet.
 section: Reference
 order: 30
-updated: 2026-12-06
+updated: 2026-12-30
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/docker-install.ts
@@ -24,4 +24,4 @@ OrbStack, Colima and Rancher Desktop work too: Yard uses whatever answers `docke
 - Close and reopen Yard for desktop, or open a new terminal: a program installed a moment ago is not on the `PATH` of windows that were already open.
 - Run `yard runner check` and look at the *Container engine* line.
 
-Cannot use a container engine at all? A computer can run **without containers** (`yard runner up --mode direct`), but agents then run with your account and your files in reach: read [Connect a computer](/docs/install/runner) first.
+Cannot use a container engine at all? A computer can run **without containers** (`yard runner up --mode direct`), but agents then run with your account and your files in reach: read [Connect a computer](../install/runner.md) first.

@@ -33,16 +33,16 @@ describe("font sizes", () => {
 	});
 
 	test("--fix maps sizes onto Pane's steps", () => {
-		expect(step(11)).toBe("small");
+		expect(step(11)).toBe("sm");
 		expect(step(11, true)).toBe("tiny");
-		expect(step(12)).toBe("small");
-		expect(step(13)).toBe("body");
-		expect(step(14)).toBe("body");
+		expect(step(12)).toBe("sm");
+		expect(step(13)).toBe("md");
+		expect(step(14)).toBe("md");
 		expect(step(15)).toBe("reading");
 		expect(step(18)).toBe("h2");
 		expect(step(24)).toBe("h1");
 		expect(step(32)).toBe("display");
-		expect(rewrite('<p class="text-[13px] md:text-[11px]">', false)).toBe('<p class="text-body md:text-small">');
+		expect(rewrite('<p class="text-[13px] md:text-[11px]">', false)).toBe('<p class="text-md md:text-sm">');
 		expect(rewrite(".a { font-size: 15px; }", true)).toBe(".a { font-size: var(--text-lg); }");
 	});
 });
@@ -75,5 +75,14 @@ describe("colours", () => {
 		expect(problems("packages/shared/ui/a.css", ".a { outline: 2px solid var(--focus-color); }")).toHaveLength(1);
 		expect(problems("packages/shared/ui/A.svelte", '<button class="focus-visible:focus-ring"></button>')).toEqual([]);
 		expect(rewrite('<div class="border-focus ring-focus"></div>', false)).toBe('<div class="border-accent ring-accent"></div>');
+	});
+
+	test("the F54 aliases are gone: gray steps, brand colours, text-small and text-body", () => {
+		expect(problems("packages/shared/ui/A.svelte", '<p class="md:text-small">')).toHaveLength(1);
+		expect(problems("packages/shared/ui/a.ts", 'const c = "text-body";')).toHaveLength(1);
+		expect(problems("packages/shared/ui/a.ts", 'const c = "bg-gray-12";')).toHaveLength(1);
+		expect(problems("packages/shared/ui/A.svelte", '<div class="hover:text-brand-orange">')).toHaveLength(1);
+		expect(problems("packages/shared/ui/A.svelte", '<div style="color: var(--gray-9)">')).toHaveLength(1);
+		expect(problems("packages/shared/ui/A.svelte", '<p class="text-sm text-md" style="color: var(--brand-tomato)">')).toEqual([]);
 	});
 });

@@ -1,7 +1,7 @@
 ---
 title: Yard for desktop
 slug: install/desktop
-description: Use your own Mac or Windows PC as your Yard computer, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
+description: Use your own Mac or Windows PC as one of your Yard machines, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
 updated: 2026-12-30
@@ -18,9 +18,11 @@ covers:
   - packages/shared/src/protocol/control.ts
 ---
 
-Yard for desktop turns the computer you work on into your own Yard computer: your
-workspaces, their files and the agents working in them run on it, not on a
-server. There is no terminal to open and nothing to install by hand.
+Yard for desktop turns the computer you work on into one of your Yard
+machines: your projects, their files and the agents working in them run on
+it, not on a server. There is no terminal to open and nothing to install by
+hand. The app itself still calls it "this computer". Your machines are listed
+in **Settings → Machines** ([Machines](../computers/machines.md)).
 
 ## Download {#download}
 
@@ -33,11 +35,10 @@ under the buttons is the version they download and the day it was released.
 
 ## Download and set up
 
-1. In **Get started**, the **Computer** step (after your workspace and
-   tools, before signing in to an AI) offers the download for your system
-   (it is listed first). Or
-   find it later under **Computers → Register computer**, or
-   [at the top of this page](#download).
+1. In **Get started**, the **Computer** step (before signing in to an AI)
+   offers the download for your system (it is listed first). Or find it
+   later under **Settings → Machines → Add a machine** (**download Yard for
+   desktop**), or [at the top of this page](#download).
 2. Open the app and press **Sign in to Yard**. Your browser opens; confirm
    the code there. No account yet? Make one on the same page.
 3. **Get this computer ready.** First choose how workspaces run: **With
@@ -47,22 +48,23 @@ under the buttons is the version they download and the day it was released.
    Windows also WSL 2 and virtualization), without them Python 3. Anything
    missing has an **Install** button. Nothing is installed until you press
    it, and your computer may ask once for an administrator.
-4. **Choose a folder** for your workspaces (`~/.yard` on a Mac,
+4. **Choose a folder** for your projects (`~/.yard` on a Mac,
    `%USERPROFILE%\yard` on Windows unless you pick another) and press
    **Connect this computer**. Your browser opens on the connect page: check
    that it shows the code the app shows, and choose what the computer may
-   do. It always gets the `yard` command line, acting as you. Under **Run
-   workspaces on it** pick **only me** (your **personal computer**: your
-   workspaces in every organization you are in) and, if you are an owner or
-   admin, organizations whose members may put workspaces on it; **allow it
-   in workspaces** lets the ones you pick send it remote runs. Press
+   do. It always gets the `yard` command line, acting as you (**Use Yard
+   from its terminal**). Turn on **Run workspaces and agents' commands on
+   it**, then under **Who can use it** pick **Only me** (your own computer,
+   in every organization you are in) and, if you are an owner or admin,
+   **Share with** an organization whose members may put projects on it;
+   **Allow it in** lets the projects you pick send it remote runs. Press
    **Connect**. Nothing is copied: the app gets what it needs from Yard
    (the same as `yard connect` in a terminal), sets the computer up and
    starts it in the background.
 5. Back in the browser, **Get started** sees the computer online and goes
    on to **AI**: sign in to Claude, ChatGPT or Cursor on this computer. The
-   app's setup screen shows the same order. Outside Get started, **create
-   a workspace** on it, from the app or in Yard, and work as usual.
+   app's setup screen shows the same order. Outside Get started, create a
+   project on it in Yard and work as usual.
 
 ## Run it from the app {#run}
 
@@ -74,11 +76,11 @@ under the buttons is the version they download and the day it was released.
 - **Who this computer runs for**: just you, and each organization it serves.
   **Add an organization** opens the same page in your browser; **Remove**
   stops serving one (its files stay on the computer).
-- **Running now**: the workspaces with something running in them.
+- **Running now**: the projects with something running in them.
 - **What this computer has**: its system, Docker, graphics card, screen, Git
   and the agent command lines installed (Claude Code, Codex, …), as it last
-  told Yard. **Computers in Yard** opens the organization's Computers page in
-  your browser, and **Mods for** opens a workspace's Mods page.
+  told Yard. **Computers in Yard** opens **Settings → Machines** in your
+  browser, and **Mods for** opens a project's Mods page.
 - **Agent sessions here**: the folders that other projects' agents worked in
   on this computer (one per session, with the repositories cloned into it),
   newest first, and whether an agent is working in one now.
@@ -90,7 +92,7 @@ It is the same log as `yard runner service logs -f`: the app works through the
 
 Yard keeps running in the background after you close the window, and starts
 with your computer. Quitting the app from its tray icon closes the window
-only: your workspaces stay online.
+only: your projects stay online.
 
 ### Mac {#mac}
 
@@ -104,11 +106,11 @@ still sleeps it, and Yard reconnects on wake.
 
 Docker Desktop, Git and WSL are installed with `winget`; Windows asks for an
 administrator. After installing WSL, restart when Windows asks. If the app
-says virtualization is off, see [YRD-VIRT-001](/docs/troubleshooting/virtualization).
+says virtualization is off, see [YRD-VIRT-001](../troubleshooting/virtualization.md).
 
 ### Linux {#linux}
 
-Linux has an AppImage; the [yard CLI](/docs/install/runner) is the usual
+Linux has an AppImage; the [yard CLI](runner.md) is the usual
 way there. The app installs Docker Engine with `get.docker.com` through your
 desktop's password prompt.
 
@@ -119,7 +121,7 @@ The app finds the Yard service the CLI installed on this computer and offers
 
 ## What Yard may do on this computer {#control}
 
-Yard's servers send your computer its work: create a workspace, start an
+Yard's servers send your computer its work: set up a project, start an
 agent, open a terminal. On your own computer you decide how much of that
 needs your yes, under **Privacy & control**:
 
@@ -136,10 +138,10 @@ needs your yes, under **Privacy & control**:
 - **Pause** stops anything new from starting (agents, terminals, tests,
   previews). Your files stay readable in Yard. Teammates see "Paused by its
   owner" on the computer.
-- **Remove from this computer** takes a workspace off the allowlist: every
+- **Remove from this computer** takes a project off the allowlist: every
   request for it is refused from then on.
 - **Activity** lists everything Yard asked this computer to do: what, for
-  which workspace, who asked and how it ended. Never file contents. It stays
+  which project, who asked and how it ended. Never file contents. It stays
   on this computer.
 - Only you, on this computer, can change any of this. Yard has no way to: the
   setting is kept in Yard's own folder on the computer and changed only through the
@@ -147,25 +149,25 @@ needs your yes, under **Privacy & control**:
 
 What this does not cover: who asked is what Yard's servers say. A server that
 lied about it could get past "anyone but you". See [the computer's trust
-model](/docs/install/runner) for the details.
+model](runner.md) for the details.
 
 ## With or without containers {#modes}
 
 | | With containers (recommended) | Without containers |
 | --- | --- | --- |
 | Needs | Docker Desktop (on Windows also WSL 2) | Git and Python 3 |
-| Agents reach | only the workspace's folder | everything your account reaches: files, network, devices, screen and keyboard, signed-in accounts |
+| Agents reach | only the project's folder | everything your account reaches: files, network, devices, screen and keyboard, signed-in accounts |
 | Apps agents start | inside the container (a virtual screen) | on this computer's own screen |
-| Limits per workspace | yes | none; workspaces are not kept apart |
+| Limits per project | yes | none; projects are not kept apart |
 
 Without containers the app says what it gives up and asks you to tick that
 you understand before it goes on. **This computer** shows which mode the
 computer uses next to its name, and **How workspaces run here** switches it
-(workspaces running there must be stopped first; Yard restarts in the
+(projects running there must be stopped first; Yard restarts in the
 background). When Docker is the problem (stopped, missing, WSL or
 virtualization), that card sits right under the error with **Run without
 containers**. The same switch on the command line is `yard runner config set
-mode direct` ([the computer's direct mode](/docs/install/runner)).
+mode direct` ([direct mode](runner.md#runner-modes)).
 
 ## The menu bar {#menu}
 
@@ -178,7 +180,7 @@ A few work in the app itself:
 - **Yard → Settings** (⌘,) opens the app's settings.
 - **Agent → Run last project locally** (⌘R) runs the last project on this computer
   again; with none yet, it opens **Local runs**.
-- **Yard → Quit Yard** (⌘Q) closes the app. Your workspaces stay online.
+- **Yard → Quit Yard** (⌘Q) closes the app. Your projects stay online.
 
 To open Yard in its own window instead of your browser, turn on **Settings →
 Opening Yard → Open Yard in a window**. It is off by default. **Window → Open Yard
@@ -208,7 +210,7 @@ version is checked every 6 hours, downloaded in the background, and installed
 while no agent is working (at the latest after 24 hours, once running work
 finishes; new work waits for those few minutes). Only versions signed by Yard
 are installed. If a new version does not come online within 2 minutes, the
-previous one is put back ([YRD-UPDATE-001](/docs/troubleshooting/update-rolled-back)).
+previous one is put back ([YRD-UPDATE-001](../troubleshooting/update-rolled-back.md)).
 **Help & logs** lists past updates.
 
 To decide yourself when to update, turn off **Automatic updates** in **Help &
@@ -244,14 +246,14 @@ guide:
 
 | Code | Problem |
 | --- | --- |
-| [YRD-DOCKER-001](/docs/troubleshooting/docker-not-installed) | No container engine is installed |
-| [YRD-DOCKER-002](/docs/troubleshooting/docker-not-running) | The container engine is not running |
-| [YRD-DOCKER-003](/docs/troubleshooting/docker-permission) | This account may not use Docker |
-| [YRD-WSL-001](/docs/troubleshooting/wsl) | WSL needs installing or updating |
-| [YRD-VIRT-001](/docs/troubleshooting/virtualization) | Virtualization is turned off |
-| [YRD-DISK-001](/docs/troubleshooting/disk-space) | Not enough free disk space |
-| [YRD-ONLINE-001](/docs/troubleshooting/offline) | This computer cannot reach Yard |
-| [YRD-TOKEN-001](/docs/troubleshooting/token-refused) | Yard did not accept this computer |
+| [YRD-DOCKER-001](../troubleshooting/docker-not-installed.md) | No container engine is installed |
+| [YRD-DOCKER-002](../troubleshooting/docker-not-running.md) | The container engine is not running |
+| [YRD-DOCKER-003](../troubleshooting/docker-permission.md) | This account may not use Docker |
+| [YRD-WSL-001](../troubleshooting/wsl.md) | WSL needs installing or updating |
+| [YRD-VIRT-001](../troubleshooting/virtualization.md) | Virtualization is turned off |
+| [YRD-DISK-001](../troubleshooting/disk-space.md) | Not enough free disk space |
+| [YRD-ONLINE-001](../troubleshooting/offline.md) | This computer cannot reach Yard |
+| [YRD-TOKEN-001](../troubleshooting/token-refused.md) | Yard did not accept this computer |
 
 **Help & logs → Copy details for support** copies the app's version, this
 computer's checks and the last log lines, with keys and tokens taken out.

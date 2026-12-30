@@ -9,7 +9,7 @@
  * removed colour names (`text-fg-5`, `bg-hover-2`, violet, …), raw hex in components (Pane's own CSS lives in
  * @yard/pane, outside these folders), and CSS font sizes below 12px. Pane's 11px step (`text-tiny`, `--text-xs`)
  * is for counts, badges, keys and the status bar only (`TINY`). `--fix` maps sizes to Pane's step scale (13px is
- * `text-body`, 12px `text-small`), radii to `rounded-control` / `rounded-panel`, and the old colour names to the
+ * `text-md`, 12px `text-sm`), radii to `rounded-control` / `rounded-panel`, and the old colour names to the
  * semantic aliases. tokens.css itself is the one place values live.
  */
 import { writeFileSync } from "node:fs";
@@ -23,11 +23,11 @@ const exempt = new Set(["packages/shared/ui/tokens.css"]);
 /** The files that may use Pane's 11px step: counts, badges, keys and the status bar. */
 export const TINY = /(^|\/)(Count|Badge|Kbd|StatusBar)[\w-]*\.svelte$/;
 
-/** A pixel size to its Pane step (tiny 11, small 12, body 13, reading 15, h2 18, h1 24, display 32). Nothing goes below `small` except where `tiny` is allowed. */
+/** A pixel size to its Pane step (tiny 11, sm 12, md 13, reading 15, h2 18, h1 24, display 32). Nothing goes below `sm` except where `tiny` is allowed. */
 export function step(px: number, tiny = false): string {
 	if (tiny && px <= 11.5) return "tiny";
-	if (px <= 12.5) return "small";
-	if (px <= 14) return "body";
+	if (px <= 12.5) return "sm";
+	if (px <= 14) return "md";
 	if (px <= 16.5) return "reading";
 	if (px <= 21) return "h2";
 	if (px <= 28) return "h1";
@@ -37,8 +37,8 @@ export function step(px: number, tiny = false): string {
 /** Each step's Pane variable, for CSS: it follows the Comfortable scale with the classes. */
 const SIZE_VAR: Record<string, string> = {
 	tiny: "var(--text-xs)",
-	small: "var(--text-sm)",
-	body: "var(--text-md)",
+	sm: "var(--text-sm)",
+	md: "var(--text-md)",
 	reading: "var(--text-lg)",
 	h3: "var(--text-lg)",
 	h2: "var(--text-xl)",
@@ -265,7 +265,7 @@ export function rewrite(src: string, isCss: boolean, tiny = false): string {
 	});
 	out = out.replace(/font:\s*(\d{3}\s+)?([0-9.]+)px\/([0-9.]+)/g, (_m, w = "", px: string) => {
 		const s = step(Number(px), tiny);
-		return `font: ${w}${SIZE_VAR[s]}/${s === "tiny" || s === "small" || s === "body" ? "var(--lh)" : "var(--lh-tight)"}`;
+		return `font: ${w}${SIZE_VAR[s]}/${s === "tiny" || s === "sm" || s === "md" ? "var(--lh)" : "var(--lh-tight)"}`;
 	});
 	// Pane's corners: 2px is a check, up to 3px a control, anything larger a panel (5px); round stays round.
 	out = out.replace(/border-radius:\s*([0-9.]+)px(?=\s*[;"}\n])/g, (m, px: string) => {
@@ -285,14 +285,16 @@ const removed = Object.keys(COLORS).filter((n) => !n.startsWith("avatar-") && n 
 const removedRe = new RegExp(`(?<![\\w-])(?:${prefixes.join("|")})-(?:${removed.map((n) => n.replace(/-/g, "\\-")).join("|")})(?![\\w-])|--color-(?:${removed.map((n) => n.replace(/-/g, "\\-")).join("|")})\\b`);
 
 const RULES: { re: RegExp; why: string; only?: RegExp; unless?: (match: string, rel: string) => boolean }[] = [
-	{ re: /(?<![\w-])text-\[\d[^\]]*\]/, why: "arbitrary text size: use text-small, text-body, text-reading, text-h3, text-h2, text-h1 or text-display (Pane's steps)" },
+	{ re: /(?<![\w-])text-\[\d[^\]]*\]/, why: "arbitrary text size: use text-sm, text-md, text-reading, text-h3, text-h2, text-h1 or text-display (Pane's steps)" },
 	{ re: /(?<![\w-])text-\[clamp/, why: "arbitrary text size: use a step of the type scale" },
 	{ re: /(?<![\w-])rounded(-[a-z]+)?-\[/, why: "arbitrary radius: use rounded-control, rounded-panel or rounded-full" },
 	{ re: /(?<![\w-])tracking-/, why: "letter spacing: the type scale uses normal tracking" },
 	{ re: /(?<![\w-])uppercase(?![\w-])/, why: "all caps: write labels in sentence case" },
 	{ re: /letter-spacing\s*:/, why: "letter spacing: the type scale uses normal tracking" },
 	{ re: /font-size:\s*([0-9]|1[01](\.\d+)?)px|font-size:\s*0\.(?:[0-6]\d*|7(?:[0-4]\d*)?)rem/, why: "font size below 12px: use var(--text-sm) or larger", unless: (m, path) => TINY.test(path) && /\b11px/.test(m) },
-	{ re: /(?<![\w-])text-tiny(?![\w-])|var\(--text-xs\)/, why: "the 11px step is for counts, badges, keys and the status bar: use text-small", unless: (_m, path) => TINY.test(path) },
+	{ re: /(?<![\w-])text-tiny(?![\w-])|var\(--text-xs\)/, why: "the 11px step is for counts, badges, keys and the status bar: use text-sm", unless: (_m, path) => TINY.test(path) },
+	{ re: /(?<![\w-])(?:[\w-]+(?:\[[^\]]*\])?:)*text-(?:small|body)(?![\w-])/, why: "removed at F54: use text-sm or text-md (Pane's steps)" },
+	{ re: /(?<![\w-])(?:[\w-]+(?:\[[^\]]*\])?:)*[a-z]+(?:-[a-z]+)?-(?:gray-(?:1[0-2]|[1-9])|brand-[a-z]+)(?![\w-])|var\(--gray-\d+\)/, why: "removed at F54: use Pane's tokens (`bg-(--panel)`, `text-(--text-3)`, `var(--brand-*)`; docs/design/tokens.md)" },
 	{ re: /border(?:-(?:top|bottom)-(?:left|right))?-radius:\s*[^;"}\n]*?(?<![\w-])(?!99+px)(?:[1-9]\d*(?:\.\d+)?|0?\.\d+)(?:px|rem|em)/, why: "radius off Pane's corners: use var(--radius-control), var(--radius-panel), var(--r-*), 50% or 999px", only: /\.svelte$|\.css$/ },
 	{ re: /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])/, why: "raw hex colour: use a token", only: /\.svelte$|\.css$/ },
 	{ re: removedRe, why: "removed colour token: see docs/design/tokens.md" },

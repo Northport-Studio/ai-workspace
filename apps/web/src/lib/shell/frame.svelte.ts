@@ -1,16 +1,16 @@
 import type { Preferences, ShellPrefs, ShellRightPanel } from "@yard/shared/contract";
 import { shellParts, type FeatureKey, type ShellParts } from "@yard/shared/mod";
 import { shellMode, type ShellMode } from "#lib/breakpoints.ts";
-import { FRAME_KEY, type BrowserFrame } from "#lib/state/layout.svelte.ts";
+
 
 /**
  * The app shell's frame (plan F36): how wide the sidebar, the right panel and the bottom panel are, which are open,
  * which rail apps are hidden. Kept twice: in this browser (`yard:shell`, read at once so the first paint is right) and
  * on the person's account (`prefs.shell`, so it follows them). The account copy wins once it has been read.
  *
- * A browser that never had the new shell starts from the old workspace frame (`yard:frame`, `#lib/state/layout`):
- * its sidebar width and open state and its bottom panel carry over. The old key is left for the old frame, which
- * still reads it until F47 removes it.
+ * A browser that never had the new shell starts from the old workspace frame (`yard:frame`, gone with F54):
+ * its sidebar width and open state and its bottom panel carry over. The old keys (the old frame, the old shell
+ * switch `yard:shell-flag`) are read once, carried over, and removed.
  */
 
 /** The sidebar: its default width and how far its edge is dragged. */
@@ -22,8 +22,21 @@ export const BOTTOM = { height: 280, min: 120, kept: 200 } as const;
 
 /** This browser's copy of the frame. */
 export const SHELL_KEY = "yard:shell";
-/** This browser's choice of shell (`?shell=pane` / `?shell=old` set it). */
-export const SHELL_FLAG_KEY = "yard:shell-flag";
+/** The old workspace frame's copy in this browser, read once to start from. */
+export const FRAME_KEY = "yard:frame";
+/** The old keys: the old frame, the old switch between the classic chrome and this shell (F54). Removed when read. */
+const OLD_KEYS = [FRAME_KEY, "yard:shell-flag"] as const;
+
+/** What the old workspace frame stored, as far as it still means something. */
+type OldFrame = {
+	sidebarOpen?: boolean;
+	sidebarWidth?: number;
+	docPanelWidth?: number;
+	chatSize?: { dockWidth?: number };
+	chatCollapsed?: boolean;
+	panel?: string | null;
+	panelHeight?: number;
+};
 
 const clamp = (n: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, n)));
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -34,7 +47,7 @@ export const clampRightPanel = (px: number): number => clamp(px, RIGHT_PANEL.min
 export const clampBottom = (px: number, mainHeight = 0): number => clamp(px, BOTTOM.min, mainHeight > 0 ? Math.max(BOTTOM.min, mainHeight - BOTTOM.kept) : 4000);
 
 /** The new shell's frame from the old workspace frame (`yard:frame`): what it had that still means something. */
-export function migrateFrame(old: BrowserFrame | null | undefined): ShellPrefs {
+export function migrateFrame(old: OldFrame | null | undefined): ShellPrefs {
 	if (!old || typeof old !== "object") return {};
 	const out: ShellPrefs = {};
 	if (typeof old.sidebarOpen === "boolean") out.sidebarOpen = old.sidebarOpen;
@@ -42,7 +55,8 @@ export function migrateFrame(old: BrowserFrame | null | undefined): ShellPrefs {
 	if (old.panel === "terminal" || old.panel === "git") out.bottomOpen = true;
 	if (num(old.panelHeight)) out.bottomHeight = clampBottom(old.panelHeight);
 	// The chat column beside a page is the chat app's right panel now.
-	if (num(old.chatSize?.dockWidth)) out.rightPanel = { chat: { open: !old.chatCollapsed, width: clampRightPanel(old.chatSize.dockWidth) } };
+	const dock = old.chatSize?.dockWidth;
+	if (num(dock)) out.rightPanel = { chat: { open: !old.chatCollapsed, width: clampRightPanel(dock) } };
 	return out;
 }
 
@@ -51,7 +65,7 @@ export function readShellPrefs(value: unknown): ShellPrefs {
 	if (!value || typeof value !== "object") return {};
 	const v = value as Record<string, unknown>;
 	const out: ShellPrefs = {};
-	if (typeof v.v2 === "boolean") out.v2 = v.v2;
+
 	if (typeof v.sidebarOpen === "boolean") out.sidebarOpen = v.sidebarOpen;
 	if (num(v.sidebarWidth)) out.sidebarWidth = clampSidebar(v.sidebarWidth);
 	if (typeof v.bottomOpen === "boolean") out.bottomOpen = v.bottomOpen;
@@ -80,30 +94,11 @@ export function readShellPrefs(value: unknown): ShellPrefs {
 	return out;
 }
 
-/**
- * Whether the new shell is on: `?shell=pane` or `?shell=old` in the address decides (and is remembered in this
- * browser), else what this browser remembered, else the account's `prefs.shell.v2`. On by default since F47: only
- * `?shell=old`, a browser that remembers it, or an account that turned it off keeps the old chrome.
- */
-export function shellFlag(param: string | null, remembered: string | null, account: boolean | undefined): boolean {
-	if (param === "pane" || param === "v2") return true;
-	if (param === "old" || param === "v1") return false;
-	if (remembered === "pane") return true;
-	if (remembered === "old") return false;
-	return account !== false;
-}
-
-/** `shellFlag` against this browser: a `?shell=` given is remembered here, so the next page keeps it. */
-export function readShellFlag(param: string | null, storage: Pick<Storage, "getItem" | "setItem"> | null, account: boolean | undefined): boolean {
-	const on = shellFlag(param, storage?.getItem(SHELL_FLAG_KEY) ?? null, account);
-	if (param !== null && storage && ["pane", "v2", "old", "v1"].includes(param)) storage.setItem(SHELL_FLAG_KEY, on ? "pane" : "old");
-	return on;
-}
 
 /** What the frame needs from the app: the account's preferences, this browser's storage and the window's width. */
 export interface FrameDeps {
 	prefs: { readonly value: Preferences; update(change: Preferences): void; onLoad(fn: (value: Preferences) => void): () => void };
-	storage: Pick<Storage, "getItem" | "setItem"> | null;
+	storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
 	width: () => number;
 }
 
@@ -173,11 +168,12 @@ export class ShellFrame {
 			}
 		};
 		const mine = parse(SHELL_KEY);
-		if (mine) return readShellPrefs(mine);
-		// First time in the new shell in this browser: start from the old frame, and remember it as ours.
-		const migrated = migrateFrame(parse(FRAME_KEY) as BrowserFrame | null);
-		if (Object.keys(migrated).length) storage.setItem(SHELL_KEY, JSON.stringify(migrated));
-		return migrated;
+		// First time in the shell in this browser: start from the old frame, and remember it as ours.
+		const migrated = mine ? null : migrateFrame(parse(FRAME_KEY) as OldFrame | null);
+		if (migrated && Object.keys(migrated).length) storage.setItem(SHELL_KEY, JSON.stringify(migrated));
+		// The old keys are read once: carried over (or not needed), then forgotten.
+		for (const key of OLD_KEYS) if (storage.getItem(key) !== null) storage.removeItem(key);
+		return mine ? readShellPrefs(mine) : migrated!;
 	}
 
 	#apply(p: ShellPrefs): void {

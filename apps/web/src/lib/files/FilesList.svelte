@@ -147,14 +147,14 @@
 
 {#snippet cells(item: ListItem)}
 	{@const row = byKey.get(item.id)!}
-	<span class="truncate text-fg-muted" data-file-kind>{kindWord(row)}{#if row.status}<span class="text-fg-subtle"> · {row.status}</span>{/if}</span>
-	{#if withBy}<span class="truncate text-fg-muted">{row.by ?? ""}</span>{/if}
+	<span class="truncate text-(--text-2)" data-file-kind>{kindWord(row)}{#if row.status}<span class="text-fg-subtle"> · {row.status}</span>{/if}</span>
+	{#if withBy}<span class="truncate text-(--text-2)">{row.by ?? ""}</span>{/if}
 {/snippet}
 
 {#snippet renameField(item: ListItem)}
 	{@const row = byKey.get(item.id)!}
 	<!-- svelte-ignore a11y_autofocus -->
-	<input class="h-8 min-w-0 rounded-control border border-gray-9 bg-surface px-2 text-body text-fg" aria-label={`New name for ${row.title}`} value={row.title} autofocus onclick={(event) => event.stopPropagation()} onkeydown={(event) => (event.stopPropagation(), event.key === "Enter" ? list.rename(row, event.currentTarget.value) : event.key === "Escape" && (list.renaming = null))} onblur={(event) => list.rename(row, event.currentTarget.value)} />
+	<input class="h-8 min-w-0 rounded-(--r-2) border border-(--text-3) bg-(--panel) px-2 text-(length:--text-md) text-fg" aria-label={`New name for ${row.title}`} value={row.title} autofocus onclick={(event) => event.stopPropagation()} onkeydown={(event) => (event.stopPropagation(), event.key === "Enter" ? list.rename(row, event.currentTarget.value) : event.key === "Escape" && (list.renaming = null))} onblur={(event) => list.rename(row, event.currentTarget.value)} />
 {/snippet}
 
 <div class="flex flex-col gap-4" data-files-list={embedded ? "search" : ""}>
@@ -175,7 +175,7 @@
 		<!-- On a phone the chips scroll in their own row, cut hard at its edge (no fade: the contract forbids them). -->
 		<div class="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:thin]" role="group" aria-label="Kind">
 			{#each list.filters as chip (chip.id)}
-				<Button variant="secondary" size="sm" class={cx("flex-none", list.filter !== chip.id && "border-gray-9 text-fg-muted")} pressed={list.filter === chip.id} onclick={() => ((list.filter = chip.id), (list.showAll = false))} data-files-filter={chip.id}>{chip.label} <span class="font-normal">{chip.id === "message" ? messageFiles.files.length : (list.counts[chip.id] ?? 0)}</span></Button>
+				<Button variant="secondary" size="sm" class={cx("flex-none", list.filter !== chip.id && "border-(--text-3) text-(--text-2)")} pressed={list.filter === chip.id} onclick={() => ((list.filter = chip.id), (list.showAll = false))} data-files-filter={chip.id}>{chip.label} <span class="font-normal">{chip.id === "message" ? messageFiles.files.length : (list.counts[chip.id] ?? 0)}</span></Button>
 			{/each}
 		</div>
 		{#if everything}
@@ -189,20 +189,20 @@
 				{#if anyFilter}<Button variant="ghost" size="sm" onclick={() => ((list.status = "any"), (list.person = "any"), (list.date = "any"), (list.project = "any"))} data-everything-clear-filters>Clear filters</Button>{/if}
 			</div>
 		{/if}
-		<a href={browseHref} class="ml-auto inline-flex h-8 items-center gap-2 rounded-control px-2 text-small font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg max-sm:order-last max-sm:ml-0 max-sm:h-11" data-files-browse><Icon name="folder" size={16} />Browse folders</a>
+		<a href={browseHref} class="ml-auto inline-flex h-8 items-center gap-2 rounded-(--r-2) px-2 text-(length:--text-sm) font-medium text-(--text-2) no-underline hover:bg-surface-hover hover:text-fg max-sm:order-last max-sm:ml-0 max-sm:h-11" data-files-browse><Icon name="folder" size={16} />Browse folders</a>
 	</div>
 
 	{#if list.folder && list.entities}
 		{@const folder = list.entities.folders.find((f) => f.id === list.folder)}
-		<div class="flex items-center gap-2 text-body" data-everything-folder={list.folder}>
-			<Icon name="folder" size={16} class="flex-none text-fg-muted" />
+		<div class="flex items-center gap-2 text-(length:--text-md)" data-everything-folder={list.folder}>
+			<Icon name="folder" size={16} class="flex-none text-(--text-2)" />
 			<b class="min-w-0 truncate font-semibold text-fg">{folder?.title ?? "Folder"}</b>
-			<span class="text-small text-fg-muted">Links to things kept where they are</span>
+			<span class="text-(length:--text-sm) text-(--text-2)">Links to things kept where they are</span>
 			<Button variant="ghost" size="sm" class="ml-auto" onclick={() => (list.folder = null)}>All of Everything</Button>
 		</div>
 	{/if}
 	{#if everything && list.filter === "files" && treeNodes.length}
-		<div class="rounded-panel border border-line bg-surface p-2" data-everything-tree>
+		<div class="rounded-(--r-3) border border-line bg-(--panel) p-2" data-everything-tree>
 			<FileTree
 				icons
 				label="Files"
@@ -220,7 +220,7 @@
 			/>
 		</div>
 	{:else if list.filter === "message"}
-		{#if !fromMessages.length}<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-files-empty="messages">{list.query.trim() ? `No file sent in your conversations matches "${list.query.trim()}"` : "No files were sent in your conversations yet."}</p>{/if}
+		{#if !fromMessages.length}<p class="m-0 rounded-(--r-3) border border-line bg-(--panel) px-6 py-8 text-(length:--text-md) text-(--text-2)" data-files-empty="messages">{list.query.trim() ? `No file sent in your conversations matches "${list.query.trim()}"` : "No files were sent in your conversations yet."}</p>{/if}
 	{:else if list.found.length}
 		<ListTable label="Files" columns={COLUMNS} heads={[{ label: "Name" }, { label: "Kind" }, ...(withBy ? [{ label: "Edited by" }] : []), { label: "Edited", end: true, sort: list.sort }]} checked={list.allState} onselectall={() => list.selectAll()} onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")}>
 			{#each list.shown as row, at (row.key)}
@@ -253,24 +253,24 @@
 		</ListTable>
 	{:else if list.rows.length}
 		<!-- A search or a kind with nothing in it: it says so, and offers the way back to every file. -->
-		<div class="flex flex-col items-start gap-2 rounded-panel border border-line bg-surface px-6 py-6" data-files-empty="search">
-			<b class="text-body font-semibold text-fg">{list.query.trim() ? `No files match "${list.query.trim()}"` : "No files of this kind"}</b>
-			<span class="text-small text-fg-muted">{list.query.trim() ? "Try fewer words, or look in all kinds." : "Look in all kinds."}</span>
+		<div class="flex flex-col items-start gap-2 rounded-(--r-3) border border-line bg-(--panel) px-6 py-6" data-files-empty="search">
+			<b class="text-(length:--text-md) font-semibold text-fg">{list.query.trim() ? `No files match "${list.query.trim()}"` : "No files of this kind"}</b>
+			<span class="text-(length:--text-sm) text-(--text-2)">{list.query.trim() ? "Try fewer words, or look in all kinds." : "Look in all kinds."}</span>
 			<Button variant="secondary" size="sm" onclick={() => (list.query.trim() ? (list.query = "") : (list.filter = "all"))} data-files-clear-search>{list.query.trim() ? "Clear the search" : "Show all kinds"}</Button>
 		</div>
 	{:else}
-		<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-files-empty>No files yet. Upload one, or make a doc, a sheet or a prototype.</p>
+		<p class="m-0 rounded-(--r-3) border border-line bg-(--panel) px-6 py-8 text-(length:--text-md) text-(--text-2)" data-files-empty>No files yet. Upload one, or make a doc, a sheet or a prototype.</p>
 	{/if}
 	{#if fromMessages.length}
 		<section class="flex flex-col gap-2" data-files-messages>
-			<h2 class="m-0 text-body font-semibold text-fg">Messages</h2>
-			<ul class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface p-0">
+			<h2 class="m-0 text-(length:--text-md) font-semibold text-fg">Messages</h2>
+			<ul class="m-0 flex list-none flex-col rounded-(--r-3) border border-line bg-(--panel) p-0">
 				{#each fromMessages as file (file.messageId + file.path)}
 					<li>
-						<a class="flex items-center gap-3 px-4 py-2 text-body text-fg no-underline hover:bg-surface-hover" href={`${list.base}/inbox?c=${file.conversation.id}`} data-message-file={file.path}>
-							<Icon name={/\.(png|jpe?g|gif|webp|svg|avif)$/i.test(file.path) ? "image" : "file"} size={16} class="flex-none text-fg-muted" />
+						<a class="flex items-center gap-3 px-4 py-2 text-(length:--text-md) text-fg no-underline hover:bg-surface-hover" href={`${list.base}/inbox?c=${file.conversation.id}`} data-message-file={file.path}>
+							<Icon name={/\.(png|jpe?g|gif|webp|svg|avif)$/i.test(file.path) ? "image" : "file"} size={16} class="flex-none text-(--text-2)" />
 							<span class="min-w-0 flex-1 truncate">{messageFileName(file.path)}</span>
-							<span class="truncate text-small text-fg-muted">{conversationLabel(file.conversation)} · {file.by.name.split(" ")[0]} · {relativeTime(file.at)}</span>
+							<span class="truncate text-(length:--text-sm) text-(--text-2)">{conversationLabel(file.conversation)} · {file.by.name.split(" ")[0]} · {relativeTime(file.at)}</span>
 						</a>
 					</li>
 				{/each}
@@ -279,17 +279,17 @@
 	{/if}
 	{#if list.query.trim()}
 		<section class="flex flex-col gap-2" data-files-content>
-			<h2 class="m-0 text-body font-semibold text-fg">Found inside files</h2>
+			<h2 class="m-0 text-(length:--text-md) font-semibold text-fg">Found inside files</h2>
 			<SearchList results={content.results} base={list.base} linked={linked?.ref ?? null} onlinked={openLinked} onaction={(id, result) => void act(id, result)} onopen={(href) => void goto(href)} searching={content.searching} more={!!content.cursor} onmore={() => void content.run(true)} empty={`No file says “${list.query.trim()}”.`} />
 		</section>
 	{/if}
 	{#if linked && list.workspaceId}
 		<section class="flex flex-col gap-2" data-files-linked-panel>
 			<div class="flex items-center gap-2">
-				<h2 class="m-0 min-w-0 flex-1 truncate text-body font-semibold text-fg">Linked · {linked.title}</h2>
+				<h2 class="m-0 min-w-0 flex-1 truncate text-(length:--text-md) font-semibold text-fg">Linked · {linked.title}</h2>
 				<Button variant="ghost" size="sm" onclick={() => (linked = null)}>Close</Button>
 			</div>
-			<div class="rounded-panel border border-line bg-surface">
+			<div class="rounded-(--r-3) border border-line bg-(--panel)">
 				{#if entity}
 					<EntityLinkedPanel state={entity} title={linked.title || "Untitled"} canEdit={list.canEdit} me={list.me} />
 				{/if}
@@ -306,17 +306,17 @@
 	<Menu anchor={newAt} placement="bottom-end" width={220} label="New file" onclose={() => (newAt = null)}>
 		{#each list.makes as make (make.id)}
 			<MenuItem onselect={() => ((newAt = null), make.onselect())}>
-				{#snippet leading()}<Icon name={make.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
+				{#snippet leading()}<Icon name={make.icon} size={16} class="flex-none text-(--text-2)" />{/snippet}
 				<span data-new-resource={make.id}>{make.label}</span>
 			</MenuItem>
 		{/each}
 		<MenuDivider />
 		<MenuItem onselect={() => ((newAt = null), void openConnectRepos())}>
-			{#snippet leading()}<Icon name="book-marked" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="book-marked" size={16} class="flex-none text-(--text-2)" />{/snippet}
 			<span data-new-resource="repo">Connect a repository…</span>
 		</MenuItem>
 		<MenuItem onselect={() => ((newAt = null), void openSettings("repositories"))}>
-			{#snippet leading()}<Icon name="settings" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="settings" size={16} class="flex-none text-(--text-2)" />{/snippet}
 			Manage repositories
 		</MenuItem>
 	</Menu>
@@ -326,13 +326,13 @@
 	<Menu anchor={list.picking.anchor} placement="top-start" width={280} label="Add to a folder" onclose={() => (list.picking = null)}>
 		{#each list.entities.folders as folder (folder.id)}
 			<MenuItem onselect={() => void list.toFolder({ id: folder.id })}>
-				{#snippet leading()}<Icon name="folder" size={16} class="flex-none text-fg-muted" />{/snippet}
+				{#snippet leading()}<Icon name="folder" size={16} class="flex-none text-(--text-2)" />{/snippet}
 				<span class="truncate" data-everything-folder-target={folder.id}>{folder.title}</span>
 			</MenuItem>
 		{/each}
 		{#if list.entities.folders.length}<MenuDivider />{/if}
 		<form class="flex items-center gap-2 px-2 py-1" onsubmit={(event) => (event.preventDefault(), newFolder.trim() && void list.toFolder({ title: newFolder }), (newFolder = ""))}>
-			<input class="h-8 min-w-0 flex-1 rounded-control border border-line bg-surface px-2 text-small text-fg" aria-label="New folder's name" placeholder="New folder…" bind:value={newFolder} onkeydown={(event) => event.stopPropagation()} data-everything-new-folder />
+			<input class="h-8 min-w-0 flex-1 rounded-(--r-2) border border-line bg-(--panel) px-2 text-(length:--text-sm) text-fg" aria-label="New folder's name" placeholder="New folder…" bind:value={newFolder} onkeydown={(event) => event.stopPropagation()} data-everything-new-folder />
 			<Button type="submit" variant="secondary" size="sm" disabled={!newFolder.trim()}>Add</Button>
 		</form>
 	</Menu>
@@ -341,7 +341,7 @@
 	<Menu anchor={list.picking.anchor} placement="top-start" width={280} label={id === "project" ? "Add to a project" : "Move to a project"} onclose={() => (list.picking = null)}>
 		{#each list.projects as project (project.id)}
 			<MenuItem onselect={() => void (id === "project" ? list.toProject(project) : list.moveTo(project))}>
-				{#snippet leading()}<Icon name="layers" size={16} class="flex-none text-fg-muted" />{/snippet}
+				{#snippet leading()}<Icon name="layers" size={16} class="flex-none text-(--text-2)" />{/snippet}
 				<span class="truncate" data-files-target={project.slug}>{project.title}</span>
 			</MenuItem>
 		{/each}

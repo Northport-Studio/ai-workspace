@@ -85,7 +85,7 @@
 <svelte:head><title>{proto?.block ? proto.title : "Prototype"}</title></svelte:head>
 
 {#if missing}
-	<div class="grid flex-1 place-items-center p-6 text-body text-fg-muted" data-prototype-state="missing">This prototype is not there, or you cannot open it.</div>
+	<div class="grid flex-1 place-items-center p-6 text-md text-fg-muted" data-prototype-state="missing">This prototype is not there, or you cannot open it.</div>
 {:else if parts && proto}
 	<PrototypePage {session} phone={viewport.phone} {parts} {proto} />
 {:else}

@@ -3,9 +3,10 @@
 	 * Where a mod's page goes (plan 17). A mod's page is its view `views/page.json` (slot `pane.tab`, id `page`), and its
 	 * addresses come from the mod alone: `/<mod id>`, plus the address of each part of the modules its page draws
 	 * (`module: { src: "yard:plan" }` draws `mods/plan/pages/`, so `/plan` and `/calendar`; `#lib/mods/modules.ts`). No
-	 * route reserves them: an address the app has no route for comes to the workspace's catch-all, and this slot draws
-	 * the page of the mod on here that has it. A copy of a mod under another name, or an imported one, gets its pages the
-	 * same way. The app's own routes always come first, so a mod cannot take one of them.
+	 * route reserves them: an address under a project the app has no route for comes to the project's catch-all
+	 * (`[scope]/[app]/[...rest]`), and this slot draws the page of the mod on here that has it. A copy of a mod under
+	 * another name, or an imported one, gets its pages the same way. The app's own routes always come first, so a mod
+	 * cannot take one of them.
 	 *
 	 * With no mod on here for the address, but one this build ships for it that is off, the slot says that mod is off
 	 * and links to it; turned on again, the page is back at the same URL. While the mods are still loading, the page is
@@ -13,7 +14,7 @@
 	 */
 	import { moduleRefs } from "@yard/shared/view";
 	import type { Snippet } from "svelte";
-	import { moduleRoutes, matchRoute, routeRank, workspacePath } from "#lib/mods/modules.ts";
+	import { moduleRoutes, matchRoute, routeRank } from "#lib/mods/modules.ts";
 	import { MODULES } from "#lib/mods/shipped.ts";
 	import FeatureOff from "#lib/mods/FeatureOff.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -22,13 +23,11 @@
 	import ViewSlot from "./ViewSlot.svelte";
 
 	interface Props {
-		/** The address the person is at. */
-		pathname: string;
-		/** The app has a route of its own for it (not the catch-all): that route draws it. */
-		routed: boolean;
+		/** The address under the project (`/calendar/c1`). */
+		path: string;
 		/** The mods here were read once (the registry holds what is on). */
 		loaded: boolean;
-		/** The workspace's base URL. */
+		/** The project's base URL. */
 		base: string;
 		/** The views the app knows (`viewRegistry`). */
 		registry: ViewRegistry;
@@ -38,12 +37,11 @@
 		theme?: "light" | "dark";
 		/** The workspace, for what a page's frame opens in the app (the picker, the start box, a ticket's doc). */
 		session?: WorkspaceSession | null;
-		/** The route's page: the app's own, or the catch-all's "no page here". */
+		/** "No page here". */
 		children: Snippet;
 	}
-	let { pathname, routed, loaded, base, registry, workspaceId, context = {}, open, theme = "light", session = null, children }: Props = $props();
+	let { path, loaded, base, registry, workspaceId, context = {}, open, theme = "light", session = null, children }: Props = $props();
 
-	const path = $derived(routed ? null : workspacePath(pathname));
 	/** The page views of the mods on here, by the mods the registry holds. */
 	const active = $derived(registry.forSlot("pane.tab").filter((entry) => entry.key === `${entry.mod}/page`));
 	const found = $derived(path ? pageAt(active, path) : null);

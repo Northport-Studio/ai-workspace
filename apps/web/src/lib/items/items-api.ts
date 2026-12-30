@@ -16,6 +16,7 @@ import { auth } from "#lib/state/auth.svelte.ts";
 import { TerminalList } from "#lib/terminal/list.svelte.ts";
 import { ItemChanges } from "./changes.svelte.ts";
 import type { ItemContainer, ItemPageDeps, ItemTools } from "./item.svelte.ts";
+import type { ItemReposDeps, RepoChoice } from "./item-repos.svelte.ts";
 import type { ItemsDeps } from "./items.svelte.ts";
 
 const ITEM_EVENTS = ["item.created", "item.changed", "item.moved", "item.deleted", "item.relation", "queue.changed"] as const;
@@ -38,6 +39,21 @@ export function httpItems(extra: Pick<ItemsDeps, "undo" | "toast">): ItemsDeps {
 		remove: async (id) => (await unwrap(api.DELETE("/v1/items/{id}", { params: { path: { id } } }))) as Item,
 		restore: async (id) => (await unwrap(api.POST("/v1/items/{id}/restore", { params: { path: { id } } }))) as Item,
 		follow: (project, onchange) => subscribeTopic("project", project, ITEM_EVENTS, () => onchange()),
+	};
+}
+
+/** An item's own repositories (`ItemRepos`): the project's mounted ones, a new one, and the item's choice. */
+export function httpItemRepos(toast?: Toast): ItemReposDeps {
+	const choice = (repo: { id: string; fullName: string; slug: string }): RepoChoice => ({ id: repo.id, fullName: repo.fullName, slug: repo.slug });
+	return {
+		mounted: async (ws) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }))).repos.map((m) => choice(m.repo)),
+		async create(org, ws, name) {
+			const repo = await unwrap(api.POST("/v1/orgs/{org}/repos/new", { params: { path: { org } }, body: { name, private: true } }));
+			await unwrap(api.POST("/v1/workspaces/{ws}/repos", { params: { path: { ws } }, body: { repoId: repo.id } }));
+			return choice(repo);
+		},
+		save: async (id, repoIds) => (await unwrap(api.PATCH("/v1/items/{id}", { params: { path: { id } }, body: { repoIds } }))) as Item,
+		toast,
 	};
 }
 

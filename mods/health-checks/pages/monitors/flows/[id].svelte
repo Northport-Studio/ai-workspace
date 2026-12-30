@@ -155,13 +155,13 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="flow" data-flow-id={id} data-flow-draft={draft ? "" : undefined}>
 	<header class="flex min-h-14 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-bg px-6 py-2 max-sm:px-4" data-monitors-row>
-		<a href={sectionHref(base, "flows")} class="-ml-2 flex h-8 flex-none items-center gap-1.5 rounded-control px-2 text-small text-fg-muted no-underline hover:bg-surface-hover hover:text-fg" data-tip="Back to Monitors" data-monitors-back>
+		<a href={sectionHref(base, "flows")} class="-ml-2 flex h-8 flex-none items-center gap-1.5 rounded-control px-2 text-sm text-fg-muted no-underline hover:bg-surface-hover hover:text-fg" data-tip="Back to Monitors" data-monitors-back>
 			<Icon name="arrow-left" size={16} /><span class="sr-only">Monitors</span>
 		</a>
 		{#if flow}
 			<h1 class="m-0 min-w-0 flex-[0_1_auto] truncate text-h2 font-bold max-sm:basis-[calc(100%-3rem)] max-sm:whitespace-normal" title={flow.name} data-flow-title>{flow.name}</h1>
 			<span class="flex min-w-0 flex-none items-center gap-2">
-				{#if draft}<span class="inline-flex h-6 flex-none items-center rounded-control bg-surface-hover px-2 text-small font-medium text-fg-muted" data-draft-word>Draft</span>{/if}
+				{#if draft}<span class="inline-flex h-6 flex-none items-center rounded-control bg-surface-hover px-2 text-sm font-medium text-fg-muted" data-draft-word>Draft</span>{/if}
 				{#if status && statusLine}<span data-flow-status={status.label}><Status label={statusLine} tone={status.tone} variant="plain" /></span>{/if}
 			</span>
 			<span class="ml-auto flex flex-none flex-wrap items-center gap-2" data-flow-actions>
@@ -191,10 +191,10 @@
 			<div class="flex w-full max-w-[1064px] flex-col gap-5 px-6 pb-16 pt-6 max-sm:px-4 max-sm:pt-4">
 				{#if draft}
 					<section class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-panel border border-dashed border-line-strong bg-surface p-4" data-flow-draft-note>
-						<p class="m-0 min-w-0 flex-1 text-body text-fg">
+						<p class="m-0 min-w-0 flex-1 text-md text-fg">
 							<b class="font-semibold">This flow is a draft{project ? ` made in project ${project.title}` : ""}.</b>
 							{#if blocked.length}
-								It cannot run until it has {blocked.length === 1 ? "a value" : "values"} for <span class="font-mono text-small" data-flow-missing>{blocked.join(", ")}</span>.
+								It cannot run until it has {blocked.length === 1 ? "a value" : "values"} for <span class="font-mono text-sm" data-flow-missing>{blocked.join(", ")}</span>.
 							{:else}
 								It does not run on its schedule or alert until {project ? "it is merged into the workspace" : "you turn it on"}. It can be run by hand.
 							{/if}
@@ -213,27 +213,27 @@
 				<section class="flex min-w-0 flex-col gap-3" aria-labelledby="flow-runs" data-flow-history>
 					<div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
 						<h2 id="flow-runs" class="m-0 flex-1 text-h3 font-bold">{history.runs?.length ? history.summary : "Runs"}</h2>
-						<span class="text-small text-fg-muted">{where}</span>
+						<span class="text-sm text-fg-muted">{where}</span>
 					</div>
 					{#if history.runs === null}
-						<p class="m-0 text-small text-fg-muted" role="status">Loading the runs.</p>
+						<p class="m-0 text-sm text-fg-muted" role="status">Loading the runs.</p>
 					{:else if history.runs.length}
 						<HistoryBars variant="strip" bars={history.bars} label={history.summary} selected={history.runs.findIndex((r) => r.id === picked?.id)} onselect={(i) => void history.pick(i)} />
-						<div class="flex justify-between text-small text-fg-muted" aria-hidden="true"><span>{runTime(history.runs[0]!.startedAt)}</span><span>{runTime(history.runs.at(-1)!.startedAt)}</span></div>
+						<div class="flex justify-between text-sm text-fg-muted" aria-hidden="true"><span>{runTime(history.runs[0]!.startedAt)}</span><span>{runTime(history.runs.at(-1)!.startedAt)}</span></div>
 						<div class="flex flex-wrap gap-x-4 gap-y-1">
 							{#if counts.passed}<Status label="{counts.passed} passed" tone="ok" variant="plain" />{/if}
 							{#if counts.failed}<Status label={counts.failed} tone="danger" variant="plain" />{/if}
 						</div>
 					{:else}
-						<p class="m-0 text-small text-fg-muted">It has not run yet.</p>
+						<p class="m-0 text-sm text-fg-muted">It has not run yet.</p>
 					{/if}
 				</section>
 
 				<section class="flex min-w-0 flex-col gap-3" aria-labelledby="flow-steps" data-flow-steps data-flow-running={live ? "" : undefined}>
 					<div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
 						<h2 id="flow-steps" class="m-0 flex-1 text-h3 font-bold">{pickedLast ? "Steps in the last run" : `Steps in the run at ${picked ? runTime(picked.startedAt) : ""}`}</h2>
-						{#if live && pickedLast}<span class="flex items-center gap-2 text-small text-fg-muted" role="status"><Spinner size={14} />Running</span>
-						{:else}<span class="text-small text-fg-muted">{picked ? `${runTime(picked.startedAt)}, ` : ""}{flow.steps.length} {flow.steps.length === 1 ? "step" : "steps"}</span>{/if}
+						{#if live && pickedLast}<span class="flex items-center gap-2 text-sm text-fg-muted" role="status"><Spinner size={14} />Running</span>
+						{:else}<span class="text-sm text-fg-muted">{picked ? `${runTime(picked.startedAt)}, ` : ""}{flow.steps.length} {flow.steps.length === 1 ? "step" : "steps"}</span>{/if}
 					</div>
 					{#if steps.length}
 						<div role="list" class="flex min-w-0 flex-col rounded-panel border border-line bg-surface">
@@ -242,7 +242,7 @@
 							{/each}
 						</div>
 					{:else}
-						<p class="m-0 text-small text-fg-muted">No steps yet. A step is one HTTP request with the checks its answer must pass. Edit steps to add the first.</p>
+						<p class="m-0 text-sm text-fg-muted">No steps yet. A step is one HTTP request with the checks its answer must pass. Edit steps to add the first.</p>
 					{/if}
 				</section>
 
@@ -250,8 +250,8 @@
 					<section class="flex min-w-0 flex-col gap-3" aria-labelledby="flow-response" data-flow-response>
 						<h2 id="flow-response" class="m-0 text-h3 font-bold">Response of step {response.number}</h2>
 						<div class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface">
-							<div class="border-b border-line bg-bg-subtle px-3 py-1 font-mono text-small text-fg-muted">{response.head}</div>
-							{#if response.body}<pre class="m-0 max-h-80 overflow-auto whitespace-pre-wrap px-3 py-2 font-mono text-small text-fg [overflow-wrap:anywhere]">{response.body}</pre>{/if}
+							<div class="border-b border-line bg-bg-subtle px-3 py-1 font-mono text-sm text-fg-muted">{response.head}</div>
+							{#if response.body}<pre class="m-0 max-h-80 overflow-auto whitespace-pre-wrap px-3 py-2 font-mono text-sm text-fg [overflow-wrap:anywhere]">{response.body}</pre>{/if}
 						</div>
 					</section>
 				{/if}
@@ -260,13 +260,13 @@
 					<section class="flex min-w-0 flex-col gap-3" aria-labelledby="flow-recent" data-flow-recent>
 						<div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
 							<h2 id="flow-recent" class="m-0 flex-1 text-h3 font-bold">Recent runs</h2>
-							<span class="text-small text-fg-muted">{flow.lastRun ? `Last ran ${runTime(flow.lastRun.startedAt)}` : ""}{flow.nextRunAt && flow.active && !draft ? `, next at ${runTime(flow.nextRunAt)}` : ""}</span>
+							<span class="text-sm text-fg-muted">{flow.lastRun ? `Last ran ${runTime(flow.lastRun.startedAt)}` : ""}{flow.nextRunAt && flow.active && !draft ? `, next at ${runTime(flow.nextRunAt)}` : ""}</span>
 						</div>
 						<div class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface">
 							<div role="list" class="flex min-w-0 flex-col divide-y divide-line">
 								{#each shownRuns as item (item.id)}
 									{@const word = runStatus(item.status)}
-									<div role="listitem" class="grid min-h-10 min-w-0 grid-cols-[136px_120px_minmax(0,1fr)_64px_72px] items-center gap-3 py-1 pl-6 pr-3 text-small max-sm:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto] max-sm:pl-4" data-flow-run={item.id}>
+									<div role="listitem" class="grid min-h-10 min-w-0 grid-cols-[136px_120px_minmax(0,1fr)_64px_72px] items-center gap-3 py-1 pl-6 pr-3 text-sm max-sm:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto] max-sm:pl-4" data-flow-run={item.id}>
 										<span class="text-fg">{runTime(item.startedAt)}</span>
 										<Status label={word.label} tone={word.tone} variant="plain" />
 										<span class="min-w-0 truncate text-fg-muted max-sm:col-start-1 max-sm:col-end-3 max-sm:row-start-2">{runLine(item, flow.steps.length)}</span>
@@ -277,7 +277,7 @@
 							</div>
 							{#if recent.length > 5}
 								<div class="flex min-h-10 items-center justify-between gap-2 border-t border-line pl-6 pr-3 max-sm:pl-4">
-									<span class="text-small text-fg-muted">{shownRuns.length} of {recent.length} runs</span>
+									<span class="text-sm text-fg-muted">{shownRuns.length} of {recent.length} runs</span>
 									<Button variant="ghost" size="sm" onclick={() => (allRuns = !allRuns)}>{allRuns ? "Show fewer" : "Show all runs"}</Button>
 								</div>
 							{/if}
@@ -288,7 +288,7 @@
 				<div class="grid min-w-0 grid-cols-[minmax(0,1fr)_320px] items-start gap-4 max-lg:grid-cols-1">
 					<LinkedFilesPanel {store} kind="flow" {id} sources={flow.sources} {canEdit} toast={(text, tone) => shell.toast(text, tone)} />
 					<aside class="flex min-w-0 flex-col gap-1 rounded-panel border border-line bg-surface px-4 py-3" aria-label="Schedule" data-flow-summary>
-						<dl class="m-0 flex flex-col text-small">
+						<dl class="m-0 flex flex-col text-sm">
 							<div class="flex min-w-0 items-baseline justify-between gap-4 py-2" data-flow-last-run>
 								<dt class="flex-none text-fg-muted">Last run</dt>
 								<dd class="m-0 min-w-0 text-right text-fg">

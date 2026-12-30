@@ -40,6 +40,13 @@
 		return untrack(() => chat.start());
 	});
 
+	// My agent DMs live in the projects: list them again once the projects are there (after a reload) or change.
+	const projectIds = $derived((shell?.projects ?? []).map((p) => p.id).join());
+	$effect(() => {
+		if (!projectIds || !auth.user?.id) return;
+		untrack(() => void chat.loadAgentDms());
+	});
+
 	// A conversation is open: on a phone the list steps aside.
 	const open = $derived(!!page.params.conversation || !!page.params.chat);
 

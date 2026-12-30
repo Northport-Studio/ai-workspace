@@ -211,4 +211,28 @@ describe("agents in conversations", () => {
 		await settle();
 		expect(await t.deps.db.select().from(item).where(eq(item.title, "rewrite the pricing page"))).toEqual([]);
 	});
+
+	test("an agent DM: the agent in it answers every message, mentioned or not; elsewhere only a mention asks it", async () => {
+		const [ws] = await t.deps.db.query.workspace.findMany({ where: (w, { eq }) => eq(w.id, wsId) });
+		const [account] = await t.deps.db.insert(agentAccount).values({ userId: alex.id, provider: "codex", label: "Codex", status: "active", isActive: false }).returning();
+		const dm = await json<ConversationDto>(alex.post(`/v1/orgs/${ws!.orgId}/conversations`, { kind: "dm", members: [], visibility: "members" }));
+		expect((await alex.post(`/v1/conversations/${dm.id}/agents`, { agentAccountId: account!.id })).status).toBe(200);
+		const before = sent.length;
+		await alex.post(`/v1/conversations/${dm.id}/messages`, { body: "what is left on the history page?" });
+		await settle();
+		await alex.post(`/v1/conversations/${dm.id}/messages`, { body: "and after that" });
+		await settle();
+		const asked = sent.slice(before);
+		expect(asked.map((s) => s.text.includes("what is left on the history page?") || s.text.includes("and after that"))).toEqual([true, true]);
+		expect(asked.every((s) => s.userId === alex.id)).toBe(true);
+		// Mentioning it as well asks it once, not twice.
+		await alex.post(`/v1/conversations/${dm.id}/messages`, { body: "@codex one more" });
+		await settle();
+		expect(sent.length).toBe(before + 3);
+		// A DM with a person and no agent in it: a message without a mention asks nobody.
+		const people = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "dm", members: [sam.id] }));
+		await alex.post(`/v1/conversations/${people.id}/messages`, { body: "lunch?" });
+		await settle();
+		expect(sent.length).toBe(before + 3);
+	});
 });

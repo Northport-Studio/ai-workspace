@@ -4,10 +4,11 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey } from "./helpers.ts";
 
 /**
- * Chat (W33–W38) with the scripted agent answering: an agent DM at `/:org/chat/agent/<chat>` (the seeded project's
- * chat), its reply as it comes, Stop and the queue, steering a queued message into the running turn, the agent's
- * questions card and a reload in the middle of a turn; then an agent's conversation from Chat's list, asked by its
- * handle, and a project channel. One conversation: later tests rely on what earlier ones said.
+ * Chat (W33–W38) with the scripted agent answering: an agent DM started at `/:org/chat/agent/new` (a chat of the
+ * project's own, in no container), listed under the agents once it has a message, its reply as it comes, Stop and
+ * the queue, steering a queued message into the running turn, the agent's questions card and a reload in the middle
+ * of a turn; then an agent's conversation from Chat's list, which answers every message there (no mention needed),
+ * and a project channel. One conversation: later tests rely on what earlier ones said.
  */
 let e2e: E2E;
 let alex: Page;
@@ -41,12 +42,12 @@ async function send(text: string) {
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	// The API makes chats in a project's container only (a workspace chat of its own is refused, 410), so the DM is the
-	// seeded container's chat, opened at its Chat address.
-	const made = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/chats?container=${e2e.seeded.container!.id}`, { method: "POST", json: {} });
-	chatId = made.id;
-	alex = await e2e.open("alex", `/:org/chat/agent/${chatId}`);
+	// New agent DM: the app makes a chat of the project's own (no container) and moves to its address.
+	alex = await e2e.open("alex", `/:org/chat/agent/new`);
+	await alex.waitForURL(/\/chat\/agent\/cht_/, T);
+	chatId = alex.url().split("/").pop()!;
 	await alex.locator(`${DM}[data-agent-dm='${chatId}'] [data-composer-field]`).waitFor(T);
+	expect((await e2e.api<{ containerId: string | null }>("alex", `/v1/chats/${chatId}`)).containerId).toBeNull();
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -67,6 +68,9 @@ describe("an agent DM", () => {
 			const stored = (await chatState()).messages.filter((m) => m.role === "agent").pop()!;
 			expect(stored.text).toBe(`${first}\n\n${second}`);
 			await until("the stored reply shows", async () => flat(await lastAgent()), (t) => t.includes(flat(second)));
+			// With a message it is one of my agent DMs in Chat's list, after a reload too.
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await alex.locator(`[data-section='agents'] [data-chat-row='agent/${chatId}']`).waitFor(T);
 		}),
 		90_000,
 	);
@@ -166,7 +170,7 @@ describe("an agent DM", () => {
 	);
 
 	test(
-		"an agent in Chat's list opens its conversation; asked by its handle, it answers there",
+		"an agent in Chat's list opens its conversation; it answers a message there without being mentioned",
 		journey("chat-agent", pages, async () => {
 			await alex.goto(`${e2e.baseUrl}/${e2e.seeded.org.slug}/chat`, { waitUntil: "domcontentloaded" });
 			const agent = alex.locator("[data-chat-sidebar] [data-chat-row^='agent-']").first();
@@ -175,9 +179,9 @@ describe("an agent DM", () => {
 			// The agent's DM is made on first open and replaces the address.
 			await alex.waitForURL(/\/chat\/cnv_/, T);
 			const box = alex.locator("[data-composer-field]:visible").first();
-			await box.fill("@fake-agent hi\n@@say hello from the chat journey");
+			await box.fill("hi there\n@@say hello from the chat journey");
 			await box.press("Enter");
-			await alex.locator("[data-message]", { hasText: "@fake-agent hi" }).waitFor(T);
+			await alex.locator("[data-message]", { hasText: "hi there" }).waitFor(T);
 			const reply = alex.locator("[data-message]", { hasText: "Agent" }).filter({ hasText: "hello from the chat journey" });
 			await reply.waitFor({ timeout: 30_000 });
 		}),

@@ -7,6 +7,30 @@ change; when it finds something new, add it.
 
 ## Open work
 
+### Yard on Pane (0.73.0), the rest
+
+Done: the frame, every app, Settings, Machines, mod slots, the phone, the site, the docs and admin on Pane; the
+data migration (DM44: projects, items, machines, the object registry, layout v2, aliases); the folds into Items,
+Files, Apps, Automations, Runs, Docs and Prototypes, with `yard:calendar` split out; the redirects; the classic view
+removed. See [changelog.md](changelog.md) → 0.73.0. Still open:
+
+- **The DM44 cleanup, after the soak.** Only once the soak gate is open (30 days since the last go-live or rollback,
+  no rollback in them, every machine on a new enough `yard`) and each step is approved, in order: drop
+  `item.container_id` and `item.task_id`, the `task`, `container`, `entity_link` and `github_identity` tables, the
+  old event names, the `/v1/workspaces/…` alias, the layout v1 path helpers, and `backup-layout-v2/` on each
+  computer. Each step is gated and separate: [runbooks/migration-rollout.md](runbooks/migration-rollout.md).
+- **Machine settings with no page yet.** Hosting (domain, TLS, max apps, the free yrd.sh subdomain), rotating a
+  computer's token, how many agents run at once and a computer's direct address are not on Settings → Machines;
+  today they are the `yard runner` commands, `RUNNER_AGENT_CONCURRENCY` and `PUT /v1/orgs/{org}/runners/{id}/direct`.
+- **People settings with no page yet.** Changing a person's role in a project and turning public doc links off for
+  the organization are API calls only (`PUT /v1/workspaces/{ws}/share/members/{userId}`,
+  `PATCH /v1/orgs/{org}`). Leaving an organization has no button on the People page.
+- **The folded mods' old pages.** Their pages stay one release behind the redirects; remove them in the release
+  after 0.73.0, with the docs pages that only point to the new apps (plan, everything, actions, monitors).
+- **Dialogs (O58).** The dialogs left over from the classic view are replaced by pages and menus one by one; remove
+  the rest. The stat form (`StatFormHost.svelte`) is not mounted anywhere yet, so **Add → Stat** on a canvas may not
+  open it.
+
 ### Split panes, the rest
 
 - Every screen is a tab now, and a plain link to one (a sidebar place, a view link) drops into a pane. Still out: an

@@ -74,10 +74,10 @@
 
 {#snippet hosted(first: boolean)}
 	{#if first && apps.canEdit && settings && settings.runners.length > 0}
-		<span class="flex-none text-small text-fg-muted">Hosted on</span>
+		<span class="flex-none text-sm text-fg-muted">Hosted on</span>
 		<span class="flex-none" data-apps-runner-select><Select size="sm" label="Runs on" hideLabel disabled={apps.saving === "runner"} value={settings.runnerId ?? AUTOMATIC} options={runnerOptions} onchange={(value) => void apps.setRunner(value === AUTOMATIC ? null : value)} /></span>
 	{:else if hostedOn}
-		<span class="flex-none text-small text-fg-muted" data-apps-hosted-on={hostedOn.name}>Hosted on {hostedOn.name}</span>
+		<span class="flex-none text-sm text-fg-muted" data-apps-hosted-on={hostedOn.name}>Hosted on {hostedOn.name}</span>
 	{/if}
 {/snippet}
 
@@ -93,7 +93,7 @@
 					<span class="flex flex-none" data-add-app><Button variant="primary" disabled={apps.repos.length === 0} title={apps.repos.length === 0 ? "Add a repository to the workspace first." : undefined} onclick={() => apps.add()}><Icon name="plus" size={16} class="flex-none" />Add app</Button></span>
 				{/if}
 			</div>
-			<p class="m-0 max-w-[72ch] text-body text-fg-muted" data-apps-lead>{lead}</p>
+			<p class="m-0 max-w-[72ch] text-md text-fg-muted" data-apps-lead>{lead}</p>
 
 			{#if apps.error && !apps.data}
 				<Banner tone="red">
@@ -101,7 +101,7 @@
 					{#snippet action()}<Button variant="secondary" size="sm" onclick={() => void apps.load()}>Try again</Button>{/snippet}
 				</Banner>
 			{:else if !apps.loaded}
-				<div class="flex items-center gap-2 text-body text-fg-muted"><Spinner />Reading the apps</div>
+				<div class="flex items-center gap-2 text-md text-fg-muted"><Spinner />Reading the apps</div>
 			{:else}
 				{#if apps.blocked}
 					<div data-apps-blocked>
@@ -116,7 +116,7 @@
 					<section class="flex flex-col" data-apps-repo={group.repo} aria-label={onlyGroup ? `Apps of ${group.title}` : undefined}>
 						{#if !onlyGroup}
 							<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
-								<h2 class="m-0 min-w-0 flex-1 truncate text-body font-bold">{group.title}</h2>
+								<h2 class="m-0 min-w-0 flex-1 truncate text-md font-bold">{group.title}</h2>
 								{#if apps.canEdit}
 									<IconButton label="More for {group.repo}" variant="outline" haspopup="menu" expanded={repoMenu?.repo === group.repo} onclick={(event) => toggleRepoMenu(group.repo, event)}><Icon name="ellipsis" size={16} /></IconButton>
 								{/if}
@@ -163,7 +163,7 @@
 				{:else}
 					<section class="flex flex-col" data-apps-empty>
 						<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
-							<h2 class="m-0 min-w-0 flex-1 truncate text-body font-bold">Apps of this workspace</h2>
+							<h2 class="m-0 min-w-0 flex-1 truncate text-md font-bold">Apps of this workspace</h2>
 						</div>
 						<EmptyState size="page" title="No apps yet">
 							An app is one thing a repository runs: a web front end, an API, a worker, a database. It runs from the workspace's copy of the repository, on its base branch, and every project can start a preview of it from its own branch.
@@ -171,7 +171,7 @@
 								{#if apps.canEdit && apps.repos.length}
 									<div class="flex flex-wrap gap-2"><Button variant="secondary" size="sm" loading={apps.asking} onclick={() => void apps.setUpWithAgent()}>Set up with the agent</Button></div>
 								{:else if apps.repos.length === 0}
-									<span class="text-small">This workspace has no repositories yet. Add one under Repositories in the sidebar.</span>
+									<span class="text-sm">This workspace has no repositories yet. Add one under Repositories in the sidebar.</span>
 								{/if}
 							{/snippet}
 						</EmptyState>
@@ -179,7 +179,7 @@
 				{/each}
 
 				{#if apps.data?.hidden.length}
-					<div class="flex flex-wrap items-center gap-2 text-small text-fg-muted" data-apps-hidden>
+					<div class="flex flex-wrap items-center gap-2 text-sm text-fg-muted" data-apps-hidden>
 						<span>Hidden in this workspace:</span>
 						{#each apps.data.hidden as hidden (`${hidden.repo}/${hidden.name}`)}
 							<span class="font-mono">{hidden.repo}/{hidden.name}</span>
@@ -190,8 +190,8 @@
 
 				<section class="mt-4 flex flex-col" data-apps-environments={envs.list.length}>
 					<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
-						<h2 class="m-0 min-w-0 flex-1 text-body font-bold">Environments</h2>
-						<span class="text-small text-fg-muted max-sm:order-last max-sm:basis-full">More copies of these apps, from a branch you choose, without a project</span>
+						<h2 class="m-0 min-w-0 flex-1 text-md font-bold">Environments</h2>
+						<span class="text-sm text-fg-muted max-sm:order-last max-sm:basis-full">More copies of these apps, from a branch you choose, without a project</span>
 						{#if envs.canEdit}
 							<span class="flex flex-none" data-new-environment>
 								<Button variant="secondary" size="sm" disabled={envs.full || envs.repos.length === 0} title={envs.full ? `A workspace has at most ${envs.max} environments.` : undefined} onclick={() => envs.create()}><Icon name="plus" size={16} class="flex-none" />New environment</Button>
@@ -219,11 +219,11 @@
 									onmenu={(anchor) => (envMenu = envMenu?.id === env.id ? null : { id: env.id, anchor })}
 								>
 									{#if envs.viewError}
-										<p class="m-0 px-4 py-3 text-body text-danger-text">{envs.viewError}</p>
+										<p class="m-0 px-4 py-3 text-md text-danger-text">{envs.viewError}</p>
 									{:else if !envs.view}
 										<div class="flex justify-center py-3"><Spinner size={12} /></div>
 									{:else if envs.apps.length === 0}
-										<p class="m-0 px-4 py-3 text-body text-fg-muted">This workspace has no apps yet. Add one above; every environment runs the same apps.</p>
+										<p class="m-0 px-4 py-3 text-md text-fg-muted">This workspace has no apps yet. Add one above; every environment runs the same apps.</p>
 									{:else}
 										{#if envs.view.blocked}<div class="px-4 pt-3"><Banner tone="amber">{envs.view.blocked}</Banner></div>{/if}
 										<div class="flex flex-col divide-y divide-line">
@@ -262,13 +262,13 @@
 							{/each}
 						</div>
 					{:else if envs.loaded}
-						<p class="m-0 rounded-panel border border-line bg-surface px-4 py-3 text-body text-fg-muted" data-apps-no-environments>No environments yet. A staging copy of these apps, or one of a branch someone pushed, runs here with addresses, data and env of its own.</p>
+						<p class="m-0 rounded-panel border border-line bg-surface px-4 py-3 text-md text-fg-muted" data-apps-no-environments>No environments yet. A staging copy of these apps, or one of a branch someone pushed, runs here with addresses, data and env of its own.</p>
 					{/if}
 				</section>
 
 				<section class="mt-4 flex flex-col" data-apps-domains data-apps-domain={settings?.domain ?? ""}>
 					<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
-						<h2 class="m-0 flex-1 text-body font-bold">Domain</h2>
+						<h2 class="m-0 flex-1 text-md font-bold">Domain</h2>
 						{@render hosted(true)}
 					</div>
 					<div class="flex flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
@@ -279,18 +279,18 @@
 								{/each}
 							</div>
 						{:else}
-							<p class="m-0 px-4 py-3 text-body text-fg-muted" data-apps-no-domain>
+							<p class="m-0 px-4 py-3 text-md text-fg-muted" data-apps-no-domain>
 								{hostedOn ? `${hostedOn.name} has no verified domain yet, so apps get no address. Add a domain in its settings, or turn on the free subdomain there.` : "No computer hosts this workspace's apps yet. Turn on Hosting on one of your computers and give it a domain."}
 							</p>
 						{/if}
 						{#if proxied && hostedOn}
 							<div class="flex items-start gap-3 bg-warn-bg px-4 py-2.5" role="status" data-apps-proxied={proxied.proxiedBy}>
 								<Icon name="circle-alert" size={16} class="mt-1 flex-none text-warn-text" />
-								<p class="m-0 min-w-0 flex-1 text-body"><span class="font-mono text-small">*.{proxied.domain}</span> belongs to {proxied.runnerName} and this workspace runs on {hostedOn.name}, so {proxied.proxiedBy} passes every request on. That extra hop can make the apps slower.</p>
+								<p class="m-0 min-w-0 flex-1 text-md"><span class="font-mono text-sm">*.{proxied.domain}</span> belongs to {proxied.runnerName} and this workspace runs on {hostedOn.name}, so {proxied.proxiedBy} passes every request on. That extra hop can make the apps slower.</p>
 							</div>
 						{/if}
 						<div class="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
-							<p class="m-0 min-w-0 flex-1 basis-[260px] text-small text-fg-muted">Addresses are <span class="font-mono">{"{app}-{workspace}.{domain}"}</span>. A domain is set up once per computer, with one wildcard record. A computer can have several.</p>
+							<p class="m-0 min-w-0 flex-1 basis-[260px] text-sm text-fg-muted">Addresses are <span class="font-mono">{"{app}-{workspace}.{domain}"}</span>. A domain is set up once per computer, with one wildcard record. A computer can have several.</p>
 							<span class="flex flex-none" data-open-runner-settings><Button variant="ghost" size="sm" onclick={openRunnerSettings}><Icon name="server" size={16} class="flex-none text-fg-muted" />Open computer settings</Button></span>
 						</div>
 					</div>
@@ -298,8 +298,8 @@
 
 				<section class="mt-4 flex flex-col" data-apps-previews={apps.previews.length}>
 					<div class="flex min-h-9 flex-wrap items-center gap-2 pb-2">
-						<h2 class="m-0 flex-1 text-body font-bold">Project previews</h2>
-						<span class="text-small text-fg-muted">Who can open them</span>
+						<h2 class="m-0 flex-1 text-md font-bold">Project previews</h2>
+						<span class="text-sm text-fg-muted">Who can open them</span>
 						<span class="flex-none" data-preview-visibility={settings?.previewVisibility ?? "team"}>
 							<Select size="sm" label="Who can open project previews" hideLabel disabled={!apps.canEdit || !settings || apps.saving === "visibility"} value={settings?.previewVisibility ?? "team"} options={VISIBILITY} onchange={(value) => void apps.setPreviewVisibility(value as "team" | "public")} />
 						</span>
@@ -311,16 +311,16 @@
 							{/each}
 						</div>
 					{:else}
-						<p class="m-0 rounded-panel border border-line bg-surface px-4 py-3 text-body text-fg-muted" data-apps-no-previews>No project runs a preview right now. A project starts one from its own branch, on its Apps view.</p>
+						<p class="m-0 rounded-panel border border-line bg-surface px-4 py-3 text-md text-fg-muted" data-apps-no-previews>No project runs a preview right now. A project starts one from its own branch, on its Apps view.</p>
 					{/if}
-					<p class="m-0 pt-2 text-small text-fg-muted">Applies to previews started from now on. An app that names who can open it keeps that.</p>
+					<p class="m-0 pt-2 text-sm text-fg-muted">Applies to previews started from now on. An app that names who can open it keeps that.</p>
 				</section>
 
 				{#if apps.apps.length}
 					<section class="mt-4 flex flex-col" data-apps-env>
 						<div class="flex min-h-9 flex-wrap items-center gap-x-2 pb-2">
-							<h2 class="m-0 flex-1 text-body font-bold">Environment</h2>
-							<span class="text-small text-fg-muted">Values for all apps, a repository or one app. An app's settings list everything it gets</span>
+							<h2 class="m-0 flex-1 text-md font-bold">Environment</h2>
+							<span class="text-sm text-fg-muted">Values for all apps, a repository or one app. An app's settings list everything it gets</span>
 						</div>
 						<div class="rounded-panel border border-line bg-surface px-4 py-3">
 							{#if !apps.env.loaded && apps.env.error}
@@ -380,12 +380,12 @@
 				</div>
 			{/each}
 			{#if draft.mode === "create"}
-				<div class="flex items-center gap-2 text-body text-fg" data-environment-start>
+				<div class="flex items-center gap-2 text-md text-fg" data-environment-start>
 					<Checkbox checked={draft.start} label="Start its apps now" onchange={(checked) => (draft.start = checked)} />
 					<span>Start its apps now</span>
 				</div>
 			{/if}
-			{#if draft.error}<p class="m-0 text-small text-danger-text" role="alert">{draft.error}</p>{/if}
+			{#if draft.error}<p class="m-0 text-sm text-danger-text" role="alert">{draft.error}</p>{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => (envs.draft = null)}>Cancel</Button>
@@ -424,7 +424,7 @@
 {#if envs.resetting}
 	{@const target = envs.resetting}
 	<ConfirmDialog title="Reset {target.name} in {target.envName}?" body="Removes its container, image and logs on the computer, in this environment only." confirmLabel="Reset" tone="danger" busy={envs.appBusy(target) === "reset"} onconfirm={() => void envs.confirmReset()} oncancel={() => (envs.resetting = null)}>
-		<div class="flex items-center gap-2 text-body text-fg" data-keep-data>
+		<div class="flex items-center gap-2 text-md text-fg" data-keep-data>
 			<Checkbox checked={envs.keepData} label="Keep data" onchange={(checked) => (envs.keepData = checked)} />
 			<span>Keep its data: database volumes, credentials and its free subdomain</span>
 		</div>
@@ -505,7 +505,7 @@
 {#if apps.resetting}
 	{@const target = apps.resetting}
 	<ConfirmDialog title="Reset {target.name}?" body="Removes its container, image and logs on the computer. The config stays, and the app can be started again." confirmLabel="Reset" tone="danger" busy={apps.busy.get(`${target.repo}/${target.name}`) === "reset"} onconfirm={() => void apps.confirmReset()} oncancel={() => (apps.resetting = null)}>
-		<div class="flex items-center gap-2 text-body text-fg" data-keep-data>
+		<div class="flex items-center gap-2 text-md text-fg" data-keep-data>
 			<Checkbox checked={apps.keepData} label="Keep data" onchange={(checked) => (apps.keepData = checked)} />
 			<span>Keep its data: database volumes, credentials and its free subdomain</span>
 		</div>

@@ -9,10 +9,10 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
 import { Item, ItemCreate, ItemList, ItemLookup, ItemMove, ItemMoveProject, ItemPatch, ItemQuery } from "@yard/shared/contract";
 import { itemKey, priorityValue } from "@yard/shared/item";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { agent, alias, cycle, item, orgMember, project } from "../db/schema/index.ts";
+import { agent, alias, cycle, item, orgMember, project, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireFeatureOn } from "../lib/features.ts";
 import { allocateItemNumber, resolveItem } from "../lib/items/index.ts";
@@ -98,8 +98,23 @@ export function registerItemRoutes(v1: App, deps: AppDeps): void {
 		}
 	};
 
-	const values = (body: Partial<ItemCreate>) => {
+	/**
+	 * The repositories an item's box works in: each mounted in the item's project (another's, or none, is not found).
+	 * Kept once the box is made: its worktrees are checked out then, so a different set is refused (`item_started`).
+	 */
+	const checkRepos = async (row: ItemRow, repoIds: string[] | undefined): Promise<string[] | undefined> => {
+		if (repoIds === undefined) return undefined;
+		const wanted = [...new Set(repoIds)];
+		const had = row.repoIds ?? [];
+		if (row.containerId && !(wanted.length === had.length && wanted.every((id) => had.includes(id)))) throw new RequestError(409, "item_started", "Its box is made already, with the repositories it had then. A new item can work in others.");
+		if (!wanted.length) return wanted;
+		const found = await db.select({ id: workspaceRepo.repoId }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, row.projectId), inArray(workspaceRepo.repoId, wanted)));
+		if (found.length !== wanted.length) throw notFound("repo_not_found");
+		return wanted;
+	};
+	const values = (body: Partial<ItemCreate>, repoIds?: string[]) => {
 		const out: Partial<typeof item.$inferInsert> = {};
+		if (repoIds) out.repoIds = repoIds;
 		for (const k of ["title", "kind", "parentId", "assigneeUserId", "assigneeAgentId", "milestoneId", "dueOn"] as const) if (body[k] !== undefined) (out as Record<string, unknown>)[k] = body[k];
 		if (body.priority !== undefined) out.priority = priorityValue(body.priority);
 		return out;
@@ -169,7 +184,8 @@ export function registerItemRoutes(v1: App, deps: AppDeps): void {
 		if (followsLegacy(row) && fields.some((f) => (LEGACY_FIELDS as readonly string[]).includes(f))) throw legacy();
 		if (fields.length === 0) return c.json(await dto(row), 200);
 		await checkRefs(row, body);
-		const [next] = await db.update(item).set(values(body)).where(eq(item.id, row.id)).returning();
+		const repoIds = await checkRepos(row, body.repoIds);
+		const [next] = await db.update(item).set(values(body, repoIds)).where(eq(item.id, row.id)).returning();
 		await announce(next!, fields);
 		return c.json(await dto(next!), 200);
 	});

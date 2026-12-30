@@ -57,7 +57,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="flow-run">
 	<MonitorsRow {base} phone={viewport.phone} section="flows" back>
 		{#if run}
-			<h1 class="m-0 min-w-0 truncate text-body font-semibold">Run of {flow?.name ?? "a flow"}</h1>
+			<h1 class="m-0 min-w-0 truncate text-md font-semibold">Run of {flow?.name ?? "a flow"}</h1>
 			<span class="ml-auto flex-none"><Button variant="secondary" size="sm" href="{base}/monitors/flows/{run.flowId}">Open flow</Button></span>
 		{/if}
 	</MonitorsRow>
@@ -70,7 +70,7 @@
 			{@const word = runStatus(run.status)}
 			<div class="mx-auto grid w-full max-w-[1240px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 p-6 max-lg:grid-cols-1 max-sm:p-4">
 				<section class="flex min-w-0 flex-col gap-4">
-					<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-small">
+					<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
 						<dt class="text-fg-muted">Result</dt>
 						<dd class="m-0" data-run-status={run.status}><Status label={word.label} tone={word.tone} /></dd>
 						<dt class="text-fg-muted">Started</dt>
@@ -86,28 +86,28 @@
 							<dd class="m-0 text-fg">{run.reason === "runner_offline" ? "The computer was offline; this run does not count as downtime." : run.reason.replaceAll("_", " ")}</dd>
 						{/if}
 					</dl>
-					<h2 class="m-0 text-body font-semibold">Steps</h2>
+					<h2 class="m-0 text-md font-semibold">Steps</h2>
 					{#if run.steps.length}
 						<RunTimeline steps={run.steps} {selected} onselect={(i) => (selected = i)} />
 					{:else}
-						<p class="m-0 text-small text-fg-muted">No step ran.</p>
+						<p class="m-0 text-sm text-fg-muted">No step ran.</p>
 					{/if}
 				</section>
 				<section class="flex min-w-0 flex-col gap-3" aria-label="Answer">
-					<h2 class="m-0 text-body font-semibold">{step ? `Answer of step ${step.index + 1}` : "Answer"}</h2>
+					<h2 class="m-0 text-md font-semibold">{step ? `Answer of step ${step.index + 1}` : "Answer"}</h2>
 					{#if step && body}
 						{#if "json" in body}
 							<div class="rounded-control border border-line bg-bg-subtle p-2"><JsonTree value={body.json} depth={2} /></div>
 						{:else}
-							<pre class="m-0 max-h-[60vh] overflow-auto rounded-control border border-line bg-bg-subtle p-2.5 font-mono text-small text-fg">{body.text}</pre>
+							<pre class="m-0 max-h-[60vh] overflow-auto rounded-control border border-line bg-bg-subtle p-2.5 font-mono text-sm text-fg">{body.text}</pre>
 						{/if}
 					{:else}
-						<p class="m-0 text-small text-fg-muted">{step ? "No body was kept for this step." : "Pick a step."}</p>
+						<p class="m-0 text-sm text-fg-muted">{step ? "No body was kept for this step." : "Pick a step."}</p>
 					{/if}
 					{#if step?.responseHeaders}
 						<details>
-							<summary class="cursor-pointer text-small text-fg-muted">Headers</summary>
-							<dl class="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-small">
+							<summary class="cursor-pointer text-sm text-fg-muted">Headers</summary>
+							<dl class="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-sm">
 								{#each Object.entries(step.responseHeaders) as [k, v] (k)}<dt class="text-fg-muted">{k}</dt><dd class="m-0 break-all text-fg">{v}</dd>{/each}
 							</dl>
 						</details>

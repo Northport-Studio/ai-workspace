@@ -44,7 +44,7 @@ An item's page (`/<org>/AL/items/AL-12`) has its title, status, priority and who
 | **Changes** | The files the work changed, as a diff. |
 | **Outputs**, **Preview** | What the work made, and the app it runs when there is one. |
 | **Terminals**, **Runs** | The item's terminals, and every run of its agent and its tests. |
-| **Canvas**, **More** | The item's canvas, and its context, files, screenshots, sub-items, crew and mods. |
+| **Canvas**, **More** | The item's canvas, and under **More** its **Context**, **Files**, **Screens**, **Children** (sub-items), **Crew** and **Mods**. |
 
 A bar under the head says the next step: push the branch, open a pull request, queue it to merge, or close it. **Close** marks the item done; **Reopen** opens it and its work again.
 

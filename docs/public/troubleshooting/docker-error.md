@@ -4,7 +4,7 @@ slug: troubleshooting/docker-error
 description: Docker reported a problem Yard does not recognise.
 section: Reference
 order: 34
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/docker-install.ts

@@ -56,13 +56,13 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="action" data-action={action.slug}>
 	<div class="flex min-w-0 flex-wrap items-center gap-2 border-b border-line px-6 py-3 max-sm:px-4">
-		<nav class="flex min-w-0 flex-1 items-center gap-1.5 text-body" aria-label="Breadcrumb">
+		<nav class="flex min-w-0 flex-1 items-center gap-1.5 text-md" aria-label="Breadcrumb">
 			<a href={`${base}/actions`} class="flex flex-none items-center gap-1.5 text-fg-muted no-underline hover:text-fg"><Icon name="zap" size={16} />Actions</a>
 			<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />
 			<span class="min-w-0 truncate font-medium" data-action-heading>{action.title}</span>
 		</nav>
 		{#if action.draft}
-			<span class="text-small text-fg-muted" data-action-draft>Draft{action.draftBy ? ` · being written by ${action.draftBy}` : ""}</span>
+			<span class="text-sm text-fg-muted" data-action-draft>Draft{action.draftBy ? ` · being written by ${action.draftBy}` : ""}</span>
 			<Button variant="ghost" size="sm" disabled={!canEdit} loading={page.discarding} onclick={() => void page.discardDraft()}>Discard</Button>
 			<Button variant="primary" size="sm" disabled={!canEdit || !page.proposal || page.proposal.problems.length > 0} loading={page.busyVersion !== null} title={page.proposal?.problems.length ? page.proposal.problems[0] : !page.proposal ? "The agent has not proposed a version yet" : undefined} onclick={() => void page.saveDraft()}><span data-action-save>Save action</span></Button>
 		{:else}
@@ -84,7 +84,7 @@
 			{/if}
 
 			{#if tab === "run" && manifest}
-				{#if manifest.description}<p class="m-0 whitespace-pre-line text-body text-fg-muted">{manifest.description}</p>{/if}
+				{#if manifest.description}<p class="m-0 whitespace-pre-line text-md text-fg-muted">{manifest.description}</p>{/if}
 				<form class="flex min-w-0 flex-col gap-4" onsubmit={(event) => (event.preventDefault(), void page.run())} data-action-form>
 					{#each manifest.inputs as input (input.name)}
 						<ActionInputField field={input} value={page.values[input.name]} onchange={(value) => page.setValue(input.name, value)} onfiles={(files) => page.upload(input.name, files)} uploading={page.uploading[input.name] ?? 0} disabled={!canEdit} />
@@ -93,7 +93,7 @@
 					{#if page.formError}<Banner tone="red">{page.formError}</Banner>{/if}
 					<div class="flex min-w-0 flex-wrap items-center gap-3">
 						<Button type="submit" variant="primary" loading={page.running} disabled={!page.canRun} title={!action.version ? "Save the action first" : !canEdit ? "Viewers cannot run actions" : undefined}><Icon name="play" size={14} /><span data-action-run>Run</span></Button>
-						{#if outputs.length}<span class="min-w-0 text-small text-fg-muted">Writes to {#each outputs as path, i (i)}{i ? ", " : ""}<code class="break-all font-mono">{path}</code>{/each}</span>{/if}
+						{#if outputs.length}<span class="min-w-0 text-sm text-fg-muted">Writes to {#each outputs as path, i (i)}{i ? ", " : ""}<code class="break-all font-mono">{path}</code>{/each}</span>{/if}
 					</div>
 				</form>
 			{:else if tab === "steps" && manifest}
@@ -115,26 +115,26 @@
 							menuOpen={page.stepMenu?.index === i}
 							onmenu={canEdit ? (anchor, point) => (page.stepMenu = page.stepMenu?.index === i && !point ? null : { index: i, anchor, point }) : undefined}
 						>
-							{#if step.if}<span class="text-small text-fg-muted">Runs only if <code class="font-mono">{step.if}</code></span>{/if}
+							{#if step.if}<span class="text-sm text-fg-muted">Runs only if <code class="font-mono">{step.if}</code></span>{/if}
 						</ActionStepCard>
 					{/each}
 					<div class="flex gap-3">
 						<span class="w-8 flex-none"></span>
-						<a href={`${href}/edit`} class="flex min-w-0 flex-1 items-center gap-2 rounded-panel border border-dashed border-line-strong px-4 py-3 text-small text-fg-muted no-underline hover:bg-surface-hover" data-action-add-step><Icon name="plus" size={14} />Add a step: an action, a script, an approval or an agent</a>
+						<a href={`${href}/edit`} class="flex min-w-0 flex-1 items-center gap-2 rounded-panel border border-dashed border-line-strong px-4 py-3 text-sm text-fg-muted no-underline hover:bg-surface-hover" data-action-add-step><Icon name="plus" size={14} />Add a step: an action, a script, an approval or an agent</a>
 					</div>
-					{#if page.moving}<span class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={10} />Saving the new order as a proposed version…</span>{/if}
+					{#if page.moving}<span class="flex items-center gap-2 text-sm text-fg-muted"><Spinner size={10} />Saving the new order as a proposed version…</span>{/if}
 				</div>
 			{:else if tab === "tool"}
 				<section class="flex min-w-0 flex-col gap-4" data-action-tool>
 					<label class="flex min-w-0 flex-wrap items-center gap-3">
 						<Toggle checked={page.tool.enabled} label="Agents can call this action as a tool" disabled={!canEdit} onchange={(on) => void page.saveTool({ enabled: on })} />
-						<span class="text-body font-semibold">Agents can call this action as a tool</span><span class="text-small text-fg-muted">in chats and in projects</span>
+						<span class="text-md font-semibold">Agents can call this action as a tool</span><span class="text-sm text-fg-muted">in chats and in projects</span>
 					</label>
 					<TextField label="Tool name" mono value={page.tool.name} disabled={!canEdit} oninput={(v) => (page.tool.name = v)} onblur={() => void page.saveTool({})} class="max-w-[22rem]" />
 					<TextArea label="What it tells the agent" rows={3} autosize maxRows={8} value={page.tool.description} disabled={!canEdit} oninput={(v) => (page.tool.description = v)} onblur={() => void page.saveTool({})} />
-					<p class="-mt-2 m-0 text-small text-fg-muted">Agents read this to decide when to call it; edit it if they pick it at the wrong time.</p>
+					<p class="-mt-2 m-0 text-sm text-fg-muted">Agents read this to decide when to call it; edit it if they pick it at the wrong time.</p>
 					{#if page.toolError}<Banner tone="red">{page.toolError}</Banner>{/if}
-					<h3 class="m-0 text-small font-semibold text-fg-muted">Parameters, from the form</h3>
+					<h3 class="m-0 text-sm font-semibold text-fg-muted">Parameters, from the form</h3>
 					<ActionTable
 						label="Parameters"
 						columns={[{ label: "Name" }, { label: "Type" }, { label: "Required", grow: 0.6 }, { label: "For the agent", grow: 2 }]}
@@ -142,29 +142,29 @@
 						empty="It takes no parameters."
 					/>
 					<div class="flex min-w-0 flex-col gap-1.5">
-						<h3 class="m-0 text-body font-semibold">Returns</h3>
-						<p class="m-0 flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted">
+						<h3 class="m-0 text-md font-semibold">Returns</h3>
+						<p class="m-0 flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-fg-muted">
 							{#each manifest?.outputs ?? [] as path (path)}<code class="break-all rounded-control bg-info-bg px-1.5 py-0.5 font-mono text-info-text">{path}</code>{/each}
 							the files, the run's link and its log when it fails
 						</p>
 					</div>
 					<fieldset class="m-0 flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface px-4 py-3" disabled={!canEdit}>
-						<legend class="px-1 text-body font-semibold">Who may call it</legend>
+						<legend class="px-1 text-md font-semibold">Who may call it</legend>
 						{#each ACCESS as option (option.value)}
-							<label class="flex items-center gap-2 text-body">
+							<label class="flex items-center gap-2 text-md">
 								<input type="radio" name="tool-access" value={option.value} checked={page.tool.access === option.value} class="accent-[var(--color-accent)]" onchange={() => void page.saveTool({ access: option.value })} />{option.label}
 							</label>
 						{/each}
 						{#if page.tool.access === "projects"}
 							<div class="flex min-w-0 flex-col gap-1 pl-6" data-action-tool-projects>
 								{#each projects as project (project.id)}
-									<label class="flex min-w-0 items-center gap-2 text-small"><Checkbox checked={page.tool.projects.includes(project.id)} onchange={(on) => void page.saveTool({ projects: on ? [...page.tool.projects, project.id] : page.tool.projects.filter((p) => p !== project.id) })} /><span class="truncate">{project.title}</span></label>
+									<label class="flex min-w-0 items-center gap-2 text-sm"><Checkbox checked={page.tool.projects.includes(project.id)} onchange={(on) => void page.saveTool({ projects: on ? [...page.tool.projects, project.id] : page.tool.projects.filter((p) => p !== project.id) })} /><span class="truncate">{project.title}</span></label>
 								{:else}
-									<span class="text-small text-fg-muted">The workspace has no projects yet.</span>
+									<span class="text-sm text-fg-muted">The workspace has no projects yet.</span>
 								{/each}
 							</div>
 						{/if}
-						<span class="text-small text-fg-muted">Approval steps still wait for a person, whoever calls it.</span>
+						<span class="text-sm text-fg-muted">Approval steps still wait for a person, whoever calls it.</span>
 					</fieldset>
 				</section>
 			{:else if tab === "runs"}
@@ -178,7 +178,7 @@
 					</div>
 				{/if}
 			{:else if tab === "versions"}
-				<p class="m-0 text-small text-fg-muted">Every applied change is a numbered version; a proposal waits here until someone applies it. Runs in progress keep their version.</p>
+				<p class="m-0 text-sm text-fg-muted">Every applied change is a numbered version; a proposal waits here until someone applies it. Runs in progress keep their version.</p>
 				{#if !page.versionsLoaded}
 					<div class="flex justify-center py-6"><Spinner size={14} /></div>
 				{:else if page.versions.length === 0}
@@ -210,7 +210,7 @@
 			{/if}
 
 			{#if tab === "run" || tab === "steps"}
-				<div class="flex min-w-0 flex-wrap items-center gap-2 text-small text-fg-muted">
+				<div class="flex min-w-0 flex-wrap items-center gap-2 text-sm text-fg-muted">
 					{#if manifest?.steps.some((s) => s.kind === "agent")}<ActionBadge kind="agent" />asks an agent; everything else runs as a script.{:else}<ActionBadge kind="script" />every step runs as a script, without an agent.{/if}
 				</div>
 			{/if}

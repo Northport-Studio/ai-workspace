@@ -161,10 +161,11 @@ describe("redirects (DM40)", () => {
 		await goes("/north/w/main/b/brd1/uploads/x", "/north/ACME/files/uploads", "files");
 	});
 	test("search: Files with the query", () => goes("/north/w/main/search?q=login", "/north/ACME/files?q=login", "search"));
-	test("mod-page: a mod's page under the project's mods", async () => {
-		await goes("/north/w/main/crm/contacts", "/north/ACME/mods/crm/contacts", "mod-page");
-		// Workspace pages with no row of their own stay.
-		await stays("/north/w/main/calendar");
+	test("mod-page: a mod's page under the project", async () => {
+		await goes("/north/w/main/crm/contacts", "/north/ACME/crm/contacts", "mod-page");
+		await goes("/north/w/main/calendar", "/north/ACME/calendar", "mod-page");
+		await goes("/north/w/main/feedback/f1", "/north/ACME/feedback/f1", "mod-page");
+		await goes("/north/w/main/settings/processes", "/north/ACME/settings/processes", "settings-project");
 	});
 	test("org-runners: Settings › Machines", () => goes("/north/runners", "/north/settings/machines", "org-runners"));
 	test("org-hosters: Settings › Machines, hosting", () => goes("/north/hosters", "/north/settings/machines?tab=hosting", "org-hosters"));

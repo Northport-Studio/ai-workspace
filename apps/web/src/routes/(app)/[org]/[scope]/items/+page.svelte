@@ -36,7 +36,8 @@
 	import { ImportState } from "#lib/items/cross/import.svelte.ts";
 	import { itemHref, queryOf, viewOf, type ItemsView } from "#lib/items/format.ts";
 	import { ItemPageState } from "#lib/items/item.svelte.ts";
-	import { httpItemPage, httpItems, itemTools } from "#lib/items/items-api.ts";
+	import { httpItemPage, httpItemRepos, httpItems, itemTools } from "#lib/items/items-api.ts";
+	import { ItemRepos } from "#lib/items/item-repos.svelte.ts";
 	import { ItemsListState } from "#lib/items/items.svelte.ts";
 	import Composer from "#lib/composer/Composer.svelte";
 	import { appComposer } from "#lib/composer/composer-app.ts";
@@ -65,6 +66,7 @@
 	const list = new ItemsListState(httpItems({ undo, toast }), () => ({ org: org.org?.id ?? null, project: project?.id ?? null }));
 	const board = new BoardState(list, typeof localStorage === "undefined" ? null : localStorage);
 	const detail = new ItemPageState(httpItemPage({ undo, toast }), itemTools(toast), (key) => setOpen(key));
+	const detailRepos = new ItemRepos(httpItemRepos(toast), () => detail.item, (next) => detail.take(next));
 
 	// The cross-project list (W21), the Cycles and Backlog views (W23) and the import (W23).
 	const all = new AllItemsState(() => org.org?.id ?? null, httpAllItems());
@@ -448,6 +450,7 @@
 					<aside class="detail" aria-label="Item" data-items-detail={openKey}>
 						<ItemView
 							page={detail}
+							repos={detailRepos}
 							split
 							fullHref={itemHref(slug, scope, openKey, detail.tabParam)}
 							{renameRequest}

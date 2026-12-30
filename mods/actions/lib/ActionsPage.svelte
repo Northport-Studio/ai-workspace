@@ -64,12 +64,12 @@
 </script>
 
 {#snippet pill(active: boolean, label: string, count: number | undefined, onclick: () => void, data: string)}
-	<button type="button" class={["inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-small", active ? "border-accent bg-accent-subtle font-semibold text-accent-text" : "border-line bg-surface text-fg-muted hover:bg-surface-hover"]} aria-pressed={active} {onclick} data-action-filter={data}>{label}{#if count}<span class="font-normal">{count}</span>{/if}</button>
+	<button type="button" class={["inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-sm", active ? "border-accent bg-accent-subtle font-semibold text-accent-text" : "border-line bg-surface text-fg-muted hover:bg-surface-hover"]} aria-pressed={active} {onclick} data-action-filter={data}>{label}{#if count}<span class="font-normal">{count}</span>{/if}</button>
 {/snippet}
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="actions">
 	<div class="flex min-w-0 flex-wrap items-center gap-2 border-b border-line px-6 py-3 max-sm:px-4">
-		<h1 class="m-0 flex min-w-0 flex-1 items-center gap-2 text-body font-medium text-fg-muted"><Icon name="zap" size={16} />Actions</h1>
+		<h1 class="m-0 flex min-w-0 flex-1 items-center gap-2 text-md font-medium text-fg-muted"><Icon name="zap" size={16} />Actions</h1>
 		<Button variant="secondary" size="sm" onclick={onsettings}><Icon name="settings" size={14} /><span data-actions-action="settings">Settings</span></Button>
 		<Button variant="secondary" size="sm" disabled={!canEdit || page.sending} onclick={() => void page.newScript()}><Icon name="square-terminal" size={14} /><span data-actions-action="new-script">New script</span></Button>
 		<Button variant="primary" size="sm" disabled={!canEdit} onclick={describe}><Icon name="message-square" size={14} /><span data-actions-action="describe">Describe an action</span></Button>
@@ -88,12 +88,12 @@
 					<EmptyState title="No runs here"><span data-action-runs-empty>Runs of every action show up here as they start: by hand, from a form, on a schedule, or called by an agent.</span></EmptyState>
 				{:else}
 					<div class="flex min-w-0 flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface" data-action-runs>
-						<div class="grid grid-cols-[minmax(0,1fr)_minmax(0,14rem)_minmax(0,8rem)_minmax(0,5rem)] gap-x-4 px-4 py-2.5 text-small font-medium text-fg-muted max-md:hidden"><span>Run</span><span>Status</span><span>Result</span><span>When</span></div>
+						<div class="grid grid-cols-[minmax(0,1fr)_minmax(0,14rem)_minmax(0,8rem)_minmax(0,5rem)] gap-x-4 px-4 py-2.5 text-sm font-medium text-fg-muted max-md:hidden"><span>Run</span><span>Status</span><span>Result</span><span>When</span></div>
 						{#each page.shownRuns as run (run.id)}
 							<ActionRunRow title={run.actionTitle} href={`${base}/actions/${encodeURIComponent(run.actionSlug)}/runs/${run.id}`} line={runLine(run)} status={runStatus(run)} result={runResult(run)} when={shortAgo(run.createdAt)} />
 						{/each}
 					</div>
-					<p class="m-0 text-small text-fg-muted">Every run keeps its version, inputs, log and files. Runs started by agents name the chat or project they came from.</p>
+					<p class="m-0 text-sm text-fg-muted">Every run keeps its version, inputs, log and files. Runs started by agents name the chat or project they came from.</p>
 				{/if}
 			{:else if tab === "tools"}
 				<ToolsTab {toolbox} />
@@ -128,7 +128,7 @@
 							<Select size="sm" hideLabel label="Agent" value={page.agentId} options={page.agentOptions} onchange={(v) => (page.agentId = v)} />
 							<Select size="sm" hideLabel label="Computer" value={page.runnerId} options={page.runnerOptions} onchange={(v) => (page.runnerId = v)} />
 						</div>
-						<p class="m-0 text-small text-fg-muted">Attach files, repositories, folders, docs, chats, blocks or other actions: anything you can attach elsewhere. The agent tries it on these files and saves a draft for you to check.</p>
+						<p class="m-0 text-sm text-fg-muted">Attach files, repositories, folders, docs, chats, blocks or other actions: anything you can attach elsewhere. The agent tries it on these files and saves a draft for you to check.</p>
 					</div>
 				{/if}
 
@@ -163,10 +163,10 @@
 							/>
 						{/each}
 					</div>
-					<p class="m-0 text-small text-fg-muted">Right-click a row or use ⋯. Drag rows by the handle into a chat to give its agent the action as a tool.</p>
+					<p class="m-0 text-sm text-fg-muted">Right-click a row or use ⋯. Drag rows by the handle into a chat to give its agent the action as a tool.</p>
 				{/if}
 
-				<div class="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 text-small text-fg-muted" data-actions-legend>
+				<div class="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 text-sm text-fg-muted" data-actions-legend>
 					<span class="flex flex-wrap items-center gap-2"><ActionBadge kind="script" />runs the saved script on the computer. No agent, same result every time.</span>
 					<span class="flex flex-wrap items-center gap-2"><ActionBadge kind="agent" />a step that asks an agent. Optional, and marked wherever it is used.</span>
 				</div>

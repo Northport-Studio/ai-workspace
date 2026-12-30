@@ -59,6 +59,8 @@ export const Item = ItemSummary.extend({
 	bundlePath: z.string().nullable(),
 	accountId: z.string().nullable(),
 	remoteMachineId: z.string().nullable(),
+	/** The repositories its box checks out as worktrees when work starts (mounted in the project); empty: none. */
+	repoIds: z.array(z.string()),
 	/** The old container and task while they are dual-written (DM12); null once gone. */
 	containerId: z.string().nullable(),
 	taskId: z.string().nullable(),
@@ -166,6 +168,8 @@ export const ItemPatch = z
 		assigneeAgentId: z.string().nullable().optional(),
 		milestoneId: z.string().nullable().optional(),
 		dueOn: DueOn.nullable().optional(),
+		/** The repositories its box works in (each mounted in the project); kept once its box is made. */
+		repoIds: z.array(z.string().max(64)).max(20).optional(),
 	})
 	.meta({ id: "ItemPatch" });
 export type ItemPatch = z.infer<typeof ItemPatch>;

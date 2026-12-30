@@ -1,54 +1,39 @@
 ---
 title: Work on another computer
 slug: projects/another-computer
-description: Run a project's commands on another of your organization's computers, for another OS, a real screen or a GPU, and move a whole workspace to a new computer.
+description: Let a project run commands on another machine of your organization, for another OS, a real screen or a GPU.
 section: How-to
 group: Run a project
 order: 13
-updated: 2026-12-12
+updated: 2026-12-30
 covers:
   - docker/box/yard.ts
-  - packages/shared/ui/container/NeedsCard.svelte
-  - apps/web/src/lib/settings/RunnerTab.svelte
-  - apps/web/src/lib/settings/runner.svelte.ts
+  - apps/api/src/v1/remote-runs.ts
+  - apps/web/src/lib/project-new/**
   - apps/api/src/lib/chat/delegation.ts
   - apps/api/src/lib/chat/remote-sessions.ts
 ---
 
-A workspace lives on one computer, its home computer. Its files, containers and terminals are there. Some work needs something that computer does not have: another OS, a real screen, a GPU. For that, a project can send commands to another computer and get the results back. The project itself stays where it is.
+A project lives on one machine, its home machine. Its files, containers and
+terminals are there, and its agents run there. Some work needs something that
+machine does not have: another OS, a real screen, a GPU. For that, the
+project's agents can send commands to another machine and get the results
+back. The project itself stays where it is.
 
-For what a computer is, see [What a computer is](../computers/what-a-computer-is.md).
+For what a machine is, see [Machines](../computers/machines.md).
 
-> **Note**
-> A single project cannot move to another computer yet. Only a whole workspace moves (see [below](#move-a-whole-workspace)). A project sends remote runs instead.
+## Choose the machines {#runs-on}
 
-## Allow computers in the workspace
+In the [New project](templates.md) dialog, **Runs on** picks the home machine.
+Under **Access**, tick the other machines the project may send commands to.
+See [Access to org resources](grants.md).
 
-Open workspace settings, **Computers**. **Also allowed** lists the computers agents here may send commands to. Press **Allow a computer**, pick one, and press **Allow**. **Remove** takes one off the list. With none, agents only use the home computer.
+Project → **Access** lists the machines that hold the project, with **Home**
+marking its home machine. It does not add machines yet. To allow one more
+machine later, use the API: `PUT /v1/workspaces/{ws}/runners/{runner}` allows
+it, and `DELETE` on the same path stops allowing it. See the [API](../api.md).
 
-## Pick the computer when you start {#runs-on}
-
-**Runs on**, beside who works on it in the start box and the
-[workspace chat](../features/chat.md#workspace-chat), offers the workspace's
-machine and every computer allowed for all its projects. Pick another one and
-the project runs its builds, tests and other commands there: its agent stays
-on the workspace machine, edits the files there, and runs commands with
-`yard remote run` (below). **Add a machine…** opens the workspace's
-**Computers**. Through the API it is `runnerId` when creating a project; a
-computer the workspace has not allowed, or one allowed for another project
-only, is refused.
-
-## Pick the computer for a project
-
-When an agent finds that a project needs something, it says so with `yard needs set desktop` (for example `--os windows --real-screen`). The project then shows the **Needs a machine** card:
-
-- **Fits** lists the organization's computers that match. Each shows whether it is confirmed, reported, not allowed here yet, or does not match.
-- **Use this one** picks an allowed computer for this project.
-- **Run probe** takes a screenshot of that computer's screen, to check it.
-- **Connect** allows a computer that is not allowed yet and picks it. You choose **Allow it in this workspace, for every project** or **Only for this project**.
-- A computer that is too old for remote runs says to update it first.
-
-If the home computer already has what is needed, the card says so, and checks run there. Viewers see the card without its buttons.
+With no other machines allowed, agents only use the home machine.
 
 ## Run commands there
 
@@ -62,27 +47,50 @@ yard remote status
 yard remote cancel <run>
 ```
 
-- `yard computers` (the same as `yard remote runners`) lists the computers the project can use, with their state, whether they are online, their platform and a note. A `*` marks the one picked for this project.
-- `yard remote run` sends the project's worktrees as they are now, uncommitted changes included, and runs the command there. It shows the log as it runs and ends with the command's exit code. The timeout is in minutes: 30 by default, 120 at most.
-- Files the command writes to `$YARD_OUT` come back to `.yard/remote/<run>/`. Pictures (PNG) also go to `.yard/screenshots/`.
+- `yard computers` (the same as `yard remote runners`) lists the machines the
+  project can use, with their state, whether they are online, their platform
+  and a note. A `*` marks the one picked for this project.
+- `yard remote run` sends the project's worktrees as they are now, uncommitted
+  changes included, and runs the command there. It shows the log as it runs
+  and ends with the command's exit code. The timeout is in minutes: 30 by
+  default, 120 at most.
+- Files the command writes to `$YARD_OUT` come back to `.yard/remote/<run>/`.
+  Pictures (PNG) also go to `.yard/screenshots/`.
 
-The card's **Remote runs** list shows each run (packing, running, passed, failed, cancelled, could not run), with its log and **Cancel**.
+An agent can say what the project needs with `yard needs set desktop` (for
+example `--os windows --real-screen`).
 
 ## An agent on another computer {#agent-sessions}
 
-An agent's **Runs on** (workspace settings, **Agents**) names the computer it needs. When another agent calls it with `yard agent call`, Yard picks an allowed, online computer that fits, and the called agent works there in a live session of its own:
+An agent's **Runs on** (project settings, **Agents**) names the machine it
+needs. When another agent calls it with `yard agent call`, Yard picks an
+allowed, online machine that fits, and the called agent works there in a live
+session of its own:
 
-- It runs its turns on that computer, in its own folder `sessions/<session>`, with each of the project's repositories copied in as a git repository of its own (branch `yard-session`). The project's own checkout is never touched, and two sessions never share a folder.
-- The calling chat shows a card that follows the session while it runs: what the agent says, its last steps and the last lines its commands printed, with **Stop**. When it ends, the card keeps a summary, with **Show details** and **Open its chat**.
-- The folder is kept for review after the session ends, and removed once nothing has used it for longer than the computer keeps archives.
+- It runs its turns on that machine, in its own folder `sessions/<session>`,
+  with each of the project's repositories copied in as a git repository of its
+  own (branch `yard-session`). The project's own checkout is never touched, and
+  two sessions never share a folder.
+- The calling chat shows a card that follows the session while it runs: what
+  the agent says, its last steps and the last lines its commands printed, with
+  **Stop**. When it ends, the card keeps a summary, with **Show details** and
+  **Open its chat**.
+- The folder is kept for review after the session ends, and removed once
+  nothing has used it for longer than the machine keeps archives.
 
-This needs that computer on 0.62.0 or later. An older one becomes the project's remote computer instead, and the called agent runs its commands there with `yard remote run`, as above. The details are in [An agent on another computer](../features/agents.md#remote-sessions); how to call one is in [Agents calling agents](agents-calling-agents.md).
+This needs that machine on 0.62.0 or later. An older one becomes the project's
+remote machine instead, and the called agent runs its commands there with
+`yard remote run`, as above. The details are in
+[An agent on another computer](../features/agents.md#remote-sessions); how to
+call one is in [Agents calling agents](agents-calling-agents.md).
 
-## Move a whole workspace {#move-a-whole-workspace}
+## Move a project to another machine {#move-a-whole-workspace}
 
-Under **Home computer**, **Move…** moves the workspace to another computer. Only workspace owners can. Pick the computer and confirm **Move workspace**.
+The web app has no way to move a project's home machine yet. The API can:
+`PATCH /v1/workspaces/{ws}` with a new runner. If the current machine is
+online, the files are copied straight across, and the project stays where it
+is until the copy is complete. If it is offline, the project is restored from
+its copy in the storage bucket, and changes since the last sync are lost.
 
-- If the current computer is online, the workspace's files, repositories and project worktrees are copied straight to the new one. Nobody can edit while it runs. The workspace stays where it is until the copy is complete; then its containers restart. If the copy fails, the workspace stays.
-- If the current computer is offline, the workspace is restored from its copy in the storage bucket. Changes since the last sync, and commits not pushed, are lost. Without a bucket or a synced copy, it cannot move.
-
-For more on remote runs from the computer's side, see [Connect a computer](../install/runner.md).
+For more on remote runs from the machine's side, see
+[Connect a computer](../install/runner.md).

@@ -62,14 +62,14 @@
 		<div class="flex flex-none flex-wrap items-center gap-x-[12px] gap-y-[8px] border-b border-line px-[16px] py-[10px]">
 			<div class="flex min-w-0 flex-[1_1_220px] flex-wrap items-center gap-[8px]" data-apps-runs-on={runsOn?.name ?? ""}>
 				{#if runsOn}
-					<span class="flex-none text-small text-fg-muted">Runs on</span>
-					<span class="flex-none text-small font-semibold text-fg">{runsOn.name}</span>
-					{#if runsOn.domain}<span class="min-w-0 truncate font-mono text-small text-fg-muted">*.{runsOn.domain}</span>{/if}
+					<span class="flex-none text-(length:--text-sm) text-(--text-2)">Runs on</span>
+					<span class="flex-none text-(length:--text-sm) font-semibold text-fg">{runsOn.name}</span>
+					{#if runsOn.domain}<span class="min-w-0 truncate font-mono text-(length:--text-sm) text-(--text-2)">*.{runsOn.domain}</span>{/if}
 					{#if runsOn.edgeDomain}<Tag>{runsOn.edgeDomain}</Tag>{/if}
 					{#if runsOn.kind === "personal"}<Tag>Personal</Tag>{:else if runsOn.kind === "official"}<Tag>Official</Tag>{/if}
 					<Status variant="plain" label={runsOn.online ? "Online" : "Offline"} tone={runsOn.online ? "ok" : "danger"} title={runsOn.online ? "Computer online" : "Computer offline"} />
 				{:else if view.loaded}
-					<span class="text-small text-fg-muted">No computer with hosting</span>
+					<span class="text-(length:--text-sm) text-(--text-2)">No computer with hosting</span>
 				{/if}
 			</div>
 			{#if !readOnly && view.apps.length}
@@ -92,7 +92,7 @@
 				<div data-apps-project-only={only.length}>
 					<Banner tone="info">
 						<span class="font-semibold">{only.length === 1 ? "1 app only in this project" : `${only.length} apps only in this project`}</span> · other projects of the workspace don't see {only.length === 1 ? "it" : "them"}.
-						{#if errors.length}<span class="mt-1 block text-small text-danger-text" data-apps-promote-errors>{errors.join(" · ")}</span>{/if}
+						{#if errors.length}<span class="mt-1 block text-(length:--text-sm) text-danger-text" data-apps-promote-errors>{errors.join(" · ")}</span>{/if}
 						{#snippet action()}
 							{#if !readOnly}<Button variant="secondary" size="sm" loading={view.promotingAll} onclick={() => void view.promoteAll()}>Promote to workspace</Button>{/if}
 						{/snippet}
@@ -108,7 +108,7 @@
 					{#snippet action()}<Button variant="secondary" size="sm" onclick={() => void view.load()}>Try again</Button>{/snippet}
 				</Banner>
 			{:else if !view.loaded}
-				<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Reading the apps…</div>
+				<div class="flex items-center gap-[8px] text-(length:--text-sm) text-(--text-2)"><Spinner />Reading the apps…</div>
 			{:else if view.apps.length === 0}
 				<div class="flex flex-1 items-start justify-center pt-[24px]" data-apps-empty>
 					<EmptyState size="page" title="No apps yet" class="max-w-[440px]">
@@ -126,7 +126,7 @@
 			{:else}
 				{#each view.groups as group (group.repo)}
 					<section class="flex flex-col gap-[8px]" data-apps-repo={group.repo}>
-						<span class="font-mono text-small font-medium text-fg-muted">{group.repo}</span>
+						<span class="font-mono text-(length:--text-sm) font-medium text-(--text-2)">{group.repo}</span>
 						{#each group.apps as app (`${app.repo}/${app.name}`)}
 							{@const ref = { repo: app.repo, name: app.name }}
 							<AppRow
@@ -165,10 +165,10 @@
 					</section>
 				{/each}
 				{#if data?.hidden.length}
-					<div class="flex flex-wrap items-center gap-[6px] text-small text-fg-muted" data-apps-hidden>
+					<div class="flex flex-wrap items-center gap-[6px] text-(length:--text-sm) text-(--text-2)" data-apps-hidden>
 						<span>Hidden:</span>
 						{#each data.hidden as hidden (`${hidden.repo}/${hidden.name}`)}
-							<span class="font-mono text-fg-muted">{hidden.repo}/{hidden.name}</span>
+							<span class="font-mono text-(--text-2)">{hidden.repo}/{hidden.name}</span>
 							{#if !readOnly && hidden.by !== "org"}<Button variant="ghost" size="sm" onclick={() => void view.unhide(hidden)}>Show again</Button>{/if}
 						{/each}
 					</div>
@@ -192,8 +192,8 @@
 						onclose={() => view.close()}
 					/>
 				{:else if drawer.kind === "data"}
-					<div class="flex flex-none items-center gap-[8px] border-b border-line bg-surface px-[12px] py-[6px]">
-						<span class="min-w-0 flex-1 truncate font-mono text-small font-semibold">{drawer.repo}/{drawer.name}</span>
+					<div class="flex flex-none items-center gap-[8px] border-b border-line bg-(--panel) px-[12px] py-[6px]">
+						<span class="min-w-0 flex-1 truncate font-mono text-(length:--text-sm) font-semibold">{drawer.repo}/{drawer.name}</span>
 						<Button variant="ghost" size="sm" onclick={() => view.close()}>Close</Button>
 					</div>
 					<DbTableView
@@ -214,8 +214,8 @@
 					/>
 				{:else}
 					{@const layer = view.envTab === "project" ? view.projectEnv : view.workspaceEnv}
-					<div class="flex flex-none flex-wrap items-center gap-[10px] border-b border-line bg-surface px-[12px] py-[6px]">
-						<span class="text-small font-semibold">Env</span>
+					<div class="flex flex-none flex-wrap items-center gap-[10px] border-b border-line bg-(--panel) px-[12px] py-[6px]">
+						<span class="text-(length:--text-sm) font-semibold">Env</span>
 						<Segmented
 							label="Env layer"
 							items={[
@@ -225,12 +225,12 @@
 							value={view.envTab}
 							onchange={(value) => (view.envTab = value as "project" | "workspace")}
 						/>
-						<span class="min-w-0 flex-[1_1_160px] text-small text-fg-muted">{view.envTab === "project" ? "This project only; wins over the workspace." : "Every project in the workspace."}</span>
+						<span class="min-w-0 flex-[1_1_160px] text-(length:--text-sm) text-(--text-2)">{view.envTab === "project" ? "This project only; wins over the workspace." : "Every project in the workspace."}</span>
 						<Button variant="ghost" size="sm" onclick={() => view.close()}>Close</Button>
 					</div>
-					<div class="min-h-0 flex-1 overflow-auto bg-surface px-[12px] py-[10px]" data-env-layer={view.envTab}>
+					<div class="min-h-0 flex-1 overflow-auto bg-(--panel) px-[12px] py-[10px]" data-env-layer={view.envTab}>
 						{#if !layer.loaded && layer.loading}
-							<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Reading…</div>
+							<div class="flex items-center gap-[8px] text-(length:--text-sm) text-(--text-2)"><Spinner />Reading…</div>
 						{:else if !layer.loaded && layer.error}
 							<Banner tone="red">{layer.error}</Banner>
 						{:else}
@@ -262,7 +262,7 @@
 		oncancel={() => (view.resetting = null)}
 		data-dialog="apps-reset"
 	>
-		<div class="flex items-center gap-[9px] text-body text-fg" data-keep-data>
+		<div class="flex items-center gap-[9px] text-(length:--text-md) text-fg" data-keep-data>
 			<Checkbox checked={view.keepData} label="Keep data" onchange={(checked) => (view.keepData = checked)} />
 			<button type="button" class="min-h-6 border-none bg-transparent p-0 text-left text-inherit" onclick={() => (view.keepData = !view.keepData)}>Keep data (database volumes and credentials)</button>
 		</div>

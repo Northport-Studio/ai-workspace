@@ -63,7 +63,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="incident">
 	<MonitorsRow {base} phone={viewport.phone} section="incidents" back>
 		{#if incident && word}
-			<h1 class="m-0 min-w-0 truncate text-body font-semibold">{incident.title}</h1>
+			<h1 class="m-0 min-w-0 truncate text-md font-semibold">{incident.title}</h1>
 			<span class="flex-none max-sm:hidden" data-incident-status={incident.status}><Status label={word.label} tone={word.tone} /></span>
 			<span class="ml-auto flex flex-none items-center gap-2">
 				<IconButton label="More" onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="ellipsis" size={18} /></IconButton>
@@ -114,7 +114,7 @@
 								<div class="flex flex-wrap items-end gap-3">
 									<Select label="Status" value={inc.updateStatus} options={STATUS_OPTIONS} onchange={(v) => (inc!.updateStatus = v as IncidentStatus)} />
 									<span class="ml-auto flex flex-wrap items-center gap-3">
-										<span class="text-small text-fg-muted">{incident.published ? "Subscribers are emailed." : "Not emailed while a draft."}</span>
+										<span class="text-sm text-fg-muted">{incident.published ? "Subscribers are emailed." : "Not emailed while a draft."}</span>
 										<Button variant="primary" loading={inc.posting} disabled={!inc.updateBody.trim()} onclick={() => inc?.postUpdate()}>Post update</Button>
 									</span>
 								</div>
@@ -128,7 +128,7 @@
 							<span class="flex flex-wrap items-center gap-3">
 								<h2 class="m-0 text-h3 font-semibold">Postmortem</h2>
 								<Status label={inc.postmortem?.published ? "Published" : "Not published"} tone={inc.postmortem?.published ? "ok" : "neutral"} />
-								{#if inc.pmDirty}<span class="text-small text-fg-muted">Unsaved changes</span>{/if}
+								{#if inc.pmDirty}<span class="text-sm text-fg-muted">Unsaved changes</span>{/if}
 							</span>
 							<span class="flex flex-wrap gap-2">
 								{#if canEdit}
@@ -155,8 +155,8 @@
 								</span>
 							{/if}
 						</div>
-						<p class="m-0 text-small text-fg-muted">Your own agent reads the runs, pings, alerts and updates around this incident, with secrets masked, and writes a draft. Every claim cites its evidence. Nothing reaches the postmortem until you apply it, and nothing is published until you publish it.</p>
-						{#if inc.draftError}<p class="m-0 text-body text-danger-text" role="alert" data-draft-error>{inc.draftError}</p>{/if}
+						<p class="m-0 text-sm text-fg-muted">Your own agent reads the runs, pings, alerts and updates around this incident, with secrets masked, and writes a draft. Every claim cites its evidence. Nothing reaches the postmortem until you apply it, and nothing is published until you publish it.</p>
+						{#if inc.draftError}<p class="m-0 text-md text-danger-text" role="alert" data-draft-error>{inc.draftError}</p>{/if}
 						{#if inc.drafts.length}
 							{#if inc.drafts.length > 1}
 								<div class="flex min-w-0 flex-wrap gap-1.5" role="tablist" aria-label="Drafts">
@@ -165,7 +165,7 @@
 											type="button"
 											role="tab"
 											aria-selected={inc.openDraft === d.id}
-											class={["flex h-8 items-center gap-2 rounded-control border px-2.5 text-small transition-colors duration-150", inc.openDraft === d.id ? "border-line-strong bg-surface-active text-fg" : "border-line bg-surface text-fg-muted hover:bg-surface-hover hover:text-fg"]}
+											class={["flex h-8 items-center gap-2 rounded-control border px-2.5 text-sm transition-colors duration-150", inc.openDraft === d.id ? "border-line-strong bg-surface-active text-fg" : "border-line bg-surface text-fg-muted hover:bg-surface-hover hover:text-fg"]}
 											onclick={() => inc?.showDraft(d.id)}
 										>
 											{d.kind === "brief" ? "Brief" : d.kind === "update" ? "Update" : "Postmortem"}, {shortDateTime(d.createdAt)}, {DRAFT_WORD[d.status].toLowerCase()}
@@ -186,7 +186,7 @@
 								/>
 							{/if}
 						{:else}
-							<p class="m-0 text-small text-fg-muted">None yet.</p>
+							<p class="m-0 text-sm text-fg-muted">None yet.</p>
 						{/if}
 					</section>
 				</div>
@@ -197,14 +197,14 @@
 						{#if canEdit}
 							<TextField label="Title" value={inc.title} oninput={(v) => (inc!.title = v)} onblur={() => inc?.saveTitle()} onenter={() => inc?.saveTitle()} />
 							<Select label="Status" value={incident.status} options={STATUS_OPTIONS} full onchange={(v) => inc?.patch({ status: v as typeof incident.status })} />
-							<span class="-mt-2 text-small text-fg-muted">Changes the status without an update. To tell subscribers, post an update.</span>
+							<span class="-mt-2 text-sm text-fg-muted">Changes the status without an update. To tell subscribers, post an update.</span>
 							<Select label="Impact" value={incident.impact} options={IMPACT_OPTIONS} full onchange={(v) => inc?.patch({ impact: v as typeof incident.impact })} />
 							<div class="flex items-start gap-3">
 								<Toggle checked={incident.published} label="Published" onchange={(v) => inc?.patch({ published: v })} />
-								<span class="flex flex-col gap-0.5 text-small"><span class="font-medium text-fg">Published</span><span class="text-fg-muted">{incident.published ? "On the public page." : "A draft only your team sees."}</span></span>
+								<span class="flex flex-col gap-0.5 text-sm"><span class="font-medium text-fg">Published</span><span class="text-fg-muted">{incident.published ? "On the public page." : "A draft only your team sees."}</span></span>
 							</div>
 						{/if}
-						<dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-small">
+						<dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
 							{#if !canEdit}
 								<dt class="text-fg-muted">Impact</dt><dd class="m-0 text-fg">{IMPACT[incident.impact].label}</dd>
 								<dt class="text-fg-muted">Published</dt><dd class="m-0 text-fg">{incident.published ? "Yes" : "No, a draft"}</dd>
@@ -214,20 +214,20 @@
 							<dt class="text-fg-muted">Resolved</dt><dd class="m-0 text-fg">{incident.resolvedAt ? `${shortDateTime(incident.resolvedAt)}, lasted ${formatDuration(incident.startedAt, incident.resolvedAt).toLowerCase()}` : "None"}</dd>
 							<dt class="text-fg-muted">Opened by</dt><dd class="m-0 text-fg">{incident.autoCreated ? "Failing monitors" : "A person"}</dd>
 						</dl>
-						{#if incident.internalNote}<p class="m-0 whitespace-pre-line break-words rounded-control bg-bg-subtle p-3 text-small text-fg">{incident.internalNote}</p>{/if}
+						{#if incident.internalNote}<p class="m-0 whitespace-pre-line break-words rounded-control bg-bg-subtle p-3 text-sm text-fg">{incident.internalNote}</p>{/if}
 					</section>
 					<section class="flex flex-col gap-2 rounded-panel border border-line p-5 max-sm:p-4" data-incident-components>
 						<h2 class="m-0 text-h3 font-semibold">Affected components</h2>
 						{#if components.length}
 							{#each components as c (c.id)}
-								<span class="flex min-w-0 items-center gap-2 text-small text-fg">
+								<span class="flex min-w-0 items-center gap-2 text-sm text-fg">
 									<Checkbox checked={incident.componentIds.includes(c.id)} label={c.name} disabled={!canEdit} onchange={(on) => toggleComponent(c.id, on)} />
 									<span class="min-w-0 truncate">{c.name}</span>
 								</span>
 							{/each}
-							<span class="text-small text-fg-muted">None chosen: the whole page.</span>
+							<span class="text-sm text-fg-muted">None chosen: the whole page.</span>
 						{:else}
-							<p class="m-0 text-small text-fg-muted">The page has no components; the incident is about the whole page.</p>
+							<p class="m-0 text-sm text-fg-muted">The page has no components; the incident is about the whole page.</p>
 						{/if}
 					</section>
 				</aside>

@@ -1,7 +1,7 @@
 ---
 title: Docs
 slug: features/docs
-description: Write a workspace doc, discuss it in comments, review what an agent changed, and read it on a phone.
+description: Write a project doc, discuss it in comments, review what an agent changed, and read it on a phone.
 section: How-to
 group: Plan in docs
 order: 30
@@ -13,6 +13,21 @@ covers:
   - apps/api/src/v1/docs.ts
   - mods/docs/**
 ---
+
+## The Docs app {#docs-app}
+
+Open **Docs** in the rail, at `/[org]/[scope]/docs`. The column on the left
+has **New doc** (C), a search box, Recent, Starred, Open comments and Drafted by
+agents, then the project's docs by folder ("Docs in Shed"), with Templates and
+Trash at the foot. In the org-wide scope each project gets its own group. A doc
+opens at `/[org]/[scope]/docs/[doc]` and is kept as a file under
+`.yard/docs/`, so it also shows up in [Files](files.md).
+
+**Start work** in a doc's header offers **Turn into a plan and items** (an agent
+writes a plan to approve, then makes the items) and **Make a prototype** (an
+agent makes a prototype from the doc). Both run as an item. The ⋯ menu has
+**Rename**, **Share**, **Version history**, **Show in Files**, **View raw** (⌥R), Export (**Export as Markdown**,
+**Export as PDF**) and **Move to Trash…**.
 
 ## Comments {#comments}
 
