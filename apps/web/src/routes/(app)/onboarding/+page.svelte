@@ -48,9 +48,9 @@
 		}}
 	>
 		<div class="flex flex-col gap-2">
-			<p class="m-0 text-small text-fg-muted">Step {onboarding.step} of 2</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Step {onboarding.step} of 2</p>
 			<h1 id="onboarding-title" bind:this={heading} tabindex="-1" class="m-0 text-h1 font-bold outline-none">{onboarding.step === 1 ? "Choose how Yard looks" : "Choose what the agent reads when nothing is selected"}</h1>
-			<p class="m-0 text-body text-fg-muted">
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">
 				{onboarding.step === 1 ? "Kept in this browser. Change it any time in Account settings, under Appearance." : "This is the context of a request you send without selecting blocks first. A selection always wins over it."}
 			</p>
 		</div>

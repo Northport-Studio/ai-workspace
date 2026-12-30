@@ -24,6 +24,7 @@ import { syncEvents, syncMethods, syncStreams } from "./sync.ts";
 import { metaMethods } from "./meta.ts";
 import { objectMethods } from "./objects.ts";
 import { photoMethods } from "./photos.ts";
+import { trashMethods } from "./trash.ts";
 import { LiveDocRef, liveDocMethods } from "./live-docs.ts";
 import { runMoveMethods, runMoveStreams } from "./run-move.ts";
 import { automationMethods } from "./automations.ts";
@@ -278,6 +279,8 @@ export const runnerMethods = {
 	...objectMethods,
 	/** The photo indexer (plan A38, `photos.ts`). */
 	...photoMethods,
+	/** A project's trash (plan A12, `trash.ts`). */
+	...trashMethods,
 	/** Live docs and canvases (plan A26, A30, A33, A74, `live-docs.ts`). */
 	...liveDocMethods,
 	/** Moving a live run between machines (DM34, `run-move.ts`). */

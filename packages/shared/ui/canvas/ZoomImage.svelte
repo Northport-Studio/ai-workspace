@@ -99,7 +99,7 @@
 	const actual = $derived(drawn.w > 0 && natural.w > 0 ? natural.w / drawn.w : 1);
 	const shown = $derived(canvas && natural.w > 0 ? Math.round((drawn.w * view.scale * 100) / natural.w) : percent);
 	const place = $derived<ZoomPlace>({ x: view.x, y: view.y, w: drawn.w * view.scale, h: drawn.h * view.scale, fw, fh, scale: view.scale });
-	const control = "grid size-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent";
+	const control = "grid size-8 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent";
 
 	// Another screen starts fitted.
 	$effect(() => {
@@ -266,7 +266,7 @@
 		role="img"
 		aria-label="{alt}. Zoom with plus and minus, move with the arrow keys."
 		tabindex="0"
-		class={cx("relative block overflow-hidden rounded-control border border-line bg-bg-subtle outline-none focus-visible:shadow-selected", frameClass, dragging ? "cursor-grabbing" : onclick ? "cursor-crosshair" : moves ? "cursor-grab" : "cursor-zoom-in")}
+		class={cx("relative block overflow-hidden rounded-(--r-2) border border-line bg-(--panel) outline-none focus-visible:shadow-selected", frameClass, dragging ? "cursor-grabbing" : onclick ? "cursor-crosshair" : moves ? "cursor-grab" : "cursor-zoom-in")}
 		style:height={canvas ? `${frameHeight}px` : undefined}
 		style:aspect-ratio={!canvas && aspect ? (natural.w > 0 && natural.h > 0 ? `${natural.w} / ${natural.h}` : "16 / 10") : undefined}
 		style:touch-action={canvas || (can.x && can.y) ? "none" : can.y ? "pan-x" : "pan-y"}
@@ -283,7 +283,7 @@
 		}}
 		onkeydown={key}
 	>
-		{#if bandBox}<div class="pointer-events-none absolute z-[2] rounded-control border-2 border-dashed border-info bg-info-bg/40" style:left="{bandBox.left}px" style:top="{bandBox.top}px" style:width="{bandBox.width}px" style:height="{bandBox.height}px" data-area-band></div>{/if}
+		{#if bandBox}<div class="pointer-events-none absolute z-[2] rounded-(--r-2) border-2 border-dashed border-info bg-info-bg/40" style:left="{bandBox.left}px" style:top="{bandBox.top}px" style:width="{bandBox.width}px" style:height="{bandBox.height}px" data-area-band></div>{/if}
 		<div
 			class={cx("absolute left-0 top-0", !loaded && "invisible")}
 			style:width="{drawn.w}px"
@@ -309,7 +309,7 @@
 		{#if canvas}
 			<button
 				type="button"
-				class="absolute bottom-0 right-0 z-10 size-5 cursor-nwse-resize touch-none border-none bg-transparent p-0 text-fg-muted hover:text-fg"
+				class="absolute bottom-0 right-0 z-10 size-5 cursor-nwse-resize touch-none border-none bg-transparent p-0 text-(--text-2) hover:text-fg"
 				aria-label="Resize the view. Drag, or use the arrow keys; double-click to reset."
 				title="Drag to resize"
 				data-zoom-resize
@@ -326,7 +326,7 @@
 	{#if controls !== "none" || bar}
 		<div class={cx("mt-1 flex min-w-0 items-center", controls === "start" ? "gap-2" : "gap-0.5", bar && "flex-wrap gap-y-1")} data-zoom-controls>
 			{#if controls === "start"}{@render buttons()}{/if}
-			{#if bar}{@render bar()}{:else}<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{canvas ? (onarea ? "Shift and drag to move" : "Drag to move") + ", scroll to zoom, drag the corner to resize." : moves ? "Drag or scroll to move the picture." : "Double-click or pinch to zoom."}</span>{/if}
+			{#if bar}{@render bar()}{:else}<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{canvas ? (onarea ? "Shift and drag to move" : "Drag to move") + ", scroll to zoom, drag the corner to resize." : moves ? "Drag or scroll to move the picture." : "Double-click or pinch to zoom."}</span>{/if}
 			{#if controls === "end"}{@render buttons()}{/if}
 		</div>
 	{/if}
@@ -336,10 +336,10 @@
 {#snippet buttons()}
 	<span class="flex flex-none items-center gap-0.5">
 		<button type="button" class={control} aria-label="Zoom out" title="Zoom out (−)" disabled={view.scale <= minScale(box) + 0.001} data-zoom-out onclick={() => zoom(view.scale / STEP)}><Icon name="minus" size={16} /></button>
-		<button type="button" class="h-8 min-w-12 flex-none rounded-control border-none bg-transparent px-1 text-small tabular-nums text-fg hover:bg-surface-hover disabled:hover:bg-transparent" aria-label={canvas ? `Recenter and fit the picture, now at ${shown} percent` : `Fit the picture, now at ${percent} percent`} title={canvas ? "Recenter and fit (0)" : "Fit (0)"} disabled={fitted} data-zoom-fit onclick={fit}>{shown}%</button>
+		<button type="button" class="h-8 min-w-12 flex-none rounded-(--r-2) border-none bg-transparent px-1 text-(length:--text-sm)/(--lh) tabular-nums text-fg hover:bg-(--hover) disabled:hover:bg-transparent" aria-label={canvas ? `Recenter and fit the picture, now at ${shown} percent` : `Fit the picture, now at ${percent} percent`} title={canvas ? "Recenter and fit (0)" : "Fit (0)"} disabled={fitted} data-zoom-fit onclick={fit}>{shown}%</button>
 		<button type="button" class={control} aria-label="Zoom in" title="Zoom in (+)" disabled={view.scale >= zoomMax(box)} data-zoom-in onclick={() => zoom(view.scale * STEP)}><Icon name="plus" size={16} /></button>
 		{#if canvas}
-			<button type="button" class="h-8 flex-none rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" title="Actual size (1)" aria-label="Actual size" data-zoom-actual onclick={() => zoom(actual)}>1:1</button>
+			<button type="button" class="h-8 flex-none rounded-(--r-2) border-none bg-transparent px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg" title="Actual size (1)" aria-label="Actual size" data-zoom-actual onclick={() => zoom(actual)}>1:1</button>
 		{/if}
 	</span>
 {/snippet}

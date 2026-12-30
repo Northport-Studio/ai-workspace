@@ -119,7 +119,7 @@
 </script>
 
 {#if kind === "Composer"}
-	<div class="w-full max-w-[760px] rounded-panel shadow-overlay">
+	<div class="w-full max-w-[760px] rounded-(--r-3) shadow-overlay">
 		<Composer
 			variant="start"
 			value={text}
@@ -153,8 +153,8 @@
 		{#if chosen.data.kind === "canvas"}
 			{#snippet quick()}
 				<div class="canvas-dots relative h-full w-full bg-canvas">
-					<div class="absolute left-[12%] top-[22%] w-[34%] rounded-panel border border-line bg-surface p-3 text-small">Where it slows</div>
-					<div class="absolute left-[54%] top-[22%] w-[34%] rounded-panel border border-line bg-surface p-3 text-small">What to try</div>
+					<div class="absolute left-[12%] top-[22%] w-[34%] rounded-(--r-3) border border-line bg-(--panel) p-3 text-(length:--text-sm)/(--lh)">Where it slows</div>
+					<div class="absolute left-[54%] top-[22%] w-[34%] rounded-(--r-3) border border-line bg-(--panel) p-3 text-(length:--text-sm)/(--lh)">What to try</div>
 				</div>
 			{/snippet}
 			<DocEmbed data={chosen.data} size="full" collapsed={canvasFolded} ontoggle={(folded) => (canvasFolded = folded)} preview={canvasFolded ? undefined : quick} onopen={() => (note = `open ${chosen.data.title}`)} onfullscreen={() => (note = "full screen")} />
@@ -168,14 +168,14 @@
 	</div>
 {:else if kind === "DocAnswered"}
 	<div class="w-full max-w-[720px]">
-		<p class="m-0 border-l-[3px] border-accent-text pl-3.5 text-body text-fg">Files move into the doc as linked blocks.<DocAnswered age={answerAge} onchange={canChange ? say("change the pick") : undefined} /></p>
+		<p class="m-0 border-l-[3px] border-accent-text pl-3.5 text-(length:--text-md)/(--lh) text-fg">Files move into the doc as linked blocks.<DocAnswered age={answerAge} onchange={canChange ? say("change the pick") : undefined} /></p>
 	</div>
 {:else if kind === "FiledCard"}
 	<div class="w-[380px]">
 		<FiledCard rules={["Research: one folder per topic, the write-up named after it", "Pictures for a write-up go in its folder, under screenshots/", "Lowercase names with dashes, nothing loose at the top"]} items={[{ id: "md", title: "editors-compared.md", folder: "Research/editors-compared" }, { id: "s1", title: "notion.png", folder: "Research/editors-compared/screenshots" }]} doc="Launch" onrules={say("edit rules")} onopen={(id) => (note = `open ${id}`)} onlink={(ids) => (note = `link ${ids.join(", ")}`)} />
 	</div>
 {:else if kind === "FilingRulesDialog"}
-	<button type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => (shown = true)}>Edit rules</button>
+	<button type="button" class="h-9 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-sm)/(--lh) text-fg" onclick={() => (shown = true)}>Edit rules</button>
 	{#if shown}
 		X"Development" onsave={() => ((shown = false), (note = "rules saved"))} onclose={() => (shown = false)} />
 	{/if}
@@ -190,4 +190,4 @@
 		/>
 	</div>
 {/if}
-{#if note}<p class="m-0 mt-2 font-mono text-small text-fg-muted" data-catalog-event>last: {note}</p>{/if}
+{#if note}<p class="m-0 mt-2 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" data-catalog-event>last: {note}</p>{/if}

@@ -29,7 +29,7 @@
 	}
 	let { rows, scope, loading, error, busy, canEdit, needsOf, addHref, describing, onscope, onhide, onturn, ondescribe, onmake }: Props = $props();
 
-	const row = "flex min-h-8 items-center gap-2 border-t border-line py-1.5 text-small";
+	const row = "flex min-h-8 items-center gap-2 border-t border-line py-1.5 text-(length:--text-sm)/(--lh)";
 	const SCOPES = [
 		{ value: "me", label: "Me" },
 		{ value: "project", label: "Project" },
@@ -51,28 +51,28 @@
 	}
 </script>
 
-<div class="flex flex-col text-small" data-inspect-popover="project.tabs">
+<div class="flex flex-col text-(length:--text-sm)/(--lh)" data-inspect-popover="project.tabs">
 	<div class="flex items-center gap-2">
 		<Icon name="folder" size={16} />
-		<b class="text-body">Project tabs</b>
-		<span class="ml-auto text-fg-muted">{rows.length} tabs</span>
+		<b class="text-(length:--text-md)/(--lh)">Project tabs</b>
+		<span class="ml-auto text-(--text-2)">{rows.length} tabs</span>
 	</div>
-	<p class="m-0 mb-2 mt-1 text-fg-muted">slot <code class="font-mono">project.tab</code> · each tab is a page a mod adds</p>
+	<p class="m-0 mb-2 mt-1 text-(--text-2)">slot <code class="font-mono">project.tab</code> · each tab is a page a mod adds</p>
 
 	{#if error}
 		<p class={[row, "text-danger"]} role="alert">{error}</p>
 	{/if}
 	{#each rows as tab (tab.value)}
 		{@const needs = tab.added && tab.mod ? needsOf(tab.mod) : []}
-		<div class={[row, tab.added && "-mx-1.5 rounded-control px-1.5", tab.added && tab.modOn && "bg-gray-2"]} data-inspect-tab={tab.value}>
+		<div class={[row, tab.added && "-mx-1.5 rounded-(--r-2) px-1.5", tab.added && tab.modOn && "bg-(--panel)"]} data-inspect-tab={tab.value}>
 			<span class="min-w-0 truncate">{tab.label}</span>
-			<span class="min-w-0 truncate text-small text-fg-muted">{tab.source}</span>
+			<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{tab.source}</span>
 			<span class="ml-auto flex-none">
 				<Toggle checked={checked(tab)} label={`${tab.label} tab`} disabled={disabled(tab)} onchange={(on) => (scope === "me" ? onhide(tab.value, !on) : tab.mod && onturn(tab.mod, on))} />
 			</span>
 		</div>
 		{#if needs.length}
-			<div class="-mt-0.5 mb-1.5 rounded-control bg-gray-2 px-2 py-1.5 leading-normal" data-inspect-needs>
+			<div class="-mt-0.5 mb-1.5 rounded-(--r-2) bg-(--panel) px-2 py-1.5 leading-normal" data-inspect-needs>
 				<b>Needs</b>
 				{#each needs as need, i (need.label)}
 					<span class="whitespace-nowrap"><span class={need.ok ? "text-ok" : "text-warn"}>{need.ok ? "✓" : "!"}</span> {need.label}{need.why ? ` ${need.why}` : ""}</span>{i < needs.length - 1 ? " · " : ""}
@@ -81,14 +81,14 @@
 		{/if}
 	{/each}
 	{#if loading && !rows.some((tab) => tab.mod)}
-		<p class={[row, "text-fg-muted"]}>Loading the mods…</p>
+		<p class={[row, "text-(--text-2)"]}>Loading the mods…</p>
 	{/if}
 
 	{#if canEdit}
-		<a class={[row, "font-semibold text-fg no-underline hover:bg-surface-hover"]} href={addHref} data-inspect-add>+ Add a tab</a>
+		<a class={[row, "font-semibold text-fg no-underline hover:bg-(--hover)"]} href={addHref} data-inspect-add>+ Add a tab</a>
 		{#if describing === null}
-			<button type="button" class={[row, "w-full cursor-pointer border-x-0 border-b-0 bg-transparent text-left text-fg hover:bg-surface-hover"]} onclick={() => ondescribe("")} data-inspect-describe>
-				<Icon name="zap" size={14} />Describe a page…<span class="ml-auto text-fg-muted">AI makes the mod</span>
+			<button type="button" class={[row, "w-full cursor-pointer border-x-0 border-b-0 bg-transparent text-left text-fg hover:bg-(--hover)"]} onclick={() => ondescribe("")} data-inspect-describe>
+				<Icon name="zap" size={14} />Describe a page…<span class="ml-auto text-(--text-2)">AI makes the mod</span>
 			</button>
 		{:else}
 			<form
@@ -99,15 +99,15 @@
 				}}
 			>
 				<!-- svelte-ignore a11y_autofocus -->
-				<input class="h-8 rounded-control border border-line bg-bg px-2 text-small text-fg" placeholder="A tab that shows…" value={describing} autofocus oninput={(event) => ondescribe(event.currentTarget.value)} aria-label="Describe the page the AI should make" />
-				<span class="text-fg-muted">Enter opens Make a mod with it. The AI makes a draft you review.</span>
+				<input class="h-8 rounded-(--r-2) border border-line bg-bg px-2 text-(length:--text-sm)/(--lh) text-fg" placeholder="A tab that shows…" value={describing} autofocus oninput={(event) => ondescribe(event.currentTarget.value)} aria-label="Describe the page the AI should make" />
+				<span class="text-(--text-2)">Enter opens Make a mod with it. The AI makes a draft you review.</span>
 			</form>
 		{/if}
 	{/if}
 
 	<div class={[row, "flex-wrap"]}>
-		<span class="text-fg-muted">Save this layout for</span>
+		<span class="text-(--text-2)">Save this layout for</span>
 		<Segmented size="sm" role="radio" label="Save this layout for" class="ml-auto" items={SCOPES} value={scope} onchange={(value) => onscope(value as LayoutScope)} />
 	</div>
-	<p class="m-0 text-small text-fg-muted" data-inspect-scope-note>{NOTE[scope]}</p>
+	<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-inspect-scope-note>{NOTE[scope]}</p>
 </div>

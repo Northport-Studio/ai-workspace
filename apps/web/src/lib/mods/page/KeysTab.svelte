@@ -37,11 +37,11 @@
 		{#each setup?.secrets ?? [] as s (s.name)}
 			<Pane title={s.name} data-mod-key={s.name}>
 				{#snippet badge()}<Status tone={s.ready && !again(s.name) ? "ok" : "warn"} label={again(s.name) ? "Asked again" : s.ready ? "Set" : "Not set"} />{/snippet}
-				<div class="flex flex-wrap items-center gap-3 text-small">
-					<span class="text-fg-muted">Whose</span>
+				<div class="flex flex-wrap items-center gap-3 text-(length:--text-sm)/(--lh)">
+					<span class="text-(--text-2)">Whose</span>
 					<Segmented items={ITEMS} value={whose(s)} onchange={() => {}} role="radio" size="sm" disabled label={`Whose ${s.name} is`} />
 				</div>
-				<p class="m-0 text-small text-fg-muted">
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">
 					{#if s.scope === "org"}One for the org, set by an admin.{s.forOrg ? " It is set." : ""}
 					{:else if s.scope === "member-optional"}Each member may add their own; runs without one use the org's.{s.forMe ? " Yours is set." : s.forOrg ? " The org's is set." : ""}
 					{:else}Each member adds their own, so the service shows who did what.{s.forMe ? " Yours is set." : ""}{/if}
@@ -52,7 +52,7 @@
 		{#each setup?.oauth ?? [] as o (o.provider)}
 			<Pane title={o.label} note="account">
 				{#snippet badge()}<Status tone={o.connected && !again(o.provider) ? "ok" : "warn"} label={again(o.provider) ? "Asked again" : o.connected ? "Connected" : "Not connected"} />{/snippet}
-				<p class="m-0 text-small text-fg-muted">{o.scope === "org" ? "One account for the org, connected by an admin." : "Each member connects their own."}</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{o.scope === "org" ? "One account for the org, connected by an admin." : "Each member connects their own."}</p>
 				<Button size="sm" variant="secondary" class="w-fit" onclick={() => onstep(null)}>Open setup</Button>
 			</Pane>
 		{/each}
@@ -60,7 +60,7 @@
 	<div class="flex min-w-0 flex-col gap-4">
 		<Status variant="banner" tone="info" label="Whose a key is comes from mod.json.">The mod's <code>needs</code> says whether a key is the org's or each member's. To change it, edit the mod: the change is a draft to review.</Status>
 		<Pane title="Never shown">
-			<p class="m-0 text-small">Values are sealed when you save them. Agents and run logs never see them; they show as [hidden].</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh)">Values are sealed when you save them. Agents and run logs never see them; they show as [hidden].</p>
 		</Pane>
 	</div>
 </div>

@@ -29,11 +29,11 @@
 	}
 </script>
 
-<section class="flex flex-col gap-3 {plain ? '' : 'rounded-xl border border-line bg-surface p-4'}" data-mode-card={mode}>
+<section class="flex flex-col gap-3 {plain ? '' : 'rounded-xl border border-line bg-(--panel) p-4'}" data-mode-card={mode}>
 	<div class="flex flex-wrap items-center gap-3">
 		<div class="min-w-0 flex-1">
-			{#if !plain}<h2 class="m-0 text-body font-semibold">How workspaces run here</h2>{/if}
-			<p class="m-0 text-small {plain ? '' : 'text-fg-muted'}">
+			{#if !plain}<h2 class="m-0 text-(length:--text-md)/(--lh) font-semibold">How workspaces run here</h2>{/if}
+			<p class="m-0 text-(length:--text-sm)/(--lh) {plain ? '' : 'text-(--text-2)'}">
 				{#if mode === "docker"}
 					With containers: each workspace has its own, kept apart from your files. Needs {engine} running.
 				{:else}
@@ -49,20 +49,20 @@
 	</div>
 
 	{#if engineProblem && mode === "docker" && !open && !switching}
-		<p class="m-0 text-small">Don't want Docker on this computer? Workspaces can run without containers instead, with their apps on your own screen.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh)">Don't want Docker on this computer? Workspaces can run without containers instead, with their apps on your own screen.</p>
 	{/if}
 
 	{#if failed}
-		<p class="m-0 text-small text-danger-text" data-mode-failed>Not switched{reason ? `: ${reason}` : "."}</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" data-mode-failed>Not switched{reason ? `: ${reason}` : "."}</p>
 	{/if}
 
 	{#if open}
 		{#if other === "direct"}
 			<DirectWarning {platform} {confirmed} onconfirm={(v: boolean) => (confirmed = v)} />
 		{:else}
-			<p class="m-0 text-small">Workspaces will run in containers again. {engine} must be installed and running; Yard prepares the workspace image the first time (about 4 GB).</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh)">Workspaces will run in containers again. {engine} must be installed and running; Yard prepares the workspace image the first time (about 4 GB).</p>
 		{/if}
-		<p class="m-0 text-small text-fg-muted">Workspaces running here must be stopped first. Their files stay where they are. Yard restarts in the background.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Workspaces running here must be stopped first. Their files stay where they are. Yard restarts in the background.</p>
 		<div class="flex flex-wrap gap-2">
 			<Button variant="primary" disabled={other === "direct" && !confirmed} onclick={start}>{other === "direct" ? "Switch to without containers" : "Switch to containers"}</Button>
 			<Button variant="ghost" onclick={() => ((open = false), (confirmed = false))}>Cancel</Button>

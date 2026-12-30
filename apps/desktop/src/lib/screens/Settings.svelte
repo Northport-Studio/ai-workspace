@@ -38,7 +38,7 @@
 <section class="flex flex-col gap-6" data-screen="settings">
 	<PageHeader title="Settings" description="How this computer runs workspaces, and for whom." />
 
-	<div class="flex flex-col gap-5 rounded-xl border border-line bg-surface p-5">
+	<div class="flex flex-col gap-5 rounded-xl border border-line bg-(--panel) p-5">
 		<SettingsSection layout="field" title="How workspaces run" description="In a container each, or as programs on this computer, with its GPU and your screen.">
 			<ModeCard mode={desk.mode} platform={desk.platform} task={desk.task} engineProblem={false} {onmode} plain />
 		</SettingsSection>
@@ -50,14 +50,14 @@
 						<Status label={desk.task!.label} tone="info" spin />
 					{:else if iso.on}
 						<Status label="Kept out of your files" tone="ok" />
-						<span class="text-small text-fg-muted">{iso.inUse} of {iso.accounts} workspace accounts in use</span>
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{iso.inUse} of {iso.accounts} workspace accounts in use</span>
 					{:else}
 						<Status label="Workspaces can reach all your files" tone="warn" />
 					{/if}
 				</div>
 				{#if !iso.on && !isoBusy}
 					{#if confirming}
-						<p class="m-0 text-small">Yard makes a few hidden Windows accounts, one per workspace. They never appear on the sign-in screen and their passwords stay with Yard. Windows asks for administrator rights once, then Yard restarts. Programs still open on your screen, with your GPU. You then choose on the Workspaces page which folders each workspace may use.</p>
+						<p class="m-0 text-(length:--text-sm)/(--lh)">Yard makes a few hidden Windows accounts, one per workspace. They never appear on the sign-in screen and their passwords stay with Yard. Windows asks for administrator rights once, then Yard restarts. Programs still open on your screen, with your GPU. You then choose on the Workspaces page which folders each workspace may use.</p>
 						<div class="flex gap-2">
 							<Button size="sm" variant="primary" onclick={() => ((confirming = false), onisolation(true))}>Continue</Button>
 							<Button size="sm" variant="ghost" onclick={() => (confirming = false)}>Cancel</Button>
@@ -71,7 +71,7 @@
 						<Button size="sm" variant="ghost" onclick={() => onisolation(false)}>Let workspaces run as me again</Button>
 					</div>
 				{/if}
-				{#if isoFailed}<p class="m-0 text-small text-danger-text" data-isolation-failed>Not changed: {isoFailed}</p>{/if}
+				{#if isoFailed}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" data-isolation-failed>Not changed: {isoFailed}</p>{/if}
 			</SettingsSection>
 		{/if}
 
@@ -80,12 +80,12 @@
 				<div class="flex flex-wrap items-center gap-3" data-connection={c.local}>
 					<div class="min-w-0 flex-1">
 						<p class="m-0 font-semibold">{who(c)}</p>
-						<p class="m-0 text-small text-fg-muted">{whoNote(c)} · shown in Yard as {c.name}</p>
+						<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{whoNote(c)} · shown in Yard as {c.name}</p>
 					</div>
 					{#if c.local !== "default"}<Button variant="ghost" size="sm" disabled={busy} onclick={() => onremoveorg(c.local)}>Remove</Button>{/if}
 				</div>
 			{:else}
-				<p class="m-0 text-small text-fg-muted">Connected before this list existed: it serves the organizations it was set up for.</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Connected before this list existed: it serves the organizations it was set up for.</p>
 			{/each}
 			<div><Button size="sm" onclick={onaddorgs} disabled={busy} loading={desk.task?.kind === "orgs" && desk.task.running}>Add an organization</Button></div>
 		</SettingsSection>
@@ -96,17 +96,17 @@
 
 		<SettingsSection layout="field" title="Updates" description={`Yard ${desk.version}. Only versions signed by Yard are installed, never while an agent works.`} data-updates="">
 			<div class="flex items-center gap-3" data-auto-update>
-				<span class="flex-1 text-small">{desk.updates.auto ? "New versions install by themselves." : "New versions wait for Update now."}</span>
+				<span class="flex-1 text-(length:--text-sm)/(--lh)">{desk.updates.auto ? "New versions install by themselves." : "New versions wait for Update now."}</span>
 				<Toggle checked={desk.updates.auto} label="Automatic updates" onchange={onauto} />
 			</div>
 			{#if !desk.updates.auto}
 				<div class="flex flex-wrap items-center gap-3" data-update-now>
-					<span class="min-w-0 flex-1 text-small">{desk.updates.available ? `Yard ${desk.updates.available} is available.` : "No newer version found yet; Yard checks every 6 hours."}</span>
+					<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh)">{desk.updates.available ? `Yard ${desk.updates.available} is available.` : "No newer version found yet; Yard checks every 6 hours."}</span>
 					<Button size="sm" variant={desk.updates.available ? "primary" : "ghost"} onclick={onupdate}>Update now</Button>
 				</div>
 			{/if}
 			{#each [...desk.updates.entries].reverse().slice(0, 5) as u, i (i)}
-				<p class="m-0 text-small text-fg-muted">{new Date(u.at).toLocaleDateString()} · {u.from} → {u.to}: {u.outcome === "installed" ? "installed" : u.outcome === "rolled_back" ? `put back to ${u.from} (${u.reason ?? "did not start"})` : u.outcome}</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{new Date(u.at).toLocaleDateString()} · {u.from} → {u.to}: {u.outcome === "installed" ? "installed" : u.outcome === "rolled_back" ? `put back to ${u.from} (${u.reason ?? "did not start"})` : u.outcome}</p>
 			{/each}
 		</SettingsSection>
 
@@ -116,7 +116,7 @@
 				<Button size="sm" variant="ghost" onclick={oncheck}>Check this computer again</Button>
 				<Button size="sm" variant="ghost" href="https://useyard.app/docs/install/desktop" external>Guide</Button>
 			</div>
-			<p class="m-0 text-small text-fg-muted">Data in <span class="font-mono">{desk.dataDir}</span></p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Data in <span class="font-mono">{desk.dataDir}</span></p>
 		</SettingsSection>
 	</div>
 </section>

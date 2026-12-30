@@ -58,12 +58,12 @@
 			{#if block.type === "image"}
 				<ZoomButtons zoom={canvas.expandZoom} onzoomin={() => canvas.zoomExpanded(0.25)} onzoomout={() => canvas.zoomExpanded(-0.25)} />
 			{:else if block.type === "repo"}
-				<span class={["hidden text-small text-fg-muted", variant === "full" ? "" : "2xl:inline"]}>Highlight files or lines with notes, and extract any file as its own read-only block</span>
+				<span class={["hidden text-(length:--text-sm)/(--lh) text-(--text-2)", variant === "full" ? "" : "2xl:inline"]}>Highlight files or lines with notes, and extract any file as its own read-only block</span>
 			{/if}
 		{/snippet}
 
 		{#if block.type === "note"}
-			<div class="paper min-h-0 flex-1 overflow-auto bg-surface text-fg">
+			<div class="paper min-h-0 flex-1 overflow-auto bg-(--panel) text-fg">
 				<!-- The left padding is the margin the block handles (and the "+") sit in. -->
 				<div class="expand-note mx-auto box-content flex max-w-[680px] flex-col gap-2 py-[30px] pl-[48px] pr-5 sm:pr-[48px]">
 					{#if fragment}
@@ -84,9 +84,9 @@
 					{#if item?.editable}
 						<div class="mt-2 flex flex-wrap gap-1.5">
 							{#each APPEND as item (item.kind)}
-								<Button variant="secondary" size="sm" onclick={() => editor?.append(item.kind)}><Icon name="plus" size={16} class="text-fg-muted" />{item.label}</Button>
+								<Button variant="secondary" size="sm" onclick={() => editor?.append(item.kind)}><Icon name="plus" size={16} class="text-(--text-2)" />{item.label}</Button>
 							{/each}
-							{#if !item.linked}<Button variant="secondary" size="sm" onclick={() => editor?.attach()}><Icon name="plus" size={16} class="text-fg-muted" />Add image or file</Button>{/if}
+							{#if !item.linked}<Button variant="secondary" size="sm" onclick={() => editor?.attach()}><Icon name="plus" size={16} class="text-(--text-2)" />Add image or file</Button>{/if}
 						</div>
 					{/if}
 				</div>
@@ -96,23 +96,23 @@
 		{:else if block.type === "link" && block.view === "web"}
 			{@const frame = canvas.frameOf(block)}
 			<!-- The page, larger: its address in a bar above it, to open in a tab of its own or load again. -->
-			<div class="flex flex-none items-center gap-2 border-b border-line bg-surface px-3 py-2" data-web-urlbar>
-				<span class="min-w-0 flex-1 truncate rounded-control border border-line-strong bg-bg px-2.5 py-1 font-mono text-small text-fg-muted" title={block.url}>{block.url}</span>
+			<div class="flex flex-none items-center gap-2 border-b border-line bg-(--panel) px-3 py-2" data-web-urlbar>
+				<span class="min-w-0 flex-1 truncate rounded-(--r-2) border border-line-strong bg-bg px-2.5 py-1 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" title={block.url}>{block.url}</span>
 				{#if frame.src}
 					<Button variant="secondary" size="sm" onclick={() => canvas.frameReload++}>Reload</Button>
 				{/if}
-				<Button variant="secondary" size="sm" onclick={() => canvas.openLink(block.url)}>Open<Icon name="external-link" size={16} class="text-fg-muted" /></Button>
+				<Button variant="secondary" size="sm" onclick={() => canvas.openLink(block.url)}>Open<Icon name="external-link" size={16} class="text-(--text-2)" /></Button>
 			</div>
 			<div class="min-h-0 flex-1">
 				<WebFrame src={frame.src} notice={frame.notice} title={block.title} interactive reload={canvas.frameReload} onopen={() => canvas.openLink(block.url)} />
 			</div>
 		{:else if block.type === "link"}
 			<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-bg p-6 text-center">
-				{#if block.site}<span class="max-w-[560px] truncate text-small text-fg-muted">{block.site}</span>{/if}
+				{#if block.site}<span class="max-w-[560px] truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{block.site}</span>{/if}
 				<span class="max-w-[560px] break-words text-h3 font-semibold">{block.title}</span>
-				{#if block.description}<span class="max-w-[560px] break-words text-body text-fg-muted">{block.description}</span>{/if}
-				<span class="max-w-[560px] break-all font-mono text-small text-fg-muted">{block.url}</span>
-				<Button variant="secondary" size="md" onclick={() => canvas.openLink(block.url)}>Open link<Icon name="external-link" size={16} class="text-fg-muted" /></Button>
+				{#if block.description}<span class="max-w-[560px] break-words text-(length:--text-md)/(--lh) text-(--text-2)">{block.description}</span>{/if}
+				<span class="max-w-[560px] break-all font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{block.url}</span>
+				<Button variant="secondary" size="md" onclick={() => canvas.openLink(block.url)}>Open link<Icon name="external-link" size={16} class="text-(--text-2)" /></Button>
 			</div>
 		{:else if block.type === "file"}
 			<!-- Keyed by the block: its object is replaced on every document change, the preview must stay. -->

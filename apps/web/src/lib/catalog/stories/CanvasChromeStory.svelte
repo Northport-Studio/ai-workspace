@@ -97,10 +97,10 @@
 		{/if}
 	</div>
 {:else if kind === "ShortcutSheet"}
-	<button type="button" class="h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" onclick={() => (shown = true)}>Open the shortcut sheet</button>
+	<button type="button" class="h-8 rounded-(--r-2) border border-line-strong bg-transparent px-2.5 text-(length:--text-sm)/(--lh) text-fg" onclick={() => (shown = true)}>Open the shortcut sheet</button>
 	{#if shown}<ShortcutSheet groups={shortcutGroups} onclose={() => (shown = false)} />{/if}
 {:else if kind === "ArchivedList"}
-	<div class="w-[320px] self-start rounded-panel border border-line bg-surface p-[8px] shadow-overlay">
+	<div class="w-[320px] self-start rounded-(--r-3) border border-line bg-(--panel) p-[8px] shadow-overlay">
 		<ArchivedList items={a.content === "empty" ? [] : a.content === "one" ? [archived[1]!] : archived} onrestore={a.viewer ? undefined : none} />
 	</div>
 {:else if kind === "SelectionBar"}
@@ -141,7 +141,7 @@
 		<PresenceCursor x={40} y={20} name={a.name} colorClass={a.color} textClass={a.darkText ? "text-fg" : undefined} />
 	</div>
 {:else if kind === "RepoTree"}
-	<div class="w-[260px] self-start rounded-panel border border-line px-[8px] py-[10px]">
+	<div class="w-[260px] self-start rounded-(--r-3) border border-line px-[8px] py-[10px]">
 		<RepoTree
 			{nodes}
 			ontoggle={(path) => {

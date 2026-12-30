@@ -45,14 +45,14 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="mod-add">
 	<header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-6 py-3 max-sm:px-4">
-		<nav aria-label="Breadcrumb" class="flex items-center gap-2 text-body">
-			<a href={modsHref} class="text-fg-muted no-underline hover:text-fg">Mods</a>
-			<Icon name="chevron-right" size={14} class="text-fg-muted" />
+		<nav aria-label="Breadcrumb" class="flex items-center gap-2 text-(length:--text-md)/(--lh)">
+			<a href={modsHref} class="text-(--text-2) no-underline hover:text-fg">Mods</a>
+			<Icon name="chevron-right" size={14} class="text-(--text-2)" />
 			<span class="font-semibold" aria-current="page">Add a mod</span>
 		</nav>
 		<Segmented items={tabs} value={model.tab} role="tabs" size="sm" label="How to add" onchange={(v) => model.setTab(v as AddTab)} />
 		<span class="flex-1"></span>
-		<span class="text-small text-fg-muted max-lg:hidden">Any GitHub repo with a <code>mod.json</code> is a mod. One repo can hold many.</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2) max-lg:hidden">Any GitHub repo with a <code>mod.json</code> is a mod. One repo can hold many.</span>
 	</header>
 
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
@@ -61,23 +61,23 @@
 				{#if model.tab === "folder"}
 					<div class="flex flex-col gap-2 rounded-card border border-line p-4" data-add-folder>
 						<p class="m-0 font-semibold">From a folder</p>
-						<p class="m-0 text-body text-fg-muted">A folder with a <code>mod.json</code> in one of your projects' repos is that project's mod already: put it in <code>.yard/mods/&lt;id&gt;/</code> and it shows under Mods there. Picking a folder from this computer is not here yet: Yard installs mods from GitHub, so they have a version and a lock line.</p>
-						<p class="m-0 text-body text-fg-muted">To start one here, use Make a mod on the Mods page.</p>
+						<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">A folder with a <code>mod.json</code> in one of your projects' repos is that project's mod already: put it in <code>.yard/mods/&lt;id&gt;/</code> and it shows under Mods there. Picking a folder from this computer is not here yet: Yard installs mods from GitHub, so they have a version and a lock line.</p>
+						<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">To start one here, use Make a mod on the Mods page.</p>
 					</div>
 				{:else if !repo}
 					{#if model.tab === "published"}
 						<TextField ariaLabel="Search published mods" placeholder="Search repos with the yard-mod topic" value={model.query} oninput={(v) => model.type(v)} onenter={() => isRepo(model.query) && void model.inspect(typed)} />
-						<div class="flex items-center justify-between text-small text-fg-muted">
+						<div class="flex items-center justify-between text-(length:--text-sm)/(--lh) text-(--text-2)">
 							<span class="font-semibold text-fg">Published mods</span>
 							<span>repos with the <code>yard-mod</code> topic, your org's first</span>
 						</div>
-						{#if model.busy === "search"}<p class="m-0 text-small text-fg-muted">Searching…</p>{:else if !model.found.length}<p class="m-0 text-small text-fg-muted">No repo with the yard-mod topic matches.</p>{/if}
+						{#if model.busy === "search"}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Searching…</p>{:else if !model.found.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No repo with the yard-mod topic matches.</p>{/if}
 						<ul class="m-0 flex list-none flex-col gap-2 p-0" data-add-github>
 							{#each model.found as r (r.repo)}
 								<li>
-									<button type="button" class="flex w-full flex-col gap-0.5 rounded-card border border-line px-3 py-2.5 text-left hover:bg-surface-hover" disabled={!!model.busy} onclick={() => void model.inspect(r.repo)}>
-										<span class="flex flex-wrap items-center gap-2"><Icon name="book-marked" size={16} class="text-fg-muted" /><span class="font-semibold">{r.repo}</span>{#if r.org}<Tag>Your org</Tag>{/if}<span class="flex-1"></span><span class="text-small text-fg-muted">★ {r.stars}</span></span>
-										{#if r.description}<span class="text-small text-fg-muted">{r.description}</span>{/if}
+									<button type="button" class="flex w-full flex-col gap-0.5 rounded-card border border-line px-3 py-2.5 text-left hover:bg-(--hover)" disabled={!!model.busy} onclick={() => void model.inspect(r.repo)}>
+										<span class="flex flex-wrap items-center gap-2"><Icon name="book-marked" size={16} class="text-(--text-2)" /><span class="font-semibold">{r.repo}</span>{#if r.org}<Tag>Your org</Tag>{/if}<span class="flex-1"></span><span class="text-(length:--text-sm)/(--lh) text-(--text-2)">★ {r.stars}</span></span>
+										{#if r.description}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{r.description}</span>{/if}
 									</button>
 								</li>
 							{/each}
@@ -89,16 +89,16 @@
 								<div class="w-44"><TextField label="Version" placeholder="default branch" hint="a tag, branch or commit" mono value={model.ref} oninput={(v) => (model.ref = v)} onenter={() => void model.openTyped()} /></div>
 								<Button variant="primary" size="sm" disabled={!isRepo(typed)} loading={model.busy === `inspect:${typed}`} onclick={() => void model.openTyped()}>Open</Button>
 							</div>
-							<p class="m-0 text-small text-fg-muted">Public repos open straight away; a private one needs the Yard GitHub App or your GitHub connected.</p>
+							<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Public repos open straight away; a private one needs the Yard GitHub App or your GitHub connected.</p>
 						</div>
 					{/if}
 				{:else}
-					<div class="flex items-center gap-2 rounded-control border border-line px-3 py-2" data-repo={repo.repo}>
-						<Icon name="git-branch" size={16} class="text-fg-muted" />
+					<div class="flex items-center gap-2 rounded-(--r-2) border border-line px-3 py-2" data-repo={repo.repo}>
+						<Icon name="git-branch" size={16} class="text-(--text-2)" />
 						<span class="min-w-0 flex-1 truncate font-mono font-semibold">github.com/{repo.repo}</span>
-						<span class="border-l border-line pl-2 font-mono text-small">{repo.ref}</span>
+						<span class="border-l border-line pl-2 font-mono text-(length:--text-sm)/(--lh)">{repo.ref}</span>
 					</div>
-					<div class="flex flex-wrap items-center gap-2 text-small text-fg-muted">
+					<div class="flex flex-wrap items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)">
 						<span>commit <code>{repo.sha.slice(0, 7)}</code> · pick a tag, a branch or a commit:</span>
 						<div class="w-40"><TextField ariaLabel="Tag, branch or commit" placeholder={repo.ref} mono value={model.ref} oninput={(v) => (model.ref = v)} onenter={() => void model.inspect(repo.repo)} /></div>
 						<Button variant="ghost" size="sm" loading={model.busy === `inspect:${repo.repo}`} onclick={() => void model.inspect(repo.repo)}>Open</Button>
@@ -106,11 +106,11 @@
 						<Button variant="ghost" size="sm" onclick={() => model.back()}><Icon name="arrow-left" size={14} />Other repo</Button>
 					</div>
 
-					<div class="flex items-center justify-between text-small text-fg-muted">
+					<div class="flex items-center justify-between text-(length:--text-sm)/(--lh) text-(--text-2)">
 						<span class="font-semibold text-fg">{repo.mods.length} {repo.mods.length === 1 ? "mod" : "mods"} in this repo</span>
 						<span>found by their <code>mod.json</code> · pick the ones you want</span>
 					</div>
-					{#if !repo.mods.length}<p class="m-0 text-body">No mod in this repo: a mod is a folder with a mod.json.</p>{/if}
+					{#if !repo.mods.length}<p class="m-0 text-(length:--text-md)/(--lh)">No mod in this repo: a mod is a folder with a mod.json.</p>{/if}
 					<ul class="m-0 flex list-none flex-col gap-2 p-0">
 						{#each repo.mods as m (m.path)}
 							{@const blocked = blockedBecause(m)}
@@ -119,8 +119,8 @@
 								<Checkbox checked={model.picked.includes(m.path)} disabled={!!blocked || !canEdit} label={`Install ${m.name}`} onchange={(on) => model.toggle(m.path, on)} />
 								<button type="button" class="flex min-w-0 flex-1 gap-3 text-left" aria-pressed={shown} onclick={() => model.show(m.path)}>
 									<span class="flex min-w-0 flex-1 flex-col gap-1">
-										<span class="flex flex-wrap items-baseline gap-1.5"><span class="font-semibold">{m.name}</span><span class="font-mono text-small text-fg-muted">· {m.path || "/"}</span></span>
-										{#if m.description}<span class="text-small text-fg-muted">{m.description}</span>{/if}
+										<span class="flex flex-wrap items-baseline gap-1.5"><span class="font-semibold">{m.name}</span><span class="font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">· {m.path || "/"}</span></span>
+										{#if m.description}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{m.description}</span>{/if}
 										{#if m.adds.entities.length || m.adds.systems.length || m.adds.actions.length}
 											<span class="flex flex-wrap gap-1">
 												{#each m.adds.entities as e (e)}<Tag>entity {e}</Tag>{/each}
@@ -129,7 +129,7 @@
 											</span>
 										{/if}
 									</span>
-									<span class="flex flex-none flex-col items-end gap-1 text-small text-fg-muted">
+									<span class="flex flex-none flex-col items-end gap-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 										<span class="font-mono">v{m.version}</span>
 										{#if m.installed}<Status tone="ok" label={`Installed ${m.installed}`} />{:else if blocked}<span class="text-danger">{blocked}</span>{:else if m.needs.length}<span>asks for {m.needs.length}</span>{:else}<span>needs nothing else</span>{/if}
 									</span>
@@ -139,19 +139,19 @@
 					</ul>
 				{/if}
 
-				<div class="flex items-center justify-between pt-2 text-small">
+				<div class="flex items-center justify-between pt-2 text-(length:--text-sm)/(--lh)">
 					<span class="font-semibold">Installed from GitHub</span>
-					<span class="text-fg-muted">{model.installed.length} {model.installed.length === 1 ? "mod" : "mods"}</span>
+					<span class="text-(--text-2)">{model.installed.length} {model.installed.length === 1 ? "mod" : "mods"}</span>
 				</div>
 				{#if !model.installed.length}
-					<p class="m-0 text-small text-fg-muted">Nothing yet. What you install shows here, with its repo and version.</p>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Nothing yet. What you install shows here, with its repo and version.</p>
 				{:else}
 					<ul class="m-0 flex list-none flex-col gap-2 p-0" data-installed-github>
 						{#each model.installed as mod (mod.id)}
 							<li class="flex items-center gap-3 rounded-card border border-line px-3 py-2.5">
 								<span class="flex min-w-0 flex-1 flex-col">
 									<a href={`${modsHref}/${mod.id}`} class="font-semibold text-fg no-underline hover:underline">{mod.name}</a>
-									<span class="truncate text-small text-fg-muted">{mod.origin!.repo}{mod.origin!.path ? `/${mod.origin!.path}` : ""} · v{mod.version} · {mod.origin!.sha.slice(0, 7)}</span>
+									<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{mod.origin!.repo}{mod.origin!.path ? `/${mod.origin!.path}` : ""} · v{mod.version} · {mod.origin!.sha.slice(0, 7)}</span>
 								</span>
 								{#if canEdit}<Button variant="secondary" size="sm" loading={model.updating === mod.id} onclick={() => void model.update(mod)}>Update</Button>{/if}
 							</li>
@@ -164,11 +164,11 @@
 				{#if model.current && repo}
 					<RepoModDetails {model} mod={model.current} {canEdit} {projectName} oninstall={() => void install()} oncopy={(m) => void copy(m.id, m.path)} />
 				{:else if model.tab === "folder"}
-					<p class="m-0 text-body text-fg-muted">Add a mod from GitHub with the other two tabs.</p>
+					<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">Add a mod from GitHub with the other two tabs.</p>
 				{:else}
 					<div class="flex flex-col gap-2 rounded-card border border-dashed border-line p-6 text-center">
 						<p class="m-0 font-semibold">Pick a repo</p>
-						<p class="m-0 text-body text-fg-muted">Its mods show on the left; the one you pick shows here: what it adds, what it asks for, who it is for, and the lock line it writes.</p>
+						<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">Its mods show on the left; the one you pick shows here: what it adds, what it asks for, who it is for, and the lock line it writes.</p>
 					</div>
 				{/if}
 			</section>

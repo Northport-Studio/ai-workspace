@@ -6,7 +6,7 @@
 </script>
 
 {#if kind === "toggle"}
-	<span class="flex items-center gap-2 text-body"><Toggle checked={on} {label} {disabled} onchange={(v) => (current = v)} />{label}</span>
+	<span class="flex items-center gap-2 text-(length:--text-md)/(--lh)"><Toggle checked={on} {label} {disabled} onchange={(v) => (current = v)} />{label}</span>
 {:else}
 	<Checkbox checked={on} mixed={current === null && mixed} {label} {disabled} show={focus ? "focus" : undefined} onchange={(v) => (current = v)} />
 {/if}

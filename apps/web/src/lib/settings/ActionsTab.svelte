@@ -18,7 +18,7 @@
 </script>
 
 {#if actions.error}<Banner tone="red">{actions.error}</Banner>{/if}
-{#if !actions.canEdit && value}<p class="m-0 text-small text-fg-muted" data-actions-settings-readonly>Only owners of the workspace change these.</p>{/if}
+{#if !actions.canEdit && value}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-actions-settings-readonly>Only owners of the workspace change these.</p>{/if}
 
 {#if !value}
 	{#if !actions.error}<div class="flex justify-center py-[24px]"><Spinner size={14} /></div>{/if}
@@ -58,16 +58,16 @@
 				<Toggle label="Agents may create and change actions" checked={value.agentsMayEdit} disabled={off} onchange={(on) => void actions.change({ agentsMayEdit: on })} />
 			</SettingRow>
 			<div class="flex min-w-0 flex-col gap-[6px]" data-actions-notify>
-				<span class="text-body text-fg">Who is told when a run waits</span>
-				<span class="text-small text-fg-muted">For an approval or a person outside Yard (a sign-in code). With nobody picked, the person who started the run is told.</span>
+				<span class="text-(length:--text-md)/(--lh) text-fg">Who is told when a run waits</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">For an approval or a person outside Yard (a sign-in code). With nobody picked, the person who started the run is told.</span>
 				{#if actions.members?.length}
 					<div class="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
 						{#each actions.members as member (member.id)}
-							<label class="flex items-center gap-2 text-body"><Checkbox checked={value.notifyUserIds.includes(member.id)} label={member.name} disabled={off} onchange={(on) => actions.toggleNotify(member.id, on)} />{member.name}</label>
+							<label class="flex items-center gap-2 text-(length:--text-md)/(--lh)"><Checkbox checked={value.notifyUserIds.includes(member.id)} label={member.name} disabled={off} onchange={(on) => actions.toggleNotify(member.id, on)} />{member.name}</label>
 						{/each}
 					</div>
 				{:else}
-					<span class="text-small text-fg-muted">The person who started the run.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">The person who started the run.</span>
 				{/if}
 			</div>
 		</SettingsSection>

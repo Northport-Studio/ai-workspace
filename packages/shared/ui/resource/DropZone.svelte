@@ -63,7 +63,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	class={cx(
-		"flex min-w-0 flex-col gap-2 rounded-panel transition-colors duration-150",
+		"flex min-w-0 flex-col gap-2 rounded-(--r-3) transition-colors duration-150",
 		overlay === "light" && hovering && "bg-transparent!",
 		refused ? "border-2 border-dashed border-danger bg-danger-bg p-2" : hovering ? "border-2 border-dashed border-accent-text bg-accent-subtle p-2" : children ? "border-2 border-transparent p-2" : "border-2 border-dashed border-line-strong p-2",
 		klass,
@@ -76,12 +76,12 @@
 	ondragend={() => (depth = 0)}
 >
 	{#if hovering}
-		<div role="status" class={cx("flex items-center gap-2 text-small font-medium", overlay === "light" && "self-start rounded-control px-2 py-1 shadow-overlay", overlay === "light" && (refused ? "bg-danger-bg" : "bg-accent-subtle"), refused ? "text-danger-text" : "text-fg")}>
+		<div role="status" class={cx("flex items-center gap-2 text-(length:--text-sm)/(--lh) font-medium", overlay === "light" && "self-start rounded-(--r-2) px-2 py-1 shadow-overlay", overlay === "light" && (refused ? "bg-danger-bg" : "bg-accent-subtle"), refused ? "text-danger-text" : "text-fg")}>
 			<Icon name={refused ? "ban" : icon} size={16} class="flex-none" />
 			<span class="min-w-0">{refused ? refusal : label}</span>
 		</div>
 	{:else if !children && hint}
-		<span class="text-center text-small text-fg-muted">{hint}</span>
+		<span class="text-center text-(length:--text-sm)/(--lh) text-(--text-2)">{hint}</span>
 	{/if}
 	{#if children}{@render children()}{/if}
 </div>

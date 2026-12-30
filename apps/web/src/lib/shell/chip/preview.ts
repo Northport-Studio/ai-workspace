@@ -1,0 +1,89 @@
+/**
+ * What an object chip and its hover preview show (F48), from what the cache knows: pure, so it is tested without a
+ * page. `xproj` marks a chip whose object is in another project than the one in view.
+ */
+import type { ObjectSearchHit } from "@yard/shared/contract";
+import type { Hue, IconName, ObjectState, ObjectType } from "@yard/shared/ui";
+import { chipId, chipType, hueOf, kindIcon, objectHref } from "./objects.ts";
+import type { ObjectEntry } from "./resolve.svelte.ts";
+
+/** What the page knew of the object before the lookup (a drag payload, a search hit, the text of a link). */
+export interface ChipFallback {
+	kind?: string;
+	title?: string | null;
+	key?: string | null;
+}
+
+export interface ChipModel {
+	state: ObjectState;
+	type: ObjectType;
+	id?: string;
+	title?: string;
+	href?: string;
+	project?: { key: string; hue: Hue };
+	xproj: boolean;
+}
+
+export interface PreviewModel {
+	state: ObjectState;
+	icon: IconName;
+	/** "Item · SHED", "Doc", … */
+	head: string;
+	title: string;
+	/** What can be said about it, in words. */
+	body: string;
+	meta: string[];
+	href?: string;
+}
+
+const KIND_LABEL: Record<string, string> = { item: "Item", doc: "Doc", file: "File", person: "Person", agent: "Agent", run: "Run", automation: "Automation", message: "Message", conversation: "Chat", prototype: "Prototype", canvas: "Canvas", photo: "Photo", album: "Album", app: "App", repo: "Repository", comment: "Comment", research: "Research" };
+const label = (kind: string) => KIND_LABEL[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
+
+export function chipModel(entry: ObjectEntry, org: string, fallback: ChipFallback = {}, inProject: string | null = null): ChipModel {
+	const hit = entry.object;
+	const kind = hit?.kind ?? fallback.kind ?? "doc";
+	const projectKey = hit?.projectKey ?? null;
+	const xproj = !!projectKey && projectKey !== inProject;
+	return {
+		state: entry.state,
+		type: chipType(kind),
+		// Another project's object with no key of its own shows that project's key, so its dot has somewhere to sit.
+		id: (hit ? chipId(hit) : fallback.key) ?? (xproj ? projectKey! : undefined),
+		title: hit?.title ?? fallback.title ?? undefined,
+		href: hit && entry.state !== "missing" && entry.state !== "no-access" ? objectHref(org, hit) : undefined,
+		project: xproj && projectKey ? { key: projectKey, hue: hueOf(projectKey) } : undefined,
+		xproj,
+	};
+}
+
+const ago = (iso: string, now: number): string => {
+	const s = Math.max(0, (now - Date.parse(iso)) / 1000);
+	if (!Number.isFinite(s)) return "";
+	if (s < 60) return "just now";
+	if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+	if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
+	return `${Math.floor(s / 86_400)} d ago`;
+};
+
+export function previewModel(entry: ObjectEntry, org: string, fallback: ChipFallback = {}, now = Date.now()): PreviewModel {
+	const hit: ObjectSearchHit | null = entry.object;
+	const kind = hit?.kind ?? fallback.kind ?? "doc";
+	const title = hit?.title ?? fallback.title ?? fallback.key ?? "Untitled";
+	const head = [label(kind), hit?.projectKey ?? null].filter(Boolean).join(" · ");
+	const meta: string[] = [];
+	if (hit?.key) meta.push(hit.key);
+	if (hit?.path) meta.push(hit.path);
+	if (hit?.updatedAt) meta.push(`Updated ${ago(hit.updatedAt, now)}`);
+	switch (entry.state) {
+		case "loading":
+			return { state: "loading", icon: "loader-circle", head, title, body: "Looking it up…", meta: [] };
+		case "missing":
+			return { state: "missing", icon: "circle-slash", head, title, body: "This was deleted, or the link is wrong.", meta: [] };
+		case "no-access":
+			return { state: "no-access", icon: "lock", head: label(kind), title: "No access", body: "You cannot see this. Ask someone in its project to share it.", meta: [] };
+		case "archived":
+			return { state: "archived", icon: "archive", head, title, body: "Its project is archived: it can be read, not changed.", meta, href: hit ? objectHref(org, hit) : undefined };
+		default:
+			return { state: "ok", icon: kindIcon(kind), head, title, body: "", meta, href: hit ? objectHref(org, hit) : undefined };
+	}
+}

@@ -68,32 +68,32 @@
 
 <section class="flex flex-col gap-1" aria-label={title ?? "Subagents"} data-subagent-list>
 	{#if title && subagents.length > 0}
-		<h3 class="m-0 px-1.5 text-small font-medium text-fg-muted">{title}</h3>
+		<h3 class="m-0 px-1.5 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{title}</h3>
 	{/if}
 	{#if subagents.length > 0}
 	<ul class="m-0 flex list-none flex-col gap-0.5 p-0">
 		{#each subagents as row (row.id)}
 			{@const status = STATUS[row.status]}
 			{@const halting = stopping.includes(row.id)}
-			<li class="group flex min-w-0 items-center gap-1.5 rounded-control pr-1 transition-colors duration-150 hover:bg-surface-hover" data-subagent={row.id} data-subagent-status={row.status}>
+			<li class="group flex min-w-0 items-center gap-1.5 rounded-(--r-2) pr-1 transition-colors duration-150 hover:bg-(--hover)" data-subagent={row.id} data-subagent-status={row.status}>
 				<button type="button" class="flex min-w-0 flex-1 cursor-pointer items-start gap-2 border-none bg-transparent px-1.5 py-1.5 text-left" title="Open {row.description}" onclick={() => onopen(row.id)}>
 					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 						<span class="flex min-w-0 items-baseline gap-2">
-							<span class="min-w-0 flex-1 truncate text-body text-fg">{row.description}</span>
-							<span class="flex-none text-small text-fg-muted tabular-nums" data-subagent-duration>{subagentDuration(row, now)}</span>
+							<span class="min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) text-fg">{row.description}</span>
+							<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2) tabular-nums" data-subagent-duration>{subagentDuration(row, now)}</span>
 						</span>
-						<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
+						<span class="flex min-w-0 items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 							<span class="flex-none" data-subagent-state><Status variant="plain" tone={halting ? "neutral" : status.tone} label={halting ? "Stopping…" : status.label} /></span>
 							{#if row.agentType}<span class="flex-none">{row.agentType}</span>{/if}
 							{#if row.status === "running" && row.lastStep}<span class="min-w-0 truncate">{row.lastStep}</span>{/if}
 						</span>
 					</span>
-					<Icon name="chevron-right" size={16} class="mt-1 flex-none text-fg-muted" />
+					<Icon name="chevron-right" size={16} class="mt-1 flex-none text-(--text-2)" />
 				</button>
 				{#if onstop && row.canStop}
 					<button
 						type="button"
-						class="flex h-7 flex-none cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-transparent px-2 text-small text-fg transition-colors duration-150 hover:bg-surface-hover disabled:cursor-default disabled:opacity-60"
+						class="flex h-7 flex-none cursor-pointer items-center gap-1 rounded-(--r-2) border border-line-strong bg-transparent px-2 text-(length:--text-sm)/(--lh) text-fg transition-colors duration-150 hover:bg-(--hover) disabled:cursor-default disabled:opacity-60"
 						disabled={halting}
 						title="Stop this subagent only; the agent carries on"
 						aria-label="Stop {row.description}"
@@ -108,14 +108,14 @@
 	{#if completed && oncompleted}
 		<button
 			type="button"
-			class={["flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-left text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover", subagents.length > 0 && "mt-1"]}
+			class={["flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-(--r-2) border border-line bg-(--panel) px-2.5 text-left text-(length:--text-sm)/(--lh) font-medium text-fg transition-colors duration-150 hover:bg-(--hover)", subagents.length > 0 && "mt-1"]}
 			data-subagents-completed
 			onclick={oncompleted}
 		>
 			<Icon name="circle-check" size={16} class="flex-none text-ok-text" />
 			<span class="flex-none">{completed.label}</span>
-			<span class="min-w-0 flex-1 truncate text-right font-normal text-fg-muted">{completed.tally ?? ""}</span>
-			<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
+			<span class="min-w-0 flex-1 truncate text-right font-normal text-(--text-2)">{completed.tally ?? ""}</span>
+			<Icon name="chevron-right" size={16} class="flex-none text-(--text-2)" />
 		</button>
 	{/if}
 </section>

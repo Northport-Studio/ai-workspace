@@ -67,12 +67,12 @@
 	const NONE = "__none";
 </script>
 
-<div class={["flex h-full min-w-0 flex-col gap-3 overflow-hidden rounded-panel border bg-surface p-3", draft && !missing ? "border-dashed border-line-strong" : "border-line"]} data-flow-block data-missing={missing ? "" : undefined} data-draft={draft && !missing ? "" : undefined}>
+<div class={["flex h-full min-w-0 flex-col gap-3 overflow-hidden rounded-(--r-3) border bg-(--panel) p-3", draft && !missing ? "border-dashed border-line-strong" : "border-line"]} data-flow-block data-missing={missing ? "" : undefined} data-draft={draft && !missing ? "" : undefined}>
 	<div class="flex min-w-0 items-center gap-2">
 		<Tag>Flow</Tag>
-		{#if draft && !missing}<span class="inline-flex h-6 flex-none items-center rounded-control bg-surface-hover px-2 text-small font-medium text-fg-muted" data-draft-word>Draft</span>{/if}
+		{#if draft && !missing}<span class="inline-flex h-6 flex-none items-center rounded-(--r-2) bg-(--hover) px-2 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)" data-draft-word>Draft</span>{/if}
 		<!-- A draft reads like the other draft blocks: its kind and the word Draft, then its name on a line of its own. -->
-		{#if !(draft && !missing)}<span class="min-w-0 flex-1 truncate text-body font-semibold text-fg" title={name}>{name}</span>{/if}
+		{#if !(draft && !missing)}<span class="min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) font-semibold text-fg" title={name}>{name}</span>{/if}
 		{#if missing}
 			<Status label="Missing" tone="warn" />
 		{:else if status && !draft}
@@ -80,15 +80,15 @@
 		{/if}
 	</div>
 	{#if missing}
-		<p class="m-0 text-small text-fg-muted">This flow was deleted or is not in this workspace. Delete the block, or ask the agent to make the flow again.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">This flow was deleted or is not in this workspace. Delete the block, or ask the agent to make the flow again.</p>
 	{:else if loading}
-		<p class="m-0 text-small text-fg-muted">Loading the flow…</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Loading the flow…</p>
 	{:else if draft}
-		<span class="-mt-1 min-w-0 truncate text-body font-semibold text-fg" title={name}>{name}</span>
-		<p class="m-0 min-w-0 break-words text-small text-fg-muted" data-draft-summary>{draft.summary}</p>
+		<span class="-mt-1 min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold text-fg" title={name}>{name}</span>
+		<p class="m-0 min-w-0 break-words text-(length:--text-sm)/(--lh) text-(--text-2)" data-draft-summary>{draft.summary}</p>
 		<DraftFooter class="mt-auto" missing={draft.missing} {canEdit} busy={draft.busy} {onturnon} onopen={ondraft} />
 	{:else}
-		<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-small text-fg-muted">
+		<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 			{#if environments.length}
 				<span class="flex items-center gap-2" data-nodrag>
 					Runs in
@@ -103,19 +103,19 @@
 				{#each steps as step, i (i)}
 					<li class="flex flex-col">
 						{#if i > 0}<span class="ml-4 h-2 w-px bg-line-strong" aria-hidden="true"></span>{/if}
-						<div class={["flex min-w-0 items-center gap-2 rounded-control border px-2.5 py-1.5", step.status?.tone === "danger" ? "border-danger" : "border-line"]} data-flow-step={i}>
-							<span class="w-12 flex-none font-mono text-small font-semibold {METHOD[step.method] ?? 'text-fg'}">{step.method === "DELETE" ? "DEL" : step.method}</span>
-							<span class="min-w-0 flex-1 truncate font-mono text-small text-fg" title={step.target}>{step.target}</span>
-							{#if step.time}<span class="flex-none text-small text-fg-muted">{step.time}</span>{/if}
+						<div class={["flex min-w-0 items-center gap-2 rounded-(--r-2) border px-2.5 py-1.5", step.status?.tone === "danger" ? "border-danger" : "border-line"]} data-flow-step={i}>
+							<span class="w-12 flex-none font-mono text-(length:--text-sm)/(--lh) font-semibold {METHOD[step.method] ?? 'text-fg'}">{step.method === "DELETE" ? "DEL" : step.method}</span>
+							<span class="min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh) text-fg" title={step.target}>{step.target}</span>
+							{#if step.time}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{step.time}</span>{/if}
 							{#if step.status}<Status label={step.status.label} tone={step.status.tone} variant="plain" />{/if}
 						</div>
 					</li>
 				{/each}
 			</ol>
 		{:else}
-			<p class="m-0 text-small text-fg-muted">No steps yet. Open the editor to add the first request.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No steps yet. Open the editor to add the first request.</p>
 		{/if}
-		{#if failure}<p class="m-0 break-words rounded-control bg-danger-bg px-2.5 py-1.5 text-small text-danger-text" data-flow-failure>{failure}</p>{/if}
+		{#if failure}<p class="m-0 break-words rounded-(--r-2) bg-danger-bg px-2.5 py-1.5 text-(length:--text-sm)/(--lh) text-danger-text" data-flow-failure>{failure}</p>{/if}
 		<ChangedFilesNotice count={changed} variant="block" {onreview} />
 		<div class="mt-auto flex min-w-0 items-center gap-2" data-nodrag>
 			{#if canEdit}<Button variant="secondary" size="sm" loading={running} disabled={running || steps.length === 0} onclick={() => onrun?.()}><Icon name="play" size={16} />{running ? "Running" : "Run now"}</Button>{/if}

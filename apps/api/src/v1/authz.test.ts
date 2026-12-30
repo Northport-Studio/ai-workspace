@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, run, object, automation, automationRun, loginVaultEntry, photo, projectTemplate, integration } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, run, object, automation, automationRun, loginVaultEntry, photo, projectTemplate, integration, app as hostedApp } from "../db/schema/index.ts";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowBundle, FlowStep } from "@yard/shared/contract";
@@ -1031,6 +1031,8 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/views/{id}": { policy: "mine", body: { name: "Renamed" } },
 	"DELETE /v1/views/{id}": { policy: "mine" },
 	"GET /v1/orgs/{org}/pins": { policy: "org.member" },
+	// The shell's counts (plan F38): any member, only over the projects they can open.
+	"GET /v1/orgs/{org}/counts": { policy: "org.member", query: "scope=all" },
 	"POST /v1/orgs/{org}/pins": { policy: "org.member", body: { entityKey: "item:itm_authz" } },
 	"POST /v1/pins/reorder": { policy: "org.member" },
 	"DELETE /v1/pins/{id}": { policy: "mine" },
@@ -1107,6 +1109,24 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/objects/{id}/rename": { policy: "ws.edit", body: { name: "renamed" } },
 	"POST /v1/objects/{id}/trash": { policy: "ws.edit" },
 	"POST /v1/objects/{id}/restore": { policy: "ws.edit" },
+	// Files, history and trash (plan A6, A12): read with the project, changed by its editors. No runner: 409.
+	"GET /v1/projects/{project}/files": { policy: "ws.view", query: "path=shed&hidden=1" },
+	"GET /v1/projects/{project}/files/trash": { policy: "ws.view" },
+	"POST /v1/projects/{project}/files/trash": { policy: "ws.edit", body: { paths: ["shed/old.md"] } },
+	"POST /v1/projects/{project}/files/restore": { policy: "ws.edit", body: { ids: ["old.md-1767000000000"] } },
+	"POST /v1/projects/{project}/files/trash/purge": { policy: "ws.edit", body: { ids: ["old.md-1767000000000"] } },
+	"GET /v1/projects/{project}/history": { policy: "ws.view" },
+	"GET /v1/projects/{project}/history/{commit}/diff": { policy: "ws.view" },
+	"POST /v1/projects/{project}/history/{commit}/revert": { policy: "ws.edit", body: { mode: "revert" } },
+	// Hosted apps (plan A68, A69): the project's, the org's (only projects the caller can open), and deploys by editors.
+	"GET /v1/projects/{project}/apps": { policy: "ws.view" },
+	"POST /v1/projects/{project}/apps": { policy: "ws.edit", body: { runsOn: "set in beforeAll", subdomain: "authz-demo", access: "link", persistence: "keep" } },
+	"GET /v1/orgs/{org}/apps": { policy: "org.member" },
+	"GET /v1/apps/{id}": { policy: "ws.view" },
+	"GET /v1/apps/{id}/uptime": { policy: "ws.view" },
+	"POST /v1/apps/{id}/deploy": { policy: "ws.edit", body: { runsOn: "set in beforeAll", subdomain: "authz-app", access: "org", persistence: "none" } },
+	"POST /v1/apps/{id}/stop": { policy: "ws.edit" },
+	"GET /v1/hosting/subdomains/{sub}/available": { policy: "org.member", query: "org=set-in-beforeAll" },
 	"GET /v1/projects/{project}/photos": { policy: "ws.view" },
 	"POST /v1/projects/{project}/photos/scan": { policy: "ws.edit" },
 	"GET /v1/photos/{id}": { policy: "ws.view" },
@@ -1140,6 +1160,8 @@ const ROUTES: Record<string, Route> = {
 	// Search and mentions (DM15): any member; results are filtered to what each may open (object-search.test.ts).
 	"GET /v1/orgs/{org}/search": { policy: "org.member", query: "q=authz" },
 	"POST /v1/orgs/{org}/mentions/resolve": { policy: "org.member", body: { text: "@owner #NP-1" } },
+	"POST /v1/orgs/{org}/objects/resolve": { policy: "org.member", body: { ids: ["obj_authz"] } },
+	"GET /v1/orgs/{org}/backlinks": { policy: "org.member", query: "object=obj_authz" },
 	// The login vault (DM39): org admins, never with a key.
 	"GET /v1/orgs/{org}/vault/logins": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/vault/logins": { policy: "org.admin", body: { domain: "app.example.com", label: "Authz login" } },
@@ -1370,6 +1392,13 @@ beforeAll(async () => {
 	ROUTES["POST /v1/items/{id}/move-project"]!.body = { projectId: ws };
 	ids["id@objects"] = await add(object, { orgId, projectId: ws, kind: "prototype", refId: ".yard/prototypes/authz.yproto", path: ".yard/prototypes/authz.yproto", title: "Authz" });
 	ids["id@photos"] = await add(photo, { orgId, projectId: ws, path: "photos/site-1.jpg", sha256: "0".repeat(64) });
+	const hostedObj = await add(object, { orgId, projectId: ws, kind: "app", refId: ".yard/apps/authz-app.app", path: ".yard/apps/authz-app.app", title: "Authz app" });
+	await db.insert(hostedApp).values({ objectId: hostedObj, orgId, projectId: ws, subdomain: "authz-app", runsOn: runner.runner.id, status: "stopped" });
+	ids["id@apps"] = hostedObj;
+	ids["commit@history"] = "abc1234";
+	ids["sub@subdomains"] = "authz-free";
+	for (const key of ["POST /v1/projects/{project}/apps", "POST /v1/apps/{id}/deploy"]) (ROUTES[key]!.body as { runsOn: string }).runsOn = runner.runner.id;
+	ROUTES["GET /v1/hosting/subdomains/{sub}/available"]!.query = `org=${orgId}`;
 	ids["id@albums"] = await add(object, { orgId, projectId: ws, kind: "album", refId: ".yard/photos/albums/site.yalbum", path: ".yard/photos/albums/site.yalbum", title: "Site" });
 	const atm = await add(object, { orgId, projectId: ws, kind: "automation", refId: "act_authzfixture", title: "Authz automation" });
 	const atmSpec = FlowBundle.parse({ schema: "yard/flow@1", name: "authz", title: "Authz automation", kind: "workflow", triggers: [{ type: "manual" }], steps: [{ id: "run", name: "Run", type: "script", run: "run.sh" }] });

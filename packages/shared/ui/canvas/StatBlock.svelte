@@ -82,22 +82,22 @@
 	const lockNote = $derived(answer?.viz === "table" && !!answer.result?.columns.some((column) => answer.locked?.includes(column)) ? "Columns with a lock are shown to you and never sent to the AI." : "");
 	const ran = $derived([database, answer?.ran ? `ran ${answer.ran}` : ""].filter(Boolean).join(", "));
 	const foot = $derived([ran ? (lockNote ? `${ran}.` : ran) : "", lockNote].filter(Boolean).join(" "));
-	const link = "inline-flex min-h-6 items-center rounded-control border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg";
+	const link = "inline-flex min-h-6 items-center rounded-(--r-2) border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:text-fg";
 </script>
 
 <!-- One question to a database: its answer, and what waits for a person (a query to approve, an error) under it. -->
-<div class="relative flex h-full min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg" data-stat-block data-stat-state={state}>
+<div class="relative flex h-full min-w-0 flex-col overflow-hidden rounded-(--r-3) border border-line bg-(--panel) text-fg" data-stat-block data-stat-state={state}>
 	{#if more && !(shown && answer)}<div class="absolute right-2.5 top-2.5 z-10 flex">{@render more()}</div>{/if}
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-[14px] pb-3 pt-3">
 		{#if loading}
 			<div class="flex flex-col gap-2 py-1" aria-busy="true" data-stat-loading>
-				<span class="min-w-0 truncate text-body font-semibold">{title || "Stat"}</span>
+				<span class="min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold">{title || "Stat"}</span>
 				<Skeleton width="46%" /><Skeleton width="78%" />
 			</div>
 		{:else if missing}
 			<div class="flex min-w-0 items-center gap-2"><Tag>Stat</Tag><Status label="Missing" tone="warn" /></div>
-			<span class="min-w-0 break-words text-body font-semibold">{title || "Stat"}</span>
-			<p class="m-0 text-small text-fg-muted" data-stat-missing>This stat's query was deleted or is not in this workspace. Delete the block, or ask the question again from its menu.</p>
+			<span class="min-w-0 break-words text-(length:--text-md)/(--lh) font-semibold">{title || "Stat"}</span>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-stat-missing>This stat's query was deleted or is not in this workspace. Delete the block, or ask the question again from its menu.</p>
 		{:else}
 			{#if shown && answer}
 				<div class="min-w-0 flex-none" data-stat-answer>
@@ -111,68 +111,68 @@
 						<Tag>Stat</Tag>
 						<Status label="Working" tone="info" />
 					</div>
-					{#if !shown}<span class="min-w-0 break-words text-body font-semibold" data-stat-title>{title || "Stat"}</span>{/if}
-					<p class="m-0 line-clamp-3 min-w-0 break-words text-small text-fg" data-stat-caption>{working.caption || (shown ? "The agent is writing a new query. This answer stays until you approve it." : "The agent is writing the query.")}</p>
+					{#if !shown}<span class="min-w-0 break-words text-(length:--text-md)/(--lh) font-semibold" data-stat-title>{title || "Stat"}</span>{/if}
+					<p class="m-0 line-clamp-3 min-w-0 break-words text-(length:--text-sm)/(--lh) text-fg" data-stat-caption>{working.caption || (shown ? "The agent is writing a new query. This answer stays until you approve it." : "The agent is writing the query.")}</p>
 				</div>
 			{:else if draft !== null}
 				<div class={["flex min-w-0 flex-col gap-2", shown && "border-t border-line pt-3"]} data-stat-editing>
-					{#if !shown}<span class="min-w-0 break-words text-body font-semibold" data-stat-title>{title || "Stat"}</span>{/if}
+					{#if !shown}<span class="min-w-0 break-words text-(length:--text-md)/(--lh) font-semibold" data-stat-title>{title || "Stat"}</span>{/if}
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<div class="min-w-0" data-nodrag onkeydown={(event) => event.stopPropagation()}>
-						<TextArea label="Query" value={draft} rows={6} class="font-mono text-small" oninput={(value) => ondraft?.(value)} />
+						<TextArea label="Query" value={draft} rows={6} class="font-mono text-(length:--text-sm)/(--lh)" oninput={(value) => ondraft?.(value)} />
 					</div>
-					<p class="m-0 text-small text-fg-muted">One read-only SELECT{database ? ` on ${database}` : ""}. Saving it approves it and runs it.</p>
-					{#if error}<p class="m-0 break-words text-small text-danger-text" role="alert" data-stat-error>{error}</p>{/if}
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">One read-only SELECT{database ? ` on ${database}` : ""}. Saving it approves it and runs it.</p>
+					{#if error}<p class="m-0 break-words text-(length:--text-sm)/(--lh) text-danger-text" role="alert" data-stat-error>{error}</p>{/if}
 				</div>
 			{:else if proposal}
 				<div class={["flex min-w-0 flex-col gap-2", shown && "border-t border-line pt-3"]} data-stat-proposal>
 					<div class="flex min-w-0 items-center gap-2"><Tag>Stat</Tag><Status label="Query to approve" tone="warn" /></div>
-					{#if !shown}<span class="min-w-0 break-words text-body font-semibold" data-stat-title>{title || "Stat"}</span>{/if}
-					<p class="m-0 text-small text-fg">The agent wants to run this{#if database}{" "}on <span class="font-mono" data-stat-database>{database}</span>{/if}, read-only:</p>
+					{#if !shown}<span class="min-w-0 break-words text-(length:--text-md)/(--lh) font-semibold" data-stat-title>{title || "Stat"}</span>{/if}
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-fg">The agent wants to run this{#if database}{" "}on <span class="font-mono" data-stat-database>{database}</span>{/if}, read-only:</p>
 					<!-- A long query scrolls in its box: the box takes focus so the keyboard can scroll it. -->
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<pre class="m-0 max-h-[220px] overflow-auto rounded-control border border-line bg-bg-subtle p-2.5 font-mono text-small text-fg" tabindex="0" role="region" aria-label="The query" data-nodrag data-stat-sql>{proposal.sql}</pre>
-					{#if proposal.shownAs}<p class="m-0 text-small text-fg-muted">Shown as {proposal.shownAs}.</p>{/if}
-					{#if error}<p class="m-0 break-words text-small text-danger-text" role="alert" data-stat-error>{error}</p>{/if}
+					<pre class="m-0 max-h-[220px] overflow-auto rounded-(--r-2) border border-line bg-(--panel) p-2.5 font-mono text-(length:--text-sm)/(--lh) text-fg" tabindex="0" role="region" aria-label="The query" data-nodrag data-stat-sql>{proposal.sql}</pre>
+					{#if proposal.shownAs}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Shown as {proposal.shownAs}.</p>{/if}
+					{#if error}<p class="m-0 break-words text-(length:--text-sm)/(--lh) text-danger-text" role="alert" data-stat-error>{error}</p>{/if}
 				</div>
 			{:else if error}
 				<div class={["flex min-w-0 flex-col gap-2", shown && "border-t border-line pt-3"]} data-stat-failed>
 					<div class="flex min-w-0 items-center gap-2"><Tag>Stat</Tag><Status label="Error" tone="danger" /></div>
-					{#if !shown}<span class="min-w-0 break-words text-body font-semibold" data-stat-title>{title || "Stat"}</span>{/if}
-					<p class="m-0 line-clamp-6 min-w-0 break-words text-small text-danger-text" role="alert" data-stat-error>{error}</p>
+					{#if !shown}<span class="min-w-0 break-words text-(length:--text-md)/(--lh) font-semibold" data-stat-title>{title || "Stat"}</span>{/if}
+					<p class="m-0 line-clamp-6 min-w-0 break-words text-(length:--text-sm)/(--lh) text-danger-text" role="alert" data-stat-error>{error}</p>
 				</div>
 			{:else if !shown}
 				<div class="flex min-w-0 items-center gap-2"><Tag>Stat</Tag></div>
-				<span class="min-w-0 break-words text-body font-semibold" data-stat-title>{title || "Stat"}</span>
-				<p class="m-0 text-small text-fg-muted" data-stat-empty>{answer ? "The query answered nothing yet. Run it again from the block's menu." : "No query yet. Ask a question from the block's menu."}</p>
+				<span class="min-w-0 break-words text-(length:--text-md)/(--lh) font-semibold" data-stat-title>{title || "Stat"}</span>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-stat-empty>{answer ? "The query answered nothing yet. Run it again from the block's menu." : "No query yet. Ask a question from the block's menu."}</p>
 			{/if}
 
-			{#if shown && foot && state === "result"}<span class="mt-auto flex-none text-small text-fg-muted" data-stat-foot data-stat-lock-note={lockNote ? "" : undefined}>{foot}</span>{/if}
+			{#if shown && foot && state === "result"}<span class="mt-auto flex-none text-(length:--text-sm)/(--lh) text-(--text-2)" data-stat-foot data-stat-lock-note={lockNote ? "" : undefined}>{foot}</span>{/if}
 		{/if}
 	</div>
 
 	{#if state === "working"}
-		<div class="flex min-w-0 flex-none items-center gap-3 border-t border-line bg-bg-subtle px-[14px] py-2" data-stat-footer>
-			<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{working?.since ? `Started ${working.since}` : "Started just now"}</span>
+		<div class="flex min-w-0 flex-none items-center gap-3 border-t border-line bg-(--panel) px-[14px] py-2" data-stat-footer>
+			<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{working?.since ? `Started ${working.since}` : "Started just now"}</span>
 			{#if onlog}<button type="button" class={link} data-nodrag data-stat-log onclick={() => onlog()}>Open its log</button>{/if}
 			{#if onstop && canEdit}<button type="button" class={link} data-nodrag data-stat-stop onclick={() => onstop()}>Stop</button>{/if}
 		</div>
 	{:else if state === "editing" && canEdit}
-		<div class="flex min-w-0 flex-none items-center justify-end gap-2 border-t border-line bg-bg-subtle px-[14px] py-2" data-nodrag data-stat-footer>
+		<div class="flex min-w-0 flex-none items-center justify-end gap-2 border-t border-line bg-(--panel) px-[14px] py-2" data-nodrag data-stat-footer>
 			<Button variant="secondary" size="sm" disabled={busy} onclick={() => oncancel?.()}>Cancel</Button>
 			<Button variant="primary" size="sm" loading={busy} disabled={!draft?.trim()} onclick={() => onsave?.()}>Save and run</Button>
 		</div>
 	{:else if state === "proposed"}
-		<div class="flex min-w-0 flex-none items-center justify-end gap-2 border-t border-line bg-bg-subtle px-[14px] py-2" data-nodrag data-stat-footer>
+		<div class="flex min-w-0 flex-none items-center justify-end gap-2 border-t border-line bg-(--panel) px-[14px] py-2" data-nodrag data-stat-footer>
 			{#if canEdit}
 				<Button variant="secondary" size="sm" disabled={busy} onclick={() => onedit?.()}>Edit the query</Button>
 				<Button variant="primary" size="sm" loading={busy} onclick={() => onapprove?.()}>Approve and run</Button>
 			{:else}
-				<span class="min-w-0 flex-1 truncate text-small text-fg-muted">Waits for someone who can edit this board.</span>
+				<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">Waits for someone who can edit this board.</span>
 			{/if}
 		</div>
 	{:else if state === "error"}
-		<div class="flex min-w-0 flex-none items-center gap-3 border-t border-line bg-bg-subtle px-[14px] py-2" data-nodrag data-stat-footer>
+		<div class="flex min-w-0 flex-none items-center gap-3 border-t border-line bg-(--panel) px-[14px] py-2" data-nodrag data-stat-footer>
 			{#if onlog}<button type="button" class={link} data-stat-log onclick={() => onlog()}>Open its log</button>{/if}
 			<span class="min-w-0 flex-1"></span>
 			{#if canEdit && onfix}<Button variant="primary" size="sm" loading={busy} onclick={() => onfix()}>Ask the agent to fix it</Button>{/if}

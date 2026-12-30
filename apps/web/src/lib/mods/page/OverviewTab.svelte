@@ -33,14 +33,14 @@
 			</Status>
 		{/if}
 		<Pane title="What it does" note={plural(pipelines.length, "pipeline")}>
-			{#if !pipelines.length}<p class="m-0 text-small text-fg-muted">No actions or systems: it adds kinds, views or rules only.</p>{/if}
+			{#if !pipelines.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No actions or systems: it adds kinds, views or rules only.</p>{/if}
 			<ul class="m-0 flex list-none flex-col p-0">
 				{#each pipelines as p (p.key)}
-					<li class="flex flex-wrap items-center gap-2 border-t border-line py-2 text-small first:border-t-0">
+					<li class="flex flex-wrap items-center gap-2 border-t border-line py-2 text-(length:--text-sm)/(--lh) first:border-t-0">
 						<span class="font-semibold">{p.label}</span>
-						<span class="text-fg-muted">{p.kind} · {plural(p.steps.length, "step")}</span>
+						<span class="text-(--text-2)">{p.kind} · {plural(p.steps.length, "step")}</span>
 						{#if p.write}<Tag>Asks first</Tag>{/if}
-						<span class="ml-auto truncate text-fg-muted">{p.triggers.slice(0, 2).join(" · ")}</span>
+						<span class="ml-auto truncate text-(--text-2)">{p.triggers.slice(0, 2).join(" · ")}</span>
 					</li>
 				{/each}
 			</ul>
@@ -50,18 +50,18 @@
 			<ModDeps name={mod.name} needs={mod.needsMods ?? []} neededBy={mod.neededBy ?? []} href={(id) => `${modsHref}/${id}`} />
 		</Pane>
 		<Pane title="What you can edit by hand">
-			<ul class="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
-				<li class="flex gap-2"><Status variant="icon" tone="ok" label="Yes" />Rules, settings, setup steps<span class="ml-auto text-fg-muted">in the editor</span></li>
-				<li class="flex gap-2"><Status variant="icon" tone="ok" label="Yes" />Steps and code<span class="ml-auto text-fg-muted">in the editor, as a draft</span></li>
-				<li class="flex gap-2"><Status variant="icon" tone="neutral" label="No" /><span class="text-fg-muted">Key values</span><span class="ml-auto text-fg-muted">Set up · never in the files</span></li>
+			<ul class="m-0 flex list-none flex-col gap-1.5 p-0 text-(length:--text-sm)/(--lh)">
+				<li class="flex gap-2"><Status variant="icon" tone="ok" label="Yes" />Rules, settings, setup steps<span class="ml-auto text-(--text-2)">in the editor</span></li>
+				<li class="flex gap-2"><Status variant="icon" tone="ok" label="Yes" />Steps and code<span class="ml-auto text-(--text-2)">in the editor, as a draft</span></li>
+				<li class="flex gap-2"><Status variant="icon" tone="neutral" label="No" /><span class="text-(--text-2)">Key values</span><span class="ml-auto text-(--text-2)">Set up · never in the files</span></li>
 			</ul>
 		</Pane>
 		{#if mod.history.length}
 			<Pane title="History" note={plural(mod.history.length, "version")} data-mod-history="">
 				<ul class="m-0 flex list-none flex-col p-0">
 					{#each mod.history as h (h.rev)}
-						<li class="flex flex-wrap items-center gap-3 border-t border-line py-2 text-small first:border-t-0">
-							<span class="font-semibold">rev {h.rev}</span><span class="min-w-0 flex-1 truncate">{h.message}</span><span class="text-fg-muted">{when(h.createdAt)}</span>
+						<li class="flex flex-wrap items-center gap-3 border-t border-line py-2 text-(length:--text-sm)/(--lh) first:border-t-0">
+							<span class="font-semibold">rev {h.rev}</span><span class="min-w-0 flex-1 truncate">{h.message}</span><span class="text-(--text-2)">{when(h.createdAt)}</span>
 							{#if mod.canEdit && h.rev !== mod.rev}<Button size="xs" variant="ghost" loading={model.busy === `rev:${h.rev}`} onclick={() => void model.restore(h.rev)}>Put back</Button>{/if}
 						</li>
 					{/each}
@@ -71,7 +71,7 @@
 	</div>
 	<div class="flex min-w-0 flex-col gap-4" data-mod-drafts>
 		<Pane title="Change to review" note={open.length ? `${open.length} not applied` : "none waiting"}>
-			{#if !open.length}<p class="m-0 text-small text-fg-muted">No drafts waiting. Changes, also an agent's (<code>yard mod draft</code>), arrive here first.</p>{/if}
+			{#if !open.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No drafts waiting. Changes, also an agent's (<code>yard mod draft</code>), arrive here first.</p>{/if}
 			{#each open as draft, i (draft.id)}
 				{#if i}<hr class="m-0 border-line" />{/if}
 				<DraftReview
@@ -89,8 +89,8 @@
 		</Pane>
 		{#if decided.length}
 			<Pane title="Decided changes">
-				<ul class="m-0 flex list-none flex-col gap-1 p-0 text-small">
-					{#each decided as d (d.id)}<li class="flex gap-2"><Tag>{d.status === "approved" ? "Approved" : "Rejected"}</Tag><span class="min-w-0 flex-1 truncate">{d.summary}</span><span class="text-fg-muted">{d.decidedAt ? when(d.decidedAt) : ""}</span></li>{/each}
+				<ul class="m-0 flex list-none flex-col gap-1 p-0 text-(length:--text-sm)/(--lh)">
+					{#each decided as d (d.id)}<li class="flex gap-2"><Tag>{d.status === "approved" ? "Approved" : "Rejected"}</Tag><span class="min-w-0 flex-1 truncate">{d.summary}</span><span class="text-(--text-2)">{d.decidedAt ? when(d.decidedAt) : ""}</span></li>{/each}
 				</ul>
 			</Pane>
 		{/if}

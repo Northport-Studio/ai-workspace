@@ -1,0 +1,94 @@
+/**
+ * The shell's commands and their keys (F plan §2.2, "Shell shortcuts"): the one table every key of the shell is
+ * chosen in. A command here does nothing until something on the page provides it (`commands.provide(id, run)`):
+ * the palette provides the palette's, the pane area its tab commands, the bottom panel its toggle. Until then its
+ * key passes through to whatever else wants it, and the palette and the `?` sheet leave it out.
+ */
+import type { IconName } from "@yard/shared/ui";
+
+/** The menus of the menu bar (§2.2 MenuBar): every command sits in one. */
+export type MenuName = "File" | "Edit" | "View" | "Go" | "Object" | "Run" | "Window" | "Help";
+
+export interface CommandSpec {
+	id: string;
+	title: string;
+	/** The sheet's heading and the palette's group. */
+	group: string;
+	/** The first is shown; the rest are aliases. Sequences are two keys with a space (`G I`). */
+	keys?: string[];
+	/** Context clause (`keys.ts` `evalWhen`). `typing` is true while a text field has the keyboard. */
+	when?: string;
+	/** Applies while typing too (the palette keys). */
+	whileTyping?: boolean;
+	menu?: MenuName;
+	icon?: IconName;
+	/** Words the palette also finds it by. */
+	keywords?: string;
+}
+
+const go = (letter: string, app: string, title: string, icon: IconName, extra?: string): CommandSpec => ({
+	id: `go.${app}`,
+	title: `Go to ${title}`,
+	group: "Go to",
+	keys: [`G ${letter}`],
+	when: "org",
+	menu: "Go",
+	icon,
+	keywords: extra,
+});
+
+export const DEFAULT_COMMANDS: CommandSpec[] = [
+	// The palette (⌘K, ⌘P, ⌘⇧P). A terminal keeps its own Ctrl+K.
+	{ id: "palette.search", title: "Search", group: "General", keys: ["Mod+K"], when: "!terminal", whileTyping: true, menu: "Go", icon: "search" },
+	// Mod+P is the browser's print: taken over only while the app has focus; Print moves to the File menu.
+	{ id: "palette.projects", title: "Switch project", group: "General", keys: ["Mod+P"], when: "org && !terminal", whileTyping: true, menu: "Go", icon: "layers", keywords: "scope" },
+	{ id: "palette.commands", title: "Command palette", group: "General", keys: ["Mod+Shift+P"], when: "!terminal", whileTyping: true, menu: "View", icon: "command" },
+	{ id: "palette.files", title: "Go to file", group: "General", keys: ["Mod+O"], when: "project && !terminal", whileTyping: true, menu: "Go", icon: "file" },
+	{ id: "palette.people", title: "Go to person", group: "General", menu: "Go", icon: "user" },
+	{ id: "palette.items", title: "Go to item", group: "General", menu: "Go", icon: "circle-dot" },
+	{ id: "shortcuts", title: "Keyboard shortcuts", group: "General", keys: ["?"], menu: "Help", icon: "keyboard" },
+	{ id: "file.print", title: "Print", group: "General", menu: "File", icon: "file-text" },
+
+	{ id: "ask", title: "Ask", group: "Objects", keys: ["Mod+J"], menu: "Object", icon: "message-circle-question", keywords: "agent" },
+	{ id: "chat.object", title: "Chat on this object", group: "Objects", keys: ["Mod+."], menu: "Object", icon: "message-square" },
+	{ id: "compose", title: "New in this app", group: "Objects", keys: ["C"], menu: "File", icon: "plus", keywords: "compose create" },
+	{ id: "rename", title: "Rename", group: "Objects", keys: ["F2"], menu: "Edit", icon: "pencil" },
+	// Not inside text fields: a field's own undo stays.
+	{ id: "undo", title: "Undo", group: "Edit", keys: ["Mod+Z"], menu: "Edit", icon: "undo-2" },
+	{ id: "redo", title: "Redo", group: "Edit", keys: ["Mod+Shift+Z"], menu: "Edit", icon: "redo-2" },
+
+	{ id: "sidebar.toggle", title: "Toggle sidebar", group: "View", keys: ["Mod+\\"], menu: "View", icon: "panel-left" },
+	{ id: "panel.toggle", title: "Toggle right panel", group: "View", keys: ["Mod+Alt+B", "Mod+Shift+B"], menu: "View", icon: "panel-right" },
+	{ id: "bottom.toggle", title: "Toggle bottom panel", group: "View", keys: ["Ctrl+`"], whileTyping: true, menu: "View", icon: "square-terminal", keywords: "terminal output problems" },
+	{ id: "bottom.terminal", title: "Show terminal", group: "View", menu: "View", icon: "terminal" },
+	{ id: "bottom.output", title: "Show output", group: "View", menu: "View", icon: "scroll-text", keywords: "logs" },
+	{ id: "bottom.problems", title: "Show problems", group: "View", menu: "View", icon: "circle-alert" },
+	// By the physical key: ⌥I types a sign on a Mac.
+	{ id: "inspect", title: "Inspect layer", group: "View", keys: ["Alt+KeyI"], menu: "View", icon: "scan-eye", keywords: "mods slots" },
+
+	// Panes and document tabs (F42).
+	{ id: "pane.splitRight", title: "Split right", group: "Panes", menu: "Window", icon: "columns-2" },
+	{ id: "pane.splitDown", title: "Split down", group: "Panes", menu: "Window", icon: "rows-2" },
+	{ id: "pane.close", title: "Close pane", group: "Panes", menu: "Window", icon: "x" },
+	{ id: "pane.closeTab", title: "Close tab", group: "Panes", menu: "Window", icon: "x" },
+	{ id: "pane.reopen", title: "Reopen closed tab", group: "Panes", menu: "Window", icon: "history" },
+	{ id: "pane.pin", title: "Pin tab", group: "Panes", keys: ["Mod+Alt+P"], menu: "Window", icon: "pin" },
+	{ id: "pane.zoomIn", title: "Zoom in", group: "Panes", keys: ["Mod+="], menu: "View", icon: "zoom-in" },
+	{ id: "pane.zoomOut", title: "Zoom out", group: "Panes", keys: ["Mod+-"], menu: "View", icon: "minus" },
+	{ id: "pane.zoomReset", title: "Actual size", group: "Panes", keys: ["Mod+0"], menu: "View", icon: "maximize-2" },
+	{ id: "pane.reset", title: "Reset layout", group: "Panes", menu: "Window", icon: "layout-grid" },
+
+	go("H", "home", "Home", "home"),
+	go("I", "inbox", "Inbox", "inbox"),
+	go("T", "items", "Items", "circle-dot", "issues tasks"),
+	go("C", "chat", "Chat", "message-square"),
+	go("D", "docs", "Docs", "file-text"),
+	go("F", "files", "Files", "folder"),
+	go("R", "runs", "Runs", "activity"),
+	go("A", "automations", "Automations", "workflow"),
+	go("S", "settings", "Settings", "settings"),
+
+	// Desktop only: the browser keeps its own tab and window keys.
+	...Array.from({ length: 9 }, (_, i): CommandSpec => ({ id: `rail.${i + 1}`, title: `Rail app ${i + 1}`, group: "Go to", keys: [`Mod+Digit${i + 1}`], when: "desktop", menu: "Go" })),
+	{ id: "window.new", title: "New window", group: "General", keys: ["Mod+N"], when: "desktop", menu: "Window", icon: "app-window" },
+];

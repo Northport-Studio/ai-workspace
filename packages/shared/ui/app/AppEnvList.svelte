@@ -96,15 +96,15 @@
 </script>
 
 {#snippet editor(d: AppEnvListDraft)}
-	<div class="flex flex-col gap-2 rounded-panel border border-line-strong bg-surface p-3" data-app-env-draft={d.name}>
+	<div class="flex flex-col gap-2 rounded-(--r-3) border border-line-strong bg-(--panel) p-3" data-app-env-draft={d.name}>
 		{#if d.isNew}
 			<TextField size="sm" mono label="Name" placeholder="STRIPE_SECRET_KEY" value={d.name} oninput={(value) => ondraft?.({ name: value.trim() })} />
 		{:else}
-			<span class="break-all font-mono text-small font-medium text-fg">{d.name}</span>
+			<span class="break-all font-mono text-(length:--text-sm)/(--lh) font-medium text-fg">{d.name}</span>
 		{/if}
 		<TextField size="sm" mono label={d.secret ? "Value (hidden once saved)" : "Value"} type={d.secret ? "password" : "text"} placeholder={d.secret ? "Paste the secret" : "A value, or a link to another app"} value={d.value} oninput={(value) => ondraft?.({ value })} />
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-			<span class="flex items-center gap-1.5 text-small text-fg-muted">
+			<span class="flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				<Checkbox checked={d.secret} label="Secret" size={14} onchange={(secret) => ondraft?.({ secret })} />
 				<span aria-hidden="true">Secret</span>
 			</span>
@@ -115,8 +115,8 @@
 			<Button variant="ghost" size="sm" disabled={saving} onclick={() => oncancel?.()}>Cancel</Button>
 			<Button variant="secondary" size="sm" loading={saving} disabled={saving} onclick={() => onsave?.()}>Save value</Button>
 		</div>
-		<span class="text-small text-fg-muted">Saved as this app's own value in {where}. It wins over what the app inherits at its next start.</span>
-		{#if error}<span class="break-words text-small text-danger-text" role="alert" data-app-env-error>{error}</span>{/if}
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Saved as this app's own value in {where}. It wins over what the app inherits at its next start.</span>
+		{#if error}<span class="break-words text-(length:--text-sm)/(--lh) text-danger-text" role="alert" data-app-env-error>{error}</span>{/if}
 	</div>
 {/snippet}
 
@@ -124,24 +124,24 @@
 <div class="flex flex-col gap-3 text-fg" data-app-env data-app-env-issues={vars.filter((v) => v.status !== "ok").length}>
 	{#each groups as group (group.id)}
 		<div class="flex flex-col gap-1" data-app-env-group={group.id}>
-			<span class="text-small font-medium text-fg-muted">{group.title}</span>
-			<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
+			<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{group.title}</span>
+			<div class="flex flex-col divide-y divide-line p-card">
 				{#each group.vars as v (v.name)}
 					{#if draft && !draft.isNew && draft.name === v.name}
 						<div class="p-2">{@render editor(draft)}</div>
 					{:else}
 						<div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2" data-app-env-var={v.name} data-app-env-status={v.status}>
 							<span class="flex min-w-0 flex-[1_1_180px] flex-col">
-								<span class="break-all font-mono text-small font-medium">{v.name}</span>
+								<span class="break-all font-mono text-(length:--text-sm)/(--lh) font-medium">{v.name}</span>
 								{#if v.status === "needs-value"}
-									<span class="flex flex-wrap items-center gap-1.5 text-small text-warn-text"><Icon name="circle-alert" size={14} class="flex-none" />{v.detail && v.detail !== "needs a value" ? v.detail : "Needs a value"}</span>
+									<span class="flex flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-warn-text"><Icon name="circle-alert" size={14} class="flex-none" />{v.detail && v.detail !== "needs a value" ? v.detail : "Needs a value"}</span>
 								{:else if v.status === "broken-link"}
-									<span class="flex items-start gap-1.5 text-small text-danger-text"><Icon name="circle-alert" size={14} class="mt-1 flex-none" /><span class="min-w-0 break-words">{v.detail ?? "Links to an app that is not there"}</span></span>
+									<span class="flex items-start gap-1.5 text-(length:--text-sm)/(--lh) text-danger-text"><Icon name="circle-alert" size={14} class="mt-1 flex-none" /><span class="min-w-0 break-words">{v.detail ?? "Links to an app that is not there"}</span></span>
 								{:else if v.secret}
-									<span class="text-small text-fg-muted">{v.source.kind === "database" && v.value === null ? "Hidden. Made when the database first starts" : "Hidden"}</span>
+									<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{v.source.kind === "database" && v.value === null ? "Hidden. Made when the database first starts" : "Hidden"}</span>
 								{:else}
-									<span class="break-all font-mono text-small text-fg-muted">{v.value || "(empty)"}</span>
-									{#if v.raw}<span class="break-all font-mono text-small text-fg-muted">from {v.raw}</span>{/if}
+									<span class="break-all font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{v.value || "(empty)"}</span>
+									{#if v.raw}<span class="break-all font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">from {v.raw}</span>{/if}
 								{/if}
 							</span>
 							<span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -159,7 +159,7 @@
 			</div>
 		</div>
 	{:else}
-		{#if !draft?.isNew}<span class="text-small text-fg-muted">This app gets no variables.</span>{/if}
+		{#if !draft?.isNew}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">This app gets no variables.</span>{/if}
 	{/each}
 
 	{#if draft?.isNew}
@@ -167,5 +167,5 @@
 	{:else if !readOnly}
 		<span><Button variant="ghost" size="sm" disabled={!!draft} onclick={() => onedit?.(null)}><Icon name="plus" size={16} />Variable</Button></span>
 	{/if}
-	{#if error && !draft}<span class="break-words text-small text-danger-text" role="alert" data-app-env-error>{error}</span>{/if}
+	{#if error && !draft}<span class="break-words text-(length:--text-sm)/(--lh) text-danger-text" role="alert" data-app-env-error>{error}</span>{/if}
 </div>

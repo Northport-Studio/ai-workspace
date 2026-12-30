@@ -4,7 +4,7 @@
  * | Topic | Who may subscribe | Events |
  * |---|---|---|
  * | `project:<id>` | people who may open the project (same id and rule as `ws:<id>`) | `item.*`, `queue.changed`, `comment.thread`, `conflict.*`, `project.migration`, `run.move` |
- * | `org:<id>` | members of the org | `views.changed` (shared views), `conversation.*` of org channels, runs |
+ * | `org:<id>` | members of the org | `views.changed` (shared views), `conversation.*` of org channels, runs, `counts` |
  * | `user:<id>` | that person | `inbox.entry`, `inbox.thread`, `pins.changed`, `views.changed` (theirs) |
  *
  * The API publishes with `apps/api/src/lib/realtime.ts`; the web subscribes with `apps/web/src/lib/realtime/topics.ts`.
@@ -50,6 +50,8 @@ export interface TopicPayloads {
 	/** The project's move to layout v2 (DM24): `state` is its `migration_state`; `step` what the banner says it is doing. */
 	"project.migration": { projectId: string; state: "live" | "pausing" | "paused" | "moving" | "failed"; step: "rehearse" | "pause" | "move" | "meta" | "done" | "rollback"; layoutVersion: number; error?: string | null };
 	/** A run moving between machines (DM34, W46): the `RunMove` as it is now. */
+	/** A sidebar count moved (F38): `CountsEvent`. */
+	counts: { orgId: string; scope: string; app: string; view: string; n: number };
 	"run.move": { projectId: string; moveId: string; runId: string; chatId: string | null; state: string; fromRunnerId: string; toRunnerId: string; error?: string | null };
 }
 export type TopicEventName = keyof TopicPayloads & ServerEventName;
@@ -57,6 +59,6 @@ export type TopicEventName = keyof TopicPayloads & ServerEventName;
 /** Which topic kind each event goes out on. `views.changed` goes on `org` for shared views and `user` for a person's own. */
 export const TOPIC_EVENTS: Record<TopicKind, readonly TopicEventName[]> = {
 	project: ["item.created", "item.changed", "item.moved", "item.deleted", "item.relation", "queue.changed", "comment.thread", "project.migration", "run.move"],
-	org: ["views.changed", "conversation.changed", "conversation.message", "conversation.reaction", "run.started", "run.ended"],
+	org: ["views.changed", "conversation.changed", "conversation.message", "conversation.reaction", "run.started", "run.ended", "counts"],
 	user: ["inbox.entry", "inbox.thread", "pins.changed", "views.changed", "conversation.changed", "conversation.message", "conversation.reaction"],
 };

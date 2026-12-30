@@ -1,7 +1,8 @@
 # Coding notes from the design
 
-Behaviour the first design prototypes (now removed) encoded, and what the build does with it. The visual
-rules are in [README.md](README.md); this page is about behaviour only.
+Behaviour the first design prototypes (now removed) encoded, and what the build does with it, then how to write
+Pane markup, build a settings page and host a view slot. The visual rules are in [README.md](README.md) and
+[tokens.md](tokens.md).
 
 ## Adopted as-is
 
@@ -46,6 +47,89 @@ rules are in [README.md](README.md); this page is about behaviour only.
 | Project canvas is a column of small `KIND · LINKED` cards | The same full canvas as the workspace, on the project's own document: blocks can be edited, moved and added, with `LOCAL EDIT` until synced back | The summary asks for content that is edited inside a project and synced back on request; read-only cards could not do that |
 | No zoom control, notifications or screenshot button | Zoom / Fit control on the canvas, a notifications bell in the header, Take a screenshot… in a project's menu | Needed by features the prototype does not cover |
 | Home / Auth copy ("approve line by line", tags) | Rewritten for canvas → spec → project → PRs | The prototype flags this copy as outdated |
+
+## Writing Pane markup (`.p-*`)
+
+Pane's classes come with `tokens.css` (it imports `@yard/pane/pane.css`), so any component or page can use
+them. The class list is Pane's [`markup.md`](../../packages/pane/docs/markup.md); the component API it maps
+to is [`component-api.md`](../../packages/pane/docs/component-api.md).
+
+- **Use the shared component first** (`Button`, `Banner`, `Status`, `EmptyState`, `SettingRow`, ...): it draws
+  the Pane class and its states. Write a `.p-*` class directly only where no component exists yet, or for
+  layout: `.p-hstack`, `.p-vstack`, `.p-ml-auto`, `.p-c3`, `.p-sm`, `.p-titlebar`, `.p-sidebar`,
+  `.p-side-label`, `.p-nav` / `.p-nav-item` (`.is-current`, with `aria-current`) / `.p-nav-count`.
+- **Tokens in Tailwind are Pane-native**: `bg-(--panel)`, `bg-(--hover)`, `bg-(--press)`, `text-(--text-2)`,
+  `border-(--line)`, `rounded-(--r-2)`, `rounded-(--r-3)`, `text-(length:--text-sm)/(--lh)`. Not the old
+  names (`bg-surface`, `text-fg-muted`, `rounded-control`, `rounded-panel`, `text-body`, `text-small`,
+  `*-gray-N`, `*-brand-*`), not a px text size, not raw hex. See [tokens.md](tokens.md#how-to-use-them).
+- **Icons** are Pane's sprite (`Icon name="…"`, names from Pane's [`icons.md`](../../packages/pane/docs/icons.md)),
+  never an inline SVG or another icon set.
+- **Shared components are stateless**: everything they show comes from props, everything they do goes out
+  through callbacks. State and fetching live in a `*.svelte.ts` next to the page (tests use
+  `apps/web/src/lib/testing/runes.ts`). A rare piece of local UI state (an open menu) carries a
+  `// ui-state:` comment saying why.
+- **Checks**: `bun run check:pane` fails on old names and non-sprite icons in `packages/shared/ui` and
+  `apps/web/src` outside the baseline (`scripts/pane-baseline.txt`; when you clean a file, delete its line by
+  hand). `bun run check:stateless` fails on a shared component that fetches, uses storage or copies a prop into an
+  unmarked `$state`. `bun run check:tokens` fails on raw
+  values.
+
+## Settings components
+
+Every settings page (You, Org, a project; the desktop window's Settings too) is built from the same pieces in
+`packages/shared/ui` (imported from `@yard/shared/ui`; the files are in `settings/`, `controls/` and `layout/`), all
+drawing Pane's settings markup:
+
+```html
+<section class="p-setgroup">
+  <div class="p-setgroup-head"><h2>Organisation</h2></div>
+  <div class="p-setgroup-body">
+    <div class="p-setting">
+      <div class="p-setting-text"><div class="p-setting-label">Name</div><div class="p-setting-desc">…</div></div>
+      <div class="p-setting-ctl">…</div>
+    </div>
+  </div>
+</section>
+```
+
+| Piece | Draws | Use |
+| --- | --- | --- |
+| `SettingsLayout` | The page: nav beside the body | One per settings page |
+| `SettingsNav` | Grouped `.p-nav` (You / Org / project), counts, alert dots, the "Find a setting" field | The settings sidebar; `groups`, `current`, `onquery`, `onfind` |
+| `SettingsSection` | `.p-setgroup` with its head | One per group of settings |
+| `SettingRow` (`controls`) | `.p-setting`: label, description, control | One per setting |
+| `KeyValue` (`layout`) | A read-only list of facts | Ids, versions, dates |
+| `UnsavedBar` | "3 unsaved changes", Discard, Save (disabled with its `reason`), the save failure | Pages that save on a button rather than per field |
+| `DangerZone` | `.p-danger-zone`: each action with what it loses and a danger button | Delete, transfer, leave; `onaction(id)` opens `ConfirmDelete` |
+| `SettingsForm` (`settings-form.svelte.ts`) | Not markup: `saved`, `draft`, `changed`, `count`, `errors`, `canSave`, `set`, `discard`, `reset`, `save` | The page's draft; feed `count`, `canSave` and `failure` to `UnsavedBar` |
+
+A setting saves on change when it is a single switch or choice; a page with fields that belong together
+(names, URLs, limits) uses `SettingsForm` and `UnsavedBar`. Stories for each are under "Settings" in
+`/design-system`.
+
+## View slots
+
+A mod's view (`packages/shared/src/view/schema.ts`, `VIEW_SLOTS`) names the slot it fills. Each slot has one
+host in the shell, and the host draws the view inside Pane's own container for that place:
+
+| Slot | Host |
+| --- | --- |
+| `sidebar.section` | A sidebar group below the app's own items |
+| `pane.tab` | A tab in the object view's right inspector (`.p-inspector`) |
+| `project.tab` | A project sidebar entry under "Mods" |
+| `project.overview.card` | A card in the project home grid |
+| `home.card` | A card in the org home grid |
+| `doc.block` | A block in Docs |
+| `chat.card` | A card in the Chat stream |
+| `canvas.block` | A block on the canvas (`.ycanvas`) |
+| `entity.hover` | The hover card on an `ObjectChip` |
+| `settings.section` | The "Mods" group in each settings scope (a `SettingsSection`) |
+| `everything.view` | A view inside Files and search |
+| `nav.hover` | The rail item's hover card |
+
+A mod's `nav` entries (`mod.json` `nav.where/top/order/badge/phone/hover`) go in the rail's "Apps" overflow
+and the project sidebar; `phone: true` puts them in the phone's More sheet. A view never brings its own
+chrome or colours: its elements render as Pane components, so a slot looks like the place it sits in.
 
 ## Adding a component to the design system
 

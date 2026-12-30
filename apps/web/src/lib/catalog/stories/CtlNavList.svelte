@@ -101,7 +101,7 @@
 </script>
 
 {#if kind === "ListRow"}
-	<div role="tree" aria-label="Rows of a list" class="flex w-full {compact ? 'w-[260px]' : 'max-w-[640px]'} flex-col rounded-panel border border-line bg-surface">
+	<div role="tree" aria-label="Rows of a list" class="flex w-full {compact ? 'w-[260px]' : 'max-w-[640px]'} flex-col rounded-(--r-3) border border-line bg-(--panel)">
 		<ListRow
 			item={{ id: "row", title: rowTitle, kind: rowKind || undefined, mono, detail: detail || undefined, meta: compact ? undefined : meta || undefined, state: stateLabel ? { label: stateLabel, tone: "neutral" } : undefined, icon: compact ? "file-text" : undefined }}
 			{selected}
@@ -136,11 +136,11 @@
 		{/if}
 	</div>
 {:else if kind === "ProjectStateCard"}
-	<div class="w-[340px] overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay">
+	<div class="w-[340px] overflow-hidden rounded-(--r-3) border border-line-strong bg-(--panel) shadow-overlay">
 		<ProjectStateCard {...card} onopen={() => {}} />
 	</div>
 {:else}
-	<div class="flex h-[420px] w-full max-w-[860px] overflow-hidden rounded-panel border border-line bg-canvas">
+	<div class="flex h-[420px] w-full max-w-[860px] overflow-hidden rounded-(--r-3) border border-line bg-canvas">
 		<SectionOverview
 			kind="docs"
 			title={sectionTitle}

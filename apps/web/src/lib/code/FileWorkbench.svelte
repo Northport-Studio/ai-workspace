@@ -202,16 +202,16 @@
 <!-- This root's files, or why there are none to list. `alone`: nothing else is in the column, so the tree is what scrolls. -->
 {#snippet ownFiles(alone: boolean)}
 	{#if bench.listing}
-		<div class={cx("flex items-start gap-[8px] text-small text-fg-muted", alone ? "p-[14px]" : "px-2 py-1.5")}><Spinner />Listing files…</div>
+		<div class={cx("flex items-start gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)", alone ? "p-[14px]" : "px-2 py-1.5")}><Spinner />Listing files…</div>
 	{:else if bench.listError}
-		<div class={cx("flex flex-col items-start gap-[8px] text-small text-danger-text", alone ? "p-[14px]" : "px-2 py-1.5")}>
+		<div class={cx("flex flex-col items-start gap-[8px] text-(length:--text-sm)/(--lh) text-danger-text", alone ? "p-[14px]" : "px-2 py-1.5")}>
 			{bench.listError}
 			<Button size="sm" variant="secondary" onclick={() => void bench.loadFiles()}>Try again</Button>
 		</div>
 	{:else if bench.files.length === 0}
-		<div class={cx("text-small text-fg-muted", alone ? "p-[14px]" : "px-2 py-1.5")}>No files here yet.</div>
+		<div class={cx("text-(length:--text-sm)/(--lh) text-(--text-2)", alone ? "p-[14px]" : "px-2 py-1.5")}>No files here yet.</div>
 	{:else if nodes.length === 0}
-		<div class={cx("text-small text-fg-muted", alone ? "p-[14px]" : "px-2 py-1.5")} data-files-only-hidden>Only hidden files here. Show them from the “…” menu.</div>
+		<div class={cx("text-(length:--text-sm)/(--lh) text-(--text-2)", alone ? "p-[14px]" : "px-2 py-1.5")} data-files-only-hidden>Only hidden files here. Show them from the “…” menu.</div>
 	{:else}
 		<div class={alone ? "min-h-0 flex-1 overflow-auto p-[8px]" : "min-w-0"}>
 			<FileTree
@@ -236,7 +236,7 @@
 		role="tab"
 		aria-selected={bench.sidebar === which}
 		title={`${label} (${keys})`}
-		class={cx("flex h-8 items-center gap-[6px] rounded-control border-none px-[8px] font-sans text-small font-medium", bench.sidebar === which ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg")}
+		class={cx("flex h-8 items-center gap-[6px] rounded-(--r-2) border-none px-[8px] font-sans text-(length:--text-sm)/(--lh) font-medium", bench.sidebar === which ? "bg-(--press) text-fg" : "bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg")}
 		onclick={() => (which === "search" ? openSearch() : (bench.sidebar = "files"))}
 	>
 		<Icon name={icon} size={16} />{label}
@@ -248,7 +248,7 @@
 	<PaperPane flush path={title} class="flex-1">
 		<div class="relative flex min-h-0 flex-1">
 			{#if !narrow || treeOpen}
-				<div class={cx("flex min-h-0 flex-none flex-col border-r border-line", roomy ? "w-[320px]" : "w-[230px]", narrow && "absolute inset-y-0 left-0 z-20 max-w-[88%] bg-surface shadow-overlay")} data-workbench-tree>
+				<div class={cx("flex min-h-0 flex-none flex-col border-r border-line", roomy ? "w-[320px]" : "w-[230px]", narrow && "absolute inset-y-0 left-0 z-20 max-w-[88%] bg-(--panel) shadow-overlay")} data-workbench-tree>
 					<div class="flex flex-none items-center gap-[2px] border-b border-line px-[6px] py-[5px]" role="tablist" aria-label="Side bar">
 						{@render sideTab("files", "folder", "Files", "⌘/Ctrl+P to open by name")}
 						{@render sideTab("search", "search", "Search", "⌘/Ctrl+Shift+F")}
@@ -292,7 +292,7 @@
 					<FilePathBar path={shownPath} {note} dirty={bench.dirty}>
 						{#snippet actions()}
 							{#if narrow}
-								<button type="button" class="h-8 flex-none rounded-control border border-line-strong bg-surface px-[12px] max-sm:h-11 font-sans text-small font-medium text-fg hover:bg-surface-hover" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
+								<button type="button" class="h-8 flex-none rounded-(--r-2) border border-line-strong bg-(--panel) px-[12px] max-sm:h-11 font-sans text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
 							{/if}
 							{#if bench.loading}<Spinner size={10} />{/if}
 							{#if markdown}
@@ -307,10 +307,10 @@
 					</FilePathBar>
 
 					{#if reason}
-						<div class="flex-none border-b border-line bg-surface-hover px-[12px] py-[6px] text-small text-fg-muted" data-workbench-readonly>{reason}</div>
+						<div class="flex-none border-b border-line bg-(--hover) px-[12px] py-[6px] text-(length:--text-sm)/(--lh) text-(--text-2)" data-workbench-readonly>{reason}</div>
 					{/if}
 					{#if bench.stale}
-						<div class="flex flex-none items-center gap-[10px] border-b border-line bg-surface-hover px-[12px] py-[6px] text-small text-warn-text">
+						<div class="flex flex-none items-center gap-[10px] border-b border-line bg-(--hover) px-[12px] py-[6px] text-(length:--text-sm)/(--lh) text-warn-text">
 							<span class="min-w-0 flex-1">This file changed on disk while you were editing it. Saving overwrites that change.</span>
 							<Button size="sm" variant="secondary" class="flex-none" onclick={() => bench.reload()}>Load from disk</Button>
 						</div>

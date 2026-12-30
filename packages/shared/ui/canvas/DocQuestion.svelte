@@ -38,13 +38,13 @@
 	}
 </script>
 
-<section role="group" aria-label="Question from the agent" class="flex min-w-0 flex-col gap-2 rounded-panel border border-accent-text bg-surface p-3 shadow-overlay" data-doc-question>
-	<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
+<section role="group" aria-label="Question from the agent" class="flex min-w-0 flex-col gap-2 rounded-(--r-3) border border-accent-text bg-(--panel) p-3 shadow-overlay" data-doc-question>
+	<span class="flex min-w-0 items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 		<Icon name="message-circle-question" size={14} class="flex-none" />
 		<span class="min-w-0 flex-1 truncate">The agent asks · from chat “{from}”</span>
 		{#if data.of}<span class="flex-none">{data.of}</span>{/if}
 	</span>
-	<span class="text-body font-semibold text-fg [overflow-wrap:anywhere]">{data.question}</span>
+	<span class="text-(length:--text-md)/(--lh) font-semibold text-fg [overflow-wrap:anywhere]">{data.question}</span>
 	<div role="radiogroup" aria-label={data.question} class="flex flex-col gap-1.5">
 		{#each data.options as option, i (i)}
 			<QuestionOption framed label={option.label} hint={option.hint} {disabled} onclick={() => onpick(option.label)} />
@@ -52,7 +52,7 @@
 		{#if other === null}
 			<button
 				type="button"
-				class="flex min-h-9 items-center rounded-control border border-dashed border-line-strong bg-transparent px-3 py-1.5 text-left text-body text-fg-muted transition-colors duration-150 hover:text-fg disabled:cursor-default"
+				class="flex min-h-9 items-center rounded-(--r-2) border border-dashed border-line-strong bg-transparent px-3 py-1.5 text-left text-(length:--text-md)/(--lh) text-(--text-2) transition-colors duration-150 hover:text-fg disabled:cursor-default"
 				{disabled}
 				data-question-other
 				onclick={() => (other = "")}>Something else…</button
@@ -64,5 +64,5 @@
 			</div>
 		{/if}
 	</div>
-	<span class="text-small text-fg-muted">Your pick is written into this section; “Send answers” under the doc tells the chat.</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Your pick is written into this section; “Send answers” under the doc tells the chat.</span>
 </section>

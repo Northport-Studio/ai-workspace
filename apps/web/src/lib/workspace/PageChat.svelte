@@ -66,7 +66,7 @@
 	{#if pinContext}
 		<div class="flex h-10 flex-none items-stretch gap-1 border-b border-line px-2" role="tablist" aria-label="Chat and context" data-chat-pin-tabs>
 			{#each [{ id: "chat" as const, label: "Chat" }, { id: "context" as const, label: `Context ${pinContext?.count ?? 0}` }] as tab (tab.id)}
-				<button type="button" role="tab" aria-selected={pinTab === tab.id} class={["relative flex items-center border-none bg-transparent px-3 text-body", pinTab === tab.id ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent-text" : "text-fg-muted hover:text-fg"]} data-chat-pin-tab={tab.id} onclick={() => (session.chatPinTab = tab.id)}>{tab.label}</button>
+				<button type="button" role="tab" aria-selected={pinTab === tab.id} class={["relative flex items-center border-none bg-transparent px-3 text-(length:--text-md)/(--lh)", pinTab === tab.id ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent-text" : "text-(--text-2) hover:text-fg"]} data-chat-pin-tab={tab.id} onclick={() => (session.chatPinTab = tab.id)}>{tab.label}</button>
 			{/each}
 			{#if closable && pinTab === "context"}<span class="flex-1"></span><span class="flex items-center"><IconButton label="Close" size={44} onclick={() => layout.setChat("minimised")}><Icon name="x" size={20} /></IconButton></span>{/if}
 		</div>
@@ -99,21 +99,21 @@
 	{#if view.phone}
 		<div class="flex flex-none items-stretch border-t border-line bg-bg px-3 py-1.5" data-chat-window="minimised" data-chat-bar-phone>
 			<div class="flex min-w-0 flex-1 items-stretch" data-chat-bar data-chat-status={session.chat?.status} data-chat-id={tabs.selectedId ?? undefined}>
-				<button type="button" aria-label={`Open chat: ${agentName}${doing ? ` ${doing.said}` : ""}${unread ? `, ${unread} unread` : ""}`} class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-left text-body text-fg-muted" data-chat-running={running || undefined} data-chat-field onclick={() => layout.setChat("open")}>
+				<button type="button" aria-label={`Open chat: ${agentName}${doing ? ` ${doing.said}` : ""}${unread ? `, ${unread} unread` : ""}`} class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-left text-(length:--text-md)/(--lh) text-(--text-2)" data-chat-running={running || undefined} data-chat-field onclick={() => layout.setChat("open")}>
 					{#if running}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{:else}<Icon name="message-square" size={16} class="flex-none" />{/if}
 					<span class="min-w-0 flex-1 truncate">{running ? "The agent is working" : doing?.word === "Waiting for your answer" ? doing.word : prompt}</span>
-					{#if unread}<span class="flex-none rounded-full bg-accent px-1.5 text-small font-medium text-accent-contrast" data-chat-unread>{unread}</span>{/if}
+					{#if unread}<span class="flex-none rounded-full bg-accent px-1.5 text-(length:--text-sm)/(--lh) font-medium text-accent-contrast" data-chat-unread>{unread}</span>{/if}
 				</button>
 			</div>
 		</div>
 	{:else if floating || !docked || !pin}
 		<div class="absolute bottom-3 right-3 z-20 flex flex-none items-stretch" bind:this={corner} data-canvas-dock data-chat-window="minimised">
 			<div class="flex flex-none items-stretch" data-chat-bar data-chat-status={session.chat?.status} data-chat-id={tabs.selectedId ?? undefined}>
-				<button type="button" aria-label={`Open chat: ${agentName}${doing ? ` ${doing.said}` : ""}${unread ? `, ${unread} unread` : ""}`} class="flex h-9 flex-none items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-body text-fg shadow-overlay transition-colors duration-150 hover:bg-surface-hover" data-chat-running={running || undefined} data-tip={`Open chat (${shortcut})`} onclick={() => layout.setChat("open")}>
-					{#if running}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{:else}<Icon name="message-square" size={16} class="flex-none text-fg-muted" />{/if}
+				<button type="button" aria-label={`Open chat: ${agentName}${doing ? ` ${doing.said}` : ""}${unread ? `, ${unread} unread` : ""}`} class="flex h-9 flex-none items-center gap-1.5 rounded-(--r-2) border border-line bg-(--panel) px-2.5 text-(length:--text-md)/(--lh) text-fg shadow-overlay transition-colors duration-150 hover:bg-(--hover)" data-chat-running={running || undefined} data-tip={`Open chat (${shortcut})`} onclick={() => layout.setChat("open")}>
+					{#if running}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{:else}<Icon name="message-square" size={16} class="flex-none text-(--text-2)" />{/if}
 					<span class="whitespace-nowrap font-medium">{agentName}</span>
-					{#if doing}<span class="whitespace-nowrap text-small text-fg-muted" data-chat-doing>{doing.word}</span>{/if}
-					{#if unread}<span class="flex-none rounded-full bg-accent px-1.5 text-small font-medium text-accent-contrast" data-chat-unread>{unread}</span>{/if}
+					{#if doing}<span class="whitespace-nowrap text-(length:--text-sm)/(--lh) text-(--text-2)" data-chat-doing>{doing.word}</span>{/if}
+					{#if unread}<span class="flex-none rounded-full bg-accent px-1.5 text-(length:--text-sm)/(--lh) font-medium text-accent-contrast" data-chat-unread>{unread}</span>{/if}
 				</button>
 			</div>
 		</div>
@@ -121,7 +121,7 @@
 {:else if !minimised && floating}
 	<!-- A canvas tab: a box at the bottom right, over the canvas, which keeps the whole row. Its left edge resizes it. -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-	<aside aria-label="Chat" bind:this={box} class="absolute z-30 flex min-h-0 flex-col overflow-hidden rounded-panel border border-line bg-bg shadow-overlay" style="right:{view.gap}px;width:{width}px;height:{view.floatHeight}px" data-chat-window="open" data-chat-floating onkeydown={boxKeys}>
+	<aside aria-label="Chat" bind:this={box} class="absolute z-30 flex min-h-0 flex-col overflow-hidden rounded-(--r-3) border border-line bg-bg shadow-overlay" style="right:{view.gap}px;width:{width}px;height:{view.floatHeight}px" data-chat-window="open" data-chat-floating onkeydown={boxKeys}>
 		{@render pinTabs(true)}
 		<div class={["flex min-h-0 flex-1 flex-col", pinTab === "context" && "hidden"]}><ChatPanel {session} {shortcut} {place} {pin} onminimise={closeBox} /></div>
 		{#if pinContext && pinTab === "context"}<div class="min-h-0 flex-1 overflow-y-auto" data-chat-pin-context>{@render pinContext?.body()}</div>{/if}

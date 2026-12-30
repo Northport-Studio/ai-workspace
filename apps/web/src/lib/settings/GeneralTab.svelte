@@ -68,8 +68,8 @@
 	<div class="flex flex-wrap items-center gap-[12px]" data-workspace-logo>
 		<Avatar name={workspace.name} seed={workspace.id} src={workspace.logo} square size={44} />
 		<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
-			<span class="truncate text-body text-fg">{workspace.logo ? "Logo" : "No logo"}</span>
-			<span class="truncate text-small text-fg-muted">{logoNote}</span>
+			<span class="truncate text-(length:--text-md)/(--lh) text-fg">{workspace.logo ? "Logo" : "No logo"}</span>
+			<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{logoNote}</span>
 		</div>
 		{#if canLogo}
 			<span bind:this={githubAnchor} class="contents"><Button variant="secondary" size="sm" loading={logo.busy === "github"} onclick={() => void openGithub()}>Choose from GitHub</Button></span>
@@ -88,11 +88,11 @@
 			/>
 		{/if}
 	</div>
-	{#if logo.error}<span class="text-small text-danger-text" role="alert">{logo.error}</span>{/if}
+	{#if logo.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{logo.error}</span>{/if}
 	{#if githubOpen && githubAnchor}
 		<Menu anchor={githubAnchor} placement="bottom-end" label="Take the logo from a repository's owner" onclose={() => (githubOpen = false)}>
 			{#each logo.repos as repo (repo.id)}
-				<MenuItem onselect={() => void logo.fromGithub(repo.id)}><span class="font-mono text-small">{repo.fullName}</span></MenuItem>
+				<MenuItem onselect={() => void logo.fromGithub(repo.id)}><span class="font-mono text-(length:--text-sm)/(--lh)">{repo.fullName}</span></MenuItem>
 			{:else}
 				<MenuItem disabled onselect={() => {}}>No repository in this workspace yet</MenuItem>
 			{/each}
@@ -102,8 +102,8 @@
 
 <SettingsSection title="Agents" description="Which agents this workspace has, their defaults and your account here are under the Agents tab.">
 	<div class="flex flex-col gap-[6px]" data-verification-depth>
-		<span class="text-body text-fg">How far agents verify their work</span>
-		<span class="text-small text-fg-muted">Told to every agent of this workspace; a project can set its own from its menu. Slow runs are always scoped to what changed, and never hold up finishing.</span>
+		<span class="text-(length:--text-md)/(--lh) text-fg">How far agents verify their work</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Told to every agent of this workspace; a project can set its own from its menu. Slow runs are always scoped to what changed, and never hold up finishing.</span>
 		<Select label="Verification depth" hideLabel full value={form.verificationDepth} options={VERIFICATION_DEPTHS} disabled={!canManage} onchange={(value) => (form.verificationDepth = value as typeof form.verificationDepth)} />
 	</div>
 	<SettingRow label="Delete project worktrees when done" description="When its pull request is merged, or when you mark the project done. Checkouts with unpushed work are kept; branches stay on the remote."><Toggle label="Delete project worktrees when done" checked={form.deleteWorktrees} disabled={!canManage} onchange={(checked) => (form.deleteWorktrees = checked)} /></SettingRow>
@@ -131,26 +131,26 @@
 		: "Where this workspace's history is pushed. Only the workspace's owner can change it."}
 >
 	<div class="flex flex-col gap-[6px]" data-history-remote={remote?.kind ?? "none"}>
-		<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-panel border border-line bg-surface px-[12px] py-[10px]">
+		<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-(--r-3) border border-line bg-(--panel) px-[12px] py-[10px]">
 			{#if remote}
-				<Icon name={remote.kind === "github" ? "github" : "link"} size={16} class="flex-none text-fg-muted" />
+				<Icon name={remote.kind === "github" ? "github" : "link"} size={16} class="flex-none text-(--text-2)" />
 				<div class="flex min-w-0 flex-1 basis-[180px] flex-col gap-[2px]">
 					{#if remote.kind === "github"}
-						<span class="truncate font-mono text-small text-fg" data-history-remote-name>{remote.name}</span>
-						<span class="text-small text-fg-muted">Commits go to the branch <span class="font-mono">yard/{workspace.slug}</span>.</span>
+						<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-fg" data-history-remote-name>{remote.name}</span>
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Commits go to the branch <span class="font-mono">yard/{workspace.slug}</span>.</span>
 					{:else}
-						<span class="text-body text-fg">Custom remote</span>
-						<span class="truncate font-mono text-small text-fg-muted" title={remote.url} data-history-remote-name>{remote.url}</span>
+						<span class="text-(length:--text-md)/(--lh) text-fg">Custom remote</span>
+						<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" title={remote.url} data-history-remote-name>{remote.url}</span>
 					{/if}
 				</div>
 				{#if canManage}<Button variant="secondary" size="sm" onclick={() => form.removeRemote()}>Remove</Button>{/if}
 			{:else}
 				<div class="flex min-w-0 flex-1 basis-[180px] flex-col gap-[2px]">
-					<span class="text-body text-fg">No repository chosen</span>
-					<span class="text-small text-fg-muted">History stays in Yard only.</span>
+					<span class="text-(length:--text-md)/(--lh) text-fg">No repository chosen</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">History stays in Yard only.</span>
 				</div>
 				{#if canManage && form.repos.availableLoaded && form.remoteChoices.length === 0 && !form.repos.availableError}
-					<a href={reposHref} class="flex-none text-small text-accent-text hover:underline" data-history-remote-connect>{form.repos.needsGithub ? "Connect GitHub" : "Set up GitHub"} in Repositories</a>
+					<a href={reposHref} class="flex-none text-(length:--text-sm)/(--lh) text-accent-text hover:underline" data-history-remote-connect>{form.repos.needsGithub ? "Connect GitHub" : "Set up GitHub"} in Repositories</a>
 				{:else if canManage}
 					<span bind:this={remoteAnchor} class="flex-none">
 						<Button variant="secondary" size="sm" onclick={() => (form.remotePicking ? (form.remotePicking = false) : form.openRemotePicker())}>Choose repository</Button>
@@ -159,9 +159,9 @@
 			{/if}
 		</div>
 		{#if remote?.kind === "custom"}
-			<span class="text-small text-fg-muted">Set before repositories were picked from GitHub. It keeps working; once removed, only a repository of the organization's GitHub connection can be chosen.</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Set before repositories were picked from GitHub. It keeps working; once removed, only a repository of the organization's GitHub connection can be chosen.</span>
 		{:else if canManage && !remote && form.repos.availableError}
-			<span class="text-small text-danger-text">{form.repos.availableError}</span>
+			<span class="text-(length:--text-sm)/(--lh) text-danger-text">{form.repos.availableError}</span>
 		{/if}
 	</div>
 </SettingsSection>
@@ -170,7 +170,7 @@
 	{@const st = form.storage.storage}
 	{@const move = st.migration}
 	<SettingsSection title="Storage">
-		<div class="flex flex-col gap-[8px] text-body text-fg-muted" data-workspace-storage>
+		<div class="flex flex-col gap-[8px] text-(length:--text-md)/(--lh) text-(--text-2)" data-workspace-storage>
 			<span>Files are kept in <strong class="font-medium text-fg">{st.bucket?.name}</strong>. Changing the organization's buckets does not move them.</span>
 			{#if move && (move.state === "copying" || move.state === "catchup")}
 				<span data-storage-move="running">Moving to {st.choices.find((c) => c.id === move.toBucketId)?.name ?? "another bucket"}: {move.copied} of {move.total} files copied{move.state === "catchup" ? ", copying the last changes" : ""}…</span>
@@ -181,10 +181,10 @@
 				<div class="flex flex-wrap items-center gap-[8px]">
 					<span>Move them to</span>
 					{#each st.choices as choice (choice.id)}
-						<button type="button" class="h-8 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg hover:bg-surface-hover" disabled={form.storage.busy} onclick={() => void form.storage.move(choice.id)}>{choice.name}</button>
+						<button type="button" class="h-8 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)" disabled={form.storage.busy} onclick={() => void form.storage.move(choice.id)}>{choice.name}</button>
 					{/each}
 				</div>
-				<span class="text-small text-fg-muted">The files are copied, then the workspace switches over; a move takes at least a quarter of an hour, and uploads pause for about two minutes at the end. The old copy is kept.</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">The files are copied, then the workspace switches over; a move takes at least a quarter of an hour, and uploads pause for about two minutes at the end. The old copy is kept.</span>
 			{/if}
 			{#if form.storage.error}<span class="text-danger-text">{form.storage.error}</span>{/if}
 		</div>

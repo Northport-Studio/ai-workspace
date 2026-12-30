@@ -67,9 +67,9 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <article
 	class={cx(
-		"group flex min-w-0 flex-none flex-col gap-2 rounded-panel border p-3 text-small text-fg",
-		card.tone === "urgent" ? "bg-warn-bg" : "bg-surface",
-		selected ? "border-accent" : card.tone === "danger" ? "border-danger" : card.tone === "warn" || card.tone === "urgent" ? "border-warn" : "border-line",
+		"p-kcard group min-w-0 flex-none flex-col gap-2 p-3 text-(length:--text-sm)/(--lh) text-fg",
+		card.tone === "urgent" && "bg-warn-bg",
+		selected ? "is-selected" : card.tone === "danger" ? "border border-danger" : card.tone === "warn" || card.tone === "urgent" ? "border border-warn" : "",
 		movable && "cursor-grab active:cursor-grabbing",
 	)}
 	draggable={movable}
@@ -82,30 +82,30 @@
 		event.dataTransfer.setData(BOARD_CARD_TYPE, card.id);
 	}}
 >
-	<div class="flex min-w-0 items-center gap-2 text-fg-muted">
+	<div class="flex min-w-0 items-center gap-2 text-(--text-2)">
 		<Icon name={card.icon} size={16} class="flex-none" />
 		<span class="min-w-0 flex-1 truncate">{card.label}</span>
 		{#if movable}<Icon name="grip-vertical" size={14} class="flex-none" />{/if}
 	</div>
 	{#if card.openable && onopen}
-		<button type="button" class="m-0 min-w-0 cursor-pointer border-none bg-transparent p-0 text-left text-body font-bold text-fg [overflow-wrap:anywhere] hover:underline max-sm:min-h-11" data-board-card-open onclick={onopen}>{card.title}</button>
+		<button type="button" class="m-0 min-w-0 cursor-pointer border-none bg-transparent p-0 text-left text-(length:--text-md)/(--lh) font-bold text-fg [overflow-wrap:anywhere] hover:underline max-sm:min-h-11" data-board-card-open onclick={onopen}>{card.title}</button>
 	{:else}
-		<span class="min-w-0 text-body font-bold [overflow-wrap:anywhere]">{card.title}</span>
+		<span class="min-w-0 text-(length:--text-md)/(--lh) font-bold [overflow-wrap:anywhere]">{card.title}</span>
 	{/if}
 	{#if card.body}
-		<p class="m-0 flex min-w-0 items-center gap-1.5 text-fg-muted [overflow-wrap:anywhere]">
+		<p class="m-0 flex min-w-0 items-center gap-1.5 text-(--text-2) [overflow-wrap:anywhere]">
 			{#if card.agent}<AgentLogo provider={card.agent} size={16} class="flex-none" />{/if}<span class="min-w-0">{card.body}</span>
 		</p>
 	{/if}
-	{#if card.mono}<p class="m-0 min-w-0 truncate font-mono text-fg-muted">{card.mono}</p>{/if}
+	{#if card.mono}<p class="m-0 min-w-0 truncate font-mono text-(--text-2)">{card.mono}</p>{/if}
 	{#if card.list}
 		<div class={cx("flex min-w-0 flex-col gap-1", card.list.heading && "border-t border-line pt-2")}>
 			{#if card.list.heading}<span class="font-medium">{card.list.heading}</span>{/if}
-			{#each card.list.lines as line (line)}<span class="min-w-0 text-fg-muted [overflow-wrap:anywhere]">{line}</span>{/each}
+			{#each card.list.lines as line (line)}<span class="min-w-0 text-(--text-2) [overflow-wrap:anywhere]">{line}</span>{/each}
 		</div>
 	{/if}
 	{#if card.picture}
-		<img src={card.picture} alt="Latest screenshot of {card.title}" loading="lazy" class="aspect-[16/8] w-full rounded-control border border-line bg-bg-subtle object-cover object-top" data-board-card-picture />
+		<img src={card.picture} alt="Latest screenshot of {card.title}" loading="lazy" class="aspect-[16/8] w-full rounded-(--r-2) border border-line bg-bg-subtle object-cover object-top" data-board-card-picture />
 	{/if}
 	{#if card.report}
 		<ResourceChip class="self-start" ref={{ kind: "file", id: "report.md", label: "report.md" }} onopen={onopen ? () => onopen() : undefined} />

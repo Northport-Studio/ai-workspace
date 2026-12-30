@@ -24,19 +24,19 @@
 	const line = $derived(forLine(action, orgName));
 </script>
 
-<div class="flex flex-col gap-2 rounded-panel border border-accent bg-surface px-3.5 py-2.5" data-mod-suggest>
-	<div class="flex items-center gap-2 text-small">
+<div class="flex flex-col gap-2 rounded-(--r-3) border border-accent bg-(--panel) px-3.5 py-2.5" data-mod-suggest>
+	<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)">
 		<Icon name="pencil" size={14} class="flex-none" />
 		<span class="font-bold text-fg">This could be a mod</span>
-		<span class="ml-auto truncate text-fg-muted" data-mod-suggest-count>suggested{times ? ` · ${times}` : ""}</span>
+		<span class="ml-auto truncate text-(--text-2)" data-mod-suggest-count>suggested{times ? ` · ${times}` : ""}</span>
 	</div>
-	<p class="whitespace-pre-line text-small text-fg">{action.what}</p>
+	<p class="whitespace-pre-line text-(length:--text-sm)/(--lh) text-fg">{action.what}</p>
 	{#if action.parts.length}
 		<div class="flex flex-wrap gap-1.5" data-mod-suggest-parts>
 			{#each action.parts as part, i (i)}<Tag>{part}</Tag>{/each}
 		</div>
 	{/if}
-	<p class="text-small text-fg-muted" data-mod-suggest-for>
+	<p class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-mod-suggest-for>
 		For <span class="font-semibold text-fg">{line.who}</span>{line.rest ? ` · ${line.rest}` : ""}
 	</p>
 	{#if canAct}
@@ -47,6 +47,6 @@
 			<Button variant="secondary" size="sm" onclick={onnever} data-mod-suggest-action="never" title="The agent stops suggesting mods about this">Never for {topicOf(action)}</Button>
 		</div>
 	{:else}
-		<p class="text-small text-fg-muted">Someone who can write in this chat can make it.</p>
+		<p class="text-(length:--text-sm)/(--lh) text-(--text-2)">Someone who can write in this chat can make it.</p>
 	{/if}
 </div>

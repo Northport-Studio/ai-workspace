@@ -47,16 +47,16 @@
 	{:else}
 		<h2 class="m-0 text-h3 font-bold text-fg [overflow-wrap:anywhere]" data-spec-summary-title>{title}</h2>
 		{#if error}
-			<p class="m-0 text-body text-fg-muted" data-spec-summary-state="error">{error}</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)" data-spec-summary-state="error">{error}</p>
 		{:else if blank}
-			{#if empty}<p class="m-0 text-body text-fg-muted" data-spec-summary-state="empty">{empty}</p>{/if}
+			{#if empty}<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)" data-spec-summary-state="empty">{empty}</p>{/if}
 		{:else}
-			{#if goal}<p class="m-0 max-w-[68ch] text-body text-fg [overflow-wrap:anywhere]" data-spec-summary-goal>{goal}</p>{/if}
+			{#if goal}<p class="m-0 max-w-[68ch] text-(length:--text-md)/(--lh) text-fg [overflow-wrap:anywhere]" data-spec-summary-goal>{goal}</p>{/if}
 			{#if criteria.length}
 				<ul class="m-0 flex list-none flex-col gap-1.5 p-0 pt-1" aria-label="Acceptance criteria" data-spec-summary-criteria>
 					{#each criteria as item, i (i)}
-						<li class="flex min-w-0 items-start gap-2.5 text-body text-fg" data-done={item.done ? "" : undefined}>
-							<span class={["mt-0.5 grid size-5 flex-none place-items-center rounded-control border", item.done ? "border-accent-text bg-accent-text text-bg" : "border-line-strong bg-surface"]}>
+						<li class="flex min-w-0 items-start gap-2.5 text-(length:--text-md)/(--lh) text-fg" data-done={item.done ? "" : undefined}>
+							<span class={["mt-0.5 grid size-5 flex-none place-items-center rounded-(--r-2) border", item.done ? "border-accent-text bg-accent-text text-bg" : "border-line-strong bg-(--panel)"]}>
 								{#if item.done}<Icon name="check" size={14} label="Done" />{:else}<span class="sr-only">Open</span>{/if}
 							</span>
 							<span class="min-w-0 [overflow-wrap:anywhere]">{item.text}</span>
@@ -66,9 +66,9 @@
 			{/if}
 		{/if}
 		{#if more || onopen}
-			<p class="m-0 pt-1 text-small text-fg-muted">
+			<p class="m-0 pt-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				{more}
-				{#if onopen}<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11" data-spec-open onclick={() => onopen()}>{openLabel}</button>{/if}
+				{#if onopen}<button type="button" class="min-h-6 border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11" data-spec-open onclick={() => onopen()}>{openLabel}</button>{/if}
 			</p>
 		{/if}
 		{#if children}{@render children()}{/if}

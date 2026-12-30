@@ -26,17 +26,17 @@
 	let { name, note, badge = "other", href, download, use, onpreview, ...data }: Props = $props();
 </script>
 
-<div class="flex w-full max-w-[440px] items-center gap-3 rounded-control border border-line bg-surface p-2" data-file-card={badge} {...data}>
-	<span class="grid size-12 flex-none place-items-center rounded bg-surface-hover text-fg-muted" aria-hidden="true">
-		{#if badge === "pdf"}<span class="text-small font-bold text-danger-text">PDF</span>{:else if badge === "table"}<Icon name="table" size={18} />{:else}<Icon name="file" size={18} />{/if}
+<div class="flex w-full max-w-[440px] items-center gap-3 rounded-(--r-2) border border-line bg-(--panel) p-2" data-file-card={badge} {...data}>
+	<span class="grid size-12 flex-none place-items-center rounded bg-(--hover) text-(--text-2)" aria-hidden="true">
+		{#if badge === "pdf"}<span class="text-(length:--text-sm)/(--lh) font-bold text-danger-text">PDF</span>{:else if badge === "table"}<Icon name="table" size={18} />{:else}<Icon name="file" size={18} />{/if}
 	</span>
 	<span class="min-w-0 flex-1">
-		<span class="block truncate text-body font-medium text-fg" title={name}>{name}</span>
-		<span class="block truncate text-small text-fg-muted" data-file-note>{note}</span>
+		<span class="block truncate text-(length:--text-md)/(--lh) font-medium text-fg" title={name}>{name}</span>
+		<span class="block truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-file-note>{note}</span>
 	</span>
 	<span class="flex flex-none items-center gap-1">
 		<Button variant="secondary" size="xs" {href} onclick={onpreview}>Preview</Button>
 		{#if use}{@render use()}{/if}
-		<a class="grid size-6 place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" href={download} download={name} aria-label="Download {name}" title="Download"><Icon name="download" size={14} /></a>
+		<a class="grid size-6 place-items-center rounded-(--r-2) text-(--text-2) hover:bg-(--hover) hover:text-fg" href={download} download={name} aria-label="Download {name}" title="Download"><Icon name="download" size={14} /></a>
 	</span>
 </div>

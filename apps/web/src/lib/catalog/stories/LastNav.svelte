@@ -87,21 +87,21 @@
 		resize={{ min: 200, max: 480, onresize: (width) => (navWidth = width), onend: () => (navNote = `width ${navWidth}`), onreset: () => (navWidth = 264) }}
 	>
 		{#snippet switcher()}
-			<button type="button" class="flex h-9 w-full min-w-0 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-body font-bold text-fg hover:bg-surface-hover" aria-label="Asset library, switch workspace" data-tip="Switch workspace" onclick={() => (navNote = "switcher")}>
+			<button type="button" class="flex h-9 w-full min-w-0 items-center gap-2 rounded-(--r-2) border-none bg-transparent px-2 text-left text-(length:--text-md)/(--lh) font-bold text-fg hover:bg-(--hover)" aria-label="Asset library, switch workspace" data-tip="Switch workspace" onclick={() => (navNote = "switcher")}>
 				<Logo markOnly size={20} />
 				<span class="min-w-0 flex-1 truncate">Asset library</span>
-				<Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />
+				<Icon name="chevron-down" size={16} class="flex-none text-(--text-2)" />
 			</button>
 		{/snippet}
 		{#snippet foot()}
 			<div class="flex items-center gap-1 pr-2">
-				<button type="button" class="mx-2 mr-0 flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover" onclick={() => (navNote = "settings")}>
+				<button type="button" class="mx-2 mr-0 flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-(--r-2) border-none bg-transparent px-2 text-left text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)" onclick={() => (navNote = "settings")}>
 					<Icon name="settings" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Workspace settings</span>
 				</button>
 				<IconButton label="More in workspace" onclick={() => (navNote = "more")}><Icon name="ellipsis" size={16} /></IconButton>
 			</div>
 			<div class="mx-2 flex items-center gap-1">
-				<button type="button" class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover" onclick={() => (navNote = "account")}>
+				<button type="button" class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-(--r-2) border-none bg-transparent px-2 text-left text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)" onclick={() => (navNote = "account")}>
 					<Icon name="user" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Alex Kim</span>
 				</button>
 				<IconButton label="Notifications" onclick={() => (navNote = "notifications")}><Icon name="bell" size={16} /></IconButton>

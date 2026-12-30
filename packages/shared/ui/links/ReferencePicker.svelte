@@ -86,7 +86,7 @@
 	let { query, entries, kind, active, id, loading = false, onkind, onpick, onhover }: Props = $props();
 
 	const TONES: Record<ReferenceCardTone, string> = {
-		neutral: "bg-surface-hover text-fg-muted",
+		neutral: "bg-(--hover) text-(--text-2)",
 		info: "bg-info-bg text-info-text",
 		ok: "bg-ok-bg text-ok-text",
 		warn: "bg-warn-bg text-warn-text",
@@ -107,11 +107,11 @@
 	});
 </script>
 
-<div class="absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-[min(440px,60vh)] flex-col overflow-hidden rounded-control border border-line bg-surface shadow-overlay" data-reference-picker>
+<div class="absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-[min(440px,60vh)] flex-col overflow-hidden rounded-(--r-2) border border-line bg-(--panel) shadow-overlay" data-reference-picker>
 	<div class="flex items-center gap-2 border-b border-line px-3 py-2">
-		<Icon name="search" size={14} class="flex-none text-fg-muted" />
-		<span class="min-w-0 flex-1 truncate text-body text-fg" data-picker-query>@{query}</span>
-		<span class="flex-none text-small text-fg-muted" data-picker-count>{loading && !entries.length ? "Looking…" : `${entries.length} ${entries.length === 1 ? "match" : "matches"}`}</span>
+		<Icon name="search" size={14} class="flex-none text-(--text-2)" />
+		<span class="min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) text-fg" data-picker-query>@{query}</span>
+		<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)" data-picker-count>{loading && !entries.length ? "Looking…" : `${entries.length} ${entries.length === 1 ? "match" : "matches"}`}</span>
 	</div>
 	<div class="flex flex-none gap-1 overflow-x-auto border-b border-line px-2 py-1.5" role="tablist" aria-label="Kinds">
 		{#each [{ id: "all" as const, label: "All", n: entries.length }, ...PICKER_KINDS.map((k) => ({ id: k.id, label: k.label, n: counts[k.id] ?? 0 }))] as tab (tab.id)}
@@ -120,66 +120,66 @@
 				role="tab"
 				aria-selected={kind === tab.id}
 				tabindex={-1}
-				class={cx("flex flex-none items-center gap-1.5 whitespace-nowrap rounded-control border px-2 py-0.5 text-small", kind === tab.id ? "border-line-strong bg-surface font-semibold text-fg" : "border-transparent text-fg hover:bg-surface-hover", !tab.n && kind !== tab.id && "text-fg-muted")}
+				class={cx("flex flex-none items-center gap-1.5 whitespace-nowrap rounded-(--r-2) border px-2 py-0.5 text-(length:--text-sm)/(--lh)", kind === tab.id ? "border-line-strong bg-(--panel) font-semibold text-fg" : "border-transparent text-fg hover:bg-(--hover)", !tab.n && kind !== tab.id && "text-(--text-2)")}
 				onmousedown={(event) => event.preventDefault()}
 				onclick={() => onkind(tab.id)}
 				data-picker-kind={tab.id}
-			>{tab.label}<span class="text-fg-muted">{tab.n}</span></button>
+			>{tab.label}<span class="text-(--text-2)">{tab.n}</span></button>
 		{/each}
 	</div>
 	<div class="flex min-h-0 flex-1">
 		<div bind:this={list} class="min-h-0 min-w-0 flex-1 overflow-y-auto p-1.5" role="listbox" {id} aria-label="References">
 			{#each rows as { entry, i, heading } (entry.id)}
-				{#if heading}<p class="m-0 px-2 pb-1 pt-2 text-small font-medium text-fg-muted" role="presentation">{heading}</p>{/if}
+				{#if heading}<p class="m-0 px-2 pb-1 pt-2 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)" role="presentation">{heading}</p>{/if}
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<div
 					id="{id}-{i}"
 					role="option"
 					tabindex={-1}
 					aria-selected={i === active}
-					class={cx("flex cursor-pointer items-center gap-2.5 rounded-control px-2 py-1.5", i === active && "bg-surface-active")}
+					class={cx("flex cursor-pointer items-center gap-2.5 rounded-(--r-2) px-2 py-1.5", i === active && "bg-(--press)")}
 					onmousedown={(event) => event.preventDefault()}
 					onmousemove={() => i !== active && onhover(i)}
 					onclick={(event) => onpick(entry, event.shiftKey)}
 					data-picker-entry={entry.kind}
 				>
-					<Icon name={entry.icon} size={14} class="flex-none text-fg-muted" />
+					<Icon name={entry.icon} size={14} class="flex-none text-(--text-2)" />
 					<span class="min-w-0 flex-1">
-						<span class="block truncate text-body text-fg">{#if entry.prefix}<span class="text-fg-muted">{entry.prefix}</span> {/if}{entry.label}</span>
-						<span class="block truncate text-small text-fg-muted">{entry.meta}</span>
+						<span class="block truncate text-(length:--text-md)/(--lh) text-fg">{#if entry.prefix}<span class="text-(--text-2)">{entry.prefix}</span> {/if}{entry.label}</span>
+						<span class="block truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{entry.meta}</span>
 					</span>
-					{#if entry.status}<span class={cx("flex-none rounded-full px-1.5 py-px text-small font-medium", TONES[entry.status.tone])} data-picker-status>{entry.status.label}</span>{/if}
+					{#if entry.status}<span class={cx("flex-none rounded-full px-1.5 py-px text-(length:--text-sm)/(--lh) font-medium", TONES[entry.status.tone])} data-picker-status>{entry.status.label}</span>{/if}
 				</div>
 			{:else}
-				<p class="m-0 px-2 py-3 text-small text-fg-muted">{loading ? "Looking…" : "Nothing matches."}</p>
+				<p class="m-0 px-2 py-3 text-(length:--text-sm)/(--lh) text-(--text-2)">{loading ? "Looking…" : "Nothing matches."}</p>
 			{/each}
 		</div>
 		{#if current?.preview}
 			{@const preview = current.preview}
 			<aside class="flex w-[300px] flex-none flex-col gap-2 overflow-y-auto border-l border-line p-3 max-md:hidden" aria-label="Preview" data-picker-preview>
-				<p class="flex items-center gap-2 text-body font-semibold text-fg"><Icon name={current.icon} size={14} class="flex-none text-fg-muted" /><span class="min-w-0 truncate">{preview.title}</span></p>
-				{#if preview.meta}<p class="text-small text-fg-muted">{preview.meta}</p>{/if}
+				<p class="flex items-center gap-2 text-(length:--text-md)/(--lh) font-semibold text-fg"><Icon name={current.icon} size={14} class="flex-none text-(--text-2)" /><span class="min-w-0 truncate">{preview.title}</span></p>
+				{#if preview.meta}<p class="text-(length:--text-sm)/(--lh) text-(--text-2)">{preview.meta}</p>{/if}
 				{#if preview.blocks?.length}
-					<div class="flex flex-col gap-1.5 rounded-control bg-surface-hover p-2.5 text-small">
+					<div class="flex flex-col gap-1.5 rounded-(--r-2) bg-(--hover) p-2.5 text-(length:--text-sm)/(--lh)">
 						{#each preview.blocks as block, b (b)}
 							<div>
 								{#if block.heading}<p class="font-semibold text-fg">{block.heading}</p>{/if}
-								<p class="line-clamp-3 text-fg-muted">{block.text}</p>
+								<p class="line-clamp-3 text-(--text-2)">{block.text}</p>
 							</div>
 						{/each}
 					</div>
 				{/if}
 				{#if preview.chips?.length}
-					{#if preview.chipsLabel}<p class="text-small text-fg-muted">{preview.chipsLabel}</p>{/if}
+					{#if preview.chipsLabel}<p class="text-(length:--text-sm)/(--lh) text-(--text-2)">{preview.chipsLabel}</p>{/if}
 					<div class="flex flex-wrap gap-1">
-						{#each preview.chips as chip, c (c)}<span class="rounded-control border border-line px-1.5 py-0.5 text-small text-fg">{chip}</span>{/each}
+						{#each preview.chips as chip, c (c)}<span class="rounded-(--r-2) border border-line px-1.5 py-0.5 text-(length:--text-sm)/(--lh) text-fg">{chip}</span>{/each}
 					</div>
 				{/if}
-				{#if preview.access}<p class="mt-auto pt-2 text-small text-fg-muted">{preview.access}</p>{/if}
+				{#if preview.access}<p class="mt-auto pt-2 text-(length:--text-sm)/(--lh) text-(--text-2)">{preview.access}</p>{/if}
 			</aside>
 		{/if}
 	</div>
-	<div class="flex flex-none items-center gap-4 border-t border-line px-3 py-1.5 text-small text-fg-muted" data-picker-keys>
+	<div class="flex flex-none items-center gap-4 border-t border-line px-3 py-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-picker-keys>
 		<span><kbd class="font-sans">↵</kbd> insert</span>
 		<span><kbd class="font-sans">⇧↵</kbd> {current?.kind === "files" ? "attach the file" : "insert as card"}</span>
 		<span><kbd class="font-sans">Tab</kbd> next kind</span>

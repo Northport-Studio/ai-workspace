@@ -30,8 +30,8 @@
 	<Popover anchor={open.anchor} {placement} width={380} padding={0} maxHeight={480} label={title} onclose={() => (choices.open = null)}>
 		<div class="flex flex-col" data-request-branch-popover={open.repoId} data-request-branch-reading={choices.reading ? "" : undefined}>
 			<div class="flex flex-col border-b border-line px-3 py-2">
-				<span class="text-body font-semibold text-fg">{title}</span>
-				<span class="truncate font-mono text-small text-fg-muted">{mounted?.repo.fullName ?? ""}</span>
+				<span class="text-(length:--text-md)/(--lh) font-semibold text-fg">{title}</span>
+				<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{mounted?.repo.fullName ?? ""}</span>
 			</div>
 			<ProjectBranchChoice
 				kinds={choices.kindsOf(open.repoId)}
@@ -56,13 +56,13 @@
 				{@const into = choices.into(open.repoId, main)}
 				{#if choice.kind === "readonly"}
 					{#if !choices.reading}
-						<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-request-branch-readonly>
+						<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-request-branch-readonly>
 							<Icon name="eye" size={14} class="mt-0.5 flex-none" />
 							<span>Read only: the project makes no branch and no pull request in this repository.</span>
 						</p>
 					{/if}
 				{:else}
-				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-request-branch-into={into}>
+				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-request-branch-into={into}>
 					<Icon name="git-merge" size={14} class="mt-0.5 flex-none" />
 					{#if choice.kind === "from"}
 						{#if choice.branch}

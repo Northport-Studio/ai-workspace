@@ -143,9 +143,9 @@
 			onmenu={() => (event = "menu")}
 		/>
 	</div>
-	<span class="mt-2 block text-small text-fg-muted">Last action: {event}</span>
+	<span class="mt-2 block text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {event}</span>
 {:else if kind === "SubagentList"}
-	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">
+	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-(--r-3) bg-(--panel) p-[14px]">
 		{#if subagentMode === "mixed"}
 			<SubagentList subagents={rows} {now} title="Running agents (2)" {stopping} onopen={(id) => (event = id)} onstop={(id) => (stopping = [...stopping, id])} />
 		{:else if subagentMode === "running with completed row"}
@@ -153,10 +153,10 @@
 		{:else}
 			<SubagentList subagents={rows.slice(2)} {now} title="Completed in this chat (3)" onopen={(id) => (event = id)} />
 		{/if}
-		<span class="text-small text-fg-muted">Opened: {event}</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Opened: {event}</span>
 	</div>
 {:else if kind === "SubagentThread"}
-	<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-panel bg-surface">
+	<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-(--r-3) bg-(--panel)">
 		{#if threadState === "running"}
 			<SubagentThread subagent={{ ...rows[0]!, prompt: "Find every place that calls useSelection in northport/atlas and list the files with line numbers.", background: true }} {steps} {now} {stepsOpen} onsteps={() => (stepsOpen = !stepsOpen)} onback={() => (event = "back")} onstop={() => (event = "stop")} />
 		{:else}
@@ -170,13 +170,13 @@
 		<QueuedMessages queued={queuedShown} onremovequeued={() => {}} onclearqueued={() => {}} onsteerqueued={() => {}} oneditqueued={() => {}} />
 	</div>
 {:else if kind === "SavePanel"}
-	<div class="w-[340px] max-w-full self-start rounded-panel border border-line-strong bg-surface p-[12px] shadow-overlay">
+	<div class="w-[340px] max-w-full self-start rounded-(--r-3) border border-line-strong bg-(--panel) p-[12px] shadow-overlay">
 		<SavePanel changes={changeList} message={saveMessage} {busy} blocked={blockedReason || undefined} oninput={(v) => (saveMessage = v)} onsave={() => (saveMessage = "")} />
 	</div>
 {:else if kind === "Sheet"}
-	<div class="h-[320px] w-[390px] max-w-full overflow-hidden rounded-panel border border-line">
+	<div class="h-[320px] w-[390px] max-w-full overflow-hidden rounded-(--r-3) border border-line">
 		<Sheet title={sheetTitle} inline onclose={() => {}}>
-			<p class="m-0 p-4 text-body text-fg-muted">The conversation, and the composer at the bottom.</p>
+			<p class="m-0 p-4 text-(length:--text-md)/(--lh) text-(--text-2)">The conversation, and the composer at the bottom.</p>
 		</Sheet>
 	</div>
 {:else}

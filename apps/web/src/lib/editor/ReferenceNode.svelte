@@ -51,14 +51,14 @@
 		title={hint}
 		data-reference-chip
 		class={cx(
-			"inline-flex max-w-full items-center gap-1 rounded-control px-1.5 align-baseline text-[length:max(0.875rem,0.92em)] font-medium [overflow-wrap:anywhere]",
-			missing ? "border border-dashed border-line-strong text-fg-muted line-through decoration-fg-muted" : "bg-surface-hover text-fg",
-			onopen && !missing && "cursor-pointer hover:bg-surface-active",
+			"inline-flex max-w-full items-center gap-1 rounded-(--r-2) px-1.5 align-baseline text-[length:max(0.875rem,0.92em)] font-medium [overflow-wrap:anywhere]",
+			missing ? "border border-dashed border-line-strong text-(--text-2) line-through decoration-(--text-2)" : "bg-(--hover) text-fg",
+			onopen && !missing && "cursor-pointer hover:bg-(--press)",
 		)}
 		onclick={onopen}
 		onkeydown={key}
 	>
-		<Icon name={REFERENCE_ICON[kind]} size={14} class="flex-none text-fg-muted" />
+		<Icon name={REFERENCE_ICON[kind]} size={14} class="flex-none text-(--text-2)" />
 		<span class="min-w-0">{title}</span>
 	</span>
 {:else}
@@ -66,11 +66,11 @@
 		{#snippet media()}
 			{#if strip}
 				<!-- A prototype: its kept screens, each opening the review on it. -->
-				<div class={cx("grid gap-2 border-b border-line bg-surface-hover p-2", compact ? "grid-cols-3" : "grid-cols-[repeat(auto-fill,minmax(128px,1fr))]")} data-reference-screens>
+				<div class={cx("grid gap-2 border-b border-line bg-(--hover) p-2", compact ? "grid-cols-3" : "grid-cols-[repeat(auto-fill,minmax(128px,1fr))]")} data-reference-screens>
 					{#each screens! as screen (screen.id)}
 						<button
 							type="button"
-							class="m-0 flex min-w-0 flex-col gap-1 rounded-control border-none bg-transparent p-0 text-left text-small text-fg hover:text-accent-text"
+							class="m-0 flex min-w-0 flex-col gap-1 rounded-(--r-2) border-none bg-transparent p-0 text-left text-(length:--text-sm)/(--lh) text-fg hover:text-accent-text"
 							title={`Open ${screen.name}`}
 							data-reference-screen={screen.id}
 							onclick={(event) => {
@@ -79,25 +79,25 @@
 								else onopen?.();
 							}}
 						>
-							<img src={screen.src} alt={screen.name} draggable="false" loading="lazy" class="aspect-[16/10] w-full select-none rounded-control border border-line bg-bg object-cover object-top" />
+							<img src={screen.src} alt={screen.name} draggable="false" loading="lazy" class="aspect-[16/10] w-full select-none rounded-(--r-2) border border-line bg-bg object-cover object-top" />
 							<span class="min-w-0 truncate">{screen.name}</span>
 						</button>
 					{/each}
 				</div>
 			{:else if picture}
 				<!-- At its own size, never blown up: a small picture stays small. -->
-				<div class="flex justify-center border-b border-line bg-surface-hover">
+				<div class="flex justify-center border-b border-line bg-(--hover)">
 					<img {src} alt={title} draggable="false" class={cx("block max-w-full select-none object-contain", compact ? "max-h-[160px]" : "max-h-[260px]")} onerror={() => (failed = src ?? null)} />
 				</div>
 			{/if}
 		{/snippet}
 		{#snippet leading()}
-			<span class={cx("grid flex-none place-items-center rounded-control bg-surface-hover text-fg-muted", compact ? "h-6 w-6" : "h-7 w-7")}>
+			<span class={cx("grid flex-none place-items-center rounded-(--r-2) bg-(--hover) text-(--text-2)", compact ? "h-6 w-6" : "h-7 w-7")}>
 				<Icon name={REFERENCE_ICON[kind]} size={16} />
 			</span>
 		{/snippet}
 		{#snippet actions()}
-			{#if onopen && !missing}<Icon name="maximize-2" size={16} class="flex-none text-fg-muted" />{/if}
+			{#if onopen && !missing}<Icon name="maximize-2" size={16} class="flex-none text-(--text-2)" />{/if}
 		{/snippet}
 	</Card>
 {/if}

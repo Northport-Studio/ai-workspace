@@ -16,10 +16,10 @@
 {#if user}
 	<div class="contents" data-account-section="profile">
 		<SettingsHeading first title="Profile" description="How you appear to the people you work with." />
-		<form class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[16px]" onsubmit={saveProfile}>
+		<form class="flex flex-col gap-[14px] rounded-(--r-3) border border-line bg-(--panel) p-[16px]" onsubmit={saveProfile}>
 			<TextField label="Name" name="name" autocomplete="name" value={view.name} oninput={(v) => (view.name = v)} />
 			<TextField label="Email" type="email" name="email" autocomplete="email" disabled value={user.email} />
-			<div class="-mt-[6px] flex flex-wrap items-center gap-[8px] text-small text-fg-muted">
+			<div class="-mt-[6px] flex flex-wrap items-center gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)">
 				{#if user.emailVerified}
 					<Status tone="ok" label="Verified" />
 					<span>This address is confirmed.</span>
@@ -28,7 +28,7 @@
 					<a href="/verify?next=%2Faccount">Verify email</a>
 				{/if}
 			</div>
-			{#if view.active === "profile" && view.error}<p class="m-0 text-small text-danger-text" role="alert">{view.error}</p>{/if}
+			{#if view.active === "profile" && view.error}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{view.error}</p>{/if}
 			<div class="flex justify-end">
 				<Button variant="primary" type="submit" size="sm" loading={view.active === "profile" && view.busy} disabled={!view.name.trim() || view.name.trim() === user.name}>Save</Button>
 			</div>

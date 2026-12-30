@@ -16,7 +16,7 @@
 </script>
 
 <section class="flex min-w-0 flex-none flex-col gap-0.5" aria-label={title} data-file-section>
-	<h2 class="m-0 flex min-h-8 items-center gap-2 px-2 pt-2 font-sans text-small font-semibold text-fg-muted">
+	<h2 class="m-0 flex min-h-8 items-center gap-2 px-2 pt-2 font-sans text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">
 		<span class="min-w-0 flex-1 truncate">{title}</span>
 		{#if count !== undefined}<span class="flex-none font-normal">{count}</span>{/if}
 	</h2>

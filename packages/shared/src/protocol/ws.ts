@@ -187,6 +187,8 @@ export const ServerEventName = z.enum([
 	"run.started",
 	/** On an org's channel: an indexed run ended (or moved), `{ orgId, runId, projectId, kind, status }`. */
 	"run.ended",
+	/** On an org's channel: a sidebar count moved, `{ orgId, scope, app, view, n }` (contract/shell.ts); at most once a second. */
+	"counts",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

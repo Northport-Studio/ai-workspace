@@ -843,7 +843,7 @@ describe("a chat", () => {
 			// The message is tinted for a moment, and with motion off the tint does not fade.
 			await alex.locator(`[data-chat-turn="${sent[0]}"][data-chat-turn-tinted]`).waitFor(T);
 			await alex.emulateMedia({ reducedMotion: "reduce" });
-			expect(await alex.locator(`[data-chat-turn="${sent[1]}"] .rounded-panel`).evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
+			expect(await alex.locator(`[data-chat-turn="${sent[1]}"] [data-chat-bubble]`).evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
 			await alex.emulateMedia({ reducedMotion: "no-preference" });
 			await alex.locator("[data-chat-turn-tinted]").waitFor({ state: "detached", ...T });
 

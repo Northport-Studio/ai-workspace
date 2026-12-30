@@ -34,12 +34,12 @@
 	}
 </script>
 
-<div class="flex flex-col gap-2 rounded-panel border border-line px-4 py-3" data-ask-mod-ai>
-	<span class="flex items-center gap-2 text-small font-semibold"><Icon name="zap" size={14} />{label}</span>
+<div class="flex flex-col gap-2 rounded-(--r-3) border border-line px-4 py-3" data-ask-mod-ai>
+	<span class="flex items-center gap-2 text-(length:--text-sm)/(--lh) font-semibold"><Icon name="zap" size={14} />{label}</span>
 	<TextArea ariaLabel={label} {placeholder} rows={2} autosize maxRows={8} value={text} {disabled} oninput={(v) => (text = v)} onkeydown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && void send("chat")} />
 	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="primary" size="sm" disabled={disabled || !text.trim()} loading={busy === "chat"} onclick={() => void send("chat")} data-ask-mod-chat><Icon name="message-square" size={14} />In the mod editor</Button>
 		<Button variant="secondary" size="sm" disabled={disabled || !text.trim()} loading={busy === "project"} onclick={() => void send("project")} data-ask-mod-project><Icon name="folder" size={14} />As a project</Button>
-		<span class="min-w-0 flex-1 basis-[16rem] text-small text-fg-muted">An agent sends its changes as drafts; nothing is on before you approve one.</span>
+		<span class="min-w-0 flex-1 basis-[16rem] text-(length:--text-sm)/(--lh) text-(--text-2)">An agent sends its changes as drafts; nothing is on before you approve one.</span>
 	</div>
 </div>

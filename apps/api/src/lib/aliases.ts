@@ -6,7 +6,7 @@ import { planHref, projectHref, workspaceHref } from "@yard/shared";
 import type { ResolvedAlias } from "@yard/shared/contract";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { type AliasKind, alias, container, conversation, org, project, task } from "../db/schema/index.ts";
+import { type AliasKind, alias, container, conversation, item, org, project, task } from "../db/schema/index.ts";
 import { projectByKey } from "./project-key.ts";
 
 export interface AliasRow {
@@ -107,7 +107,25 @@ export async function targetHref(db: Db, orgId: string, target: Target): Promise
 	return null;
 }
 
+/** A target's name in the new addresses (DM40): a project's key, or the `KEY-n` of the item a container or task became. */
+export async function targetRef(db: Db, target: Target): Promise<string | null> {
+	if (target.kind === "project") {
+		const [p] = await db.select({ key: project.key }).from(project).where(eq(project.id, target.id));
+		return p?.key ?? null;
+	}
+	if (target.kind === "container" || target.kind === "task") {
+		const [row] = await db
+			.select({ key: project.key, number: item.number })
+			.from(item)
+			.innerJoin(project, eq(project.id, item.projectId))
+			.where(target.kind === "container" ? eq(item.containerId, target.id) : eq(item.taskId, target.id))
+			.limit(1);
+		return row?.key ? `${row.key}-${row.number}` : null;
+	}
+	return null;
+}
+
 export async function resolveForWeb(db: Db, orgId: string, kind: AliasKind, value: string, projectId: string | null): Promise<ResolvedAlias | null> {
 	const target = await resolveAlias(db, orgId, kind, value, projectId);
-	return target ? { target, href: await targetHref(db, orgId, target) } : null;
+	return target ? { target, href: await targetHref(db, orgId, target), ref: await targetRef(db, target) } : null;
 }

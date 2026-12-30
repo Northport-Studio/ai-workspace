@@ -19,9 +19,9 @@
 	let { path, flush = false, class: klass = "", children, footer }: Props = $props();
 </script>
 
-<div class={cx("paper flex min-h-0 min-w-0 flex-col bg-surface text-fg", klass)}>
+<div class={cx("paper flex min-h-0 min-w-0 flex-col bg-(--panel) text-fg", klass)}>
 	{#if path}
-		<div class="flex-none truncate border-b border-line px-3.5 py-2 font-mono text-small text-fg-muted">{path}</div>
+		<div class="flex-none truncate border-b border-line px-3.5 py-2 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{path}</div>
 	{/if}
 	{#if flush}
 		<div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
@@ -33,7 +33,7 @@
 		</div>
 		{#if footer}
 			<div class="relative flex max-h-[50%] min-h-0 flex-none flex-col border-t border-line" data-paper-footer>
-				<div class="min-h-0 overflow-auto bg-surface px-4 pt-2 pb-3.5">{@render footer()}</div>
+				<div class="min-h-0 overflow-auto bg-(--panel) px-4 pt-2 pb-3.5">{@render footer()}</div>
 			</div>
 		{/if}
 	{/if}

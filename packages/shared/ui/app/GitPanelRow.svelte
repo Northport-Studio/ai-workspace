@@ -18,12 +18,12 @@
 	let { repo, container, branch, additions, deletions, actionLabel, actionDisabled = false, onaction }: Props = $props();
 </script>
 
-<div class="flex items-center gap-2.5 rounded-control bg-surface px-2.5 py-1.5 text-small">
+<div class="flex items-center gap-2.5 rounded-(--r-2) bg-(--panel) px-2.5 py-1.5 text-(length:--text-sm)/(--lh)">
 	<span class="flex min-w-0 flex-1 items-baseline gap-2" title="{repo}, {container}">
 		<span class="min-w-0 truncate font-mono text-fg">{repo}</span>
-		<span class="min-w-0 truncate text-fg-muted">{container}</span>
+		<span class="min-w-0 truncate text-(--text-2)">{container}</span>
 	</span>
-	<span class="min-w-0 truncate font-mono text-fg-muted">{branch}</span>
+	<span class="min-w-0 truncate font-mono text-(--text-2)">{branch}</span>
 	<span class="flex-none font-mono text-ok-text" aria-label="{additions} lines added">+{additions}</span>
 	<span class="flex-none font-mono text-danger-text" aria-label="{deletions} lines removed">−{deletions}</span>
 	<Button variant="secondary" size="sm" disabled={actionDisabled} onclick={() => onaction()}>{actionLabel}</Button>

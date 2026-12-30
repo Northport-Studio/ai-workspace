@@ -33,4 +33,7 @@ export const covers = ["CommentBadge", "CommentThread", "LinkedPanel", "AttachPi
 	"CommentList",
 		"ZoomImage",
 	"SelectionBar",
+	"Ground",
+	"Connector",
+	"Minimap",
 ];

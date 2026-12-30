@@ -453,7 +453,7 @@ export default [
 		presets: { Image: {}, "Image, no base": { withBase: false }, Binary: { file: "binary" }, "Binary, can resolve": { file: "binary", canResolve: true } },
 	}),
 	defineStory({
-		component: "ConflictEditor",
+		component: "ManualMergeEditor",
 		title: "ConflictEditor (Changes tab)",
 		section: conflicts,
 		note: "a merge of the base half done, its conflicts resolved by hand in the Changes tab: a side, both or the result written for each, then Commit merge",

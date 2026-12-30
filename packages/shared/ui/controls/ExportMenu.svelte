@@ -27,7 +27,7 @@
 
 <span bind:this={anchor} class="inline-flex flex-none font-sans" data-export-menu>
 	<Button {variant} size="sm" {disabled} label="Export" title="Export as Markdown or PDF" haspopup="menu" expanded={open} onclick={() => (open = !open)}>
-		<Icon name="download" size={16} class="flex-none text-fg-muted" />{#if !compact}Export{/if}
+		<Icon name="download" size={16} class="flex-none text-(--text-2)" />{#if !compact}Export{/if}
 	</Button>
 </span>
 {#if open && anchor}

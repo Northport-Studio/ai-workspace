@@ -1,57 +1,60 @@
 <script lang="ts">
-	/* Draws a command palette and owns its key (⌘K / Ctrl+K): the organisation and the workspace layouts each mount one. */
-	import { CommandPalette as PaletteView } from "@yard/shared/ui";
-	import { formatKeys, KEYS, matches, type Hotkey } from "#lib/hotkeys.svelte.ts";
-	import { ACT_KEYS, type CommandPalette } from "./palette.svelte.ts";
+	/*
+	 * The organisation's and the workspace's palette rows, in the global palette (F40, `#lib/commands`): this no longer
+	 * draws a palette or owns ⌘K. It adds its `CommandPalette`'s rows (projects, files, docs, people, actions of the
+	 * workspace) to the global palette's search mode, and a `palette.show()` (the top bar's search button) opens the
+	 * global one. The layouts that mount it go when their pages move into the new shell; then this file goes too.
+	 */
+	import { untrack } from "svelte";
+	import { globalPalette } from "#lib/commands/palette.svelte.ts";
+	import type { Hotkey } from "#lib/hotkeys.svelte.ts";
+	import type { CommandPalette } from "./palette.svelte.ts";
 
 	interface Props {
 		palette: CommandPalette;
 		placeholder?: string;
-		/** Puts the palette's key on the page (`hotkeys.register`); gives back what takes it away. */
-		register: (rows: Hotkey[]) => () => void;
+		/** Kept for the layouts that pass it; the key is the registry's now. */
+		register?: (rows: Hotkey[]) => () => void;
 	}
 
-	let { palette, placeholder, register }: Props = $props();
+	let { palette }: Props = $props();
+	// The global palette, from the root layout.
+	const global = globalPalette();
 
-	$effect(() =>
-		register([
-			{
-				keys: KEYS.palette,
-				label: "Search",
-				group: "General",
-				whileTyping: true,
-				// A terminal keeps its own Ctrl+K.
-				when: (event) => !(event.target instanceof Element && event.target.closest(".xterm")),
-				run: () => palette.toggle(),
+	/** Rows while nothing is typed (the suggested ones), and while searching. */
+	const IDLE_ROWS = 8;
+	const ROWS = 30;
+
+	$effect(() => {
+		const legacy = palette;
+		return global.addSource({
+			id: "here",
+			opened: () => {
+				legacy.show();
+				legacy.open = false;
 			},
-		]),
-	);
-</script>
+			query: (q) => legacy.search(q),
+			rows: () =>
+				legacy.rows.slice(0, legacy.query.trim() ? ROWS : IDLE_ROWS).map((c) => ({
+					id: c.id,
+					label: c.title,
+					icon: c.icon,
+					type: c.hint,
+					shortcut: c.shortcut,
+					group: c.section,
+					run: ({ newTab }) => {
+						if (newTab && c.href) window.open(c.href, "_blank", "noopener");
+						else c.run();
+					},
+				})),
+		});
+	});
 
-{#if palette.open}
-	<PaletteView
-		query={palette.query}
-		sections={palette.sections}
-		selected={palette.selected}
-		shortcut={formatKeys(KEYS.palette)}
-		{placeholder}
-		oninput={(query) => palette.search(query)}
-		onmove={(delta) => palette.move(delta)}
-		onpick={(index) => palette.pick(index)}
-		onclose={() => palette.close()}
-		onact={palette.canAct ? () => palette.act() : undefined}
-		actShortcut={formatKeys(ACT_KEYS)}
-		actLabel="search everything"
-		chips={palette.actionsFor ? undefined : palette.chips}
-		chip={palette.parsed.scope}
-		onchip={(id) => palette.setScope(id)}
-		onbeside={palette.chips.length ? (index) => palette.beside(index) : undefined}
-		onadd={palette.chips.length ? (index) => palette.addToChat(index) : undefined}
-		onactions={palette.chips.length ? (index) => palette.showActions(index) : undefined}
-		onshortcut={(event) => {
-			if (!matches(KEYS.palette, event)) return false;
-			palette.close();
-			return true;
-		}}
-	/>
-{/if}
+	// `palette.show()` from a button: the global palette opens instead.
+	$effect(() => {
+		if (!palette.open) return;
+		untrack(() => {
+			global.show("search");
+		});
+	});
+</script>

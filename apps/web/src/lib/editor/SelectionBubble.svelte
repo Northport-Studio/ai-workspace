@@ -25,7 +25,7 @@
 
 	let { bubble, marks, linkOpen, linkValue, selectionActions, selectionBusy, menu = $bindable(), ontoggle, onlink, onlinkinput, onlinkkey, onlinkblur, onapplylink, onaction }: Props = $props();
 
-	const BUTTON = "h-8 rounded-control border-none px-[8px] text-small text-fg hover:bg-surface-hover";
+	const BUTTON = "h-8 rounded-(--r-2) border-none px-[8px] text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover)";
 </script>
 
 <!-- The editor keeps focus (and its selection) while the menu is pressed. -->
@@ -36,7 +36,7 @@
 	aria-label="Text formatting"
 	tabindex="-1"
 	data-nodrag="1"
-	class="fixed z-[60] flex -translate-x-1/2 -translate-y-full items-center gap-[2px] whitespace-nowrap rounded-panel border border-line-strong bg-surface p-[3px] shadow-overlay"
+	class="fixed z-[60] flex -translate-x-1/2 -translate-y-full items-center gap-[2px] whitespace-nowrap rounded-(--r-3) border border-line-strong bg-(--panel) p-[3px] shadow-overlay"
 	style="left:{bubble.left}px;top:{bubble.top - 8}px"
 	onmousedown={(event) => {
 		if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
@@ -49,17 +49,17 @@
 			value={linkValue}
 			placeholder="Paste or type a link"
 			aria-label="Link address"
-			class="w-[220px] rounded-control border border-line-strong bg-bg px-[8px] py-[4px] text-small text-fg outline-none focus:border-accent-text"
+			class="w-[220px] rounded-(--r-2) border border-line-strong bg-bg px-[8px] py-[4px] text-(length:--text-sm)/(--lh) text-fg outline-none focus:border-accent-text"
 			oninput={(event) => onlinkinput(event.currentTarget.value)}
 			onkeydown={onlinkkey}
 			onblur={onlinkblur}
 		/>
-		<button type="button" class={cx(BUTTON, "bg-surface-active")} onclick={onapplylink}>Add</button>
+		<button type="button" class={cx(BUTTON, "bg-(--press)")} onclick={onapplylink}>Add</button>
 	{:else}
-		<button type="button" aria-pressed={marks.bold} class={cx(BUTTON, "font-semibold", marks.bold ? "bg-surface-active" : "bg-transparent")} onclick={() => ontoggle("bold")}>Bold</button>
-		<button type="button" aria-pressed={marks.italic} class={cx(BUTTON, "italic", marks.italic ? "bg-surface-active" : "bg-transparent")} onclick={() => ontoggle("italic")}>Italic</button>
-		<button type="button" aria-pressed={marks.code} class={cx(BUTTON, "font-mono", marks.code ? "bg-surface-active" : "bg-transparent")} onclick={() => ontoggle("code")}>Code</button>
-		<button type="button" aria-pressed={marks.link} class={cx(BUTTON, marks.link ? "bg-surface-active" : "bg-transparent")} onclick={onlink}>{marks.link ? "Unlink" : "Link"}</button>
+		<button type="button" aria-pressed={marks.bold} class={cx(BUTTON, "font-semibold", marks.bold ? "bg-(--press)" : "bg-transparent")} onclick={() => ontoggle("bold")}>Bold</button>
+		<button type="button" aria-pressed={marks.italic} class={cx(BUTTON, "italic", marks.italic ? "bg-(--press)" : "bg-transparent")} onclick={() => ontoggle("italic")}>Italic</button>
+		<button type="button" aria-pressed={marks.code} class={cx(BUTTON, "font-mono", marks.code ? "bg-(--press)" : "bg-transparent")} onclick={() => ontoggle("code")}>Code</button>
+		<button type="button" aria-pressed={marks.link} class={cx(BUTTON, marks.link ? "bg-(--press)" : "bg-transparent")} onclick={onlink}>{marks.link ? "Unlink" : "Link"}</button>
 		{#if selectionActions}
 			<span aria-hidden="true" class="mx-[2px] h-5 w-px bg-line"></span>
 			{#if selectionActions.comment}

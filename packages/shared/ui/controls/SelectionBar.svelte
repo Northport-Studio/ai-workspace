@@ -130,9 +130,9 @@
 	function buttonClass(action: SelectionAction): string {
 		const ghost = action.tone === "ghost";
 		return cx(
-			"inline-flex min-w-0 items-center justify-center gap-1.5 rounded-control px-2.5 text-small font-medium transition-colors disabled:opacity-50",
+			"inline-flex min-w-0 items-center justify-center gap-1.5 rounded-(--r-2) px-2.5 text-(length:--text-sm)/(--lh) font-medium transition-colors disabled:opacity-50",
 			height,
-			ghost ? "border-none bg-transparent hovered:bg-surface-hover pressed:bg-surface-active" : "border border-line-strong bg-surface hovered:bg-surface-hover pressed:border-gray-9 pressed:bg-surface-active",
+			ghost ? "border-none bg-transparent hovered:bg-(--hover) pressed:bg-(--press)" : "border border-line-strong bg-(--panel) hovered:bg-(--hover) pressed:border-(--text-3) pressed:bg-(--press)",
 			variant === "float" && !ghost && "border-line shadow-overlay",
 			action.danger ? "text-danger-text" : "text-fg",
 			variant === "stack" && cx("truncate", action.wide && "col-span-2"),
@@ -160,13 +160,13 @@
 {/snippet}
 
 {#snippet clear()}
-	{#if onclear}<button type="button" class={cx("rounded-control border-none bg-transparent px-2 text-small text-fg transition-colors hovered:bg-surface-hover pressed:bg-surface-active", large ? "min-h-11" : "min-h-8 max-sm:min-h-11")} data-selection-clear onclick={onclear}>Clear</button>{/if}
+	{#if onclear}<button type="button" class={cx("rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) text-fg transition-colors hovered:bg-(--hover) pressed:bg-(--press)", large ? "min-h-11" : "min-h-8 max-sm:min-h-11")} data-selection-clear onclick={onclear}>Clear</button>{/if}
 {/snippet}
 
 {#if variant === "stack"}
-	<div class={cx("sticky bottom-2 z-10 flex flex-none animate-rise-in flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
+	<div class={cx("sticky bottom-2 z-10 flex flex-none animate-rise-in flex-col gap-2 rounded-(--r-3) border border-line-strong bg-(--panel) px-3 py-2 shadow-overlay", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
 		<div class="flex items-center gap-2">
-			<span class="min-w-0 flex-1 truncate text-small text-fg" aria-live="polite" data-selection-count {...countData}>{said}</span>
+			<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-fg" aria-live="polite" data-selection-count {...countData}>{said}</span>
 			{@render clear()}
 		</div>
 		{#if actions.length}
@@ -176,8 +176,8 @@
 		{/if}
 	</div>
 {:else if variant === "row"}
-	<div class={cx("sticky bottom-3 z-10 flex animate-rise-in flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-line-strong bg-surface px-3 py-2 shadow-overlay", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
-		<span class="min-w-0 flex-1 basis-[160px] text-small text-fg" aria-live="polite" data-selection-count {...countData}>{said}</span>
+	<div class={cx("sticky bottom-3 z-10 flex animate-rise-in flex-wrap items-center gap-x-3 gap-y-2 rounded-(--r-3) border border-line-strong bg-(--panel) px-3 py-2 shadow-overlay", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
+		<span class="min-w-0 flex-1 basis-[160px] text-(length:--text-sm)/(--lh) text-fg" aria-live="polite" data-selection-count {...countData}>{said}</span>
 		{#each groups as { group, items } (group)}
 			<div class="flex flex-wrap items-center gap-[6px]" data-selection-group={group || undefined}>
 				{#each items as action (action.id)}{@render button(action)}{/each}
@@ -188,15 +188,15 @@
 	</div>
 {:else if variant === "strip"}
 	<div class={cx("flex min-w-0 items-center gap-2", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
-		<span class={cx("min-w-0 truncate text-small", large ? "flex-1 text-fg-muted" : "font-medium text-accent-text")} aria-live="polite" data-selection-count {...countData}>{said}</span>
+		<span class={cx("min-w-0 truncate text-(length:--text-sm)/(--lh)", large ? "flex-1 text-(--text-2)" : "font-medium text-accent-text")} aria-live="polite" data-selection-count {...countData}>{said}</span>
 		{#each actions as action (action.id)}{@render button(action)}{/each}
 		{@render clear()}
 	</div>
 {:else if variant === "dock"}
-	{@const DOCK_BUTTON = "inline-flex h-8 flex-none items-center justify-center gap-2 rounded-control border px-3 text-small font-medium transition-colors disabled:opacity-50 max-sm:h-11"}
+	{@const DOCK_BUTTON = "inline-flex h-8 flex-none items-center justify-center gap-2 rounded-(--r-2) border px-3 text-(length:--text-sm)/(--lh) font-medium transition-colors disabled:opacity-50 max-sm:h-11"}
 	<div
 		class={cx(
-			"absolute inset-x-4 bottom-4 z-30 mx-auto flex h-12 w-fit max-w-[calc(100%-32px)] animate-rise-in items-center gap-2 overflow-x-auto rounded-panel border border-line-overlay bg-surface pr-2 pl-4 text-small whitespace-nowrap shadow-overlay",
+			"absolute inset-x-4 bottom-4 z-30 mx-auto flex h-12 w-fit max-w-[calc(100%-32px)] animate-rise-in items-center gap-2 overflow-x-auto rounded-(--r-3) border border-line-overlay bg-(--panel) pr-2 pl-4 text-(length:--text-sm)/(--lh) whitespace-nowrap shadow-overlay",
 			"max-sm:inset-x-0 max-sm:bottom-0 max-sm:mx-0 max-sm:h-14 max-sm:w-auto max-sm:max-w-none max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-none",
 			klass,
 		)}
@@ -206,11 +206,11 @@
 		{...data}
 		bind:this={dock}
 	>
-		<b class="flex-none font-bold text-fg max-sm:mr-auto max-sm:rounded-control max-sm:bg-surface-active max-sm:px-2 max-sm:py-1" aria-live="polite" data-selection-count {...countData}>{said}</b>
+		<b class="flex-none font-bold text-fg max-sm:mr-auto max-sm:rounded-(--r-2) max-sm:bg-(--press) max-sm:px-2 max-sm:py-1" aria-live="polite" data-selection-count {...countData}>{said}</b>
 		{#each onBar as action (action.id)}
 			<button
 				type="button"
-				class={cx(DOCK_BUTTON, "border-line-strong bg-transparent hovered:bg-surface-hover pressed:bg-surface-active", action.danger ? "text-danger-text" : "text-fg")}
+				class={cx(DOCK_BUTTON, "border-line-strong bg-transparent hovered:bg-(--hover) pressed:bg-(--press)", action.danger ? "text-danger-text" : "text-fg")}
 				disabled={running !== null || action.disabled}
 				aria-busy={running === action.id || undefined}
 				aria-haspopup={action.menu ? "menu" : undefined}
@@ -226,13 +226,13 @@
 			</button>
 		{/each}
 		{#if hasMore}
-			<button type="button" class={cx(DOCK_BUTTON, "border-line-strong bg-transparent text-fg hovered:bg-surface-hover pressed:bg-surface-active max-sm:w-11 max-sm:px-0")} aria-haspopup="menu" aria-expanded={!!moreAt} aria-label="More bulk actions" data-tip={phone ? "More bulk actions" : undefined} data-selection-more onclick={(event) => (moreAt = moreAt ? null : event.currentTarget)}>
+			<button type="button" class={cx(DOCK_BUTTON, "border-line-strong bg-transparent text-fg hovered:bg-(--hover) pressed:bg-(--press) max-sm:w-11 max-sm:px-0")} aria-haspopup="menu" aria-expanded={!!moreAt} aria-label="More bulk actions" data-tip={phone ? "More bulk actions" : undefined} data-selection-more onclick={(event) => (moreAt = moreAt ? null : event.currentTarget)}>
 				<Icon name="ellipsis" size={16} class="flex-none" /><span class="max-sm:hidden">More</span>
 			</button>
 		{/if}
-		{#if onclear && !phone}<button type="button" class={cx(DOCK_BUTTON, "border-transparent bg-transparent text-fg-muted hovered:bg-surface-hover hovered:text-fg")} data-selection-clear onclick={onclear}>Clear</button>{/if}
+		{#if onclear && !phone}<button type="button" class={cx(DOCK_BUTTON, "border-transparent bg-transparent text-(--text-2) hovered:bg-(--hover) hovered:text-fg")} data-selection-clear onclick={onclear}>Clear</button>{/if}
 		{#if shortcuts && !phone}
-			<button type="button" class={cx(DOCK_BUTTON, "border-transparent bg-transparent text-fg-muted hovered:bg-surface-hover hovered:text-fg")} aria-label={`Shortcuts: ${shortcuts}`} data-tip={shortcuts} data-selection-shortcuts>
+			<button type="button" class={cx(DOCK_BUTTON, "border-transparent bg-transparent text-(--text-2) hovered:bg-(--hover) hovered:text-fg")} aria-label={`Shortcuts: ${shortcuts}`} data-tip={shortcuts} data-selection-shortcuts>
 				<Icon name="circle-help" size={16} class="flex-none" />Shortcuts
 			</button>
 		{/if}
@@ -242,7 +242,7 @@
 	{/if}
 {:else}
 	<div class={cx("flex animate-rise-in items-center justify-end gap-2", klass)} role="group" aria-label={label} data-selection-bar={count} {...data}>
-		<span class="rounded-control bg-surface px-2 py-1 text-small text-fg-muted shadow-overlay" aria-live="polite" data-selection-count {...countData}>{said}</span>
+		<span class="rounded-(--r-2) bg-(--panel) px-2 py-1 text-(length:--text-sm)/(--lh) text-(--text-2) shadow-overlay" aria-live="polite" data-selection-count {...countData}>{said}</span>
 		{#each actions as action (action.id)}{@render button(action)}{/each}
 	</div>
 {/if}

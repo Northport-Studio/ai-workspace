@@ -11,7 +11,7 @@
 		project: "bg-info-bg text-info-text",
 		doc: "border border-line bg-bg-subtle text-fg",
 		prototype: "bg-accent-subtle text-accent-text",
-		canvas: "border border-line bg-bg-subtle text-fg-muted",
+		canvas: "border border-line bg-bg-subtle text-(--text-2)",
 		goal: "bg-warn-bg text-warn-text",
 	};
 </script>
@@ -53,25 +53,25 @@
 	const word = $derived(tag ?? { project: "Project", doc: "Doc", prototype: "Prototype", canvas: "Canvas", goal: "Goal" }[kind]);
 </script>
 
-<div class={["flex flex-none flex-col gap-0.5 border-b border-line bg-surface py-1.5 pl-4 pr-2", sheet && "min-h-14 justify-center"]} data-chat-header data-chat-band={kind}>
+<div class={["flex flex-none flex-col gap-0.5 border-b border-line bg-(--panel) py-1.5 pl-4 pr-2", sheet && "min-h-14 justify-center"]} data-chat-header data-chat-band={kind}>
 	<div class="flex min-h-8 min-w-0 items-center gap-2">
 		{#if onback}
 			<span class="-ml-2 flex flex-none" data-chat-back><IconButton label="Back" size={28} onclick={onback}><Icon name="arrow-left" size={16} /></IconButton></span>
 		{/if}
-		<span class={["inline-flex h-[22px] flex-none items-center gap-1 whitespace-nowrap rounded-control px-1.5 text-small font-bold", CHAT_SCOPE_TAGS[kind]]} data-chat-kind={kind}><Icon name={CHAT_SCOPE_ICONS[kind]} size={13} />{word}</span>
-		<h2 class="m-0 min-w-0 flex-1 truncate text-body font-bold" title={name} data-chat-scope data-chat-place={placeId ?? undefined}>{name}</h2>
+		<span class={["inline-flex h-[22px] flex-none items-center gap-1 whitespace-nowrap rounded-(--r-2) px-1.5 text-(length:--text-sm)/(--lh) font-bold", CHAT_SCOPE_TAGS[kind]]} data-chat-kind={kind}><Icon name={CHAT_SCOPE_ICONS[kind]} size={13} />{word}</span>
+		<h2 class="m-0 min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) font-bold" title={name} data-chat-scope data-chat-place={placeId ?? undefined}>{name}</h2>
 		{#if live}<span class="size-2 flex-none rounded-full bg-accent-text" aria-hidden="true" data-chat-live></span>{/if}
 		{@render extra?.()}
 		{@render actions?.()}
 	</div>
 	{#if subtitle || path.length}
-		<div class="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-small text-fg-muted" data-chat-path>
+		<div class="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-(length:--text-sm)/(--lh) text-(--text-2)" data-chat-path>
 			{#if subtitle}
 				<Icon name={CHAT_SCOPE_ICONS[kind]} size={12} class="flex-none" /><span class="truncate">{subtitle}</span>
 			{:else}
 				{#each path as step, i (i)}
 					{#if i > 0}<Icon name="chevron-right" size={12} class="flex-none" />{/if}
-					{#if step.href}<a href={step.href} class="truncate text-fg-muted no-underline hover:text-fg">{step.label}</a>{:else}<span class="truncate">{step.label}</span>{/if}
+					{#if step.href}<a href={step.href} class="truncate text-(--text-2) no-underline hover:text-fg">{step.label}</a>{:else}<span class="truncate">{step.label}</span>{/if}
 				{/each}
 			{/if}
 		</div>

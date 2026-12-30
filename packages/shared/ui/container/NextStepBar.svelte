@@ -109,7 +109,7 @@
 
 {#snippet panel(below: boolean)}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class={["pointer-events-auto flex max-h-[min(60dvh,520px)] w-[min(480px,100%)] flex-col gap-3 overflow-y-auto rounded-panel border border-line bg-surface p-3 shadow-overlay", below ? "absolute right-0 top-full z-30 mt-2 w-[min(480px,calc(100vw-32px))]" : "mb-2 ml-auto"]} data-next-panel onkeydown={(event) => event.key === "Escape" && (open = false)}>
+	<div class={["pointer-events-auto flex max-h-[min(60dvh,520px)] w-[min(480px,100%)] flex-col gap-3 overflow-y-auto rounded-(--r-3) border border-line bg-(--panel) p-3 shadow-overlay", below ? "absolute right-0 top-full z-30 mt-2 w-[min(480px,calc(100vw-32px))]" : "mb-2 ml-auto"]} data-next-panel onkeydown={(event) => event.key === "Escape" && (open = false)}>
 		{#if variants.length}
 			<div class="flex flex-wrap items-center gap-2" data-next-variants>
 				{#each variants as item (item.id)}<span class="flex" data-next-action={item.id}><Button variant="secondary" size="sm" disabled={busy} onclick={() => ((open = false), onaction?.(item.id))}>{item.label}</Button></span>{/each}
@@ -123,7 +123,7 @@
 		{#if reasons.length}
 			<div class="flex flex-col gap-0.5" data-done-reasons>
 				{#each reasons as action (action.id)}
-					<p class="m-0 text-small text-fg-muted" data-next-reason={action.id}>{action.reason}</p>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-next-reason={action.id}>{action.reason}</p>
 				{/each}
 			</div>
 		{/if}
@@ -140,7 +140,7 @@
 	{@const words = blocked ?? (shown?.reason || note || full)}
 	<span class={["min-w-0 flex-[0_1_auto] items-center gap-2", quiet ? "contents" : "flex max-sm:contents"]} data-next-floating data-next-header data-next-step {...data}>
 		{#if words}
-			<span class={["min-w-0 truncate text-small pane-compact:sr-only", quiet ? "order-last basis-full max-sm:whitespace-normal" : "max-w-[320px] max-sm:order-last max-sm:max-w-none max-sm:basis-full max-sm:whitespace-normal", failing || tone === "danger" ? "text-danger-text" : "text-fg-muted"]} title={words === full ? words : [words, full].filter(Boolean).join(". ")} data-next-text data-next-progress={quiet || undefined} data-working-failing={failing || undefined}>{#if working}<Spinner size={12} />{" "}{/if}{words}</span>
+			<span class={["min-w-0 truncate text-(length:--text-sm)/(--lh) pane-compact:sr-only", quiet ? "order-last basis-full max-sm:whitespace-normal" : "max-w-[320px] max-sm:order-last max-sm:max-w-none max-sm:basis-full max-sm:whitespace-normal", failing || tone === "danger" ? "text-danger-text" : "text-(--text-2)"]} title={words === full ? words : [words, full].filter(Boolean).join(". ")} data-next-text data-next-progress={quiet || undefined} data-working-failing={failing || undefined}>{#if working}<Spinner size={12} />{" "}{/if}{words}</span>
 		{/if}
 		{#if where}<span class="sr-only" data-next-where>{where}</span>{/if}
 		<span class="relative flex flex-none items-stretch gap-1">
@@ -157,11 +157,11 @@
 {:else}
 <div class={[inline ? "relative flex flex-col" : "pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-col max-sm:inset-x-2 max-sm:bottom-2"]} data-next-floating>
 	{#if open && hasMore}{@render panel(false)}{/if}
-	<div class="pointer-events-auto flex min-h-14 min-w-0 items-center gap-2 rounded-panel border border-line bg-surface px-3 py-2 shadow-overlay" data-next-step {...data}>
+	<div class="pointer-events-auto flex min-h-14 min-w-0 items-center gap-2 rounded-(--r-3) border border-line bg-(--panel) px-3 py-2 shadow-overlay" data-next-step {...data}>
 		{#if working}<Spinner size={14} />{/if}
 		<span class="flex min-w-0 flex-1 flex-col gap-px">
-			{#if where}<span class="truncate font-mono text-small text-fg-muted max-sm:hidden" title={where} data-next-where>{where}</span>{/if}
-			<span class={["min-w-0 text-small [overflow-wrap:anywhere]", where ? "line-clamp-1 max-sm:line-clamp-2" : "line-clamp-2"]} title={[head, text].filter(Boolean).join(": ")} data-next-text data-working-failing={failing || undefined}>{#if head}<b class={["font-semibold", TONE[tone]]} data-next-head>{head}</b>{/if}{#if head && text}{": "}{/if}{#if text}<span class={failing ? "text-danger-text" : "text-fg"} data-working-step>{text}</span>{/if}</span>
+			{#if where}<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden" title={where} data-next-where>{where}</span>{/if}
+			<span class={["min-w-0 text-(length:--text-sm)/(--lh) [overflow-wrap:anywhere]", where ? "line-clamp-1 max-sm:line-clamp-2" : "line-clamp-2"]} title={[head, text].filter(Boolean).join(": ")} data-next-text data-working-failing={failing || undefined}>{#if head}<b class={["font-semibold", TONE[tone]]} data-next-head>{head}</b>{/if}{#if head && text}{": "}{/if}{#if text}<span class={failing ? "text-danger-text" : "text-fg"} data-working-step>{text}</span>{/if}</span>
 		</span>
 		{#if shown}{@render actionButton(shown, true)}{/if}
 		{#if hasMore}

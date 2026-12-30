@@ -329,15 +329,15 @@
 	ondragleave={dragleave}
 	ondrop={drop}
 >
-	{#if label}<span class="text-small font-medium text-fg">{label}</span>{/if}
+	{#if label}<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">{label}</span>{/if}
 	{#if row && leading}{@render leading()}{/if}
 	{#if inline && attachments.length}<CommentAttachments items={attachments} onremove={onremoveattachment} onretry={onretryattachment} />{/if}
 	<div
 		data-field="box"
 		class={cx(
-			"flex min-w-0 rounded-control border bg-surface transition-colors duration-150", row && "flex-1",
+			"flex min-w-0 rounded-(--r-2) border bg-(--panel) transition-colors duration-150", row && "flex-1",
 			inline ? "min-h-9 items-end gap-2 px-3 py-[5px] focus-within:border-accent" : "flex-col gap-1.5 px-3 py-2 focus-within:border-accent",
-			dropping ? (inline ? "border-accent" : "border-dashed border-accent bg-accent-subtle") : inline ? "border-line-strong" : "border-gray-9",
+			dropping ? (inline ? "border-accent" : "border-dashed border-accent bg-accent-subtle") : inline ? "border-line-strong" : "border-(--text-3)",
 			disabled && "opacity-60",
 		)}
 	>
@@ -352,7 +352,7 @@
 				{disabled}
 				{autofocus}
 				ariaLabel={name}
-				class="block text-body max-sm:min-h-11"
+				class="block text-(length:--text-md)/(--lh) max-sm:min-h-11"
 				data={{ ...data, "data-comment-text": true, "aria-autocomplete": refs.length ? "list" : undefined, "aria-controls": items.length ? listId : undefined, "aria-activedescendant": items.length ? `${listId}-${active}` : undefined, "aria-keyshortcuts": "Meta+Enter" }}
 				onfield={(el) => {
 					field = el;

@@ -66,9 +66,9 @@
 		else viewer = openPictures(latest, sets.indexOf(set));
 	}
 	const total = $derived(paths.length);
-	const LINK = "min-h-6 self-start border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
-	const THUMB = "aspect-[16/10] w-full rounded-control border border-line bg-bg-subtle object-cover object-top";
-	const TAG = "pointer-events-none absolute left-1.5 top-1.5 rounded-control bg-surface px-1.5 text-small text-fg-muted shadow-sm";
+	const LINK = "min-h-6 self-start border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
+	const THUMB = "aspect-[16/10] w-full rounded-(--r-2) border border-line bg-bg-subtle object-cover object-top";
+	const TAG = "pointer-events-none absolute left-1.5 top-1.5 rounded-(--r-2) bg-(--panel) px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2) shadow-sm";
 </script>
 
 {#if sets.length > 0}
@@ -77,7 +77,7 @@
 		<div class="flex flex-col gap-4" data-project-screenshots>
 			{#each sections as section (section.id)}
 				<section class="flex min-w-0 flex-col gap-2" aria-label={section.title || "Screenshots"} data-screenshot-section={section.id}>
-					{#if titled && section.title}<h3 class="m-0 text-small font-medium text-fg-muted">{section.title}</h3>{/if}
+					{#if titled && section.title}<h3 class="m-0 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{section.title}</h3>{/if}
 					<ul class="m-0 grid list-none gap-3 p-0 {section.id === 'pairs' ? 'grid-cols-[repeat(auto-fill,minmax(320px,1fr))] max-sm:grid-cols-1' : 'grid-cols-[repeat(auto-fill,minmax(160px,1fr))] max-sm:grid-cols-2'}" aria-label={section.title || "Screenshots"}>
 						{#each section.shown as set (set.key)}
 							{@const many = count(set)}
@@ -95,14 +95,14 @@
 										</span>
 									{:else}
 										<span class="relative block w-full">
-											{#if many > 1}<span class="absolute inset-x-1.5 -top-1 h-2 rounded-control border border-line bg-bg-subtle" aria-hidden="true"></span>{/if}
+											{#if many > 1}<span class="absolute inset-x-1.5 -top-1 h-2 rounded-(--r-2) border border-line bg-bg-subtle" aria-hidden="true"></span>{/if}
 											<img src={srcOf(head.path)} alt={set.title} loading="lazy" class="relative {THUMB} group-hover:border-line-strong" />
 											{#if many > 1}<span class={TAG}>{head.label}</span>{/if}
 										</span>
 									{/if}
 									<span class="flex min-w-0 items-baseline gap-2">
-										<span class="truncate text-small text-fg">{set.title}</span>
-										{#if many > 1}<span class="shrink-0 text-small text-fg-muted">{section.id === "pairs" ? (many > 2 ? `${many} pictures · Compare` : "Compare") : `${many} versions`}</span>{/if}
+										<span class="truncate text-(length:--text-sm)/(--lh) text-fg">{set.title}</span>
+										{#if many > 1}<span class="shrink-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{section.id === "pairs" ? (many > 2 ? `${many} pictures · Compare` : "Compare") : `${many} versions`}</span>{/if}
 									</span>
 								</button>
 							</li>

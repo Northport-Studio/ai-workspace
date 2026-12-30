@@ -224,7 +224,7 @@
 	const canSend = $derived(!disabled && !waiting && (!!value.trim() || hasFiles || attachments.length > 0));
 </script>
 
-<div class="relative rounded-control border border-line bg-surface" data-field="box" data-message-box data-message-composer-box>
+<div class="relative rounded-(--r-2) border border-line bg-(--panel)" data-field="box" data-message-box data-message-composer-box>
 	{#if open && typed}
 		<ReferencePicker query={typed.query} entries={entries} {kind} {active} id={listId} loading={mentions?.searched !== typed.query.trim()} onkind={(k) => ((kind = k), (active = 0), field?.focus())} onpick={(entry, asCard) => void pick((entry as (typeof entries)[number]).mention, asCard)} onhover={(i) => (active = i)} />
 	{/if}
@@ -232,19 +232,19 @@
 	{#if tray}
 		<div class="flex flex-wrap gap-2 px-3 pt-3" data-attachment-tray>{@render tray()}</div>
 	{:else if attachments.length || uploading}
-		<ul class="m-0 flex list-none flex-wrap gap-2 px-3 pt-3 text-small" aria-label="Attached to this message" data-message-attachments>
+		<ul class="m-0 flex list-none flex-wrap gap-2 px-3 pt-3 text-(length:--text-sm)/(--lh)" aria-label="Attached to this message" data-message-attachments>
 			{#each attachments as path (path)}
-				<li class="flex items-center gap-1 rounded bg-surface-active py-0.5 pl-2 pr-0.5" data-message-attachment={path}>
+				<li class="flex items-center gap-1 rounded bg-(--press) py-0.5 pl-2 pr-0.5" data-message-attachment={path}>
 					<Icon name="paperclip" size={12} />
 					<span class="max-w-60 truncate">{messageFileName(path)}</span>
 					{#if ondetach}<IconButton label={`Remove ${messageFileName(path)}`} size={24} variant="bare" onclick={() => ondetach(path)}><Icon name="x" size={12} /></IconButton>{/if}
 				</li>
 			{/each}
-			{#if uploading}<li class="py-0.5 text-fg-muted">Uploading…</li>{/if}
+			{#if uploading}<li class="py-0.5 text-(--text-2)">Uploading…</li>{/if}
 		</ul>
 	{/if}
 	{#if referencing}
-		<div class="flex flex-wrap items-center gap-1.5 px-3 pt-2 text-small text-fg-muted" data-referencing><span>Referencing</span>{@render referencing()}</div>
+		<div class="flex flex-wrap items-center gap-1.5 px-3 pt-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-referencing><span>Referencing</span>{@render referencing()}</div>
 	{/if}
 	<TokenField
 		onfield={(el) => (field = el)}
@@ -256,7 +256,7 @@
 		aria-autocomplete="list"
 		aria-controls={open ? listId : undefined}
 		aria-activedescendant={open && rows.length ? `${listId}-${active}` : undefined}
-		class="box-border block w-full resize-none border-none bg-transparent px-3 py-2.5 text-body text-fg outline-none placeholder:text-fg-muted"
+		class="box-border block w-full resize-none border-none bg-transparent px-3 py-2.5 text-(length:--text-md)/(--lh) text-fg outline-none placeholder:text-(--text-2)"
 		data-message-composer
 		data-composer-text
 		oninput={(next, el) => {
@@ -301,7 +301,7 @@
 		<IconButton label="Link" size={28} variant="bare" {disabled} onclick={link} data-composer-link><Icon name="link" size={15} /></IconButton>
 		<IconButton label="Emoji" size={28} variant="bare" {disabled} haspopup="menu" expanded={!!emojiAnchor} onclick={(event) => (emojiAnchor = emojiAnchor ? null : (event.currentTarget as HTMLElement))} data-composer-emoji><Icon name="smile-plus" size={15} /></IconButton>
 		<span class="ml-auto flex items-center gap-3">
-			<span class="text-small text-fg-muted max-sm:hidden" data-composer-hint>{waiting ? "Uploading…" : "Drop or paste files · @ to reference"}</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden" data-composer-hint>{waiting ? "Uploading…" : "Drop or paste files · @ to reference"}</span>
 			<Button variant="primary" size="sm" disabled={!canSend} onclick={onsend} data-composer-send><Icon name="send" size={13} />Send</Button>
 		</span>
 	</div>

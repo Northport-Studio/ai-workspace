@@ -102,14 +102,14 @@
 					{#if onitem && !item.missing}
 						<button
 							type="button"
-							class="h-6 max-w-[200px] truncate rounded-control border border-line bg-surface px-2 text-small text-fg hover:bg-surface-hover"
+							class="h-6 max-w-[200px] truncate rounded-(--r-2) border border-line bg-(--panel) px-2 text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover)"
 							title={`Show "${item.label}" on the canvas`}
 							data-chat-action-item={item.id}
 							onclick={() => onitem(item.id)}>{item.label}</button
 						>
 					{:else}
 						<span
-							class={cx("inline-flex h-6 max-w-[200px] items-center truncate rounded-control border border-line bg-surface px-2 text-small text-fg-muted", item.missing && "line-through")}
+							class={cx("inline-flex h-6 max-w-[200px] items-center truncate rounded-(--r-2) border border-line bg-(--panel) px-2 text-(length:--text-sm)/(--lh) text-(--text-2)", item.missing && "line-through")}
 							title={item.missing ? "Not on the workspace canvas any more" : undefined}
 							data-chat-action-item={item.id}
 							data-missing={item.missing ? "" : undefined}>{item.label}</span
@@ -123,21 +123,21 @@
 		<div class="flex flex-col gap-2">
 			<TextField size="sm" inset label="What it should do" value={formTitle} disabled={sending} oninput={(value) => onformtitle?.(value)} onenter={() => canSend && onsend?.()} />
 			<TextArea label="Details" rows={3} value={formBody} disabled={sending} placeholder="Anything that helps: what you were trying to do, and why." oninput={(value) => onformbody?.(value)} />
-			{#if error}<span class="text-small text-danger-text" role="alert">{error}</span>{/if}
+			{#if error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{error}</span>{/if}
 		</div>
 		<div class="flex flex-wrap items-center justify-end gap-2">
 			{#if oncancel}<Button variant="ghost" size="md" disabled={sending} onclick={() => oncancel()}>Back</Button>{/if}
 			<Button variant="secondary" size="lg" loading={sending} disabled={!canSend} onclick={() => onsend?.()}>Send</Button>
 		</div>
 	{:else if state === "sent"}
-		<span class="flex items-center gap-2 text-body text-fg" role="status"><Icon name="circle-check" size={16} class="flex-none text-ok-text" />{sentText}</span>
+		<span class="flex items-center gap-2 text-(length:--text-md)/(--lh) text-fg" role="status"><Icon name="circle-check" size={16} class="flex-none text-ok-text" />{sentText}</span>
 	{:else}
 		{#if state === "connected"}
-			<span class="flex items-center gap-2 text-body font-medium text-ok-text" role="status"><Icon name="circle-check" size={16} class="flex-none" />{connectedText}</span>
+			<span class="flex items-center gap-2 text-(length:--text-md)/(--lh) font-medium text-ok-text" role="status"><Icon name="circle-check" size={16} class="flex-none" />{connectedText}</span>
 		{:else if state === "created"}
-			<span class="flex items-start gap-2 break-words text-body text-fg" role="status" data-chat-action-created><Icon name="circle-check" size={16} class="mt-1 flex-none text-ok-text" /><span class="min-w-0">{createdText}</span></span>
+			<span class="flex items-start gap-2 break-words text-(length:--text-md)/(--lh) text-fg" role="status" data-chat-action-created><Icon name="circle-check" size={16} class="mt-1 flex-none text-ok-text" /><span class="min-w-0">{createdText}</span></span>
 		{/if}
-		{#if error}<span class="text-small text-danger-text" role="alert" data-chat-action-error>{error}</span>{/if}
+		{#if error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert" data-chat-action-error>{error}</span>{/if}
 		{#if actions.length > 0}
 			<div class="flex flex-wrap items-center justify-end gap-2">
 				{#each actions as action (action.id)}
@@ -148,10 +148,10 @@
 						aria-haspopup={action.menu ? "menu" : undefined}
 						data-chat-action={action.id}
 						class={cx(
-							"inline-flex items-center gap-1.5 whitespace-nowrap rounded-control border px-4 text-body font-medium transition-colors duration-150 disabled:opacity-60",
+							"inline-flex items-center gap-1.5 whitespace-nowrap rounded-(--r-2) border px-4 text-(length:--text-md)/(--lh) font-medium transition-colors duration-150 disabled:opacity-60",
 							// The chat floats over every page, which has its own one lichen button: a card's main action is 44px and
 							// bordered, never accent-filled; the others 36px.
-							action.primary ? "h-11 border-fg bg-surface text-fg hover:bg-surface-hover" : "h-9 border-line-strong bg-surface text-fg hover:bg-surface-hover",
+							action.primary ? "h-11 border-fg bg-(--panel) text-fg hover:bg-(--hover)" : "h-9 border-line-strong bg-(--panel) text-fg hover:bg-(--hover)",
 						)}
 						onclick={(event) => onaction?.(action.id, event.currentTarget)}
 					>

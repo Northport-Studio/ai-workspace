@@ -61,18 +61,18 @@
 </script>
 
 {#if review.loading && !detail}
-	<div class="flex items-center gap-[8px] p-[16px] text-small text-fg-muted"><Spinner />Reading both versions…</div>
+	<div class="flex items-center gap-[8px] p-[16px] text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner />Reading both versions…</div>
 {:else if !detail}
 	<div class="p-[16px]"><Banner tone="red">{review.error ?? "This conflict could not be read."}</Banner></div>
 {:else}
 	<article class="flex min-w-0 flex-col gap-[14px]" data-conflict={detail.id} data-conflict-kind={detail.kind}>
 		<header class="flex flex-col gap-[6px]">
 			<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[2px]">
-				<h2 class="m-0 min-w-0 truncate text-body font-semibold text-fg">{name}</h2>
-				<span class="min-w-0 truncate text-small text-fg-muted"><span class="font-mono">{detail.path}</span>, {where}</span>
+				<h2 class="m-0 min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold text-fg">{name}</h2>
+				<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)"><span class="font-mono">{detail.path}</span>, {where}</span>
 			</div>
-			<p class="m-0 text-body text-fg-muted">{story} Both versions are kept until someone decides.</p>
-			<div class="flex flex-wrap gap-x-[16px] gap-y-[4px] text-small text-fg-muted">
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">{story} Both versions are kept until someone decides.</p>
+			<div class="flex flex-wrap gap-x-[16px] gap-y-[4px] text-(length:--text-sm)/(--lh) text-(--text-2)">
 				<span><span class="font-medium text-fg">Current:</span> {oursName}, in the file now</span>
 				<span><span class="font-medium text-fg">Incoming:</span> {theirsName}</span>
 			</div>
@@ -92,7 +92,7 @@
 
 			{#if canEdit}
 				<div class="flex flex-wrap items-center gap-[6px]" data-conflict-actions>
-					<span class="mr-[4px] text-small font-medium text-fg-muted">Whole file:</span>
+					<span class="mr-[4px] text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Whole file:</span>
 					<Button size="sm" variant="secondary" disabled={review.busy} onclick={() => review.chooseAll("ours")}>Keep current</Button>
 					<Button size="sm" variant="secondary" disabled={review.busy} onclick={() => review.chooseAll("theirs")}>Keep incoming</Button>
 					<Button size="sm" variant="secondary" disabled={review.busy} onclick={() => review.chooseAll("both")}>Keep both</Button>
@@ -104,9 +104,9 @@
 
 			{#if review.editingWhole}
 				<label class="flex flex-col gap-[6px]">
-					<span class="text-small font-medium text-fg-muted">Result for the whole file</span>
+					<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Result for the whole file</span>
 					<textarea
-						class="min-h-[320px] w-full resize-y rounded-panel border border-line-strong bg-bg px-[12px] py-[10px] font-mono text-small text-fg outline-none focus:border-accent-text"
+						class="min-h-[320px] w-full resize-y rounded-(--r-3) border border-line-strong bg-bg px-[12px] py-[10px] font-mono text-(length:--text-sm)/(--lh) text-fg outline-none focus:border-accent-text"
 						bind:value={review.wholeText}
 						disabled={!canEdit || review.busy}
 						spellcheck="false"
@@ -138,15 +138,15 @@
 					{/each}
 				</div>
 
-				<details class="rounded-panel border border-line bg-surface" data-conflict-result>
-					<summary class="cursor-pointer px-[12px] py-[8px] text-small text-fg-muted">The result, as the choices make it{review.decided ? "" : " (undecided conflicts keep the current text)"}</summary>
-					<pre class="m-0 max-h-[360px] overflow-auto border-t border-line bg-bg-subtle px-[12px] py-[10px] font-mono text-small text-fg whitespace-pre-wrap">{review.result}</pre>
+				<details class="rounded-(--r-3) border border-line bg-(--panel)" data-conflict-result>
+					<summary class="cursor-pointer px-[12px] py-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)">The result, as the choices make it{review.decided ? "" : " (undecided conflicts keep the current text)"}</summary>
+					<pre class="m-0 max-h-[360px] overflow-auto border-t border-line bg-bg-subtle px-[12px] py-[10px] font-mono text-(length:--text-sm)/(--lh) text-fg whitespace-pre-wrap">{review.result}</pre>
 				</details>
 			{/if}
 
 			{#if canEdit}
 				<div class="sticky bottom-0 flex flex-wrap items-center gap-[10px] border-t border-line bg-bg py-[10px]" data-conflict-save>
-					<span class="text-small text-fg-muted">{review.editingWhole ? "Saving writes this text to the file." : `${review.decidedCount} of ${review.conflictCount} decided`}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{review.editingWhole ? "Saving writes this text to the file." : `${review.decidedCount} of ${review.conflictCount} decided`}</span>
 					<span class="flex-1"></span>
 					<Button variant="primary" size="sm" disabled={!review.decided} loading={review.busy} onclick={() => review.resolveText()}>Save result</Button>
 				</div>

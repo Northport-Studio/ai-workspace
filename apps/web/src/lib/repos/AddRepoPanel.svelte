@@ -61,7 +61,7 @@
 		{#if repos.availableError}
 			<Banner tone="red">{repos.availableError}</Banner>
 		{:else if repos.available.length === 0}
-			<p class="m-0 text-small text-fg-muted">
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				{#if repos.query.trim()}
 					No repository matches “{repos.query.trim()}”.
 				{:else if github.me?.kind === "pat"}
@@ -94,14 +94,14 @@
 
 		<form class="flex flex-col gap-[10px] border-t border-line pt-[14px]" onsubmit={panel.create}>
 			<div class="flex flex-col gap-[3px]">
-				<span class="text-small font-medium">Create a new repository</span>
-				<span class="text-small text-fg-muted">
+				<span class="text-(length:--text-sm)/(--lh) font-medium">Create a new repository</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">
 					Created on GitHub{github.installations[0] ? ` under ${github.installations[0].accountLogin}` : ""} with an empty first commit, then connected.
 				</span>
 			</div>
 			<div class="flex flex-wrap items-start gap-x-[12px] gap-y-[10px]">
 				<TextField class="min-w-[180px] flex-1" size="sm" mono name="repo-name" autocomplete="off" placeholder="new-repository" error={panel.createError} value={panel.newName} oninput={(v) => ((panel.newName = v), (panel.createError = null))} />
-				<span class="flex h-[38px] flex-none items-center gap-[8px] text-small text-fg-muted">
+				<span class="flex h-[38px] flex-none items-center gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)">
 					<Toggle checked={panel.newPrivate} label="Private repository" onchange={(v) => (panel.newPrivate = v)} />
 					<span aria-hidden="true">{panel.newPrivate ? "Private" : "Public"}</span>
 				</span>

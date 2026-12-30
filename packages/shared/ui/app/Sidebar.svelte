@@ -396,29 +396,29 @@
 	}
 
 	/** One row of the sidebar: 8px in from each side, 8px of padding, icon and words 8px apart. */
-	const ROW = "mx-2 flex items-center gap-2 rounded-control px-2 text-small no-underline";
+	const ROW = "mx-2 flex items-center gap-2 rounded-(--r-2) px-2 text-(length:--text-sm)/(--lh) no-underline";
 	/** The current place is a lichen fill with dark text; the others are stone with a hover. */
 	const CURRENT = "bg-accent font-bold text-accent-contrast";
-	const OTHER = "text-fg hover:bg-surface-hover";
-	const SELECTED = "bg-surface-active text-fg";
+	const OTHER = "text-fg hover:bg-(--hover)";
+	const SELECTED = "bg-(--press) text-fg";
 	/** A count, note or icon on a row: its own colour on stone, the fill's dark text on the current row. */
-	const aside = (current: boolean | undefined, tone = "text-fg-muted") => (current ? "text-accent-contrast" : tone);
+	const aside = (current: boolean | undefined, tone = "text-(--text-2)") => (current ? "text-accent-contrast" : tone);
 </script>
 
 {#if hoverCard}
 	{@const card = hoverCard.item.card!}
-	<div class="pointer-events-none fixed z-50 flex w-72 flex-col overflow-hidden rounded-control border border-line-strong bg-surface text-small text-fg shadow-overlay" style="left:{hoverCard.x}px;top:{hoverCard.y}px" role="tooltip" data-nav-card={hoverCard.item.id}>
+	<div class="pointer-events-none fixed z-50 flex w-72 flex-col overflow-hidden rounded-(--r-2) border border-line-strong bg-(--panel) text-(length:--text-sm)/(--lh) text-fg shadow-overlay" style="left:{hoverCard.x}px;top:{hoverCard.y}px" role="tooltip" data-nav-card={hoverCard.item.id}>
 		{#if card.project}
 			<ProjectStateCard {...card.project} />
 		{:else}
 			{#if card.image}<img src={card.image} alt="" class="max-h-40 w-full border-b border-line object-cover object-top" />{/if}
 			<div class="flex flex-col gap-1.5 px-3 py-2.5">
-				<span class="text-small text-fg-muted" data-nav-card-kind>{card.kind}</span>
-				<span class="line-clamp-2 text-body font-semibold">{card.title}</span>
-				{#if card.text}<span class="line-clamp-4 whitespace-pre-line text-fg-muted">{card.text}</span>{/if}
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-nav-card-kind>{card.kind}</span>
+				<span class="line-clamp-2 text-(length:--text-md)/(--lh) font-semibold">{card.title}</span>
+				{#if card.text}<span class="line-clamp-4 whitespace-pre-line text-(--text-2)">{card.text}</span>{/if}
 				{#if card.facts?.length}
 					<dl class="m-0 flex flex-col gap-0.5">
-						{#each card.facts as fact (fact.label)}<div class="flex justify-between gap-3"><dt class="text-fg-muted">{fact.label}</dt><dd class="m-0 truncate text-right">{fact.value}</dd></div>{/each}
+						{#each card.facts as fact (fact.label)}<div class="flex justify-between gap-3"><dt class="text-(--text-2)">{fact.label}</dt><dd class="m-0 truncate text-right">{fact.value}</dd></div>{/each}
 					</dl>
 				{/if}
 				{#if card.links?.length}
@@ -436,16 +436,16 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class={[
-			"group group/doc relative mx-2 flex items-center rounded-control",
+			"group group/doc relative mx-2 flex items-center rounded-(--r-2)",
 			onitemdrag && (rowdraggable?.(doc) ?? true) && "cursor-grab",
 			row,
 			over ? "drop-on bg-accent-subtle text-fg" : doc.current ? CURRENT : doc.selected ? SELECTED : OTHER,
-			doc.archived && !doc.current && "text-fg-muted",
+			doc.archived && !doc.current && "text-(--text-2)",
 			doc.related && !over && "outline outline-1 -outline-offset-1 outline-accent",
 			pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--accent)]",
 			pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--accent)]",
 			moveAt?.id === doc.id && (moveAt.after ? "shadow-[0_2px_0_0_var(--accent)]" : "shadow-[0_-2px_0_0_var(--accent)]"),
-			held === doc.id && "relative z-10 scale-[1.02] bg-surface shadow-overlay transition-transform duration-150",
+			held === doc.id && "relative z-10 scale-[1.02] bg-(--panel) shadow-overlay transition-transform duration-150",
 		]}
 		oncopy={onitemcopy && ((event) => renamingDoc !== doc.id && document.getSelection()?.isCollapsed !== false && onitemcopy(doc, event, section))}
 		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget, section)}
@@ -467,7 +467,7 @@
 		{#if renamingDoc === doc.id}
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
-				class="my-0.5 ml-1 mr-1 h-7 min-w-0 flex-1 rounded-control border border-accent bg-surface px-1.5 text-small text-fg"
+				class="my-0.5 ml-1 mr-1 h-7 min-w-0 flex-1 rounded-(--r-2) border border-accent bg-(--panel) px-1.5 text-(length:--text-sm)/(--lh) text-fg"
 				value={doc.untitled ? "" : doc.title}
 				placeholder="Untitled"
 				aria-label={`Rename ${doc.title}`}
@@ -483,7 +483,7 @@
 			{#if doc.onfold}
 				<button
 					type="button"
-					class={["grid flex-none place-items-center self-center rounded-control border-none bg-transparent", roomy ? "size-8" : "size-6", doc.current ? "text-accent-contrast hover:bg-accent-hover" : "text-fg-muted hover:bg-surface-active hover:text-fg"]}
+					class={["grid flex-none place-items-center self-center rounded-(--r-2) border-none bg-transparent", roomy ? "size-8" : "size-6", doc.current ? "text-accent-contrast hover:bg-accent-hover" : "text-(--text-2) hover:bg-(--press) hover:text-fg"]}
 					style:margin-left="{Math.max(2, indent - 6)}px"
 					aria-expanded={doc.unfolds === "open"}
 					aria-label={`${doc.unfolds === "open" ? "Fold" : "Unfold"} the ${doc.foldsWhat ?? "rows"} of ${doc.title}`}
@@ -496,7 +496,7 @@
 			{/if}
 			<a
 				href={doc.href}
-				class={["flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-control pr-2 text-small no-underline", over || !doc.current ? "text-fg" : "text-accent-contrast", (canSelect(doc, section) || (onitemhold && doc.menu)) && "select-none [-webkit-touch-callout:none]"]}
+				class={["flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-(--r-2) pr-2 text-(length:--text-sm)/(--lh) no-underline", over || !doc.current ? "text-fg" : "text-accent-contrast", (canSelect(doc, section) || (onitemhold && doc.menu)) && "select-none [-webkit-touch-callout:none]"]}
 				style:padding-left="{doc.onfold ? 2 : indent}px"
 				aria-current={doc.current ? "page" : undefined}
 				draggable={onitemdrag ? "true" : undefined}
@@ -520,34 +520,34 @@
 				{/if}
 				{#if doc.detail}
 					<span class="flex min-w-0 flex-1 flex-col py-1.5">
-						<span class={["truncate", doc.unread ? "font-semibold" : "font-medium", doc.untitled && "italic", doc.unread === false && !doc.current && "text-fg-muted"]} title={doc.tip ?? doc.title}>{doc.title}</span>
+						<span class={["truncate", doc.unread ? "font-semibold" : "font-medium", doc.untitled && "italic", doc.unread === false && !doc.current && "text-(--text-2)"]} title={doc.tip ?? doc.title}>{doc.title}</span>
 						<span class={["truncate font-normal", aside(doc.current)]} data-nav-detail>{doc.detail}</span>
 					</span>
 				{:else}
-					<span class={["min-w-0 flex-1 truncate", doc.mono && "font-mono", doc.unread && "font-semibold", (doc.untitled || doc.running) && "italic", (doc.running || doc.unread === false) && (doc.current ? "opacity-70" : "text-fg-muted")]} title={doc.tip ?? doc.title}>{doc.title}</span>
+					<span class={["min-w-0 flex-1 truncate", doc.mono && "font-mono", doc.unread && "font-semibold", (doc.untitled || doc.running) && "italic", (doc.running || doc.unread === false) && (doc.current ? "opacity-70" : "text-(--text-2)")]} title={doc.tip ?? doc.title}>{doc.title}</span>
 				{/if}
 				{#if over}
-					<span class="flex flex-none items-center gap-1 text-small font-medium text-fg" data-nav-drop-hint><Icon name="plus" size={14} />Add</span>
+					<span class="flex flex-none items-center gap-1 text-(length:--text-sm)/(--lh) font-medium text-fg" data-nav-drop-hint><Icon name="plus" size={14} />Add</span>
 				{:else}
 					{#if doc.pinned && section !== "pinned"}<Icon name="pin" size={12} class={cx("flex-none", aside(doc.current))} label="Pinned" />{/if}
 					{#if doc.mark}<span class="flex flex-none" title={doc.mark.label} data-nav-mark={doc.mark.icon}><Icon name={doc.mark.icon} size={12} class={aside(doc.current, "text-accent-text")} label={doc.mark.label} /></span>{/if}
 					{#if doc.selected}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Selected" />{/if}
 					{#if doc.ticked}<Icon name="check" size={12} class={cx("flex-none", aside(doc.current, "text-accent-text"))} label="Picked whole" />{/if}
-					{#if doc.note}<span class={["flex-none text-small", doc.current ? "font-bold" : "font-normal", aside(doc.current, TONE[doc.note.tone ?? "neutral"])]} data-nav-note>{doc.note.label}</span>{/if}
+					{#if doc.note}<span class={["flex-none text-(length:--text-sm)/(--lh)", doc.current ? "font-bold" : "font-normal", aside(doc.current, TONE[doc.note.tone ?? "neutral"])]} data-nav-note>{doc.note.label}</span>{/if}
 					{#if doc.running && !doc.status}<Spinner size={10} tone={doc.current ? "current" : "accent"} class="flex-none" />{/if}
-					{#if doc.count}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-nav-doc-count>{doc.count}</span>{/if}
-					{#if doc.branch}<span class={["flex min-w-0 max-w-[45%] flex-none items-center gap-1 text-small font-normal", aside(doc.current)]} title="Read at {doc.branch}" data-nav-branch={doc.branch}><span class="truncate font-mono">{doc.branch}</span></span>{/if}
-					{#if doc.mentions}<span class={["flex-none text-small font-semibold", aside(doc.current, "text-info-text")]} title="{doc.mentions} {doc.mentions === 1 ? 'mention' : 'mentions'} of you" data-nav-mentions={doc.mentions}>@{doc.mentions}</span>{/if}
+					{#if doc.count}<span class={["flex-none text-(length:--text-sm)/(--lh) font-normal", aside(doc.current)]} data-nav-doc-count>{doc.count}</span>{/if}
+					{#if doc.branch}<span class={["flex min-w-0 max-w-[45%] flex-none items-center gap-1 text-(length:--text-sm)/(--lh) font-normal", aside(doc.current)]} title="Read at {doc.branch}" data-nav-branch={doc.branch}><span class="truncate font-mono">{doc.branch}</span></span>{/if}
+					{#if doc.mentions}<span class={["flex-none text-(length:--text-sm)/(--lh) font-semibold", aside(doc.current, "text-info-text")]} title="{doc.mentions} {doc.mentions === 1 ? 'mention' : 'mentions'} of you" data-nav-mentions={doc.mentions}>@{doc.mentions}</span>{/if}
 					{#if doc.dot}<Dot tone={doc.dot} data-nav-dot={doc.dot} />
 					{:else if doc.unread}<span class={["size-2 flex-none rounded-full", doc.current ? "bg-accent-contrast" : "bg-info"]} role="img" aria-label="Unread" data-nav-unread></span>{/if}
-					{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
+					{#if doc.chats}<span class={["flex-none text-(length:--text-sm)/(--lh) font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
 					{#if doc.unfolds && !doc.onfold}<span class={cx("flex flex-none", aside(doc.current))} data-nav-unfolds={doc.unfolds}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></span>{/if}
 				{/if}
 			</a>
 			{#if doc.menu && itemMenu && !over}
 				<button
 					type="button"
-					class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent", roomy ? "size-8" : "size-6", doc.current ? "text-accent-contrast hover:bg-accent-hover" : "text-fg-muted hover:bg-surface-active hover:text-fg", itemOpen?.item.id === doc.id ? "opacity-100" : "absolute right-0 opacity-0 focus-visible:static focus-visible:opacity-100 group-hover/doc:static group-hover/doc:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:opacity-100"]}
+					class={["mr-1 grid flex-none place-items-center rounded-(--r-2) border-none bg-transparent", roomy ? "size-8" : "size-6", doc.current ? "text-accent-contrast hover:bg-accent-hover" : "text-(--text-2) hover:bg-(--press) hover:text-fg", itemOpen?.item.id === doc.id ? "opacity-100" : "absolute right-0 opacity-0 focus-visible:static focus-visible:opacity-100 group-hover/doc:static group-hover/doc:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:opacity-100"]}
 					aria-label={`More for ${doc.title}`}
 					aria-haspopup="menu"
 					aria-expanded={itemOpen?.item.id === doc.id}
@@ -568,10 +568,10 @@
 {/snippet}
 
 {#snippet navLink(link: NavSectionLink)}
-	<a href={link.href} class={[ROW, row, "text-fg hover:bg-surface-hover"]} aria-label={link.ariaLabel} data-place-list-link={link.id} data-place-list-link-count={link.count} onclick={(event) => go(event, link.href)}>
+	<a href={link.href} class={[ROW, row, "text-fg hover:bg-(--hover)"]} aria-label={link.ariaLabel} data-place-list-link={link.id} data-place-list-link-count={link.count} onclick={(event) => go(event, link.href)}>
 		{#if link.icon}<Icon name={link.icon} size={16} class="flex-none" />{/if}
 		<span class="flex min-w-0 flex-1">{#if link.tone}<Status variant="plain" tone={link.tone} label={link.label} class="min-w-0 shrink" />{:else}<span class="truncate">{link.label}</span>{/if}</span>
-		{#if link.count !== undefined}<span class="flex-none text-fg-muted">{link.count}</span>{/if}
+		{#if link.count !== undefined}<span class="flex-none text-(--text-2)">{link.count}</span>{/if}
 	</a>
 {/snippet}
 
@@ -584,7 +584,7 @@
 	{@const archivedShown = archivedOpen.has(section.id) || archived.some((item) => item.current)}
 	<section
 		id={`${uid}-section-${section.id}`}
-		class={["flex flex-none flex-col gap-px", section.folder && !section.group ? "" : "pt-3", pinnedHere && pinAt !== null && "rounded-control bg-accent-subtle"]}
+		class={["flex flex-none flex-col gap-px", section.folder && !section.group ? "" : "pt-3", pinnedHere && pinAt !== null && "rounded-(--r-2) bg-accent-subtle"]}
 		aria-label={section.label}
 		data-sidebar-section={section.id}
 		data-nav-kind-section={section.id}
@@ -594,16 +594,16 @@
 		ondragleave={pinnedHere ? (event) => !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null) && (pinAt = null) : undefined}
 		ondrop={pinnedHere ? dropPinned : undefined}
 	>
-		{#if section.group}<h3 class={[ROW, row, "m-0 font-medium text-fg-muted"]} data-nav-group={section.id}>{section.group}</h3>{/if}
+		{#if section.group}<h3 class={[ROW, row, "m-0 font-medium text-(--text-2)"]} data-nav-group={section.id}>{section.group}</h3>{/if}
 		{#if section.headless}
 			<!-- Its rows only. -->
 		{:else if section.href}
 			{@const href = section.href}
 			<!-- The heading goes to its page (Projects → the projects list); the chevron beside it folds. -->
 			<div class="group/fold flex min-w-0 items-center">
-				<a {href} class={[ROW, row, "min-w-0 flex-1 font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg"]} data-nav-section-link={section.id} onclick={(event) => go(event, href)}>
-					<h3 class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</h3>
-					<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? section.items.length}</span>
+				<a {href} class={[ROW, row, "min-w-0 flex-1 font-medium text-(--text-2) no-underline hover:bg-(--hover) hover:text-fg"]} data-nav-section-link={section.id} onclick={(event) => go(event, href)}>
+					<h3 class="m-0 min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) font-medium">{section.label}</h3>
+					<span class="flex-none font-normal text-(--text-2)" data-nav-count>{section.total ?? section.items.length}</span>
 				</a>
 				{#if folds}<span class="mr-1 flex flex-none"><IconButton label={section.folded ? `Show ${section.label}` : `Fold ${section.label}`} size={roomy ? 44 : 24} toggle active={!section.folded} data-nav-section-fold={section.id} onclick={() => onkindfold?.(section.id)}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></IconButton></span>{/if}
 			</div>
@@ -612,13 +612,13 @@
 			<div class="group/fold flex min-w-0 items-center">
 				<button
 					type="button"
-					class={[ROW, row, "min-w-0 flex-1 border-none bg-transparent text-left font-medium text-fg-muted hover:bg-surface-hover hover:text-fg", !onkindfold && "pointer-events-none"]}
+					class={[ROW, row, "min-w-0 flex-1 border-none bg-transparent text-left font-medium text-(--text-2) hover:bg-(--hover) hover:text-fg", !onkindfold && "pointer-events-none"]}
 					aria-expanded={!section.folded}
 					data-nav-section-fold={section.id}
 					onclick={() => onkindfold?.(section.id)}
 				>
-					<svelte:element this={section.group ? "h4" : "h3"} class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</svelte:element>
-					<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? section.items.length}</span>
+					<svelte:element this={section.group ? "h4" : "h3"} class="m-0 min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) font-medium">{section.label}</svelte:element>
+					<span class="flex-none font-normal text-(--text-2)" data-nav-count>{section.total ?? section.items.length}</span>
 				</button>
 				{@render headActions(section)}
 				<span class="mr-1 flex flex-none"><IconButton label={section.folded ? `Show ${section.label}` : `Fold ${section.label}`} size={roomy ? 44 : 24} toggle active={!section.folded} data-nav-section-fold={section.id} onclick={() => onkindfold?.(section.id)}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></IconButton></span>
@@ -627,33 +627,33 @@
 			<div class="group/fold flex min-w-0 items-center" data-nav-folder={section.folder ? section.id : undefined} data-open={section.folder && !section.folded ? "" : undefined}>
 				<button
 					type="button"
-					class={[ROW, row, "min-w-0 flex-1 border-none bg-transparent text-left font-medium hover:bg-surface-hover hover:text-fg", section.folder ? "text-fg" : "text-fg-muted", !onkindfold && "pointer-events-none"]}
+					class={[ROW, row, "min-w-0 flex-1 border-none bg-transparent text-left font-medium hover:bg-(--hover) hover:text-fg", section.folder ? "text-fg" : "text-(--text-2)", !onkindfold && "pointer-events-none"]}
 					aria-expanded={!section.folded}
 					data-nav-section-fold={section.id}
 					onclick={() => onkindfold?.(section.id)}
 				>
-					{#if section.folder}<Icon name={section.folded ? "folder" : "folder-open"} size={16} class="flex-none text-fg-muted" />{/if}
-					<svelte:element this={section.group || section.folder ? "h4" : "h3"} class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</svelte:element>
-					<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? section.items.length}</span>
-					<Icon name={section.folded ? "chevron-right" : "chevron-down"} size={16} class="flex-none text-fg-muted" />
+					{#if section.folder}<Icon name={section.folded ? "folder" : "folder-open"} size={16} class="flex-none text-(--text-2)" />{/if}
+					<svelte:element this={section.group || section.folder ? "h4" : "h3"} class="m-0 min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) font-medium">{section.label}</svelte:element>
+					<span class="flex-none font-normal text-(--text-2)" data-nav-count>{section.total ?? section.items.length}</span>
+					<Icon name={section.folded ? "chevron-right" : "chevron-down"} size={16} class="flex-none text-(--text-2)" />
 				</button>
 				{@render headActions(section)}
 			</div>
 		{:else if section.add || section.menu?.length}
 			<!-- A heading that does not fold but makes something: Messages' "+" starts a conversation, as a folder's "+" adds to it. -->
 			<div class="group/fold flex min-w-0 items-center" data-nav-section-head={section.id}>
-				<h3 class={[ROW, row, "m-0 min-w-0 flex-1 font-medium text-fg-muted"]}><span class="min-w-0 flex-1 truncate">{section.label}</span></h3>
+				<h3 class={[ROW, row, "m-0 min-w-0 flex-1 font-medium text-(--text-2)"]}><span class="min-w-0 flex-1 truncate">{section.label}</span></h3>
 				{@render headActions(section)}
 			</div>
 		{:else}
-			<h3 class={[ROW, row, "m-0 font-medium text-fg-muted"]}>{section.label}</h3>
+			<h3 class={[ROW, row, "m-0 font-medium text-(--text-2)"]}>{section.label}</h3>
 		{/if}
 		{#if !section.folded && section.body}
 			<div class="min-w-0 px-2" data-nav-section-body={section.id}>{@render section.body(section.id)}</div>
 		{:else if !section.folded}
 			{#each live as item, index (item.id)}{@render docRow(item, pinnedHere ? index : null, section.id)}{/each}
 			{#if archived.length}
-				<button type="button" class={[ROW, row, "border-none bg-transparent text-left text-fg-muted hover:bg-surface-hover"]} style:padding-left="24px" aria-expanded={archivedShown} data-nav-archived={section.id} onclick={() => toggleArchived(section.id)}>
+				<button type="button" class={[ROW, row, "border-none bg-transparent text-left text-(--text-2) hover:bg-(--hover)"]} style:padding-left="24px" aria-expanded={archivedShown} data-nav-archived={section.id} onclick={() => toggleArchived(section.id)}>
 					<Icon name={archivedShown ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
 					<span class="min-w-0 flex-1 truncate">Archived</span>
 					<span class="flex-none">{archived.length}</span>
@@ -661,18 +661,18 @@
 				{#if archivedShown}{#each archived as item (item.id)}{@render docRow(item, null, section.id)}{/each}{/if}
 			{/if}
 			{#if !section.items.length && section.empty}
-				<span class={[ROW, row, "text-fg-muted"]} data-nav-empty={section.id}>{section.empty}</span>
+				<span class={[ROW, row, "text-(--text-2)"]} data-nav-empty={section.id}>{section.empty}</span>
 			{/if}
 			{#each section.links ?? [] as link (link.id)}{@render navLink(link)}{/each}
 			{#if section.more && "onselect" in section.more}
 				{@const toggle = section.more}
-				<button type="button" class={[ROW, row, "border-none bg-transparent text-left text-fg hover:bg-surface-hover"]} aria-expanded={toggle.expanded} aria-controls={`${uid}-section-${section.id}`} data-nav-section-more={section.id} data-expanded={toggle.expanded ? "" : undefined} onclick={toggle.onselect}>
-					<Icon name={toggle.expanded ? "chevron-up" : "chevron-down"} size={14} class="flex-none text-fg-muted" />
+				<button type="button" class={[ROW, row, "border-none bg-transparent text-left text-fg hover:bg-(--hover)"]} aria-expanded={toggle.expanded} aria-controls={`${uid}-section-${section.id}`} data-nav-section-more={section.id} data-expanded={toggle.expanded ? "" : undefined} onclick={toggle.onselect}>
+					<Icon name={toggle.expanded ? "chevron-up" : "chevron-down"} size={14} class="flex-none text-(--text-2)" />
 					<span class="min-w-0 flex-1 truncate">{toggle.label}</span>
 				</button>
 			{:else if section.more}
 				{@const link = section.more}
-				<a href={link.href} class={[ROW, row, "text-fg hover:bg-surface-hover"]} data-nav-section-more={section.id} onclick={(event) => go(event, link.href)}>{link.label}</a>
+				<a href={link.href} class={[ROW, row, "text-fg hover:bg-(--hover)"]} data-nav-section-more={section.id} onclick={(event) => go(event, link.href)}>{link.label}</a>
 			{/if}
 		{/if}
 	</section>
@@ -688,7 +688,7 @@
 	<span class="min-w-0 flex-1 truncate">{place.label}</span>
 	{#if place.dot}<Dot tone={place.dot.tone} label={place.dot.label} data-nav-place-dot={place.dot.tone} />{/if}
 	{#if place.count !== undefined}<span class={["flex-none font-normal", aside(place.current)]} data-nav-count>{place.count}</span>{/if}
-	{#if place.keys && !roomy}<kbd class={["flex-none border-none bg-transparent p-0 font-sans text-small font-normal", aside(place.current)]}>{place.keys}</kbd>{/if}
+	{#if place.keys && !roomy}<kbd class={["flex-none border-none bg-transparent p-0 font-sans text-(length:--text-sm)/(--lh) font-normal", aside(place.current)]}>{place.keys}</kbd>{/if}
 {/snippet}
 
 {#snippet placeRow(place: NavPlace)}
@@ -714,9 +714,9 @@
 	</div>
 	{#if context}{@render context()}{/if}
 	{#if onnew}
-		<button type="button" class={[ROW, row, "flex-none border border-line-strong bg-transparent font-medium text-fg transition-colors duration-150 hover:bg-surface-hover"]} aria-keyshortcuts="Control+J Meta+J" data-new-project onclick={onnew}>
+		<button type="button" class={[ROW, row, "flex-none border border-line-strong bg-transparent font-medium text-fg transition-colors duration-150 hover:bg-(--hover)"]} aria-keyshortcuts="Control+J Meta+J" data-new-project onclick={onnew}>
 			<Icon name="plus" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate text-left">New</span>
-			{#if newKeys && !roomy}<kbd class="flex-none border-none bg-transparent p-0 font-sans text-small font-normal text-fg-muted">{newKeys}</kbd>{/if}
+			{#if newKeys && !roomy}<kbd class="flex-none border-none bg-transparent p-0 font-sans text-(length:--text-sm)/(--lh) font-normal text-(--text-2)">{newKeys}</kbd>{/if}
 		</button>
 	{/if}
 	<nav class="flex flex-none flex-col gap-px pt-2" aria-label="Places" data-sidebar-places>

@@ -130,7 +130,7 @@
 			],
 		},
 	];
-	const directionPage = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>body{margin:0;font-family:system-ui,sans-serif;background:#111;color:#fff;display:grid;place-items:center;height:100vh}h1{font-size:120px;margin:0}p{font-size:28px;opacity:.7}</style></head><body><div><h1>Build together.</h1><p>One canvas, one spec, agents that ship.</p></div></body></html>`;
+	const directionPage = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>body{margin:0;font-family:system-ui,sans-serif;background:#111;color:#fff;display:grid;place-items:center;height:100vh}h1{font-size:7.5rem;margin:0}p{font-size:1.75rem;opacity:.7}</style></head><body><div><h1>Build together.</h1><p>One canvas, one spec, agents that ship.</p></div></body></html>`;
 	const directionPictures: Record<string, OptionPicture> = {
 		"uploads/board.png": { status: "image", src: "/marketing/board-light.png" },
 		"uploads/spec.png": { status: "image", src: "/marketing/spec-light.png" },
@@ -171,9 +171,9 @@
 		<MemberRow name={longEmail ? "Priya Nair" : "Hannah Lee"} email={longEmail ? "priya.nair.with.a.very.long.address@northport-international-holdings.dev" : "hannah@northport.dev"} seed="u1">
 			{#snippet trailing()}
 				{#if role === "Invited"}
-					<span class="text-small text-fg-muted">Invited</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Invited</span>
 				{:else}
-					<select aria-label="Role" bind:value={rows.role} class="rounded-control border border-line-strong bg-bg px-[8px] py-[5px] text-small text-fg">
+					<select aria-label="Role" bind:value={rows.role} class="rounded-(--r-2) border border-line-strong bg-bg px-[8px] py-[5px] text-(length:--text-sm)/(--lh) text-fg">
 						<option>Owner</option>
 						<option>Editor</option>
 						<option>Viewer</option>
@@ -183,15 +183,15 @@
 		</MemberRow>
 	</div>
 {:else if kind === "NotificationItem"}
-	<div class="flex w-[340px] max-w-full flex-col gap-[2px] rounded-panel border border-line-strong bg-surface p-[5px] shadow-overlay">
+	<div class="flex w-[340px] max-w-full flex-col gap-[2px] rounded-(--r-3) border border-line-strong bg-(--panel) p-[5px] shadow-overlay">
 		<NotificationItem kind={notificationKind as "needs_input"} {unread} {handled} title={notificationLine[0]} where={notificationLine[1]} text={handled ? "Answered from the CLI" : notificationLine[2]} when="2m ago" onselect={() => (event = notificationKind)} />
 	</div>
-	<span class="mt-2 block text-small text-fg-muted">Selected: {event}</span>
+	<span class="mt-2 block text-(length:--text-sm)/(--lh) text-(--text-2)">Selected: {event}</span>
 {:else if kind === "NotificationsPanel"}
-	<div class="flex h-[460px] w-[440px] max-w-full flex-col overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="flex h-[460px] w-[440px] max-w-full flex-col overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		<NotificationsPanel items={visibleRows} unread={2} filter={panelFilter} onfilter={(f) => (panelFilter = f)} onselect={(id) => (event = id)} onmarkall={() => (event = "Mark all as read")} onclear={() => (event = "Clear all")} settingsHref="#NotificationsPanel" />
 	</div>
-	<span class="mt-2 block text-small text-fg-muted">Event: {event}</span>
+	<span class="mt-2 block text-(length:--text-sm)/(--lh) text-(--text-2)">Event: {event}</span>
 {:else if kind === "QuestionOption"}
 	<div class="flex w-[420px] max-w-full flex-col gap-1.5" role="radiogroup" aria-label="Options">
 		<QuestionOption {framed} {label} hint={framed ? "screens.md does this today" : undefined} checked={isChecked} {disabled} onclick={() => (isChecked = !isChecked)} />

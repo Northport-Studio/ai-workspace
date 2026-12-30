@@ -165,11 +165,11 @@
 
 {#if kind === "FileTree"}
 	{#if tone === "dark"}
-		<div class="w-[260px] rounded-panel bg-bg p-[8px]">
+		<div class="w-[260px] rounded-(--r-3) bg-bg p-[8px]">
 			<FileTree tone="dark" {nodes} {busy} selection={picked} onpick={pick} ondelete={() => (last = `delete ${[...picked].join(", ")}`)} onclear={() => picked.clear()} onselect={(path) => (last = `open ${path}`)} ontoggle={toggle} onadd={add} onmenu={(node) => (last = `menu ${node.path}`)} onrowpointerdown={(node) => (last = `press ${node.path}`)} />
 		</div>
 	{:else}
-		<div class="paper w-[260px] rounded-panel border border-line bg-surface p-[8px] text-fg">
+		<div class="paper w-[260px] rounded-(--r-3) border border-line bg-(--panel) p-[8px] text-fg">
 			{#if browseOnly}
 				<FileTree {nodes} {selected} label="Files, browse only" onselect={(path) => (selected = path)} ontoggle={toggle} />
 			{:else}
@@ -178,13 +178,13 @@
 		</div>
 	{/if}
 {:else if kind === "FileTreeSection"}
-	<div class="flex w-[320px] flex-col gap-0.5 rounded-panel border border-line bg-surface p-2 text-fg">
+	<div class="flex w-[320px] flex-col gap-0.5 rounded-(--r-3) border border-line bg-(--panel) p-2 text-fg">
 		<FileTreeSection title="Workspace files">
 			<FileTree icons label="Workspace files" nodes={workspaceNodes} onselect={(path) => (last = `open ${path}`)} ontoggle={() => {}} onadd={add} onmenu={(node) => (last = `menu ${node.path}`)} />
 		</FileTreeSection>
 		{#if empty}
 			<FileTreeSection title="Repositories" count={0}>
-				<p class="m-0 px-2 py-1.5 text-small text-fg-muted">No repository is in the workspace yet. Add one, and its files can be read here.</p>
+				<p class="m-0 px-2 py-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">No repository is in the workspace yet. Add one, and its files can be read here.</p>
 			</FileTreeSection>
 		{:else}
 			<FileTreeSection title="Repositories" count={3}>
@@ -193,7 +193,7 @@
 		{/if}
 	</div>
 {:else if kind === "RepoFileHead"}
-	<div class={narrow ? "w-[360px] max-w-full border border-line bg-surface text-fg" : "w-full max-w-[860px] border border-line bg-surface text-fg"}>
+	<div class={narrow ? "w-[360px] max-w-full border border-line bg-(--panel) text-fg" : "w-full max-w-[860px] border border-line bg-(--panel) text-fg"}>
 		<RepoFileHead
 			crumbs={repoState === "long" ? ["atlas", "apps", "web", "src", "lib", "components", "billing", "a-very-long-file-name-that-does-not-fit.svelte"] : ["atlas", "docs", "design", "README.md"]}
 			branch={repoState === "long" ? "release/2026-10" : "main"}
@@ -208,7 +208,7 @@
 		<FileFinder variant={finder === "palette" ? "palette" : "field"} inline class="w-[260px]" query={finding} groups={finderGroups} onquery={(value) => (finding = value)} onpick={(id) => ((last = `open ${id}`), (finding = ""))} />
 	</div>
 {:else}
-	<button type="button" class="h-9 rounded-control border border-line-strong bg-surface px-3 text-small text-fg" onclick={() => (shown = true)}>Open notes.md</button>
+	<button type="button" class="h-9 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-sm)/(--lh) text-fg" onclick={() => (shown = true)}>Open notes.md</button>
 	{#if shown}
 		<FileDialog
 			name="notes.md"
@@ -225,8 +225,8 @@
 			onuse={(id) => (last = `use ${id}`)}
 			oncopy={say("copy path")}
 		>
-			<textarea class="h-full min-h-[240px] w-full resize-none border-0 bg-transparent p-4 font-mono text-small text-fg outline-none" readonly={mode === "preview"} oninput={() => (isDirty = true)}>{"# Notes\n\n- Start from the doc."}</textarea>
+			<textarea class="h-full min-h-[240px] w-full resize-none border-0 bg-transparent p-4 font-mono text-(length:--text-sm)/(--lh) text-fg outline-none" readonly={mode === "preview"} oninput={() => (isDirty = true)}>{"# Notes\n\n- Start from the doc."}</textarea>
 		</FileDialog>
 	{/if}
 {/if}
-{#if last}<p class="m-0 mt-2 font-mono text-small text-fg-muted" data-catalog-event>last: {last}</p>{/if}
+{#if last}<p class="m-0 mt-2 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" data-catalog-event>last: {last}</p>{/if}

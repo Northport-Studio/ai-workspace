@@ -184,15 +184,15 @@
 		items[next]?.focus();
 	}
 
-	const ROW = "flex min-h-9 w-full items-center gap-2.5 rounded-control border-none bg-transparent px-2.5 py-1.5 text-left text-body text-fg transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2 max-sm:min-h-11";
-	const TILE = "flex min-h-16 flex-col items-center justify-center gap-1 rounded-control border border-line bg-surface px-1 py-2 text-small text-fg transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2";
+	const ROW = "flex min-h-9 w-full items-center gap-2.5 rounded-(--r-2) border-none bg-transparent px-2.5 py-1.5 text-left text-(length:--text-md)/(--lh) text-fg transition-colors duration-150 hover:bg-(--hover) focus-visible:bg-(--hover) focus-visible:-outline-offset-2 max-sm:min-h-11";
+	const TILE = "flex min-h-16 flex-col items-center justify-center gap-1 rounded-(--r-2) border border-line bg-(--panel) px-1 py-2 text-(length:--text-sm)/(--lh) text-fg transition-colors duration-150 hover:bg-(--hover) focus-visible:bg-(--hover) focus-visible:-outline-offset-2";
 </script>
 
 {#snippet row(label: string, glyph: IconName, run: (() => void) | undefined, hint?: string, command?: string, tone: "default" | "danger" = "default")}
 	<button type="button" role="menuitem" class={cx(ROW, tone === "danger" && "text-danger-text")} data-doc-command={command} onclick={() => choose(run)}>
-		<Icon name={glyph} size={16} class={cx("flex-none", tone === "danger" ? "text-danger-text" : "text-fg-muted")} />
+		<Icon name={glyph} size={16} class={cx("flex-none", tone === "danger" ? "text-danger-text" : "text-(--text-2)")} />
 		<span class="min-w-0 flex-1 truncate">{label}</span>
-		{#if hint}<span class="flex-none text-small text-fg-muted">{hint}</span>{/if}
+		{#if hint}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{hint}</span>{/if}
 	</button>
 {/snippet}
 
@@ -203,24 +203,24 @@
 	role="menu"
 	aria-label={`${NAV_ITEM_KIND[kind]} ${title}`}
 	tabindex="-1"
-	class="z-[60] flex w-[300px] max-w-[calc(100vw-16px)] flex-col rounded-panel border border-line bg-surface p-1 text-fg shadow-overlay outline-none"
+	class="z-[60] flex w-[300px] max-w-[calc(100vw-16px)] flex-col rounded-(--r-3) border border-line bg-(--panel) p-1 text-fg shadow-overlay outline-none"
 	data-nav-item-menu={kind}
 	onkeydown={keydown}
 >
 	<div class="flex items-start gap-3 px-2.5 pb-2 pt-2">
-		<span class="grid size-9 flex-none place-items-center rounded-control border border-line text-fg-muted" aria-hidden="true"><Icon name={icon} size={16} /></span>
+		<span class="grid size-9 flex-none place-items-center rounded-(--r-2) border border-line text-(--text-2)" aria-hidden="true"><Icon name={icon} size={16} /></span>
 		<div class="min-w-0 flex-1">
-			<p class="m-0 truncate text-small font-semibold text-fg" title={title}>{title}</p>
-			<p class="m-0 text-small text-fg-muted" data-nav-item-meta>{meta}</p>
+			<p class="m-0 truncate text-(length:--text-sm)/(--lh) font-semibold text-fg" title={title}>{title}</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-nav-item-meta>{meta}</p>
 		</div>
 	</div>
 	{#if summary || facts.length}
-		<div class="mx-1 mb-1 flex flex-col gap-1.5 rounded-control bg-bg-subtle px-2.5 py-2" data-nav-item-details>
-			{#if summary}<p class="m-0 line-clamp-3 text-small text-fg" data-nav-item-summary>{summary}</p>{/if}
+		<div class="mx-1 mb-1 flex flex-col gap-1.5 rounded-(--r-2) bg-bg-subtle px-2.5 py-2" data-nav-item-details>
+			{#if summary}<p class="m-0 line-clamp-3 text-(length:--text-sm)/(--lh) text-fg" data-nav-item-summary>{summary}</p>{/if}
 			{#if facts.length}
-				<dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-small">
+				<dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-(length:--text-sm)/(--lh)">
 					{#each facts as fact (fact.label)}
-						<dt class="text-fg-muted">{fact.label}</dt>
+						<dt class="text-(--text-2)">{fact.label}</dt>
 						<dd class="m-0 truncate text-fg" title={fact.value} data-nav-item-fact={fact.label}>{fact.value}</dd>
 					{/each}
 				</dl>
@@ -229,44 +229,44 @@
 	{/if}
 	{#if onstartwork || onnewchat || onopenbeside}
 		<div class="grid grid-cols-3 gap-1 px-1 pb-1">
-			{#if onstartwork}<button type="button" role="menuitem" class={TILE} data-nav-item-command="start-work" onclick={() => choose(onstartwork)}><Icon name="play" size={16} class="text-fg-muted" /><span>New project</span></button>{/if}
-			{#if onnewchat}<button type="button" role="menuitem" class={TILE} data-nav-item-command="new-chat" onclick={() => choose(onnewchat)}><Icon name="message-square" size={16} class="text-fg-muted" /><span>New chat</span></button>{/if}
-			{#if onopenbeside}<button type="button" role="menuitem" class={TILE} data-nav-item-command="open-beside" onclick={() => choose(onopenbeside)}><Icon name="panel-right" size={16} class="text-fg-muted" /><span>Open beside</span></button>{/if}
+			{#if onstartwork}<button type="button" role="menuitem" class={TILE} data-nav-item-command="start-work" onclick={() => choose(onstartwork)}><Icon name="play" size={16} class="text-(--text-2)" /><span>New project</span></button>{/if}
+			{#if onnewchat}<button type="button" role="menuitem" class={TILE} data-nav-item-command="new-chat" onclick={() => choose(onnewchat)}><Icon name="message-square" size={16} class="text-(--text-2)" /><span>New chat</span></button>{/if}
+			{#if onopenbeside}<button type="button" role="menuitem" class={TILE} data-nav-item-command="open-beside" onclick={() => choose(onopenbeside)}><Icon name="panel-right" size={16} class="text-(--text-2)" /><span>Open beside</span></button>{/if}
 		</div>
 	{/if}
 	{#if hasContext}
-		<p class="m-0 px-2.5 pb-1 pt-2 text-small font-semibold text-fg-muted">Use it as context</p>
+		<p class="m-0 px-2.5 pb-1 pt-2 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Use it as context</p>
 		{#if onaddtocomposer}{@render row("Add to the open composer", "plus", onaddtocomposer, "drag", "add-to-composer")}{/if}
 		{#if onmention}{@render row("Mention in this chat", "user", onmention, "@", "mention")}{/if}
 		{#if onattach && attachTargets.length}
 			<button
 				type="button"
 				role="menuitem"
-				class={cx(ROW, referring && listing === "attach" && "bg-surface-active hover:bg-surface-active")}
+				class={cx(ROW, referring && listing === "attach" && "bg-(--press) hover:bg-(--press)")}
 				aria-haspopup="menu"
 				aria-expanded={!!referring && listing === "attach"}
 				data-nav-item-refer
 				data-nav-item-attach
 				onclick={(event) => toggleRefer(event.currentTarget, "attach")}
 			>
-				<Icon name="paperclip" size={16} class="flex-none text-fg-muted" />
+				<Icon name="paperclip" size={16} class="flex-none text-(--text-2)" />
 				<span class="min-w-0 flex-1 truncate">Attach to…</span>
-				<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />
+				<Icon name="chevron-right" size={14} class="flex-none text-(--text-2)" />
 			</button>
 		{/if}
 		{#if onreference && targets.length}
 			<button
 				type="button"
 				role="menuitem"
-				class={cx(ROW, referring && listing === "reference" && "bg-surface-active hover:bg-surface-active")}
+				class={cx(ROW, referring && listing === "reference" && "bg-(--press) hover:bg-(--press)")}
 				aria-haspopup="menu"
 				aria-expanded={!!referring && listing === "reference"}
 				data-nav-item-refer
 				onclick={(event) => toggleRefer(event.currentTarget, "reference")}
 			>
-				<Icon name="link" size={16} class="flex-none text-fg-muted" />
+				<Icon name="link" size={16} class="flex-none text-(--text-2)" />
 				<span class="min-w-0 flex-1 truncate">Reference in…</span>
-				<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />
+				<Icon name="chevron-right" size={14} class="flex-none text-(--text-2)" />
 			</button>
 		{/if}
 	{/if}
@@ -274,7 +274,7 @@
 		<div role="separator" class="my-1 h-px flex-none bg-line"></div>
 		{#if href}
 			<a role="menuitem" class={cx(ROW, "no-underline")} href={href} target="_blank" rel="noopener" data-doc-command="open-new-tab" onclick={() => choose(undefined)}>
-				<Icon name="external-link" size={16} class="flex-none text-fg-muted" />
+				<Icon name="external-link" size={16} class="flex-none text-(--text-2)" />
 				<span class="min-w-0 flex-1 truncate">Open in new tab</span>
 			</a>
 		{/if}
@@ -302,16 +302,16 @@
 		role="menu"
 		aria-label={listing === "attach" ? `Attach ${title} to` : `Reference ${title} in`}
 		tabindex="-1"
-		class="z-[61] flex max-h-[min(420px,calc(100dvh-16px))] w-[270px] max-w-[calc(100vw-16px)] flex-col rounded-panel border border-line bg-surface p-1 text-fg shadow-overlay outline-none"
+		class="z-[61] flex max-h-[min(420px,calc(100dvh-16px))] w-[270px] max-w-[calc(100vw-16px)] flex-col rounded-(--r-3) border border-line bg-(--panel) p-1 text-fg shadow-overlay outline-none"
 		data-nav-item-targets
 		onkeydown={keydown}
 	>
-		<label class="m-1 flex h-9 flex-none items-center gap-2 rounded-control border border-line-strong bg-surface px-2.5">
-			<Icon name="search" size={14} class="flex-none text-fg-muted" />
+		<label class="m-1 flex h-9 flex-none items-center gap-2 rounded-(--r-2) border border-line-strong bg-(--panel) px-2.5">
+			<Icon name="search" size={14} class="flex-none text-(--text-2)" />
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
 				type="search"
-				class="min-w-0 flex-1 border-none bg-transparent text-small text-fg outline-none! placeholder:text-fg-muted"
+				class="min-w-0 flex-1 border-none bg-transparent text-(length:--text-sm)/(--lh) text-fg outline-none! placeholder:text-(--text-2)"
 				placeholder={listing === "attach" ? "Find a project or doc" : "Find a doc"}
 				aria-label={listing === "attach" ? "Find a project or doc" : "Find a doc"}
 				autofocus
@@ -323,20 +323,20 @@
 		</label>
 		<div class="min-h-0 flex-1 overflow-y-auto">
 			{#each shown as group (group.heading)}
-				{#if group.heading}<p class="m-0 px-2.5 pb-1 pt-2 text-small font-semibold text-fg-muted">{group.heading}</p>{/if}
+				{#if group.heading}<p class="m-0 px-2.5 pb-1 pt-2 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">{group.heading}</p>{/if}
 				{#each group.items as target (target.id)}
 					<button type="button" role="menuitem" class={ROW} data-nav-item-target={target.id} data-attach-target={listing === "attach" ? target.id : undefined} onclick={() => {
 						// Read before the menu closes: a host that drops the menu's props on close would lose it.
 						const act = listing === "attach" ? onattach : onreference;
 						choose(() => act?.(target));
 					}}>
-						<Icon name={target.icon} size={16} class="flex-none text-fg-muted" />
+						<Icon name={target.icon} size={16} class="flex-none text-(--text-2)" />
 						<span class="min-w-0 flex-1 truncate">{target.title}</span>
-						{#if target.detail ?? target.kind !== "doc"}<span class="flex-none text-small text-fg-muted">{target.detail ?? target.kind}</span>{/if}
+						{#if target.detail ?? target.kind !== "doc"}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{target.detail ?? target.kind}</span>{/if}
 					</button>
 				{/each}
 			{:else}
-				<p class="m-0 px-2.5 py-3 text-small text-fg-muted">Nothing matches.</p>
+				<p class="m-0 px-2.5 py-3 text-(length:--text-sm)/(--lh) text-(--text-2)">Nothing matches.</p>
 			{/each}
 		</div>
 	</div>

@@ -20,14 +20,14 @@
 	let { port, onpublish, onopen, ondismiss, onquiet }: Props = $props();
 </script>
 
-<div class="flex flex-col gap-2 rounded-panel border border-line bg-bg-subtle p-3" role="status" data-port-notice={port}>
+<div class="flex flex-col gap-2 rounded-(--r-3) border border-line bg-bg-subtle p-3" role="status" data-port-notice={port}>
 	<div class="flex items-start gap-2">
-		<Icon name="globe" size={16} class="mt-0.5 flex-none text-fg-muted" />
+		<Icon name="globe" size={16} class="mt-0.5 flex-none text-(--text-2)" />
 		<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-			<span class="text-small font-semibold text-fg">Port {port} is listening in the box</span>
-			<span class="text-small text-fg-muted">It opens privately for people of this project. Publish it to give it an address of its own on a hosting computer, for your team or for anyone.</span>
+			<span class="text-(length:--text-sm)/(--lh) font-semibold text-fg">Port {port} is listening in the box</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">It opens privately for people of this project. Publish it to give it an address of its own on a hosting computer, for your team or for anyone.</span>
 		</div>
-		<button type="button" class="flex size-7 flex-none cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Dismiss" data-port-notice-dismiss onclick={ondismiss}><Icon name="x" size={14} /></button>
+		<button type="button" class="flex size-7 flex-none cursor-pointer items-center justify-center rounded-(--r-2) border-0 bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg" aria-label="Dismiss" data-port-notice-dismiss onclick={ondismiss}><Icon name="x" size={14} /></button>
 	</div>
 	<div class="flex flex-wrap items-center gap-2 pl-6">
 		{#if onpublish}
@@ -37,6 +37,6 @@
 			<span class="contents" data-port-notice-open><Button size="sm" variant="ghost" onclick={onopen}><Icon name="external-link" size={14} />Open privately</Button></span>
 		{/if}
 		<span class="flex-1"></span>
-		<button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg" data-port-notice-quiet onclick={onquiet}>Don't ask in this project</button>
+		<button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 hover:text-fg" data-port-notice-quiet onclick={onquiet}>Don't ask in this project</button>
 	</div>
 </div>

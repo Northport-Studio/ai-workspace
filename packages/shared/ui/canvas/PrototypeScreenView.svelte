@@ -147,12 +147,12 @@
 <div class="flex min-w-0 flex-col gap-3" data-screen-view={currentId}>
 	{#if !phone && !embedded}
 		<ScreenStrip {thumbs} {currentId} onstep={onscreen}>
-			{#snippet lead()}<button type="button" class="inline-flex h-8 flex-none items-center gap-2 rounded-control border-none bg-transparent px-3 text-small font-medium text-fg hover:bg-surface-hover" data-all-screens onclick={onall}><Icon name="arrow-left" size={16} />All screens</button>{/snippet}
+			{#snippet lead()}<button type="button" class="inline-flex h-8 flex-none items-center gap-2 rounded-(--r-2) border-none bg-transparent px-3 text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)" data-all-screens onclick={onall}><Icon name="arrow-left" size={16} />All screens</button>{/snippet}
 			{@render actions()}
 		</ScreenStrip>
 	{/if}
 	{#if canEdit}
-		<p class="m-0 flex min-w-0 items-center gap-2 text-small text-fg-muted" data-screen-pin-hint>
+		<p class="m-0 flex min-w-0 items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-screen-pin-hint>
 			<Icon name="pin" size={14} class="flex-none text-accent-text" />
 			<span class="min-w-0">{phone ? "Tap anywhere on the screen to pin a comment to that spot." : onarea ? "Click a spot or drag over an area to comment." : "Click anywhere on the screen to pin a comment to that spot."}{#if words.length && onquote}{" "}Select text below to comment on the words.{/if}</span>
 		</p>
@@ -160,7 +160,7 @@
 	{#if compared && today && phone}
 		<!-- A phone has no room for both: today's page instead of the screen, until Compare is pressed again. -->
 		<div class="flex min-w-0 flex-col gap-2" data-screen-today>
-			<span class="text-small font-medium text-fg-muted">Today, as the page is now</span>
+			<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Today, as the page is now</span>
 			<ZoomImage src={today} alt="{name} today" canvas frame="w-full" controls="start" />
 		</div>
 	{/if}
@@ -168,11 +168,11 @@
 	<div class={["min-w-0", compared && !phone && "grid grid-cols-2 gap-3", compared && phone && "hidden"]} onpointermove={track} onpointerleave={() => (hover = null)}>
 		{#if compared && today && !phone}
 			<div class="flex min-w-0 flex-col gap-2" data-screen-today>
-				<span class="text-small font-medium text-fg-muted">Today</span>
+				<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Today</span>
 				<ZoomImage src={today} alt="{name} today" canvas frame="w-full" controls="none" />
 			</div>
 		{/if}
-		{#if compared && !phone}<div class="flex min-w-0 flex-col gap-2"><span class="text-small font-medium text-fg-muted">This round</span>{@render picture()}</div>{:else}{@render picture()}{/if}
+		{#if compared && !phone}<div class="flex min-w-0 flex-col gap-2"><span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">This round</span>{@render picture()}</div>{:else}{@render picture()}{/if}
 	</div>
 	{#snippet picture()}
 		<ZoomImage
@@ -194,17 +194,17 @@
 		<div class="flex items-center gap-2">{@render actions()}</div>
 	{/if}
 	{#if words.length && onquote && canEdit}
-		<details class="min-w-0 rounded-panel border border-line" data-screen-words={words.length}>
-			<summary class="cursor-pointer px-3 py-2 text-small font-medium">The words on this screen</summary>
+		<details class="min-w-0 rounded-(--r-3) border border-line" data-screen-words={words.length}>
+			<summary class="cursor-pointer px-3 py-2 text-(length:--text-sm)/(--lh) font-medium">The words on this screen</summary>
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div class="flex flex-col gap-1 border-t border-line px-3 py-2 text-small select-text" onmouseup={selected} data-screen-words-list>
+			<div class="flex flex-col gap-1 border-t border-line px-3 py-2 text-(length:--text-sm)/(--lh) select-text" onmouseup={selected} data-screen-words-list>
 				{#each words as word, i (i)}<p class="m-0">{word}</p>{/each}
 			</div>
 		</details>
 	{/if}
 	{#if canEdit && oncomment && !embedded}
 		{@const ready = (!!draft.trim() || attachments.length > 0) && !attachments.some((a) => !!a.error || (a.progress !== undefined && a.progress < 1))}
-		<div class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3" role="form" aria-label="Comment on {name}" data-screen-comment-box={currentId}>
+		<div class="flex min-w-0 flex-col gap-2 rounded-(--r-3) border border-line bg-(--panel) p-3" role="form" aria-label="Comment on {name}" data-screen-comment-box={currentId}>
 			<Composer variant="comment"
 				label="Comment on this screen"
 				value={draft}
@@ -224,7 +224,7 @@
 			>
 				{#snippet actions()}
 					<div class={["flex min-w-0 gap-2", phone ? "flex-col" : "flex-wrap items-center"]}>
-						<span class="min-w-0 flex-[1_1_16rem] text-small text-fg-muted">For the whole screen. To point at one spot, click it on the screen above.</span>
+						<span class="min-w-0 flex-[1_1_16rem] text-(length:--text-sm)/(--lh) text-(--text-2)">For the whole screen. To point at one spot, click it on the screen above.</span>
 						<div class="ml-auto flex flex-none items-center gap-2">
 							{#if comments}<Button variant="secondary" size={phone ? "lg" : "md"} onclick={oncomments}>{comments === 1 ? "Show 1 comment" : `Show ${comments} comments`}</Button>{/if}
 							<Button variant="primary" size={phone ? "lg" : "md"} disabled={!ready} onclick={() => oncomment()}>Comment</Button>
@@ -241,11 +241,11 @@
 	<div class="pointer-events-none absolute inset-0" data-screen-picture>
 		{#each pins as pin (pin.id)}
 			{#if pin.w && pin.h}
-				<span class="absolute rounded-control border-2 border-dashed border-info bg-info-bg/30" style:left="{(pin.x * 100).toFixed(2)}%" style:top="{(pin.y * 100).toFixed(2)}%" style:width="{(pin.w * 100).toFixed(2)}%" style:height="{(pin.h * 100).toFixed(2)}%" data-area={pin.id}></span>
+				<span class="absolute rounded-(--r-2) border-2 border-dashed border-info bg-info-bg/30" style:left="{(pin.x * 100).toFixed(2)}%" style:top="{(pin.y * 100).toFixed(2)}%" style:width="{(pin.w * 100).toFixed(2)}%" style:height="{(pin.h * 100).toFixed(2)}%" data-area={pin.id}></span>
 			{/if}
 			<button
 				type="button"
-				class={["pointer-events-auto absolute left-0 top-0 grid size-7 place-items-center rounded-full border-2 border-bg bg-accent p-0 text-small font-semibold text-accent-contrast shadow-overlay", openPin?.id === pin.id && "ring-2 ring-accent-text ring-offset-2 ring-offset-bg"]}
+				class={["pointer-events-auto absolute left-0 top-0 grid size-7 place-items-center rounded-full border-2 border-bg bg-accent p-0 text-(length:--text-sm)/(--lh) font-semibold text-accent-contrast shadow-overlay", openPin?.id === pin.id && "ring-2 ring-accent-text ring-offset-2 ring-offset-bg"]}
 				style:left="{(pin.x * 100).toFixed(2)}%"
 				style:top="{(pin.y * 100).toFixed(2)}%"
 				style:transform="translate(-50%, -50%) scale({1 / scale})"
@@ -257,11 +257,11 @@
 			>
 		{/each}
 		{#if openPin?.id === "new" && openPin.w && openPin.h}
-			<span class="absolute rounded-control border-2 border-dashed border-info bg-info-bg/30" style:left="{(openPin.x * 100).toFixed(2)}%" style:top="{(openPin.y * 100).toFixed(2)}%" style:width="{(openPin.w * 100).toFixed(2)}%" style:height="{(openPin.h * 100).toFixed(2)}%" data-area-new></span>
+			<span class="absolute rounded-(--r-2) border-2 border-dashed border-info bg-info-bg/30" style:left="{(openPin.x * 100).toFixed(2)}%" style:top="{(openPin.y * 100).toFixed(2)}%" style:width="{(openPin.w * 100).toFixed(2)}%" style:height="{(openPin.h * 100).toFixed(2)}%" data-area-new></span>
 		{/if}
 		{#if openPin?.id === "new"}
 			<span
-				class="absolute left-0 top-0 grid size-7 place-items-center rounded-full border-2 border-dashed border-accent-text bg-surface text-small font-semibold text-accent-text"
+				class="absolute left-0 top-0 grid size-7 place-items-center rounded-full border-2 border-dashed border-accent-text bg-(--panel) text-(length:--text-sm)/(--lh) font-semibold text-accent-text"
 				style:left="{(openPin.x * 100).toFixed(2)}%"
 				style:top="{(openPin.y * 100).toFixed(2)}%"
 				style:transform="translate(-50%, -50%) scale({1 / scale})"
@@ -274,19 +274,19 @@
 <!-- Outside the zoomed layer, from where the pin is on screen: readable at any zoom. -->
 {#snippet floating(at: ZoomPlace)}
 	{#if hover && !openPin}
-		<span class="pointer-events-none absolute z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-control bg-accent px-2 py-1 text-small font-medium text-accent-contrast shadow-overlay" style={`left:${hover.x + 14}px;top:${hover.y + 14}px`} data-screen-pin-cursor><Icon name="message-circle" size={12} />Click to comment</span>
+		<span class="pointer-events-none absolute z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-(--r-2) bg-accent px-2 py-1 text-(length:--text-sm)/(--lh) font-medium text-accent-contrast shadow-overlay" style={`left:${hover.x + 14}px;top:${hover.y + 14}px`} data-screen-pin-cursor><Icon name="message-circle" size={12} />Click to comment</span>
 	{/if}
 	{#if popover && !phone && (openPin || commentsOpen)}{@render popover(openPin ? placed(openPin, at) : commentsPlace)}{/if}
 {/snippet}
 
 {#snippet actions()}
-	<button type="button" aria-expanded={commentsOpen} aria-label={comments ? `${comments} comment${comments === 1 ? "" : "s"} on ${name}` : `Comment on ${name}`} class={["inline-flex h-8 flex-none items-center gap-1 rounded-control border px-2 text-small font-medium", commentsOpen ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line bg-transparent text-fg hover:bg-surface-hover"]} data-screen-comments-button={currentId} onclick={oncomments}><Icon name="message-square" size={14} />{comments || "+"}</button>
-	<button type="button" aria-pressed={kept} disabled={!canEdit} title={kept ? "Kept: click to leave it out of the next round" : "Not kept: click to keep it"} class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border border-line bg-transparent px-2 text-small font-medium", kept ? "text-fg" : "text-fg-muted", canEdit && "hover:bg-surface-hover"]} data-screen-kept={currentId} onclick={() => onkept(!kept)}>
+	<button type="button" aria-expanded={commentsOpen} aria-label={comments ? `${comments} comment${comments === 1 ? "" : "s"} on ${name}` : `Comment on ${name}`} class={["inline-flex h-8 flex-none items-center gap-1 rounded-(--r-2) border px-2 text-(length:--text-sm)/(--lh) font-medium", commentsOpen ? "border-accent-text bg-(--accent-soft) text-accent-text" : "border-line bg-transparent text-fg hover:bg-(--hover)"]} data-screen-comments-button={currentId} onclick={oncomments}><Icon name="message-square" size={14} />{comments || "+"}</button>
+	<button type="button" aria-pressed={kept} disabled={!canEdit} title={kept ? "Kept: click to leave it out of the next round" : "Not kept: click to keep it"} class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-(--r-2) border border-line bg-transparent px-2 text-(length:--text-sm)/(--lh) font-medium", kept ? "text-fg" : "text-(--text-2)", canEdit && "hover:bg-(--hover)"]} data-screen-kept={currentId} onclick={() => onkept(!kept)}>
 		{#if kept}<Icon name="check" size={14} class="text-ok-text" />Kept{:else}<Icon name="ban" size={14} />Not kept{/if}
 	</button>
 	{#if today && oncompare}
-		<button type="button" aria-pressed={comparing} class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-control border px-2 text-small font-medium", comparing ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line bg-transparent text-fg hover:bg-surface-hover"]} data-screen-compare={comparing ? "on" : "off"} onclick={oncompare}><Icon name="eye" size={14} />{phone && comparing ? "Back to the screen" : "Compare with today"}</button>
+		<button type="button" aria-pressed={comparing} class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-(--r-2) border px-2 text-(length:--text-sm)/(--lh) font-medium", comparing ? "border-accent-text bg-(--accent-soft) text-accent-text" : "border-line bg-transparent text-fg hover:bg-(--hover)"]} data-screen-compare={comparing ? "on" : "off"} onclick={oncompare}><Icon name="eye" size={14} />{phone && comparing ? "Back to the screen" : "Compare with today"}</button>
 	{/if}
 	{#if phone}<span class="flex-1"></span>{/if}
-	{#if pageHref}<a href={pageHref} target="_blank" rel="noopener noreferrer" class="grid size-8 flex-none place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Open page" title="Open page"><Icon name="external-link" size={16} /></a>{/if}
+	{#if pageHref}<a href={pageHref} target="_blank" rel="noopener noreferrer" class="grid size-8 flex-none place-items-center rounded-(--r-2) text-(--text-2) hover:bg-(--hover) hover:text-fg" aria-label="Open page" title="Open page"><Icon name="external-link" size={16} /></a>{/if}
 {/snippet}

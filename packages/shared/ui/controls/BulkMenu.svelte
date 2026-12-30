@@ -48,7 +48,7 @@
 {/snippet}
 
 <Menu {anchor} {point} placement="bottom-end" {width} label={label ?? `Actions for ${count} selected`} {onclose} data={{ "data-selection-menu": String(count) }}>
-	<div class="truncate px-2.5 pt-1.5 pb-1 text-small text-fg-muted" data-selection-menu-count>{text ?? `${count} selected`}</div>
+	<div class="truncate px-2.5 pt-1.5 pb-1 text-(length:--text-sm)/(--lh) text-(--text-2)" data-selection-menu-count>{text ?? `${count} selected`}</div>
 	{#each plain as action (action.id)}{@render item(action)}{/each}
 	{#if danger.length}
 		{#if plain.length}<MenuDivider />{/if}

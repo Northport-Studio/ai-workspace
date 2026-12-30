@@ -83,7 +83,7 @@
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<div bind:this={page.listEl} class="mx-auto flex w-full max-w-[960px] flex-col gap-4 px-6 pb-28 pt-6 max-sm:px-4 max-sm:pt-4" data-board-list-view onkeydown={page.listKeys}>
 						{#if state.sync === "connecting"}
-							<p class="m-0 text-body text-fg-muted" role="status" data-board-list-state="loading">Loading this tab.</p>
+							<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)" role="status" data-board-list-state="loading">Loading this tab.</p>
 						{:else if sections.length === 0}
 							<EmptyState title={standalone ? "Nothing on this canvas yet" : "Nothing on this tab yet"} size="page"><span data-board-list-state="empty">{standalone ? "Add a note, an upload or a link with +, or what the workspace already has. Items show here in sections, and on the canvas where you place them." : "Add a note, a repository or a link from the bar above. Blocks show here in sections, and on the canvas where you place them."}</span></EmptyState>
 						{:else}

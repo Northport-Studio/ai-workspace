@@ -89,14 +89,14 @@
 	{#each rows as row (row.key)}
 		<button
 			type="button"
-			class="group relative flex w-full items-center gap-[6px] rounded-control border-0 bg-transparent py-[3px] pr-[6px] text-left text-small text-fg hover:bg-surface-hover"
+			class="group relative flex w-full items-center gap-[6px] rounded-(--r-2) border-0 bg-transparent py-[3px] pr-[6px] text-left text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover)"
 			style:padding-left={`${6 + row.depth * 12}px`}
 			data-tree-row={row.path}
 			{...!row.dir && fileRef ? resourceDrag(fileRef(row.path)) : {}}
 			onclick={() => (row.dir ? toggle(row.path) : onselect(row.path))}
 		>
 			{#if !row.dir && fileRef}<DragHandle />{/if}
-			<Icon name={row.dir ? (closed.has(row.path) ? "chevron-right" : "chevron-down") : "file"} size={14} class="flex-none text-fg-muted" />
+			<Icon name={row.dir ? (closed.has(row.path) ? "chevron-right" : "chevron-down") : "file"} size={14} class="flex-none text-(--text-2)" />
 			<span class={cx("min-w-0 flex-1 truncate", row.dir && "font-medium")}>{row.name}</span>
 			{#if row.additions}<span class="flex-none text-ok-text">+{row.additions}</span>{/if}
 			{#if row.deletions}<span class="flex-none text-danger-text">−{row.deletions}</span>{/if}

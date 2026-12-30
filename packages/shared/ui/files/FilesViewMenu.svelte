@@ -26,8 +26,8 @@
 	aria-expanded={open}
 	data-files-view-menu
 	class={[
-		"grid size-6 flex-none place-items-center rounded-control border-none bg-transparent p-0",
-		tone === "paper" ? "text-fg-muted hover:bg-surface-hover hover:text-fg" : "text-fg-muted hover:bg-surface-hover hover:text-fg",
+		"grid size-6 flex-none place-items-center rounded-(--r-2) border-none bg-transparent p-0",
+		tone === "paper" ? "text-(--text-2) hover:bg-(--hover) hover:text-fg" : "text-(--text-2) hover:bg-(--hover) hover:text-fg",
 	]}
 	onclick={() => (open = !open)}
 >

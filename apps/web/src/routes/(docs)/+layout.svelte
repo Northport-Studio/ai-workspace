@@ -46,8 +46,8 @@
 		search.show();
 	}
 
-	const LINK = "flex h-10 items-center rounded-control px-3 text-body font-medium text-fg no-underline hover:bg-surface-hover";
-	const OUTLINED = "flex items-center justify-center rounded-control border border-line-strong bg-surface px-3.5 text-body font-medium text-fg no-underline hover:bg-surface-hover";
+	const LINK = "flex h-10 items-center rounded-(--r-2) px-3 text-(length:--text-md)/(--lh) font-medium text-fg no-underline hover:bg-(--hover)";
+	const OUTLINED = "flex items-center justify-center rounded-(--r-2) border border-line-strong bg-(--panel) px-3.5 text-(length:--text-md)/(--lh) font-medium text-fg no-underline hover:bg-(--hover)";
 </script>
 
 <svelte:window onkeydown={keydown} />
@@ -58,7 +58,7 @@
 			<a href="/docs" class="flex flex-none items-center gap-2 text-fg no-underline" aria-label="Yard Docs home">
 				<Logo markOnly size={24} />
 				<span class="text-reading font-bold">Yard</span>
-				<span class="text-reading font-medium text-fg-muted">Docs</span>
+				<span class="text-reading font-medium text-(--text-2)">Docs</span>
 			</a>
 			<DocsSearchButton variant="field" open={search.open} onopen={() => search.show()} />
 			<div class="flex-1"></div>
@@ -70,7 +70,7 @@
 			<DocsSearchButton variant="icon" open={search.open} onopen={() => search.show()} />
 			<button
 				type="button"
-				class="inline-flex h-11 flex-none items-center gap-2 rounded-control border border-line-strong px-3 text-body font-medium text-fg min-[900px]:hidden {menuOpen ? 'bg-surface-active' : 'bg-surface hover:bg-surface-hover'}"
+				class="inline-flex h-11 flex-none items-center gap-2 rounded-(--r-2) border border-line-strong px-3 text-(length:--text-md)/(--lh) font-medium text-fg min-[900px]:hidden {menuOpen ? 'bg-(--press)' : 'bg-(--panel) hover:bg-(--hover)'}"
 				aria-expanded={menuOpen}
 				aria-controls={menuOpen ? "docs-menu" : undefined}
 				data-docs-menu

@@ -56,16 +56,16 @@
 	let { anchor, name, location, meta, edited, refs = [], placement = "top-start", status, lines = [], mark, image, error, inline = false, onenter, onleave, footer }: Props = $props();
 	const facts = $derived([meta, edited].filter(Boolean).join(" · "));
 
-	const CARD = "w-[360px] max-w-[calc(100vw-16px)] overflow-hidden rounded-panel border border-line-strong bg-surface text-fg shadow-overlay";
+	const CARD = "w-[360px] max-w-[calc(100vw-16px)] overflow-hidden rounded-(--r-3) border border-line-strong bg-(--panel) text-fg shadow-overlay";
 </script>
 
 {#snippet body()}
 	<div class="flex min-w-0 items-start gap-[8px] border-b border-line px-[10px] py-[8px]">
-		<Icon name="file" size={16} class="mt-0.5 flex-none text-fg-muted" />
+		<Icon name="file" size={16} class="mt-0.5 flex-none text-(--text-2)" />
 		<div class="flex min-w-0 flex-1 flex-col gap-[1px]">
-			<span class="truncate font-mono text-small text-fg">{name}</span>
-			<span class="truncate font-mono text-small text-fg-muted" title={location}>{location}</span>
-			{#if facts}<span class="truncate text-small text-fg-muted" data-file-peek-facts>{facts}</span>{/if}
+			<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-fg">{name}</span>
+			<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" title={location}>{location}</span>
+			{#if facts}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-file-peek-facts>{facts}</span>{/if}
 		</div>
 	</div>
 	{#if status === "loading"}
@@ -76,28 +76,28 @@
 		</div>
 	{:else if status === "ready"}
 		{#if lines.length}
-			<pre class="hljs-host m-0 max-h-[180px] overflow-hidden py-[6px] font-mono text-small"><code class="flex flex-col">{#each lines as line (line.n)}<span class={cx("flex min-w-0 gap-[10px] px-[10px]", line.n === mark && "bg-accent-subtle")}><span class="w-[28px] flex-none select-none text-right text-fg-muted">{line.n}</span><span class="min-w-0 whitespace-pre text-fg"><!-- eslint-disable-next-line svelte/no-at-html-tags -- escaped or highlighted by the caller -->{@html line.html}</span></span>{/each}</code></pre>
+			<pre class="hljs-host m-0 max-h-[180px] overflow-hidden py-[6px] font-mono text-(length:--text-sm)/(--lh)"><code class="flex flex-col">{#each lines as line (line.n)}<span class={cx("flex min-w-0 gap-[10px] px-[10px]", line.n === mark && "bg-accent-subtle")}><span class="w-[28px] flex-none select-none text-right text-(--text-2)">{line.n}</span><span class="min-w-0 whitespace-pre text-fg"><!-- eslint-disable-next-line svelte/no-at-html-tags -- escaped or highlighted by the caller -->{@html line.html}</span></span>{/each}</code></pre>
 		{:else}
-			<p class="m-0 px-[10px] py-[10px] text-small text-fg-muted">Empty file</p>
+			<p class="m-0 px-[10px] py-[10px] text-(length:--text-sm)/(--lh) text-(--text-2)">Empty file</p>
 		{/if}
 	{:else if status === "binary"}
 		{#if image}
-			<div class="grid place-items-center bg-bg px-[10px] py-[10px]"><img src={image} alt={name} class="max-h-[160px] max-w-full rounded-control object-contain" /></div>
+			<div class="grid place-items-center bg-bg px-[10px] py-[10px]"><img src={image} alt={name} class="max-h-[160px] max-w-full rounded-(--r-2) object-contain" /></div>
 		{:else}
-			<p class="m-0 px-[10px] py-[10px] text-small text-fg-muted">Binary file</p>
+			<p class="m-0 px-[10px] py-[10px] text-(length:--text-sm)/(--lh) text-(--text-2)">Binary file</p>
 		{/if}
 	{:else}
-		<p class="m-0 px-[10px] py-[10px] text-small text-fg-muted">{error || "Could not read the file."}</p>
+		<p class="m-0 px-[10px] py-[10px] text-(length:--text-sm)/(--lh) text-(--text-2)">{error || "Could not read the file."}</p>
 	{/if}
 	{#if refs.length}
 		<div class="flex flex-wrap items-center gap-[6px] border-t border-line px-[10px] py-[8px]" data-file-peek-refs>
-			<span class="text-small text-fg-muted">Referenced in</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Referenced in</span>
 			{#each refs as ref (ref.id)}
-				<span class="inline-flex h-6 min-w-0 max-w-full items-center gap-[6px] rounded-full border border-line bg-surface px-[8px] text-small text-fg"><Icon name={ref.icon} size={12} class="flex-none text-fg-muted" /><span class="truncate">{ref.label}</span></span>
+				<span class="inline-flex h-6 min-w-0 max-w-full items-center gap-[6px] rounded-full border border-line bg-(--panel) px-[8px] text-(length:--text-sm)/(--lh) text-fg"><Icon name={ref.icon} size={12} class="flex-none text-(--text-2)" /><span class="truncate">{ref.label}</span></span>
 			{/each}
 		</div>
 	{/if}
-	{#if footer !== null}<div class="border-t border-line px-[10px] py-[5px] text-small text-fg-muted">{footer ?? `Click to open${mark ? ` at line ${mark}` : ""}`}</div>{/if}
+	{#if footer !== null}<div class="border-t border-line px-[10px] py-[5px] text-(length:--text-sm)/(--lh) text-(--text-2)">{footer ?? `Click to open${mark ? ` at line ${mark}` : ""}`}</div>{/if}
 {/snippet}
 
 {#if inline}

@@ -17,8 +17,8 @@
 </script>
 
 <div class="flex flex-col gap-2 whitespace-normal">
-	<span class="text-small font-medium text-fg-muted">Save to history, {changes.length} {changes.length === 1 ? "change" : "changes"}</span>
-	<span class="break-words text-small text-fg">{changes.join(", ")}</span>
+	<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Save to history, {changes.length} {changes.length === 1 ? "change" : "changes"}</span>
+	<span class="break-words text-(length:--text-sm)/(--lh) text-fg">{changes.join(", ")}</span>
 	<input
 		value={message}
 		placeholder="Describe this change (optional)"
@@ -28,13 +28,13 @@
 		onkeydown={(e) => {
 			if (e.key === "Enter" && !e.isComposing && !blocked) onsave();
 		}}
-		class="h-9 rounded-control border border-line-strong bg-surface px-2.5 text-body text-fg transition-colors duration-150 placeholder:text-fg-muted"
+		class="h-9 rounded-(--r-2) border border-line-strong bg-(--panel) px-2.5 text-(length:--text-md)/(--lh) text-fg transition-colors duration-150 placeholder:text-(--text-2)"
 	/>
 	<div class="flex items-center justify-between gap-2.5">
 		{#if blocked}
-			<span class="min-w-0 text-small text-warn-text" data-save-blocked>{blocked}</span>
+			<span class="min-w-0 text-(length:--text-sm)/(--lh) text-warn-text" data-save-blocked>{blocked}</span>
 		{:else}
-			<span class="text-small text-fg-muted">Autosaves 20s after you stop editing</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Autosaves 20s after you stop editing</span>
 		{/if}
 		<Button variant="primary" size="sm" disabled={!!blocked} loading={busy} title={blocked} onclick={() => onsave()}>Save</Button>
 	</div>

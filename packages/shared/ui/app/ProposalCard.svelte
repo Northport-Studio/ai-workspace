@@ -101,28 +101,28 @@
 	let approveAnchor = $state<HTMLElement | null>(null);
 
 	const STATE: Record<string, { label: string; tone: string }> = {
-		proposed: { label: "Waiting", tone: "text-fg-muted" },
+		proposed: { label: "Waiting", tone: "text-(--text-2)" },
 		confirmed: { label: "Started", tone: "text-ok-text" },
 		applied: { label: "Applied", tone: "text-ok-text" },
-		cancelled: { label: "Cancelled", tone: "text-fg-muted" },
-		declined: { label: "Declined", tone: "text-fg-muted" },
+		cancelled: { label: "Cancelled", tone: "text-(--text-2)" },
+		declined: { label: "Declined", tone: "text-(--text-2)" },
 	};
-	const stateOf = $derived(proposal.state === "cancelled" && p.undone ? { label: "Undone", tone: "text-fg-muted" } : (STATE[proposal.state] ?? { label: proposal.state, tone: "text-fg-muted" }));
+	const stateOf = $derived(proposal.state === "cancelled" && p.undone ? { label: "Undone", tone: "text-(--text-2)" } : (STATE[proposal.state] ?? { label: proposal.state, tone: "text-(--text-2)" }));
 </script>
 
 {#if (proposal.state === "cancelled" || proposal.state === "declined") && !isChange}
-	<p class="flex items-center gap-1.5 text-small text-fg-muted" data-proposal={proposal.id} data-proposal-state={proposal.state}>
+	<p class="flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-proposal={proposal.id} data-proposal-state={proposal.state}>
 		<Icon name="circle-x" size={13} />Proposal “{text(p.title)}” {proposal.state === "declined" ? "declined" : "cancelled"}
 	</p>
 {:else}
-	<section class="mt-1.5 max-w-[520px] rounded-panel border border-line bg-surface p-3 font-sans" data-proposal={proposal.id} data-proposal-state={proposal.state} aria-label={isChange ? "Suggested change" : "Project proposal"}>
+	<section class="mt-1.5 max-w-[520px] p-card p-3 font-sans" data-proposal={proposal.id} data-proposal-state={proposal.state} aria-label={isChange ? "Suggested change" : "Project proposal"}>
 		<header class="flex items-start gap-2">
-			<Icon name={isChange ? "pencil" : "layers"} size={16} class="mt-0.5 flex-none text-fg-muted" />
+			<Icon name={isChange ? "pencil" : "layers"} size={16} class="mt-0.5 flex-none text-(--text-2)" />
 			<div class="min-w-0 flex-1">
-				<p class="text-small text-fg-muted">{isChange ? `Suggested change${proposal.project ? ` to ${proposal.project.title}` : ""}` : "New project"} · {stateOf.label}</p>
-				<p class="truncate text-body font-medium">{text(p.title)}</p>
+				<p class="text-(length:--text-sm)/(--lh) text-(--text-2)">{isChange ? `Suggested change${proposal.project ? ` to ${proposal.project.title}` : ""}` : "New project"} · {stateOf.label}</p>
+				<p class="truncate text-(length:--text-md)/(--lh) font-medium">{text(p.title)}</p>
 			</div>
-			<span class={cx("flex-none text-small", stateOf.tone)}>{stateOf.label}</span>
+			<span class={cx("flex-none text-(length:--text-sm)/(--lh)", stateOf.tone)}>{stateOf.label}</span>
 		</header>
 
 		{#if editing}
@@ -141,40 +141,40 @@
 				</div>
 			</div>
 		{:else}
-			<dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-small">
+			<dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-(length:--text-sm)/(--lh)">
 				{#if isChange}
-					<dt class="text-fg-muted">What</dt><dd>{text(p.what)}</dd>
-					<dt class="text-fg-muted">Summary</dt><dd class="whitespace-pre-wrap">{text(p.summary)}</dd>
-					<dt class="text-fg-muted">Owner</dt><dd>{proposal.owner?.name ?? "—"} decides</dd>
+					<dt class="text-(--text-2)">What</dt><dd>{text(p.what)}</dd>
+					<dt class="text-(--text-2)">Summary</dt><dd class="whitespace-pre-wrap">{text(p.summary)}</dd>
+					<dt class="text-(--text-2)">Owner</dt><dd>{proposal.owner?.name ?? "—"} decides</dd>
 				{:else}
-					{#if text(p.description)}<dt class="text-fg-muted">Description</dt><dd class="whitespace-pre-wrap">{text(p.description)}</dd>{/if}
+					{#if text(p.description)}<dt class="text-(--text-2)">Description</dt><dd class="whitespace-pre-wrap">{text(p.description)}</dd>{/if}
 					{#each repos as r, i (i)}
-						<dt class="text-fg-muted">{i === 0 ? "Repository" : ""}</dt>
+						<dt class="text-(--text-2)">{i === 0 ? "Repository" : ""}</dt>
 						<dd><span class="font-mono">{r.repo}</span> · {r.checkout === "direct" ? "direct checkout" : "worktree"}{r.branch ? ` · ` : ""}{#if r.branch}<span class="font-mono">{r.branch}</span>{/if}</dd>
 					{/each}
-					{#if list(p.context).length}<dt class="text-fg-muted">Context</dt><dd>{list(p.context).join(", ")}</dd>{/if}
-					{#if text(p.cycle)}<dt class="text-fg-muted">Cycle</dt><dd>{text(p.cycle)}</dd>{/if}
-					{#if text(p.task)}<dt class="text-fg-muted">Task</dt><dd>{text(p.task)}</dd>{/if}
-					{#if list(p.reviewers).length}<dt class="text-fg-muted">Reviewers</dt><dd>{list(p.reviewers).join(", ")}</dd>{/if}
-					{#if text(p.agent)}<dt class="text-fg-muted">Account</dt><dd>{text(p.agent)}</dd>{/if}
+					{#if list(p.context).length}<dt class="text-(--text-2)">Context</dt><dd>{list(p.context).join(", ")}</dd>{/if}
+					{#if text(p.cycle)}<dt class="text-(--text-2)">Cycle</dt><dd>{text(p.cycle)}</dd>{/if}
+					{#if text(p.task)}<dt class="text-(--text-2)">Task</dt><dd>{text(p.task)}</dd>{/if}
+					{#if list(p.reviewers).length}<dt class="text-(--text-2)">Reviewers</dt><dd>{list(p.reviewers).join(", ")}</dd>{/if}
+					{#if text(p.agent)}<dt class="text-(--text-2)">Account</dt><dd>{text(p.agent)}</dd>{/if}
 				{/if}
 			</dl>
 			{#if isChange && text(p.diff)}
-				<pre class="mt-2 max-h-48 overflow-auto rounded bg-surface-active p-2 font-mono text-small" data-proposal-patch>{#each text(p.diff).split("\n") as line, i (i)}<span class={cx("block", line.startsWith("+") && "text-ok-text", line.startsWith("-") && "text-danger-text")}>{line}</span>{/each}</pre>
+				<pre class="mt-2 max-h-48 overflow-auto rounded bg-(--press) p-2 font-mono text-(length:--text-sm)/(--lh)" data-proposal-patch>{#each text(p.diff).split("\n") as line, i (i)}<span class={cx("block", line.startsWith("+") && "text-ok-text", line.startsWith("-") && "text-danger-text")}>{line}</span>{/each}</pre>
 			{/if}
 			{#if diff.length}
-				<div class="mt-2 rounded bg-surface-active p-2 text-small" data-proposal-diff>
-					<p class="mb-1 text-fg-muted">Changed in this thread</p>
+				<div class="mt-2 rounded bg-(--press) p-2 text-(length:--text-sm)/(--lh)" data-proposal-diff>
+					<p class="mb-1 text-(--text-2)">Changed in this thread</p>
 					{#each diff as change (change.field)}
-						<p><span class="text-fg-muted">{FIELD[change.field] ?? change.field}:</span> {#if change.before}<del class="text-danger-text">{change.before}</del> → {/if}<ins class="text-ok-text no-underline">{change.after || "(none)"}</ins></p>
+						<p><span class="text-(--text-2)">{FIELD[change.field] ?? change.field}:</span> {#if change.before}<del class="text-danger-text">{change.before}</del> → {/if}<ins class="text-ok-text no-underline">{change.after || "(none)"}</ins></p>
 					{/each}
 				</div>
 			{/if}
 		{/if}
 
 		{#if proposal.project && (!open || isChange) && proposal.state !== "cancelled"}
-			<div class="mt-2 flex items-center gap-2 rounded bg-surface-active px-2 py-1.5 text-small" data-proposal-project={proposal.project.id}>
-				<Icon name="layers" size={13} class="flex-none text-fg-muted" />
+			<div class="mt-2 flex items-center gap-2 rounded bg-(--press) px-2 py-1.5 text-(length:--text-sm)/(--lh)" data-proposal-project={proposal.project.id}>
+				<Icon name="layers" size={13} class="flex-none text-(--text-2)" />
 				<span class="min-w-0 flex-1 truncate"><span class="font-medium">{proposal.project.title}</span> · {proposal.project.state}{#if proposal.project.branch} · <span class="font-mono">{proposal.project.branch}</span>{/if}</span>
 				<Button variant="ghost" size="xs" onclick={() => onopen?.(proposal.project!.href)}>Open</Button>
 				<Button variant="ghost" size="xs" onclick={() => onopenbeside?.(proposal.project!.href)}>Open beside</Button>
@@ -182,9 +182,9 @@
 		{/if}
 
 		{#if proposal.state === "applied"}
-			<p class="mt-2 text-small text-fg-muted">{proposal.byRule ? `Applied by your rule for ${who}'s changes.` : "Applied by the owner."} It is in the project's history.</p>
+			<p class="mt-2 text-(length:--text-sm)/(--lh) text-(--text-2)">{proposal.byRule ? `Applied by your rule for ${who}'s changes.` : "Applied by the owner."} It is in the project's history.</p>
 		{/if}
-		{#if error}<p class="mt-2 text-small text-danger-text" role="alert">{error}</p>{/if}
+		{#if error}<p class="mt-2 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{error}</p>{/if}
 
 		{#if !editing && (proposal.mayConfirm || proposal.mayDecide || proposal.mayUndo)}
 			<footer class="mt-3 flex flex-wrap items-center gap-2">

@@ -34,7 +34,7 @@
 <Modal width={460} label={title} onclose={() => !busy && oncancel()} {...data}>
 	<DialogHeader {title} />
 	<div class="flex flex-col gap-3 px-5 pt-1 pb-5">
-		<p class="m-0 whitespace-pre-line text-body text-fg" data-confirm-body>{body}</p>
+		<p class="m-0 whitespace-pre-line text-(length:--text-md)/(--lh) text-fg" data-confirm-body>{body}</p>
 		{@render children?.()}
 	</div>
 	<DialogFooter>

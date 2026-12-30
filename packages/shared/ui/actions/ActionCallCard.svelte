@@ -39,7 +39,7 @@
 
 	const entries = $derived(Object.entries(params));
 	const FOOT: Record<ActionCallState["kind"], string> = {
-		loading: "bg-bg-subtle text-fg-muted",
+		loading: "bg-bg-subtle text-(--text-2)",
 		running: "bg-info-bg text-info-text",
 		done: "bg-ok-bg text-ok-text",
 		waiting: "bg-warn-bg text-warn-text",
@@ -47,22 +47,22 @@
 	};
 </script>
 
-<div class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface" data-action-call-card={toolName} data-action-call-state={state.kind}>
+<div class="flex min-w-0 flex-col overflow-hidden p-card" data-action-call-card={toolName} data-action-call-state={state.kind}>
 	<div class="flex min-w-0 flex-wrap items-center gap-2 border-b border-line bg-bg-subtle px-3 py-2">
-		<Icon name="zap" size={14} class="flex-none text-fg-muted" />
-		<span class="min-w-0 truncate font-mono text-small font-semibold">{toolName}</span>
+		<Icon name="zap" size={14} class="flex-none text-(--text-2)" />
+		<span class="min-w-0 truncate font-mono text-(length:--text-sm)/(--lh) font-semibold">{toolName}</span>
 		{#if badges}{@render badges()}{/if}
-		<span class="ml-auto text-small text-fg-muted">Action, from the workspace</span>
+		<span class="ml-auto text-(length:--text-sm)/(--lh) text-(--text-2)">Action, from the workspace</span>
 	</div>
 	{#if entries.length}
 		<dl class="m-0 grid min-w-0 grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 px-3 py-3">
 			{#each entries as [name, value] (name)}
-				<dt class="min-w-0 truncate font-mono text-small text-fg-muted">{name}</dt>
-				<dd class="m-0 min-w-0"><code class="inline-block max-w-full break-all rounded-control border border-line bg-bg-subtle px-1.5 py-0.5 font-mono text-small">{value}</code></dd>
+				<dt class="min-w-0 truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{name}</dt>
+				<dd class="m-0 min-w-0"><code class="inline-block max-w-full break-all rounded-(--r-2) border border-line bg-bg-subtle px-1.5 py-0.5 font-mono text-(length:--text-sm)/(--lh)">{value}</code></dd>
 			{/each}
 		</dl>
 	{/if}
-	<div class={cx("flex min-w-0 flex-wrap items-center gap-2 px-3 py-2 text-small", FOOT[state.kind])} role="status">
+	<div class={cx("flex min-w-0 flex-wrap items-center gap-2 px-3 py-2 text-(length:--text-sm)/(--lh)", FOOT[state.kind])} role="status">
 		{#if state.kind === "loading"}
 			<Spinner size={10} /><span>Reading the run…</span>
 		{:else if state.kind === "running"}
@@ -70,7 +70,7 @@
 			<a href={runHref} class="ml-auto text-current underline underline-offset-2">{runLabel}</a>
 		{:else if state.kind === "done"}
 			<Icon name="check" size={14} class="flex-none" /><span class="font-semibold">{state.text}</span>
-			{#if state.folder}<code class="min-w-0 truncate rounded-control bg-surface px-1.5 py-0.5 font-mono text-info-text">{state.folder}</code>{/if}
+			{#if state.folder}<code class="min-w-0 truncate rounded-(--r-2) bg-(--panel) px-1.5 py-0.5 font-mono text-info-text">{state.folder}</code>{/if}
 			<a href={runHref} class="ml-auto text-current underline underline-offset-2">{runLabel}</a>
 		{:else if state.kind === "waiting"}
 			<Icon name="clock" size={14} class="flex-none" /><span class="font-semibold">{state.label}</span>{#if state.detail}<span>· {state.detail}</span>{/if}
@@ -83,5 +83,5 @@
 			<a href={runHref} class="ml-auto text-current underline underline-offset-2">{runLabel}</a>
 		{/if}
 	</div>
-	{#if error}<p class="m-0 border-t border-line px-3 py-2 text-small text-danger-text" role="alert">{error}</p>{/if}
+	{#if error}<p class="m-0 border-t border-line px-3 py-2 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{error}</p>{/if}
 </div>

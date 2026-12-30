@@ -31,8 +31,8 @@
 </script>
 
 {#if p.kind === "PaneDropZone"}
-	<div class="relative flex h-[320px] w-full max-w-[640px] overflow-hidden rounded-panel border border-line bg-surface">
-		<div class="flex-1 p-4 text-small text-fg-muted">The pane's page</div>
+	<div class="relative flex h-[320px] w-full max-w-[640px] overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
+		<div class="flex-1 p-4 text-(length:--text-sm)/(--lh) text-(--text-2)">The pane's page</div>
 		{#if p.zone === "between"}
 			<div class="absolute inset-y-0 left-1/2 w-12 -translate-x-1/2"><PaneDropZone kind="between" axis="x" label="Open Launch spec in a new pane here" refusal={p.refused ? "There are 8 panes already; close one first" : null} /></div>
 		{:else}
@@ -40,19 +40,19 @@
 		{/if}
 	</div>
 {:else if p.kind === "PaneTabs"}
-	<div class="h-[260px] w-full max-w-[560px] rounded-panel border border-line bg-surface">
+	<div class="h-[260px] w-full max-w-[560px] rounded-(--r-3) border border-line bg-(--panel)">
 		<PaneTabs pane="p1" focused={p.focused} canSplit={p.canSplit} canClose={p.canClose} menuOpen={p.menuOpen}>
 			<Tabs items={TABS.p1!} value="doc:spec" variant="strip" label="Pane tabs" class="min-w-0 flex-1 border-b-0" />
 		</PaneTabs>
 	</div>
 {:else}
-	<div class="flex h-[420px] w-full max-w-[900px] overflow-hidden rounded-panel border border-line bg-bg">
+	<div class="flex h-[420px] w-full max-w-[900px] overflow-hidden rounded-(--r-3) border border-line bg-bg">
 		<PaneGrid {tree} dragging={p.dragging} onresize={(split, index, share) => (tree = resize(tree, split, index, share))}>
 			{#snippet pane(id)}
 				<PaneTabs pane={id} focused={id === "p1"} canSplit={id === "p1"} canClose>
 					<Tabs items={TABS[id] ?? []} value={TABS[id]?.[0]?.value ?? ""} variant="strip" label="Pane tabs" class="min-w-0 flex-1 border-b-0" />
 				</PaneTabs>
-				<div class="flex min-h-0 flex-1 items-center justify-center bg-surface p-4 text-small text-fg-muted" data-pane-body>{NAMES[id]}</div>
+				<div class="flex min-h-0 flex-1 items-center justify-center bg-(--panel) p-4 text-(length:--text-sm)/(--lh) text-(--text-2)" data-pane-body>{NAMES[id]}</div>
 			{/snippet}
 		</PaneGrid>
 	</div>

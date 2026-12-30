@@ -26,9 +26,9 @@
 </script>
 
 <div class={["flex h-full min-w-0 flex-1 items-center", compact ? "gap-2 pl-1" : "gap-3"]} data-canvas-head={sheet?.id ?? ""}>
-	<h1 class={["m-0 min-w-[48px] truncate font-bold text-fg", compact ? "text-body" : "text-h2"]} title={name} data-canvas-name>{name}</h1>
+	<h1 class={["m-0 min-w-[48px] truncate font-bold text-fg", compact ? "text-(length:--text-md)/(--lh)" : "text-h2"]} title={name} data-canvas-name>{name}</h1>
 	{#if count !== undefined && !compact}
-		<span class="flex-none whitespace-nowrap text-small text-fg-muted" data-canvas-count>{count === 1 ? "1 item" : `${count} items`}</span>
+		<span class="flex-none whitespace-nowrap text-(length:--text-sm)/(--lh) text-(--text-2)" data-canvas-count>{count === 1 ? "1 item" : `${count} items`}</span>
 	{/if}
 	<span class="flex-1"></span>
 	{#if !compact && session.canEdit}

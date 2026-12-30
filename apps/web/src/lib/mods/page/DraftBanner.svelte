@@ -22,11 +22,11 @@
 	let { draft, more, canEdit, busy, editHref, onreview, ondecide }: Props = $props();
 </script>
 
-<div class="flex flex-wrap items-center gap-3 rounded-card border border-warn bg-warn-bg px-4 py-3 text-small" data-mod-draft-banner={draft.id}>
+<div class="flex flex-wrap items-center gap-3 rounded-card border border-warn bg-warn-bg px-4 py-3 text-(length:--text-sm)/(--lh)" data-mod-draft-banner={draft.id}>
 	<Tag>Draft</Tag>
 	<p class="m-0 min-w-0 flex-1">
 		<span class="font-semibold">Unpublished change to this mod.</span>
-		<span class="text-fg-muted">{draft.byName ?? draft.by ?? "Someone"} asked: "{draft.summary}". Nothing runs until it is approved.{more ? ` ${plural(more, "more draft")} after it.` : ""}</span>
+		<span class="text-(--text-2)">{draft.byName ?? draft.by ?? "Someone"} asked: "{draft.summary}". Nothing runs until it is approved.{more ? ` ${plural(more, "more draft")} after it.` : ""}</span>
 	</p>
 	<div class="flex flex-wrap gap-2">
 		{#if onreview}<Button size="sm" variant="secondary" onclick={onreview}>See the change</Button>{/if}

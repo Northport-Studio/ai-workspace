@@ -1,4 +1,4 @@
-import { OBJECTS_FEATURE, PHOTOS_FEATURE } from "@yard/shared/protocol";
+import { OBJECTS_FEATURE, PHOTOS_FEATURE, TRASH_FEATURE } from "@yard/shared/protocol";
 import { runInBox } from "../box/driver.ts";
 import { createBundle, writeBundleFile } from "../objects/write.ts";
 import { bundleTree, listBundles, readBundleFile } from "../objects/read.ts";
@@ -7,9 +7,10 @@ import { exiftoolArgv, exiftoolStdin, parseExiftool } from "../photos/exif.ts";
 import { scanPhotos } from "../photos/index.ts";
 import { thumbnail } from "../photos/thumbs.ts";
 import type { Runner } from "../runner.ts";
+import { listTrash, purgeTrash, putInTrash, restoreFromTrash } from "../trash.ts";
 
 /** What `capabilities.features` says this runner has (the API checks before it calls). */
-export const OBJECT_FEATURES = [OBJECTS_FEATURE, PHOTOS_FEATURE] as const;
+export const OBJECT_FEATURES = [OBJECTS_FEATURE, PHOTOS_FEATURE, TRASH_FEATURE] as const;
 
 /** A tool the box does not have: the shell's "not found" (127), or its words. */
 const missingTool = (code: number, stderr: string) => code === 127 || /not found|no such file/i.test(stderr.slice(0, 500));
@@ -40,6 +41,21 @@ export function registerObjectHandlers(this: Runner): void {
 	r.method("objects.restore", (p) => {
 		const account = this.account(p.workspaceId);
 		return restoreBundle(account.home, this.owner(account), p.trashed);
+	});
+
+	/** `trash.*` (plan A12, `trash@1`): the project's trash, what the Files page puts away and brings back. */
+	r.method("trash.list", (p) => listTrash(home(p.workspaceId)));
+	r.method("trash.put", (p) => {
+		const account = this.account(p.workspaceId);
+		return putInTrash(account.home, this.owner(account), p.paths, p.by);
+	});
+	r.method("trash.restore", (p) => {
+		const account = this.account(p.workspaceId);
+		return restoreFromTrash(account.home, this.owner(account), p.ids);
+	});
+	r.method("trash.purge", (p) => {
+		const account = this.account(p.workspaceId);
+		return purgeTrash(account.home, this.owner(account), p.ids);
 	});
 
 	/** `photos.*` (plan A38, `photos@1`): the tools run in the project's box, held for the length of the call. */

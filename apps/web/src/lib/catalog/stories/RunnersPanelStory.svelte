@@ -23,8 +23,8 @@
 	{#if shown}
 		<SidePanel title="Computers" description="The machines your workspaces run on. Official computers are run by Yard; your own machines connect with the Yard app or the yard command." onclose={() => (shown = false)}>
 			<section class="flex flex-col gap-2">
-				<h3 class="m-0 text-small font-semibold text-fg-muted">The organization's</h3>
-				<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0.5">
+				<h3 class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">The organization's</h3>
+				<div class="flex flex-col divide-y divide-line rounded-(--r-3) border border-line bg-(--panel) p-0.5">
 					<RunnerRow variant="item" name="northport-gpu-01" kind="org" spec="Linux · 36 CPU · 251 GB · GPU" online workspaces={1} href="#SidePanel" />
 					<RunnerRow variant="item" name="studio-win11" kind="org" spec="Windows · 16 CPU · 32 GB · real screen" online={!offline} lastSeen={offline ? "2 days ago" : undefined} workspaces={0} href="#SidePanel" />
 				</div>

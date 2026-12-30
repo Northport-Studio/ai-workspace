@@ -23,11 +23,11 @@
 	<details open={here} class="group/topic" data-docs-topic={topic.id}>
 		<summary
 			id="{idPrefix}-{topic.id}"
-			class={["flex min-h-9 cursor-pointer list-none items-center gap-2.5 rounded-control px-3 py-1.5 text-body hover:bg-surface-hover [&::-webkit-details-marker]:hidden", topic.lookup ? "font-medium text-fg-muted" : "font-bold text-fg"]}
+			class={["flex min-h-9 cursor-pointer list-none items-center gap-2.5 rounded-(--r-2) px-3 py-1.5 text-(length:--text-md)/(--lh) hover:bg-(--hover) [&::-webkit-details-marker]:hidden", topic.lookup ? "font-medium text-(--text-2)" : "font-bold text-fg"]}
 		>
 			<Icon name={topic.icon} size={16} class="flex-none" />
 			<span class="min-w-0 flex-1">{topic.label}</span>
-			<Icon name="chevron-right" size={14} class="flex-none text-fg-muted transition-transform duration-150 group-open/topic:rotate-90" />
+			<Icon name="chevron-right" size={14} class="flex-none text-(--text-2) transition-transform duration-150 group-open/topic:rotate-90" />
 		</summary>
 		<ul aria-labelledby="{idPrefix}-{topic.id}" class="m-0 mb-2 ml-5 flex list-none flex-col gap-0.5 border-l border-line p-0 pl-2">
 			{#each topic.pages as page (page.slug)}
@@ -36,7 +36,7 @@
 					<a
 						href={docHref(page.slug)}
 						aria-current={active ? "page" : undefined}
-						class="flex min-h-9 items-center rounded-control px-3 py-1.5 text-body no-underline {active ? 'bg-accent font-bold text-accent-contrast' : 'text-fg hover:bg-surface-hover'}"
+						class="flex min-h-9 items-center rounded-(--r-2) px-3 py-1.5 text-(length:--text-md)/(--lh) no-underline {active ? 'bg-accent font-bold text-accent-contrast' : 'text-fg hover:bg-(--hover)'}"
 						onclick={() => onnavigate?.()}
 					>
 						{page.title}

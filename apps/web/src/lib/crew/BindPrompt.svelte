@@ -37,7 +37,7 @@
 					<Button size="sm" disabled={!picked || crew.busy} onclick={() => void crew.bindOne(picked).then((ok) => ok && toast("Bound to this workspace"))}><span data-bind-prompt-bind>Bind</span></Button>
 				</span>
 			{:else}
-				<a class="text-small font-medium text-current underline" href="/account#agents">Sign an account in</a>
+				<a class="text-(length:--text-sm)/(--lh) font-medium text-current underline" href="/account#agents">Sign an account in</a>
 			{/if}
 		</span>
 		{#snippet action()}<IconButton label="Not now" onclick={close}><Icon name="x" size={16} /></IconButton>{/snippet}

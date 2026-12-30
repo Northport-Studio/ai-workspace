@@ -83,19 +83,19 @@
 		{#if container.agentState === "error"}
 			<div class="mt-[10px] flex flex-col gap-[10px]" data-spec-error>
 				<span class="text-h3 font-semibold text-fg">The project could not be set up</span>
-				<p class="m-0 break-words text-body text-danger-text">{container.error ?? "The computer reported a failure."}</p>
+				<p class="m-0 break-words text-(length:--text-md)/(--lh) text-danger-text">{container.error ?? "The computer reported a failure."}</p>
 				{#if canEdit}
-					{#if failure}<p class="m-0 text-small text-danger-text" role="alert">{failure}</p>{/if}
+					{#if failure}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{failure}</p>{/if}
 					<div><Button variant="secondary" size="sm" loading={containers.isBusy(container.id, "retry")} onclick={() => void retry()}>Retry</Button></div>
 				{/if}
 			</div>
 		{:else if container.agentState === "awaiting_input"}
 			<SpecSkeleton title="The agent has a question" />
-			<p class="m-0 text-body text-fg-muted">It needs an answer before it can {container.flow === "direct" ? "go on" : "write spec.md"}. Reply in the chat and it carries on.</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">It needs an answer before it can {container.flow === "direct" ? "go on" : "write spec.md"}. Reply in the chat and it carries on.</p>
 			<div><Button variant="secondary" size="sm" onclick={openChat}>Answer the agent</Button></div>
 		{:else if container.flow === "direct"}
 			<SpecSkeleton title={container.setup ? `${container.setup}…` : "Setting up the worktrees…"} />
-			<p class="m-0 text-body text-fg-muted">The agent starts working as soon as the project is ready. There is no spec; it works from the instructions.</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">The agent starts working as soon as the project is ready. There is no spec; it works from the instructions.</p>
 		{:else}
 			<SpecSkeleton title={container.setup ? `${container.setup}…` : container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…"} line={live} steps={container.activity?.steps ?? []} />
 		{/if}
@@ -109,8 +109,8 @@
 		{#if container.flow === "direct" && container.criteria.total === 0}
 			<!-- Started without a spec: what the agent works from is the instructions. -->
 			<div class="flex flex-col gap-[4px]" data-spec-instructions>
-				<span class="text-small font-medium text-fg-muted">Instructions (no spec)</span>
-				<p class="m-0 whitespace-pre-wrap text-body text-fg">{container.instructions}</p>
+				<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Instructions (no spec)</span>
+				<p class="m-0 whitespace-pre-wrap text-(length:--text-md)/(--lh) text-fg">{container.instructions}</p>
 			</div>
 		{/if}
 
@@ -137,7 +137,7 @@
 				<!-- Comments on passages of the spec: select text, then Comment. Each thread quotes what it is about. -->
 				<section class="mt-[22px] flex flex-col gap-[14px] border-t border-line pt-[14px]" data-spec-comments>
 					<div class="flex items-center justify-between gap-[10px]">
-						<span class="text-small font-medium text-fg-muted">Comments{comments.specThreads.length ? `, ${comments.specThreads.filter((t) => !t.resolved).length} open` : ""}</span>
+						<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Comments{comments.specThreads.length ? `, ${comments.specThreads.filter((t) => !t.resolved).length} open` : ""}</span>
 						{#if !canvas.readOnly}
 							<Button variant="ghost" size="sm" onclick={() => comments.quoteSelection(specRoot) || (comments.specQuote = "")}>Comment on the selected text</Button>
 						{/if}
@@ -148,11 +148,11 @@
 					{#if comments.specQuote !== null && !canvas.readOnly}
 						<CommentThread {...newThreadProps(comments, "new:spec", () => ({ kind: "text", doc: "spec", quote: comments.specQuote ?? "" }), { members: canvas.members ?? [], me: canvas.host.user.id, href: canvasAttachmentHref(canvas.host), quote: comments.specQuote || undefined, onstarted: () => (comments.specQuote = null) })} />
 					{/if}
-					{#if comments.error}<span class="text-small text-danger-text" role="alert">{comments.error}</span>{/if}
+					{#if comments.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{comments.error}</span>{/if}
 				</section>
 			{/if}
 		{:else if canvas?.sync === "unavailable"}
-			<p class="m-0 text-body text-fg-muted">spec.md cannot be opened right now{session.runnerOnline ? "." : ": the computer is offline."}</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">spec.md cannot be opened right now{session.runnerOnline ? "." : ": the computer is offline."}</p>
 		{:else}
 			<div class="flex flex-col gap-[10px]" aria-busy="true">
 				{#each [62, 90, 74, 48] as width (width)}<Skeleton tone="paper" width="{width}%" />{/each}

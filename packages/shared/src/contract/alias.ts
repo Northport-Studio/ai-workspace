@@ -17,6 +17,11 @@ export const ResolvedAlias = z
 		}),
 		/** Where the web opens it; null when it has no page of its own. */
 		href: z.string().nullable(),
+		/**
+		 * Its name in the new addresses (DM40): a project's key (`ACME`), or an item's `KEY-n` for a project container
+		 * or a task that became an item. Null when it has none yet (a project without a key, an item not made yet).
+		 */
+		ref: z.string().nullable().optional(),
 	})
 	.meta({ id: "ResolvedAlias" });
 export type ResolvedAlias = z.infer<typeof ResolvedAlias>;

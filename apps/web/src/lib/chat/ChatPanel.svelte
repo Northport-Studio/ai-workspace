@@ -653,7 +653,7 @@
 	<FilingRulesDialog rules={doc.library.filingRules} defaults={DEFAULT_FILING_RULES} place={doc.library.host.homeName()} readOnly={doc.library.readOnly} onsave={(text) => (doc.library.setFilingRules(text), (rulesOpen = false))} onclose={() => (rulesOpen = false)} />
 {/if}
 
-<div class={["relative flex h-full min-h-0 w-full flex-col bg-surface", doc && "border-l border-line"]} bind:clientHeight={frameHeight} data-sidebar={doc ? undefined : "right"} data-doc-chats={doc ? "" : undefined} aria-label={doc ? "Chats" : undefined} data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
+<div class={["relative flex h-full min-h-0 w-full flex-col bg-(--panel)", doc && "border-l border-line"]} bind:clientHeight={frameHeight} data-sidebar={doc ? undefined : "right"} data-doc-chats={doc ? "" : undefined} aria-label={doc ? "Chats" : undefined} data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
 	<!-- The band says whose room this is and holds the panel's buttons. It does not move the panel. -->
 	<div class="flex-none" bind:clientHeight={headHeight}>
 	{#if doc}
@@ -667,7 +667,7 @@
 	{:else if pin?.head}{@render pin.head()}{:else}
 	<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.id === null ? (room.subtitle ?? pin?.title) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
 		{#snippet extra()}
-			{#if pin?.mark && pin.mark !== room.tag}<span class="flex-none rounded-control border border-line px-1.5 text-small text-fg-muted" data-chat-mark>{pin.mark}</span>{/if}
+			{#if pin?.mark && pin.mark !== room.tag}<span class="flex-none rounded-(--r-2) border border-line px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-chat-mark>{pin.mark}</span>{/if}
 			{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
 		{/snippet}
 		{#snippet actions()}{@render chatActions()}{/snippet}
@@ -691,8 +691,8 @@
 	{:else if listing && tabList.length > 0}
 		<ChatList tabs={tabList} selected={selectedTab} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} />
 	{:else if !chat}
-		<div class="flex flex-1 items-center justify-center text-fg-muted" data-chat-loading>
-			{#if log?.error ?? tabs.error}<span class="px-[16px] text-center text-small">{log?.error ?? tabs.error}</span>{:else if !log && room.id === null}<span class="px-[16px] text-center text-small" data-chat-none>{room.intro || "What you ask here starts a project of its own, and its agent answers there."}</span>{:else if !log && tabs.loaded}<span class="px-[16px] text-center text-small" data-chat-none>Nothing to talk to here yet. Start a project and its agent answers there.</span>{:else}<Spinner size={12} />{/if}
+		<div class="flex flex-1 items-center justify-center text-(--text-2)" data-chat-loading>
+			{#if log?.error ?? tabs.error}<span class="px-[16px] text-center text-(length:--text-sm)/(--lh)">{log?.error ?? tabs.error}</span>{:else if !log && room.id === null}<span class="px-[16px] text-center text-(length:--text-sm)/(--lh)" data-chat-none>{room.intro || "What you ask here starts a project of its own, and its agent answers there."}</span>{:else if !log && tabs.loaded}<span class="px-[16px] text-center text-(length:--text-sm)/(--lh)" data-chat-none>Nothing to talk to here yet. Start a project and its agent answers there.</span>{:else}<Spinner size={12} />{/if}
 		</div>
 	{:else}
 	<!-- A subagent's thread lies over the feed, which stays where it was scrolled to underneath. Some of it always shows. -->
@@ -726,12 +726,12 @@
 	</div>
 	{#if chat?.completedOpen}
 		<!-- The agents that have ended, each on a row of its own; a thread opened from here lies over the list and comes back to it. -->
-		<div class="absolute inset-0 z-10 flex flex-col bg-surface" inert={!!chat?.openSubagent} data-completed-view>
+		<div class="absolute inset-0 z-10 flex flex-col bg-(--panel)" inert={!!chat?.openSubagent} data-completed-view>
 			<CompletedAgentsView {chat} />
 		</div>
 	{/if}
 	{#if chat?.openSubagent}
-		<div class="absolute inset-0 z-[11] flex flex-col bg-surface" data-subagent-view>
+		<div class="absolute inset-0 z-[11] flex flex-col bg-(--panel)" data-subagent-view>
 			<SubagentView {chat} id={chat.openSubagent} canStop={blocked === null} fileHref={hrefOf} fileSrc={srcOf} githubPill={githubPlace ? (url, text) => github.pill(url, text, githubPlace) : undefined} referencePill={githubPlace ? (source) => github.referencePill(source, githubPlace) : undefined} />
 		</div>
 	{/if}

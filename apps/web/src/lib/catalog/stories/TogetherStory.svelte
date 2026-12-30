@@ -28,11 +28,11 @@
 <div class="w-[640px] max-w-full">
 	{#if kind === "AgentMessageCard"}
 		<AgentMessageCard from={{ provider: "claude", name: "Opus" }} to={{ provider: "codex", name: "Astra" }}>
-			<p class="m-0 text-body text-fg">Keep the bar where it was and mark the resumed part.</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-fg">Keep the bar where it was and mark the resumed part.</p>
 		</AgentMessageCard>
 	{:else if kind === "SecondOpinionCard"}
 		<SecondOpinionCard agent={{ provider: "codex", name: "Codex" }} first="Claude" state="answered" onsend={() => {}} onfollowup={() => {}} ondismiss={() => {}}>
-			<p class="m-0 text-body text-fg">The offset is stored after the chunk is written.</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-fg">The offset is stored after the chunk is written.</p>
 		</SecondOpinionCard>
 	{:else if kind === "RemoteSessionCard"}
 		<RemoteSessionCard session={remote} expanded={remoteOpen} ontoggle={() => (remoteOpen = !remoteOpen)} onstop={() => {}} onopen={() => {}} />

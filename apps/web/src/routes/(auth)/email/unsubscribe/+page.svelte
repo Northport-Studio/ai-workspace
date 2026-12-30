@@ -13,15 +13,15 @@
 <svelte:head><title>Unsubscribe · Yard</title></svelte:head>
 
 {#if unsubscribe.status === "working"}
-	<div class="flex justify-center py-[40px]"><Spinner size={18} /></div>
+	<div class="p-hstack justify-center py-10"><Spinner size={18} /></div>
 {:else}
-	<div class="flex flex-col gap-[8px]" data-page="unsubscribe" data-status={unsubscribe.status}>
-		<h1 class="m-0 text-balance text-h2 font-semibold">
+	<div class="p-vstack gap-2" data-page="unsubscribe" data-status={unsubscribe.status}>
+		<h1>
 			{#if unsubscribe.status === "done"}You are unsubscribed{:else if unsubscribe.status === "invalid"}This link does not work{:else}Could not unsubscribe{/if}
 		</h1>
-		<p class="m-0 text-body text-fg-muted">
+		<p class="auth-lead">
 			{#if unsubscribe.status === "done"}
-				You won't get <span class="text-fg">{label?.toLowerCase()}</span> emails any more. You can turn them back on in your email settings.
+				You won't get <span class="text-(--text)">{label?.toLowerCase()}</span> emails any more. You can turn them back on in your email settings.
 			{:else if unsubscribe.status === "invalid"}
 				It may have been copied only in part. Nothing was changed; you can choose which emails you get in your settings.
 			{:else}

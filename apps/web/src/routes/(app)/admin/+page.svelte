@@ -31,11 +31,11 @@
 				label: "Computers offline",
 				value: `${runners.offline.length} of ${runners.total}`,
 				reason: [runners.offline.length ? offline.join(", ") + (runners.offline.length > 3 ? ", …" : "") : runners.total ? "All online" : "No computers yet", runners.pendingDevices ? `${runners.pendingDevices} waiting for a machine decision` : "", runners.pendingPromotions ? `${runners.pendingPromotions} to make official` : ""].filter(Boolean).join(" · "),
-				tone: runners.offline.length || runners.pendingDevices || runners.pendingPromotions ? "bg-warn" : "bg-gray-8",
+				tone: runners.offline.length || runners.pendingDevices || runners.pendingPromotions ? "bg-warn" : "bg-(--track)",
 			},
-			{ href: "/admin/users", label: "People waiting for early access", value: n(waiting.count), reason: waiting.oldestAt ? `Oldest asked ${relativeTime(waiting.oldestAt)}` : "Nobody waiting", tone: waiting.count ? "bg-warn" : "bg-gray-8" },
-			{ href: "/admin/feedback", label: "New feedback", value: n(feedback.open), reason: feedback.lastDay ? `${feedback.lastDay} since yesterday` : "None since yesterday", tone: "bg-gray-8" },
-			{ href: "/admin/email", label: "Failed emails", value: n(failedEmails.lastDay), reason: `Last 24 hours${failedEmails.error ? ` · ${failedEmails.error}` : ""}`, tone: failedEmails.lastDay ? "bg-danger" : "bg-gray-8" },
+			{ href: "/admin/users", label: "People waiting for early access", value: n(waiting.count), reason: waiting.oldestAt ? `Oldest asked ${relativeTime(waiting.oldestAt)}` : "Nobody waiting", tone: waiting.count ? "bg-warn" : "bg-(--track)" },
+			{ href: "/admin/feedback", label: "New feedback", value: n(feedback.open), reason: feedback.lastDay ? `${feedback.lastDay} since yesterday` : "None since yesterday", tone: "bg-(--track)" },
+			{ href: "/admin/email", label: "Failed emails", value: n(failedEmails.lastDay), reason: `Last 24 hours${failedEmails.error ? ` · ${failedEmails.error}` : ""}`, tone: failedEmails.lastDay ? "bg-danger" : "bg-(--track)" },
 		];
 	});
 </script>
@@ -48,25 +48,25 @@
 	<div class="grid grid-cols-3 gap-2 max-md:grid-cols-2 max-sm:grid-cols-1" data-admin-overview>
 		<StatTile label="Active people" value={n(o.activePeople.current)}>
 			{#snippet trend()}<Sparkline points={o.series.people.current} previous={o.series.people.previous} label="People who ran an agent, per day" format={n} />{/snippet}
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge current={o.activePeople.current} previous={o.activePeople.previous} /><span>of {n(o.people)} · was {n(o.activePeople.previous)}</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={o.activePeople.current} previous={o.activePeople.previous} /><span>of {n(o.people)} · was {n(o.activePeople.previous)}</span></span>
 		</StatTile>
 		<StatTile label="Agent turns" value={n(o.turns.current)}>
 			{#snippet trend()}<Sparkline points={o.series.turns.current} previous={o.series.turns.previous} label="Agent turns per day" format={n} />{/snippet}
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge current={o.turns.current} previous={o.turns.previous} /><span>was {n(o.turns.previous)}</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={o.turns.current} previous={o.turns.previous} /><span>was {n(o.turns.previous)}</span></span>
 		</StatTile>
 		<StatTile label="AI cost" value={usd(o.costUsd.current)}>
 			{#snippet trend()}<Sparkline points={o.series.costUsd.current} previous={o.series.costUsd.previous} label="AI cost per day" format={usd} />{/snippet}
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge current={o.costUsd.current} previous={o.costUsd.previous} good="neither" /><span>was {usd(o.costUsd.previous)}</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={o.costUsd.current} previous={o.costUsd.previous} good="neither" /><span>was {usd(o.costUsd.previous)}</span></span>
 		</StatTile>
 		<StatTile label="Cost per turn" value={usd(ratio(o.costUsd.current, o.turns.current))}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge current={ratio(o.costUsd.current, o.turns.current)} previous={ratio(o.costUsd.previous, o.turns.previous)} good="down" /><span>was {usd(ratio(o.costUsd.previous, o.turns.previous))}</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={ratio(o.costUsd.current, o.turns.current)} previous={ratio(o.costUsd.previous, o.turns.previous)} good="down" /><span>was {usd(ratio(o.costUsd.previous, o.turns.previous))}</span></span>
 		</StatTile>
 		<StatTile label="Failed turns" value={pct(ratio(o.failedTurns.current, o.turns.current), 1)}>
 			{#snippet trend()}<Sparkline points={failedRate.current} previous={failedRate.previous} label="Share of turns that failed, per day" format={(v) => pct(v, 1)} />{/snippet}
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge kind="points" current={ratio(o.failedTurns.current, o.turns.current)} previous={ratio(o.failedTurns.previous, o.turns.previous)} good="down" /><span>was {pct(ratio(o.failedTurns.previous, o.turns.previous), 1)}</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge kind="points" current={ratio(o.failedTurns.current, o.turns.current)} previous={ratio(o.failedTurns.previous, o.turns.previous)} good="down" /><span>was {pct(ratio(o.failedTurns.previous, o.turns.previous), 1)}</span></span>
 		</StatTile>
 		<StatTile label="New organizations" value={n(o.newOrgs.current)}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge kind="count" current={o.newOrgs.current} previous={o.newOrgs.previous} /><span>was {n(o.newOrgs.previous)} · {n(o.orgs)} in all</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge kind="count" current={o.newOrgs.current} previous={o.newOrgs.previous} /><span>was {n(o.newOrgs.previous)} · {n(o.orgs)} in all</span></span>
 		</StatTile>
 	</div>
 
@@ -89,20 +89,20 @@
 
 	<div class="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3 max-md:grid-cols-1">
 		<InsightCard title="Biggest changes">
-			{#snippet aside()}<a href="/admin/orgs" class="text-small text-accent-text no-underline hover:underline">All organizations</a>{/snippet}
-			<p class="m-0 -mt-2 text-small text-fg-muted">Agent turns per organization. The thin bar is the period before.</p>
+			{#snippet aside()}<a href="/admin/orgs" class="text-(length:--text-sm)/(--lh) text-accent-text no-underline hover:underline">All organizations</a>{/snippet}
+			<p class="m-0 -mt-2 text-(length:--text-sm)/(--lh) text-(--text-2)">Agent turns per organization. The thin bar is the period before.</p>
 			{#if o.changes.length === 0}
-				<p class="m-0 pb-1 text-small text-fg-muted">No agent turns in either period.</p>
+				<p class="m-0 pb-1 text-(length:--text-sm)/(--lh) text-(--text-2)">No agent turns in either period.</p>
 			{:else}
 				<ul class="m-0 list-none p-0" data-admin-changes>
 					{#each o.changes as c (c.id)}
 						<li class="grid grid-cols-[minmax(0,1fr)_120px_auto] items-center gap-3 max-sm:grid-cols-[minmax(0,1fr)_56px_auto] border-t border-line py-2 first:border-t-0">
-							<span class="min-w-0 truncate text-body text-fg" title={c.name}>{c.name}</span>
+							<span class="min-w-0 truncate text-(length:--text-md)/(--lh) text-fg" title={c.name}>{c.name}</span>
 							<span class="flex flex-col gap-1" aria-hidden="true">
-								<span class="flex h-2 w-full overflow-hidden rounded-control bg-surface-hover"><span class="h-full bg-gray-12" style="width:{(c.turns / widest) * 100}%"></span></span>
-								<span class="flex h-1.5 w-full overflow-hidden rounded-control"><span class="h-full bg-gray-6" style="width:{(c.previousTurns / widest) * 100}%"></span></span>
+								<span class="flex h-2 w-full overflow-hidden rounded-(--r-2) bg-(--hover)"><span class="h-full bg-(--text)" style="width:{(c.turns / widest) * 100}%"></span></span>
+								<span class="flex h-1.5 w-full overflow-hidden rounded-(--r-2)"><span class="h-full bg-(--line-strong)" style="width:{(c.previousTurns / widest) * 100}%"></span></span>
 							</span>
-							<span class="flex w-[132px] items-center justify-end max-sm:w-auto gap-2 text-small tabular-nums text-fg-muted">{n(c.turns)} <DeltaBadge current={c.turns} previous={c.previousTurns} /></span>
+							<span class="flex w-[132px] items-center justify-end max-sm:w-auto gap-2 text-(length:--text-sm)/(--lh) tabular-nums text-(--text-2)">{n(c.turns)} <DeltaBadge current={c.turns} previous={c.previousTurns} /></span>
 						</li>
 					{/each}
 				</ul>
@@ -112,14 +112,14 @@
 			<ul class="-mx-4 m-0 list-none p-0" data-admin-needs>
 				{#each needs as row (row.href)}
 					<li class="border-t border-line">
-						<a href={row.href} class="flex min-h-11 items-center gap-3 px-4 py-2 text-fg no-underline transition-colors duration-150 hover:bg-surface-hover">
+						<a href={row.href} class="flex min-h-11 items-center gap-3 px-4 py-2 text-fg no-underline transition-colors duration-150 hover:bg-(--hover)">
 							<span class="size-2 flex-none rounded-full {row.tone}" aria-hidden="true"></span>
 							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="text-body">{row.label}</span>
-								<span class="truncate text-small text-fg-muted" title={row.reason}>{row.reason}</span>
+								<span class="text-(length:--text-md)/(--lh)">{row.label}</span>
+								<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)" title={row.reason}>{row.reason}</span>
 							</span>
-							<span class="text-body font-medium tabular-nums">{row.value}</span>
-							<Icon name="chevron-right" size={16} class="text-fg-muted" />
+							<span class="text-(length:--text-md)/(--lh) font-medium tabular-nums">{row.value}</span>
+							<Icon name="chevron-right" size={16} class="text-(--text-2)" />
 						</a>
 					</li>
 				{/each}

@@ -59,14 +59,14 @@
 					aria-current={current ? "true" : undefined}
 					data-app-proposals-item={entry.name}
 					data-app-proposals-item-state={entry.state}
-					class={cx("flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors duration-150", current ? "bg-surface-active text-fg" : "text-fg hover:bg-surface-hover")}
+					class={cx("flex min-h-11 w-full items-center gap-2 rounded-(--r-2) px-2 py-1.5 text-left transition-colors duration-150", current ? "bg-(--press) text-fg" : "text-fg hover:bg-(--hover)")}
 					onclick={() => apps.show(message, entry.at)}
 				>
 					<span class="flex min-w-0 flex-1 flex-col">
-						<span class="truncate font-mono text-body font-medium">{entry.name}</span>
-						<span class="truncate text-small text-fg-muted">{KINDS[entry.action.spec.kind]}, {entry.action.repo}</span>
+						<span class="truncate font-mono text-(length:--text-md)/(--lh) font-medium">{entry.name}</span>
+						<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{KINDS[entry.action.spec.kind]}, {entry.action.repo}</span>
 					</span>
-					<span class={cx("flex flex-none items-center gap-1 text-small", entry.state === "saved" ? "text-ok-text" : entry.state === "error" ? "text-danger-text" : "text-fg-muted")}>
+					<span class={cx("flex flex-none items-center gap-1 text-(length:--text-sm)/(--lh)", entry.state === "saved" ? "text-ok-text" : entry.state === "error" ? "text-danger-text" : "text-(--text-2)")}>
 						{#if entry.state === "saved"}<Icon name="check" size={12} class="flex-none" />{/if}{WORDS[entry.state]}
 					</span>
 				</button>
@@ -106,7 +106,7 @@
 		</div>
 	</DialogBody>
 	<DialogFooter justify="between">
-		<span class="text-small text-fg-muted" role="status" data-app-proposals-summary>{summary}</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" role="status" data-app-proposals-summary>{summary}</span>
 		<span class="flex flex-wrap items-center gap-2">
 			<Button variant="secondary" size="md" disabled={apps.confirmingAll === message.id} onclick={() => apps.closeReview()}>{pending.length ? "Close" : "Done"}</Button>
 			{#if canAct && pending.length > 1}

@@ -29,7 +29,7 @@
 	<span class={cx("criterion-note max-w-full align-baseline", expanded ? "flex flex-col items-start" : "inline")} contenteditable="false" data-criterion-note="blocked">
 		<button
 			type="button"
-			class={cx("ml-1.5 inline-flex min-h-6 items-center gap-1.5 rounded-control bg-warn-bg px-1.5 align-baseline font-sans text-small font-medium text-warn-text")}
+			class={cx("ml-1.5 inline-flex min-h-6 items-center gap-1.5 rounded-(--r-2) bg-warn-bg px-1.5 align-baseline font-sans text-(length:--text-sm)/(--lh) font-medium text-warn-text")}
 			aria-expanded={expanded}
 			title={blocked.conflict ? `The base moved; update ${blocked.repo} from ${blocked.branch} to re-check` : `Fails only because of ${blocked.count} ${blocked.count === 1 ? "failure" : "failures"} that ${blocked.branch} has too; Yard re-checks it when ${blocked.branch} moves`}
 			onclick={() => ontoggle?.()}
@@ -37,16 +37,16 @@
 			Blocked by base branch<span class="font-normal">({blocked.conflict ? "base moved; update from base to re-check" : `${blocked.count} on ${blocked.branch}`})</span><Icon name={expanded ? "chevron-up" : "chevron-down"} size={14} />
 		</button>
 		{#if expanded}
-			<span class="mt-1 ml-1.5 flex max-w-full flex-col gap-1 rounded-control border border-line bg-bg-subtle px-2.5 py-2 font-sans text-small text-fg-muted" data-criterion-failures>
+			<span class="mt-1 ml-1.5 flex max-w-full flex-col gap-1 rounded-(--r-2) border border-line bg-bg-subtle px-2.5 py-2 font-sans text-(length:--text-sm)/(--lh) text-(--text-2)" data-criterion-failures>
 				{#if blocked.conflict}<span class="text-warn-text">The base moved; update {blocked.repo} from {blocked.branch} to re-check.</span>{/if}
-				<span class="text-fg-muted">{blocked.repo}, <span class="font-mono">{blocked.branch}@{blocked.baseSha.slice(0, 7)}</span>: {blocked.count} failing on the base too</span>
+				<span class="text-(--text-2)">{blocked.repo}, <span class="font-mono">{blocked.branch}@{blocked.baseSha.slice(0, 7)}</span>: {blocked.count} failing on the base too</span>
 				{#each blocked.failures as failure, i (i)}
-					<span class="min-w-0 break-words font-mono text-small text-fg">{label(failure)}</span>
+					<span class="min-w-0 break-words font-mono text-(length:--text-sm)/(--lh) text-fg">{label(failure)}</span>
 				{/each}
-				{#if blocked.count > blocked.failures.length}<span class="text-fg-muted">and {blocked.count - blocked.failures.length} more</span>{/if}
+				{#if blocked.count > blocked.failures.length}<span class="text-(--text-2)">and {blocked.count - blocked.failures.length} more</span>{/if}
 			</span>
 		{/if}
 	</span>
 {:else if reason}
-	<span class="criterion-note ml-1.5 font-sans text-small text-fg-muted" contenteditable="false" data-criterion-note="open">Open: {reason}</span>
+	<span class="criterion-note ml-1.5 font-sans text-(length:--text-sm)/(--lh) text-(--text-2)" contenteditable="false" data-criterion-note="open">Open: {reason}</span>
 {/if}

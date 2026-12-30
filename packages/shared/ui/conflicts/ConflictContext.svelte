@@ -27,14 +27,15 @@
 	const hidden = $derived(Math.max(0, filled.length - preview));
 </script>
 
-<div class={cx("flex flex-col gap-0.5 rounded-panel px-3 py-1.5", kind === "merged" ? "border border-line bg-ok-bg" : "bg-transparent")} data-conflict-context={kind}>
+<!-- A merged stretch is a resolved Pane `.p-conflict-hunk` (F27). -->
+<div class={cx("flex flex-col gap-0.5 rounded-(--r-3) px-3 py-1.5", kind === "merged" ? "p-conflict-hunk is-resolved" : "bg-transparent")} data-conflict-context={kind}>
 	{#if kind === "merged"}
-		<span class="text-small text-fg-muted"><span class="font-medium text-ok-text">Merged</span> from {from ?? "one side"}: <span class="text-ok-text">+{added}</span> <span class="text-danger-text">−{removed}</span></span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)"><span class="font-medium text-ok-text">Merged</span> from {from ?? "one side"}: <span class="p-diffstat"><span class="add">+{added}</span> <span class="del">−{removed}</span></span></span>
 	{/if}
 	{#each shown as line, i (i)}
-		<span class="truncate whitespace-pre font-mono text-small text-fg-muted">{line || " "}</span>
+		<span class="truncate whitespace-pre font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{line || " "}</span>
 	{/each}
 	{#if hidden > 0}
-		<span class="text-small text-fg-muted">{hidden} more line{hidden === 1 ? "" : "s"}</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{hidden} more line{hidden === 1 ? "" : "s"}</span>
 	{/if}
 </div>

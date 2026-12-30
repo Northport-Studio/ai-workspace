@@ -24,7 +24,7 @@
 
 <div class="flex flex-col items-start gap-3">
 	<Button variant="secondary" onclick={() => (shown = true)}>{kind === "CloseProjectsDialog" ? "Close the selected projects" : "Queue the selected projects for merge"}</Button>
-	{#if last}<span class="text-small text-fg-muted">{last}</span>{/if}
+	{#if last}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{last}</span>{/if}
 </div>
 {#if shown}
 	{#if kind === "CloseProjectsDialog"}

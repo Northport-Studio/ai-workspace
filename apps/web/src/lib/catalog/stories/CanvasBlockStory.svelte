@@ -93,7 +93,7 @@
 		/>
 	</div>
 {:else if kind === "WebFrame"}
-	<div class="h-[180px] self-start overflow-hidden rounded-panel border border-line" style="width:{a.width}px">
+	<div class="h-[180px] self-start overflow-hidden rounded-(--r-3) border border-line" style="width:{a.width}px">
 		<WebFrame src={a.refused ? undefined : "/favicon.svg"} title={a.title} interactive={a.interactive} notice={a.refused ? "This site does not allow being shown inside other pages." : undefined} onopen={a.refused ? none : undefined} />
 	</div>
 {:else if kind === "FilePreviewBlock"}
@@ -109,7 +109,7 @@
 		/>
 	</div>
 {:else if kind === "FilePreview"}
-	<div class="flex h-[260px] flex-col self-start overflow-hidden rounded-panel border border-line" style="width:{a.width}px">
+	<div class="flex h-[260px] flex-col self-start overflow-hidden rounded-(--r-3) border border-line" style="width:{a.width}px">
 		<FilePreview kind={a.fileKind} name={a.name} mode="full" text={a.fileKind === "pdf" ? undefined : a.fileKind === "markdown" ? mdPreview : { ...codePreview, truncated: a.truncated }} />
 	</div>
 {:else if kind === "FileAttachmentBlock"}
@@ -129,7 +129,7 @@
 		{/if}
 	</div>
 {:else if kind === "JsonTree"}
-	<div class="flex h-[260px] w-[300px] self-start overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="flex h-[260px] w-[300px] self-start overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		{#key `${a.source}-${a.depth}`}
 			<JsonTree value={jsonValue} depth={a.depth || undefined} class="flex-1" />
 		{/key}

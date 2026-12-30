@@ -24,19 +24,19 @@
 	const summary = $derived(rowSummary(mod, projectName));
 </script>
 
-<li class="flex min-w-0 items-center gap-3 rounded-control px-3 {selected ? 'bg-surface-active' : 'hover:bg-surface-hover'}" data-mod-row={mod.id} aria-current={selected ? "true" : undefined}>
+<li class="flex min-w-0 items-center gap-3 rounded-(--r-2) px-3 {selected ? 'bg-(--press)' : 'hover:bg-(--hover)'}" data-mod-row={mod.id} aria-current={selected ? "true" : undefined}>
 	<button type="button" class="flex min-w-0 flex-1 items-center gap-3 bg-transparent py-2.5 text-left text-fg" onclick={onselect} data-mod-select={mod.id}>
-		<span class="flex size-8 flex-none items-center justify-center rounded-control border border-line {mod.source === 'byyard' ? 'bg-bg' : 'bg-accent-subtle'} text-fg-muted"><Icon name={modIcon(mod)} size={16} /></span>
+		<span class="flex size-8 flex-none items-center justify-center rounded-(--r-2) border border-line {mod.source === 'byyard' ? 'bg-bg' : 'bg-accent-subtle'} text-(--text-2)"><Icon name={modIcon(mod)} size={16} /></span>
 		<span class="flex min-w-0 flex-1 items-center gap-2">
-			<span class="min-w-0 truncate text-small"><span class="font-semibold">{mod.name}</span>{#if summary}<span class="text-fg-muted"> · {summary}</span>{/if}</span>
+			<span class="min-w-0 truncate text-(length:--text-sm)/(--lh)"><span class="font-semibold">{mod.name}</span>{#if summary}<span class="text-(--text-2)"> · {summary}</span>{/if}</span>
 			{#if mod.openDrafts}<Status tone="warn" label={`${mod.openDrafts} draft${mod.openDrafts === 1 ? "" : "s"}`} />{/if}
 			{#if mod.problems.length}<Status tone="danger" label={`${mod.problems.length} problem${mod.problems.length === 1 ? "" : "s"}`} />{/if}
 		</span>
 		<span class="flex flex-none items-center gap-1 max-md:hidden" data-mod-tags>
-			{#each tags.tags as tag (tag)}<span class="rounded-control bg-surface px-1.5 py-0.5 text-small text-fg-muted">{tag}</span>{/each}
-			{#if tags.more}<span class="rounded-control bg-surface px-1.5 py-0.5 text-small text-fg-muted">+{tags.more}</span>{/if}
+			{#each tags.tags as tag (tag)}<span class="rounded-(--r-2) bg-(--panel) px-1.5 py-0.5 text-(length:--text-sm)/(--lh) text-(--text-2)">{tag}</span>{/each}
+			{#if tags.more}<span class="rounded-(--r-2) bg-(--panel) px-1.5 py-0.5 text-(length:--text-sm)/(--lh) text-(--text-2)">+{tags.more}</span>{/if}
 		</span>
-		<span class="w-[84px] flex-none rounded-control py-1 text-center text-small font-semibold {pill === 'Me' ? 'bg-surface text-fg-muted' : 'bg-accent-subtle text-accent-text'}" data-mod-level>{pill}</span>
+		<span class="w-[84px] flex-none rounded-(--r-2) py-1 text-center text-(length:--text-sm)/(--lh) font-semibold {pill === 'Me' ? 'bg-(--panel) text-(--text-2)' : 'bg-accent-subtle text-accent-text'}" data-mod-level>{pill}</span>
 	</button>
 	<span class="flex flex-none">
 		<Toggle checked={toggle.checked} label={`${mod.name} ${toggle.scope === "user" ? "for me" : "in this workspace"}`} disabled={mod.problems.length > 0} onchange={(on) => onturn(toggle.scope, on)} />

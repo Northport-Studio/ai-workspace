@@ -58,7 +58,7 @@
 			spellcheck="false"
 			autocomplete="off"
 			maxlength={200}
-			class={cx("w-full rounded-control border px-[7px] py-[5px] font-mono text-small", paper ? "border-line-strong bg-surface text-fg" : "border-line bg-surface text-fg")}
+			class={cx("w-full rounded-(--r-2) border px-[7px] py-[5px] font-mono text-(length:--text-sm)/(--lh)", paper ? "border-line-strong bg-(--panel) text-fg" : "border-line bg-(--panel) text-fg")}
 			oninput={(event) => oninput(event.currentTarget.value)}
 			onkeydown={(event) => {
 				if (event.key === "Enter") {
@@ -67,7 +67,7 @@
 				}
 			}}
 		/>
-		<div class={cx("flex min-h-[22px] items-center gap-[6px] px-[2px] pt-[4px] text-small", paper ? "text-fg-muted" : "text-fg-muted")} aria-live="polite">
+		<div class={cx("flex min-h-[22px] items-center gap-[6px] px-[2px] pt-[4px] text-(length:--text-sm)/(--lh)", paper ? "text-(--text-2)" : "text-(--text-2)")} aria-live="polite">
 			{#if searching}
 				<Spinner size={10} />Searching…
 			{:else if error}
@@ -82,23 +82,23 @@
 			{@const { name, dir } = split(group.path)}
 			{@const open = !folded.has(group.path)}
 			<div role="treeitem" aria-expanded={open} aria-selected="false" data-search-file={group.path}>
-				<button type="button" class={cx("flex min-h-6 w-full items-center gap-[4px] rounded-control border-none bg-transparent px-[4px] py-[3px] text-left hover:bg-surface-hover")} title={group.path} onclick={() => fold(group.path)}>
-					<Icon name={open ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
-					<span class={cx("flex-none font-mono text-small font-semibold", paper ? "text-fg" : "text-fg")}>{name}</span>
-					<span class={cx("min-w-0 flex-1 truncate font-mono text-small", paper ? "text-fg-muted" : "text-fg-muted")}>{dir}</span>
-					<span class={cx("flex-none rounded-control px-[6px] text-small", paper ? "bg-surface-hover text-fg-muted" : "bg-surface-active text-fg-muted")}>{group.hits.length}</span>
+				<button type="button" class={cx("flex min-h-6 w-full items-center gap-[4px] rounded-(--r-2) border-none bg-transparent px-[4px] py-[3px] text-left hover:bg-(--hover)")} title={group.path} onclick={() => fold(group.path)}>
+					<Icon name={open ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-(--text-2)" />
+					<span class={cx("flex-none font-mono text-(length:--text-sm)/(--lh) font-semibold", paper ? "text-fg" : "text-fg")}>{name}</span>
+					<span class={cx("min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh)", paper ? "text-(--text-2)" : "text-(--text-2)")}>{dir}</span>
+					<span class={cx("flex-none rounded-(--r-2) px-[6px] text-(length:--text-sm)/(--lh)", paper ? "bg-(--hover) text-(--text-2)" : "bg-(--press) text-(--text-2)")}>{group.hits.length}</span>
 				</button>
 				{#if open}
 					{#each group.hits as hit (hit.line)}
 						<button
 							type="button"
-							class={cx("flex min-h-6 w-full items-baseline gap-[6px] rounded-control border-none bg-transparent py-[2px] pl-[24px] pr-[4px] text-left hover:bg-surface-hover")}
+							class={cx("flex min-h-6 w-full items-baseline gap-[6px] rounded-(--r-2) border-none bg-transparent py-[2px] pl-[24px] pr-[4px] text-left hover:bg-(--hover)")}
 							data-search-hit={`${group.path}:${hit.line}`}
 							onclick={() => onopen(group.path, hit.line)}
 						>
-							<span class={cx("w-[30px] flex-none text-right font-mono text-small", paper ? "text-fg-muted" : "text-fg-muted")}>{hit.line}</span>
-							<span class={cx("min-w-0 flex-1 truncate font-mono text-small", paper ? "text-fg-muted" : "text-fg-muted")}>
-								{#each splitMatch(hit.text, searchedFor) as part, index (index)}{#if part.hit}<mark class={cx("rounded-control", paper ? "bg-warn-bg text-fg" : "bg-warn-bg text-fg")}>{part.text}</mark>{:else}{part.text}{/if}{/each}
+							<span class={cx("w-[30px] flex-none text-right font-mono text-(length:--text-sm)/(--lh)", paper ? "text-(--text-2)" : "text-(--text-2)")}>{hit.line}</span>
+							<span class={cx("min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh)", paper ? "text-(--text-2)" : "text-(--text-2)")}>
+								{#each splitMatch(hit.text, searchedFor) as part, index (index)}{#if part.hit}<mark class={cx("rounded-(--r-2)", paper ? "bg-warn-bg text-fg" : "bg-warn-bg text-fg")}>{part.text}</mark>{:else}{part.text}{/if}{/each}
 							</span>
 						</button>
 					{/each}

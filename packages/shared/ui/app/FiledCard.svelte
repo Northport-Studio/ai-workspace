@@ -21,24 +21,24 @@
 </script>
 
 <div class="flex flex-col gap-2" data-filed-card>
-	<div class="flex flex-col gap-1.5 rounded-panel border border-line bg-surface px-3 py-2.5">
-		<span class="flex items-center gap-2 text-small font-semibold text-fg">
-			<Icon name="folder" size={14} class="text-fg-muted" />Filed by this board's rules
+	<div class="flex flex-col gap-1.5 p-card px-3 py-2.5">
+		<span class="flex items-center gap-2 text-(length:--text-sm)/(--lh) font-semibold text-fg">
+			<Icon name="folder" size={14} class="text-(--text-2)" />Filed by this board's rules
 			<span class="flex-1"></span>
-			{#if onrules}<button type="button" class="inline-flex items-center gap-1 border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" data-filed-rules onclick={onrules}><Icon name="pencil" size={12} />Edit rules</button>{/if}
+			{#if onrules}<button type="button" class="inline-flex items-center gap-1 border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) font-medium text-fg hover:underline" data-filed-rules onclick={onrules}><Icon name="pencil" size={12} />Edit rules</button>{/if}
 		</span>
 		<ul class="m-0 flex list-none flex-col gap-1 p-0">
 			{#each rules as rule (rule)}
-				<li class="flex items-start gap-2 text-small text-fg"><Icon name="check" size={12} class="mt-1 flex-none text-ok-text" /><span>{rule}</span></li>
+				<li class="flex items-start gap-2 text-(length:--text-sm)/(--lh) text-fg"><Icon name="check" size={12} class="mt-1 flex-none text-ok-text" /><span>{rule}</span></li>
 			{/each}
 		</ul>
-		<p class="m-0 text-small text-fg-muted">{items.length === 1 ? "1 file" : `${items.length} files`} into {[...new Set(items.map((item) => item.folder.split("/").join(" › ")))].join(", ")}</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{items.length === 1 ? "1 file" : `${items.length} files`} into {[...new Set(items.map((item) => item.folder.split("/").join(" › ")))].join(", ")}</p>
 	</div>
 	{#if main}
 		<div class="flex flex-wrap items-center gap-2">
-			<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-control border border-line-strong bg-bg px-3 text-small font-medium text-fg hover:bg-surface-hover" data-filed-open onclick={() => onopen(main.id)}><Icon name="file-text" size={14} />Open {main.title}</button>
+			<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-(--r-2) border border-line-strong bg-bg px-3 text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)" data-filed-open onclick={() => onopen(main.id)}><Icon name="file-text" size={14} />Open {main.title}</button>
 			{#if doc && onlink}
-				<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover disabled:text-fg-muted" disabled={linked} data-filed-link onclick={() => onlink([main.id])}><Icon name="link" size={14} />{linked ? `Linked in ${doc}` : `Link it in ${doc}`}</button>
+				<button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover) disabled:text-(--text-2)" disabled={linked} data-filed-link onclick={() => onlink([main.id])}><Icon name="link" size={14} />{linked ? `Linked in ${doc}` : `Link it in ${doc}`}</button>
 			{/if}
 		</div>
 	{/if}

@@ -105,7 +105,7 @@
 	{@const mentioned = sentWith(message)}
 	{#if docs && message.context.some((c) => c.type === "doc")}
 		<!-- A doc's chat: what the composer sent it with, in a word; the context is the doc and what it places. -->
-		<p class="m-0 flex items-center gap-1.5 text-small text-fg-muted" data-chat-from-composer title={`Context: ${message.context.map(contextName).join(", ")}`}>
+		<p class="m-0 flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-chat-from-composer title={`Context: ${message.context.map(contextName).join(", ")}`}>
 			<Icon name="message-square" size={12} />Asked<span class="flex-1"></span>from the composer · {message.context.filter((c) => c.type === "doc").map((c) => c.title).join(", ")}
 		</p>
 	{/if}
@@ -114,7 +114,7 @@
 	<div class="group/sent relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={drag["data-resource-item"]} data-chat-message="user" data-chat-turn={message.id} data-chat-turn-tinted={tinted ? "" : undefined} data-chat-steered={message.steered ? "" : undefined} data-chat-message-via={message.via} onpointerenter={() => (hoveredAt = Date.now())}>
 		<DragHandle class="-left-4" {drag} />
 		<ChatMessage role="user" text={message.text} parts={mentioned.parts} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} via={message.via} />
-		<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/sent:opacity-100" title={fullTime(message.createdAt)} data-chat-sent-at>{relativeTime(message.createdAt, hoveredAt)}</span>
+		<span class="absolute -bottom-[11px] right-0 text-(length:--text-sm)/(--lh) text-(--text-2) opacity-0 transition-opacity duration-100 group-hover/sent:opacity-100" title={fullTime(message.createdAt)} data-chat-sent-at>{relativeTime(message.createdAt, hoveredAt)}</span>
 		{#if mentioned.groups.length}<div class="mt-1"><MessageMentions groups={mentioned.groups} /></div>{/if}
 	</div>
 	{#if message.fromProject}
@@ -156,9 +156,9 @@
 			linkLabel={message.git?.number ? `#${message.git.number}` : message.followUp || message.sentTo ? "Open project" : undefined}
 		/>
 		{#if message.memory && memoryHref}
-			<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="How much memory each container of this workspace may use" data-chat-raise-memory>Raise memory limit</a>
+			<a class="inline-flex min-h-6 items-center text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 hover:text-fg" href={memoryHref} title="How much memory each container of this workspace may use" data-chat-raise-memory>Raise memory limit</a>
 		{:else if message.resources && memoryHref}
-			<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="The CPU, memory and /dev/shm this project's box gets" data-chat-box-resources>Resources</a>
+			<a class="inline-flex min-h-6 items-center text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 hover:text-fg" href={memoryHref} title="The CPU, memory and /dev/shm this project's box gets" data-chat-box-resources>Resources</a>
 		{/if}
 		{#if actions && (message.actions?.length ?? 0) > 0}
 			<!-- A card Yard itself posted (the Needs card of remote runs), under its line. -->
@@ -168,17 +168,17 @@
 		{#if message.crewFallthrough}<span class="hidden" data-chat-fallthrough={message.crewFallthrough.to}></span>{/if}
 		{#if message.turnLimit !== undefined}<span class="hidden" data-chat-turn-limit={message.turnLimit}></span>{/if}
 		{#if (message.actionVersion || message.actionRun) && actionCards}<div class="flex w-full min-w-0 max-w-[560px] flex-col">{@render actionCards(message)}</div>{/if}
-		{#if message.childChat && together}<button type="button" class="min-h-6 border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg" data-chat-child={message.childChat.chatId} onclick={() => together.onopen(message.childChat!.chatId)}>Open {message.childChat.title}</button>{/if}
+		{#if message.childChat && together}<button type="button" class="min-h-6 border-0 bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 hover:text-fg" data-chat-child={message.childChat.chatId} onclick={() => together.onopen(message.childChat!.chatId)}>Open {message.childChat.title}</button>{/if}
 		{#if message.usage?.held && chat.mine && together?.crew.settings?.crewNoOneLeft === "ask"}
 			<span class="flex flex-wrap items-center gap-1.5" data-chat-held-choose>
-				<span class="text-small text-fg-muted">Nobody is left on the list. Give it to:</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Nobody is left on the list. Give it to:</span>
 				{#each together.crew.agents.filter((agent) => agent.enabled) as agent (agent.id)}
-					<button type="button" class="inline-flex h-7 items-center gap-1.5 rounded-control border border-line bg-surface px-2 text-small text-fg hover:bg-surface-hover" data-held-agent={agent.name} onclick={() => chat.id && void together.state.chooseHeld(chat.id, agent.id)}><AgentLogo provider={agent.provider} size={14} />{agent.name}</button>
+					<button type="button" class="inline-flex h-7 items-center gap-1.5 rounded-(--r-2) border border-line bg-(--panel) px-2 text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover)" data-held-agent={agent.name} onclick={() => chat.id && void together.state.chooseHeld(chat.id, agent.id)}><AgentLogo provider={agent.provider} size={14} />{agent.name}</button>
 				{/each}
 			</span>
 		{/if}
 		{#if message.usage?.held && chat.mine}
-			<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
+			<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
 		{/if}
 	</div>
 {:else}
@@ -188,7 +188,7 @@
 			<ModelTag provider={message.agent.provider} name={together?.crew.agents.find((one) => one.id === message.workspaceAgentId)?.name ?? agentName(message.agent.provider, entry?.name)} model={entry?.models.find((one) => one.id === message.agent?.model)?.name ?? message.agent.model} effort={message.effort} />
 		</div>
 		{#if message.ruleId && together?.crew.rules.some((rule) => rule.id === message.ruleId)}
-			<p class="m-0 text-small text-fg-muted" data-chat-from-rule>From the rule {together.crew.rules.find((rule) => rule.id === message.ruleId)?.name}</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-chat-from-rule>From the rule {together.crew.rules.find((rule) => rule.id === message.ruleId)?.name}</p>
 		{/if}
 	{/if}
 	{#if message.fromAgentId && together}
@@ -196,7 +196,7 @@
 		<AgentMessageCard from={{ provider: of(message.fromAgentId)?.provider ?? "", name: of(message.fromAgentId)?.name ?? "An agent" }} to={{ provider: of(message.toAgentId)?.provider ?? "", name: of(message.toAgentId)?.name ?? "the agents here" }}>
 			<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} version={message.id} {onsaveview} />
 			{#snippet attachments()}
-				{#each message.attachments as path, i (i)}<span class="inline-flex h-7 max-w-full items-center rounded-control border border-line bg-surface px-2 font-mono text-small text-fg" data-agent-attachment={path}><span class="min-w-0 truncate">{fileName(path)}</span></span>{/each}
+				{#each message.attachments as path, i (i)}<span class="inline-flex h-7 max-w-full items-center rounded-(--r-2) border border-line bg-(--panel) px-2 font-mono text-(length:--text-sm)/(--lh) text-fg" data-agent-attachment={path}><span class="min-w-0 truncate">{fileName(path)}</span></span>{/each}
 			{/snippet}
 		</AgentMessageCard>
 	{/if}
@@ -207,7 +207,7 @@
 		<div class="group/reply relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={drag["data-resource-item"]} data-chat-message="agent" onpointerenter={() => (hoveredAt = Date.now())}>
 			<DragHandle class="-left-4" {drag} />
 			<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} version={message.id} {onsaveview} />
-			<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" title={fullTime(message.createdAt)} data-chat-turn-usage>{[relativeTime(message.createdAt, hoveredAt), used].filter(Boolean).join(" · ")}</span>
+			<span class="absolute -bottom-[11px] right-0 text-(length:--text-sm)/(--lh) text-(--text-2) opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" title={fullTime(message.createdAt)} data-chat-turn-usage>{[relativeTime(message.createdAt, hoveredAt), used].filter(Boolean).join(" · ")}</span>
 		</div>
 	{/if}
 	{#if message.steps?.length && together}
@@ -228,7 +228,7 @@
 	{/if}
 	{#if together?.canAct && chat.mine && !chat.running && message.agent && !message.fromAgentId && isLast}
 		<div class="flex flex-col gap-2" data-chat-ask-another>
-			<button type="button" class="inline-flex h-8 w-fit items-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-small font-medium text-fg hover:bg-surface-hover" data-ask-another onclick={(event) => (askAnchor = askAnchor ? null : event.currentTarget)}><Icon name="user" size={14} />Ask another agent</button>
+			<button type="button" class="inline-flex h-8 w-fit items-center gap-1.5 rounded-(--r-2) border border-line-strong bg-(--panel) px-2.5 text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)" data-ask-another onclick={(event) => (askAnchor = askAnchor ? null : event.currentTarget)}><Icon name="user" size={14} />Ask another agent</button>
 			{#if together.state.asking?.messageId === message.id}
 				<Composer variant="question" value={together.state.asking.text} rows={2} placeholder="Only to {together.crew.agents.find((one) => one.id === together.state.asking?.agentId)?.name}: what should it look at?" canSend={!!together.state.asking.text.trim() && !together.state.busy} oninput={(value) => (together.state.asking!.text = value)} onsend={() => chat.id && void together.state.ask(chat.id)} ariaLabel="Ask another agent" sendLabel="Ask" enterSends data={{ "data-ask-text": "" }} />
 			{/if}
@@ -266,8 +266,8 @@
 		{#if docs}
 			{@const steps = message.activity.filter((step) => !step.parent)}
 			{@const changed = steps.some((step) => step.kind === "edit")}
-			<div class="flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-small text-fg-muted" data-chat-stopped="doc">
-				<span class="size-3 flex-none rounded-control border-2 border-fg-muted" aria-hidden="true"></span>
+			<div class="flex items-center gap-2 rounded-(--r-2) border border-line bg-(--panel) px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-chat-stopped="doc">
+				<span class="size-3 flex-none rounded-(--r-2) border-2 border-(--text-2)" aria-hidden="true"></span>
 				<span class="min-w-0 flex-1">You stopped it after {steps.length} step{steps.length === 1 ? "" : "s"}. {changed ? "What it changed so far stays." : "Nothing was changed."}</span>
 				{#if chat.mine && !chat.live}<Button size="sm" variant="ghost" onclick={() => void chat.send("Continue where you stopped.")}><Icon name="play" size={12} />Continue</Button>{/if}
 			</div>
@@ -286,13 +286,13 @@
 			<Banner tone={fixed ? "info" : "red"}>
 				{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : message.error.code === "vault_missing" ? "The computer can't open this organization's secrets." : docs ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
 				{#if message.error.code === "vault_missing"}
-					<span class="mt-[2px] block break-words text-small">{message.error.message}</span>
-					{#if vault && !vault.admin}<span class="mt-[4px] block text-small" data-chat-vault-admin-only>Only an org admin can approve it. Send them the link.</span>{/if}
-				{:else if outdated}<span class="mt-[2px] block break-words text-small">{message.error.message}</span>
-				{:else if fixed}<span class="mt-[2px] block text-small">{canRetry && isLast ? "Try again sends the message once more." : "The next message runs with it."}</span>
-				{:else if !docs || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
+					<span class="mt-[2px] block break-words text-(length:--text-sm)/(--lh)">{message.error.message}</span>
+					{#if vault && !vault.admin}<span class="mt-[4px] block text-(length:--text-sm)/(--lh)" data-chat-vault-admin-only>Only an org admin can approve it. Send them the link.</span>{/if}
+				{:else if outdated}<span class="mt-[2px] block break-words text-(length:--text-sm)/(--lh)">{message.error.message}</span>
+				{:else if fixed}<span class="mt-[2px] block text-(length:--text-sm)/(--lh)">{canRetry && isLast ? "Try again sends the message once more." : "The next message runs with it."}</span>
+				{:else if !docs || message.error.auth}<span class="mt-[2px] block break-words font-mono text-(length:--text-sm)/(--lh)">{message.error.message}</span>{/if}
 				{#if resumable}
-					<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the computer is back."}</span>
+					<span class="mt-[4px] block text-(length:--text-sm)/(--lh)" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the computer is back."}</span>
 				{/if}
 				{#if vault || outdated}
 					<span class="mt-[8px] flex flex-wrap items-center gap-[6px]" data-chat-error-fix>

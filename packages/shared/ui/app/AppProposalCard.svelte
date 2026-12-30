@@ -186,25 +186,25 @@
 </script>
 
 <!-- An app the agent proposes: edited here, saved to a layer only when the person confirms it. -->
-<div class={cx("flex flex-col gap-3 rounded-panel border bg-surface p-3 text-fg", done ? "border-line" : "border-line-strong")} data-app-proposal="{repo}/{name}" data-app-proposal-state={state}>
+<div class={cx("flex flex-col gap-3 rounded-(--r-3) border bg-(--panel) p-3 text-fg", done ? "border-line" : "border-line-strong")} data-app-proposal="{repo}/{name}" data-app-proposal-state={state}>
 	<div class="flex flex-col gap-1">
-		<span class="text-small font-medium text-fg-muted">{done ? (state === "saved" ? "App set up" : "App skipped") : "Set up an app"}</span>
+		<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{done ? (state === "saved" ? "App set up" : "App skipped") : "Set up an app"}</span>
 		<div class="flex flex-wrap items-center gap-2">
 			{#if editable}
 				<TextField size="sm" mono label="Name" value={name} class="w-[200px] max-w-full" oninput={(value) => onname?.(value)} />
 			{:else}
-				<span class="min-w-0 break-all text-body font-semibold">{name}</span>
+				<span class="min-w-0 break-all text-(length:--text-md)/(--lh) font-semibold">{name}</span>
 			{/if}
 			<span class="flex flex-wrap items-center gap-1.5 self-end pb-1">
 				<Tag>{KINDS[spec.kind]}</Tag>
-				<span class="font-mono text-small text-fg-muted" data-app-proposal-repo>{repo}</span>
+				<span class="font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" data-app-proposal-repo>{repo}</span>
 			</span>
 		</div>
-		{#if why && !done}<span class="break-words text-small text-fg-muted" data-app-proposal-why>{why}</span>{/if}
+		{#if why && !done}<span class="break-words text-(length:--text-sm)/(--lh) text-(--text-2)" data-app-proposal-why>{why}</span>{/if}
 	</div>
 
 	{#if done}
-		<span class="flex items-start gap-2 break-words text-body" role="status" data-app-proposal-result>
+		<span class="flex items-start gap-2 break-words text-(length:--text-md)/(--lh)" role="status" data-app-proposal-result>
 			{#if state === "saved"}<Icon name="circle-check" size={16} class="mt-1 flex-none text-ok-text" />{/if}
 			<span class="min-w-0">{state === "saved" ? savedText : "Skipped. Nothing was saved."}</span>
 		</span>
@@ -230,22 +230,22 @@
 
 		{#if spec.kind !== "database" || ports.length > 0}
 			<div class="flex flex-col gap-1.5" data-app-proposal-ports>
-				<span class="text-small font-medium text-fg-muted">Ports and URL access</span>
+				<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Ports and URL access</span>
 				{#each ports as port, i (i)}
 					<div class="flex flex-wrap items-end gap-2" data-app-proposal-port={i}>
 						<TextField size="sm" mono label="Name" value={port.name ?? "web"} disabled={!editable} class="w-[110px]" oninput={(value) => setPort(i, { name: value })} />
 						<TextField size="sm" mono label="Port" value={Number.isFinite(port.port) ? String(port.port) : ""} disabled={!editable} class="w-[90px]" oninput={(value) => setPort(i, { port: portNumber(value) })} />
 						{#if port.protocol === "tcp" || port.public === false}
-							<span class="pb-2 text-small text-fg-muted">Other apps only</span>
+							<span class="pb-2 text-(length:--text-sm)/(--lh) text-(--text-2)">Other apps only</span>
 						{:else if editable}
 							<Segmented label={`Who may open the ${port.name ?? "web"} URL`} items={ACCESS} value={access(port)} onchange={(value) => setPort(i, { visibility: value as AppProposalAccess })} />
 						{:else}
-							<span class="pb-2 text-small text-fg-muted">{ACCESS_WORDS[access(port)]}</span>
+							<span class="pb-2 text-(length:--text-sm)/(--lh) text-(--text-2)">{ACCESS_WORDS[access(port)]}</span>
 						{/if}
 						{#if editable}<Button variant="ghost" size="sm" label={`Remove port ${port.name ?? "web"}`} onclick={() => set({ ports: ports.filter((_, j) => j !== i) })}><Icon name="x" size={14} /></Button>{/if}
 					</div>
 				{:else}
-					<span class="text-small text-fg-muted">No ports.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">No ports.</span>
 				{/each}
 				{#if editable}
 					<span><Button variant="ghost" size="sm" onclick={() => set({ ports: [...ports, { name: ports.length ? `port-${ports.length + 1}` : "web", port: 3000 }] })}>Add a port</Button></span>
@@ -259,11 +259,11 @@
 
 		{#if others.length > 0 && spec.kind !== "database"}
 			<div class="flex flex-col gap-1.5" data-app-proposal-depends>
-				<span class="text-small font-medium text-fg-muted">Depends on</span>
+				<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Depends on</span>
 				<div class="flex flex-wrap gap-1.5">
 					{#each others as other (other.name)}
 						{@const on = dependsOn.includes(other.name)}
-						<button type="button" aria-pressed={on} disabled={!editable} data-app-proposal-dep={other.name} class={cx("inline-flex h-7 items-center gap-1 rounded-control border px-2 font-mono text-small transition-colors duration-150 disabled:opacity-60", on ? "border-fg bg-surface-active text-fg" : "border-line bg-surface text-fg-muted hover:bg-surface-hover")} onclick={() => toggleDep(other.name)}>
+						<button type="button" aria-pressed={on} disabled={!editable} data-app-proposal-dep={other.name} class={cx("inline-flex h-7 items-center gap-1 rounded-(--r-2) border px-2 font-mono text-(length:--text-sm)/(--lh) transition-colors duration-150 disabled:opacity-60", on ? "border-fg bg-(--press) text-fg" : "border-line bg-(--panel) text-(--text-2) hover:bg-(--hover)")} onclick={() => toggleDep(other.name)}>
 							{#if on}<Icon name="check" size={12} class="flex-none" />{/if}{other.name}
 						</button>
 					{/each}
@@ -273,15 +273,15 @@
 
 		{#if others.some((o) => o.kind === "database") || databases.length > 0}
 			<div class="flex flex-col gap-1.5" data-app-proposal-databases>
-				<span class="text-small font-medium text-fg-muted">Databases</span>
+				<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Databases</span>
 				{#each others.filter((o) => o.kind === "database" || bound(o.name)) as db (db.name)}
 					{@const binding = bound(db.name)}
 					<div class="flex flex-wrap items-center gap-2">
-						<button type="button" aria-pressed={!!binding} disabled={!editable} class={cx("inline-flex h-7 items-center gap-1 rounded-control border px-2 font-mono text-small transition-colors duration-150 disabled:opacity-60", binding ? "border-fg bg-surface-active text-fg" : "border-line bg-surface text-fg-muted hover:bg-surface-hover")} onclick={() => toggleDb(db.name)}>
+						<button type="button" aria-pressed={!!binding} disabled={!editable} class={cx("inline-flex h-7 items-center gap-1 rounded-(--r-2) border px-2 font-mono text-(length:--text-sm)/(--lh) transition-colors duration-150 disabled:opacity-60", binding ? "border-fg bg-(--press) text-fg" : "border-line bg-(--panel) text-(--text-2) hover:bg-(--hover)")} onclick={() => toggleDb(db.name)}>
 							{#if binding}<Icon name="check" size={12} class="flex-none" />{/if}{db.name}
 						</button>
 						{#if binding}
-							<span class="text-small text-fg-muted">URL in</span>
+							<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">URL in</span>
 							<TextField size="sm" mono label={`Variable for ${db.name}`} value={binding.env} disabled={!editable} class="w-[180px]" oninput={(value) => setDbEnv(db.name, value)} />
 						{/if}
 					</div>
@@ -291,7 +291,7 @@
 
 		{#if spec.kind !== "database" && (env.length > 0 || editable)}
 			<div class="flex flex-col gap-1.5" data-app-proposal-env>
-				<span class="text-small font-medium text-fg-muted">Env</span>
+				<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Env</span>
 				{#each env as [key, value], i (i)}
 					{@const links = envLinks(value)}
 					<div class="flex flex-col gap-0.5" data-app-proposal-env-row={key}>
@@ -302,14 +302,14 @@
 						</div>
 						{#each links as link (`${link.app}.${link.field}`)}
 							{#if known(link.app)}
-								<span class="text-small text-fg-muted" data-app-proposal-env-link={link.app}>→ {link.app} {link.field === "url" ? "URL" : "host"}{link.field === "url" ? ", filled in when the app starts" : " on the project's network"}</span>
+								<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-app-proposal-env-link={link.app}>→ {link.app} {link.field === "url" ? "URL" : "host"}{link.field === "url" ? ", filled in when the app starts" : " on the project's network"}</span>
 							{:else}
-								<span class="text-small text-danger-text" data-app-proposal-env-link={link.app}>→ {link.app}: no app of that name in {repo}</span>
+								<span class="text-(length:--text-sm)/(--lh) text-danger-text" data-app-proposal-env-link={link.app}>→ {link.app}: no app of that name in {repo}</span>
 							{/if}
 						{/each}
 					</div>
 				{:else}
-					<span class="text-small text-fg-muted">No values of its own.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">No values of its own.</span>
 				{/each}
 				{#if editable}
 					<span><Button variant="ghost" size="sm" onclick={addEnv}>Add a variable</Button></span>
@@ -319,10 +319,10 @@
 
 		{#if secrets.length > 0}
 			<div class="flex flex-col gap-1.5" data-app-proposal-secrets>
-				<span class="text-small font-medium text-fg-muted">Secrets</span>
+				<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Secrets</span>
 				{#each secrets as secret, i (secret.name)}
 					<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5" data-app-proposal-secret={secret.name} data-app-proposal-secret-mode={generated(secret) ? "generate" : "own"}>
-						<span class="min-w-0 break-all font-mono text-small text-fg">{secret.name}</span>
+						<span class="min-w-0 break-all font-mono text-(length:--text-sm)/(--lh) text-fg">{secret.name}</span>
 						{#if generated(secret)}
 							<Tag>Generated on save</Tag>
 						{:else}
@@ -334,17 +334,17 @@
 						{/if}
 						{#if editable}<Button variant="ghost" size="sm" label={`Leave out ${secret.name}`} onclick={() => onsecrets?.(secrets.filter((_, j) => j !== i))}><Icon name="x" size={14} /></Button>{/if}
 						{#if secret.why || generated(secret)}
-							<span class="w-full break-words text-small text-fg-muted">{[generated(secret) ? format(secret.generate!) : "", secret.why ?? ""].filter(Boolean).join(". ")}</span>
+							<span class="w-full break-words text-(length:--text-sm)/(--lh) text-(--text-2)">{[generated(secret) ? format(secret.generate!) : "", secret.why ?? ""].filter(Boolean).join(". ")}</span>
 						{/if}
 					</div>
 				{/each}
-				<span class="text-small text-fg-muted">Values never appear here or in the chat. A name that already has a value for this app is left as it is.</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Values never appear here or in the chat. A name that already has a value for this app is left as it is.</span>
 			</div>
 		{/if}
 	{/if}
 
 	{#if !done}
-		{#if error}<span class="break-words text-small text-danger-text" role="alert" data-app-proposal-error>{error}</span>{/if}
+		{#if error}<span class="break-words text-(length:--text-sm)/(--lh) text-danger-text" role="alert" data-app-proposal-error>{error}</span>{/if}
 		{#if !readOnly}
 			<div class="flex flex-wrap items-center gap-2 border-t border-line pt-3">
 				<Button variant="ghost" size="sm" disabled={saving} onclick={() => onjson?.(json === null)}>{json === null ? "Edit as JSON" : "Back to the form"}</Button>
@@ -352,7 +352,7 @@
 				{#if LAYERS.length > 1}
 					<Segmented label="Save to" items={LAYERS} value={layer} onchange={(value) => onlayer?.(value as AppProposalLayer)} />
 				{:else}
-					<span class="text-small text-fg-muted">Saves to the whole workspace</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Saves to the whole workspace</span>
 				{/if}
 				<Button variant="ghost" size="md" disabled={saving} onclick={() => onskip?.()}>Skip</Button>
 				<Button variant="secondary" size="md" loading={saving} disabled={saving} onclick={() => onconfirm?.()}>Confirm</Button>

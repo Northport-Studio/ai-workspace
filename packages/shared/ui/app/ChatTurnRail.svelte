@@ -77,14 +77,14 @@
 >
 	<div class="my-auto flex flex-col py-1">
 		{#if onearlier}
-			<button type="button" aria-label="Load earlier messages" disabled={loadingEarlier} tabindex={stop === EARLIER ? 0 : -1} class="flex h-4 w-4 flex-none cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-fg-muted hover:text-fg disabled:cursor-default disabled:opacity-60" data-chat-turn-earlier onclick={onearlier}>
+			<button type="button" aria-label="Load earlier messages" disabled={loadingEarlier} tabindex={stop === EARLIER ? 0 : -1} class="flex h-4 w-4 flex-none cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-(--text-2) hover:text-fg disabled:cursor-default disabled:opacity-60" data-chat-turn-earlier onclick={onearlier}>
 				<Icon name="chevron-up" size={12} />
 			</button>
 		{/if}
 		{#each turns as turn (turn.id)}
 			{@const current = turn.id === active}
 			<button type="button" aria-label={describe(turn)} aria-current={current ? "true" : undefined} data-tip={describe(turn)} tabindex={turn.id === stop ? 0 : -1} class="group/tick flex h-3 w-4 flex-none cursor-pointer items-center border-0 bg-transparent p-0 pl-0.5" data-chat-turn-tick={turn.id} onclick={() => onjump(turn.id)}>
-				<span class={cx("block h-0.5 rounded-full transition-colors duration-100", current ? "w-3 bg-accent-text" : "w-2 bg-line-strong group-hover/tick:bg-fg-muted")}></span>
+				<span class={cx("block h-0.5 rounded-full transition-colors duration-100", current ? "w-3 bg-accent-text" : "w-2 bg-line-strong group-hover/tick:bg-(--text-2)")}></span>
 			</button>
 		{/each}
 	</div>

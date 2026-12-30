@@ -48,18 +48,18 @@
 </script>
 
 <Card layout="item" title={name} {description} data={{ "data-integration": name.toLowerCase(), "data-connected": connected ? "true" : "false" }}>
-	{#snippet leading()}<span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-panel bg-surface-hover text-body font-semibold text-fg" aria-hidden="true">{name.slice(0, 1)}</span>{/snippet}
+	{#snippet leading()}<span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-(--r-3) bg-(--hover) text-(length:--text-md)/(--lh) font-semibold text-fg" aria-hidden="true">{name.slice(0, 1)}</span>{/snippet}
 	{#snippet badges()}
 		{#if unreadable}<Status tone="warn" label="Connect again" />{:else if connected}<Status tone="ok" label="Connected" />{/if}
 		{#each uses as use (use)}<Tag>{use.charAt(0).toUpperCase() + use.slice(1)}</Tag>{/each}
 	{/snippet}
 	{#snippet details()}
 		{#if connected && !unreadable}
-			<span class="text-small text-fg-muted">Key <span class="font-mono">{hint ?? ""}</span>{connectedLabel ? `, connected ${connectedLabel}` : ""}</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Key <span class="font-mono">{hint ?? ""}</span>{connectedLabel ? `, connected ${connectedLabel}` : ""}</span>
 		{:else if unreadable}
-			<span class="text-small text-warn-text">The stored key cannot be read any more (the server's master key changed). Connect it again.</span>
+			<span class="text-(length:--text-sm)/(--lh) text-warn-text">The stored key cannot be read any more (the server's master key changed). Connect it again.</span>
 		{/if}
-		{#if !editable && readOnlyText}<span class="text-small text-fg-muted">{readOnlyText}</span>{/if}
+		{#if !editable && readOnlyText}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{readOnlyText}</span>{/if}
 	{/snippet}
 	{#snippet actions()}
 		{#if editable && connected && !unreadable}

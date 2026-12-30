@@ -245,7 +245,7 @@
 			<div class="flex flex-col gap-[14px]">
 				<div class="flex flex-col gap-[8px]" data-runner-limit>
 					<TextField label="Agents at once" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} hint="Empty: the computer's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU." />
-					{#if limitNote}<span class="text-small text-warn-text" data-runner-limit-note>{limitNote}</span>{/if}
+					{#if limitNote}<span class="text-(length:--text-sm)/(--lh) text-warn-text" data-runner-limit-note>{limitNote}</span>{/if}
 				</div>
 				{#if loadForm}
 					<RunnerLoadSettings form={loadForm} busy={admin.busy === `load:${limitRunner.id}`} onsave={(value) => limitRunner && saveLoad(limitRunner, value)} />
@@ -311,7 +311,7 @@
 		{:else}
 			<DialogHeader title="Start {created.name}" description="Run this on the machine. Its setup token connects the machine once; the machine then gets a token of its own." />
 			<DialogBody>
-				<code class="block select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{created.command}</code>
+				<code class="block select-all whitespace-pre-wrap break-all rounded-(--r-3) border border-line bg-bg p-[12px] font-mono text-(length:--text-sm)/(--lh) text-fg">{created.command}</code>
 			</DialogBody>
 			<DialogFooter>
 				<Button variant="secondary" size="sm" onclick={async () => created && (await copyText(created.command)) && toasts.show("Command copied")}>Copy command</Button>

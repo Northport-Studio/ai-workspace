@@ -84,7 +84,7 @@
 	<!-- A run is a bar in its status colour; the words are in each bar's tooltip and in the strip's name. -->
 	<span class={cx("inline-flex flex-none items-end gap-[2px]", klass)} role="img" aria-label="{label}: {shown.length ? counts : 'none yet'}" data-history-bars>
 		{#each { length: empty } as _, i (i)}
-			<span class="w-[5px] bg-surface-hover" style="height:{height}px" aria-hidden="true"></span>
+			<span class="w-[5px] bg-(--hover)" style="height:{height}px" aria-hidden="true"></span>
 		{/each}
 		{#each shown as bar, i (i)}
 			<span class={cx("w-[5px]", TONE[bar.tone])} style="height:{height}px" data-tip={bar.label} data-bar={bar.tone}></span>

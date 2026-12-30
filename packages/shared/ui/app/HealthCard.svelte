@@ -49,7 +49,7 @@
 		{ value: "runner", label: "Computer" },
 		{ value: "storage", label: "Storage" },
 	];
-	const TEXT: Record<HealthTone, string> = { ok: "text-fg", warn: "text-warn-text", danger: "text-danger-text", neutral: "text-fg-muted" };
+	const TEXT: Record<HealthTone, string> = { ok: "text-fg", warn: "text-warn-text", danger: "text-danger-text", neutral: "text-(--text-2)" };
 </script>
 
 <script lang="ts">
@@ -108,7 +108,7 @@
 
 {#snippet row(label: string, value: string, tone: HealthTone, dot = false)}
 	<div class="flex items-center justify-between gap-3">
-		<span class="text-fg-muted">{label}</span>
+		<span class="text-(--text-2)">{label}</span>
 		{#if dot}
 			<Status variant="plain" {tone} label={value} class="min-w-0" />
 		{:else}
@@ -118,13 +118,13 @@
 {/snippet}
 
 <!-- The tabs sit under the content: the card opens upwards from the footer and grows at the top, so the tabs keep their place under the pointer. -->
-<div class="flex max-h-[min(560px,calc(100vh-96px))] flex-col text-small" data-health-card data-api-ms={apiMs ?? undefined} data-runner-ms={runnerMs ?? undefined}>
+<div class="flex max-h-[min(560px,calc(100vh-96px))] flex-col text-(length:--text-sm)/(--lh)" data-health-card data-api-ms={apiMs ?? undefined} data-runner-ms={runnerMs ?? undefined}>
 	<div class="flex min-h-[112px] flex-1 flex-col gap-2 overflow-y-auto px-3 py-3" role="tabpanel" aria-label={TABS.find((item) => item.value === tab)?.label} data-health-tab={tab}>
 		{#if tab === "connection"}
 			{@render row("This browser to the API", apiMs === null ? "No reply yet" : roundTripText(apiMs), roundTripTone(apiMs))}
 			{@render row("API to the computer", runnerMs === null ? "Unknown" : roundTripText(runnerMs), roundTripTone(runnerMs))}
 			<div class="flex items-center justify-between gap-3">
-				<span class="text-fg-muted">Last reply</span>
+				<span class="text-(--text-2)">Last reply</span>
 				{#if replyAge === "fresh"}
 					<span class={TEXT[lastReply ? "ok" : "neutral"]}>{lastReply ?? "None yet"}</span>
 				{:else}
@@ -132,7 +132,7 @@
 				{/if}
 			</div>
 			<div class="flex items-end justify-between gap-3 border-t border-line pt-2">
-				<span class="text-fg-muted">Recent round trips</span>
+				<span class="text-(--text-2)">Recent round trips</span>
 				<Sparkline points={trips} label="API round trips of the last pings" format={roundTripText} width={132} height={30} stale={replyAge !== "fresh"} />
 			</div>
 		{:else if tab === "runner"}
@@ -169,7 +169,7 @@
 			{#if worstBox && runner === "online"}
 				<!-- What this workspace may use, set in Settings → Resources: its busiest box against it. -->
 				<div class="flex flex-col gap-2 border-t border-line pt-2" data-health-limits>
-					<span class="text-small text-fg-muted">This workspace{worstBox.container ? `, ${worstBox.container}` : ""}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">This workspace{worstBox.container ? `, ${worstBox.container}` : ""}</span>
 					{#if worstBox.cpuLimit && worstBox.cpuPercent !== null}
 						<Meter label="CPU" showLabel value={worstBox.cpuPercent / (worstBox.cpuLimit * 100)} text={`${cores(worstBox.cpuPercent / 100)} / ${cores(worstBox.cpuLimit)} cores`} stale={lag !== null} />
 					{/if}
@@ -178,7 +178,7 @@
 					{/if}
 				</div>
 			{/if}
-			<p class="m-0 text-small text-fg-muted">
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				{#if runner === "offline"}
 					Nothing can be changed until the computer is back. What you see is the last synced copy.
 				{:else if runner === "none"}
@@ -187,7 +187,7 @@
 					Editing is paused until the connection answers again.
 				{:else if source === "limits" || source === "both"}
 					This workspace is using nearly all the CPU or memory it is allowed. Raise its limits in
-					{#if onlimits}<button type="button" class="min-h-6 cursor-pointer border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:underline" data-health-limits-link onclick={onlimits}>Resources settings</button>{:else}Resources settings{/if}, or stop what is running.
+					{#if onlimits}<button type="button" class="min-h-6 cursor-pointer border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:underline" data-health-limits-link onclick={onlimits}>Resources settings</button>{:else}Resources settings{/if}, or stop what is running.
 				{:else if source === "machine"}
 					The computer is busy. Agents, terminals and builds may be slower until it frees up.
 				{:else}
@@ -197,7 +197,7 @@
 		{:else}
 			{@render row("Storage", persisted ? "Persisted" : "Not synced yet", persisted ? "ok" : "neutral", true)}
 			{@render row("Last sync", lastSync ?? "Never", lastSync ? "ok" : "neutral")}
-			<p class="m-0 text-small text-fg-muted">
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				{persisted ? "A copy of the workspace is kept in storage and updated as it changes." : "The first copy is written to storage once the workspace has something to save."}
 			</p>
 		{/if}

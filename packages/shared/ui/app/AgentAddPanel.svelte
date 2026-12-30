@@ -23,9 +23,9 @@
 
 	let { agentName, keyHint, apiKey, error = null, busy = false, oninput, onsubmit, onsignin, oncancel }: Props = $props();
 
-	const CARD = "flex min-w-0 flex-col gap-[10px] rounded-panel border border-line bg-surface p-3.5";
-	const TITLE = "text-body font-semibold text-fg";
-	const TEXT = "text-body text-fg-muted";
+	const CARD = "flex min-w-0 flex-col gap-[10px] p-card p-3.5";
+	const TITLE = "text-(length:--text-md)/(--lh) font-semibold text-fg";
+	const TEXT = "text-(length:--text-md)/(--lh) text-(--text-2)";
 </script>
 
 <div class="flex flex-col gap-[14px] text-fg" data-agent-add>

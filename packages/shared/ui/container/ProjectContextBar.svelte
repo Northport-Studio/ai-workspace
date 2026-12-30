@@ -61,7 +61,7 @@
 </script>
 
 <div
-	class={["relative flex min-w-0 flex-none items-center gap-2 border-b", scroll ? "max-sm:flex-wrap" : "flex-wrap", "border-line bg-bg px-6 py-2 text-small max-sm:px-4 pane-short:hidden", dropping && "outline outline-2 -outline-offset-2 outline-accent"]}
+	class={["relative flex min-w-0 flex-none items-center gap-2 border-b", scroll ? "max-sm:flex-wrap" : "flex-wrap", "border-line bg-bg px-6 py-2 text-(length:--text-sm)/(--lh) max-sm:px-4 pane-short:hidden", dropping && "outline outline-2 -outline-offset-2 outline-accent"]}
 	role="group"
 	aria-label="Context: what the agent reads"
 	data-project-context-row={chips.length}
@@ -71,9 +71,9 @@
 	{ondrop}
 >
 	{#if onall}
-		<button type="button" class="mr-1 min-h-6 cursor-pointer rounded-control border-none bg-transparent p-0 text-small font-medium text-fg-muted hover:text-fg hover:underline max-sm:hidden" aria-label={`All context${total !== undefined ? `, ${total} ${total === 1 ? "item" : "items"}` : ""}`} data-tip="All context" data-project-attached-count={total} onclick={onall}>Context</button>
+		<button type="button" class="mr-1 min-h-6 cursor-pointer rounded-(--r-2) border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) font-medium text-(--text-2) hover:text-fg hover:underline max-sm:hidden" aria-label={`All context${total !== undefined ? `, ${total} ${total === 1 ? "item" : "items"}` : ""}`} data-tip="All context" data-project-attached-count={total} onclick={onall}>Context</button>
 	{:else}
-		<span class="mr-1 font-medium text-fg-muted max-sm:hidden">Context</span>
+		<span class="mr-1 font-medium text-(--text-2) max-sm:hidden">Context</span>
 	{/if}
 	{#if ontoggle}
 		<span class="hidden max-sm:flex">
@@ -91,5 +91,5 @@
 		{#if extra}{@render extra()}{/if}
 	</div>
 	<!-- The hint takes what is left of the row and goes whole when that is too little: it wraps, after an empty first item, to the clipped second line of a one-line box, never pushing the row onto two lines. -->
-	{#if onadd || hint}<span class="flex h-6 min-w-0 flex-[1_1_0] flex-wrap items-center overflow-hidden text-fg-muted max-md:hidden" title={hint} data-project-context-hint><span class="h-6 w-0" aria-hidden="true"></span><span class="whitespace-nowrap leading-6">{dropping ? "Drop to add it to the context" : (hint ?? "or drop anything here")}</span></span>{/if}
+	{#if onadd || hint}<span class="flex h-6 min-w-0 flex-[1_1_0] flex-wrap items-center overflow-hidden text-(--text-2) max-md:hidden" title={hint} data-project-context-hint><span class="h-6 w-0" aria-hidden="true"></span><span class="whitespace-nowrap leading-6">{dropping ? "Drop to add it to the context" : (hint ?? "or drop anything here")}</span></span>{/if}
 </div>

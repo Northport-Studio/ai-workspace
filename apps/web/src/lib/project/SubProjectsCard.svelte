@@ -36,7 +36,7 @@
 			{#if canEdit && subs.draft === null}<Button size="xs" onclick={() => (subs.draft = "")} data-new-sub-project><Icon name="plus" size={14} class="flex-none" />New sub-project</Button>{/if}
 		{/snippet}
 		<div class="flex min-w-0 flex-col gap-3">
-			<p class="m-0 text-small text-fg-muted">
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				Projects of their own, each with its own box, chat and pull request.{#if branch}
 					They start from this project's branch <code class="font-mono">{branch}</code> and move with it until it merges.{/if}
 			</p>
@@ -49,7 +49,7 @@
 			{/if}
 			{#if subs.children.length}
 				<div class="-mx-4 flex min-w-0 flex-col" role="list" aria-label="Sub-projects">
-					<div class="grid items-center gap-3 px-4 py-1.5 text-small font-medium text-fg-muted" style={COLUMNS}>
+					<div class="grid items-center gap-3 px-4 py-1.5 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)" style={COLUMNS}>
 						<span>{#if canEdit}<Checkbox checked={subs.allState === true} mixed={subs.allState === "mixed"} label="Select all sub-projects" onchange={() => subs.toggleAll()} />{/if}</span>
 						<span>Sub-project</span><span>State</span><span>Branch</span>
 					</div>
@@ -57,11 +57,11 @@
 						{@const status = projectStatus(child)}
 						{@const picked = subs.selection.has(child.id)}
 						{@const worktree = child.repos.find((r) => r.mode === "worktree" && !r.worktreeRemoved)}
-						<div class={["grid min-h-12 items-center gap-3 border-t border-line px-4", picked && "bg-surface-active"]} style={COLUMNS} role="listitem" data-sub-project={child.slug}>
+						<div class={["grid min-h-12 items-center gap-3 border-t border-line px-4", picked && "bg-(--press)"]} style={COLUMNS} role="listitem" data-sub-project={child.slug}>
 							<span>{#if canEdit}<Checkbox checked={picked} label={`Select ${child.title}`} onchange={() => subs.pick(child.id, false)} />{/if}</span>
-							<a class="min-w-0 truncate text-body font-medium text-fg no-underline hover:underline" href={hrefOf(child)}>{child.title || child.slug}</a>
+							<a class="min-w-0 truncate text-(length:--text-md)/(--lh) font-medium text-fg no-underline hover:underline" href={hrefOf(child)}>{child.title || child.slug}</a>
 							<span class="flex min-w-0"><Status variant="plain" label={child.unstarted ? "Not started" : status.label} tone={child.unstarted ? "neutral" : status.tone} class="min-w-0 shrink" /></span>
-							<span class="flex min-w-0 items-center gap-1 text-small text-fg-muted">{#if worktree}<Icon name="git-branch" size={14} class="flex-none" /><span class="truncate font-mono" title={`${worktree.branch} → ${worktree.base.replace(/^origin\//, "")}`}>{worktree.branch}</span>{:else}None{/if}</span>
+							<span class="flex min-w-0 items-center gap-1 text-(length:--text-sm)/(--lh) text-(--text-2)">{#if worktree}<Icon name="git-branch" size={14} class="flex-none" /><span class="truncate font-mono" title={`${worktree.branch} → ${worktree.base.replace(/^origin\//, "")}`}>{worktree.branch}</span>{:else}None{/if}</span>
 						</div>
 					{/each}
 				</div>
@@ -69,7 +69,7 @@
 					<SelectionBar count={subs.picked.length} label="Selected sub-projects" variant="row" actions={subs.actions} running={subs.bulk.running} onaction={(id) => subs.bulk.ask(id, subs.picked)} onclear={() => subs.selection.clear()} data={{ "data-sub-projects-bar": String(subs.picked.length) }} />
 				{/if}
 			{:else if subs.draft === null}
-				<p class="m-0 text-small text-fg-muted">None yet. Make follow-ups of the report into sub-projects, or start one here.</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">None yet. Make follow-ups of the report into sub-projects, or start one here.</p>
 			{/if}
 		</div>
 	</Card>

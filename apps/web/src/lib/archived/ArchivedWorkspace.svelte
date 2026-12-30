@@ -44,9 +44,9 @@
 
 <div class="flex h-full min-h-0 flex-col" data-workspace-state="archived" data-archived-view={nothing ? "empty" : hasSnapshot ? "canvas" : "loading"}>
 	<header class="flex flex-none flex-wrap items-center gap-x-[12px] gap-y-[8px] border-b border-line bg-bg px-[14px] py-[10px]">
-		<a href={backHref} class="flex flex-none items-center gap-[6px] text-small text-fg-muted hover:text-fg"><Icon name="arrow-left" size={16} />Workspaces</a>
+		<a href={backHref} class="flex flex-none items-center gap-[6px] text-(length:--text-sm)/(--lh) text-(--text-2) hover:text-fg"><Icon name="arrow-left" size={16} />Workspaces</a>
 		<span class="h-[16px] w-px flex-none bg-line" aria-hidden="true"></span>
-		<h1 class="m-0 min-w-0 flex-[1_1_120px] truncate text-small font-semibold">{workspace.name}</h1>
+		<h1 class="m-0 min-w-0 flex-[1_1_120px] truncate text-(length:--text-sm)/(--lh) font-semibold">{workspace.name}</h1>
 		<Status label="Archived" tone="neutral" />
 		<Tag>Read-only</Tag>
 	</header>

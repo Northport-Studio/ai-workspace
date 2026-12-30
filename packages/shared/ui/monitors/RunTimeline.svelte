@@ -40,7 +40,7 @@
 		<li>
 			<button
 				type="button"
-				class={cx("flex w-full min-w-0 flex-col gap-1.5 rounded-control border p-3 text-left transition-colors duration-150", selected === step.index ? "border-line-strong bg-surface-active" : "border-line bg-surface hover:bg-surface-hover")}
+				class={cx("flex w-full min-w-0 flex-col gap-1.5 rounded-(--r-2) border p-3 text-left transition-colors duration-150", selected === step.index ? "border-line-strong bg-(--press)" : "border-line bg-(--panel) hover:bg-(--hover)")}
 				aria-current={selected === step.index ? "step" : undefined}
 				data-run-step={step.index}
 				data-step-status={step.status}
@@ -48,30 +48,30 @@
 			>
 				<span class="flex min-w-0 items-center gap-2">
 					<Status label={word.label} tone={word.tone} />
-					<span class="min-w-0 flex-1 truncate font-mono text-small text-fg"><span class="font-semibold">{step.method}</span> {step.url}</span>
+					<span class="min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh) text-fg"><span class="font-semibold">{step.method}</span> {step.url}</span>
 					{#if step.isCleanup}<Tag>Cleanup</Tag>{/if}
-					<span class="flex-none text-small text-fg-muted">{[step.statusCode ?? "", ms(step.responseTimeMs)].filter(Boolean).join(", ")}</span>
+					<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{[step.statusCode ?? "", ms(step.responseTimeMs)].filter(Boolean).join(", ")}</span>
 				</span>
-				{#if step.name}<span class="truncate text-small text-fg-muted">{step.index + 1}. {step.name}{(step.attempts ?? 1) > 1 ? `, attempt ${step.attempts}` : ""}</span>{/if}
+				{#if step.name}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{step.index + 1}. {step.name}{(step.attempts ?? 1) > 1 ? `, attempt ${step.attempts}` : ""}</span>{/if}
 				{#if step.status === "skipped"}
-					<span class="text-small text-fg-muted">{step.skipReason === "condition" ? "Its condition was false." : "An earlier step failed."}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{step.skipReason === "condition" ? "Its condition was false." : "An earlier step failed."}</span>
 				{:else if step.error}
-					<span class="break-words text-small text-danger-text">{step.failureSource === "runner" ? "The computer could not reach it: " : ""}{step.error}</span>
+					<span class="break-words text-(length:--text-sm)/(--lh) text-danger-text">{step.failureSource === "runner" ? "The computer could not reach it: " : ""}{step.error}</span>
 				{/if}
 				{#if failed.length}
 					<ul class="m-0 flex list-none flex-col gap-0.5 p-0">
-						{#each failed as result, i (i)}<li class="break-words text-small text-danger-text">{describe(result)}</li>{/each}
+						{#each failed as result, i (i)}<li class="break-words text-(length:--text-sm)/(--lh) text-danger-text">{describe(result)}</li>{/each}
 					</ul>
 				{:else if step.assertionResults.length && step.status === "passed"}
-					<span class="text-small text-fg-muted">{step.assertionResults.length} {step.assertionResults.length === 1 ? "check" : "checks"} passed</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{step.assertionResults.length} {step.assertionResults.length === 1 ? "check" : "checks"} passed</span>
 				{/if}
 			</button>
 		</li>
 	{/each}
 	{#each waiting as name, i (i)}
-		<li class="flex min-w-0 items-center gap-2 rounded-control border border-dashed border-line p-3" data-run-waiting>
+		<li class="flex min-w-0 items-center gap-2 rounded-(--r-2) border border-dashed border-line p-3" data-run-waiting>
 			<Status label={i === 0 ? "Running" : "Waiting"} tone={i === 0 ? "info" : "neutral"} />
-			<span class="min-w-0 truncate text-small text-fg-muted">{name}</span>
+			<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{name}</span>
 		</li>
 	{/each}
 </ol>

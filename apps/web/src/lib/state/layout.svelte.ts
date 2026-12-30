@@ -57,13 +57,14 @@ export const BOTTOM_PANEL = { height: 280, min: 120 } as const;
 /** The panel never takes the work's whole height: this much stays above it. */
 const WORK_KEPT = 200;
 
-/** One browser's frame. The keys it replaced are removed on load; what they held is ignored. */
-const KEY = "yard:frame";
+/** One browser's frame. The keys it replaced are removed on load; what they held is ignored. The new shell (`#lib/shell/frame.svelte.ts`) reads it once to start from. */
+export const FRAME_KEY = "yard:frame";
+const KEY = FRAME_KEY;
 const OLD_KEYS = ["yard:workspace-frame", "yard:workspace-layout", "yard:spec-pane-width"];
 /** Per-workspace keys of the sidebar before this frame: `<prefix>:<workspace>`. */
 const OLD_PREFIXES = ["yard:nav-tree", "yard:nav-hidden", "yard:nav-order", "yard:last-place"];
 
-interface BrowserFrame {
+export interface BrowserFrame {
 	sidebarOpen?: boolean;
 	sidebarWidth?: number;
 	docPanelWidth?: number;

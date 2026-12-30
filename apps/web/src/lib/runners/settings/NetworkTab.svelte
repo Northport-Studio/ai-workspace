@@ -20,7 +20,7 @@
 </script>
 
 <SettingsSection title="Own address" description="Optional. An https address this computer answers on, so terminals and downloads go straight to it instead of through the API.">
-	<div class="flex flex-col gap-[8px] rounded-panel border border-line bg-surface px-4 py-3">
+	<div class="flex flex-col gap-[8px] rounded-(--r-3) border border-line bg-(--panel) px-4 py-3">
 		<div class="flex flex-wrap items-center gap-[6px]" data-runner-direct>
 			<TextField size="sm" mono class="min-w-[220px] flex-1" label="Address" placeholder="https://runner-1.example.com" value={url} {oninput} />
 			<Button variant="secondary" size="sm" loading={busy} disabled={!url.trim() || url.trim() === runner.direct?.url} onclick={() => onsave(url.trim())}>Save</Button>
@@ -30,11 +30,11 @@
 			{/if}
 		</div>
 		{#if runner.direct}
-			<div class="flex min-w-0 flex-wrap items-center gap-[6px] text-small text-fg-muted" data-runner-direct-status={runner.direct.status}>
+			<div class="flex min-w-0 flex-wrap items-center gap-[6px] text-(length:--text-sm)/(--lh) text-(--text-2)" data-runner-direct-status={runner.direct.status}>
 				<Status variant="plain" tone={TONE[runner.direct.status]} label={STATUS[runner.direct.status]} />
 				<span class="min-w-0 break-all">{runner.direct.url}{runner.direct.error ? ` (${runner.direct.error})` : ""}</span>
 			</div>
 		{/if}
-		<p class="m-0 text-small text-fg-muted">Set it on the machine with <span class="font-mono">yard runner direct set</span>, behind your proxy or with a certificate. Browsers that cannot reach it keep going through the API.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Set it on the machine with <span class="font-mono">yard runner direct set</span>, behind your proxy or with a certificate. Browsers that cannot reach it keep going through the API.</p>
 	</div>
 </SettingsSection>

@@ -191,15 +191,15 @@
 		<div
 			id={cardId}
 			role="tooltip"
-			class="pointer-events-none absolute z-20 flex max-w-80 -translate-y-full items-center gap-2 rounded-panel border border-line-strong bg-surface px-2.5 py-1.5 text-small shadow-overlay"
+			class="pointer-events-none absolute z-20 flex max-w-80 -translate-y-full items-center gap-2 rounded-(--r-3) border border-line-strong bg-(--panel) px-2.5 py-1.5 text-(length:--text-sm)/(--lh) shadow-overlay"
 			style:left="{card.x}px"
 			style:top="{card.y - 6}px"
 			data-token-card
 		>
-			<Icon name={REFERENCE_ICON[card.token.ref.kind] ?? "link"} size={16} class="shrink-0 text-fg-muted" />
+			<Icon name={REFERENCE_ICON[card.token.ref.kind] ?? "link"} size={16} class="shrink-0 text-(--text-2)" />
 			<span class="min-w-0">
 				<span class="block truncate font-medium text-fg">{card.token.ref.title || card.token.ref.target}</span>
-				<span class="block truncate text-fg-muted">{kindName(card.token.ref.kind)} · <code class="font-mono">{card.token.ref.target}</code></span>
+				<span class="block truncate text-(--text-2)">{kindName(card.token.ref.kind)} · <code class="font-mono">{card.token.ref.target}</code></span>
 			</span>
 		</div>
 	{/if}

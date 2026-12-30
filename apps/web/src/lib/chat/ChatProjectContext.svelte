@@ -63,7 +63,7 @@
 			<MenuItem onselect={() => void attachRepo(repo.repoId, repo.fullName, "worktree")}><span data-chat-add-repo={repo.fullName}><span class="font-mono">{repo.fullName}</span>, as a worktree</span></MenuItem>
 			<MenuItem onselect={() => void attachRepo(repo.repoId, repo.fullName, "readonly")}><span><span class="font-mono">{repo.fullName}</span>, read-only</span></MenuItem>
 		{:else}
-			<p class="m-0 px-3 py-2 text-small text-fg-muted">Every repository of the workspace is in this project. Connect more from Pinned, a doc or a canvas.</p>
+			<p class="m-0 px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)">Every repository of the workspace is in this project. Connect more from Pinned, a doc or a canvas.</p>
 		{/each}
 	</Menu>
 {/if}

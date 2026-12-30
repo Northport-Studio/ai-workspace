@@ -38,31 +38,31 @@
 	</div>
 	<div class="flex min-h-0 flex-1 flex-col gap-[10px] overflow-auto px-[20px] py-[16px]">
 		{#if diff.loading}
-			<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Loading changes…</div>
+			<div class="flex items-center gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner />Loading changes…</div>
 		{:else if diff.error}
-			<p class="m-0 text-small text-danger-text" role="alert">{diff.error}</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{diff.error}</p>
 		{:else}
 			{#each diff.files as file (file.path)}
 				{@const body = diff.diffs.get(file.path)}
 				<DiffFile path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={diff.open.has(file.path)} loading={body?.loading ?? false} ontoggle={() => diff.toggle(file.path)}>
 					{#if body?.error}
-						<p class="m-0 px-[12px] py-[10px] text-small text-danger-text">{body.error}</p>
+						<p class="m-0 px-[12px] py-[10px] text-(length:--text-sm)/(--lh) text-danger-text">{body.error}</p>
 					{:else if file.binary}
-						<p class="m-0 px-[12px] py-[10px] text-small text-fg-muted">Binary file</p>
+						<p class="m-0 px-[12px] py-[10px] text-(length:--text-sm)/(--lh) text-(--text-2)">Binary file</p>
 					{:else if body && !body.loading}
 						{#if body.lines.length}
 							<!-- Canvas files are mostly prose (notes): long lines wrap. -->
 							<DiffLines lines={body.lines} numbers wrap />
 						{:else}
-							<p class="m-0 px-[12px] py-[10px] text-small text-fg-muted">No text changes.</p>
+							<p class="m-0 px-[12px] py-[10px] text-(length:--text-sm)/(--lh) text-(--text-2)">No text changes.</p>
 						{/if}
 						{#if body.truncated}
-							<p class="m-0 border-t border-line px-[12px] py-[8px] text-small text-fg-muted">Large diff: only its first part is shown.</p>
+							<p class="m-0 border-t border-line px-[12px] py-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)">Large diff: only its first part is shown.</p>
 						{/if}
 					{/if}
 				</DiffFile>
 			{:else}
-				<span class="text-small text-fg-muted">This commit changed no files{commit.isHead ? "" : " (it may be the first one)"}.</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">This commit changed no files{commit.isHead ? "" : " (it may be the first one)"}.</span>
 			{/each}
 		{/if}
 	</div>

@@ -43,13 +43,13 @@
 </script>
 
 {#snippet fileCells(item: ListItem)}
-	<span class="truncate text-fg-muted">{fileById.get(item.id)?.kindWord}</span>
-	<span class="truncate text-fg-muted">{fileById.get(item.id)?.by}</span>
+	<span class="truncate text-(--text-2)">{fileById.get(item.id)?.kindWord}</span>
+	<span class="truncate text-(--text-2)">{fileById.get(item.id)?.by}</span>
 {/snippet}
 
 {#snippet projectCells(item: ListItem)}
 	<Status variant="plain" label={byId.get(item.id)?.state ?? ""} tone={byId.get(item.id)?.tone} />
-	<span class="truncate text-fg-muted">{byId.get(item.id)?.agent}</span>
+	<span class="truncate text-(--text-2)">{byId.get(item.id)?.agent}</span>
 {/snippet}
 
 <div class="relative flex min-h-[420px] w-full max-w-[900px] flex-col pb-20">

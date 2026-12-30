@@ -100,7 +100,7 @@
 	</div>
 {:else if kind === "RadioCard"}
 	<fieldset class="m-0 flex max-w-[560px] flex-col gap-2 border-none p-0">
-		<legend class="p-0 pb-2"><span class="block text-body font-semibold text-fg">{sample ? "Font" : "On a workspace board"}</span></legend>
+		<legend class="p-0 pb-2"><span class="block text-(length:--text-md)/(--lh) font-semibold text-fg">{sample ? "Font" : "On a workspace board"}</span></legend>
 		{#if sample}
 			{#each FONTS as f (f.value)}
 				<RadioCard name="ctlnav-font" value={f.value} label={f.label} description={f.description} sample="Bulk select in the asset library" sampleClass={f.cls} checked={sel === f.value} {disabled} onselect={() => (sel = f.value)} />
@@ -127,7 +127,7 @@
 		<div role="radiogroup" aria-label="Default model" class="flex max-w-[560px] flex-col gap-[6px]">
 			{#each MODEL_ROWS as m (m.id)}
 				<SettingRow variant="radio" {mono} label={m.title} selected={sel === m.id} {disabled} onselect={() => (sel = m.id)}>
-					{#snippet actions()}<span class="text-small text-fg-muted">{m.note}</span>{/snippet}
+					{#snippet actions()}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{m.note}</span>{/snippet}
 				</SettingRow>
 			{/each}
 		</div>

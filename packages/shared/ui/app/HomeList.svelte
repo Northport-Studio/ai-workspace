@@ -60,7 +60,7 @@
 </script>
 
 {#if loading > 0}
-	<div class="rounded-panel border border-line bg-surface" role="status" aria-label="Loading {label}" {...rest}>
+	<div class="p-card" role="status" aria-label="Loading {label}" {...rest}>
 		{#each { length: loading } as _, index (index)}
 			<div class={cx("grid min-h-10 items-center gap-3 px-3 pl-6", columns, index > 0 && "border-t border-line")}>
 				<Skeleton width="60%" /><span class="max-md:hidden"><Skeleton width="80%" /></span><span class="max-md:hidden"></span><span class="max-md:hidden"><Skeleton width="60%" /></span>
@@ -68,29 +68,29 @@
 		{/each}
 	</div>
 {:else if rows.length === 0}
-	{#if empty}<p class="m-0 text-body text-fg-muted" {...rest}>{empty}</p>{/if}
+	{#if empty}<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)" {...rest}>{empty}</p>{/if}
 {:else}
-	<ul class="m-0 list-none rounded-panel border border-line bg-surface p-0" aria-label={label} {...rest}>
+	<ul class="m-0 list-none p-card p-0" aria-label={label} {...rest}>
 		{#each rows as row, index (row.key)}
 			{@const drag = row.ref ? resourceDrag(row.ref, row.label) : { draggable: false }}
 			<li
 				{...drag}
 				{...row.data ?? {}}
 				class={cx(
-					"group relative grid min-h-10 items-center gap-x-3 px-3 pl-6 text-small transition-colors duration-150 hover:bg-surface-hover max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-1 max-md:py-2 max-md:pl-3",
+					"group relative grid min-h-10 items-center gap-x-3 px-3 pl-6 text-(length:--text-sm)/(--lh) transition-colors duration-150 hover:bg-(--hover) max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-1 max-md:py-2 max-md:pl-3",
 					row.detail ? "py-2 md:grid-cols-[minmax(0,1fr)_auto]" : columns,
 					index > 0 && "border-t border-line",
-					index === 0 && "rounded-t-panel",
-					index === rows.length - 1 && "rounded-b-panel",
+					index === 0 && "rounded-t-(--r-3)",
+					index === rows.length - 1 && "rounded-b-(--r-3)",
 					drag.draggable && "cursor-grab active:cursor-grabbing",
 				)}
 			>
-				{#if drag.draggable}<span class="absolute left-1 top-1/2 flex -translate-y-1/2 text-fg-muted opacity-0 transition-opacity duration-150 group-hover:opacity-100 max-md:hidden" aria-hidden="true"><Icon name="grip-vertical" size={16} /></span>{/if}
+				{#if drag.draggable}<span class="absolute left-1 top-1/2 flex -translate-y-1/2 text-(--text-2) opacity-0 transition-opacity duration-150 group-hover:opacity-100 max-md:hidden" aria-hidden="true"><Icon name="grip-vertical" size={16} /></span>{/if}
 				<span class="flex min-w-0 flex-col gap-0.5 max-md:col-start-1">
 					<a
 						href={row.href}
 						draggable="false"
-						class={cx("flex min-w-0 items-center gap-2 text-body text-fg no-underline", row.detail ? "font-bold" : "min-h-8 font-medium hover:underline")}
+						class={cx("flex min-w-0 items-center gap-2 text-(length:--text-md)/(--lh) text-fg no-underline", row.detail ? "font-bold" : "min-h-8 font-medium hover:underline")}
 						onclick={(event) => {
 							if (!onopen || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
 							event.preventDefault();
@@ -100,21 +100,21 @@
 						{#if row.icon}<Icon name={row.icon} size={16} class="flex-none" />{/if}
 						<span class="min-w-0 max-md:break-words md:truncate" data-home-list-name>{row.label}</span>
 					</a>
-					{#if row.detail}<span class="text-small text-fg-muted">{row.detail}</span>{/if}
-					{#if row.note && !row.detail}<span class="-mt-1 min-w-0 truncate pb-1 pl-6 text-small text-fg-muted" title={row.note} data-home-list-note>{row.note}</span>{/if}
+					{#if row.detail}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{row.detail}</span>{/if}
+					{#if row.note && !row.detail}<span class="-mt-1 min-w-0 truncate pb-1 pl-6 text-(length:--text-sm)/(--lh) text-(--text-2)" title={row.note} data-home-list-note>{row.note}</span>{/if}
 					{#if row.status}<span class="md:hidden"><Status label={row.status.label} tone={row.status.tone} variant="plain" /></span>{/if}
 				</span>
 				{#if !row.detail}
 					<span class="min-w-0 truncate max-md:hidden" data-home-list-state>
-						{#if row.status}<Status label={row.status.label} tone={row.status.tone} variant="plain" />{:else if row.kind}<span class="text-fg-muted">{row.kind}</span>{/if}
+						{#if row.status}<Status label={row.status.label} tone={row.status.tone} variant="plain" />{:else if row.kind}<span class="text-(--text-2)">{row.kind}</span>{/if}
 					</span>
-					<span class="min-w-0 truncate text-fg-muted max-md:hidden">{row.who ?? ""}</span>
+					<span class="min-w-0 truncate text-(--text-2) max-md:hidden">{row.who ?? ""}</span>
 				{/if}
 				<span class="flex min-w-0 justify-end max-md:col-start-2 max-md:row-span-3 max-md:row-start-1 max-md:self-center">
 					{#if row.action}
 						<Button size="sm" variant={row.action.primary ? "primary" : "secondary"} class="max-md:min-h-11" onclick={() => row.action!.onclick()}>{row.action.label}</Button>
 					{:else if row.when}
-						<span class="truncate text-fg-muted" data-home-note>{row.when}</span>
+						<span class="truncate text-(--text-2)" data-home-note>{row.when}</span>
 					{/if}
 				</span>
 			</li>

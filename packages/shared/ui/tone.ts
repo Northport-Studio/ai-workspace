@@ -24,10 +24,10 @@ export function statusTone(status: unknown): StatusTone {
 }
 
 /** Solid fill: a status dot, a bar. Neutral is the muted text colour. */
-export const TONE_BG: Record<StatusTone, string> = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-fg-muted" };
+export const TONE_BG: Record<StatusTone, string> = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-(--text-2)" };
 
 /** A status word or icon. */
-export const TONE_TEXT: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
+export const TONE_TEXT: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-(--text-2)" };
 
 /** A filled chip: the tone's light background with its text. */
 export const TONE_CHIP: Record<StatusTone, string> = {
@@ -35,7 +35,7 @@ export const TONE_CHIP: Record<StatusTone, string> = {
 	warn: "bg-warn-bg text-warn-text",
 	danger: "bg-danger-bg text-danger-text",
 	info: "bg-info-bg text-info-text",
-	neutral: "bg-surface-hover text-fg-muted",
+	neutral: "bg-(--hover) text-(--text-2)",
 };
 
 /** Pane's name for a tone (`.p-badge.success`, `.p-alert.warning`, `.p-status.info`); neutral has no class. */

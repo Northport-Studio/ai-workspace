@@ -453,17 +453,17 @@
 <svelte:window onkeydown={shortcut} />
 
 {#snippet messageRow(on: ConversationView, message: ConversationMessageDto, inThread: boolean)}
-	<article class={cx("group relative flex gap-3 py-2", (message.id === aboutId || message.id === threadId) && !inThread && "rounded bg-surface-active/60")} data-message={message.id}>
+	<article class={cx("group relative flex gap-3 py-2", (message.id === aboutId || message.id === threadId) && !inThread && "rounded bg-(--press)/60")} data-message={message.id}>
 		<Avatar name={message.author.name} seed={message.author.id} size={28} src={message.author.image ?? undefined} />
 		<div class="min-w-0 flex-1">
-			<div class="flex items-baseline gap-2 text-body">
+			<div class="flex items-baseline gap-2 text-(length:--text-md)/(--lh)">
 				<span class="font-medium" data-message-author={message.agent ? "agent" : "person"}>{message.agent ? agentSignature(message.agent.provider, message.author.name) : message.author.name}</span>
-				<span class="text-small text-fg-muted">{relativeTime(message.createdAt)}{message.editedAt ? " · edited" : ""}</span>
-				{#if message.pinnedAt}<span class="flex items-center gap-0.5 text-small text-fg-muted" data-pinned><Icon name="pin" size={11} />Pinned</span>{/if}
-				{#if message.alsoInChannel && !inThread}<span class="text-small text-fg-muted">replied in a thread</span>{/if}
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{relativeTime(message.createdAt)}{message.editedAt ? " · edited" : ""}</span>
+				{#if message.pinnedAt}<span class="flex items-center gap-0.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-pinned><Icon name="pin" size={11} />Pinned</span>{/if}
+				{#if message.alsoInChannel && !inThread}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">replied in a thread</span>{/if}
 			</div>
 			{#if message.deletedAt}
-				<p class="text-body italic text-fg-muted">Message deleted</p>
+				<p class="text-(length:--text-md)/(--lh) italic text-(--text-2)">Message deleted</p>
 			{:else if editing?.id === message.id}
 				<TextArea value={editing.body} rows={2} autosize ariaLabel="Edit message" oninput={(value) => editing && (editing.body = value)} onkeydown={(event) => (event.key === "Enter" && !event.shiftKey ? (event.preventDefault(), void saveEdit(on, message)) : event.key === "Escape" && (editing = null))} />
 			{:else}
@@ -474,11 +474,11 @@
 						<QuotedMessage author={read.author.name} where={read.where} when={read.when} excerpt={read.text} href={read.href || null} loading={read.loading} missing={read.missing} />
 					</div>
 				{/if}
-				<div class="break-words text-body" data-message-body>
+				<div class="break-words text-(length:--text-md)/(--lh)" data-message-body>
 					<AgentReply text={quoted ? quoted.rest : message.body} {githubPill} {referencePill} {referenceChip} />
 				</div>
 				{#if message.agent?.read.length}
-					<p class="mt-1 flex flex-wrap items-center gap-x-2 text-small text-fg-muted" data-agent-read>
+					<p class="mt-1 flex flex-wrap items-center gap-x-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-agent-read>
 						<span>{readLine(message.agent.read)}</span>
 						<button type="button" class="font-medium text-accent-text hover:underline" onclick={() => readMore(on, message)}>Read more</button>
 					</p>
@@ -527,7 +527,7 @@
 				{:else if isPicture(path)}
 					<div class="group/file relative mt-2 w-fit max-w-full" data-message-file={path} draggable="true" ondragstart={(event) => dragFile(event, path)} role="group" aria-label={fileName(path)}>
 						<img class="max-h-72 max-w-full rounded border border-line" src={fileUrl(path)} alt={fileName(path)} />
-						<span class="absolute right-1.5 top-1.5 rounded-control bg-surface opacity-0 shadow-overlay transition-opacity group-focus-within/file:opacity-100 group-hover/file:opacity-100 max-sm:opacity-100">
+						<span class="absolute right-1.5 top-1.5 rounded-(--r-2) bg-(--panel) opacity-0 shadow-overlay transition-opacity group-focus-within/file:opacity-100 group-hover/file:opacity-100 max-sm:opacity-100">
 							<UseInMenu compact {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
 						</span>
 					</div>
@@ -541,7 +541,7 @@
 			{/each}
 			<MessageReactions reactions={message.reactions} ontoggle={(emoji) => void on.react(message.id, emoji)} />
 			{#if !inThread && message.replies > 0}
-				<button type="button" class="mt-1 text-small font-medium text-accent-text hover:underline" onclick={() => side("t", message.id)} data-open-thread={message.id}>{message.replies} {message.replies === 1 ? "reply" : "replies"}</button>
+				<button type="button" class="mt-1 text-(length:--text-sm)/(--lh) font-medium text-accent-text hover:underline" onclick={() => side("t", message.id)} data-open-thread={message.id}>{message.replies} {message.replies === 1 ? "reply" : "replies"}</button>
 			{/if}
 		</div>
 		{#if !message.deletedAt}
@@ -578,7 +578,7 @@
 	<div class="flex flex-col gap-2 border-b border-line px-4 py-2">
 		<div class="flex flex-wrap items-center gap-1" role="group" aria-label="Show" data-file-filters>
 			{#each CONVERSATION_FILE_FILTERS as chip (chip.id)}
-				<Button size="xs" variant={fileFilter === chip.id ? "secondary" : "ghost"} pressed={fileFilter === chip.id} onclick={() => (fileFilter = chip.id)} data-file-filter={chip.id}>{chip.label}{#if fileCounts[chip.id]}<span class="ml-1 text-fg-muted">{fileCounts[chip.id]}</span>{/if}</Button>
+				<Button size="xs" variant={fileFilter === chip.id ? "secondary" : "ghost"} pressed={fileFilter === chip.id} onclick={() => (fileFilter = chip.id)} data-file-filter={chip.id}>{chip.label}{#if fileCounts[chip.id]}<span class="ml-1 text-(--text-2)">{fileCounts[chip.id]}</span>{/if}</Button>
 			{/each}
 			<span class="ml-auto flex gap-0.5" role="group" aria-label="Layout">
 				<IconButton label="Grid" size={24} toggle active={fileLayout === "grid"} onclick={() => (fileLayout = "grid")} data-file-layout="grid"><Icon name="layout-grid" size={13} /></IconButton>
@@ -586,28 +586,28 @@
 			</span>
 		</div>
 		{#if pickedFiles.length}
-			<div class="flex flex-wrap items-center gap-1.5 text-small" data-file-bulk>
+			<div class="flex flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh)" data-file-bulk>
 				<span class="font-medium">{pickedFiles.length} picked</span>
 				<UseInMenu {projects} name={`${pickedFiles.length} ${pickedFiles.length === 1 ? "file" : "files"}`} busy={!!fileUse.busy} onpick={useInPicked} />
 				<Button size="xs" variant="ghost" onclick={attachPicked} data-file-attach>Attach to message</Button>
-				<select class="rounded-control border border-line bg-surface px-1.5 py-0.5 text-small" aria-label="Send to" onchange={(event) => { const id = event.currentTarget.value; event.currentTarget.value = ""; if (id) void sendPicked(id); }} data-file-send>
+				<select class="rounded-(--r-2) border border-line bg-(--panel) px-1.5 py-0.5 text-(length:--text-sm)/(--lh)" aria-label="Send to" onchange={(event) => { const id = event.currentTarget.value; event.currentTarget.value = ""; if (id) void sendPicked(id); }} data-file-send>
 					<option value="">Send to…</option>
 					{#each sendTargets as target (target.id)}<option value={target.id}>{conversationLabel(target)}</option>{/each}
 				</select>
-				<a class="text-small text-accent-text hover:underline" href={`${base}/everything?path=${encodeURIComponent(filesFolder)}`} data-file-open-files>Open in Files</a>
+				<a class="text-(length:--text-sm)/(--lh) text-accent-text hover:underline" href={`${base}/everything?path=${encodeURIComponent(filesFolder)}`} data-file-open-files>Open in Files</a>
 				<Button size="xs" variant="ghost" onclick={() => (picked_files = [])}>Clear</Button>
 			</div>
 		{/if}
 	</div>
 	<div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-scroll data-conversation-files={fileLayout}>
 		{#if !shownFiles.length}
-			<p class="text-body text-fg-muted">{files.length ? "No files of this kind." : "No files shared here yet. Drop one on the conversation to send it."}</p>
+			<p class="text-(length:--text-md)/(--lh) text-(--text-2)">{files.length ? "No files of this kind." : "No files shared here yet. Drop one on the conversation to send it."}</p>
 		{:else if fileLayout === "grid"}
 			<div class="grid grid-cols-3 gap-2">
 				{#each shownFiles as file (file.path)}
 					<div class={cx("group/f relative flex flex-col overflow-hidden rounded border", previewPath === file.path ? "border-accent" : "border-line")} data-conversation-file={file.kind}>
-						<button type="button" class="flex aspect-square items-center justify-center bg-surface-hover text-fg-muted" onclick={() => (previewPath = previewPath === file.path ? null : file.path)} aria-label={`Preview ${file.name}`}>{@render fileThumb(file)}</button>
-						<span class="truncate px-1.5 py-1 text-small">{file.name}</span>
+						<button type="button" class="flex aspect-square items-center justify-center bg-(--hover) text-(--text-2)" onclick={() => (previewPath = previewPath === file.path ? null : file.path)} aria-label={`Preview ${file.name}`}>{@render fileThumb(file)}</button>
+						<span class="truncate px-1.5 py-1 text-(length:--text-sm)/(--lh)">{file.name}</span>
 						<input type="checkbox" class={cx("absolute left-1.5 top-1.5", !picked_files.includes(file.path) && "opacity-0 group-hover/f:opacity-100 max-sm:opacity-100")} checked={picked_files.includes(file.path)} onchange={() => togglePick(file.path)} aria-label={`Pick ${file.name}`} data-file-pick />
 					</div>
 				{/each}
@@ -615,12 +615,12 @@
 		{:else}
 			<ul class="flex flex-col">
 				{#each shownFiles as file (file.path)}
-					<li class={cx("flex items-center gap-2 rounded px-1 py-1.5", previewPath === file.path && "bg-surface-active")} data-conversation-file={file.kind}>
+					<li class={cx("flex items-center gap-2 rounded px-1 py-1.5", previewPath === file.path && "bg-(--press)")} data-conversation-file={file.kind}>
 						<input type="checkbox" checked={picked_files.includes(file.path)} onchange={() => togglePick(file.path)} aria-label={`Pick ${file.name}`} data-file-pick />
-						<span class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded bg-surface-hover text-fg-muted">{@render fileThumb(file)}</span>
+						<span class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded bg-(--hover) text-(--text-2)">{@render fileThumb(file)}</span>
 						<button type="button" class="min-w-0 flex-1 text-left" onclick={() => (previewPath = previewPath === file.path ? null : file.path)}>
-							<span class="block truncate text-body">{file.name}</span>
-							<span class="block truncate text-small text-fg-muted">{file.by.name} · {relativeTime(file.at)}</span>
+							<span class="block truncate text-(length:--text-md)/(--lh)">{file.name}</span>
+							<span class="block truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{file.by.name} · {relativeTime(file.at)}</span>
 						</button>
 					</li>
 				{/each}
@@ -629,11 +629,11 @@
 		{#if preview}
 			<section class="mt-3 rounded border border-line" data-file-preview>
 				<header class="flex items-center gap-2 border-b border-line px-3 py-2">
-					<span class="min-w-0 flex-1 truncate text-body font-medium">{preview.name}</span>
-					{#if preview.kind === "link"}<a class="text-small text-accent-text hover:underline" href={preview.path} target="_blank" rel="noopener">Open</a>{:else}<a class="text-small text-accent-text hover:underline" href={`${base}/everything?path=${encodeURIComponent(preview.path)}`}>Open in Files</a>{/if}
+					<span class="min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) font-medium">{preview.name}</span>
+					{#if preview.kind === "link"}<a class="text-(length:--text-sm)/(--lh) text-accent-text hover:underline" href={preview.path} target="_blank" rel="noopener">Open</a>{:else}<a class="text-(length:--text-sm)/(--lh) text-accent-text hover:underline" href={`${base}/everything?path=${encodeURIComponent(preview.path)}`}>Open in Files</a>{/if}
 				</header>
 				{#if preview.kind === "image"}<img class="max-h-56 w-full object-contain" src={fileUrl(preview.path)} alt={preview.name} />{/if}
-				<p class="px-3 pt-2 text-small text-fg-muted" data-file-shared>Shared by {preview.by.name} in {where} · {relativeTime(preview.at)} · <button type="button" class="text-accent-text hover:underline" onclick={() => side("m", preview.messageId)}>Show message</button></p>
+				<p class="px-3 pt-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-file-shared>Shared by {preview.by.name} in {where} · {relativeTime(preview.at)} · <button type="button" class="text-accent-text hover:underline" onclick={() => side("m", preview.messageId)}>Show message</button></p>
 				{#if preview.kind !== "link" && previewLinks}
 					<div data-file-used><EntityLinkedPanel state={previewLinks} title={preview.name} canEdit={session.canEdit} me={me} onopen={openLinked} /></div>
 				{/if}
@@ -645,10 +645,10 @@
 <div class="flex min-h-0 min-w-0 flex-1" data-view="inbox">
 	<!-- The list of conversations: not on a phone, nor in a pane too narrow for it beside the conversation. -->
 	<aside class="flex w-64 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-3 max-sm:hidden @max-xl/pane:hidden" aria-label="Conversations">
-		<button type="button" class={cx("flex items-center gap-2 rounded px-2 py-1.5 text-left text-body", !openId && "bg-surface-active font-medium")} onclick={() => go(null)}>
+		<button type="button" class={cx("flex items-center gap-2 rounded px-2 py-1.5 text-left text-(length:--text-md)/(--lh)", !openId && "bg-(--press) font-medium")} onclick={() => go(null)}>
 			<Icon name="bell" size={14} /> Inbox
 		</button>
-		<div class="mt-3 flex items-center justify-between px-2 text-small font-medium text-fg-muted">
+		<div class="mt-3 flex items-center justify-between px-2 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">
 			<span>Messages</span>
 			<span class="flex gap-0.5">
 				<IconButton label="New message" size={24} onclick={() => startComposing("dm")}><Icon name="plus" size={14} /></IconButton>
@@ -658,16 +658,16 @@
 		{#each messages?.conversations ?? [] as conversation (conversation.id)}
 			<button
 				type="button"
-				class={cx("flex items-center gap-2 rounded px-2 py-1.5 text-left text-body", conversation.id === openId && "bg-surface-active", conversation.unread > 0 && "font-semibold")}
+				class={cx("flex items-center gap-2 rounded px-2 py-1.5 text-left text-(length:--text-md)/(--lh)", conversation.id === openId && "bg-(--press)", conversation.unread > 0 && "font-semibold")}
 				onclick={() => go(conversation.id)}
 				data-conversation={conversation.id}
 			>
 				<Icon name={conversation.kind === "dm" ? "at" : conversation.kind === "project" ? "chat" : "hash"} size={14} />
 				<span class="min-w-0 flex-1 truncate">{conversation.kind === "channel" ? conversation.name : conversationLabel(conversation)}</span>
-				{#if conversation.unread > 0}<span class="rounded-full bg-accent px-1.5 text-small text-accent-contrast" data-unread>{conversation.unread}</span>{/if}
+				{#if conversation.unread > 0}<span class="rounded-full bg-accent px-1.5 text-(length:--text-sm)/(--lh) text-accent-contrast" data-unread>{conversation.unread}</span>{/if}
 			</button>
 		{:else}
-			<p class="px-2 py-1 text-small text-fg-muted">No conversations yet.</p>
+			<p class="px-2 py-1 text-(length:--text-sm)/(--lh) text-(--text-2)">No conversations yet.</p>
 		{/each}
 	</aside>
 
@@ -681,13 +681,13 @@
 				<TextField size="sm" ariaLabel="Find people" placeholder={composing === "dm" ? "To: type a name" : "Add people: type a name"} value={peopleQuery} oninput={(value) => (peopleQuery = value)} />
 				<div class="flex flex-col gap-1" role="group" aria-label="People">
 					{#each shownPeople as person (person.userId)}
-						<label class="flex items-center gap-2 text-body">
+						<label class="flex items-center gap-2 text-(length:--text-md)/(--lh)">
 							<input type="checkbox" checked={picked.includes(person.userId)} onchange={(event) => (picked = event.currentTarget.checked ? [...picked, person.userId] : picked.filter((id) => id !== person.userId))} />
 							<Avatar name={person.name} seed={person.userId} size={20} />
 							{person.name}
 						</label>
 					{:else}
-						<p class="text-small text-fg-muted" data-people-empty>{people.length ? "No one by that name." : "No one else is in this workspace yet."}</p>
+						<p class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-people-empty>{people.length ? "No one by that name." : "No one else is in this workspace yet."}</p>
 					{/each}
 				</div>
 				<div class="flex gap-2">
@@ -698,32 +698,32 @@
 		{:else if view}
 			<header class="flex flex-none items-center gap-2 border-b border-line px-6 py-3 pane-compact:px-3 pane-compact:py-1.5" data-conversation-head>
 				<h1 class="min-w-0 truncate text-base font-semibold">{open ? conversationLabel(open) : ""}</h1>
-				{#if open}<span class="whitespace-nowrap text-small text-fg-muted pane-compact:hidden">{open.members.length} {open.members.length === 1 ? "person" : "people"}</span>{/if}
+				{#if open}<span class="whitespace-nowrap text-(length:--text-sm)/(--lh) text-(--text-2) pane-compact:hidden">{open.members.length} {open.members.length === 1 ? "person" : "people"}</span>{/if}
 				<nav class="ml-auto flex min-w-0 flex-none items-center gap-1 pane-compact:flex-[0_1_auto] pane-compact:overflow-x-auto [&>*]:flex-none" aria-label="Conversation" data-conversation-tabs>
 					<Button size="xs" variant={!tab ? "secondary" : "ghost"} pressed={!tab} onclick={() => side("p", null)} data-conversation-tab="messages">Messages</Button>
 					{#each CONVERSATION_TABS as item (item.id)}
 						{@const count = item.id === "files" ? files.length : item.id === "linked" ? linkedCount : pinned.length}
-						<Button size="xs" variant={tab === item.id ? "secondary" : "ghost"} pressed={tab === item.id} onclick={() => side("p", tab === item.id ? null : item.id)} data-conversation-tab={item.id}>{item.label}{#if count}<span class="ml-1 text-fg-muted">{count}</span>{/if}</Button>
+						<Button size="xs" variant={tab === item.id ? "secondary" : "ghost"} pressed={tab === item.id} onclick={() => side("p", tab === item.id ? null : item.id)} data-conversation-tab={item.id}>{item.label}{#if count}<span class="ml-1 text-(--text-2)">{count}</span>{/if}</Button>
 					{/each}
 					<Button size="xs" variant="ghost" onclick={() => conversationDock.dockBeside(view.id)} data-dock-beside><Icon name="panel-right" size={12} />Dock beside</Button>
 				</nav>
 			</header>
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div class={cx("min-h-0 flex-1 overflow-y-auto px-6 py-4 pane-compact:px-3", dropOver === "pane" && "bg-surface-hover")} data-scroll data-drop-pane ondragover={dragover("pane")} ondragleave={dragleave} ondrop={drop("pane")} onpointerover={chipOver} onpointerout={chipOut} onfocusin={chipFocus} onfocusout={() => mentions.hide()}>
+			<div class={cx("min-h-0 flex-1 overflow-y-auto px-6 py-4 pane-compact:px-3", dropOver === "pane" && "bg-(--hover)")} data-scroll data-drop-pane ondragover={dragover("pane")} ondragleave={dragleave} ondrop={drop("pane")} onpointerover={chipOver} onpointerout={chipOut} onfocusin={chipFocus} onfocusout={() => mentions.hide()}>
 				{#if dropOver === "pane"}
-					<p class="pointer-events-none sticky top-0 z-10 mb-3 flex items-center gap-2 rounded-control border border-dashed border-accent bg-surface px-3 py-2 text-small text-fg" data-drop-hint="send"><Icon name="send" size={12} /> Drop to send it to {open ? conversationLabel(open) : "the conversation"}</p>
+					<p class="pointer-events-none sticky top-0 z-10 mb-3 flex items-center gap-2 rounded-(--r-2) border border-dashed border-accent bg-(--panel) px-3 py-2 text-(length:--text-sm)/(--lh) text-fg" data-drop-hint="send"><Icon name="send" size={12} /> Drop to send it to {open ? conversationLabel(open) : "the conversation"}</p>
 				{/if}
 				{#if view.more}<Button variant="ghost" size="xs" onclick={() => view.load(view.messages[0]?.seq)}>Earlier messages</Button>{/if}
 				{#each view.messages as message (message.id)}
 					{@render messageRow(view, message, false)}
 				{:else}
-					{#if view.loaded}<p class="text-body text-fg-muted">No messages yet. Say hello.</p>{/if}
+					{#if view.loaded}<p class="text-(length:--text-md)/(--lh) text-(--text-2)">No messages yet. Say hello.</p>{/if}
 				{/each}
 			</div>
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<footer class={cx("border-t border-line px-6 py-3", dropOver === "composer" && "bg-surface-hover")} data-drop-composer ondragover={dragover("composer")} ondragleave={dragleave} ondrop={drop("composer")}>
-				{#if dropOver === "composer"}<p class="pointer-events-none mb-2 flex items-center gap-2 text-small text-fg" data-drop-hint="attach"><Icon name="paperclip" size={12} /> Drop to add it to your message</p>{/if}
-				{#if view.error}<p class="mb-2 text-small text-danger-text" role="alert">{view.error}</p>{/if}
+			<footer class={cx("border-t border-line px-6 py-3", dropOver === "composer" && "bg-(--hover)")} data-drop-composer ondragover={dragover("composer")} ondragleave={dragleave} ondrop={drop("composer")}>
+				{#if dropOver === "composer"}<p class="pointer-events-none mb-2 flex items-center gap-2 text-(length:--text-sm)/(--lh) text-fg" data-drop-hint="attach"><Icon name="paperclip" size={12} /> Drop to add it to your message</p>{/if}
+				{#if view.error}<p class="mb-2 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{view.error}</p>{/if}
 				{#snippet quote()}
 					{@const quoting = view.quoting!}
 					{@const read = cards.message(quoting.id, quoting.label)}
@@ -742,7 +742,7 @@
 							onretry={item.error ? () => view.files.retry(item.id) : undefined}
 						/>
 					{/each}
-					{#if view.uploading}<span class="self-center text-small text-fg-muted">Sending {view.uploading} dropped…</span>{/if}
+					{#if view.uploading}<span class="self-center text-(length:--text-sm)/(--lh) text-(--text-2)">Sending {view.uploading} dropped…</span>{/if}
 				{/snippet}
 				{#snippet referencing()}
 					{#each draftRefs as ref (`${ref.kind}:${ref.id}`)}<MentionChip chip={mentions.chip(ref)} />{/each}
@@ -769,14 +769,14 @@
 						{#snippet extra()}
 							{#if recentPictures.length}
 								<div class="my-1 h-px bg-line" role="separator"></div>
-								<p class="m-0 px-2 pb-1 pt-1.5 text-small font-bold text-fg-muted">Shared here recently</p>
+								<p class="m-0 px-2 pb-1 pt-1.5 text-(length:--text-sm)/(--lh) font-bold text-(--text-2)">Shared here recently</p>
 								<div class="flex gap-1.5 px-2 pb-1" data-attach-recent>
 									{#each recentPictures as file (file.path)}
 										<button type="button" class="size-12 overflow-hidden rounded border border-line hover:border-accent" aria-label={`Attach ${file.name}`} onclick={() => ((attachAnchor = null), view.files.addPaths([{ name: file.name, path: file.path }]))}><img class="h-full w-full object-cover" src={fileUrl(file.path)} alt="" loading="lazy" /></button>
 									{/each}
 								</div>
 							{/if}
-							<p class="m-0 px-2 pb-1 pt-1.5 text-small text-fg-muted" data-attach-footnote>Or drop files anywhere on the conversation · paste a screenshot</p>
+							<p class="m-0 px-2 pb-1 pt-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-attach-footnote>Or drop files anywhere on the conversation · paste a screenshot</p>
 						{/snippet}
 					</ComposerAttachMenu>
 				{/if}
@@ -793,15 +793,15 @@
 					{/each}
 				</div>
 				{#each inbox?.items ?? [] as item (item.ref + item.kind)}
-					<button type="button" class={cx("flex gap-3 rounded px-2 py-2 text-left hover:bg-surface-hover", item.unread && "font-medium")} onclick={() => openItem(item)} data-inbox-item={item.kind}>
+					<button type="button" class={cx("flex gap-3 rounded px-2 py-2 text-left hover:bg-(--hover)", item.unread && "font-medium")} onclick={() => openItem(item)} data-inbox-item={item.kind}>
 						<Avatar name={item.by?.name ?? "?"} seed={item.by?.id} size={24} />
 						<span class="min-w-0 flex-1">
-							<span class="block text-small text-fg-muted">{item.kind === "mention" ? "Mentioned you" : item.kind === "comment" ? "Comment" : "Message"} · {item.place.title} · {relativeTime(item.at)}</span>
-							<span class="block truncate text-body">{plain(item.text)}</span>
+							<span class="block text-(length:--text-sm)/(--lh) text-(--text-2)">{item.kind === "mention" ? "Mentioned you" : item.kind === "comment" ? "Comment" : "Message"} · {item.place.title} · {relativeTime(item.at)}</span>
+							<span class="block truncate text-(length:--text-md)/(--lh)">{plain(item.text)}</span>
 						</span>
 					</button>
 				{:else}
-					{#if inbox?.loaded}<p class="text-body text-fg-muted">Nothing here.</p>{/if}
+					{#if inbox?.loaded}<p class="text-(length:--text-md)/(--lh) text-(--text-2)">Nothing here.</p>{/if}
 				{/each}
 			</div>
 		{/if}
@@ -811,9 +811,9 @@
 		<!-- The side panel shows one thing, with its title and a close button: a thread, one message's links and comments, or
 		     the header's Files, Linked or Pinned. The header's sub-tabs choose it; the panel has no tabs of its own. -->
 		{@const title = thread ? "Thread" : about ? "Message" : sidePanelLabel}
-		<aside class={cx("flex min-h-0 shrink-0 flex-col border-l border-line bg-surface max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-auto @max-2xl/pane:absolute @max-2xl/pane:inset-0 @max-2xl/pane:z-20 @max-2xl/pane:w-auto", tab === "files" ? "w-[460px]" : "w-[380px]")} aria-label={title} data-side-panel={thread ? "thread" : about ? "message" : tab}>
+		<aside class={cx("flex min-h-0 shrink-0 flex-col border-l border-line bg-(--panel) max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-auto @max-2xl/pane:absolute @max-2xl/pane:inset-0 @max-2xl/pane:z-20 @max-2xl/pane:w-auto", tab === "files" ? "w-[460px]" : "w-[380px]")} aria-label={title} data-side-panel={thread ? "thread" : about ? "message" : tab}>
 			<header class="flex items-center gap-2 border-b border-line px-4 py-3">
-				<h2 class="min-w-0 flex-1 truncate text-base font-semibold">{title} <span class="font-normal text-fg-muted">· {where}</span></h2>
+				<h2 class="min-w-0 flex-1 truncate text-base font-semibold">{title} <span class="font-normal text-(--text-2)">· {where}</span></h2>
 				<IconButton label="Close" size={24} onclick={() => side("t", null)}><Icon name="x" size={14} /></IconButton>
 			</header>
 			{#if tab === "files"}
@@ -827,7 +827,7 @@
 					{#each pinned as message (message.id)}
 						{@render messageRow(view, message, true)}
 					{:else}
-						<p class="text-body text-fg-muted">Nothing pinned. Pin a message from its menu to keep it here.</p>
+						<p class="text-(length:--text-md)/(--lh) text-(--text-2)">Nothing pinned. Pin a message from its menu to keep it here.</p>
 					{/each}
 				</div>
 			{:else if thread}
@@ -836,13 +836,13 @@
 						{@render messageRow(thread, message, true)}
 						{#if message.id === threadId && thread.messages.length > 1}<div class="my-1 border-t border-line" aria-hidden="true"></div>{/if}
 					{:else}
-						{#if thread.loaded}<p class="text-body text-fg-muted">This message is gone.</p>{/if}
+						{#if thread.loaded}<p class="text-(length:--text-md)/(--lh) text-(--text-2)">This message is gone.</p>{/if}
 					{/each}
 				</div>
 				<footer class="border-t border-line px-4 py-3">
-					{#if thread.error}<p class="mb-2 text-small text-danger-text" role="alert">{thread.error}</p>{/if}
+					{#if thread.error}<p class="mb-2 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{thread.error}</p>{/if}
 					<TextArea value={thread.draft} rows={1} autosize maxRows={6} ariaLabel="Reply" placeholder="Reply…" oninput={(value) => (thread.draft = value)} onkeydown={sendOnEnter(thread)} data={{ "data-thread-composer": "" }} />
-					<label class="mt-2 flex items-center gap-2 text-small text-fg-muted">
+					<label class="mt-2 flex items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)">
 						<input type="checkbox" checked={thread.alsoInChannel} onchange={(event) => (thread.alsoInChannel = event.currentTarget.checked)} data-also-in-channel />
 						Also send to {where}
 					</label>
@@ -850,8 +850,8 @@
 			{:else if about}
 				<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 					{#if aboutMessage}
-						<blockquote class="mx-4 mt-3 border-l-2 border-line pl-3 text-body text-fg-muted">
-							<span class="block text-small font-medium text-fg">{aboutMessage.author.name}</span>
+						<blockquote class="mx-4 mt-3 border-l-2 border-line pl-3 text-(length:--text-md)/(--lh) text-(--text-2)">
+							<span class="block text-(length:--text-sm)/(--lh) font-medium text-fg">{aboutMessage.author.name}</span>
 							<span class="line-clamp-4 whitespace-pre-wrap">{plain(aboutMessage.body)}</span>
 						</blockquote>
 					{/if}

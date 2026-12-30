@@ -32,16 +32,16 @@
 	<header class="flex flex-none items-center gap-2 border-b border-line px-2.5 py-2">
 		<button
 			type="button"
-			class="flex h-8 flex-none cursor-pointer items-center gap-1 rounded-control border-none bg-transparent px-2 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
+			class="flex h-8 flex-none cursor-pointer items-center gap-1 rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) text-(--text-2) transition-colors duration-150 hover:bg-(--hover) hover:text-fg"
 			title="Back to the chat (Esc)"
 			data-completed-back
 			onclick={back}><Icon name="chevron-left" size={16} />Chat</button
 		>
-		<h3 class="m-0 min-w-0 flex-1 truncate text-body font-medium text-fg">Completed agents</h3>
+		<h3 class="m-0 min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) font-medium text-fg">Completed agents</h3>
 	</header>
 	<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-[14px]">
 		<SubagentList subagents={ended} now={Date.now()} title="Completed in this chat ({ended.length})" onopen={(id) => (chat.openSubagent = id)} />
-		<p class="m-0 px-1.5 text-small text-fg-muted">
+		<p class="m-0 px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 			Open one to read its thread.{running > 0 ? ` The ${running === 1 ? "one that still runs stays" : `${running} that still run stay`} in the chat.` : ""}
 		</p>
 	</div>

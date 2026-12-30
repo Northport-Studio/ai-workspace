@@ -88,8 +88,8 @@
 	aria-label={bare ? title : undefined}
 	tabindex="-1"
 	class={[
-		inline ? "relative h-full" : bottom ? "fixed inset-x-0 bottom-0 max-h-[85dvh] rounded-t-panel shadow-overlay" : "fixed inset-x-0 top-0",
-		"flex flex-col bg-surface pl-[var(--safe-left)] pr-[var(--safe-right)] text-fg outline-none",
+		inline ? "relative h-full" : bottom ? "fixed inset-x-0 bottom-0 max-h-[85dvh] rounded-t-(--r-3) shadow-overlay" : "fixed inset-x-0 top-0",
+		"flex flex-col bg-(--panel) pl-[var(--safe-left)] pr-[var(--safe-right)] text-fg outline-none",
 		!bottom && "pt-[var(--safe-top)]",
 		visible && !bottom ? "" : "bottom-0 pb-[var(--safe-bottom)]",
 	]}
@@ -101,10 +101,10 @@
 	{#if bottom}<span class="mx-auto mt-2 h-1 w-9 flex-none rounded-full bg-line-strong" aria-hidden="true"></span>{/if}
 	{#if !bare}
 	<div class={["flex min-h-14 flex-none items-center gap-1 pl-4 pr-1", !bottom && "border-b border-line"]}>
-		<h2 id="{uid}-title" class="m-0 min-w-0 truncate text-body font-semibold">{title}</h2>
+		<h2 id="{uid}-title" class="m-0 min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold">{title}</h2>
 		<div class="flex min-w-0 flex-1 items-center gap-1">{@render header?.()}</div>
 		{@render actions?.()}
-		<button type="button" class="grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Close" data-sheet-close onclick={onclose}>
+		<button type="button" class="grid size-11 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg" aria-label="Close" data-sheet-close onclick={onclose}>
 			<Icon name="x" size={20} />
 		</button>
 	</div>

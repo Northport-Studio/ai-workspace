@@ -30,9 +30,9 @@
 	let writing = $state<{ table: number; field: number } | null>(null);
 
 	const TAG_CLASS: Record<ConstraintKind, string> = {
-		key: "border-line bg-surface-active font-semibold text-fg",
+		key: "border-line bg-(--press) font-semibold text-fg",
 		ref: "border-transparent bg-info-bg text-info-text",
-		plain: "border-line bg-surface text-fg-muted",
+		plain: "border-line bg-(--panel) text-(--text-2)",
 	};
 
 	const COLUMNS = "grid grid-cols-[minmax(150px,1.5fr)_minmax(80px,0.8fr)_minmax(120px,1.2fr)_minmax(96px,1fr)] items-center gap-2.5 px-3";
@@ -104,7 +104,7 @@
 	{#if editable}
 		<textarea
 			rows="1"
-			class={cx("min-w-0 resize-none overflow-hidden rounded-control border-none bg-transparent px-1 py-0.5 -mx-1 text-small outline-none [field-sizing:content] placeholder:text-fg-muted/60 hover:bg-surface-hover focus:bg-surface focus:ring-1 focus:ring-accent", klass)}
+			class={cx("min-w-0 resize-none overflow-hidden rounded-(--r-2) border-none bg-transparent px-1 py-0.5 -mx-1 text-(length:--text-sm)/(--lh) outline-none [field-sizing:content] placeholder:text-(--text-2)/60 hover:bg-(--hover) focus:bg-(--panel) focus:ring-1 focus:ring-accent", klass)}
 			aria-label={label}
 			{placeholder}
 			{value}
@@ -112,24 +112,24 @@
 			onkeydown={(event) => keydown(event, value)}
 		></textarea>
 	{:else}
-		<span class={cx("min-w-0 text-small [overflow-wrap:anywhere]", klass)}>{value}</span>
+		<span class={cx("min-w-0 text-(length:--text-sm)/(--lh) [overflow-wrap:anywhere]", klass)}>{value}</span>
 	{/if}
 {/snippet}
 
 {#snippet tags(constraints: string)}
 	{#each constraintTags(constraints) as tag, i (i)}
-		<span class={cx("inline-flex items-center whitespace-nowrap rounded-control border px-1.5 text-small", TAG_CLASS[tag.kind])} data-schema-tag={tag.kind}>{tag.text}</span>
+		<span class={cx("inline-flex items-center whitespace-nowrap rounded-(--r-2) border px-1.5 text-(length:--text-sm)/(--lh)", TAG_CLASS[tag.kind])} data-schema-tag={tag.kind}>{tag.text}</span>
 	{/each}
 {/snippet}
 
-<section role="group" aria-label="Schema" class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg" data-schema-block>
-	<div class="flex min-w-0 items-center gap-2 border-b border-line bg-bg-subtle px-3 py-1.5">
-		<span class="inline-flex items-center gap-1.5 text-small font-bold"><Icon name="table" size={14} class="text-fg-muted" />Schema</span>
-		<span class="shrink-0 whitespace-nowrap text-small text-fg-muted">{tables.length} {tables.length === 1 ? "table" : "tables"} · {fieldCount} {fieldCount === 1 ? "field" : "fields"}</span>
+<section role="group" aria-label="Schema" class="flex min-w-0 flex-col overflow-hidden rounded-(--r-3) border border-line bg-(--panel) text-fg" data-schema-block>
+	<div class="flex min-w-0 items-center gap-2 border-b border-line bg-(--panel) px-3 py-1.5">
+		<span class="inline-flex items-center gap-1.5 text-(length:--text-sm)/(--lh) font-bold"><Icon name="table" size={14} class="text-(--text-2)" />Schema</span>
+		<span class="shrink-0 whitespace-nowrap text-(length:--text-sm)/(--lh) text-(--text-2)">{tables.length} {tables.length === 1 ? "table" : "tables"} · {fieldCount} {fieldCount === 1 ? "field" : "fields"}</span>
 		<span class="flex-1"></span>
-		<span class="min-w-0 truncate text-small text-fg-muted max-sm:hidden">Field · Type · Constraints · Note</span>
+		<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden">Field · Type · Constraints · Note</span>
 		{#if anyFolding}
-			<button type="button" class="shrink-0 whitespace-nowrap rounded-control bg-transparent px-1.5 py-0.5 text-small font-semibold text-fg-muted hover:bg-surface-hover hover:text-fg" aria-expanded={allOpen} data-schema-toggle-all onclick={() => setAll(!allOpen)}>
+			<button type="button" class="shrink-0 whitespace-nowrap rounded-(--r-2) bg-transparent px-1.5 py-0.5 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2) hover:bg-(--hover) hover:text-fg" aria-expanded={allOpen} data-schema-toggle-all onclick={() => setAll(!allOpen)}>
 				{allOpen ? "Show fewer" : "Show all"}
 			</button>
 		{/if}
@@ -138,28 +138,28 @@
 		<div class="flex min-w-[600px] flex-col">
 			{#each tables as table, t (t)}
 				<div class={cx("flex flex-col", t > 0 && "border-t border-line")} role="table" aria-label={table.name || "Table"} data-schema-table={table.name}>
-					<div class="group flex min-w-0 items-center gap-2.5 bg-bg-subtle/60 px-3 py-1.5">
-						<Icon name="layout-grid" size={14} class="shrink-0 text-fg-muted" />
+					<div class="group flex min-w-0 items-center gap-2.5 bg-(--panel)/60 px-3 py-1.5">
+						<Icon name="layout-grid" size={14} class="shrink-0 text-(--text-2)" />
 						{@render text(table.name, "Table name", "flex-none font-mono font-bold text-fg", (name) => editTable(t, { name }))}
-						{@render text(table.note, "Table note", "flex-1 text-fg-muted placeholder:opacity-0 group-hover:placeholder:opacity-100 focus:placeholder:opacity-100", (note) => editTable(t, { note }), "What it holds")}
+						{@render text(table.note, "Table note", "flex-1 text-(--text-2) placeholder:opacity-0 group-hover:placeholder:opacity-100 focus:placeholder:opacity-100", (note) => editTable(t, { note }), "What it holds")}
 						{#if editable}
 							<IconButton label="Remove table" size={24} class="ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onclick={() => removeTable(t)}><Icon name="trash-2" size={14} /></IconButton>
 						{/if}
 					</div>
 					{#if table.fields.length}
-						<div class={cx(COLUMNS, "border-t border-line py-1 text-small font-bold text-fg-muted")} role="row">
+						<div class={cx(COLUMNS, "border-t border-line py-1 text-(length:--text-sm)/(--lh) font-bold text-(--text-2)")} role="row">
 							<span role="columnheader">Field</span><span role="columnheader">Type</span><span role="columnheader">Constraints</span><span role="columnheader">Note</span>
 						</div>
 					{/if}
 					{#each isOpen(t) ? table.fields : table.fields.slice(0, SCHEMA_FOLDED_ROWS) as field, f (f)}
 						<div class={cx(COLUMNS, "group relative min-h-9 border-t border-line py-1")} role="row" data-schema-field={field.name}>
 							<span role="cell" class="flex min-w-0">{@render text(field.name, "Field", "flex-1 font-mono text-fg", (name) => editField(t, f, { name }))}</span>
-							<span role="cell" class="flex min-w-0">{@render text(field.type, "Type", "flex-1 font-mono text-fg-muted", (type) => editField(t, f, { type }))}</span>
+							<span role="cell" class="flex min-w-0">{@render text(field.type, "Type", "flex-1 font-mono text-(--text-2)", (type) => editField(t, f, { type }))}</span>
 							<span role="cell" class="flex min-w-0 flex-wrap items-center gap-1">
 								{#if editable && writing?.table === t && writing.field === f}
 									<textarea
 										rows="1"
-										class="min-w-0 flex-1 resize-none overflow-hidden rounded-control border-none bg-surface px-1 py-0.5 -mx-1 font-mono text-small outline-none [field-sizing:content] ring-1 ring-accent"
+										class="min-w-0 flex-1 resize-none overflow-hidden rounded-(--r-2) border-none bg-(--panel) px-1 py-0.5 -mx-1 font-mono text-(length:--text-sm)/(--lh) outline-none [field-sizing:content] ring-1 ring-accent"
 										aria-label="Constraints"
 										placeholder="pk, not null, → users"
 										value={field.constraints}
@@ -173,19 +173,19 @@
 								{:else if editable}
 									<button
 										type="button"
-										class="flex min-h-6 min-w-0 flex-1 flex-wrap items-center gap-1 rounded-control bg-transparent px-1 -mx-1 text-left hover:bg-surface-hover"
+										class="flex min-h-6 min-w-0 flex-1 flex-wrap items-center gap-1 rounded-(--r-2) bg-transparent px-1 -mx-1 text-left hover:bg-(--hover)"
 										aria-label="Constraints: {field.constraints || 'none'}"
 										onclick={() => (writing = { table: t, field: f })}
 									>
 										{@render tags(field.constraints)}
-										{#if !field.constraints}<span class="text-small text-fg-muted/60 opacity-0 group-hover:opacity-100">Constraints</span>{/if}
+										{#if !field.constraints}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)/60 opacity-0 group-hover:opacity-100">Constraints</span>{/if}
 									</button>
 								{:else}
 									{@render tags(field.constraints)}
 								{/if}
 							</span>
 							<span role="cell" class="flex min-w-0 items-center">
-								{@render text(field.note, "Note", "flex-1 text-fg-muted", (note) => editField(t, f, { note }), "")}
+								{@render text(field.note, "Note", "flex-1 text-(--text-2)", (note) => editField(t, f, { note }), "")}
 								{#if editable}
 									<IconButton label="Remove field" size={24} class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onclick={() => removeField(t, f)}><Icon name="x" size={14} /></IconButton>
 								{/if}
@@ -195,17 +195,17 @@
 					{#if folding(t)}
 						<button
 							type="button"
-							class="flex items-center gap-1.5 border-t border-line bg-transparent px-3 py-1 text-left text-small font-semibold text-fg hover:bg-surface-hover"
+							class="flex items-center gap-1.5 border-t border-line bg-transparent px-3 py-1 text-left text-(length:--text-sm)/(--lh) font-semibold text-fg hover:bg-(--hover)"
 							aria-expanded={isOpen(t)}
 							data-schema-toggle={isOpen(t) ? "fewer" : "all"}
 							onclick={() => setOpen(t, !isOpen(t))}
 						>
-							<Icon name={isOpen(t) ? "chevron-up" : "chevron-down"} size={14} class="text-fg-muted" />
-							{#if isOpen(t)}Show fewer{:else}Show all {table.fields.length} fields<span class="font-normal text-fg-muted">+{table.fields.length - SCHEMA_FOLDED_ROWS} more</span>{/if}
+							<Icon name={isOpen(t) ? "chevron-up" : "chevron-down"} size={14} class="text-(--text-2)" />
+							{#if isOpen(t)}Show fewer{:else}Show all {table.fields.length} fields<span class="font-normal text-(--text-2)">+{table.fields.length - SCHEMA_FOLDED_ROWS} more</span>{/if}
 						</button>
 					{/if}
 					{#if editable}
-						<button type="button" class="flex items-center gap-1.5 border-t border-line bg-transparent px-3 py-1 text-left text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-schema-add-field onclick={() => addField(t)}>
+						<button type="button" class="flex items-center gap-1.5 border-t border-line bg-transparent px-3 py-1 text-left text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg" data-schema-add-field onclick={() => addField(t)}>
 							<Icon name="plus" size={14} />Add a field
 						</button>
 					{/if}
@@ -214,7 +214,7 @@
 		</div>
 	</div>
 	{#if editable}
-		<button type="button" class="flex items-center gap-1.5 border-t border-line bg-transparent px-3 py-1.5 text-left text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-schema-add-table onclick={addTable}>
+		<button type="button" class="flex items-center gap-1.5 border-t border-line bg-transparent px-3 py-1.5 text-left text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg" data-schema-add-table onclick={addTable}>
 			<Icon name="plus" size={14} />Add a table
 		</button>
 	{/if}

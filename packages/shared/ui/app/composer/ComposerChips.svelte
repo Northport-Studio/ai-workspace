@@ -104,7 +104,7 @@
 		>
 			{#snippet trailing()}
 				{#if chip.size}
-					<span class={["flex-none font-mono text-small tabular-nums", "text-fg-muted", chip.size.hidden && "line-through"]} title={chip.size.title} data-composer-chip-size={chip.size.label}>{chip.size.label}</span>
+					<span class={["flex-none font-mono text-(length:--text-sm)/(--lh) tabular-nums", "text-(--text-2)", chip.size.hidden && "line-through"]} title={chip.size.title} data-composer-chip-size={chip.size.label}>{chip.size.label}</span>
 				{/if}
 				{#if chip.branch}
 					<button
@@ -114,7 +114,7 @@
 						aria-expanded={chip.branch.open}
 						aria-label="{chip.branch.reading ? 'Branch to read in' : 'Where the project starts in'} {chip.label}: {chip.branch.label}"
 						data-tip={chip.branch.reading ? "The branch it reads" : "Where the project starts"}
-						class="-ml-1 inline-flex h-6 min-w-0 items-center gap-1 rounded-control border-none bg-transparent px-1 font-mono text-small text-fg-muted hover:bg-surface-active hover:text-fg"
+						class="-ml-1 inline-flex h-6 min-w-0 items-center gap-1 rounded-(--r-2) border-none bg-transparent px-1 font-mono text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--press) hover:text-fg"
 						data-composer-chip-branch={chip.branch.label}
 						onclick={(event) => onbranch?.(chip.id, event.currentTarget)}
 					>
@@ -124,27 +124,27 @@
 			{/snippet}
 		</ResourceChip>
 	{/each}
-	{#if note}<span class="text-small text-fg-muted" data-composer-chips-note>{note}</span>{/if}
+	{#if note}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-composer-chips-note>{note}</span>{/if}
 	{#if suggested.length && onsuggest && !disabled}
-		<span class="text-small text-fg-muted">Suggested:</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Suggested:</span>
 		{#each suggested as chip (chip.id)}
 			<button
 				type="button"
 				title="Add {chip.label}"
-				class="inline-flex h-7 min-w-0 flex-none items-center gap-1 rounded-control border border-dashed border-line-strong bg-transparent px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg"
+				class="inline-flex h-7 min-w-0 flex-none items-center gap-1 rounded-(--r-2) border border-dashed border-line-strong bg-transparent px-2 text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg"
 				data-composer-suggest={chip.id}
 				onclick={() => onsuggest(chip.id)}><Icon name="plus" size={12} class="flex-none" /><span class="max-w-[160px] truncate">{chip.label}</span></button
 			>
 		{/each}
 	{/if}
 	{#if dropping}
-		<span class="[:root[data-drag-layer]_&]:hidden inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control border border-dashed border-accent-text bg-accent-subtle px-2 py-1 text-small font-medium text-accent-text" data-composer-drop-hint><Icon name="plus" size={12} class="flex-none" /><span class="min-w-0">{dropLabel}</span></span>
+		<span class="[:root[data-drag-layer]_&]:hidden inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-(--r-2) border border-dashed border-accent-text bg-accent-subtle px-2 py-1 text-(length:--text-sm)/(--lh) font-medium text-accent-text" data-composer-drop-hint><Icon name="plus" size={12} class="flex-none" /><span class="min-w-0">{dropLabel}</span></span>
 	{:else if onadd && !disabled}
 		<button
 			type="button"
 			aria-label={addLabel ?? "Add context"}
 			title={addLabel ?? "Add context"}
-			class={["inline-flex h-7 flex-none items-center gap-1 rounded-control border border-dashed border-line-strong bg-transparent text-small text-fg-muted hover:bg-surface-hover hover:text-fg", chips.length === 0 && addLabel ? "px-2" : "w-7 justify-center"]}
+			class={["inline-flex h-7 flex-none items-center gap-1 rounded-(--r-2) border border-dashed border-line-strong bg-transparent text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg", chips.length === 0 && addLabel ? "px-2" : "w-7 justify-center"]}
 			data-composer-chip-add
 			onclick={(event) => onadd(event.currentTarget)}
 		>

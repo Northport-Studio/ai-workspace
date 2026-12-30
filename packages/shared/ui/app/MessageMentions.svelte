@@ -50,12 +50,12 @@
 	<div class="flex max-w-full flex-wrap items-center gap-x-[10px] gap-y-[4px] {align === 'end' ? 'justify-end pr-0.5' : ''}" data-message-mentions>
 		{#each shown as group (group.id)}
 			<span class="inline-flex min-w-0 max-w-full flex-wrap items-center gap-[4px] {align === 'end' ? 'justify-end' : ''}" role="group" aria-label={group.label} data-mention-group={group.id}>
-				{#if labelled}<span class="text-small text-fg-muted">{group.label}</span>{/if}
+				{#if labelled}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{group.label}</span>{/if}
 				{#each group.chips as chip (chip.key)}<MentionChip {chip} />{/each}
 			</span>
 		{/each}
 		{#if hidden > 0}
-			<button type="button" class="inline-flex h-6 items-center rounded-control border border-line-strong bg-surface px-1.5 text-small font-medium text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg" aria-expanded="false" onclick={() => (expanded = true)} data-mentions-more>+{hidden} more</button>
+			<button type="button" class="inline-flex h-6 items-center rounded-(--r-2) border border-line-strong bg-(--panel) px-1.5 text-(length:--text-sm)/(--lh) font-medium text-(--text-2) transition-colors duration-100 hover:bg-(--hover) hover:text-fg" aria-expanded="false" onclick={() => (expanded = true)} data-mentions-more>+{hidden} more</button>
 		{/if}
 	</div>
 {/if}

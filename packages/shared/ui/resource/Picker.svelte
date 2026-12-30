@@ -294,14 +294,14 @@
 	<div class={cx("flex min-w-0 flex-col text-fg", !inline && !header && !footer && "gap-1")} onkeydown={keydown} data-picker-panel {...data}>
 		{#if header}{@render header()}{/if}
 		{#if back && onback}
-			<button type="button" class="flex items-center gap-1 border-none bg-transparent px-2 pb-1 pt-2 text-left text-small text-fg-muted hover:text-fg" data-picker-back onmousedown={keepFocus} onclick={() => onback()}>
+			<button type="button" class="flex items-center gap-1 border-none bg-transparent px-2 pb-1 pt-2 text-left text-(length:--text-sm)/(--lh) text-(--text-2) hover:text-fg" data-picker-back onmousedown={keepFocus} onclick={() => onback()}>
 				<Icon name="chevron-left" size={14} class="flex-none" />
 				<span class="min-w-0 truncate">{back}</span>
 			</button>
 		{/if}
 		{#if search}
 			<label data-field="inset" class="flex items-center gap-2 border-b border-line px-3 py-2">
-				<Icon name="search" size={16} class="flex-none text-fg-muted" />
+				<Icon name="search" size={16} class="flex-none text-(--text-2)" />
 				<input
 					use:focusOnMount
 					type="text"
@@ -315,11 +315,11 @@
 					spellcheck="false"
 					value={query}
 					{placeholder}
-					class={cx("min-w-0 flex-1 border-none bg-transparent p-0 text-fg placeholder:text-fg-muted", searchMono ? "font-mono text-small placeholder:font-sans" : "text-body")}
+					class={cx("min-w-0 flex-1 border-none bg-transparent p-0 text-fg placeholder:text-(--text-2)", searchMono ? "font-mono text-(length:--text-sm)/(--lh) placeholder:font-sans" : "text-(length:--text-md)/(--lh)")}
 					oninput={typed}
 					onkeydown={searchKey}
 				/>
-				{#if loading}<Spinner size={14} />{:else if count}<span class="flex-none text-small text-fg-muted">{items.length}</span>{/if}
+				{#if loading}<Spinner size={14} />{:else if count}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{items.length}</span>{/if}
 			</label>
 		{/if}
 
@@ -328,7 +328,7 @@
 			<div id="{uid}-list" role="listbox" aria-label={label} aria-multiselectable={multi || undefined} aria-busy={loading || undefined} class="flex max-h-[min(296px,45vh)] flex-col gap-0.5 overflow-y-auto overscroll-contain p-1">
 				{#each groups as [group, list] (group)}
 					{#if group}
-						<span class="flex flex-none items-center gap-2 px-2 pb-0.5 pt-2 text-small font-medium text-fg-muted" data-picker-group={group}>
+						<span class="flex flex-none items-center gap-2 px-2 pb-0.5 pt-2 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)" data-picker-group={group}>
 							<span class="min-w-0 flex-1 truncate">{group}</span>
 							{#if groupAside}{@render groupAside(group)}{/if}
 						</span>
@@ -347,7 +347,7 @@
 							aria-selected={highlighting ? active : on}
 							disabled={item.disabled || busyId !== null}
 							title={item.wrap ? item.label : undefined}
-							class={cx("flex min-h-8 w-full flex-none cursor-pointer items-center gap-2 rounded-control border-none px-2 py-1 text-left text-small text-fg transition-colors duration-150", active ? "bg-surface-hover" : on ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover", item.disabled && "cursor-default opacity-50", busyId !== null && !busy && "opacity-50")}
+							class={cx("flex min-h-8 w-full flex-none cursor-pointer items-center gap-2 rounded-(--r-2) border-none px-2 py-1 text-left text-(length:--text-sm)/(--lh) text-fg transition-colors duration-150", active ? "bg-(--hover)" : on ? "bg-(--press)" : "bg-transparent hover:bg-(--hover)", item.disabled && "cursor-default opacity-50", busyId !== null && !busy && "opacity-50")}
 							onmousedown={keepFocus}
 							onpointermove={() => {
 								if (highlighting && !active) onactive?.(item.value);
@@ -358,26 +358,26 @@
 							{#if marker === "start"}
 								<span class="grid w-4 flex-none place-items-center self-start pt-0.5 text-accent-text" aria-hidden="true">{#if on && !busy}<Icon name="check" size={14} />{/if}</span>
 							{/if}
-							{#if item.provider}<AgentLogo provider={item.provider} size={16} />{:else if item.icon}<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />{/if}
+							{#if item.provider}<AgentLogo provider={item.provider} size={16} />{:else if item.icon}<Icon name={item.icon} size={16} class="flex-none text-(--text-2)" />{/if}
 							<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 								<span class="flex min-w-0 items-center gap-1.5">
-									<span class={cx("min-w-0", item.wrap ? "[overflow-wrap:anywhere]" : "truncate", item.mono ? "font-mono" : "font-medium")}>{before}{#if match}<mark class="rounded-control bg-accent-subtle text-fg">{match}</mark>{/if}{after}</span>
-									{#each item.tags ?? [] as tag (tag)}<span class="inline-flex h-5 flex-none items-center rounded-control border border-line px-1.5 text-small text-fg-muted" data-picker-tag={tag}>{tag}</span>{/each}
+									<span class={cx("min-w-0", item.wrap ? "[overflow-wrap:anywhere]" : "truncate", item.mono ? "font-mono" : "font-medium")}>{before}{#if match}<mark class="rounded-(--r-2) bg-accent-subtle text-fg">{match}</mark>{/if}{after}</span>
+									{#each item.tags ?? [] as tag (tag)}<span class="inline-flex h-5 flex-none items-center rounded-(--r-2) border border-line px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-picker-tag={tag}>{tag}</span>{/each}
 								</span>
 								{#if item.facts?.length}
-									<span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg-muted">
+									<span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 										{#each item.facts as fact (fact.text)}
 											{#if fact.tag}<Tag>{fact.text}</Tag>{:else}<span class={cx("flex flex-none items-center gap-1", fact.mono && "font-mono")}>{#if fact.icon}<Icon name={fact.icon} size={14} />{/if}{fact.text}</span>{/if}
 										{/each}
 									</span>
 								{/if}
-								{#if item.hint}<span class="truncate text-fg-muted" title={item.wrap ? item.hint : undefined}>{item.hint}</span>{/if}
+								{#if item.hint}<span class="truncate text-(--text-2)" title={item.wrap ? item.hint : undefined}>{item.hint}</span>{/if}
 							</span>
 							{#if busy}
 								<Spinner size={14} />
 							{:else}
-								{#if item.meta}<span class="max-w-[45%] flex-none truncate text-fg-muted">{item.meta}</span>{/if}
-								{#if on && marker === "end"}<span class="flex flex-none items-center gap-1 text-fg-muted"><Icon name="check" size={16} />{chosenLabel ?? ""}</span>{/if}
+								{#if item.meta}<span class="max-w-[45%] flex-none truncate text-(--text-2)">{item.meta}</span>{/if}
+								{#if on && marker === "end"}<span class="flex flex-none items-center gap-1 text-(--text-2)"><Icon name="check" size={16} />{chosenLabel ?? ""}</span>{/if}
 							{/if}
 						</button>
 					{/each}
@@ -387,12 +387,12 @@
 			{#if emptyContent && !loading && !query.trim()}
 				{@render emptyContent()}
 			{:else}
-				<span class="flex items-center gap-2 px-3 py-3 text-small text-fg-muted">{#if loading}<Spinner size={14} />{loadingText}{:else}{empty}{/if}</span>
+				<span class="flex items-center gap-2 px-3 py-3 text-(length:--text-sm)/(--lh) text-(--text-2)">{#if loading}<Spinner size={14} />{loadingText}{:else}{empty}{/if}</span>
 			{/if}
 		{/if}
 
-		{#if error}<span role="alert" class="break-words border-t border-line px-3 py-2 text-small text-danger-text first:border-t-0">{error}</span>{/if}
-		{#if hint}<span class="border-t border-line px-3 py-2 text-small text-fg-muted">{hint}</span>{/if}
+		{#if error}<span role="alert" class="break-words border-t border-line px-3 py-2 text-(length:--text-sm)/(--lh) text-danger-text first:border-t-0">{error}</span>{/if}
+		{#if hint}<span class="border-t border-line px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)">{hint}</span>{/if}
 		{#if actions.length}
 			<div class="border-t border-line p-1">
 				{#each actions as item (item.value)}
@@ -401,7 +401,7 @@
 						type="button"
 						id={optionId(item.value)}
 						disabled={item.disabled || busyId !== null}
-						class={cx("flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-control border-none px-2.5 py-1.5 text-left text-body text-fg transition-colors duration-150 hover:bg-surface-hover disabled:opacity-60", active ? "bg-surface-hover" : "bg-transparent")}
+						class={cx("flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-(--r-2) border-none px-2.5 py-1.5 text-left text-(length:--text-md)/(--lh) text-fg transition-colors duration-150 hover:bg-(--hover) disabled:opacity-60", active ? "bg-(--hover)" : "bg-transparent")}
 						onmousedown={keepFocus}
 						onpointermove={() => {
 							if (highlighting && !active) onactive?.(item.value);
@@ -409,7 +409,7 @@
 						onclick={() => act(item)}
 						{...item.data}
 					>
-						{#if item.icon}<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />{/if}
+						{#if item.icon}<Icon name={item.icon} size={16} class="flex-none text-(--text-2)" />{/if}
 						<span class="min-w-0 flex-1 truncate">{item.label}</span>
 					</button>
 				{/each}
@@ -427,7 +427,7 @@
 			{#if trigger}
 				{@render trigger({ open, toggle, selected })}
 			{:else}
-				<button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={selected.length ? `${label}: ${buttonText}` : label} onclick={toggle} class="inline-flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-control border border-line-strong bg-surface px-2 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover">
+				<button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={selected.length ? `${label}: ${buttonText}` : label} onclick={toggle} class="inline-flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-(--r-2) border border-line-strong bg-(--panel) px-2 text-(length:--text-sm)/(--lh) font-medium text-fg transition-colors duration-150 hover:bg-(--hover)">
 					{#if selected.length === 1 && selected[0]!.provider}<AgentLogo provider={selected[0]!.provider} size={16} />{:else if selected.length === 1 && selected[0]!.icon}<Icon name={selected[0]!.icon} size={16} class="flex-none" />{/if}
 					<span class={cx("min-w-0 truncate", selected.length === 1 && selected[0]!.mono && "font-mono font-normal")}>{buttonText}</span>
 					<Icon name="chevron-down" size={14} class="flex-none" />

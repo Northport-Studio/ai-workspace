@@ -201,8 +201,8 @@
 	{#if changes.removed.length && !project.offline}
 		<ul class="m-0 flex list-none flex-col border-b border-line px-5 py-2 max-sm:px-4" data-changes-removed>
 			{#each changes.removed as gone (gone.linkId)}
-				<li class="flex min-h-9 flex-wrap items-center gap-x-2 text-small" data-worktree={gone.slug}>
-					<Icon name="git-branch" size={14} class="text-fg-muted" />
+				<li class="flex min-h-9 flex-wrap items-center gap-x-2 text-(length:--text-sm)/(--lh)" data-worktree={gone.slug}>
+					<Icon name="git-branch" size={14} class="text-(--text-2)" />
 					<span class="min-w-0 flex-1 truncate"><span class="font-mono">{gone.branch}</span>, worktree removed</span>
 					{#if gone.additions || gone.deletions}<span class="font-mono"><span class="text-ok-text">+{gone.additions}</span> <span class="text-danger-text">-{gone.deletions}</span></span>{/if}
 					{#if gone.pr}<a href={gone.pr.url} target="_blank" rel="noopener noreferrer" class="text-accent-text underline underline-offset-2" data-git-pr={gone.pr.state}>PR #{gone.pr.number} {gone.pr.state === "merged" ? "Merged" : gone.pr.state === "closed" ? "Closed" : "Open"}</a>{/if}
@@ -224,16 +224,16 @@
 				{@const runner = project.session.workspace?.runner?.name ?? "the computer"}
 				<div class="flex min-w-0 flex-col gap-3 px-6 py-4 max-sm:px-4">
 					<ProofChecks checks={changes.checks} />
-					<section class="flex flex-col gap-3 rounded-panel border border-line bg-surface p-4" aria-labelledby="changes-offline" data-changes-offline>
-						<h3 id="changes-offline" class="m-0 text-body font-bold">Changes can't load while the computer is offline</h3>
-						<p class="m-0 text-small text-fg-muted">{saved.length === 1 ? `The branch has ${plural(saved[0]!.commits, "commit")}, +${saved[0]!.additions} −${saved[0]!.deletions}.` : `The ${saved.length} branches keep their changes.`} They show here again when <span class="font-mono">{runner}</span> is back, or when you move the project to another computer.</p>
+					<section class="flex flex-col gap-3 rounded-(--r-3) border border-line bg-(--panel) p-4" aria-labelledby="changes-offline" data-changes-offline>
+						<h3 id="changes-offline" class="m-0 text-(length:--text-md)/(--lh) font-bold">Changes can't load while the computer is offline</h3>
+						<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{saved.length === 1 ? `The branch has ${plural(saved[0]!.commits, "commit")}, +${saved[0]!.additions} −${saved[0]!.deletions}.` : `The ${saved.length} branches keep their changes.`} They show here again when <span class="font-mono">{runner}</span> is back, or when you move the project to another computer.</p>
 						<div class="flex flex-wrap items-center gap-2">
 							{#if project.session.isOwner}<Button variant="secondary" onclick={() => void openSettings("runner")}>Move to another computer</Button>{/if}
 							{#if saved[0]}{@const first = saved[0]}<Button variant="ghost" href={first.pr?.url ?? `https://github.com/${first.fullName}/tree/${first.branch}`} external>Open the branch on GitHub</Button>{/if}
 						</div>
 						<ul class="m-0 flex list-none flex-col p-0" data-changes-saved>
 							{#each saved as one (one.linkId)}
-								<li class="flex min-h-9 items-center gap-2 text-small" data-changes-saved-repo={one.slug}><Icon name="git-branch" size={14} class="text-fg-muted" /><span class="min-w-0 flex-1 truncate font-mono">{one.branch}</span><span class="font-mono"><span class="text-ok-text">+{one.additions}</span> <span class="text-danger-text">−{one.deletions}</span></span><span class="text-fg-muted">{plural(one.commits, "commit")}</span></li>
+								<li class="flex min-h-9 items-center gap-2 text-(length:--text-sm)/(--lh)" data-changes-saved-repo={one.slug}><Icon name="git-branch" size={14} class="text-(--text-2)" /><span class="min-w-0 flex-1 truncate font-mono">{one.branch}</span><span class="font-mono"><span class="text-ok-text">+{one.additions}</span> <span class="text-danger-text">−{one.deletions}</span></span><span class="text-(--text-2)">{plural(one.commits, "commit")}</span></li>
 							{/each}
 						</ul>
 					</section>
@@ -258,7 +258,7 @@
 						unpushed={git.unpushed}
 					/>
 					{#if git.operation}
-						<div class="flex flex-wrap items-center gap-2 border-b border-line bg-warn-bg px-5 py-2 text-small max-sm:px-4" data-git-operation={git.operation}>
+						<div class="flex flex-wrap items-center gap-2 border-b border-line bg-warn-bg px-5 py-2 text-(length:--text-sm)/(--lh) max-sm:px-4" data-git-operation={git.operation}>
 							<span class="min-w-0 flex-1">{git.commitRefused}</span>
 							{#if !readOnly}<Button size="sm" variant="secondary" onclick={() => (finishing = true)}>Finish or abort…</Button>{/if}
 						</div>
@@ -275,7 +275,7 @@
 						{#if project.phone && changes.listOpen}
 							<div class="flex flex-col gap-2 border-b border-line p-3" data-git-pickers>
 								{#if !git.loaded}
-									<div class="flex items-center gap-2 text-small text-fg-muted"><Spinner />Reading the worktree…</div>
+									<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner />Reading the worktree…</div>
 								{:else}
 									<Select label="Commit" hideLabel full value={git.selected.startsWith("range:") ? "all" : git.selected} options={commitOptions} onchange={(value) => git.select(value)} />
 									{#if git.files.length}
@@ -286,27 +286,27 @@
 						{:else if changes.listOpen}
 							<div class="min-w-0 border-r border-line p-2" data-changes-side>
 								{#if !git.loaded}
-									<div class="flex items-center gap-2 px-2 py-2 text-small text-fg-muted"><Spinner />Reading the worktree…</div>
+									<div class="flex items-center gap-2 px-2 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner />Reading the worktree…</div>
 								{:else}
-									<h3 class="m-0 px-2 pb-1 pt-1 text-small font-bold text-fg">Changes</h3>
+									<h3 class="m-0 px-2 pb-1 pt-1 text-(length:--text-sm)/(--lh) font-bold text-fg">Changes</h3>
 									<CommitPicker repoId={repo.repoId} commits={git.commitItems} selected={git.selected} dirtyCount={git.dirty} onselect={(value, extend) => git.select(value, extend)} />
 									<div class="mt-3 flex items-center gap-2 px-2 pb-1" data-changes-files-head>
-										<h3 class="m-0 min-w-0 flex-1 text-small font-bold text-fg">Files</h3>
+										<h3 class="m-0 min-w-0 flex-1 text-(length:--text-sm)/(--lh) font-bold text-fg">Files</h3>
 										<Segmented label="Which files" items={[{ value: "changed", label: "Changed" }, { value: "all", label: "All files" }]} value={changes.filesMode} onchange={(value) => changes.setFilesMode(value as "changed" | "all")} />
 									</div>
 									<div data-changed-files={changes.filesMode}>
 										{#if changes.filesMode === "all"}
 											{#if changes.allFilesError}
-												<p class="m-0 px-2 text-small text-danger-text">{changes.allFilesError}</p>
+												<p class="m-0 px-2 text-(length:--text-sm)/(--lh) text-danger-text">{changes.allFilesError}</p>
 											{:else if changes.allFiles}
 												<ChangedFilesTree fileRef={repoFileRef} files={changes.allFiles as GitFileChange[]} onselect={(path) => void reveal(path)} />
 											{:else}
-												<div class="flex items-center gap-2 px-2 text-small text-fg-muted"><Spinner />Listing the files…</div>
+												<div class="flex items-center gap-2 px-2 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner />Listing the files…</div>
 											{/if}
 										{:else if git.files.length}
 											<ChangedFilesTree fileRef={repoFileRef} files={git.files} onselect={(path) => void reveal(path)} />
 										{:else}
-											<p class="m-0 px-2 text-small text-fg-muted">{git.filesLoading ? "Loading…" : "No changed files here."}</p>
+											<p class="m-0 px-2 text-(length:--text-sm)/(--lh) text-(--text-2)">{git.filesLoading ? "Loading…" : "No changed files here."}</p>
 										{/if}
 									</div>
 								{/if}
@@ -316,23 +316,23 @@
 							<ProofChecks checks={checks} />
 							<div class="flex min-w-0 flex-wrap items-center gap-2" data-changes-summary>
 								<span class="flex min-w-[min(100%,232px)] flex-1 flex-col">
-									<b class="truncate text-body font-bold">{plural(git.files.length, "file")} changed <span class="font-mono text-small font-normal"><span class="text-ok-text">+{added}</span> <span class="text-danger-text">−{removed}</span></span></b>
-									<span class="truncate text-small text-fg-muted">on <span class="font-mono">{repo.branch}</span></span>
+									<b class="truncate text-(length:--text-md)/(--lh) font-bold">{plural(git.files.length, "file")} changed <span class="font-mono text-(length:--text-sm)/(--lh) font-normal"><span class="text-ok-text">+{added}</span> <span class="text-danger-text">−{removed}</span></span></b>
+									<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">on <span class="font-mono">{repo.branch}</span></span>
 								</span>
 								{#if scopes.length > 1}<Segmented label="Which changes" items={scopes} value={scope} onchange={(value) => git.select(value)} />{/if}
 							</div>
 							<div class="flex min-h-8 min-w-0 flex-wrap items-center gap-2" data-changes-toolbar>
-								{#if git.files.length}<span class="text-small text-fg-muted max-sm:hidden" data-changes-viewed>{changes.viewedCount} of {git.files.length} viewed</span>{/if}
+								{#if git.files.length}<span class="text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden" data-changes-viewed>{changes.viewedCount} of {git.files.length} viewed</span>{/if}
 								{#if container.review}<ReviewerStatus state={container.review.state} agent={container.review.agent} comments={container.review.comments} summary={container.review.summary} error={container.review.error} />{/if}
 								{#if review && toSend.length && !readOnly}
 									<span class="flex" data-diff-send-all><Button size="xs" variant="secondary" loading={review.sending === `all:${repo.slug}`} onclick={() => void review.sendAll(repo.slug, git.files.map((file) => file.path))}><Icon name="message-square" size={14} />Send {plural(toSend.length, "comment")} to {review.agent}</Button></span>
 								{/if}
-								{#if review && sentBefore}<span class="text-small text-fg-muted" data-diff-sent-before>{sentBefore} sent to {review.agent}, not answered yet</span>{/if}
-								<span class={["min-w-0 truncate text-small text-fg-muted", !changes.selectedCommit && "sr-only"]} data-git-heading>{heading}</span>
+								{#if review && sentBefore}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-diff-sent-before>{sentBefore} sent to {review.agent}, not answered yet</span>{/if}
+								<span class={["min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)", !changes.selectedCommit && "sr-only"]} data-git-heading>{heading}</span>
 								{#if changes.selectedCommit && !readOnly}
 									<span class="flex" data-commit-revert><Button size="sm" variant="secondary" loading={git.busy === "revert"} onclick={() => { const commit = changes.selectedCommit!; changes.reverting = { sha: commit.sha, short: commit.short, message: commit.message }; }}>Revert commit</Button></span>
 								{/if}
-								{#if (git.pr ?? repo.pr)}{@const pr = git.pr ?? repo.pr!}<a href={pr.url} target="_blank" rel="noopener noreferrer" class="text-small text-accent-text underline underline-offset-2" data-git-pr={pr.state}>PR #{pr.number} {pr.state === "merged" ? "Merged" : pr.state === "closed" ? "Closed" : "Open"}</a>{/if}
+								{#if (git.pr ?? repo.pr)}{@const pr = git.pr ?? repo.pr!}<a href={pr.url} target="_blank" rel="noopener noreferrer" class="text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2" data-git-pr={pr.state}>PR #{pr.number} {pr.state === "merged" ? "Merged" : pr.state === "closed" ? "Closed" : "Open"}</a>{/if}
 								<!-- A done project's header carries its next step (Push branch, Open PRs, Merge): it is not offered twice. -->
 								{#if !readOnly && !resolving && (git.action === "finish" || git.action === "resolve" || ((git.action === "push" || git.action === "pr" || git.action === "merge") && container.status !== "done"))}
 									<span class="flex" data-git-action={git.action}><Button size="sm" variant="secondary" loading={git.busy === git.action || (git.action === "resolve" && sending)} disabled={git.busy !== null || sending} onclick={() => void act()}>{git.action === "resolve" && sending ? "Resolving…" : git.actionLabel}</Button></span>
@@ -341,9 +341,9 @@
 								<span class="flex-1"></span>
 								<span class="flex" data-changes-list-toggle><Button variant="ghost" size="sm" expanded={changes.listOpen} haspopup="listbox" onclick={() => (changes.listOpen = !changes.listOpen)}>{changes.listOpen ? "Hide" : "Show"} commits and files</Button></span>
 								{#if git.open.size}<span class="flex max-sm:hidden"><Button variant="ghost" size="sm" onclick={changes.foldAll}>Fold all</Button></span>{/if}
-								{#if git.files.length > 1}<Button variant="ghost" size="sm" label="Next file (J)" onclick={() => void showNext()}>Next file<kbd class="ml-1 rounded-control border border-line-strong px-1 font-sans text-small max-sm:hidden">J</kbd></Button>{/if}
+								{#if git.files.length > 1}<Button variant="ghost" size="sm" label="Next file (J)" onclick={() => void showNext()}>Next file<kbd class="ml-1 rounded-(--r-2) border border-line-strong px-1 font-sans text-(length:--text-sm)/(--lh) max-sm:hidden">J</kbd></Button>{/if}
 							</div>
-							{#if git.error}<p class="m-0 text-small text-danger-text">{git.error}</p>{/if}
+							{#if git.error}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text">{git.error}</p>{/if}
 							{#if uncommitted && !readOnly}
 								<CommitBox message={git.message} busy={git.busy === "commit"} disabled={git.dirty === 0 || !!git.operation} oninput={(value) => (git.message = value)} oncommit={() => void git.commit()} />
 							{/if}
@@ -352,9 +352,9 @@
 								<div data-file-path={file.path}>
 									<DiffFile path={file.path} status={statusOf(file)} additions={file.additions} deletions={file.deletions} open={git.open.has(file.path)} loading={diff?.loading ?? false} viewed={changes.isViewed(file.path)} onviewed={() => changes.toggleViewed(file.path)} ontoggle={() => ((current = file.path), git.toggleFile(file.path))} ondiscard={uncommitted && !readOnly && !git.operation ? () => (confirming = { kind: "discard", path: file.path }) : undefined} comments={review?.openCount(repo.slug, file.path) ?? 0}>
 										{#if diff?.error}
-											<p class="m-0 px-3 py-2.5 text-small text-danger-text">{diff.error}</p>
+											<p class="m-0 px-3 py-2.5 text-(length:--text-sm)/(--lh) text-danger-text">{diff.error}</p>
 										{:else if file.binary}
-											<p class="m-0 px-3 py-2.5 text-small text-fg-muted">Binary file</p>
+											<p class="m-0 px-3 py-2.5 text-(length:--text-sm)/(--lh) text-(--text-2)">Binary file</p>
 										{:else if diff && !diff.loading}
 											{#if diff.lines.length}
 												{@const rows = git.rowsOf(file.path, diff.lines)}
@@ -376,28 +376,28 @@
 												</DiffLines>
 												{#if placed?.outdated.length}
 													<div class="flex flex-col border-t border-line pt-2" data-diff-outdated>
-														<span class="px-3 text-small text-fg-muted">{plural(placed.outdated.length, "comment")} on lines no longer in this diff</span>
+														<span class="px-3 text-(length:--text-sm)/(--lh) text-(--text-2)">{plural(placed.outdated.length, "comment")} on lines no longer in this diff</span>
 														{#each placed.outdated as thread (thread.id)}{@render lineThread(thread, true)}{/each}
 													</div>
 												{/if}
 												{#if rows.length < diff.lines.length}
-													<div class="flex items-center gap-2.5 border-t border-line px-3 py-2 text-small text-fg-muted" data-diff-budget>
+													<div class="flex items-center gap-2.5 border-t border-line px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-diff-budget>
 														<span class="flex-1">Showing {rows.length} of {diff.lines.length} lines.</span>
 														<Button size="sm" variant="secondary" onclick={() => git.showAll(file.path)}>Show the remaining {diff.lines.length - rows.length}</Button>
 													</div>
 												{/if}
 											{:else}
-												<p class="m-0 px-3 py-2.5 text-small text-fg-muted">No text changes.</p>
+												<p class="m-0 px-3 py-2.5 text-(length:--text-sm)/(--lh) text-(--text-2)">No text changes.</p>
 											{/if}
-											{#if diff.truncated}<p class="m-0 border-t border-line px-3 py-2 text-small text-fg-muted">Large diff: only its first part is shown.</p>{/if}
+											{#if diff.truncated}<p class="m-0 border-t border-line px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)">Large diff: only its first part is shown.</p>{/if}
 										{/if}
 									</DiffFile>
 								</div>
 							{:else}
 								{#if git.filesLoading || !git.loaded}
-									<div class="flex items-center gap-2 text-small text-fg-muted"><Spinner />Loading changes…</div>
+									<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner />Loading changes…</div>
 								{:else}
-									<span class="text-small text-fg-muted" data-git-nothing>{git.selected === "all" ? (git.dirty ? "Nothing committed yet: what changed is under Uncommitted." : "No changes on this branch yet.") : "No changes."}</span>
+									<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-git-nothing>{git.selected === "all" ? (git.dirty ? "Nothing committed yet: what changed is under Uncommitted." : "No changes on this branch yet.") : "No changes."}</span>
 								{/if}
 							{/each}
 						</div>

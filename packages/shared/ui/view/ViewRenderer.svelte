@@ -30,7 +30,7 @@
 	{#if error}
 		<EmptyState title="This view could not load">{error}</EmptyState>
 	{:else if loading}
-		<p class="text-small text-fg-muted" aria-busy="true">Loading…</p>
+		<p class="text-(length:--text-sm)/(--lh) text-(--text-2)" aria-busy="true">Loading…</p>
 	{:else}
 		{#each view.body as node, i (i)}<ViewNode {node} {scope} {host} />{/each}
 	{/if}

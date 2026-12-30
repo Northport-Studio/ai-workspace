@@ -24,7 +24,7 @@
 				<TextField label="Name" value={saver.newName} oninput={(value) => (saver.newName = value)} data={{ "save-view-name": "" }} />
 				<TextField label="Id" hint="Lowercase letters, digits and dashes." mono value={saver.newId} oninput={(value) => (saver.newId = value)} data={{ "save-view-id": "" }} />
 			{/if}
-			{#if saver.error}<p class="m-0 text-small text-danger-text" role="alert">{saver.error}</p>{/if}
+			{#if saver.error}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{saver.error}</p>{/if}
 		</div>
 	</DialogBody>
 	<DialogFooter>

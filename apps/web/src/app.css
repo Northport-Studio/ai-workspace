@@ -5,6 +5,12 @@
 /* Shared components and the mods' pages live outside this app; tell Tailwind to scan them. */
 @source "../../../packages/shared/ui";
 @source "../../../mods";
+/*
+ * A bare `inline` is Pane's modifier (`p-chip inline`, `p-field inline`, `p-bulkbar inline`), not Tailwind's
+ * `display: inline`: Pane is in the base layer, so that utility would win and break those parts. Variants
+ * (`@[360px]:inline`) still work.
+ */
+@source not inline("inline");
 
 /* A page clear of a phone's notch, rounded corners and home indicator (the --safe-* tokens). */
 @utility pad-safe {

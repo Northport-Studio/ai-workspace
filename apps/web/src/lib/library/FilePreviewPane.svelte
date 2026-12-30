@@ -61,8 +61,8 @@
 	{#if block.type === "file" && shownKind === "other" && ondownload}
 		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-bg p-6 text-center">
 			<span class="max-w-[560px] break-words text-h3 font-semibold">{block.title}</span>
-			<span class="text-small text-fg-muted">{formatBytes(block.size, "—")}{#if block.mime}, <span class="font-mono">{block.mime}</span>{/if}</span>
-			<span class="max-w-[420px] text-body text-fg-muted">There is no preview for this kind of file.</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{formatBytes(block.size, "—")}{#if block.mime}, <span class="font-mono">{block.mime}</span>{/if}</span>
+			<span class="max-w-[420px] text-(length:--text-md)/(--lh) text-(--text-2)">There is no preview for this kind of file.</span>
 			<Button variant="secondary" size="md" disabled={!block.file || uploading} onclick={ondownload}>Download</Button>
 		</div>
 	{:else}
@@ -71,38 +71,38 @@
 				<ZoomImage src={fileUrl(block.file)} alt={block.title} canvas frame="w-full" controls="start" />
 			{:else if block.type === "file"}
 				{#if shownKind === "other"}
-					<div class="grid h-full place-items-center p-6 text-center text-small text-fg-muted">There is no preview for this kind of file.</div>
+					<div class="grid h-full place-items-center p-6 text-center text-(length:--text-sm)/(--lh) text-(--text-2)">There is no preview for this kind of file.</div>
 				{:else}
 					<div class="flex h-full min-h-[360px] flex-col"><MarkdownPictures><FilePreview kind={shownKind} name={block.title} mode="full" src={preview.src} text={preview.text} offline={canvas.offline} onretry={() => preview.retry()} /></MarkdownPictures></div>
 				{/if}
 			{:else if block.type === "note" || block.type === "spec"}
-				<div class="rounded-panel border border-line bg-surface px-5 py-4">
+				<div class="rounded-(--r-3) border border-line bg-(--panel) px-5 py-4">
 					{#if LoadedEditor}<LoadedEditor fragment={canvas.noteFragment(block.id)} provider={canvas.provider} user={canvas.user} editable={!readOnly} label={kindLabel} />{/if}
 				</div>
 			{:else if block.type === "link"}
-				<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4">
-					<span class="text-body font-semibold">{block.title}</span>
-					{#if block.description}<span class="text-small text-fg-muted">{block.description}</span>{/if}
-					<a class="text-small text-accent-text" href={block.url} target="_blank" rel="noopener noreferrer">{block.url}</a>
+				<div class="flex flex-col gap-2 rounded-(--r-3) border border-line bg-(--panel) p-4">
+					<span class="text-(length:--text-md)/(--lh) font-semibold">{block.title}</span>
+					{#if block.description}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{block.description}</span>{/if}
+					<a class="text-(length:--text-sm)/(--lh) text-accent-text" href={block.url} target="_blank" rel="noopener noreferrer">{block.url}</a>
 				</div>
 			{:else if block.type === "prototype"}
 				<div class="grid grid-cols-2 gap-2">
 					{#each block.screens as screen (screen.id)}
-						<figure class="m-0 flex flex-col gap-1"><img src={fileUrl(screen.image)} alt="" class="w-full rounded-control border border-line" /><figcaption class="text-small text-fg-muted">{screen.name}</figcaption></figure>
+						<figure class="m-0 flex flex-col gap-1"><img src={fileUrl(screen.image)} alt="" class="w-full rounded-(--r-2) border border-line" /><figcaption class="text-(length:--text-sm)/(--lh) text-(--text-2)">{screen.name}</figcaption></figure>
 					{/each}
 				</div>
 			{:else}
-				<div class="grid h-full place-items-center p-6 text-center text-small text-fg-muted">{title}</div>
+				<div class="grid h-full place-items-center p-6 text-center text-(length:--text-sm)/(--lh) text-(--text-2)">{title}</div>
 			{/if}
 		</div>
 		{#if ondownload && path}
-			<div class="flex flex-none items-center gap-2.5 border-t border-line bg-surface px-[14px] py-2 text-small text-fg-muted" data-file-download>
+			<div class="flex flex-none items-center gap-2.5 border-t border-line bg-(--panel) px-[14px] py-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-file-download>
 				<span class="min-w-0 flex-1 truncate"><span class="font-mono">{path}</span>{size !== undefined ? `, ${formatBytes(size)}` : ""}</span>
 				{#if markdownText}<ExportMenu onmarkdown={() => exportAs("markdown")} onpdf={() => exportAs("pdf")} />{/if}
 				<Button variant="ghost" size="sm" disabled={uploading} onclick={ondownload}>Download</Button>
 			</div>
 		{:else if note}
-			<div class="flex flex-none items-center justify-end gap-2.5 border-t border-line bg-surface px-[14px] py-2" data-note-export>
+			<div class="flex flex-none items-center justify-end gap-2.5 border-t border-line bg-(--panel) px-[14px] py-2" data-note-export>
 				<ExportMenu onmarkdown={() => exportAs("markdown")} onpdf={() => exportAs("pdf")} />
 			</div>
 		{/if}

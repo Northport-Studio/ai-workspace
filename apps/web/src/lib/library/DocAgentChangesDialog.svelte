@@ -32,19 +32,19 @@
 		<DialogHeader title="Changes by agents" gap={8} />
 		<DialogBody>
 			{#if loading && !shown.length}
-				<div class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={12} />Loading…</div>
+				<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner size={12} />Loading…</div>
 			{:else if !shown.length}
-				<p class="m-0 text-small text-fg-muted" data-agent-changes-empty>No agent has changed this doc yet.</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-agent-changes-empty>No agent has changed this doc yet.</p>
 			{:else}
 				<ul class="m-0 flex list-none flex-col p-0">
 					{#each shown as edit (edit.id)}
 						<li class="flex min-w-0 items-start gap-3 border-t border-line py-2 first:border-t-0" data-agent-change={edit.state}>
-							<Icon name="pencil" size={14} class="mt-1 flex-none text-fg-muted" />
+							<Icon name="pencil" size={14} class="mt-1 flex-none text-(--text-2)" />
 							<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-								<span class="truncate text-small text-fg" class:line-through={edit.state === "undone"} data-agent-change-line>{firstLine(edit.after) || `Took out: ${firstLine(edit.before)}`}</span>
-								<span class="text-small text-fg-muted">
+								<span class="truncate text-(length:--text-sm)/(--lh) text-fg" class:line-through={edit.state === "undone"} data-agent-change-line>{firstLine(edit.after) || `Took out: ${firstLine(edit.before)}`}</span>
+								<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">
 									{edit.agent ? agentName(edit.agent) : "An agent"}{edit.userName ? ` for ${edit.userName}` : ""} · {relativeTime(edit.createdAt)} · {WORD[edit.state]}
-									· <button type="button" class="border-none bg-transparent p-0 text-small text-fg-muted underline hover:text-fg" data-agent-change-chat onclick={() => onopenchat(edit.chatId)}>Open chat</button>
+									· <button type="button" class="border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) underline hover:text-fg" data-agent-change-chat onclick={() => onopenchat(edit.chatId)}>Open chat</button>
 								</span>
 							</div>
 							{#if canEdit && (edit.state === "applied" || edit.state === "accepted")}

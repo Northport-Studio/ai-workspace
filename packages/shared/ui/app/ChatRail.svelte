@@ -29,7 +29,7 @@
 
 </script>
 
-<nav aria-label="Chats" class="flex h-full w-14 flex-none flex-col items-center gap-1 overflow-y-auto bg-surface py-2" data-sidebar="right" data-chat-rail>
+<nav aria-label="Chats" class="flex h-full w-14 flex-none flex-col items-center gap-1 overflow-y-auto bg-(--panel) py-2" data-sidebar="right" data-chat-rail>
 	<IconButton label="Show the chat" {shortcut} onclick={onexpand}><Icon name="panel-right" size={20} /></IconButton>
 	{#if onnew}<span class="flex" data-chat-rail-new><IconButton label="New chat" disabled={busy} onclick={onnew}><Icon name="plus" size={18} /></IconButton></span>{/if}
 	<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
@@ -42,16 +42,16 @@
 			aria-label={state ? `${name}, ${state.label}` : name}
 			aria-current={active ? "true" : undefined}
 			data-tip={state ? `${name} · ${state.label}` : name}
-			class={cx("relative grid size-10 flex-none place-items-center rounded-control border-none", active ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover")}
+			class={cx("relative grid size-10 flex-none place-items-center rounded-(--r-2) border-none", active ? "bg-(--press)" : "bg-transparent hover:bg-(--hover)")}
 			data-chat-rail-tab={tab.id}
 			data-chat-rail-state={state?.tone}
 			onclick={() => onselect(tab.id)}
 		>
 			<Avatar name={tab.owner} seed={tab.ownerId} size={26} letters={1} ring={active} />
 			{#if state}
-				<Dot tone={state.tone} size={10} class="absolute right-1 top-1 ring-2 ring-surface" />
+				<Dot tone={state.tone} size={10} class="absolute right-1 top-1 ring-2 ring-(--panel)" />
 			{:else if tab.unread}
-				<span class="absolute right-1 top-1 size-2.5 rounded-full bg-accent ring-2 ring-surface" aria-hidden="true"></span>
+				<span class="absolute right-1 top-1 size-2.5 rounded-full bg-accent ring-2 ring-(--panel)" aria-hidden="true"></span>
 			{/if}
 		</button>
 	{/each}

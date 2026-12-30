@@ -16,13 +16,13 @@
 	<Menu anchor={list.tagging.anchor} placement="top-start" width={280} label="Tag" onclose={() => (list.tagging = null)}>
 		{#each tags as tag (tag.id)}
 			<MenuItem onselect={() => void list.toTag({ id: tag.id })}>
-				{#snippet leading()}<Icon name="tag" size={16} class="flex-none text-fg-muted" />{/snippet}
+				{#snippet leading()}<Icon name="tag" size={16} class="flex-none text-(--text-2)" />{/snippet}
 				<span class="truncate" data-everything-tag-target={tag.id}>{tag.title}</span>
 			</MenuItem>
 		{/each}
 		{#if tags.length}<MenuDivider />{/if}
 		<form class="flex items-center gap-2 px-2 py-1" onsubmit={(event) => (event.preventDefault(), name.trim() && void list.toTag({ title: name }), (name = ""))}>
-			<input class="h-8 min-w-0 flex-1 rounded-control border border-line bg-surface px-2 text-small text-fg" aria-label="New tag's name" placeholder="New tag…" bind:value={name} onkeydown={(event) => event.stopPropagation()} data-everything-new-tag />
+			<input class="h-8 min-w-0 flex-1 rounded-(--r-2) border border-line bg-(--panel) px-2 text-(length:--text-sm)/(--lh) text-fg" aria-label="New tag's name" placeholder="New tag…" bind:value={name} onkeydown={(event) => event.stopPropagation()} data-everything-new-tag />
 			<Button type="submit" variant="secondary" size="sm" disabled={!name.trim()}>Add</Button>
 		</form>
 	</Menu>

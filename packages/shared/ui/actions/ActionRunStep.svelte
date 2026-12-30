@@ -37,46 +37,46 @@
 		failed: "border-danger text-danger-text bg-danger-bg",
 		running: "border-info text-info-text bg-info-bg",
 		waiting: "border-warn text-warn-text bg-warn-bg",
-		skipped: "border-line text-fg-muted bg-surface",
-		not_run: "border-line text-fg-muted bg-surface",
-		pending: "border-line text-fg-muted bg-surface",
+		skipped: "border-line text-(--text-2) bg-(--panel)",
+		not_run: "border-line text-(--text-2) bg-(--panel)",
+		pending: "border-line text-(--text-2) bg-(--panel)",
 	};
 	const MARK: Partial<Record<State, IconName>> = { passed: "check", failed: "close", waiting: "clock", skipped: "minus" };
 	/** A step that passed is quiet: only what needs a look takes its tone. */
-	const TEXT: Record<StatusTone, string> = { ...TONE_TEXT, ok: "text-fg-muted" };
+	const TEXT: Record<StatusTone, string> = { ...TONE_TEXT, ok: "text-(--text-2)" };
 	const EVENT: Record<string, { icon: IconName; class: string }> = {
 		ok: { icon: "check", class: "text-ok-text" },
 		wait: { icon: "shield", class: "text-ok-text" },
 		error: { icon: "x", class: "text-danger-text" },
-		info: { icon: "info", class: "text-fg-muted" },
+		info: { icon: "info", class: "text-(--text-2)" },
 	};
 </script>
 
 <div class="flex min-w-0 gap-3" data-run-step={number} data-run-step-state={state}>
 	<div class="relative flex w-8 flex-none flex-col items-center">
-		<span class={cx("z-[1] mt-3 grid size-8 flex-none place-items-center rounded-full border text-small font-semibold", RING[state])} role="img" aria-label={status.label}>
+		<span class={cx("z-[1] mt-3 grid size-8 flex-none place-items-center rounded-full border text-(length:--text-sm)/(--lh) font-semibold", RING[state])} role="img" aria-label={status.label}>
 			{#if state === "running"}<Spinner size={12} />{:else if MARK[state]}<Icon name={MARK[state]!} size={14} />{:else}{number}{/if}
 		</span>
 		{#if !last}<span class="absolute bottom-[-12px] top-11 w-px bg-line" aria-hidden="true"></span>{/if}
 	</div>
 	<button
 		type="button"
-		class={cx("flex min-w-0 flex-1 flex-col gap-2 rounded-panel border bg-surface px-4 py-3 text-left text-fg", selected ? "border-accent shadow-[var(--shadow-selected)]" : "border-line hover:border-line-strong", !onselect && "cursor-default")}
+		class={cx("flex min-w-0 flex-1 flex-col gap-2 rounded-(--r-3) border bg-(--panel) px-4 py-3 text-left text-fg", selected ? "border-accent shadow-[var(--shadow-selected)]" : "border-line hover:border-line-strong", !onselect && "cursor-default")}
 		aria-pressed={onselect ? selected : undefined}
 		onclick={onselect}
 	>
 		<span class="flex min-w-0 flex-wrap items-center gap-2">
-			<span class="min-w-0 flex-1 text-body font-semibold">{title}</span>
-			<span class={cx("text-small font-semibold", state === "failed" ? "rounded-control bg-danger-bg px-2 py-0.5 text-danger-text" : TEXT[status.tone])} data-run-step-status>{status.label}</span>
+			<span class="min-w-0 flex-1 text-(length:--text-md)/(--lh) font-semibold">{title}</span>
+			<span class={cx("text-(length:--text-sm)/(--lh) font-semibold", state === "failed" ? "rounded-(--r-2) bg-danger-bg px-2 py-0.5 text-danger-text" : TEXT[status.tone])} data-run-step-status>{status.label}</span>
 		</span>
-		{#if summary}<span class="min-w-0 text-small text-fg-muted">{summary}</span>{/if}
+		{#if summary}<span class="min-w-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{summary}</span>{/if}
 		{#if outputs.length}
 			<span class="flex min-w-0 flex-wrap gap-1.5">{#each outputs as file (file.path)}<CodeChip text={`${file.path} · ${file.size}`} writes />{/each}</span>
 		{/if}
 		{#if events.length}
-			<span class="flex min-w-0 flex-col gap-1 rounded-control border border-dashed border-line px-2.5 py-2" data-run-step-events>
+			<span class="flex min-w-0 flex-col gap-1 rounded-(--r-2) border border-dashed border-line px-2.5 py-2" data-run-step-events>
 				{#each events as event, i (i)}
-					<span class={cx("flex min-w-0 items-start gap-1.5 text-small", EVENT[event.kind]?.class)}><Icon name={EVENT[event.kind]?.icon ?? "info"} size={12} class="mt-1 flex-none" /><span class="min-w-0">{event.text}</span></span>
+					<span class={cx("flex min-w-0 items-start gap-1.5 text-(length:--text-sm)/(--lh)", EVENT[event.kind]?.class)}><Icon name={EVENT[event.kind]?.icon ?? "info"} size={12} class="mt-1 flex-none" /><span class="min-w-0">{event.text}</span></span>
 				{/each}
 			</span>
 		{/if}

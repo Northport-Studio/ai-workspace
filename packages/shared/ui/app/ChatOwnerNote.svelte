@@ -18,7 +18,7 @@
 <!-- In place of the composer on a chat someone else owns: only its owner carries it on. Anyone else starts a chat of
      their own from a summary of it, written by their own agent. -->
 <div class="flex flex-col gap-[8px]" role="note" data-chat-owner-note>
-	<p class="m-0 text-small text-fg-muted">
+	<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">
 		{owner ? `This is ${owner}'s chat. Only they can continue it.` : "This chat's owner is gone. It can be read, not continued."}
 	</p>
 	{#if oncontinue}

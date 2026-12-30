@@ -1,0 +1,73 @@
+<script lang="ts">
+	/* The Download page (O41): Yard for desktop's installers for this system first (DesktopDownloadsLive reads them from
+	   the public releases), what the app does, and the other ways in: the browser and the CLI. */
+	import { onMount } from "svelte";
+	import { Icon } from "@yard/shared/ui";
+	import { SITE } from "#lib/marketing/content.ts";
+	import Seo from "#lib/marketing/Seo.svelte";
+	import { PAGES } from "#lib/marketing/seo.ts";
+	import { DesktopDownloadsLiveState } from "#lib/runners/desktop-downloads-live.svelte.ts";
+	import DesktopDownloadsLive from "#lib/runners/DesktopDownloadsLive.svelte";
+	import { YARD_VERSION } from "#lib/site/changelog-source.ts";
+	import { SiteSession } from "#lib/site/site-session.svelte.ts";
+	import SitePage from "#lib/site/SitePage.svelte";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
+
+	const site = new SiteSession();
+	const live = new DesktopDownloadsLiveState();
+	onMount(() => site.start());
+
+	const schema = [{ "@context": "https://schema.org", "@type": "SoftwareApplication", name: `${SITE.name} for desktop`, applicationCategory: "DeveloperApplication", operatingSystem: "macOS, Windows, Linux", softwareVersion: YARD_VERSION, offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" } }];
+
+	const POINTS = [
+		{ icon: "laptop" as const, b: "Runs on your computer", text: "projects, agents and their files stay on your disk" },
+		{ icon: "activity" as const, b: "Lives in the tray", text: "see what is running and stop it from the menu bar" },
+		{ icon: "refresh-cw" as const, b: "Updates itself", text: "and asks before it restarts a running agent" },
+	];
+</script>
+
+<Seo title={PAGES.download.title} description={PAGES.download.description} path={PAGES.download.path} {schema} />
+
+<SitePage current="/download" signedIn={site.signedIn} status={site.status.line} theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} page="download">
+	<section class="p-site-hero" aria-labelledby="download-title" style:padding-bottom="48px">
+		<div class="p-site-wrap">
+			<span class="p-site-pill"><span class="p-badge accent">{YARD_VERSION}</span>Yard for desktop</span>
+			<h1 class="p-site-display" id="download-title">Download Yard.</h1>
+			<p class="p-site-lede">Free for macOS, Windows and Linux. Sign in once and your computer joins your workspace: agents run on it, and your files never leave it.</p>
+		</div>
+	</section>
+	<section class="p-site-section tight">
+		<div class="p-site-wrap site-download">
+			<div class="p-site-tile" data-download-buttons>
+				<span class="p-site-kicker"><Icon name="download" class="p-i" />For this computer</span>
+				<h2 class="p-site-h3">Yard for desktop</h2>
+				<DesktopDownloadsLive {live} />
+				<p class="p-site-body" style:font-size="13px">Other systems and checksums are in <a href="/docs/install/desktop">Install Yard for desktop</a>.</p>
+			</div>
+			<div class="p-site-feature-text">
+				<ul class="p-site-points">
+					{#each POINTS as point (point.b)}<li><Icon name={point.icon} class="p-i" /><span><b>{point.b}</b>, {point.text}</span></li>{/each}
+				</ul>
+			</div>
+		</div>
+	</section>
+	<section class="p-site-section lined" aria-labelledby="other-ways">
+		<div class="p-site-wrap">
+			<h2 class="p-site-h2" id="other-ways" style:margin-bottom="24px">Other ways in</h2>
+			<div class="p-site-grid cols-2">
+				<div class="p-site-tile">
+					<span class="p-site-kicker"><Icon name="globe" class="p-i" />In the browser</span>
+					<h3 class="p-site-h3">Nothing to install</h3>
+					<p class="p-site-body">Open Yard in any browser. Web runs need no computer of your own.</p>
+					<a class="p-site-more" href={site.signedIn ? "/app" : "/signup"}>{site.signedIn ? "Open the app" : "Create an account"}<Icon name="arrow-right" class="p-i" /></a>
+				</div>
+				<div class="p-site-tile">
+					<span class="p-site-kicker"><Icon name="square-terminal" class="p-i" />On a server</span>
+					<h3 class="p-site-h3">The yard CLI</h3>
+					<p class="p-site-body">One executable connects a server or a remote box, and can serve the whole of Yard itself.</p>
+					<a class="p-site-more" href="/docs/install/cli">Install the CLI<Icon name="arrow-right" class="p-i" /></a>
+				</div>
+			</div>
+		</div>
+	</section>
+</SitePage>

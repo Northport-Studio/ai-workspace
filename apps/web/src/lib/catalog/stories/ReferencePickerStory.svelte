@@ -28,5 +28,5 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="relative mt-[460px] max-w-[760px]" tabindex="0" role="application" onkeydown={keydown}>
 	<ReferencePicker query="launch" {entries} {kind} {active} id="story-picker" onkind={(k) => ((kind = k), (active = 0))} onpick={() => {}} onhover={(i) => (active = i)} />
-	<div class="rounded-control border border-accent bg-surface px-3 py-2 text-body text-fg">Let's ship it with @launch</div>
+	<div class="rounded-(--r-2) border border-accent bg-(--panel) px-3 py-2 text-(length:--text-md)/(--lh) text-fg">Let's ship it with @launch</div>
 </div>

@@ -42,22 +42,22 @@
 <ShareFrame title={workspace.name} description={`People in ${orgName} with access can open the canvas, projects and chats.`} dialog="share" bodyClass="gap-[10px] py-[8px]" footerJustify="between" {onclose}>
 			{#if canManage}
 				<div class="flex gap-[8px]">
-					<TextField value={dialog.email} type="email" name="share-email" size="sm" class="min-w-0 flex-1 [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-small [&>span]:!rounded-panel" placeholder="Email address" oninput={(value) => (dialog.email = value)} onenter={invite} />
-					<Select size="sm" label="Role for the person you invite" hideLabel class="flex-none [&>button]:h-full [&>button]:rounded-panel!" value={dialog.inviteRole} options={INVITE_OPTIONS} onchange={(value) => (dialog.inviteRole = value as "editor" | "viewer")} />
+					<TextField value={dialog.email} type="email" name="share-email" size="sm" class="min-w-0 flex-1 [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-(length:--text-sm)/(--lh) [&>span]:!rounded-(--r-3)" placeholder="Email address" oninput={(value) => (dialog.email = value)} onenter={invite} />
+					<Select size="sm" label="Role for the person you invite" hideLabel class="flex-none [&>button]:h-full [&>button]:rounded-(--r-3)!" value={dialog.inviteRole} options={INVITE_OPTIONS} onchange={(value) => (dialog.inviteRole = value as "editor" | "viewer")} />
 					<!-- Never greyed out, as in the design: with nothing typed it does nothing. -->
 					<Button variant="primary" size="sm" class="!px-[14px]" loading={share.inviting} onclick={invite}>Invite</Button>
 				</div>
 			{:else}
-				<p class="m-0 text-small text-fg-muted">Organization owners and admins decide who has access.</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Organization owners and admins decide who has access.</p>
 			{/if}
 			{#if share.inviteUrl}
 				<div class="flex flex-col gap-[6px]" data-share-invited>
-					<span class="text-small text-fg-muted">Invited. They join {orgName} and get this workspace when they open the link:</span>
-					<div class="flex items-center gap-[8px] rounded-panel border border-accent-text bg-accent-subtle p-[10px]">
-						<code class="min-w-0 flex-1 select-all truncate rounded-control bg-bg px-[10px] py-[8px] font-mono text-small text-fg" title={share.inviteUrl}>{share.inviteUrl}</code>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Invited. They join {orgName} and get this workspace when they open the link:</span>
+					<div class="flex items-center gap-[8px] rounded-(--r-3) border border-accent-text bg-accent-subtle p-[10px]">
+						<code class="min-w-0 flex-1 select-all truncate rounded-(--r-2) bg-bg px-[10px] py-[8px] font-mono text-(length:--text-sm)/(--lh) text-fg" title={share.inviteUrl}>{share.inviteUrl}</code>
 						<Button variant="secondary" size="sm" onclick={copyInvite}>Copy</Button>
 					</div>
-					<span class="text-small text-fg-muted">This link is shown once.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">This link is shown once.</span>
 				</div>
 			{/if}
 			{#if share.error}<Banner tone="red">{share.error}</Banner>{/if}
@@ -90,11 +90,11 @@
 				</div>
 				<div data-share-org-access role="group" aria-label={`Access for anyone in ${share.share.orgName}`}>
 					<ShareAccessRow label={`Anyone in ${share.share.orgName}`}>
-						<Select size="sm" class="[&>button]:bg-surface" value={share.share.orgAccess} options={ACCESS_OPTIONS} disabled={!canManage || dialog.accessBusy} onchange={setAccess} />
+						<Select size="sm" class="[&>button]:bg-(--panel)" value={share.share.orgAccess} options={ACCESS_OPTIONS} disabled={!canManage || dialog.accessBusy} onchange={setAccess} />
 					</ShareAccessRow>
 				</div>
 				<!-- Nothing inside a workspace is kept from its members: every board, tab, doc and chat is open to them. -->
-				<p class="m-0 text-small text-fg-muted" data-share-open-note>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-share-open-note>
 					Everyone here sees every board, doc and chat in this workspace. To keep something from someone, put it in another workspace.
 					<a class="text-accent-text underline underline-offset-2" href="/docs/features/sharing-and-roles#canvases-and-docs">How sharing works</a>
 				</p>

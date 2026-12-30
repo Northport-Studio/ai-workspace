@@ -46,7 +46,7 @@
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[1080px] flex-col px-10 pb-16 pt-10 max-sm:px-4 max-sm:pt-4">
 			<h1 class="m-0 text-h1 font-normal max-sm:text-h2">Your AI accounts</h1>
-			<p class="m-0 mt-1.5 text-body text-fg-muted">Every Claude Code, Codex and Cursor account you signed in to, with how much each has left. New work goes to the first one with room.</p>
+			<p class="m-0 mt-1.5 text-(length:--text-md)/(--lh) text-(--text-2)">Every Claude Code, Codex and Cursor account you signed in to, with how much each has left. New work goes to the first one with room.</p>
 
 			<h2 class="m-0 mb-3 mt-10 text-h3 font-normal">Accounts</h2>
 			{#if accounts.error && !accounts.loaded}
@@ -55,7 +55,7 @@
 				<div class="flex justify-center py-6"><Spinner size={14} /></div>
 			{:else if !rows.length}
 				<div class="flex items-center justify-between gap-4 rounded-card border border-line px-[18px] py-6 max-sm:flex-col max-sm:items-start" data-accounts-empty>
-					<p class="m-0 text-body text-fg-muted">No accounts yet. Sign in to Claude Code, Codex or Cursor once, or paste an API key: chats and projects then run with your account.</p>
+					<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">No accounts yet. Sign in to Claude Code, Codex or Cursor once, or paste an API key: chats and projects then run with your account.</p>
 					<Button variant="primary" size="sm" disabled={!agents.catalog.length} onclick={() => (accounts.addOpen = true)}>Sign in</Button>
 				</div>
 			{:else}
@@ -65,21 +65,21 @@
 						<li class={[ROW, "grid-cols-[28px_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_150px] max-md:grid-cols-[28px_minmax(0,1fr)]"]} data-account-row={row.id}>
 							<AgentLogo provider={row.provider} size={22} />
 							<div class="min-w-0">
-								<div class="truncate text-body font-semibold text-fg">{row.title}</div>
-								<div class="truncate text-small text-fg-muted">{row.subtitle}</div>
+								<div class="truncate text-(length:--text-md)/(--lh) font-semibold text-fg">{row.title}</div>
+								<div class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{row.subtitle}</div>
 							</div>
 							{#each [0, 1] as i (i)}
 								{@const bar = row.bars[i]}
 								<div class="flex min-w-0 flex-col gap-1 max-md:col-start-2" data-account-bar={bar?.kind}>
 									{#if bar}
-										<div class="flex justify-between gap-2 text-small text-fg-muted"><span class="truncate">{bar.label}</span><span class="tabular-nums">{bar.text}</span></div>
-										<div role="meter" aria-label="{row.title}, {bar.label}" aria-valuemin={0} aria-valuemax={100} aria-valuenow={bar.percent} class="h-1 overflow-hidden rounded-full bg-surface-active">
+										<div class="flex justify-between gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)"><span class="truncate">{bar.label}</span><span class="tabular-nums">{bar.text}</span></div>
+										<div role="meter" aria-label="{row.title}, {bar.label}" aria-valuemin={0} aria-valuemax={100} aria-valuenow={bar.percent} class="h-1 overflow-hidden rounded-full bg-(--press)">
 											<div class={["h-full", bar.warn ? "bg-warn" : "bg-fg"]} style="width:{Math.min(100, bar.percent)}%"></div>
 										</div>
 									{/if}
 								</div>
 							{/each}
-							<div class="text-small text-fg-muted max-md:col-start-2" data-account-note>
+							<div class="text-(length:--text-sm)/(--lh) text-(--text-2) max-md:col-start-2" data-account-note>
 								{#if row.limited}
 									<span class="inline-flex rounded-full bg-warn-bg px-2 py-0.5 font-medium text-warn-text">{row.note[0]}</span>
 									{#if row.note[1]}<div>{row.note[1]}</div>{/if}
@@ -90,22 +90,22 @@
 						</li>
 					{/each}
 				</ul>
-				<p class="m-0 mt-2 text-small text-fg-muted">The bars are what each agent's CLI last reported during a turn. Accounts on an API key, and agents that do not report limits, show none.</p>
+				<p class="m-0 mt-2 text-(length:--text-sm)/(--lh) text-(--text-2)">The bars are what each agent's CLI last reported during a turn. Accounts on an API key, and agents that do not report limits, show none.</p>
 			{/if}
 
 			{#if waiting.length}
-				<h2 class="m-0 mb-3 mt-10 flex items-center gap-2 text-h3 font-normal">Waiting for a limit <span class="rounded-full bg-warn-bg px-2 text-small font-semibold text-warn-text" data-accounts-waiting-count>{waiting.length}</span></h2>
+				<h2 class="m-0 mb-3 mt-10 flex items-center gap-2 text-h3 font-normal">Waiting for a limit <span class="rounded-full bg-warn-bg px-2 text-(length:--text-sm)/(--lh) font-semibold text-warn-text" data-accounts-waiting-count>{waiting.length}</span></h2>
 				<ul class="m-0 list-none overflow-hidden rounded-card border border-line p-0" data-accounts-waiting>
 					{#each waiting as row (row.chatId)}
 						<li class={[ROW, "grid-cols-[auto_minmax(0,1fr)_auto] max-md:grid-cols-[auto_minmax(0,1fr)]"]} data-accounts-waiting-row={row.chatId}>
 							<Icon name="clock" size={18} class="text-warn" />
 							<div class="min-w-0">
 								{#if row.href}
-									<a href={row.href} class="text-body font-semibold text-fg no-underline hover:underline">{row.title}</a>
+									<a href={row.href} class="text-(length:--text-md)/(--lh) font-semibold text-fg no-underline hover:underline">{row.title}</a>
 								{:else}
-									<div class="text-body font-semibold text-fg">{row.title}</div>
+									<div class="text-(length:--text-md)/(--lh) font-semibold text-fg">{row.title}</div>
 								{/if}
-								<div class="text-small text-fg-muted">{row.detail}</div>
+								<div class="text-(length:--text-sm)/(--lh) text-(--text-2)">{row.detail}</div>
 							</div>
 							<div class="flex flex-wrap gap-2 max-md:col-start-2">
 								{#each row.actions as action (action.id)}
@@ -118,8 +118,8 @@
 			{/if}
 
 			{#if tip}
-				<div class="mt-6 rounded-card border-l-4 border-accent bg-accent-subtle px-4 py-3 text-body" data-accounts-tip>
-					<span class="font-semibold text-fg">{tip.title}</span> <span class="text-fg-muted">{tip.text}</span>
+				<div class="mt-6 rounded-card border-l-4 border-accent bg-accent-subtle px-4 py-3 text-(length:--text-md)/(--lh)" data-accounts-tip>
+					<span class="font-semibold text-fg">{tip.title}</span> <span class="text-(--text-2)">{tip.text}</span>
 				</div>
 			{/if}
 		</div>

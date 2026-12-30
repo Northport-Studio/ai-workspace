@@ -39,7 +39,7 @@ describe("F16 actions and feedback", () => {
 		expect(buttonClass("primary", "lg")).toEqual(["p-btn", "primary", "lg"]);
 		expect(buttonClass("link", "xs")).toEqual(["p-btn", "p-btn-link", "sm"]);
 		const out = html(Button, { variant: "danger", loading: true, children: text("Delete") });
-		expect(out).toContain('class="p-btn danger is-loading"');
+		expect(out).toMatch(/class="p-btn danger is-loading(?: svelte-\w+)?"/);
 		expect(out).toContain("disabled");
 		expect(out).toContain('aria-busy="true"');
 		const link = html(Button, { href: "/x", disabled: true, children: text("Go") });

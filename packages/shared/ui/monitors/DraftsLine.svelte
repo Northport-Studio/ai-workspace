@@ -19,11 +19,11 @@
 
 <!-- One line above a tab that has draft monitors: how many, and the one button that turns the ready ones on. -->
 {#if count > 0}
-	<div class="flex min-h-12 flex-none flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-5 py-2 max-sm:px-4" role="status" data-drafts-line data-drafts={count} data-drafts-ready={ready}>
-		<p class="m-0 min-w-0 flex-1 text-small text-fg">
+	<div class="flex min-h-12 flex-none flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-(--panel) px-5 py-2 max-sm:px-4" role="status" data-drafts-line data-drafts={count} data-drafts-ready={ready}>
+		<p class="m-0 min-w-0 flex-1 text-(length:--text-sm)/(--lh) text-fg">
 			<b class="font-semibold">{count} draft {count === 1 ? "monitor" : "monitors"} on this tab.</b>
 			{ready === 0 ? "None is ready yet: open one to give it what it needs." : ready === count ? (count === 1 ? "It is ready." : "All are ready.") : `${ready} ${ready === 1 ? "is" : "are"} ready.`}
-			<span class="text-fg-muted max-md:hidden">A draft does not run or alert until you turn it on.</span>
+			<span class="text-(--text-2) max-md:hidden">A draft does not run or alert until you turn it on.</span>
 		</p>
 		{#if canEdit && ready > 0}
 			<Button {variant} size="sm" loading={busy} disabled={busy} onclick={() => onturnon?.()}>Turn on {ready} ready</Button>

@@ -12,6 +12,7 @@ import { websocketHandlers, type WsData } from "./ws/router.ts";
 import { forwardedClient } from "./lib/client-ip.ts";
 import { startSearchBackfill } from "./lib/search-index.ts";
 import { startWorkTimers } from "./lib/work-timers.ts";
+import { watchCounts } from "./lib/counts.ts";
 import { startFlowBundleWriter } from "./lib/automations/bundles.ts";
 import { startLoginSweeper } from "./lib/logins.ts";
 import { startOutboxWorker } from "./lib/entities/systems.ts";
@@ -114,6 +115,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		startModWorker(deps);
 		// Plan W: the item queue (Start work) and the inbox's time snoozes and scheduled replies.
 		startWorkTimers(deps);
+		// F38: the sidebar's counts follow item and run events (one `counts` send a second per project and app).
+		watchCounts(deps.db, deps.broker);
 	})().catch((err) => console.error(JSON.stringify({ tag: "api_start_failed", error: String(err) })));
 
 	const port = server.port ?? env.PORT;

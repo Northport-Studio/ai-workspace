@@ -28,7 +28,7 @@
 	const counted = $derived(tiles.filter((tile) => tile.count > 0));
 	/** A count in its tone; a neutral one in the body colour, as a count with no tone. */
 	const TONE: Record<StatusTone, string> = { ...TONE_TEXT, neutral: "text-fg" };
-	const TILE = "flex min-w-0 flex-col gap-0.5 rounded-panel border border-line bg-surface px-3 py-3 text-fg no-underline";
+	const TILE = "flex min-w-0 flex-col gap-0.5 p-card px-3 py-3 text-fg no-underline";
 
 	function go(event: MouseEvent, href: string) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -39,12 +39,12 @@
 
 {#if variant === "line"}
 	{#if counted.length}
-		<ul class="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0 text-body text-fg-muted" aria-label="At a glance" data-overview-tiles="line">
+		<ul class="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0 text-(length:--text-md)/(--lh) text-(--text-2)" aria-label="At a glance" data-overview-tiles="line">
 			{#each counted as tile, index (tile.id)}
 				<li class="flex items-center gap-2" data-overview-tile={tile.id}>
 					{#if index > 0}<span aria-hidden="true">·</span>{/if}
 					{#if tile.href}
-						<a href={tile.href} class={["no-underline hover:underline", tile.tone ? TONE[tile.tone] : "text-fg-muted hover:text-fg"]} onclick={(event) => go(event, tile.href!)}><b class="font-bold" data-overview-count>{tile.count}</b> {tile.label}</a>
+						<a href={tile.href} class={["no-underline hover:underline", tile.tone ? TONE[tile.tone] : "text-(--text-2) hover:text-fg"]} onclick={(event) => go(event, tile.href!)}><b class="font-bold" data-overview-count>{tile.count}</b> {tile.label}</a>
 					{:else}
 						<span><b class="font-bold" data-overview-count>{tile.count}</b> {tile.label}</span>
 					{/if}
@@ -58,7 +58,7 @@
 		<li class="min-w-0" data-overview-tile={tile.id}>
 			{#snippet body()}
 				<span class={["text-h2 font-bold", tile.count > 0 && tile.tone ? TONE[tile.tone] : "text-fg"]} data-overview-count>{tile.count}</span>
-				<span class="truncate text-small text-fg-muted">{tile.label}</span>
+				<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{tile.label}</span>
 			{/snippet}
 			{#if tile.href}
 				<a href={tile.href} class={[TILE, "hover:border-line-strong"]} onclick={(event) => go(event, tile.href!)}>{@render body()}</a>

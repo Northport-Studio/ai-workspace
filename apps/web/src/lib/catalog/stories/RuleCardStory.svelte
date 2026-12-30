@@ -18,6 +18,6 @@
 	];
 </script>
 
-<div class="w-[560px] max-w-full rounded-panel border border-line bg-surface">
+<div class="w-[560px] max-w-full rounded-(--r-3) border border-line bg-(--panel)">
 	<RuleCard name="Writing and changing code" instructions="Run the tests before saying it is done." agents={order.flatMap((id) => all.filter((one) => one.id === id))} available={all} {mode} tag={changed ? "Changed for this project" : "Workspace"} {changed} onorder={(ids) => (order = ids)} onmode={(next) => (mode = next)} {menu} />
 </div>

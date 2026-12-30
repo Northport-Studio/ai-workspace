@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { OrgRole } from "../roles.ts";
 import { PASTE_AS_FILE_MAX, PASTE_AS_FILE_MIN } from "../paste-as-file.ts";
+import { ShellPrefs } from "./shell.ts";
 
 export const Email = z
 	.string()
@@ -231,6 +232,8 @@ export const Preferences = z
 				quiet: z.array(z.string().max(100)).max(200),
 			})
 			.partial(),
+		/** The app shell's frame (F36): widths, open panels, hidden rail apps, last scope per org (`contract/shell.ts`). */
+		shell: ShellPrefs,
 	})
 	.partial()
 	.meta({ id: "Preferences" });

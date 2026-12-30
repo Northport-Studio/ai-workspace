@@ -70,22 +70,22 @@
 	<header class="flex min-w-0 items-start gap-2">
 		{#if kind}<Tag>{kind}</Tag>{/if}
 		<div class={["flex min-w-0 flex-1 flex-col gap-0.5", kind && "min-h-6 justify-center"]}>
-			<h3 class="m-0 truncate text-body font-semibold text-fg">{title}</h3>
-			{#if question && question !== title}<p class="m-0 line-clamp-2 text-small text-fg-muted">{question}</p>{/if}
+			<h3 class="m-0 truncate text-(length:--text-md)/(--lh) font-semibold text-fg">{title}</h3>
+			{#if question && question !== title}<p class="m-0 line-clamp-2 text-(length:--text-sm)/(--lh) text-(--text-2)">{question}</p>{/if}
 		</div>
-		{#if tag}<span class="flex-none rounded-control bg-info-bg px-2 py-0.5 text-small text-info-text">{tag}</span>{/if}
+		{#if tag}<span class="flex-none rounded-(--r-2) bg-info-bg px-2 py-0.5 text-(length:--text-sm)/(--lh) text-info-text">{tag}</span>{/if}
 		{#if aside}<span class="-my-0.5 -mr-1 flex flex-none items-center">{@render aside()}</span>{/if}
 	</header>
 
 	{#if error}
-		<p class="m-0 break-words text-small text-danger-text" role="alert">The last refresh failed: {error}</p>
+		<p class="m-0 break-words text-(length:--text-sm)/(--lh) text-danger-text" role="alert">The last refresh failed: {error}</p>
 	{/if}
 	{#if !result}
-		<p class="m-0 text-small text-fg-muted">{error ? "No answer to show yet." : "Not run yet."}</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{error ? "No answer to show yet." : "Not run yet."}</p>
 	{:else if viz === "stat"}
 		<div class="flex flex-wrap items-end gap-3">
 			<span class="text-h1 font-semibold text-fg" data-insight-value>{cell(stat)}</span>
-			{#if statLabel}<span class="pb-1.5 text-small text-fg-muted">{statLabel}</span>{/if}
+			{#if statLabel}<span class="pb-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">{statLabel}</span>{/if}
 			{#if trend.length > 1}<span class="pb-1"><Sparkline points={trend} label="{title}, earlier values" width={compact ? 96 : 140} /></span>{/if}
 		</div>
 	{:else if viz === "line" && rows.length}
@@ -93,24 +93,24 @@
 	{:else if viz === "bar" && rows.length && mapping.horizontal}
 		<ol class="m-0 flex min-w-0 list-none flex-col gap-1.5 p-0" aria-label={title} data-insight-bars="horizontal">
 			{#each bars as bar, i (i)}
-				<li class="grid min-w-0 items-center gap-3 text-small" style="grid-template-columns:minmax(0,2fr) minmax(0,3fr) {barDigits}ch">
+				<li class="grid min-w-0 items-center gap-3 text-(length:--text-sm)/(--lh)" style="grid-template-columns:minmax(0,2fr) minmax(0,3fr) {barDigits}ch">
 					<span class="truncate text-fg" title={bar.label}>{bar.label}</span>
-					<span class="h-4 overflow-hidden rounded-control bg-surface-hover"><span class="block h-full rounded-control bg-gray-8" style="width:{bar.share}%"></span></span>
+					<span class="h-4 overflow-hidden rounded-(--r-2) bg-(--hover)"><span class="block h-full rounded-(--r-2) bg-(--track)" style="width:{bar.share}%"></span></span>
 					<span class="text-right tabular-nums text-fg">{bar.value === null ? "None" : bar.value.toLocaleString()}</span>
 				</li>
 			{/each}
 		</ol>
-		{#if rows.length > bars.length}<p class="m-0 text-small text-fg-muted">{rows.length - bars.length} more rows</p>{/if}
+		{#if rows.length > bars.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{rows.length - bars.length} more rows</p>{/if}
 	{:else if viz === "bar" && rows.length}
 		<BarChart {labels} values={rows.map((r) => num(r[yKeys[0] ?? ""]))} label={title} height={compact ? 110 : 160} />
 	{:else if rows.length}
-		<div class={["min-w-0 overflow-x-auto", !compact && "rounded-control border border-line"]}>
-			<table class="w-full border-collapse text-small">
-				<thead class={[!compact && "bg-bg-subtle"]}>
+		<div class={["min-w-0 overflow-x-auto", !compact && "rounded-(--r-2) border border-line"]}>
+			<table class="w-full border-collapse text-(length:--text-sm)/(--lh)">
+				<thead class={[!compact && "bg-(--panel)"]}>
 					<tr>
 						{#each columns as c (c)}
-							<th class={["text-left", compact ? "border-b border-line px-1 py-1.5 font-medium text-fg-muted" : "h-9 whitespace-nowrap px-3 font-semibold text-fg"]} scope="col" data-insight-column={c} data-insight-locked={locked.includes(c) ? "" : undefined}>
-								{#if locked.includes(c)}<span class="inline-flex items-center gap-1.5">{c}<Icon name="lock" size={14} class="flex-none text-fg-muted" label="Only people" /></span>{:else}{c}{/if}
+							<th class={["text-left", compact ? "border-b border-line px-1 py-1.5 font-medium text-(--text-2)" : "h-9 whitespace-nowrap px-3 font-semibold text-fg"]} scope="col" data-insight-column={c} data-insight-locked={locked.includes(c) ? "" : undefined}>
+								{#if locked.includes(c)}<span class="inline-flex items-center gap-1.5">{c}<Icon name="lock" size={14} class="flex-none text-(--text-2)" label="Only people" /></span>{:else}{c}{/if}
 							</th>
 						{/each}
 					</tr>
@@ -123,24 +123,24 @@
 			</table>
 		</div>
 		{#if rows.length > shownRows.length || result.truncated || anyLocked}
-			<p class="m-0 text-small text-fg-muted" data-insight-table-foot>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-insight-table-foot>
 				{#if rows.length > shownRows.length}{rows.length - shownRows.length} more rows.{:else if result.truncated}More rows than were kept.{/if}
 				{#if anyLocked}<span data-insight-lock-note>Columns with a lock are shown to you and never sent to the AI.</span>{/if}
 			</p>
 		{/if}
 	{:else}
-		<p class="m-0 text-small text-fg-muted">The query answered no rows.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The query answered no rows.</p>
 	{/if}
 
 	{#if sql || when}
 		<footer class="flex min-w-0 flex-col gap-2">
 			{#if sql}
 				<details class="min-w-0">
-					<summary class="flex min-h-6 cursor-pointer items-center text-small text-fg-muted">Query, checked as one read-only SELECT</summary>
-					<pre class="m-0 mt-1.5 overflow-x-auto rounded-control border border-line bg-bg-subtle p-2.5 font-mono text-small text-fg">{sql}</pre>
+					<summary class="flex min-h-6 cursor-pointer items-center text-(length:--text-sm)/(--lh) text-(--text-2)">Query, checked as one read-only SELECT</summary>
+					<pre class="m-0 mt-1.5 overflow-x-auto rounded-(--r-2) border border-line bg-(--panel) p-2.5 font-mono text-(length:--text-sm)/(--lh) text-fg">{sql}</pre>
 				</details>
 			{/if}
-			{#if when}<span class="text-small text-fg-muted">Answered {when}{result ? `, ${result.durationMs} ms` : ""}</span>{/if}
+			{#if when}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Answered {when}{result ? `, ${result.durationMs} ms` : ""}</span>{/if}
 		</footer>
 	{/if}
 	{#if actions}<div class="flex flex-wrap gap-2">{@render actions()}</div>{/if}

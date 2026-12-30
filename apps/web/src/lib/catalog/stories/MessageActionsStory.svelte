@@ -16,7 +16,7 @@
 
 <div class="group flex max-w-[520px] flex-col gap-2 rounded border border-line p-3">
 	<div class="flex items-start gap-2">
-		<p class="flex-1 text-body">The checkout page needs the new prices before Friday.</p>
+		<p class="flex-1 text-(length:--text-md)/(--lh)">The checkout page needs the new prices before Friday.</p>
 		<MessageActions
 			{shown}
 			{pinned}
@@ -34,6 +34,6 @@
 		/>
 	</div>
 	<MessageReactions {reactions} ontoggle={toggle} />
-	{#if pinned}<span class="text-small text-fg-muted">Pinned</span>{/if}
-	{#if last}<span class="text-small text-fg-muted">{last}</span>{/if}
+	{#if pinned}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Pinned</span>{/if}
+	{#if last}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{last}</span>{/if}
 </div>

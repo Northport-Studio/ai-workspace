@@ -78,32 +78,32 @@
 {:else}
 	<div class="flex flex-col gap-[8px]" data-admin-feedback={admin.feedbackView}>
 		{#each admin.feedback as f (f.id)}
-			<article class="flex flex-col gap-[6px] rounded-panel border border-line bg-surface px-[14px] py-[12px]" data-feedback={f.status} data-feedback-archived={f.archivedAt ? "" : undefined}>
+			<article class="flex flex-col gap-[6px] rounded-(--r-3) border border-line bg-(--panel) px-[14px] py-[12px]" data-feedback={f.status} data-feedback-archived={f.archivedAt ? "" : undefined}>
 				<div class="flex flex-wrap items-center gap-[8px]">
 					<Status label={STATUS[f.status].label} tone={STATUS[f.status].tone} />
 					{#if f.context?.area === "environment"}<Tag>Environment</Tag>{/if}
 					{#if f.context?.by === "agent"}<span class="contents" data-feedback-by-agent><Tag>Sent by an agent</Tag></span>{/if}
-					<span class="text-small text-fg-muted">{KIND[f.kind] ?? f.kind}, {f.author ? `${f.author.name} <${f.author.email}>` : "someone who left"}, {relativeTime(f.createdAt)}{f.context?.path ? `, from ${f.context.path}` : ""}{f.archivedAt ? `, archived ${relativeTime(f.archivedAt)}` : ""}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{KIND[f.kind] ?? f.kind}, {f.author ? `${f.author.name} <${f.author.email}>` : "someone who left"}, {relativeTime(f.createdAt)}{f.context?.path ? `, from ${f.context.path}` : ""}{f.archivedAt ? `, archived ${relativeTime(f.archivedAt)}` : ""}</span>
 				</div>
-				<span class="text-body font-medium text-fg">{feedbackHeadline(f)}</span>
-				{#if f.body}<p class="m-0 whitespace-pre-wrap text-body text-fg">{f.body}</p>{/if}
+				<span class="text-(length:--text-md)/(--lh) font-medium text-fg">{feedbackHeadline(f)}</span>
+				{#if f.body}<p class="m-0 whitespace-pre-wrap text-(length:--text-md)/(--lh) text-fg">{f.body}</p>{/if}
 				{#if f.context?.appVersion || f.context?.viewport}
-					<span class="text-small text-fg-muted">{f.context?.appVersion ? `App ${f.context.appVersion}` : ""}{f.context?.viewport ? `, ${f.context.viewport.w}×${f.context.viewport.h}` : ""}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{f.context?.appVersion ? `App ${f.context.appVersion}` : ""}{f.context?.viewport ? `, ${f.context.viewport.w}×${f.context.viewport.h}` : ""}</span>
 				{/if}
 				{#if f.context?.runner}
-					<span class="font-mono text-small text-fg-muted" data-feedback-runner>{feedbackRunnerLine(f.context.runner)}</span>
+					<span class="font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" data-feedback-runner>{feedbackRunnerLine(f.context.runner)}</span>
 				{/if}
 				{#if connected && f.entry?.made.length}
 					<!-- What was made from its copy in the workspace: said here, acted on there. -->
-					<ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-small" aria-label="Made from this feedback in {connected.name}" data-feedback-made={f.entry.made.length}>
+					<ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-(length:--text-sm)/(--lh)" aria-label="Made from this feedback in {connected.name}" data-feedback-made={f.entry.made.length}>
 						{#each f.entry.made as m (m.kind + m.id)}
 							<li class="min-w-0 [overflow-wrap:anywhere]" data-feedback-made-kind={m.kind}>
 								{#if m.removed}
-									<span class="text-fg-muted">{madeLabel(m)} (removed)</span>
+									<span class="text-(--text-2)">{madeLabel(m)} (removed)</span>
 								{:else}
 									<a class="text-accent-text no-underline hover:underline" href={m.kind === "project" && m.slug ? `/${connected.orgSlug}/w/${connected.slug}/c/${m.slug}` : m.kind === "task" ? `/${connected.orgSlug}/w/${connected.slug}/tickets` : `/${connected.orgSlug}/w/${connected.slug}${m.sheetId ? `?sheet=${encodeURIComponent(m.sheetId)}` : ""}`}>{madeLabel(m)}</a>
 								{/if}
-								<span class="text-fg-muted">{m.by ? `by ${m.by.name}, ` : ""}{relativeTime(m.at)}</span>
+								<span class="text-(--text-2)">{m.by ? `by ${m.by.name}, ` : ""}{relativeTime(m.at)}</span>
 							</li>
 						{/each}
 					</ul>

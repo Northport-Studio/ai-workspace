@@ -97,7 +97,7 @@
 						<Composer variant="comment" value={comment} rows={2} label="Comment on {image.name}" placeholder="What should change here…" oninput={(value) => oncommentinput?.(value)} onsend={() => oncomment(at)} />
 					{/if}
 					<div class="flex flex-wrap items-center gap-2">
-						{#if note}<span class="min-w-0 flex-1 text-small text-fg-muted" role="status" data-lightbox-note>{note}</span>{:else}<span class="flex-1"></span>{/if}
+						{#if note}<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)" role="status" data-lightbox-note>{note}</span>{:else}<span class="flex-1"></span>{/if}
 						{#if onreference}
 							<span data-lightbox-reference>
 								<Button size="sm" variant="ghost" disabled={image.referenced} onclick={() => onreference(at)}>

@@ -44,7 +44,7 @@
 </script>
 
 {#if kind === "ProjectBranchChoice"}
-	<div class="self-start rounded-panel border border-line bg-surface shadow-overlay" style="width: {p.cards && p.cards !== "none" ? 380 : 360}px">
+	<div class="self-start rounded-(--r-3) border border-line bg-(--panel) shadow-overlay" style="width: {p.cards && p.cards !== "none" ? 380 : 360}px">
 		{#if p.cards && p.cards !== "none"}
 			<ProjectBranchChoice kinds={p.cards === "ask" ? ["readonly"] : ["new", "from", "existing", "readonly"]} defaultBranch={p.defaultBranch} kind={branchKind} branch={pickedBranch} branches={BRANCHES} details={BRANCH_DETAILS} tags={{ "feat/bulk-select": ["PR #412"] }} onkind={(k) => (branchKind = k)} onpick={(b) => (pickedBranch = b)} />
 		{:else}
@@ -65,11 +65,11 @@
 	<div class="max-w-[560px]">
 		<WorktreeChecklist {repos} emptyText="Add a repo block to the workspace to give the project a worktree." ontoggle={toggleRepo} onmode={setMode} onbranch={(id) => (branchNote = `Branch of ${id}`)} />
 	</div>
-	{#if branchNote}<span class="text-small text-fg-muted">{branchNote}</span>{/if}
+	{#if branchNote}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{branchNote}</span>{/if}
 {:else if kind === "ShareAccessRow"}
 	<div class="w-[480px] max-w-full">
 		<ShareAccessRow label={p.label}>
-			<select value={access} onchange={(e) => (access = e.currentTarget.value)} aria-label="Access for {p.label}" class="rounded-control border border-line-strong bg-surface px-[8px] py-[5px] text-small text-fg">
+			<select value={access} onchange={(e) => (access = e.currentTarget.value)} aria-label="Access for {p.label}" class="rounded-(--r-2) border border-line-strong bg-(--panel) px-[8px] py-[5px] text-(length:--text-sm)/(--lh) text-fg">
 				<option value="view">Can view</option>
 				<option value="edit">Can edit</option>
 				<option value="none">No access</option>

@@ -32,6 +32,7 @@
     "./tests": "./src/tests/index.ts",
     "./status": "./src/status/index.ts",
     "./redact": "./src/redact.ts",
+    "./redirects": "./src/redirects.ts",
     "./markdown": "./src/markdown.ts",
     "./desktop": "./src/desktop.ts",
     "./vault": "./src/vault/index.ts",

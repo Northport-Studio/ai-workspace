@@ -109,7 +109,7 @@
 	<div class="flex min-w-0 flex-1 flex-col gap-1.5">
 		{#if !bare}
 		<div class="flex min-w-0 items-center gap-2">
-			<h3 class="m-0 min-w-0 flex-1 truncate text-small font-semibold text-fg">{name}</h3>
+			<h3 class="m-0 min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) font-semibold text-fg">{name}</h3>
 			{#if actions}{@render actions()}{/if}
 			{#if tag}<span data-crew-changed={changed ? "" : undefined} data-rule-tag><Tag class={changed ? "border-warn bg-warn-bg text-warn-text" : ""}>{tag}</Tag></span>{/if}
 			{#if menu.length}
@@ -121,7 +121,7 @@
 			<ol class="m-0 flex min-w-0 flex-1 list-none flex-wrap items-center gap-1.5 p-0" aria-label="Agents, in order" data-rule-agents>
 				{#each agents as agent, index (agent.id)}
 					<li
-						class={cx("inline-flex h-8 min-w-0 items-center gap-1.5 rounded-control border border-line bg-surface px-2 text-small font-medium text-fg", onorder && !disabled && "cursor-grab", dragging === agent.id && "opacity-50")}
+						class={cx("inline-flex h-8 min-w-0 items-center gap-1.5 rounded-(--r-2) border border-line bg-(--panel) px-2 text-(length:--text-sm)/(--lh) font-medium text-fg", onorder && !disabled && "cursor-grab", dragging === agent.id && "opacity-50")}
 						draggable={!!onorder && !disabled}
 						tabindex={onorder && !disabled ? 0 : undefined}
 						data-crew-agent={agent.label}
@@ -137,21 +137,21 @@
 						ondragend={() => (dragging = null)}
 						onkeydown={(event) => keys(event, agent.id, index)}
 					>
-						<span class="tabular-nums text-fg-muted">{index + 1}</span><AgentLogo provider={agent.provider} size={16} /><span class="min-w-0 truncate">{agent.label}</span>
+						<span class="tabular-nums text-(--text-2)">{index + 1}</span><AgentLogo provider={agent.provider} size={16} /><span class="min-w-0 truncate">{agent.label}</span>
 					</li>
 				{:else}
-					<li class="flex items-center gap-1.5 text-small text-fg-muted"><Icon name="triangle-alert" size={14} />No agent on this rule</li>
+					<li class="flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><Icon name="triangle-alert" size={14} />No agent on this rule</li>
 				{/each}
 				{#if onorder && !disabled && addable.length}
 					<li>
-						<button type="button" class="inline-flex h-8 items-center gap-1 rounded-control border border-dashed border-line-strong bg-transparent px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-rule-add-agent onclick={(event) => (addAnchor = addAnchor ? null : event.currentTarget)}><Icon name="plus" size={14} />Add</button>
+						<button type="button" class="inline-flex h-8 items-center gap-1 rounded-(--r-2) border border-dashed border-line-strong bg-transparent px-2 text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg" data-rule-add-agent onclick={(event) => (addAnchor = addAnchor ? null : event.currentTarget)}><Icon name="plus" size={14} />Add</button>
 					</li>
 				{/if}
 			</ol>
 			{#if onmode}<span class="w-[132px] flex-none" data-rule-mode><Select label="How {name} picks" hideLabel full value={mode} options={MODES} {disabled} onchange={(value) => onmode(value as RuleCardMode)} /></span>
-			{:else}<span class="flex-none text-small text-fg-muted">{mode === "agent_picks" ? "Agent picks" : "In order"}</span>{/if}
+			{:else}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{mode === "agent_picks" ? "Agent picks" : "In order"}</span>{/if}
 		</div>
-		{#if instructions && !bare}<p class="m-0 text-small text-fg-muted">{instructions}</p>{/if}
+		{#if instructions && !bare}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{instructions}</p>{/if}
 	</div>
 </section>
 
@@ -163,7 +163,7 @@
 			<MenuItem tone={item.tone ?? "default"} disabled={!!item.disabledReason} onselect={() => ((menuAnchor = null), item.onselect())}>
 				<span class="flex min-w-0 flex-col" data-rule-action={item.id} title={item.disabledReason}>
 					<span class="truncate">{item.label}</span>
-					{#if item.disabledReason}<span class="text-small text-fg-muted">{item.disabledReason}</span>{/if}
+					{#if item.disabledReason}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{item.disabledReason}</span>{/if}
 				</span>
 			</MenuItem>
 		{/each}

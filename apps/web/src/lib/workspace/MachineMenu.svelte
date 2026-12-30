@@ -18,6 +18,6 @@
 			<span class="truncate" data-machine-option={option.id ?? "home"}>{option.name}</span>
 		</MenuItem>
 	{/each}
-	{#if choice.runners.error}<p class="m-0 px-3 py-2 text-small text-danger-text">{choice.runners.error}</p>{/if}
+	{#if choice.runners.error}<p class="m-0 px-3 py-2 text-(length:--text-sm)/(--lh) text-danger-text">{choice.runners.error}</p>{/if}
 	<MenuItem icon="plus" onselect={() => ((choice.anchor = null), void goto(`/${page.params.org}/w/${page.params.workspace}/computers`))}>Add a machine…</MenuItem>
 </Menu>

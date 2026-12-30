@@ -30,26 +30,26 @@
 	let { name, status, schedule, lastRun, draft = null, changed = 0, canEdit = false, onturnon, ondraft, onreview, history = [], summary, loading = false, missing = false }: Props = $props();
 </script>
 
-<div class={["flex h-full min-w-0 flex-col gap-2 overflow-hidden rounded-panel border bg-surface p-3", draft && !missing ? "border-dashed border-line-strong" : "border-line"]} data-cron-block data-missing={missing ? "" : undefined} data-draft={draft && !missing ? "" : undefined}>
+<div class={["flex h-full min-w-0 flex-col gap-2 overflow-hidden rounded-(--r-3) border bg-(--panel) p-3", draft && !missing ? "border-dashed border-line-strong" : "border-line"]} data-cron-block data-missing={missing ? "" : undefined} data-draft={draft && !missing ? "" : undefined}>
 	<div class="flex min-w-0 items-center gap-2">
 		<Tag>Cron monitor</Tag>
-		{#if draft && !missing}<span class="inline-flex h-6 flex-none items-center rounded-control bg-surface-hover px-2 text-small font-medium text-fg-muted" data-draft-word>Draft</span>{/if}
+		{#if draft && !missing}<span class="inline-flex h-6 flex-none items-center rounded-(--r-2) bg-(--hover) px-2 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)" data-draft-word>Draft</span>{/if}
 		<span class="flex-1"></span>
 		{#if missing}<Status label="Missing" tone="warn" />{:else if status && !draft}<Status label={status.label} tone={status.tone} />{/if}
 	</div>
-	<span class="min-w-0 truncate text-body font-semibold text-fg" title={name}>{name}</span>
+	<span class="min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold text-fg" title={name}>{name}</span>
 	{#if missing}
-		<p class="m-0 text-small text-fg-muted">This cron monitor was deleted or is not in this workspace.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">This cron monitor was deleted or is not in this workspace.</p>
 	{:else if loading}
-		<p class="m-0 text-small text-fg-muted">Loading…</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Loading…</p>
 	{:else if draft}
-		<p class="m-0 min-w-0 break-words text-small text-fg-muted" data-draft-summary>{draft.summary}</p>
+		<p class="m-0 min-w-0 break-words text-(length:--text-sm)/(--lh) text-(--text-2)" data-draft-summary>{draft.summary}</p>
 		<DraftFooter class="mt-auto" missing={draft.missing} {canEdit} busy={draft.busy} {onturnon} onopen={ondraft} />
 	{:else}
-		{#if schedule}<span class="text-small text-fg-muted">{schedule}</span>{/if}
-		<span class="text-small text-fg" data-cron-last-run>{lastRun || "Has not run yet"}</span>
+		{#if schedule}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{schedule}</span>{/if}
+		<span class="text-(length:--text-sm)/(--lh) text-fg" data-cron-last-run>{lastRun || "Has not run yet"}</span>
 		<ChangedFilesNotice count={changed} variant="block" {onreview} />
 		{#if history.length}<HistoryBars bars={history} label="Recent executions" height={18} />{/if}
-		{#if summary}<span class="text-small text-fg-muted">{summary}</span>{/if}
+		{#if summary}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{summary}</span>{/if}
 	{/if}
 </div>

@@ -533,7 +533,7 @@
 <svelte:window onkeydown={(event) => event.key === "Escape" && links.hideAll()} />
 
 {#snippet earlier(onclick: () => void, data: Record<string, string>)}
-	<button type="button" disabled={chat.loadingOlder} {onclick} class="flex h-8 items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover" {...data}>
+	<button type="button" disabled={chat.loadingOlder} {onclick} class="flex h-8 items-center gap-1.5 rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) font-medium text-fg transition-colors duration-150 hover:bg-(--hover)" {...data}>
 		{#if chat.loadingOlder}<Spinner size={12} />Loading…{:else}<Icon name="chevron-up" size={16} />{earlierLabel}{/if}
 	</button>
 {/snippet}
@@ -541,7 +541,7 @@
 <div bind:this={root} class="relative flex min-h-0 flex-1 flex-col">
 	{#if !chat.hasMore && chat.loaded && scrolledDown}
 		<!-- Every message is here but the first ones are scrolled away: the same solid bar covers the top, over the feed so nothing moves, and goes back to them. Never over the turn rail: its ticks stay clickable. -->
-		<div class={["absolute inset-x-0 top-0 z-10 flex justify-center border-b border-line bg-surface py-1", turns.length >= 2 && "[@media(hover:hover)]:left-4"]} data-chat-top-bar>
+		<div class={["absolute inset-x-0 top-0 z-10 flex justify-center border-b border-line bg-(--panel) py-1", turns.length >= 2 && "[@media(hover:hover)]:left-4"]} data-chat-top-bar>
 			{@render earlier(() => void toStart(), { "data-chat-to-start": "" })}
 		</div>
 	{/if}
@@ -557,7 +557,7 @@
 			<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" style:padding-bottom={tailRoom ? `${14 + tailRoom}px` : undefined} onclick={links.clicked} onpointerover={links.over} onpointerout={links.out} onfocusin={links.focused} onfocusout={links.hideAll} onpointerdown={links.pressed} onkeydown={links.chipKeys}>
 				{#if chat.hasMore}
 					<!-- A solid bar at the top: what scrolls under it is covered cleanly, never sliced. -->
-					<div class="sticky top-[-14px] z-10 -mx-[14px] -mt-[14px] flex justify-center border-b border-line bg-surface py-1" data-chat-top-bar>
+					<div class="sticky top-[-14px] z-10 -mx-[14px] -mt-[14px] flex justify-center border-b border-line bg-(--panel) py-1" data-chat-top-bar>
 						{@render earlier(older, { "data-chat-older": "" })}
 					</div>
 				{:else if chat.loaded && !chat.error}
@@ -565,7 +565,7 @@
 				{/if}
 
 				{#if chat.loading}
-					<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />Loading the conversation…</div>
+					<div class="flex items-center gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner size={10} />Loading the conversation…</div>
 				{:else if chat.error && chat.messages.length === 0}
 					<Banner tone="red">
 						{chat.error}
@@ -631,7 +631,7 @@
 		<button
 			type="button"
 			onclick={jump}
-			class="absolute bottom-[10px] left-1/2 inline-flex h-8 -translate-x-1/2 items-center gap-1 rounded-control border border-line-strong bg-surface px-[11px] text-small text-fg shadow-overlay transition-colors duration-100 hover:bg-surface-hover"
+			class="absolute bottom-[10px] left-1/2 inline-flex h-8 -translate-x-1/2 items-center gap-1 rounded-(--r-2) border border-line-strong bg-(--panel) px-[11px] text-(length:--text-sm)/(--lh) text-fg shadow-overlay transition-colors duration-100 hover:bg-(--hover)"
 			data-chat-new
 		>
 			New messages<Icon name="chevron-down" size={16} />
@@ -682,18 +682,18 @@
 	/* Messages read at 16px. The agent's replies sit on the feed without a bubble; the person's own sit on the surface. */
 	[data-chat-feed] :global(.chat-md),
 	[data-chat-feed] :global(.chat-text) {
-		font-size: var(--text-body);
-		line-height: var(--text-body--line-height);
+		font-size: var(--text-md);
+		line-height: var(--lh);
 	}
-	[data-chat-feed] :global([data-chat-message="user"] .rounded-panel) {
+	[data-chat-feed] :global([data-chat-message="user"] [data-chat-bubble]) {
 		border: 1px solid var(--line);
 		background: var(--surface);
-		font-size: var(--text-body);
-		line-height: var(--text-body--line-height);
+		font-size: var(--text-md);
+		line-height: var(--lh);
 		/* Fades only on the way out: with motion off (base.css) the tint just appears and goes. */
 		transition: background-color 400ms ease-out;
 	}
-	[data-chat-feed] :global([data-chat-message="user"][data-chat-turn-tinted] .rounded-panel) {
+	[data-chat-feed] :global([data-chat-message="user"][data-chat-turn-tinted] [data-chat-bubble]) {
 		background: var(--accent-subtle);
 		transition: none;
 	}

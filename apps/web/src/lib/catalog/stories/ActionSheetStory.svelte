@@ -25,7 +25,7 @@
 	];
 </script>
 
-<div class="h-[520px] w-[390px] max-w-full overflow-hidden rounded-panel border border-line flex flex-col justify-end">
+<div class="h-[520px] w-[390px] max-w-full overflow-hidden rounded-(--r-3) border border-line flex flex-col justify-end">
 	{#if level === "places"}
 		<ActionSheet inline title="Use in a project…" items={places} onback={act} onclose={act} />
 	{:else}

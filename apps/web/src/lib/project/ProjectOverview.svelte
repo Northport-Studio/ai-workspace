@@ -30,7 +30,7 @@
 	const container = $derived(project.container!);
 	const changes = $derived(project.changes);
 	const git = $derived(changes.git);
-	const LINK = "inline-flex min-h-6 items-center border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
+	const LINK = "inline-flex min-h-6 items-center border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 	const STATUS_TONE: Record<string, string> = { A: "text-ok-text", M: "text-warn-text", D: "text-danger-text", R: "text-accent-text", U: "text-ok-text" };
 
 	const hasPlan = $derived(project.tabIds.includes("plan"));
@@ -114,7 +114,7 @@
 				<div class="flex min-w-0 flex-col gap-3">
 					{#if criteria.total}
 						<div class="flex flex-col gap-1.5" data-overview-criteria={`${criteria.done}/${criteria.total}`}>
-							<p class="m-0 text-small text-fg"><span class="font-bold">{criteria.done} of {criteria.total}</span> criteria met</p>
+							<p class="m-0 text-(length:--text-sm)/(--lh) text-fg"><span class="font-bold">{criteria.done} of {criteria.total}</span> criteria met</p>
 							<div class="h-1.5 overflow-hidden rounded-full bg-bg-subtle" role="progressbar" aria-label="Criteria met" aria-valuemin={0} aria-valuemax={criteria.total} aria-valuenow={criteria.done}>
 								<div class="h-full rounded-full bg-ok" style:width={`${percent}%`}></div>
 							</div>
@@ -123,15 +123,15 @@
 					{#if steps.length}
 						<ol class="m-0 flex list-none flex-col gap-1 p-0" data-overview-steps>
 							{#each steps.slice(0, 8) as step, index (index)}
-								<li class="flex min-w-0 items-start gap-2 text-small">
-									<Icon name={step.done ? "check-circle" : "circle"} size={16} class={step.done ? "mt-0.5 flex-none text-ok-text" : "mt-0.5 flex-none text-fg-muted"} />
-									<span class={["min-w-0", step.done ? "text-fg" : "text-fg-muted"]}>{step.text}</span>
+								<li class="flex min-w-0 items-start gap-2 text-(length:--text-sm)/(--lh)">
+									<Icon name={step.done ? "check-circle" : "circle"} size={16} class={step.done ? "mt-0.5 flex-none text-ok-text" : "mt-0.5 flex-none text-(--text-2)"} />
+									<span class={["min-w-0", step.done ? "text-fg" : "text-(--text-2)"]}>{step.text}</span>
 								</li>
 							{/each}
 						</ol>
-						{#if steps.length > 8}<p class="m-0 text-small text-fg-muted">And {plural(steps.length - 8, "more step")} on Plan.</p>{/if}
+						{#if steps.length > 8}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">And {plural(steps.length - 8, "more step")} on Plan.</p>{/if}
 					{:else if !criteria.total}
-						<p class="m-0 text-small text-fg-muted">No steps yet.</p>
+						<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No steps yet.</p>
 					{/if}
 				</div>
 			</Card>
@@ -146,31 +146,31 @@
 						{@const files = git && changes.current?.linkId === repo.linkId && git.loaded ? git.files : null}
 						<section class="flex min-w-0 flex-col gap-2" data-overview-repo={repo.slug}>
 							<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-								<Icon name="git-branch" size={16} class="flex-none text-fg-muted" />
-								<span class="min-w-0 truncate text-small font-bold text-fg">{repo.fullName}</span>
-								<span class="min-w-0 truncate font-mono text-small text-fg-muted">{repo.branch} → {repo.base.replace(/^origin\//, "")}</span>
+								<Icon name="git-branch" size={16} class="flex-none text-(--text-2)" />
+								<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) font-bold text-fg">{repo.fullName}</span>
+								<span class="min-w-0 truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{repo.branch} → {repo.base.replace(/^origin\//, "")}</span>
 							</div>
-							<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-small" data-overview-stats>
+							<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-(length:--text-sm)/(--lh)" data-overview-stats>
 								<span class="font-mono"><span class="text-ok-text">+{repo.additions}</span> <span class="text-danger-text">−{repo.deletions}</span></span>
-								{#if files}<span class="text-fg-muted">{plural(files.length, "file")}</span>{/if}
-								<span class="text-fg-muted">{plural(repo.commits, "commit")}</span>
+								{#if files}<span class="text-(--text-2)">{plural(files.length, "file")}</span>{/if}
+								<span class="text-(--text-2)">{plural(repo.commits, "commit")}</span>
 								{#if line.state}<Status label={line.state.label} tone={line.state.tone} />{/if}
-								{#if repo.worktreeRemoved}<span class="text-fg-muted">Worktree removed</span>{/if}
+								{#if repo.worktreeRemoved}<span class="text-(--text-2)">Worktree removed</span>{/if}
 							</div>
 							{#if files?.length}
 								<ul class="m-0 flex list-none flex-col gap-0.5 p-0" data-overview-files>
 									{#each files.slice(0, 6) as file (file.path)}
-										<li class="flex min-w-0 items-center gap-2 text-small">
-											<span class={["w-3 flex-none font-mono font-semibold", STATUS_TONE[file.status] ?? "text-fg-muted"]}>{file.status === "U" ? "A" : file.status}</span>
+										<li class="flex min-w-0 items-center gap-2 text-(length:--text-sm)/(--lh)">
+											<span class={["w-3 flex-none font-mono font-semibold", STATUS_TONE[file.status] ?? "text-(--text-2)"]}>{file.status === "U" ? "A" : file.status}</span>
 											<span class="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path.split("/").pop()}</span>
 											<span class="flex-none font-mono tabular-nums"><span class="text-ok-text">+{file.additions}</span> <span class="text-danger-text">−{file.deletions}</span></span>
 										</li>
 									{/each}
 								</ul>
-								{#if files.length > 6}<p class="m-0 text-small text-fg-muted">And {plural(files.length - 6, "more file")}.</p>{/if}
+								{#if files.length > 6}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">And {plural(files.length - 6, "more file")}.</p>{/if}
 							{/if}
 							<div class="flex flex-wrap items-center gap-3">
-								{#if line.pr}<a href={line.pr.url} target="_blank" rel="noopener noreferrer" class={LINK} data-overview-pr={repo.pr?.state}>PR #{line.pr.number} {line.pr.label}</a>{:else if !repo.worktreeRemoved}<span class="text-small text-fg-muted">No pull request</span>{/if}
+								{#if line.pr}<a href={line.pr.url} target="_blank" rel="noopener noreferrer" class={LINK} data-overview-pr={repo.pr?.state}>PR #{line.pr.number} {line.pr.label}</a>{:else if !repo.worktreeRemoved}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">No pull request</span>{/if}
 								{#if !repo.worktreeRemoved && worktrees.length > 1}<button type="button" class={LINK} onclick={() => void project.showGit(repo.slug)}>Open in Changes</button>{/if}
 							</div>
 						</section>
@@ -184,25 +184,25 @@
 				{#snippet actions()}<a href={project.hrefFor("context")} class={LINK} data-overview-open="context">Open Context</a>{/snippet}
 				<ul class="m-0 flex list-none flex-col gap-1 p-0">
 					{#each attachedRows.slice(0, 5) as row (row.key)}
-						<li class="flex min-w-0 items-center gap-2 text-small">
-							<Icon name={row.ref?.kind === "doc" ? "file-text" : row.ref?.kind === "file" ? "file" : "paperclip"} size={16} class="flex-none text-fg-muted" />
+						<li class="flex min-w-0 items-center gap-2 text-(length:--text-sm)/(--lh)">
+							<Icon name={row.ref?.kind === "doc" ? "file-text" : row.ref?.kind === "file" ? "file" : "paperclip"} size={16} class="flex-none text-(--text-2)" />
 							<span class="min-w-0 flex-1 truncate">{row.label}</span>
-							{#if row.ref?.kind === "doc"}<span class="flex-none text-fg-muted">Doc</span>{/if}
+							{#if row.ref?.kind === "doc"}<span class="flex-none text-(--text-2)">Doc</span>{/if}
 						</li>
 					{/each}
 				</ul>
-				{#if attachedRows.length > 5}<p class="m-0 mt-1 text-small text-fg-muted">And {plural(attachedRows.length - 5, "more")}.</p>{/if}
+				{#if attachedRows.length > 5}<p class="m-0 mt-1 text-(length:--text-sm)/(--lh) text-(--text-2)">And {plural(attachedRows.length - 5, "more")}.</p>{/if}
 			</Card>
 		{/if}
 
 		<Card page title="Crew" data={{ "data-overview-card": "crew" }}>
 			{#snippet actions()}<a href={project.hrefFor("crew")} class={LINK} data-overview-open="crew">Open Crew</a>{/snippet}
-			<div class="flex min-w-0 flex-col gap-1.5 text-small">
+			<div class="flex min-w-0 flex-col gap-1.5 text-(length:--text-sm)/(--lh)">
 				{#if container.agent.provider}
 					<p class="m-0 flex items-center gap-2"><AgentLogo provider={container.agent.provider} size={18} /><span class="min-w-0 truncate">Works on {container.agent.model ?? container.agent.provider}</span></p>
 				{/if}
 				{#if crew.running.length}<p class="m-0 text-fg">{plural(crew.running.length, "thread")} running now</p>{/if}
-				{#if crew.loaded}<p class="m-0 text-fg-muted" data-overview-rules>{plural(crew.shown.length, "rule")}{changedRules ? `, ${changedRules} changed for this project` : ", as the workspace has them"}</p>{/if}
+				{#if crew.loaded}<p class="m-0 text-(--text-2)" data-overview-rules>{plural(crew.shown.length, "rule")}{changedRules ? `, ${changedRules} changed for this project` : ", as the workspace has them"}</p>{/if}
 			</div>
 		</Card>
 	</div>

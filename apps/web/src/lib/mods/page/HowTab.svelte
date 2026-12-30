@@ -29,31 +29,31 @@
 	<div class="flex min-w-0 flex-col gap-4">
 		<Pane title="Rules for the agent" note={rules ? `~${tokensOf(rules.text)} tokens` : undefined}>
 			{#if rules}
-				<p class="m-0 line-clamp-6 whitespace-pre-line text-small">{rules.text}</p>
+				<p class="m-0 line-clamp-6 whitespace-pre-line text-(length:--text-sm)/(--lh)">{rules.text}</p>
 				<Button size="sm" variant="ghost" class="w-fit" onclick={() => ontab("rules")}>All rules</Button>
 			{:else}
-				<p class="m-0 text-small text-fg-muted">None: the agent is told nothing more while it is on.</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">None: the agent is told nothing more while it is on.</p>
 			{/if}
 		</Pane>
 		<Pane title="Data and cache" note="kv, per mod">
 			{#each model.declaredKv as k (k.key)}
-				<div class="flex gap-2 text-small"><code>{k.key}</code><span class="ml-auto text-fg-muted">{SCOPE_WORD[k.scope] ?? k.scope}</span></div>
+				<div class="flex gap-2 text-(length:--text-sm)/(--lh)"><code>{k.key}</code><span class="ml-auto text-(--text-2)">{SCOPE_WORD[k.scope] ?? k.scope}</span></div>
 			{/each}
-			{#if !model.declaredKv.length}<p class="m-0 text-small text-fg-muted">It names no keys in mod.json.</p>{/if}
-			<div class="flex items-center gap-2 text-small">
+			{#if !model.declaredKv.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">It names no keys in mod.json.</p>{/if}
+			<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)">
 				<span>{kv ? `${plural(kv.entries.length, "key")} · ${formatBytes(kv.bytes)}` : "…"}</span>
 				<Button size="sm" variant="secondary" class="ml-auto" onclick={() => ontab("data")}>Clear cache…</Button>
 			</div>
 		</Pane>
 		<Pane title="Needs" note="turned on with it">
 			{#each setup?.secrets ?? [] as s (s.name)}
-				<div class="flex items-center gap-2 text-small"><Status variant="icon" tone={s.ready ? "ok" : "warn"} label={s.ready ? "Set" : "Not set"} />{s.name}<span class="ml-auto text-fg-muted">{SCOPE_WORD[s.scope]}</span></div>
+				<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)"><Status variant="icon" tone={s.ready ? "ok" : "warn"} label={s.ready ? "Set" : "Not set"} />{s.name}<span class="ml-auto text-(--text-2)">{SCOPE_WORD[s.scope]}</span></div>
 			{/each}
 			{#each setup?.oauth ?? [] as o (o.provider)}
-				<div class="flex items-center gap-2 text-small"><Status variant="icon" tone={o.connected ? "ok" : "warn"} label={o.connected ? "Connected" : "Not connected"} />{o.label}<span class="ml-auto text-fg-muted">{o.scope === "org" ? "Org" : "Each member"}</span></div>
+				<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)"><Status variant="icon" tone={o.connected ? "ok" : "warn"} label={o.connected ? "Connected" : "Not connected"} />{o.label}<span class="ml-auto text-(--text-2)">{o.scope === "org" ? "Org" : "Each member"}</span></div>
 			{/each}
-			{#if setup?.networks.length}<p class="m-0 text-small text-fg-muted">Calls out only to {setup.networks.join(", ")}.</p>{/if}
-			{#if setup && !setup.secrets.length && !setup.oauth.length && !setup.networks.length}<p class="m-0 text-small text-fg-muted">Nothing: no keys, no accounts, no calls out.</p>{/if}
+			{#if setup?.networks.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Calls out only to {setup.networks.join(", ")}.</p>{/if}
+			{#if setup && !setup.secrets.length && !setup.oauth.length && !setup.networks.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Nothing: no keys, no accounts, no calls out.</p>{/if}
 		</Pane>
 	</div>
 </div>

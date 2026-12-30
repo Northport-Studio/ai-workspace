@@ -31,15 +31,15 @@
 </script>
 
 <div
-	class={cx("relative flex w-[212px] max-w-full items-center gap-2 overflow-hidden rounded-control border bg-surface p-1.5 pr-7", error ? "border-danger" : "border-line")}
+	class={cx("relative flex w-[212px] max-w-full items-center gap-2 overflow-hidden rounded-(--r-2) border bg-(--panel) p-1.5 pr-7", error ? "border-danger" : "border-line")}
 	data-staged-file={name}
 	data-staged-state={error ? "failed" : pending ? "uploading" : "ready"}
 >
-	<button type="button" class="grid size-10 flex-none place-items-center overflow-hidden rounded bg-surface-hover p-0 text-fg-muted disabled:cursor-default" disabled={!onopen} aria-label={onopen ? `Preview ${name}` : undefined} tabindex={onopen ? 0 : -1} onclick={() => onopen?.()}>
+	<button type="button" class="grid size-10 flex-none place-items-center overflow-hidden rounded bg-(--hover) p-0 text-(--text-2) disabled:cursor-default" disabled={!onopen} aria-label={onopen ? `Preview ${name}` : undefined} tabindex={onopen ? 0 : -1} onclick={() => onopen?.()}>
 		{#if thumb}
 			<img class="size-full object-cover" src={thumb} alt="" draggable="false" />
 		{:else if badge === "pdf"}
-			<span class="text-small font-bold text-danger-text">PDF</span>
+			<span class="text-(length:--text-sm)/(--lh) font-bold text-danger-text">PDF</span>
 		{:else if badge === "table"}
 			<Icon name="table" size={18} />
 		{:else}
@@ -47,14 +47,14 @@
 		{/if}
 	</button>
 	<span class="min-w-0 flex-1">
-		<span class="block truncate text-small font-medium text-fg" title={name}>{name}</span>
-		<span class={cx("block truncate text-small", error ? "text-danger-text" : "text-fg-muted")} data-staged-note>{error ?? (pending ? `Uploading · ${percent}%` : note)}</span>
+		<span class="block truncate text-(length:--text-sm)/(--lh) font-medium text-fg" title={name}>{name}</span>
+		<span class={cx("block truncate text-(length:--text-sm)/(--lh)", error ? "text-danger-text" : "text-(--text-2)")} data-staged-note>{error ?? (pending ? `Uploading · ${percent}%` : note)}</span>
 	</span>
 	{#if error && onretry}
-		<button type="button" class="flex-none rounded-control px-1 text-small font-medium text-danger-text hover:bg-surface-hover" onclick={onretry} data-staged-retry>Retry</button>
+		<button type="button" class="flex-none rounded-(--r-2) px-1 text-(length:--text-sm)/(--lh) font-medium text-danger-text hover:bg-(--hover)" onclick={onretry} data-staged-retry>Retry</button>
 	{/if}
-	<button type="button" aria-label="Remove {name}" title="Remove" class="absolute right-1 top-1 grid size-5 place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={onremove} data-staged-remove><Icon name="x" size={12} /></button>
+	<button type="button" aria-label="Remove {name}" title="Remove" class="absolute right-1 top-1 grid size-5 place-items-center rounded-(--r-2) text-(--text-2) hover:bg-(--hover) hover:text-fg" onclick={onremove} data-staged-remove><Icon name="x" size={12} /></button>
 	{#if pending}
-		<span class="absolute inset-x-0 bottom-0 h-1 bg-surface-active" role="progressbar" aria-label="Uploading {name}" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span class="block h-full bg-accent" style="width:{percent}%"></span></span>
+		<span class="absolute inset-x-0 bottom-0 h-1 bg-(--press)" role="progressbar" aria-label="Uploading {name}" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span class="block h-full bg-accent" style="width:{percent}%"></span></span>
 	{/if}
 </div>

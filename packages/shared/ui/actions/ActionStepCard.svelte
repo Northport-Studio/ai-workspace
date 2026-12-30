@@ -50,17 +50,17 @@
 
 <div class="flex min-w-0 gap-3" data-action-step={number ?? "trigger"}>
 	<div class="relative flex w-8 flex-none flex-col items-center">
-		<span class={cx("z-[1] mt-3 grid size-8 flex-none place-items-center rounded-full border text-small font-semibold", icon ? "border-accent bg-accent-subtle text-accent-text" : "border-line-strong bg-surface text-fg")}>
+		<span class={cx("z-[1] mt-3 grid size-8 flex-none place-items-center rounded-full border text-(length:--text-sm)/(--lh) font-semibold", icon ? "border-accent bg-accent-subtle text-accent-text" : "border-line-strong bg-(--panel) text-fg")}>
 			{#if icon}<Icon name={icon} size={14} />{:else}{number}{/if}
 		</span>
 		{#if !last}<span class="absolute bottom-[-12px] top-11 w-px bg-line" aria-hidden="true"></span>{/if}
 	</div>
 	<!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its ⋯ button opens -->
-	<div class={cx("group relative flex min-w-0 flex-1 flex-col gap-2 rounded-panel border bg-surface px-4 py-3", selected ? "border-accent shadow-[var(--shadow-selected)]" : "border-line")} oncontextmenu={context}>
+	<div class={cx("group relative flex min-w-0 flex-1 flex-col gap-2 rounded-(--r-3) border bg-(--panel) px-4 py-3", selected ? "border-accent shadow-[var(--shadow-selected)]" : "border-line")} oncontextmenu={context}>
 		{#if drag}<DragHandle {drag} class="-left-0.5" />{/if}
 		<div class="flex min-w-0 flex-wrap items-center gap-2">
-			<span class="min-w-0 flex-1 text-body font-semibold" data-action-step-title>{title}</span>
-			{#if aside}<span class="text-small font-semibold text-fg-muted">{aside}</span>{/if}
+			<span class="min-w-0 flex-1 text-(length:--text-md)/(--lh) font-semibold" data-action-step-title>{title}</span>
+			{#if aside}<span class="text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">{aside}</span>{/if}
 			{#if badge}<ActionBadge kind={badge.kind} label={badge.label} />{/if}
 			{#if onmenu}
 				<span bind:this={more} class={cx(menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100")}>
@@ -69,7 +69,7 @@
 			{/if}
 		</div>
 		{#if line || chips.some((group) => group.items.length)}
-			<div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-small text-fg-muted">
+			<div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				{#if line}<span class="min-w-0">{line}</span>{/if}
 				{#each chips.filter((group) => group.items.length) as group (group.label)}
 					<span class="min-w-0">· {group.label}</span>

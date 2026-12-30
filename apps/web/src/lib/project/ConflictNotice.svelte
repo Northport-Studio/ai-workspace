@@ -33,7 +33,7 @@
 </script>
 
 <Card layout="item" data={{ "data-conflict-card": "", "data-expanded": String(expanded) }}>
-	{#snippet details()}<span class="flex min-w-[160px] flex-1 flex-wrap items-center gap-2 text-body text-fg"><Status tone="danger" label="Merge conflict" />{title}</span>{/snippet}
+	{#snippet details()}<span class="flex min-w-[160px] flex-1 flex-wrap items-center gap-2 text-(length:--text-md)/(--lh) text-fg"><Status tone="danger" label="Merge conflict" />{title}</span>{/snippet}
 	{#snippet actions()}
 		{#if resolving}
 			<span class="flex flex-none" role="status"><Status variant="plain" tone="info" label="Resolving conflicts…" /></span>
@@ -43,20 +43,20 @@
 		{/if}
 	{/snippet}
 	{#if loading}
-		<span class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={12} />Working out which files conflict…</span>
+		<span class="flex items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner size={12} />Working out which files conflict…</span>
 	{:else if ontoggle && files.length > 0}
-		<span class="flex flex-wrap items-center gap-x-2 text-small text-fg-muted">
+		<span class="flex flex-wrap items-center gap-x-2 text-(length:--text-sm)/(--lh) text-(--text-2)">
 			{files.length} {files.length === 1 ? "file" : "files"}
-			<button type="button" class="min-h-6 rounded-control border-none bg-transparent px-1.5 font-medium text-accent-text hover:bg-surface-hover" aria-expanded={expanded} data-card-toggle onclick={() => ontoggle(!expanded)}>{expanded ? "Hide files" : "Show files"}</button>
+			<button type="button" class="min-h-6 rounded-(--r-2) border-none bg-transparent px-1.5 font-medium text-accent-text hover:bg-(--hover)" aria-expanded={expanded} data-card-toggle onclick={() => ontoggle(!expanded)}>{expanded ? "Hide files" : "Show files"}</button>
 		</span>
 	{/if}
 	{#if !loading && expanded && files.length > 0}
-		<ul class="m-0 flex list-none flex-col gap-0.5 p-0 font-mono text-small text-fg-muted" data-conflict-files>
+		<ul class="m-0 flex list-none flex-col gap-0.5 p-0 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" data-conflict-files>
 			{#each files.slice(0, SHOWN) as file (file)}<li class="truncate" title={file}>{file}</li>{/each}
-			{#if files.length > SHOWN}<li class="font-sans text-fg-muted">and {files.length - SHOWN} more</li>{/if}
+			{#if files.length > SHOWN}<li class="font-sans text-(--text-2)">and {files.length - SHOWN} more</li>{/if}
 		</ul>
 	{/if}
 	{#if expanded && !resolving && !readonly}
-		<span class="text-small text-fg-muted">The agent merges the base in, resolves each file and commits. You push when it is done; GitHub then checks the pull request again.</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">The agent merges the base in, resolves each file and commits. You push when it is done; GitHub then checks the pull request again.</span>
 	{/if}
 </Card>

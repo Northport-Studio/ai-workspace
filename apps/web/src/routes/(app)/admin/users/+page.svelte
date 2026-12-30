@@ -48,19 +48,19 @@
 	{@const w1 = g.ranAgentWeek1}
 	<div class="grid grid-cols-4 gap-2 max-md:grid-cols-2" data-admin-growth>
 		<StatTile label="New accounts" value={n(g.newAccounts.current)}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge current={g.newAccounts.current} previous={g.newAccounts.previous} /><span>was {n(g.newAccounts.previous)}</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={g.newAccounts.current} previous={g.newAccounts.previous} /><span>was {n(g.newAccounts.previous)}</span></span>
 		</StatTile>
 		<StatTile label="Weekly active" value={n(g.weeklyActive.current)}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge current={g.weeklyActive.current} previous={g.weeklyActive.previous} /><span>{pct(ratio(g.weeklyActive.current, g.people))} of everyone</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={g.weeklyActive.current} previous={g.weeklyActive.previous} /><span>{pct(ratio(g.weeklyActive.current, g.people))} of everyone</span></span>
 		</StatTile>
 		<StatTile label="Ran an agent in week 1" value={w1.current === null ? "None" : pct(w1.current)}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted">
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				{#if w1.current !== null && w1.previous !== null}<DeltaBadge kind="points" current={w1.current} previous={w1.previous} />{/if}
 				<span>{w1.current === null ? "Nobody joined in this period" : w1.previous === null ? "nobody joined before" : `was ${pct(w1.previous)}`}</span>
 			</span>
 		</StatTile>
 		<StatTile label="Waiting for access" value={n(g.waiting)}>
-			{#if g.waiting}<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 text-small text-accent-text hover:underline" onclick={() => admin.showUsers("waiting")}>Review</button>{:else}<span class="text-small text-fg-muted">Nobody waiting</span>{/if}
+			{#if g.waiting}<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text hover:underline" onclick={() => admin.showUsers("waiting")}>Review</button>{:else}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Nobody waiting</span>{/if}
 		</StatTile>
 	</div>
 	<div class="grid grid-cols-2 gap-3 max-md:grid-cols-1">
@@ -85,25 +85,25 @@
 					{@const now = ratio(g.funnel.current[step.key], g.funnel.current.signedUp)}
 					{@const was = ratio(g.funnel.previous[step.key], g.funnel.previous.signedUp)}
 					<li class="flex flex-col gap-1">
-						<span class="flex items-center gap-3 text-small">
+						<span class="flex items-center gap-3 text-(length:--text-sm)/(--lh)">
 							<span class="min-w-0 flex-1 text-fg">{step.label}</span>
 							<span class="font-medium tabular-nums text-fg">{n(g.funnel.current[step.key])}</span>
-							<span class="w-12 text-right tabular-nums text-fg-muted">{pct(now)}</span>
-							<span class="w-20 text-right tabular-nums text-fg-muted">was {pct(was)}</span>
+							<span class="w-12 text-right tabular-nums text-(--text-2)">{pct(now)}</span>
+							<span class="w-20 text-right tabular-nums text-(--text-2)">was {pct(was)}</span>
 						</span>
-						<span class="flex h-2 w-full overflow-hidden rounded-control bg-surface-hover" aria-hidden="true"><span class="h-full bg-gray-12" style="width:{now * 100}%"></span></span>
-						<span class="flex h-1.5 w-full overflow-hidden rounded-control" aria-hidden="true"><span class="h-full bg-gray-6" style="width:{was * 100}%"></span></span>
+						<span class="flex h-2 w-full overflow-hidden rounded-(--r-2) bg-(--hover)" aria-hidden="true"><span class="h-full bg-(--text)" style="width:{now * 100}%"></span></span>
+						<span class="flex h-1.5 w-full overflow-hidden rounded-(--r-2)" aria-hidden="true"><span class="h-full bg-(--line-strong)" style="width:{was * 100}%"></span></span>
 					</li>
 				{/each}
 			</ul>
-			<p class="m-0 pb-1 text-small text-fg-muted">Of the people who joined in each period. Someone who joined less than two weeks ago can still come back.</p>
+			<p class="m-0 pb-1 text-(length:--text-sm)/(--lh) text-(--text-2)">Of the people who joined in each period. Someone who joined less than two weeks ago can still come back.</p>
 		</InsightCard>
 	</div>
 	<InsightCard title="Who is still active, by the week they joined">
-		{#snippet aside()}<span class="text-small text-fg-muted">Ran an agent in that week</span>{/snippet}
+		{#snippet aside()}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Ran an agent in that week</span>{/snippet}
 		<div class="overflow-x-auto">
-			<table class="w-full border-collapse text-small" data-admin-cohorts>
-				<thead class="text-left text-fg-muted">
+			<table class="w-full border-collapse text-(length:--text-sm)/(--lh)" data-admin-cohorts>
+				<thead class="text-left text-(--text-2)">
 					<tr>
 						<th class="h-10 px-3 py-2 font-medium">Joined</th>
 						<th class="h-10 px-3 py-2 text-right font-medium">People</th>
@@ -119,7 +119,7 @@
 								{@const active = row.active[i]}
 								<td class="h-11 px-0.5 py-1">
 									{#if active !== undefined && row.people > 0}
-										<span class="flex h-9 items-center justify-center rounded-control tabular-nums text-accent-contrast" style={shade(ratio(active, row.people))} title="{active} of {row.people}">{pct(ratio(active, row.people))}</span>
+										<span class="flex h-9 items-center justify-center rounded-(--r-2) tabular-nums text-accent-contrast" style={shade(ratio(active, row.people))} title="{active} of {row.people}">{pct(ratio(active, row.people))}</span>
 									{/if}
 								</td>
 							{/each}

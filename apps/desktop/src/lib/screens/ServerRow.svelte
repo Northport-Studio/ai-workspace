@@ -26,10 +26,10 @@
 </script>
 
 <div class="flex w-full flex-col gap-4" data-server-row>
-	<p class="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted {align === 'center' ? 'justify-center' : ''}">
+	<p class="m-0 flex flex-wrap items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2) {align === 'center' ? 'justify-center' : ''}">
 		<span>Yard server</span>
-		<span class="inline-flex h-6 items-center gap-1.5 rounded-control border border-line bg-surface px-2 text-fg" data-server-api={server?.apiUrl ?? ""}>
-			<Icon name="globe" size={14} class="text-fg-muted" />{serverName(server)} · {KIND[server?.kind ?? "official"]}
+		<span class="inline-flex h-6 items-center gap-1.5 rounded-(--r-2) border border-line bg-(--panel) px-2 text-fg" data-server-api={server?.apiUrl ?? ""}>
+			<Icon name="globe" size={14} class="text-(--text-2)" />{serverName(server)} · {KIND[server?.kind ?? "official"]}
 		</span>
 		{#if server && !server.reachable}<Status label="Not answering" tone="danger" />{/if}
 		<button type="button" class="font-semibold text-accent-text hover:underline" aria-expanded={shown} onclick={() => (open = !shown)} data-server-change>{shown ? "Close" : "Change"}</button>

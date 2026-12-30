@@ -136,4 +136,9 @@
 		text-decoration: underline;
 		background: transparent;
 	}
+	/* `full`: Pane's `.p-btn.block`. Pane loads in the `base` layer, so Tailwind's `.block` utility (display: block)
+	   would win and drop the icon above the text; this rule is unlayered and keeps the button a flex row. */
+	.p-btn.block {
+		display: flex;
+	}
 </style>

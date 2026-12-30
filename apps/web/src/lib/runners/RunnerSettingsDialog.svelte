@@ -48,9 +48,9 @@
 			<div class="flex flex-col gap-[10px]" data-runner-setup={runner.id}>
 				{#if dialog.setup}
 					<RunnerSetupSteps result={dialog.setup} {runner} now={dialog.now} bind:platform={dialog.platform} bind:mode={dialog.machine} />
-					<p class="m-0 text-small text-fg-muted">The setup token in these commands connects the machine once; the machine then gets a token of its own. Until it has connected, these steps show here again.</p>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The setup token in these commands connects the machine once; the machine then gets a token of its own. Until it has connected, these steps show here again.</p>
 				{:else}
-					<p class="m-0 text-small text-fg-muted">Loading the setup steps…</p>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Loading the setup steps…</p>
 				{/if}
 			</div>
 		</DialogBody>
@@ -156,7 +156,7 @@
 		{/if}
 		{#snippet footer()}
 			<DialogFooter justify="between">
-				<span class="min-w-0 truncate text-small text-fg-muted" data-runner-settings-footer>{dialog.rotated ? "The old token no longer works" : canManage ? "Each section saves its own changes" : "Read only"}</span>
+				<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-runner-settings-footer>{dialog.rotated ? "The old token no longer works" : canManage ? "Each section saves its own changes" : "Read only"}</span>
 				<Button variant="secondary" size="sm" class="!px-[14px]" onclick={onclose}>Done</Button>
 			</DialogFooter>
 		{/snippet}

@@ -56,14 +56,14 @@
 		<Segmented items={FILTERS} value={filter} onchange={(v: string) => (filter = v as "all" | "problems")} role="radio" label="Which lines" />
 		<span class="flex-1"></span>
 		<Toggle checked={follow} label="Follow" onchange={onfollow} />
-		<span class="text-small text-fg-muted">Follow</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Follow</span>
 	</div>
-	<div class="max-h-[60vh] overflow-auto rounded-xl border border-line bg-surface p-3 font-mono text-small" data-log-lines>
+	<div class="max-h-[60vh] overflow-auto rounded-xl border border-line bg-(--panel) p-3 font-mono text-(length:--text-sm)/(--lh)" data-log-lines>
 		{#each shown as l, i (i)}
-			<p class="m-0 whitespace-pre-wrap break-all py-0.5"><span class="text-fg-muted">{l.time}</span> <span class={TONE[l.level] ?? "text-fg-muted"}>{l.level}</span> {l.text}</p>
+			<p class="m-0 whitespace-pre-wrap break-all py-0.5"><span class="text-(--text-2)">{l.time}</span> <span class={TONE[l.level] ?? "text-(--text-2)"}>{l.level}</span> {l.text}</p>
 		{:else}
-			<p class="m-0 text-fg-muted">{lines.length ? "No warnings or errors in the last lines." : "Nothing logged yet. Yard writes here once it has started on this computer."}</p>
+			<p class="m-0 text-(--text-2)">{lines.length ? "No warnings or errors in the last lines." : "Nothing logged yet. Yard writes here once it has started on this computer."}</p>
 		{/each}
 	</div>
-	<p class="m-0 text-small text-fg-muted">The same log as <code class="font-mono">yard runner service logs -f</code> in a terminal. Keys and tokens are taken out.</p>
+	<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The same log as <code class="font-mono">yard runner service logs -f</code> in a terminal. Keys and tokens are taken out.</p>
 </section>

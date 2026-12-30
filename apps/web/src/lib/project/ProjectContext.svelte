@@ -19,8 +19,8 @@
 	const canEdit = $derived(project.canEdit);
 	const narrow = $derived(project.phone);
 	const unmanaged = $derived(container.unmanagedWorktrees ?? []);
-	const HEAD = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover disabled:opacity-60 max-sm:h-11";
-	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
+	const HEAD = "inline-flex h-8 flex-none items-center gap-1.5 rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover) disabled:opacity-60 max-sm:h-11";
+	const LINK = "min-h-6 border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 	let fileInput = $state<HTMLInputElement | null>(null); // ui-state: the hidden file input's element
 
 	// The project's links: the doc it was started from (with the passage), what it mentions, what mentions it.
@@ -82,29 +82,29 @@
 
 <div class="flex min-w-0 flex-col gap-4 p-5 max-sm:p-4" data-project-context-tab>
 	{#if project.startedText || project.source}
-		<p class="m-0 text-small text-fg-muted" data-project-started>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-project-started>
 			{project.startedText}
 			{#if project.source}{" "}<button type="button" class={LINK} data-spec-source onclick={project.openSource}>Open it</button>{/if}
 		</p>
 	{/if}
 	<div class="flex min-w-0 flex-col gap-4" data-project-section="context" data-project-card="context" data-project-context id="context">
 	<div class="flex flex-wrap items-center justify-end gap-1">
-		{#if project.screenshots.length}<button type="button" class={HEAD} data-attached-screenshots onclick={() => project.showScreenshots()}><Icon name="image" size={16} class="text-fg-muted" />Screenshots ({project.screenshots.length})</button>{/if}
+		{#if project.screenshots.length}<button type="button" class={HEAD} data-attached-screenshots onclick={() => project.showScreenshots()}><Icon name="image" size={16} class="text-(--text-2)" />Screenshots ({project.screenshots.length})</button>{/if}
 		{#if canEdit}
-			{#if view}<button type="button" class={HEAD} data-context-add onclick={() => (project.picking = true)}><Icon name="plus" size={16} class="text-fg-muted" />Add blocks</button>{/if}
+			{#if view}<button type="button" class={HEAD} data-context-add onclick={() => (project.picking = true)}><Icon name="plus" size={16} class="text-(--text-2)" />Add blocks</button>{/if}
 			{#if container.status !== "creating"}
 				<button type="button" class={HEAD} disabled={project.attachments.uploading > 0 || project.offline} title={project.offline ? "The computer is offline: files can be attached when it is back." : undefined} data-context-attach onclick={() => fileInput?.click()}>
-					{#if project.attachments.uploading > 0}<Spinner size={14} />{:else}<Icon name="paperclip" size={16} class="text-fg-muted" />{/if}Attach
+					{#if project.attachments.uploading > 0}<Spinner size={14} />{:else}<Icon name="paperclip" size={16} class="text-(--text-2)" />{/if}Attach
 				</button>
 			{/if}
 			{#if container.status !== "creating"}
-				<button type="button" class={HEAD} data-attached-screenshot onclick={(event) => (project.shotAnchor = event.currentTarget)}><Icon name="monitor" size={16} class="text-fg-muted" />Take a screenshot</button>
+				<button type="button" class={HEAD} data-attached-screenshot onclick={(event) => (project.shotAnchor = event.currentTarget)}><Icon name="monitor" size={16} class="text-(--text-2)" />Take a screenshot</button>
 			{/if}
 			<span data-attached-to-context><Button variant="secondary" size="sm" disabled={!project.session.work} onclick={() => project.addAllToContext()}><Icon name="paperclip" size={14} />Add all to context</Button></span>
 		{/if}
 	</div>
 	{#if project.localEdits.length > 0 && canEdit}
-		<div class="flex flex-wrap items-center gap-2 rounded-panel bg-warn-bg px-4 py-2 text-small text-fg" data-local-edits={project.localEdits.length}>
+		<div class="flex flex-wrap items-center gap-2 rounded-(--r-3) bg-warn-bg px-4 py-2 text-(length:--text-sm)/(--lh) text-fg" data-local-edits={project.localEdits.length}>
 			<span class="min-w-0 flex-1 basis-[200px]">{plural(project.localEdits.length, "block")} edited here. The workspace still has the text from before.</span>
 			<Button variant="secondary" size="sm" disabled={project.syncing} onclick={() => void project.discardEdits()}>Discard</Button>
 			<Button variant="secondary" size="sm" loading={project.syncing} onclick={() => void project.syncEdits()}>Send back</Button>
@@ -112,8 +112,8 @@
 	{/if}
 	{#if !view || (view.canvas.sync !== "synced" && project.contextBlocks.length === 0)}
 		<ViewState viewState={view?.canvas.sync === "unavailable" ? "error" : "loading"} size="sm">
-			{#snippet loading()}<p class="m-0 flex items-center gap-2 px-1 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />{view ? "Reading what the project links." : "Setting up the project: its directory and the blocks it links."}</p>{/snippet}
-			{#snippet error()}<p class="m-0 px-1 text-body text-fg-muted" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the computer is offline." : "."}</p>{/snippet}
+			{#snippet loading()}<p class="m-0 flex items-center gap-2 px-1 text-(length:--text-md)/(--lh) text-(--text-2)" role="status" data-context-state="loading"><Spinner size={14} />{view ? "Reading what the project links." : "Setting up the project: its directory and the blocks it links."}</p>{/snippet}
+			{#snippet error()}<p class="m-0 px-1 text-(length:--text-md)/(--lh) text-(--text-2)" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the computer is offline." : "."}</p>{/snippet}
 			{#snippet children()}{/snippet}
 		</ViewState>
 	{/if}
@@ -127,23 +127,23 @@
 			{/if}
 		{/snippet}
 		{#snippet empty()}
-			<p class="m-0 px-4 py-3 text-body text-fg-muted" data-context-state="empty">Nothing is linked. {canEdit ? "Add blocks, or attach a file." : "The agent works from the spec alone."}</p>
+			<p class="m-0 px-4 py-3 text-(length:--text-md)/(--lh) text-(--text-2)" data-context-state="empty">Nothing is linked. {canEdit ? "Add blocks, or attach a file." : "The agent works from the spec alone."}</p>
 		{/snippet}
 	</AttachmentTable>
 	{#if project.attachments.uploading > 0}
-		<p class="m-0 flex items-center gap-2 px-1 text-small text-fg-muted" role="status" data-context-state="attaching"><Spinner size={14} />Attaching {plural(project.attachments.uploading, "file")}.</p>
+		<p class="m-0 flex items-center gap-2 px-1 text-(length:--text-sm)/(--lh) text-(--text-2)" role="status" data-context-state="attaching"><Spinner size={14} />Attaching {plural(project.attachments.uploading, "file")}.</p>
 	{/if}
-	<p class="m-0 px-1 text-small text-fg-muted">The agent reads what you add at its next step.</p>
+	<p class="m-0 px-1 text-(length:--text-sm)/(--lh) text-(--text-2)">The agent reads what you add at its next step.</p>
 	</div>
 
 	<section class="flex flex-col gap-2" aria-label="Kept with the project" data-kept-with-project>
-		<h2 class="m-0 text-body font-bold">Kept with the project</h2>
-		<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line p-0">
+		<h2 class="m-0 text-(length:--text-md)/(--lh) font-bold">Kept with the project</h2>
+		<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-(--r-3) border border-line p-0">
 			{#each KEPT as row (row.key)}
-				<li class="flex min-h-[41px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-small" data-kept={row.key}>
-					<Icon name={row.icon} size={16} class="flex-none text-fg-muted" />
+				<li class="flex min-h-[41px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-(length:--text-sm)/(--lh)" data-kept={row.key}>
+					<Icon name={row.icon} size={16} class="flex-none text-(--text-2)" />
 					<span class="min-w-0 flex-1 basis-[180px] font-medium">{row.name}</span>
-					<span class={["min-w-0 text-fg-muted", "mono" in row && row.mono && "font-mono"]}>{row.value}</span>
+					<span class={["min-w-0 text-(--text-2)", "mono" in row && row.mono && "font-mono"]}>{row.value}</span>
 				</li>
 			{/each}
 		</ul>
@@ -151,8 +151,8 @@
 
 	{#if project.outputCount > 0}
 		<section class="flex flex-col gap-2" id="made" aria-label="Made by this project" data-project-section="made" data-made={project.madeCount}>
-			<h2 class="m-0 text-body font-bold">Made by this project</h2>
-			<p class="m-0 text-small text-fg-muted">{project.madeWords}</p>
+			<h2 class="m-0 text-(length:--text-md)/(--lh) font-bold">Made by this project</h2>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{project.madeWords}</p>
 			<ProjectOutputs session={project.session} outputs={project.outputs} />
 		</section>
 	{/if}
@@ -180,14 +180,14 @@
 				{/snippet}</ResourceRow>
 			{:else}
 				{#if container.status === "creating" && !project.openable}
-					<p class="m-0 flex items-center gap-2 px-4 py-3 text-body text-fg-muted" role="status" data-worktrees-state="loading"><Spinner size={14} />Setting up the worktrees.</p>
+					<p class="m-0 flex items-center gap-2 px-4 py-3 text-(length:--text-md)/(--lh) text-(--text-2)" role="status" data-worktrees-state="loading"><Spinner size={14} />Setting up the worktrees.</p>
 				{:else}
-					<p class="m-0 px-4 py-3 text-body text-fg-muted" data-worktrees-state="empty">No repository is attached: the agent works in this project's own files.{canEdit ? " Add one to give it code to read or change." : ""}</p>
+					<p class="m-0 px-4 py-3 text-(length:--text-md)/(--lh) text-(--text-2)" data-worktrees-state="empty">No repository is attached: the agent works in this project's own files.{canEdit ? " Add one to give it code to read or change." : ""}</p>
 				{/if}
 			{/each}
 			{#if unmanaged.length}
 				<!-- Checkouts an agent made with `git worktree add`: Yard does not push them or show their changes. -->
-				<p class="m-0 border-t border-border px-4 pt-3 pb-1 text-small text-fg-muted" data-unmanaged-note>
+				<p class="m-0 border-t border-border px-4 pt-3 pb-1 text-(length:--text-sm)/(--lh) text-(--text-2)" data-unmanaged-note>
 					Not managed by Yard: {plural(unmanaged.length, "checkout")} made with <code>git worktree add</code> in this project's folder. Nothing in {unmanaged.length === 1 ? "it" : "them"} is pushed or shown under Changes until the work is moved to the project's branch.
 				</p>
 				{#each unmanaged as tree (tree.path)}
@@ -209,9 +209,9 @@
 {#if project.removingTree}
 	{@const tree = project.removingTree}
 	<ConfirmDialog title="Remove {tree.path}?" body="This runs git worktree remove on the checkout in this project's folder. {tree.branch ? `Its branch ${tree.branch} stays in the repository.` : 'It is detached, so it has no branch to keep.'}" confirmLabel="Remove checkout" tone="danger" busy={project.treeBusy === tree.path} oncancel={() => (project.removingTree = null)} onconfirm={() => void project.removeUnmanaged()}>
-		{#if tree.ahead}<p class="m-0 text-body text-warn-text" data-unmanaged-ahead>{plural(tree.ahead, "commit")} on {tree.branch} {tree.ahead === 1 ? "is" : "are"} not on the project's branch{tree.base ? ` ${tree.base}` : ""}. Move {tree.ahead === 1 ? "it" : "them"} there first if {tree.ahead === 1 ? "it is" : "they are"} wanted.</p>{/if}
-		{#if tree.ahead === null && tree.branch}<p class="m-0 text-body text-fg-muted" data-unmanaged-ahead>Yard could not tell whether {tree.branch} has commits the project's branch lacks.</p>{/if}
-		{#if tree.dirty}<p class="m-0 text-body text-warn-text" data-unmanaged-dirty>It has uncommitted changes. They are lost when it is removed.</p>{/if}
+		{#if tree.ahead}<p class="m-0 text-(length:--text-md)/(--lh) text-warn-text" data-unmanaged-ahead>{plural(tree.ahead, "commit")} on {tree.branch} {tree.ahead === 1 ? "is" : "are"} not on the project's branch{tree.base ? ` ${tree.base}` : ""}. Move {tree.ahead === 1 ? "it" : "them"} there first if {tree.ahead === 1 ? "it is" : "they are"} wanted.</p>{/if}
+		{#if tree.ahead === null && tree.branch}<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)" data-unmanaged-ahead>Yard could not tell whether {tree.branch} has commits the project's branch lacks.</p>{/if}
+		{#if tree.dirty}<p class="m-0 text-(length:--text-md)/(--lh) text-warn-text" data-unmanaged-dirty>It has uncommitted changes. They are lost when it is removed.</p>{/if}
 	</ConfirmDialog>
 {/if}
 {#if overwriting}

@@ -46,11 +46,11 @@
 		<li class="flex min-w-0 flex-col gap-2" data-app-diff-item={item.id} data-app-diff-kind={item.kind}>
 			<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
 				<span
-					class={cx("inline-grid size-5 flex-none place-items-center rounded-control font-mono text-small font-bold", item.kind === "add" ? "bg-ok-bg text-ok-text" : "bg-warn-bg text-warn-text")}
+					class={cx("inline-grid size-5 flex-none place-items-center rounded-(--r-2) font-mono text-(length:--text-sm)/(--lh) font-bold", item.kind === "add" ? "bg-ok-bg text-ok-text" : "bg-warn-bg text-warn-text")}
 					title={item.kind === "add" ? "New app" : "Changed app"}>{item.kind === "add" ? "A" : "M"}</span
 				>
-				<span class="text-body font-semibold text-fg">{item.name}</span>
-				{#if item.summary}<span class="min-w-0 flex-1 basis-[200px] text-small text-fg-muted">{item.summary}</span>{:else}<span class="flex-1"></span>{/if}
+				<span class="text-(length:--text-md)/(--lh) font-semibold text-fg">{item.name}</span>
+				{#if item.summary}<span class="min-w-0 flex-1 basis-[200px] text-(length:--text-sm)/(--lh) text-(--text-2)">{item.summary}</span>{:else}<span class="flex-1"></span>{/if}
 				{#if onapply || onreject}
 					<span class="flex flex-none items-center gap-1.5">
 						{#if onreject}<Button variant="secondary" size="sm" disabled={!!busy} loading={busy === `reject:${item.id}`} onclick={() => onreject(item.id)}>Reject</Button>{/if}
@@ -59,20 +59,20 @@
 				{/if}
 			</div>
 			{#if item.lines.length}
-				<div class="overflow-x-auto rounded-control border border-line py-1 font-mono text-small" style:--key-w="{width}ch">
+				<div class="overflow-x-auto rounded-(--r-2) border border-line py-1 font-mono text-(length:--text-sm)/(--lh)" style:--key-w="{width}ch">
 					{#each item.lines as line, i (i)}
 						<div class={cx("flex min-w-max gap-3 px-3 py-0.5", line.op === "+" ? "bg-ok-bg text-fg" : "bg-danger-bg text-fg")} data-app-diff-line={line.op}>
 							<span class={cx("w-3 flex-none", line.op === "+" ? "text-ok-text" : "text-danger-text")} aria-label={line.op === "+" ? "added" : "removed"}>{line.op === "+" ? "+" : "−"}</span>
-							<span class="w-[var(--key-w)] flex-none text-fg-muted">{line.key}</span>
+							<span class="w-[var(--key-w)] flex-none text-(--text-2)">{line.key}</span>
 							<span class="whitespace-pre">{line.text}</span>
 						</div>
 					{/each}
 				</div>
 			{:else}
-				<p class="m-0 text-small text-fg-muted">No change to its config.</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No change to its config.</p>
 			{/if}
 			{#if item.secrets?.length}
-				<p class="m-0 text-small text-fg-muted">Secrets it needs: <span class="font-mono text-fg">{item.secrets.join(", ")}</span> (names only; values are set on the Apps page)</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Secrets it needs: <span class="font-mono text-fg">{item.secrets.join(", ")}</span> (names only; values are set on the Apps page)</p>
 			{/if}
 		</li>
 	{/each}

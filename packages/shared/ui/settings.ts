@@ -20,3 +20,8 @@ export { default as StatTile } from "./settings/StatTile.svelte";
 export { default as TrendChart, type TrendSeries } from "./settings/TrendChart.svelte";
 export { type ChartTone } from "./settings/chart-tones.ts";
 export { default as UsageRow } from "./settings/UsageRow.svelte";
+// O8: the settings page's grouped nav, the unsaved-changes actions and the danger zone, plus the draft logic they read.
+export { default as SettingsNav, type SettingsNavGroup, type SettingsNavLink } from "./settings/SettingsNav.svelte";
+export { default as UnsavedBar } from "./settings/UnsavedBar.svelte";
+export { default as DangerZone, type DangerAction } from "./settings/DangerZone.svelte";
+export { SettingsForm, changedKeys, same as sameSetting } from "./settings/settings-form.svelte.ts";

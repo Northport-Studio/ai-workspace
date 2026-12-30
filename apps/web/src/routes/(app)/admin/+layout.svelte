@@ -80,11 +80,11 @@
 		<div class="flex flex-col gap-[8px]" data-page="admin-claim">
 			<h1 class="m-0 text-h2 font-semibold">Admin</h1>
 			{#if !admin.claim.open}
-				<p class="m-0 text-body text-fg-muted">This page is for the people who run this Yard instance. Ask one of them if you need something changed.</p>
+				<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">This page is for the people who run this Yard instance. Ask one of them if you need something changed.</p>
 			{:else if admin.claim.method === "button"}
-				<p class="m-0 text-body text-fg-muted">This instance has no admin yet, and it lets the first person in without a code (IGNORE_INITIAL_ADMIN). Become its admin?</p>
+				<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">This instance has no admin yet, and it lets the first person in without a code (IGNORE_INITIAL_ADMIN). Become its admin?</p>
 			{:else}
-				<p class="m-0 text-body text-fg-muted">This instance has no admin yet. Ask for a code: the server prints it to its console, so only someone who runs the server can finish.</p>
+				<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">This instance has no admin yet. Ask for a code: the server prints it to its console, so only someone who runs the server can finish.</p>
 			{/if}
 		</div>
 		{#if admin.claim.open}
@@ -95,8 +95,8 @@
 				<Button variant="primary" size="lg" full loading={admin.busy === "request"} onclick={() => void admin.requestCode()}>Request admin access</Button>
 			{:else}
 				<form class="contents" onsubmit={claim}>
-					<p class="m-0 text-body text-fg-muted">
-						Look in the API's log for <code class="font-mono text-fg-muted">admin claim code for …</code> (for example <code class="font-mono text-fg-muted">docker compose logs api</code>). It expires in 10 minutes.
+					<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">
+						Look in the API's log for <code class="font-mono text-(--text-2)">admin claim code for …</code> (for example <code class="font-mono text-(--text-2)">docker compose logs api</code>). It expires in 10 minutes.
 					</p>
 					<TextField label="Code from the server's console" name="admin-code" mono autofocus placeholder="0000-0000" value={admin.code} oninput={(v) => (admin.code = v)} />
 					<Button variant="primary" type="submit" size="lg" full loading={admin.busy === "claim"} disabled={admin.code.trim().length < 8}>Become admin</Button>

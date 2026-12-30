@@ -14,7 +14,7 @@
 	<div class="flex max-w-[44ch] flex-col items-center gap-3 text-center">
 		<Icon name="puzzle" size={24} />
 		<h1 class="m-0 text-h3 font-semibold">No page here</h1>
-		<p class="m-0 text-body text-fg-muted">No mod on in this workspace has a page at this address. A mod that had one may have been turned off or removed.</p>
+		<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">No mod on in this workspace has a page at this address. A mod that had one may have been turned off or removed.</p>
 		<div class="flex gap-2">
 			<Button variant="primary" size="sm" href={home}>Home</Button>
 			<Button size="sm" href={`${home}/mods`}>Mods</Button>

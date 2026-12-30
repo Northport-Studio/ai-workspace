@@ -15,7 +15,7 @@
 {#if variant === "field"}
 	<button
 		type="button"
-		class="flex h-10 w-[320px] min-w-0 items-center gap-2 rounded-control border border-gray-9 bg-surface px-3 text-left text-body text-fg-muted transition-colors duration-150 hover:bg-surface-hover max-[899px]:hidden"
+		class="flex h-10 w-[320px] min-w-0 items-center gap-2 rounded-(--r-2) border border-(--text-3) bg-(--panel) px-3 text-left text-(length:--text-md)/(--lh) text-(--text-2) transition-colors duration-150 hover:bg-(--hover) max-[899px]:hidden"
 		aria-label="Search the docs"
 		aria-keyshortcuts="/"
 		aria-haspopup="dialog"
@@ -25,7 +25,7 @@
 	>
 		<Icon name="search" size={16} class="flex-none" />
 		<span class="min-w-0 flex-1 truncate">Search the docs</span>
-		<kbd class="flex-none rounded-control border border-line-strong px-1.5 text-small" aria-hidden="true">/</kbd>
+		<kbd class="flex-none rounded-(--r-2) border border-line-strong px-1.5 text-(length:--text-sm)/(--lh)" aria-hidden="true">/</kbd>
 	</button>
 {:else}
 	<IconButton label="Search the docs" shortcut="/" size={44} class="min-[900px]:hidden" haspopup="dialog" expanded={open} data-docs-search-icon onclick={onopen}>

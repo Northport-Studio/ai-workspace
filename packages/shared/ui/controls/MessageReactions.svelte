@@ -19,8 +19,8 @@
 			<button
 				type="button"
 				class={cx(
-					"flex items-center gap-1 rounded-full border px-2 py-0.5 text-small",
-					reaction.mine ? "border-accent bg-accent/10 text-fg" : "border-line text-fg-muted hover:bg-surface-hover",
+					"flex items-center gap-1 rounded-full border px-2 py-0.5 text-(length:--text-sm)/(--lh)",
+					reaction.mine ? "border-accent bg-accent/10 text-fg" : "border-line text-(--text-2) hover:bg-(--hover)",
 				)}
 				aria-pressed={reaction.mine}
 				aria-label={`${reaction.emoji} ${reaction.count}${reaction.mine ? ", yours" : ""}`}

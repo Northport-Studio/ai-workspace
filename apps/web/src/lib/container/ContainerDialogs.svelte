@@ -111,7 +111,7 @@
 	>
 		{#if openChildren && !closeRefusal}
 			<fieldset class="m-0 flex flex-col gap-2 border-none p-0" data-close-children={closeChildren}>
-				<legend class="mb-2 p-0 text-small font-bold text-fg">Its {openChildren === 1 ? "sub-project" : `${openChildren} sub-projects`}</legend>
+				<legend class="mb-2 p-0 text-(length:--text-sm)/(--lh) font-bold text-fg">Its {openChildren === 1 ? "sub-project" : `${openChildren} sub-projects`}</legend>
 				<RadioCard name="close-children" value="keep" label="Keep them open" description="They move up a level and go on as they are." checked={closeChildren === "keep"} onselect={() => (closeChildren = "keep")} />
 				<RadioCard name="close-children" value="close" label={openChildren === 1 ? "Close it too" : `Close all ${openChildren} too`} description="Each is closed as this one is: archived, and reopenable." checked={closeChildren === "close"} onselect={() => (closeChildren = "close")} />
 			</fieldset>
@@ -130,15 +130,15 @@
 		oncancel={cancel}
 	>
 		{#if doomedSummary}
-			<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-3" data-delete-summary aria-live="polite">
-				<p class="m-0 text-small font-semibold text-fg">Done so far</p>
+			<div class="flex flex-col gap-2 rounded-(--r-3) border border-line bg-(--panel) p-3" data-delete-summary aria-live="polite">
+				<p class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-fg">Done so far</p>
 				{#if doomedSummary.plan}
-					<p class="m-0 text-body text-fg" data-delete-plan={`${doomedSummary.plan.done}/${doomedSummary.plan.total}`}>{doomedSummary.plan.line}</p>
+					<p class="m-0 text-(length:--text-md)/(--lh) text-fg" data-delete-plan={`${doomedSummary.plan.done}/${doomedSummary.plan.total}`}>{doomedSummary.plan.line}</p>
 					<PlanBar done={doomedSummary.plan.done} active={doomedSummary.plan.active} total={doomedSummary.plan.total} unit={doomedSummary.plan.unit} warn={doomedSummary.plan.warn} />
 				{/if}
-				{#if doomedSummary.now}<p class="m-0 text-small text-fg-muted [overflow-wrap:anywhere]" data-delete-now>{doomedSummary.now}{doomedSummary.updated ? `, ${relativeTime(doomedSummary.updated)}` : ""}</p>{/if}
-				{#if doomedSummary.criteria}<p class="m-0 text-small text-fg-muted">{doomedSummary.criteria}</p>{/if}
-				{#each doomedSummary.warnings as warning (warning)}<p class="m-0 text-small text-warn-text">{warning}</p>{/each}
+				{#if doomedSummary.now}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2) [overflow-wrap:anywhere]" data-delete-now>{doomedSummary.now}{doomedSummary.updated ? `, ${relativeTime(doomedSummary.updated)}` : ""}</p>{/if}
+				{#if doomedSummary.criteria}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{doomedSummary.criteria}</p>{/if}
+				{#each doomedSummary.warnings as warning (warning)}<p class="m-0 text-(length:--text-sm)/(--lh) text-warn-text">{warning}</p>{/each}
 			</div>
 		{/if}
 	</ConfirmDialog>
@@ -149,7 +149,7 @@
 	<Modal width={520} label="Unmerged monitors" sheet onclose={() => outputs.answer(null)} data-unmerged-outputs={outputs.action}>
 		<DialogHeader title={`"${outputsTitle}" made monitors that are not merged`} description={outputs.message} />
 		<DialogBody>
-			<p class="m-0 text-body text-fg">Merging turns the ready ones on in the workspace and puts their blocks on a canvas. Ones that still need values cannot be merged: they are deleted with the project either way.</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-fg">Merging turns the ready ones on in the workspace and puts their blocks on a canvas. Ones that still need values cannot be merged: they are deleted with the project either way.</p>
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => outputs.answer(null)}>Cancel</Button>

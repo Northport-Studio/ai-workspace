@@ -103,7 +103,7 @@
 				onchange={(value) => (checkout = value as typeof checkout)}
 			/>
 		</div>
-		{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}
+		{#if error}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{error}</p>{/if}
 	</DialogBody>
 	<DialogFooter>
 		<Button variant="secondary" disabled={busy} onclick={() => onclose(null)}>Cancel</Button>

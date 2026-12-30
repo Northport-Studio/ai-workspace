@@ -44,25 +44,25 @@
 </script>
 
 {#snippet row(step: PlanStep)}
-	<div class={cx("flex items-center gap-2.5 text-body", step.state === "pending" ? "text-fg-muted" : step.state === "blocked" ? "text-warn-text" : "text-fg")} data-plan-step={step.state}>
+	<div class={cx("flex items-center gap-2.5 text-(length:--text-md)/(--lh)", step.state === "pending" ? "text-(--text-2)" : step.state === "blocked" ? "text-warn-text" : "text-fg")} data-plan-step={step.state}>
 		{#if step.state === "running"}
 			<Spinner />
 		{:else}
-			<span class={cx("grid w-4 flex-none place-items-center", step.state === "done" ? "text-ok-text" : step.state === "blocked" ? "text-warn-text" : "text-fg-muted")}><Icon name={step.state === "done" ? "check" : step.state === "blocked" ? "alert" : "circle"} size={16} label={step.state === "done" ? "Done" : step.state === "blocked" ? "Blocked" : "To do"} /></span>
+			<span class={cx("grid w-4 flex-none place-items-center", step.state === "done" ? "text-ok-text" : step.state === "blocked" ? "text-warn-text" : "text-(--text-2)")}><Icon name={step.state === "done" ? "check" : step.state === "blocked" ? "alert" : "circle"} size={16} label={step.state === "done" ? "Done" : step.state === "blocked" ? "Blocked" : "To do"} /></span>
 		{/if}
 		<span class="min-w-0 flex-1">{step.text}</span>
-		{#if step.kind}<span class="flex-none text-small text-fg-muted">{step.kind}</span>{/if}
+		{#if step.kind}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{step.kind}</span>{/if}
 	</div>
-	{#if step.note}<div class="-mt-1 whitespace-pre-line pl-[26px] text-small text-fg-muted">{step.note}</div>{/if}
+	{#if step.note}<div class="-mt-1 whitespace-pre-line pl-[26px] text-(length:--text-sm)/(--lh) text-(--text-2)">{step.note}</div>{/if}
 {/snippet}
 
 <Card class="mb-1.5">
-	{#snippet head()}<span class="font-medium text-fg">{label}</span> <span class="font-normal text-fg-muted">({meta})</span>{/snippet}
-	{#snippet actions()}<span class="tabular-nums font-normal text-fg-muted">{doneCount}/{all.length} steps</span>{/snippet}
+	{#snippet head()}<span class="font-medium text-fg">{label}</span> <span class="font-normal text-(--text-2)">({meta})</span>{/snippet}
+	{#snippet actions()}<span class="tabular-nums font-normal text-(--text-2)">{doneCount}/{all.length} steps</span>{/snippet}
 	{#each groups as group, i (group.id)}
 		{#if group.title}
 			{@const done = group.steps.filter((s) => s.state === "done").length}
-			<div class={cx("flex items-center gap-2 text-small font-medium", i > 0 && "mt-1 border-t border-line pt-2", group.current ? "text-fg" : "text-fg-muted")} data-plan-phase={i + 1}>
+			<div class={cx("flex items-center gap-2 text-(length:--text-sm)/(--lh) font-medium", i > 0 && "mt-1 border-t border-line pt-2", group.current ? "text-fg" : "text-(--text-2)")} data-plan-phase={i + 1}>
 				<span class="min-w-0 flex-1 truncate">Phase {i + 1}: {group.title}</span>
 				{#if group.commit && done === group.steps.length}<span class="flex-none font-mono font-normal text-ok-text" title="Committed as {group.commit}">{group.commit}</span>{/if}
 				<span class="flex-none tabular-nums">{done}/{group.steps.length}</span>

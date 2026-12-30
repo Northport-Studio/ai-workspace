@@ -51,9 +51,9 @@
 	{:else if vault.data?.vault}
 		<SettingsPanel>
 			<div class="flex min-w-0 flex-col gap-[4px]">
-				<span class="text-small text-fg-muted">Fingerprint</span>
-				<span class="font-mono text-body text-fg" data-vault-fingerprint={vault.data.vault.fingerprint}>{vault.data.vault.fingerprint}</span>
-				<span class="text-small text-fg-muted">A computer that holds the vault logs the same fingerprint when it loads it (<span class="font-mono">vault_loaded</span>).</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Fingerprint</span>
+				<span class="font-mono text-(length:--text-md)/(--lh) text-fg" data-vault-fingerprint={vault.data.vault.fingerprint}>{vault.data.vault.fingerprint}</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">A computer that holds the vault logs the same fingerprint when it loads it (<span class="font-mono">vault_loaded</span>).</span>
 			</div>
 			{#if vault.data.canManage && vault.data.reachable}
 				<div><Button variant="secondary" size="sm" loading={vault.busy === "rotate"} onclick={() => (view.rotating = true)}>Rotate vault</Button></div>

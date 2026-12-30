@@ -10,4 +10,4 @@
 	};
 </script>
 
-<div class="w-fit rounded-panel border border-line bg-surface shadow-overlay"><TabCard {...CARDS[scenario] ?? CARDS.project!} /></div>
+<div class="w-fit rounded-(--r-3) border border-line bg-(--panel) shadow-overlay"><TabCard {...CARDS[scenario] ?? CARDS.project!} /></div>

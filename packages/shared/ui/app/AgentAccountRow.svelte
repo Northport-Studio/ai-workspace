@@ -52,12 +52,12 @@
 <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-0.5 py-2.5" data-agent-auth={auth}>
 	<div class="flex min-w-[150px] flex-1 flex-col gap-1">
 		<div class="flex min-w-0 items-center gap-2">
-			<span class="min-w-0 truncate text-body font-medium text-fg">{agentName}</span>
+			<span class="min-w-0 truncate text-(length:--text-md)/(--lh) font-medium text-fg">{agentName}</span>
 			{#if active && status === "active"}<Tag>In use</Tag>{/if}
 		</div>
-		{#if showLabel}<span class="truncate text-small text-fg-muted">{label}</span>{/if}
-		{#if email}<span class="truncate text-small text-fg-muted" data-agent-email title="The {agentName} account it is signed in as">{email}</span>{/if}
-		{#if byKey && status === "expired"}<span class="text-small text-warn-text" role="status">The provider rejected this key.</span>{/if}
+		{#if showLabel}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{label}</span>{/if}
+		{#if email}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-agent-email title="The {agentName} account it is signed in as">{email}</span>{/if}
+		{#if byKey && status === "expired"}<span class="text-(length:--text-sm)/(--lh) text-warn-text" role="status">The provider rejected this key.</span>{/if}
 	</div>
 	{#if pinned}
 		<span class="max-w-[220px] truncate" title={`Runs only in ${pinnedTo.join(", ")}`} data-agent-pinned>

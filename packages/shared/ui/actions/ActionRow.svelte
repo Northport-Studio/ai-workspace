@@ -47,17 +47,17 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its ⋯ button opens -->
-<div class="group relative flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 py-3 pl-6 pr-3 hover:bg-surface-hover focus-within:bg-surface-hover" oncontextmenu={context} data-action-row={title}>
+<div class="group relative flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 py-3 pl-6 pr-3 hover:bg-(--hover) focus-within:bg-(--hover)" oncontextmenu={context} data-action-row={title}>
 	{#if drag}<DragHandle {drag} />{/if}
 	<div class="flex min-w-[16rem] flex-[2_1_18rem] items-start gap-3">
-		<span class="grid size-9 flex-none place-items-center rounded-control border border-line bg-bg-subtle text-fg-muted"><Icon name={icon} size={16} /></span>
+		<span class="grid size-9 flex-none place-items-center rounded-(--r-2) border border-line bg-bg-subtle text-(--text-2)"><Icon name={icon} size={16} /></span>
 		<div class="flex min-w-0 flex-col gap-0.5">
-			<a {href} class="min-w-0 truncate text-body font-semibold text-fg no-underline hover:underline" data-action-title>{title}</a>
-			<span class="min-w-0 text-small text-fg-muted">{line}</span>
-			{#if commit}<span class="flex min-w-0 items-center gap-1 font-mono text-small text-fg-muted" data-action-commit><Icon name="git-commit-horizontal" size={12} class="flex-none" /><span class="truncate">{commit}</span></span>{/if}
+			<a {href} class="min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold text-fg no-underline hover:underline" data-action-title>{title}</a>
+			<span class="min-w-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{line}</span>
+			{#if commit}<span class="flex min-w-0 items-center gap-1 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" data-action-commit><Icon name="git-commit-horizontal" size={12} class="flex-none" /><span class="truncate">{commit}</span></span>{/if}
 		</div>
 	</div>
-	<div class="flex min-w-0 flex-[1_1_12rem] items-center gap-1.5 text-small text-fg-muted" data-action-trigger><Icon name={trigger.icon} size={14} class="flex-none" /><span class="min-w-0">{trigger.text}</span></div>
+	<div class="flex min-w-0 flex-[1_1_12rem] items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-action-trigger><Icon name={trigger.icon} size={14} class="flex-none" /><span class="min-w-0">{trigger.text}</span></div>
 	<div class="flex min-w-0 flex-[1_1_12rem] flex-wrap items-center gap-1.5">
 		{#each badges as badge (badge.kind + (badge.label ?? ""))}<ActionBadge kind={badge.kind} label={badge.label} />{/each}
 	</div>

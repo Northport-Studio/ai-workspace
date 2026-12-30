@@ -45,5 +45,5 @@
 			/>
 		{/each}
 	</div>
-	<p class="m-0 mt-[14px] text-small text-fg-muted">More services, MCP servers, plugins and skills are planned. Keys are sealed on the server and used only by the API; agents and browsers never see them.</p>
+	<p class="m-0 mt-[14px] text-(length:--text-sm)/(--lh) text-(--text-2)">More services, MCP servers, plugins and skills are planned. Keys are sealed on the server and used only by the API; agents and browsers never see them.</p>
 {/if}

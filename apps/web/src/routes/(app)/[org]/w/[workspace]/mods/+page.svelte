@@ -122,7 +122,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="mods">
 	<header class="flex flex-none flex-wrap items-center gap-3 border-b border-line px-5 py-3 max-sm:px-4">
 		<h1 class="m-0 text-h3 font-bold">Mods</h1>
-		<span class="text-small text-fg-muted" data-mods-count>{list.counts.on} on · {list.counts.off} off</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-mods-count>{list.counts.on} on · {list.counts.off} off</span>
 		<div class="max-sm:order-last max-sm:w-full max-sm:overflow-x-auto"><Segmented items={SCOPES} value={list.scope} onchange={scopeTo} role="tabs" size="sm" label="Whose mods" /></div>
 		<span class="flex-1"></span>
 		<Button variant="ghost" size="sm" href="/docs/mods/mods">How mods work</Button>
@@ -133,8 +133,8 @@
 	<div class="flex min-h-0 flex-1">
 		<div class="min-h-0 min-w-0 flex-1 overflow-y-auto" data-scroll>
 			<div class="mx-auto flex w-full max-w-[880px] flex-col gap-5 px-6 pb-16 pt-5 max-sm:px-4">
-				<div class="flex items-center gap-4 rounded-panel border border-line px-4 py-3 max-sm:flex-col max-sm:items-start" data-mods-basic>
-					<p class="m-0 flex-1 text-small text-fg-muted"><b class="text-fg">Everything in Yard is a mod</b>, even the sidebar and the composer. All are on unless you switch them off. Switch them off one by one to get back to a plain chat; your data stays.</p>
+				<div class="flex items-center gap-4 rounded-(--r-3) border border-line px-4 py-3 max-sm:flex-col max-sm:items-start" data-mods-basic>
+					<p class="m-0 flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)"><b class="text-fg">Everything in Yard is a mod</b>, even the sidebar and the composer. All are on unless you switch them off. Switch them off one by one to get back to a plain chat; your data stays.</p>
 					<Button variant="secondary" size="sm" onclick={() => (list.offOnly = !list.offOnly)} data-mods-off>{list.offOnly ? "Show all" : "Show what's off"}</Button>
 				</div>
 
@@ -143,7 +143,7 @@
 				{/if}
 
 				{#if projectName}
-					<p class="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted" data-mods-project>
+					<p class="m-0 flex flex-wrap items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-mods-project>
 						As {projectName} sees them, with the mods in its repo's <code>.yard/mods</code>. <a href={`${base}/mods`}>All of the workspace's</a>
 						<Button variant="ghost" size="sm" loading={list.reloading} onclick={() => void list.reload()} data-mods-reload><Icon name="refresh-cw" size={16} />Reload</Button>
 					</p>
@@ -152,7 +152,7 @@
 				<div class="flex flex-wrap gap-2" role="group" aria-label="Kinds" data-mods-kinds>
 					{#each list.chips as chip (chip.id)}
 						{@const on = list.kind === chip.id}
-						<button type="button" class="inline-flex h-8 items-center rounded-control border px-3 text-small {on ? 'border-fg bg-fg text-bg' : 'border-line bg-bg text-fg-muted hover:bg-surface-hover'}" aria-pressed={on} onclick={() => list.setKind(chip.id)} data-mods-kind={chip.id}>
+						<button type="button" class="inline-flex h-8 items-center rounded-(--r-2) border px-3 text-(length:--text-sm)/(--lh) {on ? 'border-fg bg-fg text-bg' : 'border-line bg-bg text-(--text-2) hover:bg-(--hover)'}" aria-pressed={on} onclick={() => list.setKind(chip.id)} data-mods-kind={chip.id}>
 							{chip.label}{#if chip.id === "all"}&nbsp;{chip.count}{/if}
 						</button>
 					{/each}
@@ -160,16 +160,16 @@
 
 				{#if list.pending.length}
 					<section class="flex flex-col gap-1" aria-labelledby="mods-pending" data-mods-pending>
-						<h2 id="mods-pending" class="m-0 text-small font-semibold text-fg-muted">Being made · {list.pending.length}</h2>
+						<h2 id="mods-pending" class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Being made · {list.pending.length}</h2>
 						<ul class="m-0 flex list-none flex-col divide-y divide-line p-0">
 							{#each list.pending as mod (mod.id)}
 								<li data-mod-pending={mod.id}>
-									<a href={`${base}/mods/${mod.id}/edit`} class="flex min-w-0 items-center gap-3 rounded-control px-3 py-2.5 text-fg no-underline hover:bg-surface-hover">
-										<span class="flex size-8 flex-none items-center justify-center rounded-control border border-line text-fg-muted"><Icon name="pencil" size={16} /></span>
-										<span class="min-w-0 flex-1 truncate text-small"><span class="font-semibold">{mod.name}</span><span class="text-fg-muted"> · {mod.summary}{mod.by ? ` · ${mod.by}` : ""}</span></span>
+									<a href={`${base}/mods/${mod.id}/edit`} class="flex min-w-0 items-center gap-3 rounded-(--r-2) px-3 py-2.5 text-fg no-underline hover:bg-(--hover)">
+										<span class="flex size-8 flex-none items-center justify-center rounded-(--r-2) border border-line text-(--text-2)"><Icon name="pencil" size={16} /></span>
+										<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh)"><span class="font-semibold">{mod.name}</span><span class="text-(--text-2)"> · {mod.summary}{mod.by ? ` · ${mod.by}` : ""}</span></span>
 										<Status tone={mod.status === "refining" ? "info" : "warn"} label={mod.status === "refining" ? "Sent back" : "Draft to review"} />
 										{#if mod.problems}<Status tone="danger" label={`${mod.problems} problem${mod.problems === 1 ? "" : "s"}`} />{/if}
-										<span class="flex-none text-small text-accent-text">Open editor</span>
+										<span class="flex-none text-(length:--text-sm)/(--lh) text-accent-text">Open editor</span>
 									</a>
 								</li>
 							{/each}
@@ -178,19 +178,19 @@
 				{/if}
 
 				{#if list.loading}
-					<p class="m-0 text-body text-fg-muted">Loading mods…</p>
+					<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">Loading mods…</p>
 				{:else if list.error}
-					<p class="m-0 text-body text-danger" role="alert">{list.error}</p>
+					<p class="m-0 text-(length:--text-md)/(--lh) text-danger" role="alert">{list.error}</p>
 				{:else if !list.shown.length}
-					<p class="m-0 text-body text-fg-muted">{list.offOnly ? "Nothing here is off." : "No mod here yet."}</p>
+					<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">{list.offOnly ? "Nothing here is off." : "No mod here yet."}</p>
 				{:else}
 					{@const sections = list.sections}
 					{#if sections.builtIn.length}
 						<section class="flex flex-col gap-1" aria-labelledby="mods-builtin" data-mods-builtin>
-							<h2 id="mods-builtin" class="m-0 text-small font-semibold text-fg-muted">Built into Yard · made with the same parts as yours</h2>
+							<h2 id="mods-builtin" class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Built into Yard · made with the same parts as yours</h2>
 							{@render rows(sections.builtIn)}
 							{#if sections.hidden.length}
-								<button type="button" class="border-t border-line bg-transparent px-3 py-2.5 text-left text-small text-fg-muted hover:text-fg" onclick={() => (list.allBuiltIn = true)} data-mods-more>
+								<button type="button" class="border-t border-line bg-transparent px-3 py-2.5 text-left text-(length:--text-sm)/(--lh) text-(--text-2) hover:text-fg" onclick={() => (list.allBuiltIn = true)} data-mods-more>
 									+ {sections.hidden.length} more built in: {sections.hidden.slice(0, 7).map((m) => m.name).join(", ")}{sections.hidden.length > 7 ? "…" : ""}
 								</button>
 							{/if}
@@ -198,7 +198,7 @@
 					{/if}
 					{#if sections.added.length}
 						<section class="flex flex-col gap-1" aria-labelledby="mods-added" data-mods-added>
-							<h2 id="mods-added" class="m-0 text-small font-semibold text-fg-muted">Added</h2>
+							<h2 id="mods-added" class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Added</h2>
 							{@render rows(sections.added)}
 						</section>
 					{/if}
@@ -211,7 +211,7 @@
 			{#if picked}<button type="button" class="fixed inset-0 z-30 bg-scrim lg:hidden" aria-label="Close" onclick={() => select(null)}></button>{/if}
 			{@const mod = selected}
 			<aside
-				class="min-h-0 w-[380px] flex-none overflow-y-auto border-l border-line bg-bg max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[85vh] max-lg:w-full max-lg:rounded-t-panel max-lg:border-l-0 max-lg:border-t max-lg:shadow-overlay {picked ? '' : 'max-lg:hidden'}"
+				class="min-h-0 w-[380px] flex-none overflow-y-auto border-l border-line bg-bg max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[85vh] max-lg:w-full max-lg:rounded-t-(--r-3) max-lg:border-l-0 max-lg:border-t max-lg:shadow-overlay {picked ? '' : 'max-lg:hidden'}"
 				aria-label={`${selected.name}`}
 				data-mods-panel
 			>

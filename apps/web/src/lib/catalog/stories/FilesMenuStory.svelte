@@ -32,8 +32,8 @@
 
 <div class="flex flex-col items-start gap-3">
 	{#if kind === "FilesViewMenu"}
-		<div class={["flex w-[260px] items-center justify-between rounded-panel border border-line px-3 py-1", tone === "paper" ? "bg-surface" : "bg-bg"]}>
-			<span class="text-small font-bold text-fg">Files</span>
+		<div class={["flex w-[260px] items-center justify-between rounded-(--r-3) border border-line px-3 py-1", tone === "paper" ? "bg-(--panel)" : "bg-bg"]}>
+			<span class="text-(length:--text-sm)/(--lh) font-bold text-fg">Files</span>
 			<FilesViewMenu {tone} showHidden={hidden} onshowhiddenchange={(value) => ((hidden = value), (last = value ? "show hidden files" : "hide hidden files"))} />
 		</div>
 	{:else}
@@ -52,5 +52,5 @@
 			/>
 		{/if}
 	{/if}
-	{#if last}<span class="text-small text-fg-muted">{last}</span>{/if}
+	{#if last}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{last}</span>{/if}
 </div>

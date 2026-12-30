@@ -81,7 +81,7 @@
 		aria-modal="true"
 		aria-label={label}
 		tabindex="-1"
-		class={["frame-stone absolute bottom-0 left-0 top-0 flex w-[min(320px,85vw)] flex-col overflow-hidden bg-surface pb-[var(--safe-bottom)] pl-[var(--safe-left)] pt-[var(--safe-top)] text-fg shadow-overlay outline-none touch-pan-y [&_*]:touch-pan-y", pull === 0 && "transition-transform duration-150"]}
+		class={["frame-stone absolute bottom-0 left-0 top-0 flex w-[min(320px,85vw)] flex-col overflow-hidden bg-(--panel) pb-[var(--safe-bottom)] pl-[var(--safe-left)] pt-[var(--safe-top)] text-fg shadow-overlay outline-none touch-pan-y [&_*]:touch-pan-y", pull === 0 && "transition-transform duration-150"]}
 		style="transform:translateX({pull}px)"
 		data-drawer
 		data-tap-region={label}

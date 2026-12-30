@@ -44,7 +44,7 @@
 <!-- The value chip and its Edit button stay together when the row wraps on a narrow screen. -->
 {#snippet editable(field: "name" | "slug", value: string)}
 	<div class="flex min-w-0 items-center gap-[10px]">
-		<span class="min-w-0 truncate rounded-control bg-bg px-2 py-1 text-small text-fg {field === 'slug' ? 'font-mono' : ''}">{value}</span>
+		<span class="min-w-0 truncate rounded-(--r-2) bg-bg px-2 py-1 text-(length:--text-sm)/(--lh) text-fg {field === 'slug' ? 'font-mono' : ''}">{value}</span>
 		<Button variant="secondary" size="sm" onclick={() => edit(field)}>Edit</Button>
 	</div>
 {/snippet}
@@ -84,7 +84,7 @@
 		</SettingRow>
 
 		{#if !orgState.isAdmin}
-			<p class="m-0 text-small text-fg-muted">Only admins can change these settings.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Only admins can change these settings.</p>
 		{/if}
 
 		{#if org.role === "owner"}
@@ -107,7 +107,7 @@
 			>
 				<DialogHeader title="Delete {org.name}?" />
 				<DialogBody>
-					<p class="m-0 text-body text-fg">
+					<p class="m-0 text-(length:--text-md)/(--lh) text-fg">
 						This removes the organization with its workspaces, members and pending invites for everyone. It cannot be undone.
 					</p>
 					<TextField label="Type {org.name} to confirm" name="confirm-name" autocomplete="off" error={view.deleteError} value={view.deleteText} oninput={(v) => (view.deleteText = v)} />

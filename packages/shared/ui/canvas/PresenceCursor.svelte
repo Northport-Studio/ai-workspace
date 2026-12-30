@@ -32,7 +32,7 @@
 	<svg width="16" height="18" viewBox="0 0 16 18" class={cx("block", arrow)}>
 		<path d="M1.5 1.2l12.2 6.5-5.4 1.5-2.6 5.2z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
 	</svg>
-	<span class={cx("absolute left-[12px] top-[15px] whitespace-nowrap rounded-control px-1.5 py-0.5 text-small font-semibold text-avatar-fg", colorClass)}>
+	<span class={cx("absolute left-[12px] top-[15px] whitespace-nowrap rounded-(--r-2) px-1.5 py-0.5 text-(length:--text-sm)/(--lh) font-semibold text-avatar-fg", colorClass)}>
 		{name}
 	</span>
 </div>

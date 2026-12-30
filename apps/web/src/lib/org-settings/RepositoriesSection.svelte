@@ -48,16 +48,16 @@
 			<SettingsPanel variant="list" data-installations>
 				{#each github.installations as installation, i (installation.id)}
 					<div class={["flex flex-wrap items-center gap-x-[11px] gap-y-[6px] px-[2px] py-[10px]", i > 0 && "border-t border-line"]}>
-						<span class="flex-none text-fg-muted"><Icon name="github" size={16} /></span>
+						<span class="flex-none text-(--text-2)"><Icon name="github" size={16} /></span>
 						<span class="flex min-w-[140px] flex-1 flex-wrap items-baseline gap-x-[8px]">
-							<span class="text-body font-semibold">{installation.accountLogin}</span>
-							<span class="text-small text-fg-muted">{ACCOUNT_TYPE[installation.accountType] ?? installation.accountType}</span>
+							<span class="text-(length:--text-md)/(--lh) font-semibold">{installation.accountLogin}</span>
+							<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{ACCOUNT_TYPE[installation.accountType] ?? installation.accountType}</span>
 						</span>
 						{#if installation.suspended}<Status tone="warn" label="Suspended" />{:else}<Status tone="ok" label="Installed" />{/if}
 						{#if orgState.isAdmin}<Button variant="ghost" size="sm" onclick={() => (view.removingInstallation = installation)}>Remove</Button>{/if}
 					</div>
 				{:else}
-					<p class="m-0 px-[2px] py-[12px] text-small text-fg-muted">
+					<p class="m-0 px-[2px] py-[12px] text-(length:--text-sm)/(--lh) text-(--text-2)">
 						The GitHub App is not installed for {org.name} yet. {orgState.isAdmin ? "Install it to choose which repositories Yard can see." : "Ask an admin to install it."}
 					</p>
 				{/each}
@@ -66,7 +66,7 @@
 						<Button variant={github.installations.length ? "secondary" : "primary"} size="sm" loading={github.busy === "install"} onclick={install}>
 							{github.installations.length ? "Install on another account" : "Install GitHub App"}
 						</Button>
-						<span class="min-w-[180px] flex-1 text-small text-fg-muted">Opens GitHub, where you pick the account and its repositories.</span>
+						<span class="min-w-[180px] flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)">Opens GitHub, where you pick the account and its repositories.</span>
 					</div>
 				{/if}
 			</SettingsPanel>
@@ -99,7 +99,7 @@
 						{#if repo.parent}
 							<!-- A fork: its branches are pushed to it, its pull requests can go to what it was forked from. -->
 							<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] px-[2px] pb-[10px] pl-[30px]" data-repo-fork={repo.slug}>
-								<span class="min-w-[180px] flex-1 text-small text-fg-muted">
+								<span class="min-w-[180px] flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 									Fork of <span class="font-mono text-fg">{repo.parent}</span>. Pull requests open on <span class="font-mono text-fg">{repo.pullsTo}</span>{repo.pullsTo === repo.parent ? ", from your fork's branch" : ""}.
 								</span>
 								{#if org.role !== "viewer"}
@@ -120,20 +120,20 @@
 					{@const configs = orgApps.configs.get(repo.slug) ?? []}
 					<li class={["flex flex-col gap-[4px] px-[2px] py-[10px]", i > 0 && "border-t border-line"]} data-org-apps-repo={repo.slug}>
 						<div class="flex flex-wrap items-center gap-[8px]">
-							<span class="min-w-0 flex-1 truncate font-mono text-small font-semibold">{repo.fullName}</span>
+							<span class="min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh) font-semibold">{repo.fullName}</span>
 							{#if orgState.isAdmin}<Button variant="ghost" size="sm" onclick={() => orgApps.add(repo.slug)}><Icon name="plus" size={16} />Add app</Button>{/if}
 						</div>
 						{#each configs as config (config.id)}
 							<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] pl-[12px]">
-								<span class="font-mono text-small">{config.name}</span>
-								<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{config.spec.kind === "database" && config.spec.engine ? `Database, ${config.spec.engine}` : config.spec.kind.charAt(0).toUpperCase() + config.spec.kind.slice(1)}{config.disabled ? ", hidden" : ""}</span>
+								<span class="font-mono text-(length:--text-sm)/(--lh)">{config.name}</span>
+								<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{config.spec.kind === "database" && config.spec.engine ? `Database, ${config.spec.engine}` : config.spec.kind.charAt(0).toUpperCase() + config.spec.kind.slice(1)}{config.disabled ? ", hidden" : ""}</span>
 								{#if orgState.isAdmin}
 									<Button variant="ghost" size="sm" onclick={() => orgApps.edit(config)}>Edit</Button>
 									<Button variant="ghost" size="sm" loading={orgApps.busy === config.id} onclick={() => void orgApps.remove(config)}>Delete</Button>
 								{/if}
 							</div>
 						{:else}
-							<span class="pl-[12px] text-small text-fg-muted">No default apps.</span>
+							<span class="pl-[12px] text-(length:--text-sm)/(--lh) text-(--text-2)">No default apps.</span>
 						{/each}
 					</li>
 				{/each}

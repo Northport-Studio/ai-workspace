@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { SITE } from "./content.ts";
+	import { canonicalUrl, jsonLdHtml } from "./seo.ts";
 
 	interface Props {
 		title: string;
@@ -12,9 +13,8 @@
 
 	let { title, description, path, schema = [] }: Props = $props();
 
-	const url = $derived(`${SITE.url}${path === "/" ? "/" : path}`);
-	// `<` is escaped so text inside the data can never close the script element.
-	const jsonLd = $derived(schema.map((item) => `<script type="application/ld+json">${JSON.stringify(item).replace(/</g, "\\u003c")}</` + "script>").join(""));
+	const url = $derived(canonicalUrl(path));
+	const jsonLd = $derived(jsonLdHtml(schema));
 </script>
 
 <svelte:head>
@@ -30,7 +30,7 @@
 	<meta property="og:image" content={SITE.image} />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
-	<meta property="og:image:alt" content="Yard: a shared canvas, a spec, and agents that ship it" />
+	<meta property="og:image:alt" content="Yard: every project linked, with agents that run where you do" />
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content={title} />
 	<meta name="twitter:description" content={description} />

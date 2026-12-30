@@ -149,9 +149,9 @@
 	bind:this={trigger}
 	type="button"
 	class={cx(
-		"relative inline-flex min-w-0 items-center gap-2 rounded-control border text-body transition-colors duration-150",
+		"relative inline-flex min-w-0 items-center gap-2 rounded-(--r-2) border text-(length:--text-md)/(--lh) transition-colors duration-150",
 		sidebar ? (phone ? "h-11 w-full px-2" : "h-9 w-full px-2") : phone ? "h-11 px-1.5" : "h-10 px-2",
-		open ? "border-line-strong bg-surface-active" : "border-transparent hover:bg-surface-hover",
+		open ? "border-line-strong bg-(--press)" : "border-transparent hover:bg-(--hover)",
 		current && "after:absolute after:inset-x-2 after:-bottom-2 after:h-0.5 after:bg-accent-text",
 		klass,
 	)}
@@ -167,14 +167,14 @@
 >
 	{#if sidebar}
 		<Logo markOnly size={22} />
-		<span class="min-w-0 flex-1 truncate text-left text-body font-bold text-fg">{workspace}</span>
+		<span class="min-w-0 flex-1 truncate text-left text-(length:--text-md)/(--lh) font-bold text-fg">{workspace}</span>
 		{#if sidebar.dot}<Dot tone={sidebar.dot} label={sidebar.dotLabel} data-runner-dot={sidebar.dot} />{/if}
 	{:else if part === "org" && title}
-		<Icon name={title.icon} size={16} class="flex-none text-fg-muted" />
+		<Icon name={title.icon} size={16} class="flex-none text-(--text-2)" />
 		<span class="min-w-0 truncate font-semibold text-fg">{title.label}</span>
 	{:else if part === "org"}
 		<Avatar name={org.name} seed={org.id} size={24} square letters={1} />
-		<span class="min-w-0 truncate text-fg-muted">{org.name}</span>
+		<span class="min-w-0 truncate text-(--text-2)">{org.name}</span>
 	{:else if part === "workspace"}
 		<span class="min-w-0 truncate font-semibold text-fg">{workspace}</span>
 	{:else}
@@ -184,31 +184,31 @@
 		<!-- A breadcrumb segment, or the sidebar's button: its name is above. -->
 	{:else if phone}
 		<span class="flex min-w-0 flex-col items-start text-left leading-tight">
-			<span class="max-w-full truncate text-small text-fg-muted">{org.name}</span>
+			<span class="max-w-full truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{org.name}</span>
 			<span class="max-w-full truncate font-semibold text-fg">{workspace}</span>
 		</span>
 	{:else}
-		<span class="min-w-0 truncate text-fg-muted">{org.name}</span>
-		<span class="flex-none text-fg-muted" aria-hidden="true">/</span>
+		<span class="min-w-0 truncate text-(--text-2)">{org.name}</span>
+		<span class="flex-none text-(--text-2)" aria-hidden="true">/</span>
 		<span class="min-w-0 truncate font-medium text-fg">{workspace}</span>
 	{/if}
-	<Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />
+	<Icon name="chevron-down" size={16} class="flex-none text-(--text-2)" />
 </button>
 
 {#snippet searchField()}
-	<label data-field="box" class="flex h-10 items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
-		<Icon name="search" size={16} class="flex-none text-fg-muted" />
+	<label data-field="box" class="flex h-10 items-center gap-2 rounded-(--r-2) border border-(--text-3) bg-(--panel) px-3">
+		<Icon name="search" size={16} class="flex-none text-(--text-2)" />
 		<span class="sr-only">{searchLabel}</span>
 		<input
 			bind:this={search}
 			type="search"
-			class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none! placeholder:text-fg-muted"
+			class="min-w-0 flex-1 border-none bg-transparent text-(length:--text-md)/(--lh) text-fg outline-none! placeholder:text-(--text-2)"
 			placeholder={searchLabel}
 			value={query}
 			oninput={(e) => onquery(e.currentTarget.value)}
 			data-nav-stop
 		/>
-		{#if !phone}<kbd class="flex-none rounded-control border border-line-strong px-1.5 text-small text-fg-muted" aria-hidden="true">/</kbd>{/if}
+		{#if !phone}<kbd class="flex-none rounded-(--r-2) border border-line-strong px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)" aria-hidden="true">/</kbd>{/if}
 	</label>
 {/snippet}
 
@@ -216,8 +216,8 @@
 	<a
 		href={item.href}
 		class={cx(
-			"flex min-h-14 min-w-0 flex-col justify-center gap-0.5 rounded-control px-3 py-2 text-body text-fg no-underline transition-colors duration-150",
-			item.current ? "bg-surface-active" : phone ? "hover:bg-surface-hover" : "bg-bg-subtle hover:bg-surface-hover",
+			"flex min-h-14 min-w-0 flex-col justify-center gap-0.5 rounded-(--r-2) px-3 py-2 text-(length:--text-md)/(--lh) text-fg no-underline transition-colors duration-150",
+			item.current ? "bg-(--press)" : phone ? "hover:bg-(--hover)" : "bg-bg-subtle hover:bg-(--hover)",
 		)}
 		aria-current={item.current ? "page" : undefined}
 		data-nav-stop
@@ -227,19 +227,19 @@
 		<span class="flex min-w-0 items-center gap-2">
 			<span class="min-w-0 flex-1 truncate font-medium">{item.name}</span>
 			{#if item.current}
-				{#if phone}<Icon name="check" size={16} class="flex-none text-fg" />{:else}<span class="flex-none text-small font-medium text-fg">Open</span>{/if}
+				{#if phone}<Icon name="check" size={16} class="flex-none text-fg" />{:else}<span class="flex-none text-(length:--text-sm)/(--lh) font-medium text-fg">Open</span>{/if}
 			{:else if item.status}<Status label={item.status.label} tone={item.status.tone} />{/if}
 		</span>
-		{#if item.detail}<span class="min-w-0 truncate text-small text-fg-muted">{item.detail}</span>{/if}
-		{#if item.meta}<span class={cx("flex min-w-0 items-center gap-1.5 text-small text-fg-muted", item.mono && "font-mono")}><Icon name="server" size={14} class="flex-none" /><span class="truncate">{item.meta}</span></span>{/if}
+		{#if item.detail}<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{item.detail}</span>{/if}
+		{#if item.meta}<span class={cx("flex min-w-0 items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)", item.mono && "font-mono")}><Icon name="server" size={14} class="flex-none" /><span class="truncate">{item.meta}</span></span>{/if}
 	</a>
 {/snippet}
 
 {#snippet workspaceList()}
 	{#if loading && workspaces.length === 0}
-		<div class="flex items-center gap-2 px-2 py-4 text-small text-fg-muted"><Spinner size={14} />Loading</div>
+		<div class="flex items-center gap-2 px-2 py-4 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner size={14} />Loading</div>
 	{:else if workspaces.length === 0}
-		<p class="m-0 px-2 py-4 text-small text-fg-muted" data-nav-empty>{query ? "No workspaces match." : "No workspaces yet."}</p>
+		<p class="m-0 px-2 py-4 text-(length:--text-sm)/(--lh) text-(--text-2)" data-nav-empty>{query ? "No workspaces match." : "No workspaces yet."}</p>
 	{:else}
 		<ul class={cx("m-0 grid list-none gap-1 p-0", phone ? "grid-cols-1" : "grid-cols-1 min-[560px]:grid-cols-2")} aria-labelledby="{uid}-ws">
 			{#each workspaces as item (item.id)}
@@ -252,11 +252,11 @@
 {#snippet actionLink(action: NavMenuAction, klass: string, short = false)}
 	{#if action.href}
 		<a href={action.href} class={klass} data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
-			{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-fg-muted" />{/if}<span class="truncate">{short ? (action.short ?? action.label) : action.label}</span>
+			{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-(--text-2)" />{/if}<span class="truncate">{short ? (action.short ?? action.label) : action.label}</span>
 		</a>
 	{:else}
 		<button type="button" class={cx(klass, "border-none bg-transparent text-left")} data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
-			{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-fg-muted" />{/if}<span class="truncate">{short ? (action.short ?? action.label) : action.label}</span>
+			{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-(--text-2)" />{/if}<span class="truncate">{short ? (action.short ?? action.label) : action.label}</span>
 		</button>
 	{/if}
 {/snippet}
@@ -271,7 +271,7 @@
 		aria-label={part === "org" ? "Switch organisation" : part === "workspace" ? "Switch workspace" : "Switch organisation or workspace"}
 		tabindex="-1"
 		class={cx(
-			"z-[70] flex flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay",
+			"z-[70] flex flex-col overflow-hidden rounded-(--r-3) border border-line bg-(--panel) text-fg shadow-overlay",
 			part === "org" ? "max-h-[min(600px,calc(100dvh-80px))] w-[min(340px,calc(100vw-16px))]" : part === "workspace" ? "h-[min(520px,calc(100dvh-80px))] w-[min(580px,calc(100vw-16px))]" : "h-[min(520px,calc(100dvh-80px))] w-[min(760px,calc(100vw-16px))]",
 		)}
 		data-nav-panel={part === "org" ? "orgs" : "context"}
@@ -281,11 +281,11 @@
 		<div class="flex min-h-0 flex-1 border-t border-line max-[560px]:flex-col">
 			{#if showOrgs}
 			<div class={cx("flex flex-none flex-col gap-1 overflow-y-auto p-3", part === "org" ? "w-full" : "w-[240px] bg-bg-subtle max-[560px]:w-full")} data-context-orgs>
-				<h3 class="m-0 px-2 pb-1 text-small font-medium text-fg-muted">Organisations</h3>
+				<h3 class="m-0 px-2 pb-1 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Organisations</h3>
 				{#each orgs as item (item.id)}
 					<a
 						href={item.href}
-						class={cx("flex items-center gap-2.5 rounded-control px-2 py-2 text-fg no-underline transition-colors duration-150", item.current ? "bg-surface-active" : previewing && item.id === shownOrg?.id ? "bg-surface-hover" : "hover:bg-surface-hover")}
+						class={cx("flex items-center gap-2.5 rounded-(--r-2) px-2 py-2 text-fg no-underline transition-colors duration-150", item.current ? "bg-(--press)" : previewing && item.id === shownOrg?.id ? "bg-(--hover)" : "hover:bg-(--hover)")}
 						aria-current={item.current ? "page" : undefined}
 						aria-controls="{uid}-ws-list"
 						aria-expanded={item.id === shownOrg?.id}
@@ -300,15 +300,15 @@
 						<Avatar name={item.name} seed={item.id} size={28} square letters={1} />
 						<span class="flex min-w-0 flex-1 flex-col">
 							<span class="truncate font-medium">{item.name}</span>
-							{#if item.detail}<span class="truncate text-small text-fg-muted">{item.detail}</span>{/if}
+							{#if item.detail}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{item.detail}</span>{/if}
 						</span>
-						{#if !showWorkspaces}{#if item.current}<Icon name="check" size={16} class="flex-none text-fg" />{/if}{:else if item.id === shownOrg?.id}<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />{/if}
+						{#if !showWorkspaces}{#if item.current}<Icon name="check" size={16} class="flex-none text-fg" />{/if}{:else if item.id === shownOrg?.id}<Icon name="chevron-right" size={16} class="flex-none text-(--text-2)" />{/if}
 					</a>
 				{/each}
 				{#if orgActions.length}
 					<span class="my-1 h-px flex-none bg-line" aria-hidden="true"></span>
 					{#each orgActions as action (action.id)}
-						{@render actionLink(action, "flex h-9 items-center gap-2 rounded-control px-2 text-body text-fg no-underline transition-colors duration-150 hover:bg-surface-hover")}
+						{@render actionLink(action, "flex h-9 items-center gap-2 rounded-(--r-2) px-2 text-(length:--text-md)/(--lh) text-fg no-underline transition-colors duration-150 hover:bg-(--hover)")}
 					{/each}
 				{/if}
 			</div>
@@ -316,14 +316,14 @@
 			{#if showWorkspaces}
 			<div id="{uid}-ws-list" class="flex min-h-0 min-w-0 flex-1 flex-col p-3" data-context-workspaces={shownOrg?.id ?? org.id}>
 				<div class="flex flex-none items-center gap-2 px-2 pb-2">
-					<h3 id="{uid}-ws" class="m-0 min-w-0 flex-1 truncate text-small font-medium text-fg-muted">Workspaces in {shownOrg?.name ?? org.name}</h3>
-					<a href={allHref} class="flex-none text-small font-medium text-accent-text no-underline hover:underline" data-nav-stop data-nav-action="all" onclick={() => close(false)}>All workspaces</a>
+					<h3 id="{uid}-ws" class="m-0 min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Workspaces in {shownOrg?.name ?? org.name}</h3>
+					<a href={allHref} class="flex-none text-(length:--text-sm)/(--lh) font-medium text-accent-text no-underline hover:underline" data-nav-stop data-nav-action="all" onclick={() => close(false)}>All workspaces</a>
 				</div>
 				<div class="min-h-0 flex-1 overflow-y-auto" aria-busy={loading || undefined}>{@render workspaceList()}</div>
 				{#if actions.length && !previewing}
 					<div class="mt-3 flex flex-none flex-wrap items-center gap-1 border-t border-line px-1 pt-3">
 						{#each actions as action (action.id)}
-							{@render actionLink(action, "flex h-9 items-center gap-2 rounded-control px-2 text-body text-fg no-underline transition-colors duration-150 hover:bg-surface-hover")}
+							{@render actionLink(action, "flex h-9 items-center gap-2 rounded-(--r-2) px-2 text-(length:--text-md)/(--lh) text-fg no-underline transition-colors duration-150 hover:bg-(--hover)")}
 						{/each}
 					</div>
 				{/if}
@@ -340,12 +340,12 @@
 			<div class="flex flex-col gap-3 px-3 pt-3">
 				{@render searchField()}
 				<div class="flex flex-col gap-1.5">
-					<h3 class="m-0 px-1 text-small font-medium text-fg-muted">Organisation</h3>
+					<h3 class="m-0 px-1 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Organisation</h3>
 					<div class="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1" data-context-orgs>
 						{#each orgs as item (item.id)}
 							<a
 								href={item.href}
-								class={cx("flex h-12 max-w-[220px] flex-none items-center gap-2 rounded-control border px-2 text-fg no-underline", item.current ? "border-line-strong bg-surface-active" : "border-line hover:bg-surface-hover")}
+								class={cx("flex h-12 max-w-[220px] flex-none items-center gap-2 rounded-(--r-2) border px-2 text-fg no-underline", item.current ? "border-line-strong bg-(--press)" : "border-line hover:bg-(--hover)")}
 								aria-current={item.current ? "page" : undefined}
 								data-nav-stop
 								data-nav-org={item.id}
@@ -354,7 +354,7 @@
 								<Avatar name={item.name} seed={item.id} size={28} square letters={1} />
 								<span class="flex min-w-0 flex-col leading-tight">
 									<span class="truncate font-medium">{item.name}</span>
-									{#if item.detail}<span class="truncate text-small text-fg-muted">{item.detail.split(" · ")[0]}</span>{/if}
+									{#if item.detail}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{item.detail.split(" · ")[0]}</span>{/if}
 								</span>
 							</a>
 						{/each}
@@ -363,8 +363,8 @@
 			</div>
 			<div class="mt-2 flex flex-col border-t border-line px-1 pt-2">
 				<div class="flex items-center gap-2 px-3 pb-1">
-					<h3 id="{uid}-ws" class="m-0 min-w-0 flex-1 truncate text-small font-medium text-fg-muted">Workspaces in {currentOrg?.name ?? org.name}</h3>
-					<a href={allHref} class="flex min-h-11 flex-none items-center text-small font-medium text-accent-text no-underline" data-nav-action="all" onclick={() => close(false)}>All</a>
+					<h3 id="{uid}-ws" class="m-0 min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Workspaces in {currentOrg?.name ?? org.name}</h3>
+					<a href={allHref} class="flex min-h-11 flex-none items-center text-(length:--text-sm)/(--lh) font-medium text-accent-text no-underline" data-nav-action="all" onclick={() => close(false)}>All</a>
 				</div>
 				<div aria-busy={loading || undefined}>{@render workspaceList()}</div>
 			</div>
@@ -372,7 +372,7 @@
 			{#if orgActions.length || actions.length > 2}
 				<div class="mt-2 flex flex-col border-t border-line p-1 pt-2">
 					{#each [...actions.slice(2), ...orgActions] as action (action.id)}
-						{@render actionLink(action, "flex min-h-11 items-center gap-2 rounded-control px-3 text-body text-fg no-underline hover:bg-surface-hover")}
+						{@render actionLink(action, "flex min-h-11 items-center gap-2 rounded-(--r-2) px-3 text-(length:--text-md)/(--lh) text-fg no-underline hover:bg-(--hover)")}
 					{/each}
 				</div>
 			{/if}
@@ -380,7 +380,7 @@
 		{#if actions.length}
 			<div class="flex flex-none gap-2 border-t border-line p-3">
 				{#each actions.slice(0, 2) as action (action.id)}
-					{@render actionLink(action, "flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body font-medium text-fg no-underline hover:bg-surface-hover", true)}
+					{@render actionLink(action, "flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-md)/(--lh) font-medium text-fg no-underline hover:bg-(--hover)", true)}
 				{/each}
 			</div>
 		{/if}

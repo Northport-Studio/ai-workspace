@@ -34,7 +34,7 @@
 		</Banner>
 	{/if}
 	{#if !agents.loaded}
-		<div class="flex flex-col gap-[9px] rounded-panel border border-line bg-surface px-[15px] py-[15px]" aria-busy="true" aria-label="Loading">
+		<div class="flex flex-col gap-[9px] rounded-(--r-3) border border-line bg-(--panel) px-[15px] py-[15px]" aria-busy="true" aria-label="Loading">
 			<Skeleton width={130} />
 			<Skeleton width={200} />
 		</div>
@@ -43,7 +43,7 @@
 			<EmptyState title="No agents connected">Add Claude Code, Codex or Cursor: sign in once, or paste an API key. Chats and projects then run with your account.</EmptyState>
 		</div>
 	{:else}
-		<ul class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface px-[13px] py-[2px]" data-agent-list>
+		<ul class="m-0 flex list-none flex-col rounded-(--r-3) border border-line bg-(--panel) px-[13px] py-[2px]" data-agent-list>
 			{#each agents.accounts as account, i (account.id)}
 				<li class={i > 0 ? "border-t border-line" : ""}>
 					<AgentAccountRow

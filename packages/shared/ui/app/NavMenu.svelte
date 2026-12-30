@@ -151,8 +151,8 @@
 	bind:this={trigger}
 	type="button"
 	class={cx(
-		"relative inline-flex h-10 min-w-0 items-center gap-2 rounded-control px-2.5 text-body transition-colors duration-150 max-sm:h-11",
-		open ? "bg-surface-active text-fg" : "text-fg hover:bg-surface-hover",
+		"relative inline-flex h-10 min-w-0 items-center gap-2 rounded-(--r-2) px-2.5 text-(length:--text-md)/(--lh) transition-colors duration-150 max-sm:h-11",
+		open ? "bg-(--press) text-fg" : "text-fg hover:bg-(--hover)",
 		// A switcher's name truncates where the bar is narrow, rather than running over what follows.
 		kind === "switcher" ? "flex-initial font-medium" : "flex-none",
 		current && "after:absolute after:inset-x-2.5 after:-bottom-2 after:h-0.5 after:bg-accent-text",
@@ -168,8 +168,8 @@
 >
 	{@render lead?.()}
 	<span class="truncate">{label}</span>
-	{#if count !== undefined}<span class="flex-none rounded-control bg-surface-hover px-1.5 text-small text-fg-muted" aria-hidden={countLabel ? "true" : undefined}>{count}</span>{/if}
-	<Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />
+	{#if count !== undefined}<span class="flex-none rounded-(--r-2) bg-(--hover) px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)" aria-hidden={countLabel ? "true" : undefined}>{count}</span>{/if}
+	<Icon name="chevron-down" size={16} class="flex-none text-(--text-2)" />
 </button>
 
 {#if open}
@@ -178,49 +178,49 @@
 		<div bind:this={panel} id="{uid}-panel" class="flex max-h-[min(560px,calc(100dvh-80px))] overflow-hidden max-sm:flex-col" data-nav-panel={id} onkeydown={keydown}>
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 			<div class="p-3 pb-2">
-				<label data-field="box" class="flex h-10 items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
-					<Icon name="search" size={16} class="flex-none text-fg-muted" />
+				<label data-field="box" class="flex h-10 items-center gap-2 rounded-(--r-2) border border-(--text-3) bg-(--panel) px-3">
+					<Icon name="search" size={16} class="flex-none text-(--text-2)" />
 					<span class="sr-only">{searchLabel}</span>
 					<input
 						bind:this={search}
 						type="search"
-						class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none! placeholder:text-fg-muted"
+						class="min-w-0 flex-1 border-none bg-transparent text-(length:--text-md)/(--lh) text-fg outline-none! placeholder:text-(--text-2)"
 						placeholder={searchLabel}
 						value={query}
 						oninput={(e) => onquery(e.currentTarget.value)}
 						data-nav-stop
 					/>
-					<kbd class="flex-none rounded-control border border-line-strong px-1.5 text-small text-fg-muted" aria-hidden="true">/</kbd>
+					<kbd class="flex-none rounded-(--r-2) border border-line-strong px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)" aria-hidden="true">/</kbd>
 				</label>
 			</div>
 			<div class="min-h-0 flex-1 overflow-y-auto px-3 pb-3" aria-busy={loading || undefined}>
 				{#if loading && total === 0}
-					<div class="flex items-center gap-2 px-2 py-4 text-small text-fg-muted"><Spinner size={14} />Loading</div>
+					<div class="flex items-center gap-2 px-2 py-4 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner size={14} />Loading</div>
 				{:else if total === 0}
-					<p class="m-0 px-2 py-4 text-small text-fg-muted" data-nav-empty>{empty}</p>
+					<p class="m-0 px-2 py-4 text-(length:--text-sm)/(--lh) text-(--text-2)" data-nav-empty>{empty}</p>
 				{:else}
 					{#each shown as group, g (group.heading ?? g)}
 						<section class="flex flex-col gap-1 pt-2 first:pt-0">
-							{#if group.heading}<h3 class="m-0 px-2 pb-1 text-small font-medium text-fg-muted" id="{uid}-g{g}">{group.heading}</h3>{/if}
+							{#if group.heading}<h3 class="m-0 px-2 pb-1 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)" id="{uid}-g{g}">{group.heading}</h3>{/if}
 							<ul class="m-0 grid list-none grid-cols-1 gap-1 p-0 min-[560px]:grid-cols-2" aria-labelledby={group.heading ? `${uid}-g${g}` : undefined}>
 								{#each group.items as item (item.id)}
 									<li class="min-w-0">
 										{#snippet card()}
 											<span class="flex min-w-0 items-center gap-2">
-												{#if item.icon}<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />{/if}
+												{#if item.icon}<Icon name={item.icon} size={16} class="flex-none text-(--text-2)" />{/if}
 												<span class="min-w-0 flex-1 truncate font-medium">{item.name}</span>
 												{#if item.status}<Status label={item.status.label} tone={item.status.tone} />{/if}
-												{#if item.current}<span class="flex-none text-small font-medium text-fg">Open</span>{/if}
+												{#if item.current}<span class="flex-none text-(length:--text-sm)/(--lh) font-medium text-fg">Open</span>{/if}
 											</span>
-											{#if item.detail}<span class="min-w-0 truncate text-small text-fg-muted">{item.detail}</span>{/if}
-											{#if item.meta}<span class={cx("min-w-0 truncate text-small text-fg-muted", item.mono && "font-mono")}>{item.meta}</span>{/if}
+											{#if item.detail}<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{item.detail}</span>{/if}
+											{#if item.meta}<span class={cx("min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)", item.mono && "font-mono")}>{item.meta}</span>{/if}
 										{/snippet}
 										{#if item.href}
 											<a
 												href={item.href}
 												class={cx(
-													"flex min-h-14 min-w-0 flex-col justify-center gap-0.5 rounded-control px-3 py-2 text-body text-fg no-underline transition-colors duration-150",
-													item.current ? "bg-surface-active" : "bg-bg-subtle hover:bg-surface-hover",
+													"flex min-h-14 min-w-0 flex-col justify-center gap-0.5 rounded-(--r-2) px-3 py-2 text-(length:--text-md)/(--lh) text-fg no-underline transition-colors duration-150",
+													item.current ? "bg-(--press)" : "bg-bg-subtle hover:bg-(--hover)",
 												)}
 												aria-current={item.current ? "page" : undefined}
 												data-nav-stop
@@ -231,8 +231,8 @@
 											<button
 												type="button"
 												class={cx(
-													"flex min-h-14 w-full min-w-0 flex-col justify-center gap-0.5 rounded-control border-none px-3 py-2 text-left text-body text-fg transition-colors duration-150",
-													item.current ? "bg-surface-active" : "bg-bg-subtle hover:bg-surface-hover",
+													"flex min-h-14 w-full min-w-0 flex-col justify-center gap-0.5 rounded-(--r-2) border-none px-3 py-2 text-left text-(length:--text-md)/(--lh) text-fg transition-colors duration-150",
+													item.current ? "bg-(--press)" : "bg-bg-subtle hover:bg-(--hover)",
 												)}
 												aria-current={item.current ? "true" : undefined}
 												data-nav-stop
@@ -252,16 +252,16 @@
 			<div class="flex w-full flex-none flex-col gap-1 bg-bg-subtle p-3 sm:w-[220px]">
 				{#each actions as action (action.id)}
 					{#if action.href}
-						<a href={action.href} class="flex h-10 items-center gap-2 rounded-control px-2.5 text-body text-fg no-underline transition-colors duration-150 hover:bg-surface-hover max-sm:h-11" data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
-							{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-fg-muted" />{/if}{action.label}
+						<a href={action.href} class="flex h-10 items-center gap-2 rounded-(--r-2) px-2.5 text-(length:--text-md)/(--lh) text-fg no-underline transition-colors duration-150 hover:bg-(--hover) max-sm:h-11" data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
+							{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-(--text-2)" />{/if}{action.label}
 						</a>
 					{:else}
-						<button type="button" class="flex h-10 items-center gap-2 rounded-control border-none bg-transparent px-2.5 text-left text-body text-fg transition-colors duration-150 hover:bg-surface-hover max-sm:h-11" data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
-							{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-fg-muted" />{/if}{action.label}
+						<button type="button" class="flex h-10 items-center gap-2 rounded-(--r-2) border-none bg-transparent px-2.5 text-left text-(length:--text-md)/(--lh) text-fg transition-colors duration-150 hover:bg-(--hover) max-sm:h-11" data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
+							{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-(--text-2)" />{/if}{action.label}
 						</button>
 					{/if}
 				{/each}
-				{#if description}<p class="m-0 mt-auto px-2.5 pt-3 text-small text-fg-muted">{description}</p>{/if}
+				{#if description}<p class="m-0 mt-auto px-2.5 pt-3 text-(length:--text-sm)/(--lh) text-(--text-2)">{description}</p>{/if}
 			</div>
 		{/if}
 		</div>

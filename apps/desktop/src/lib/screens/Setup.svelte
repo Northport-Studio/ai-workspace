@@ -44,14 +44,14 @@
 </script>
 
 <section class="mx-auto flex w-full max-w-3xl flex-col gap-4 py-6" data-screen="setup">
-	<ol class="m-0 flex list-none flex-wrap gap-2 p-0 text-small text-fg-muted" aria-label="Setup steps">
+	<ol class="m-0 flex list-none flex-wrap gap-2 p-0 text-(length:--text-sm)/(--lh) text-(--text-2)" aria-label="Setup steps">
 		{#each steps as s, i (s)}
 			<li class={i === current ? "font-semibold text-fg" : ""} aria-current={i === current ? "step" : undefined}>{i > 0 ? "· " : ""}{s}</li>
 		{/each}
 	</ol>
 	<div>
 		<h1 class="m-0 text-h2 font-bold">Getting this computer ready</h1>
-		<p class="m-0 mt-1 text-fg-muted">You chose to run workspaces here. Yard checks what it needs and installs what is missing when you say so. This takes a few minutes the first time. Then the browser carries on with signing in to an AI on this computer.</p>
+		<p class="m-0 mt-1 text-(--text-2)">You chose to run workspaces here. Yard checks what it needs and installs what is missing when you say so. This takes a few minutes the first time. Then the browser carries on with signing in to an AI on this computer.</p>
 	</div>
 
 	{#if existing.length}
@@ -68,7 +68,7 @@
 	<div class="flex flex-col gap-2" data-mode={mode}>
 		<p class="m-0 font-semibold">How should workspaces run here?</p>
 		<Segmented items={MODES} value={mode} onchange={(v: string) => onmode(v as RunMode)} role="radio" label="How workspaces run" disabled={!!settingUp?.running} />
-		<p class="m-0 text-small text-fg-muted">
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">
 			{mode === "docker" ? `Each workspace gets its own container, kept apart from your files and from each other. Needs Docker Desktop${platform === "win32" ? " and WSL 2" : ""}.` : "Workspaces run as programs on this computer: what agents open shows on your screen."}
 		</p>
 	</div>
@@ -80,7 +80,7 @@
 	{#if checks}
 		<CheckList {checks} {task} {oninstall} />
 	{:else}
-		<p class="m-0 text-fg-muted"><Status label="Checking this computer" tone="info" spin /></p>
+		<p class="m-0 text-(--text-2)"><Status label="Checking this computer" tone="info" spin /></p>
 	{/if}
 
 	<Banner tone="info">
@@ -88,13 +88,13 @@
 	</Banner>
 
 	{#if settingUp?.running}
-		<p class="m-0 text-small" data-setup-progress>
+		<p class="m-0 text-(length:--text-sm)/(--lh)" data-setup-progress>
 			<Status label={setupLine && setupLine.type === "step" ? `${setupLine.step}: ${setupLine.detail}` : "Setting up this computer"} tone="info" spin />
 		</p>
 	{/if}
 
 	<div class="flex flex-wrap items-center gap-3">
-		<span class="flex-1 text-small text-fg-muted">Problem? <a class="font-semibold text-accent-text underline" href={guide} target="_blank" rel="noreferrer">Setup guide</a></span>
+		<span class="flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)">Problem? <a class="font-semibold text-accent-text underline" href={guide} target="_blank" rel="noreferrer">Setup guide</a></span>
 		<Button variant="ghost" onclick={oncheck} disabled={!!task?.running}>Check again</Button>
 		<Button variant="primary" size="lg" disabled={!canFinish || !!task?.running} loading={!!settingUp?.running} onclick={() => onfinish(mode)} data-finish-setup>Finish setting up</Button>
 	</div>

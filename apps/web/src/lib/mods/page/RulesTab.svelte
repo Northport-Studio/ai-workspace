@@ -28,8 +28,8 @@
 	</div>
 	<div class="flex min-w-0 flex-col gap-4">
 		<Pane title="How the agent gets them">
-			<p class="m-0 text-small">Added to the agent's system prompt while the mod is on, where it runs. They are cached with the prompt, so they cost their tokens once a chat.</p>
-			<p class="m-0 text-small text-fg-muted">Lines you change go through a draft: the AI's edits and yours are reviewed before they apply.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh)">Added to the agent's system prompt while the mod is on, where it runs. They are cached with the prompt, so they cost their tokens once a chat.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Lines you change go through a draft: the AI's edits and yours are reviewed before they apply.</p>
 			{#if canEdit && editHref}<Button size="sm" variant="secondary" class="w-fit" href={editHref}>Edit by hand</Button>{/if}
 		</Pane>
 	</div>

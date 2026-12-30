@@ -29,20 +29,20 @@
 
 {#if mod && editor.waiting.length}
 	<section class="flex flex-col gap-2" aria-label="To review" data-mod-editor-review>
-		<h2 class="m-0 text-body font-semibold">To review <span class="font-normal text-fg-muted">{editor.waiting.length}</span></h2>
+		<h2 class="m-0 text-(length:--text-md)/(--lh) font-semibold">To review <span class="font-normal text-(--text-2)">{editor.waiting.length}</span></h2>
 		{#each editor.waiting as draft, i (draft.id)}
-			<article class="flex flex-col gap-2 rounded-card border border-line p-3 text-small" data-mod-editor-draft={draft.id}>
+			<article class="flex flex-col gap-2 rounded-card border border-line p-3 text-(length:--text-sm)/(--lh)" data-mod-editor-draft={draft.id}>
 				<div class="flex flex-wrap items-center gap-1.5">
 					<span class="min-w-0 flex-1 font-semibold">{draft.summary}</span>
 					{#if draft.status === "refining"}<Status tone="info" label="Sent back" />{/if}
 					{#if i === 0}<Tag>Shown</Tag>{/if}
 				</div>
-				<span class="text-fg-muted">{by(draft.byName)} · {draft.changes.length} file{draft.changes.length === 1 ? "" : "s"}: {draft.changes.map((c) => c.path).join(", ")}</span>
+				<span class="text-(--text-2)">{by(draft.byName)} · {draft.changes.length} file{draft.changes.length === 1 ? "" : "s"}: {draft.changes.map((c) => c.path).join(", ")}</span>
 				{#if draft.newNeeds.length}<Status tone="warn" label={`Asks for: ${draft.newNeeds.join(", ")}`} />{/if}
 				{#if draft.problems.length}
 					<ul class="m-0 flex flex-col gap-1 pl-4 text-danger" data-mod-editor-problems>{#each draft.problems as p (p.path + p.message)}<li><code>{p.path}</code>: {p.message}</li>{/each}</ul>
 				{/if}
-				{#if draft.feedback}<p class="m-0 text-fg-muted">Your note: {draft.feedback}</p>{/if}
+				{#if draft.feedback}<p class="m-0 text-(--text-2)">Your note: {draft.feedback}</p>{/if}
 				{#if refining === draft.id}
 					<TextArea ariaLabel="What to change" placeholder="What should change? The agent sees this." rows={3} value={note} autofocus oninput={(v) => (note = v)} />
 					<div class="flex flex-wrap gap-2">
@@ -56,7 +56,7 @@
 						<Button variant="ghost" size="sm" loading={editor.busy === `${draft.id}:reject`} onclick={() => void editor.decide(draft, "reject")}>Reject</Button>
 					</div>
 				{:else}
-					<p class="m-0 text-fg-muted">{mod.home === "org" ? "An org admin approves changes to org mods." : "Someone who can edit the workspace approves it."}</p>
+					<p class="m-0 text-(--text-2)">{mod.home === "org" ? "An org admin approves changes to org mods." : "Someone who can edit the workspace approves it."}</p>
 				{/if}
 			</article>
 		{/each}

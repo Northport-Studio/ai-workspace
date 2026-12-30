@@ -56,7 +56,7 @@
 	});
 </script>
 
-<div class={["rounded-panel border border-line bg-bg", phone ? "w-[390px]" : "w-full"]}>
+<div class={["rounded-(--r-3) border border-line bg-bg", phone ? "w-[390px]" : "w-full"]}>
 	<ConflictEditor {merge} branch="nightly-schedule" base="main" onabort={() => (note = "abort merge")} />
 </div>
-<span class="text-small text-fg-muted">Last action: {note}</span>
+<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {note}</span>

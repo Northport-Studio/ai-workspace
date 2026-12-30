@@ -43,19 +43,19 @@ const md = createMarkdown({ linkify: true, images: false });
 
 /** The state tags of a Decisions block (`DecisionsBlock.svelte`), so a table of decisions reads the same here. */
 const STATE_CLASS: Record<DecisionState, string> = {
-	you: "border-line bg-surface text-fg",
+	you: "border-line bg-(--panel) text-fg",
 	recommended: "border-ok-text bg-transparent text-ok-text",
 	assumed: "border-transparent bg-info-bg text-info-text",
 	open: "border-warn bg-warn-bg font-semibold text-warn-text",
-	limit: "border-line bg-surface-active font-semibold text-fg",
+	limit: "border-line bg-(--press) font-semibold text-fg",
 };
 
 /** A `decisions` fence that reads (`decisions.ts`), as a read-only table; open rows are tinted, as in a doc. */
 function decisionsHtml(rows: DecisionRow[]): string {
 	const body = rows
 		.map((row) => {
-			const tag = `<span class="inline-flex items-center whitespace-nowrap rounded-control border px-1.5 text-small ${STATE_CLASS[row.state]}" data-decision-state="${row.state}">${DECISION_STATE_LABEL[row.state]}</span>`;
-			return `<tr class="align-top${row.state === "open" ? " bg-warn-bg" : ""}" data-decision-row="${row.state}"><td class="text-fg-muted">${escapeHtml(row.key)}</td><td>${escapeHtml(row.value)}</td><td>${tag}</td><td class="text-fg-muted">${escapeHtml(row.why)}</td></tr>`;
+			const tag = `<span class="inline-flex items-center whitespace-nowrap rounded-(--r-2) border px-1.5 text-(length:--text-sm)/(--lh) ${STATE_CLASS[row.state]}" data-decision-state="${row.state}">${DECISION_STATE_LABEL[row.state]}</span>`;
+			return `<tr class="align-top${row.state === "open" ? " bg-warn-bg" : ""}" data-decision-row="${row.state}"><td class="text-(--text-2)">${escapeHtml(row.key)}</td><td>${escapeHtml(row.value)}</td><td>${tag}</td><td class="text-(--text-2)">${escapeHtml(row.why)}</td></tr>`;
 		})
 		.join("");
 	return `<div class="md-table" role="region" aria-label="Decisions" tabindex="0" data-decisions-block><table><thead><tr><th>Key</th><th>Value</th><th>State</th><th>Why</th></tr></thead><tbody>${body}</tbody></table></div>\n`;
@@ -63,9 +63,9 @@ function decisionsHtml(rows: DecisionRow[]): string {
 
 /** The constraint tags of a Schema block (`SchemaBlock.svelte`). */
 const TAG_CLASS: Record<ConstraintKind, string> = {
-	key: "border-line bg-surface-active font-semibold text-fg",
+	key: "border-line bg-(--press) font-semibold text-fg",
 	ref: "border-transparent bg-info-bg text-info-text",
-	plain: "border-line bg-surface text-fg-muted",
+	plain: "border-line bg-(--panel) text-(--text-2)",
 };
 
 /**
@@ -77,19 +77,19 @@ const TAG_CLASS: Record<ConstraintKind, string> = {
 function schemaHtml(tables: SchemaTable[]): string {
 	return tables
 		.map((table) => {
-			const head = `<p class="font-mono font-bold" data-schema-table>${escapeHtml(table.name)}${table.note ? ` <span class="font-sans font-normal text-fg-muted">· ${escapeHtml(table.note)}</span>` : ""}</p>`;
+			const head = `<p class="font-mono font-bold" data-schema-table>${escapeHtml(table.name)}${table.note ? ` <span class="font-sans font-normal text-(--text-2)">· ${escapeHtml(table.note)}</span>` : ""}</p>`;
 			const folds = tableFolds(tables, table);
 			const rows = table.fields
 				.map((field, f) => {
 					const tags = constraintTags(field.constraints)
-						.map((tag) => `<span class="inline-flex items-center whitespace-nowrap rounded-control border px-1.5 text-small ${TAG_CLASS[tag.kind]}" data-schema-tag="${tag.kind}">${escapeHtml(tag.text)}</span>`)
+						.map((tag) => `<span class="inline-flex items-center whitespace-nowrap rounded-(--r-2) border px-1.5 text-(length:--text-sm)/(--lh) ${TAG_CLASS[tag.kind]}" data-schema-tag="${tag.kind}">${escapeHtml(tag.text)}</span>`)
 						.join(" ");
 					const more = folds && f >= SCHEMA_FOLDED_ROWS ? ` hidden group-has-checked/schema:table-row" data-schema-more` : `"`;
-					return `<tr class="align-top${more}><td class="font-mono">${escapeHtml(field.name)}</td><td class="font-mono text-fg-muted">${escapeHtml(field.type)}</td><td>${tags}</td><td class="text-fg-muted">${escapeHtml(field.note)}</td></tr>`;
+					return `<tr class="align-top${more}><td class="font-mono">${escapeHtml(field.name)}</td><td class="font-mono text-(--text-2)">${escapeHtml(field.type)}</td><td>${tags}</td><td class="text-(--text-2)">${escapeHtml(field.note)}</td></tr>`;
 				})
 				.join("");
 			const toggle = folds
-				? `<label class="inline-flex cursor-pointer items-center gap-1.5 rounded-control text-small font-semibold text-fg hover:underline has-focus-visible:focus-ring" data-schema-toggle><input type="checkbox" class="sr-only"><span class="group-has-checked/schema:hidden">Show all ${table.fields.length} fields <span class="font-normal text-fg-muted">+${table.fields.length - SCHEMA_FOLDED_ROWS} more</span></span><span class="hidden group-has-checked/schema:inline">Show fewer</span></label>`
+				? `<label class="inline-flex cursor-pointer items-center gap-1.5 rounded-(--r-2) text-(length:--text-sm)/(--lh) font-semibold text-fg hover:underline has-focus-visible:focus-ring" data-schema-toggle><input type="checkbox" class="sr-only"><span class="group-has-checked/schema:hidden">Show all ${table.fields.length} fields <span class="font-normal text-(--text-2)">+${table.fields.length - SCHEMA_FOLDED_ROWS} more</span></span><span class="hidden group-has-checked/schema:inline">Show fewer</span></label>`
 				: "";
 			const body = table.fields.length ? `<div class="md-table" role="region" aria-label="${escapeHtml(table.name || "Table")}" tabindex="0"><table><thead><tr><th>Field</th><th>Type</th><th>Constraints</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
 			return folds ? `<div class="group/schema" data-schema-fold>${head}${body}${toggle}</div>` : head + body;

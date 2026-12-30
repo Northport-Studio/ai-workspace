@@ -14,21 +14,22 @@
 	import { OrgState, setOrgState } from "#lib/state/orgs.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";
-	import AccountSettingsDialog from "#lib/account/AccountSettingsDialog.svelte";
-	import RunnerSettingsDialog from "#lib/runners/RunnerSettingsDialog.svelte";
-	import { CONNECT_PARAM, connectUrl, parseRunnerTab, RUNNER_PARAM, RUNNER_TAB_PARAM, RUNNERS_PARAM, runnerSettingsUrl, runnersPanelUrl } from "#lib/runners/settings-param.ts";
-	import ConnectMachineDialog from "#lib/runners/ConnectMachineDialog.svelte";
-	import { ConnectMachineState } from "#lib/runners/connect-machine.svelte.ts";
-	import RunnersPanel from "#lib/runners/RunnersPanel.svelte";
-	import { RunnersPanelState } from "#lib/runners/runners-panel.svelte.ts";
-	import RunnerUpdateConfirm from "#lib/runners/RunnerUpdateConfirm.svelte";
-	import { ACCOUNT_PARAM, closeAccount, openAccount, parseAccountTab } from "#lib/account/tabs.ts";
-	import OrgSettingsDialog from "#lib/org-settings/OrgSettingsDialog.svelte";
-	import { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
-	import { OrgUsageState } from "#lib/settings/org-usage.svelte.ts";
-	import { closeOrgSettings, openOrgSettings, ORG_SETTINGS_PARAM, orgSettingsUrl, parseOrgSection } from "#lib/org-settings/tabs.ts";
+	import { runnersPanelUrl } from "#lib/runners/settings-param.ts";
+	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 	import { provideOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
+	import DialogRoute from "#lib/shell/DialogRoute.svelte";
+	import { DialogRouteState } from "#lib/shell/dialog-route.svelte.ts";
+	import { ShellFrame } from "#lib/shell/frame.svelte.ts";
+	import Shell from "#lib/shell/Shell.svelte";
+	import { commands } from "#lib/commands/registry.svelte.ts";
+	import BottomHost from "#lib/shell/bottom/BottomHost.svelte";
+	import { BottomView, output, problems } from "#lib/shell/bottom/bottom.svelte.ts";
+	import { PaneState } from "#lib/shell/panes/panes.svelte.ts";
+	import ShellPanes from "#lib/shell/panes/ShellPanes.svelte";
+	import { setShellState, ShellState } from "#lib/shell/shell.svelte.ts";
+	import { preferences } from "#lib/state/preferences.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	let { children } = $props();
 
@@ -79,73 +80,50 @@
 		if (nav.newOpen && org.org?.id) return nav.runners.watch();
 	});
 
-	// The Runners panel: over any page of the organization, workspaces included (`?runners`), from the Runners pill.
-	const runnersOpen = $derived(page.url.searchParams.has(RUNNERS_PARAM));
-	const onRunners = $derived(runnersOpen);
-	const workspaceSlug = $derived(inWorkspace ? (page.params.workspace ?? null) : null);
-	const panelWorkspaceId = $derived(workspaceSlug ? (nav.workspaces.workspaces.find((w) => w.slug === workspaceSlug)?.id ?? null) : null);
-	const runnersPanel = new RunnersPanelState(nav.runners, () => ({ orgId: org.org?.id, orgSlug: slug, admin, workspaceId: panelWorkspaceId }));
+	// The dialogs over any page of the organization, workspaces included, by query parameter (`?runners`,
+	// `?connect`, `?runner=`, `?org-settings=`, `?account=`): `#lib/shell/dialog-route.svelte.ts`.
+	const dialogs = new DialogRouteState({
+		url: () => page.url,
+		org,
+		nav,
+		slug: () => slug,
+		admin: () => admin,
+		workspaceSlug: () => (inWorkspace ? (page.params.workspace ?? null) : null),
+	});
+	dialogs.mount();
+	const onRunners = $derived(dialogs.runnersOpen);
+	const onSettings = $derived(!!dialogs.orgSection);
+
+	// The new shell (plan F36–F38): its routes (`[scope]`, the org-wide apps in `(shell)`) are drawn in it; the old
+	// pages keep the old chrome.
+	const inShell = $derived(!!page.route.id && (page.route.id.startsWith("/(app)/[org]/[scope]") || page.route.id.startsWith("/(app)/[org]/(shell)")));
+	const shell = setShellState(
+		new ShellState({
+			frame: new ShellFrame({ prefs: preferences, storage: typeof localStorage === "undefined" ? null : localStorage, width: () => viewport.width }),
+			org: () => (org.org ? { id: org.org.id, slug: org.org.slug, name: org.org.name, role: org.org.role } : null),
+			userId: () => auth.user?.id ?? null,
+			pathname: () => page.url.pathname,
+			search: () => page.url.search,
+			goto: (href) => void goto(href),
+		}),
+	);
 	$effect(() => {
-		if (!runnersOpen || !org.org?.id) return;
+		if (!inShell || !org.org?.id) return;
 		untrack(() => {
-			void nav.runners.loadReleases();
-			void runnersPanel.vault.load();
-			if (!nav.workspaces.loaded) void nav.workspaces.load();
+			void shell.loadProjects();
+			void shell.loadViews();
+			void shell.pins.load();
 		});
-		const timer = setInterval(() => (runnersPanel.now = Date.now()), 30_000);
-		const stop = nav.runners.watch();
-		return () => {
-			clearInterval(timer);
-			stop();
-		};
+		return shell.watch();
 	});
+	// Another scope: its counts.
 	$effect(() => {
-		if (runnersOpen && panelWorkspaceId) untrack(() => void runnersPanel.workspace.load());
+		void shell.linkScope;
+		if (inShell && org.org?.id) untrack(() => void shell.loadCounts());
 	});
-	// A runner that connects may make the vault or receive its key: read it again then.
-	const onlineKey = $derived(nav.runners.runners.map((r) => `${r.id}:${r.online}`).join(","));
-	$effect(() => {
-		void onlineKey;
-		if (runnersOpen && org.org?.id) untrack(() => void runnersPanel.vault.load());
-	});
-	$effect(() => {
-		void page.url.search;
-		void nav.runners.loaded;
-		void nav.runners.runners;
-		void runnersPanel.vault.data;
-		if (runnersOpen) untrack(() => runnersPanel.handleApprove());
-	});
-	$effect(() => {
-		if (nav.runners.stuck) untrack(() => runnersPanel.showStuck());
-	});
-	// Connect a machine: over any page (`?connect`, `?connect=<workspace id>`).
-	const connectOpen = $derived(page.url.searchParams.has(CONNECT_PARAM));
-	const connectWorkspace = $derived(page.url.searchParams.get(CONNECT_PARAM) || null);
-	const connectShown = $derived(connectOpen && !!org.org);
-	/** The Connect a machine dialog's steps: new each time it opens, for the workspace named when it opened. */
-	const connectMachine = $derived(connectShown ? untrack(() => new ConnectMachineState(() => nav.runners.releases, connectWorkspace)) : null);
-	$effect(() => {
-		if (connectOpen && org.org?.id) untrack(() => void nav.runners.loadReleases());
-	});
-	// Organization settings: a dialog over any page of the organization, workspaces included (`?org-settings=members`).
-	const orgSection = $derived(parseOrgSection(page.url.searchParams.get(ORG_SETTINGS_PARAM)));
-	/** The Integrations and Usage sections' models: one each time the section is opened, as the section is drawn again. */
-	const orgIntegrationsShown = $derived(orgSection === "integrations" && !!org.org);
-	const orgIntegrations = $derived(orgIntegrationsShown ? untrack(() => new IntegrationsState(() => ({ kind: "org", orgId: org.org?.id ?? "", canEdit: org.isAdmin }))) : null);
-	const orgUsageShown = $derived(orgSection === "usage" && !!org.org);
-	const orgUsage = $derived(orgUsageShown ? untrack(() => new OrgUsageState(() => org.org?.id)) : null);
-	const onSettings = $derived(!!orgSection);
-	// Account settings: a dialog over any page of the organization, workspaces included (`?account=security`).
-	const accountTab = $derived(parseAccountTab(page.url.searchParams.get(ACCOUNT_PARAM)));
-	// A runner's settings: a dialog over any page of the organization (`?runner=<id>`), from the runner pill, the Settings menu and the Runners page.
-	const runnerId = $derived(page.url.searchParams.get(RUNNER_PARAM));
-	const settingsRunner = $derived(runnerId ? (nav.runners.runners.find((r) => r.id === runnerId) ?? null) : null);
-	$effect(() => {
-		// "New workspace" watches them too while it is open.
-		if (runnerId && !nav.newOpen && org.org?.id) return nav.runners.watch();
-	});
-	/** An organization's admins manage its runners; a person manages their own personal ones. */
-	const managesRunner = (runner: { kind: string; mine?: boolean }) => (runner.kind === "org" && org.isAdmin) || (runner.kind === "personal" && !!runner.mine);
+	// The shell's panes (kept in localStorage) and its bottom panel's tab.
+	const paneState = new PaneState({ storage: typeof localStorage === "undefined" ? null : localStorage });
+	const bottomView = new BottomView();
 	const links = $derived([
 		{ label: "All workspaces", href: base, current: path === base },
 		{ label: "Computers", href: runnersPanelUrl(page.url.href, true), count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
@@ -182,6 +160,25 @@
 			<Button variant="secondary" href="/app">Go to your organisations</Button>
 		</div>
 	</div>
+{:else if inShell}
+	<Shell {shell} pathname={page.url.pathname} onclassic={() => void goto(`/${slug}?shell=old`)}>
+		{#snippet panes(body)}<ShellPanes panes={paneState} registry={commands} org={slug} pathname={page.url.pathname} search={page.url.search} page={body} goto={(href) => void goto(href)} />{/snippet}
+		{#snippet bottom()}<BottomHost frame={shell.frame} view={bottomView} {output} {problems} registry={commands} />{/snippet}
+		{#if org.org}
+			{@render children()}
+		{:else if org.error}
+			<div class="shell-note">
+				<Banner tone="red">
+					{org.error}
+					{#snippet action()}<Button variant="secondary" size="sm" onclick={() => org.load(slug)}>Try again</Button>{/snippet}
+				</Banner>
+			</div>
+		{:else}
+			<div class="shell-note shell-wait"><Spinner size={20} /></div>
+		{/if}
+	</Shell>
+	<PaletteHost {palette} placeholder="Search workspaces, settings and actions" register={(rows) => hotkeys.register(rows)} />
+	<DialogRoute {dialogs} {nav} orgState={org} user={auth.user} {appearance} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
 {:else}
 	<div class="flex min-h-dvh flex-col bg-bg text-fg pad-safe">
 		{#if !inWorkspace}
@@ -204,32 +201,19 @@
 		</main>
 	</div>
 	{#if !inWorkspace}<PaletteHost {palette} placeholder="Search workspaces, settings and actions" register={(rows) => hotkeys.register(rows)} />{/if}
-	{#if settingsRunner}
-		{#key settingsRunner.id}
-			<RunnerSettingsDialog
-				runners={nav.runners}
-				runner={settingsRunner}
-				canManage={managesRunner(settingsRunner)}
-				tab={parseRunnerTab(page.url.searchParams.get(RUNNER_TAB_PARAM))}
-				ontab={(tab) => goto(runnerSettingsUrl(page.url.href, settingsRunner.id, tab), { replace: true, reset: false })}
-				onclose={() => goto(runnerSettingsUrl(page.url.href, null), { replace: true, reset: false })}
-			/>
-		{/key}
-	{/if}
-	{#if runnersOpen && org.org}
-		<RunnersPanel panel={runnersPanel} onclose={() => goto(runnersPanelUrl(page.url.href, false), { replace: true, reset: false })} />
-		<RunnerUpdateConfirm runners={nav.runners} />
-	{/if}
-	{#if connectOpen && org.org && connectMachine}
-		<ConnectMachineDialog state={connectMachine} onclose={() => goto(connectUrl(page.url.href, false), { replace: true, reset: false })} />
-	{/if}
-	{#if orgSection && org.org}
-		<OrgSettingsDialog orgState={org} section={orgSection} onsection={(section) => openOrgSettings(section)} onclose={() => closeOrgSettings()} integrations={orgIntegrations} usage={orgUsage} />
-	{/if}
-	{#if accountTab}
-		<AccountSettingsDialog user={auth.user} {appearance} tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
-	{/if}
+	<DialogRoute {dialogs} {nav} orgState={org} user={auth.user} {appearance} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
 	{#if nav.newOpen}
-		<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} connectHref={connectUrl(page.url.href, true)} buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
+		<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} connectHref={dialogs.connectHref()} buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
 	{/if}
 {/if}
+
+<style>
+	.shell-note {
+		padding: var(--s4);
+	}
+	.shell-wait {
+		display: flex;
+		justify-content: center;
+		padding-top: var(--s6);
+	}
+</style>

@@ -12,11 +12,11 @@
 	let { url, oncopy, ondismiss }: Props = $props();
 </script>
 
-<div class="flex flex-col gap-[7px] rounded-panel border border-accent-text bg-accent-subtle p-[10px]" data-one-time-link>
+<div class="flex flex-col gap-[7px] rounded-(--r-3) border border-accent-text bg-accent-subtle p-[10px]" data-one-time-link>
 	<div class="flex items-center gap-[8px]">
-		<code class="min-w-0 flex-1 select-all truncate rounded-control bg-bg px-[10px] py-[8px] font-mono text-small text-fg" title={url}>{url}</code>
+		<code class="min-w-0 flex-1 select-all truncate rounded-(--r-2) bg-bg px-[10px] py-[8px] font-mono text-(length:--text-sm)/(--lh) text-fg" title={url}>{url}</code>
 		<Button variant="secondary" size="sm" onclick={() => oncopy()}>Copy</Button>
 		<Button variant="ghost" size="sm" onclick={() => ondismiss()}>Done</Button>
 	</div>
-	<span class="text-small text-fg-muted">This link is shown once.</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">This link is shown once.</span>
 </div>

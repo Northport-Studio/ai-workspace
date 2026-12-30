@@ -31,25 +31,25 @@
 				<Status variant="icon" tone={report.diagnosis.cause === "unknown" ? "info" : "danger"} label={report.diagnosis.cause === "unknown" ? "Unclear" : "Problem"} />
 				<div class="flex min-w-0 flex-col gap-1">
 					<span class="font-semibold">{report.diagnosis.title}</span>
-					<p class="m-0 text-small">{report.diagnosis.detail}</p>
+					<p class="m-0 text-(length:--text-sm)/(--lh)">{report.diagnosis.detail}</p>
 				</div>
 			</div>
 		{:else if model.busy}
-			<p class="m-0 text-small text-fg-muted">Yard is reading the run log, the mod's steps and its setup…</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Yard is reading the run log, the mod's steps and its setup…</p>
 		{:else}
-			<p class="m-0 text-small text-fg-muted">Yard reads the run, the webhook's calls and the mod's setup, and says what it sees.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Yard reads the run, the webhook's calls and the mod's setup, and says what it sees.</p>
 		{/if}
 		<TextArea label="What did you expect? (optional)" value={model.note} rows={2} oninput={(v) => (model.note = v)} />
 		<Button size="sm" variant={report ? "secondary" : "primary"} class="w-fit" loading={model.busy} onclick={() => void model.send()}>{report ? "Look again" : "Look"}</Button>
 	</Pane>
 	{#if report}
 		<Pane title="Suggested fixes">
-			{#if !fixes.length}<p class="m-0 text-small text-fg-muted">Nothing to fix by hand: copy it for an agent to look deeper.</p>{/if}
+			{#if !fixes.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Nothing to fix by hand: copy it for an agent to look deeper.</p>{/if}
 			<ol class="m-0 flex list-none flex-col p-0">
 				{#each fixes as f, i (f.fix.label)}
 					<li class="flex items-start gap-3 border-t border-line py-2 first:border-t-0" data-fix={f.fix.kind}>
-						<span class="flex size-6 flex-none items-center justify-center rounded-full bg-bg-subtle text-small text-fg-muted">{i + 1}</span>
-						<span class="min-w-0 flex-1 text-small font-semibold">{f.fix.label}</span>
+						<span class="flex size-6 flex-none items-center justify-center rounded-full bg-bg-subtle text-(length:--text-sm)/(--lh) text-(--text-2)">{i + 1}</span>
+						<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh) font-semibold">{f.fix.label}</span>
 						{#if f.go}<Button size="sm" variant={i === 0 ? "primary" : "secondary"} onclick={() => onfix(f.fix)}>{f.label}</Button>{/if}
 					</li>
 				{/each}
@@ -57,5 +57,5 @@
 			<Button size="sm" variant="ghost" class="w-fit" onclick={() => model.copy()}>Copy for an agent</Button>
 		</Pane>
 	{/if}
-	<p class="m-0 text-small text-fg-muted">Yard reads run logs and the mod's steps. It never sees a key; they show as [hidden].</p>
+	<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Yard reads run logs and the mod's steps. It never sees a key; they show as [hidden].</p>
 </div>

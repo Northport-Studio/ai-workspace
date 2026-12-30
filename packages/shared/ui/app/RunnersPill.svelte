@@ -23,8 +23,8 @@
 
 	const label = $derived(`Computers: ${online} online${offline ? `, ${offline} offline` : ""}`);
 	const classes = $derived([
-		"inline-flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-full border px-3 text-small font-medium text-fg no-underline transition-colors duration-150 hover:bg-surface-hover",
-		open ? "border-gray-9 bg-surface-active" : "border-line-strong bg-transparent",
+		"inline-flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-full border px-3 text-(length:--text-sm)/(--lh) font-medium text-fg no-underline transition-colors duration-150 hover:bg-(--hover)",
+		open ? "border-(--text-3) bg-(--press)" : "border-line-strong bg-transparent",
 	]);
 </script>
 

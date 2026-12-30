@@ -73,15 +73,15 @@
 			{@const on = kind === option.value}
 			<label
 				class={cx(
-					"flex cursor-pointer items-start gap-2 rounded-control px-2 py-1.5",
-					kinds ? cx("border", on ? "border-accent-text bg-accent-subtle" : "border-line hover:bg-surface-hover") : on ? "bg-surface-active" : "hover:bg-surface-hover",
+					"flex cursor-pointer items-start gap-2 rounded-(--r-2) px-2 py-1.5",
+					kinds ? cx("border", on ? "border-accent-text bg-accent-subtle" : "border-line hover:bg-(--hover)") : on ? "bg-(--press)" : "hover:bg-(--hover)",
 				)}
 				data-branch-kind={option.value}
 			>
 				<input type="radio" name="project-branch-kind-{uid}" value={option.value} checked={on} onchange={() => onkind(option.value)} class="mt-1 size-4 flex-none accent-[var(--accent-text)]" />
 				<span class="flex min-w-0 flex-col">
-					<span class={cx("text-small text-fg", kinds ? "text-body" : "font-medium")}>{option.label}</span>
-					<span class="text-small text-fg-muted">{option.description}</span>
+					<span class={cx("text-(length:--text-sm)/(--lh) text-fg", kinds ? "text-(length:--text-md)/(--lh)" : "font-medium")}>{option.label}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{option.description}</span>
 				</span>
 			</label>
 		{/each}

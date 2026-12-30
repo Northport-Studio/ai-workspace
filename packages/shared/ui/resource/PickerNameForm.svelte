@@ -41,7 +41,7 @@
 			{value}
 			{placeholder}
 			disabled={busy}
-			class={cx("h-9 min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-2.5 text-fg placeholder:text-fg-muted", mono ? "font-mono text-small" : "text-body")}
+			class={cx("h-9 min-w-0 flex-1 rounded-(--r-2) border border-line-strong bg-bg px-2.5 text-fg placeholder:text-(--text-2)", mono ? "font-mono text-(length:--text-sm)/(--lh)" : "text-(length:--text-md)/(--lh)")}
 			oninput={(event) => oninput(event.currentTarget.value)}
 			onkeydown={(event) => {
 				if (event.key !== "Escape" || !oncancel) return;
@@ -52,5 +52,5 @@
 		<Button type="submit" size="sm" loading={busy} disabled={busy || !value.trim()}>{submit}</Button>
 		{#if oncancel && cancelButton}<Button variant="secondary" size="sm" disabled={busy} onclick={() => oncancel()}>Cancel</Button>{/if}
 	</div>
-	{#if hint}<span class="text-small text-fg-muted">{hint}</span>{/if}
+	{#if hint}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{hint}</span>{/if}
 </form>

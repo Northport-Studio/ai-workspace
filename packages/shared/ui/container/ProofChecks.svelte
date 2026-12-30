@@ -27,10 +27,10 @@
 </script>
 
 {#if checks.length}
-	<ul class="m-0 flex min-w-0 list-none flex-wrap gap-x-5 gap-y-1 rounded-panel border border-line bg-surface px-3 py-2" aria-label="Checks" data-proof-checks={checks.length}>
+	<ul class="m-0 flex min-w-0 list-none flex-wrap gap-x-5 gap-y-1 rounded-(--r-3) border border-line bg-(--panel) px-3 py-2" aria-label="Checks" data-proof-checks={checks.length}>
 		{#each checks as check (check.id)}
-			<li class="flex min-h-7 min-w-0 items-center gap-2 text-small" data-proof-check={check.state}>
-				<span class={["min-w-0 truncate text-fg-muted", check.code && "font-mono"]} title={check.label}>{check.label}</span>
+			<li class="flex min-h-7 min-w-0 items-center gap-2 text-(length:--text-sm)/(--lh)" data-proof-check={check.state}>
+				<span class={["min-w-0 truncate text-(--text-2)", check.code && "font-mono"]} title={check.label}>{check.label}</span>
 				<span class={["flex min-w-0 items-center gap-1.5 font-medium", TONE[check.state]]}>
 					{#if check.state === "running"}<Spinner size={14} tone="current" />{:else}<Icon name={check.state === "passed" ? "check-circle" : "x-circle"} size={16} class="flex-none" />{/if}
 					{#if check.href}<a href={check.href} target="_blank" rel="noopener noreferrer" class="truncate text-current no-underline hover:underline">{check.note ?? WORD[check.state]}</a>{:else}<span class="truncate">{check.note ?? WORD[check.state]}</span>{/if}

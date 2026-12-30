@@ -48,7 +48,7 @@
 </script>
 
 {#snippet caption(shot: Shot, side: string)}
-	<span class="flex min-w-0 items-baseline gap-2 text-small"><span class="text-fg-muted">{side}</span><span class="truncate text-fg">{shot.label}</span></span>
+	<span class="flex min-w-0 items-baseline gap-2 text-(length:--text-sm)/(--lh)"><span class="text-(--text-2)">{side}</span><span class="truncate text-fg">{shot.label}</span></span>
 {/snippet}
 
 <Modal width={1120} sheet label="Compare {set.title}" {onclose} data-screenshot-compare={set.key}>
@@ -77,7 +77,7 @@
 			<div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1" data-compare-side>
 				{#each [{ shot: leftShot, side: "Left" }, { shot: rightShot, side: "Right" }] as pane (pane.side)}
 					<figure class="m-0 flex min-w-0 flex-col gap-1">
-						<img src={srcOf(pane.shot.path)} alt={pane.shot.label} class="max-h-[62vh] w-full rounded-control border border-line bg-bg-subtle object-contain object-top" />
+						<img src={srcOf(pane.shot.path)} alt={pane.shot.label} class="max-h-[62vh] w-full rounded-(--r-2) border border-line bg-bg-subtle object-contain object-top" />
 						<figcaption>{@render caption(pane.shot, pane.side)}</figcaption>
 					</figure>
 				{/each}
@@ -87,7 +87,7 @@
 				<div class="flex justify-between gap-3">{@render caption(leftShot, "Left")}{@render caption(rightShot, "Right")}</div>
 				<div
 					bind:this={frame}
-					class="relative max-h-[62vh] cursor-ew-resize touch-none select-none overflow-auto rounded-control border border-line bg-bg-subtle"
+					class="relative max-h-[62vh] cursor-ew-resize touch-none select-none overflow-auto rounded-(--r-2) border border-line bg-bg-subtle"
 					role="presentation"
 					onpointerdown={drag}
 					onpointermove={drag}
@@ -102,13 +102,13 @@
 
 		{#if shots.length > 2}
 			<section class="flex min-w-0 flex-col gap-1" aria-label="History">
-				<span class="text-small text-fg-muted">History · newest first</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">History · newest first</span>
 				<ul class="m-0 flex list-none gap-2 overflow-x-auto p-0 pb-1" data-compare-history>
 					{#each shots as shot (shot.path)}
 						<li class="w-[120px] shrink-0">
 							<button type="button" class="flex w-full flex-col gap-1 border-none bg-transparent p-0 text-left" aria-pressed={shot.path === right || shot.path === left} title={shot.path} onclick={() => pick(shot)}>
-								<img src={srcOf(shot.path)} alt="" loading="lazy" class="aspect-[16/10] w-full rounded-control border object-cover object-top {shot.path === right || shot.path === left ? 'border-accent-text' : 'border-line hover:border-line-strong'}" />
-								<span class="truncate text-small {shot.path === right ? 'text-fg' : 'text-fg-muted'}">{shot.label}</span>
+								<img src={srcOf(shot.path)} alt="" loading="lazy" class="aspect-[16/10] w-full rounded-(--r-2) border object-cover object-top {shot.path === right || shot.path === left ? 'border-accent-text' : 'border-line hover:border-line-strong'}" />
+								<span class="truncate text-(length:--text-sm)/(--lh) {shot.path === right ? 'text-fg' : 'text-(--text-2)'}">{shot.label}</span>
 							</button>
 						</li>
 					{/each}
@@ -117,7 +117,7 @@
 		{/if}
 	</DialogBody>
 	<DialogFooter>
-		<a class="mr-auto self-center text-small text-accent-text underline underline-offset-2 hover:text-fg" href={hrefOf(rightShot.path)} onclick={onclose}>Open {rightShot.path.split("/").pop()} in Files</a>
+		<a class="mr-auto self-center text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:text-fg" href={hrefOf(rightShot.path)} onclick={onclose}>Open {rightShot.path.split("/").pop()} in Files</a>
 		<Button variant="ghost" size="sm" onclick={onclose}>Close</Button>
 	</DialogFooter>
 </Modal>

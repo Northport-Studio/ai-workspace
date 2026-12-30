@@ -47,14 +47,14 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="repos">
 	<PageHeader variant="bar" bold title="Repositories" description="The repositories connected to this workspace. Pin one, or drag it onto a doc, a project or the composer." titleData={{ "data-view-bar": "" }} action={shell.canEdit ? addRepo : undefined} />
-	{#snippet addRepo()}<Button variant="secondary" class="flex-none" onclick={() => void openConnectRepos()}><Icon name="plus" size={16} class="flex-none text-fg-muted" />Add repository</Button>{/snippet}
+	{#snippet addRepo()}<Button variant="secondary" class="flex-none" onclick={() => void openConnectRepos()}><Icon name="plus" size={16} class="flex-none text-(--text-2)" />Add repository</Button>{/snippet}
 		<div class="min-h-0 flex-1 overflow-y-auto px-6 py-4 max-sm:px-4" data-scroll>
 		{#if !state.loaded}
-			<p class="m-0 text-small text-fg-muted">Listing repositories…</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Listing repositories…</p>
 		{:else if state.error}
-			<p class="m-0 text-small text-danger-text">{state.error}</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text">{state.error}</p>
 		{:else if state.repos.length === 0}
-			<p class="m-0 text-small text-fg-muted" data-repos-empty>No repository is connected yet. Add one and its files, branches and pull requests are here.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-repos-empty>No repository is connected yet. Add one and its files, branches and pull requests are here.</p>
 		{:else}
 			<ul class="m-0 flex list-none flex-col gap-2 p-0" data-repos-list>
 				{#each state.repos as mount (mount.repo.id)}
@@ -65,15 +65,15 @@
 					{@const last = branches.items.find((b) => b.name === (mount.branch || mount.repo.defaultBranch))}
 					{@const projects = projectsOf(mount.repo.id)}
 					<li
-						class="flex min-w-0 items-center gap-3 rounded-panel border border-line bg-surface px-3 py-2.5"
+						class="flex min-w-0 items-center gap-3 rounded-(--r-3) border border-line bg-(--panel) px-3 py-2.5"
 						draggable="true"
 						ondragstart={(event) => setItemDrag(event.dataTransfer, repoDragItem(ref, mount.repo.slug))}
 						data-repo-row={mount.repo.slug}
 					>
-						<Icon name="book-marked" size={20} class="flex-none text-fg-muted" />
+						<Icon name="book-marked" size={20} class="flex-none text-(--text-2)" />
 						<a class="flex min-w-0 flex-1 flex-col gap-0.5 text-fg no-underline" href={`${base}/repos/${encodeURIComponent(mount.repo.slug)}`}>
-							<span class="truncate text-body font-semibold">{mount.repo.fullName}</span>
-							<span class="flex min-w-0 flex-wrap items-center gap-x-3 text-small text-fg-muted">
+							<span class="truncate text-(length:--text-md)/(--lh) font-semibold">{mount.repo.fullName}</span>
+							<span class="flex min-w-0 flex-wrap items-center gap-x-3 text-(length:--text-sm)/(--lh) text-(--text-2)">
 								<span class="inline-flex items-center gap-1"><Icon name="git-branch" size={12} />{mount.branch || mount.repo.defaultBranch}</span>
 								<span data-repo-pulls>{pulls.loaded ? `${pulls.items.length} open pull request${pulls.items.length === 1 ? "" : "s"}` : "…"}</span>
 								{#if last?.subject}<span class="min-w-0 truncate">{last.subject}{last.date ? ` · ${relativeTime(last.date)}` : ""}</span>{/if}
@@ -82,10 +82,10 @@
 							</span>
 						</a>
 						<IconButton label={session.pins.isPinned(ref) ? `Unpin ${name}` : `Pin ${name}`} onclick={() => session.pins.toggle(ref)}>
-							<Icon name="pin" size={16} class={session.pins.isPinned(ref) ? "text-accent-text" : "text-fg-muted"} />
+							<Icon name="pin" size={16} class={session.pins.isPinned(ref) ? "text-accent-text" : "text-(--text-2)"} />
 						</IconButton>
 						{#if shell.canEdit}
-							<IconButton label={`Remove ${name} from the workspace`} onclick={() => state.askRemove(mount.repo.slug)}><Icon name="trash-2" size={16} class="text-fg-muted" /></IconButton>
+							<IconButton label={`Remove ${name} from the workspace`} onclick={() => state.askRemove(mount.repo.slug)}><Icon name="trash-2" size={16} class="text-(--text-2)" /></IconButton>
 						{/if}
 					</li>
 				{/each}

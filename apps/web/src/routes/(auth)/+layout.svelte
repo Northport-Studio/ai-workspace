@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { AuthShell } from "@yard/shared/ui";
+	import AuthFrame from "#lib/auth/AuthFrame.svelte";
 
 	let { children } = $props();
 </script>
 
-<AuthShell>{@render children()}</AuthShell>
+<AuthFrame>{@render children()}</AuthFrame>

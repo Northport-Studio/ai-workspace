@@ -195,5 +195,5 @@
 </script>
 
 {#key doc}
-	<iframe class={["block w-full rounded-panel border border-line", fill && "min-h-0 flex-1"]} {title} sandbox={FRAME_SANDBOX} referrerpolicy="no-referrer" src={FRAME_SHELL} style={fill ? "height:100%" : `height:${height}px`} use:messages={{ doc, data, theme }} data-view-frame></iframe>
+	<iframe class={["block w-full rounded-(--r-3) border border-line", fill && "min-h-0 flex-1"]} {title} sandbox={FRAME_SANDBOX} referrerpolicy="no-referrer" src={FRAME_SHELL} style={fill ? "height:100%" : `height:${height}px`} use:messages={{ doc, data, theme }} data-view-frame></iframe>
 {/key}

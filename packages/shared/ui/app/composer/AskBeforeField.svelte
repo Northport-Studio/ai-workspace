@@ -80,11 +80,11 @@
 
 	const remove = (index: number) => onchange(items.filter((_, i) => i !== index));
 	// Plain (a setting's row): the larger chips of a settings field, words only, and Add as a quiet button.
-	const chip = $derived(plain ? "inline-flex h-8 max-w-full flex-none items-center gap-1 rounded-control border border-line bg-bg-subtle pl-2.5 pr-1 text-body text-fg" : "inline-flex h-6 max-w-full flex-none items-center gap-1 rounded-control border border-line bg-surface pl-2 text-small text-fg-muted");
+	const chip = $derived(plain ? "inline-flex h-8 max-w-full flex-none items-center gap-1 rounded-(--r-2) border border-line bg-bg-subtle pl-2.5 pr-1 text-(length:--text-md)/(--lh) text-fg" : "inline-flex h-6 max-w-full flex-none items-center gap-1 rounded-(--r-2) border border-line bg-(--panel) pl-2 text-(length:--text-sm)/(--lh) text-(--text-2)");
 </script>
 
-<div class={plain ? "flex flex-col gap-1.5" : "flex flex-col gap-1.5 rounded-control bg-bg-subtle px-2.5 py-2"} role="group" aria-label={label ?? title ?? "Ask before"} data-ask-before-list>
-	{#if title}<span class="text-small font-semibold text-fg">{title}</span>{/if}
+<div class={plain ? "flex flex-col gap-1.5" : "flex flex-col gap-1.5 rounded-(--r-2) bg-bg-subtle px-2.5 py-2"} role="group" aria-label={label ?? title ?? "Ask before"} data-ask-before-list>
+	{#if title}<span class="text-(length:--text-sm)/(--lh) font-semibold text-fg">{title}</span>{/if}
 	<ul class={plain ? "m-0 flex list-none flex-wrap items-center gap-2 p-0" : "m-0 flex list-none flex-wrap items-center gap-1 p-0"}>
 		{#each items as item, index (`${item.kind}:${item.label}`)}
 			<li class={chip} data-ask-before={item.kind}>
@@ -95,7 +95,7 @@
 								type="number"
 								min="1"
 								max="1000000"
-								class="h-5 w-16 rounded-control border border-line-strong bg-bg px-1 text-small text-fg outline-none focus:border-accent"
+								class="h-5 w-16 rounded-(--r-2) border border-line-strong bg-bg px-1 text-(length:--text-sm)/(--lh) text-fg outline-none focus:border-accent"
 								aria-label="Monthly amount in euros"
 								bind:value={amount}
 								onblur={commitAmount}
@@ -106,12 +106,12 @@
 								data-ask-before-amount
 							/>a month</label>
 					{:else}
-						<button type="button" {disabled} class="min-w-0 truncate rounded-control border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg hover:underline" title="Change the amount" onclick={() => startAmount(index)} data-ask-before-edit>{item.label}</button>
+						<button type="button" {disabled} class="min-w-0 truncate rounded-(--r-2) border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) hover:text-fg hover:underline" title="Change the amount" onclick={() => startAmount(index)} data-ask-before-edit>{item.label}</button>
 					{/if}
 				{:else}
 					{#if !plain}<Icon name={ICON[item.kind]} size={12} class="flex-none" />{/if}<span class="min-w-0 truncate">{item.label}</span>
 				{/if}
-				<button type="button" {disabled} aria-label={plain ? `Remove ${item.label}` : `Stop asking before ${item.label}`} class="grid {plain ? 'size-6' : 'size-5'} flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 hover:bg-surface-hover hover:opacity-100" onclick={() => remove(index)} data-ask-before-remove><Icon name="x" size={12} /></button>
+				<button type="button" {disabled} aria-label={plain ? `Remove ${item.label}` : `Stop asking before ${item.label}`} class="grid {plain ? 'size-6' : 'size-5'} flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-current opacity-70 hover:bg-(--hover) hover:opacity-100" onclick={() => remove(index)} data-ask-before-remove><Icon name="x" size={12} /></button>
 			</li>
 		{/each}
 		<li class="flex-none">
@@ -122,7 +122,7 @@
 					maxlength="80"
 					{placeholder}
 					aria-label="Something to always ask about"
-					class="{plain ? 'h-8 text-body' : 'h-6 text-small'} w-52 max-w-full rounded-control border border-line-strong bg-bg px-2 text-fg outline-none placeholder:text-fg-muted focus:border-accent"
+					class="{plain ? 'h-8 text-(length:--text-md)/(--lh)' : 'h-6 text-(length:--text-sm)/(--lh)'} w-52 max-w-full rounded-(--r-2) border border-line-strong bg-bg px-2 text-fg outline-none placeholder:text-(--text-2) focus:border-accent"
 					onblur={commitAdd}
 					onkeydown={(event) => {
 						if (event.key === "Enter") (event.preventDefault(), commitAdd());
@@ -131,12 +131,12 @@
 					data-ask-before-input
 				/>
 			{:else}
-				<button type="button" {disabled} class={plain ? "inline-flex h-8 items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-body text-fg-muted hover:bg-surface-hover hover:text-fg" : "inline-flex h-6 items-center gap-1 rounded-control border border-line bg-surface px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg"} onclick={() => void startAdd()} data-ask-before-add><Icon name="plus" size={plain ? 14 : 12} />Add</button>
+				<button type="button" {disabled} class={plain ? "inline-flex h-8 items-center gap-1.5 rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-md)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg" : "inline-flex h-6 items-center gap-1 rounded-(--r-2) border border-line bg-(--panel) px-2 text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg"} onclick={() => void startAdd()} data-ask-before-add><Icon name="plus" size={plain ? 14 : 12} />Add</button>
 			{/if}
 		</li>
 		{#if offer && !adding && !items.some((item) => item.kind === offer.kind)}
 			<li class="flex-none">
-				<button type="button" {disabled} class="inline-flex h-6 items-center gap-1 rounded-control border border-dashed border-line bg-transparent px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" title={offer.kind === "merge" ? "Without it, a finished project can be merged without a person's Merge" : undefined} onclick={() => onchange([...items, offer])} data-ask-before-offer={offer.kind}><Icon name={offer.kind === "spend" ? "help" : ICON[offer.kind]} size={12} />{offer.label}</button>
+				<button type="button" {disabled} class="inline-flex h-6 items-center gap-1 rounded-(--r-2) border border-dashed border-line bg-transparent px-2 text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg" title={offer.kind === "merge" ? "Without it, a finished project can be merged without a person's Merge" : undefined} onclick={() => onchange([...items, offer])} data-ask-before-offer={offer.kind}><Icon name={offer.kind === "spend" ? "help" : ICON[offer.kind]} size={12} />{offer.label}</button>
 			</li>
 		{/if}
 	</ul>

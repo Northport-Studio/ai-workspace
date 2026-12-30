@@ -34,5 +34,5 @@
 {#if hosting && form}
 	<RunnerHostingSettings {hosting} {form} {busy} {error} {oncopy} {onsave} {onverify} {onadddomain} {onremovedomain} {proxyConfig} {flavor} {upstream} {route} {onflavor} {onupstream} {ontestroute} {doctor} {applied} {ondoctor} {onapplydoctor} sections />
 {:else}
-	<div class="flex items-center gap-[8px] text-small text-fg-muted" data-runner-hosting-loading><Spinner size={10} />Loading the hosting settings…</div>
+	<div class="flex items-center gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)" data-runner-hosting-loading><Spinner size={10} />Loading the hosting settings…</div>
 {/if}

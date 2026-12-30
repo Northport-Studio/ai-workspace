@@ -1,0 +1,104 @@
+/**
+ * The Apps page's list (A68): the hosted apps of the scope (a project, or every project with `all`), the runner
+ * tiles, the org's hosting domain, the selected app, and Stop. Made by `routes/(app)/[org]/[scope]/apps/+page.svelte`.
+ */
+import type { HostedApp, HostedAppList, RunnerTile } from "@yard/shared/contract";
+import { errorText } from "#lib/format/nav.ts";
+import type { Notice } from "#lib/files/folder.svelte.ts";
+import { hostingApi, type HostingClient } from "./hosted-client.ts";
+
+/** Whose apps: one project's, or (project null) every project's of the org. */
+export interface HostedScope {
+	org: string | null;
+	project: string | null;
+}
+
+export class HostedAppsState {
+	apps = $state.raw<HostedApp[]>([]);
+	runners = $state.raw<RunnerTile[]>([]);
+	domain = $state<string | null>(null);
+	loaded = $state(false);
+	loading = $state(false);
+	error = $state<string | null>(null);
+	selected = $state<string | null>(null);
+	busy = $state<string | null>(null);
+	/** A runner tile picked: the list shows only its apps. */
+	runnerFilter = $state<string | null>(null);
+
+	readonly #client: HostingClient;
+	readonly #notify: Notice;
+	#seq = 0;
+
+	constructor(
+		private readonly scope: () => HostedScope,
+		deps: { client?: HostingClient; notify?: Notice } = {},
+	) {
+		this.#client = deps.client ?? hostingApi;
+		this.#notify = deps.notify ?? (() => {});
+	}
+
+	get shown(): HostedApp[] {
+		return this.runnerFilter ? this.apps.filter((a) => a.runsOn?.id === this.runnerFilter) : this.apps;
+	}
+
+	get selectedApp(): HostedApp | null {
+		return this.apps.find((a) => a.id === this.selected) ?? null;
+	}
+
+	/** Per runner: how many of its apps crash, and how many wait for it. */
+	counts(runner: string): { crashing: number; waiting: number } {
+		const mine = this.apps.filter((a) => a.runsOn?.id === runner);
+		return { crashing: mine.filter((a) => a.status === "crashing").length, waiting: mine.filter((a) => a.status === "waiting").length };
+	}
+
+	async load(): Promise<void> {
+		const { org, project } = this.scope();
+		if (!org && !project) return;
+		const seq = ++this.#seq;
+		this.loading = true;
+		try {
+			const list: HostedAppList = project ? await this.#client.projectApps(project) : await this.#client.orgApps(org!);
+			if (seq !== this.#seq) return;
+			this.apps = list.apps;
+			this.runners = list.runners;
+			this.domain = list.domain;
+			this.error = null;
+			if (this.selected && !list.apps.some((a) => a.id === this.selected)) this.selected = null;
+		} catch (err) {
+			if (seq === this.#seq) this.error = errorText(err);
+		} finally {
+			if (seq === this.#seq) {
+				this.loading = false;
+				this.loaded = true;
+			}
+		}
+	}
+
+	select(id: string | null): void {
+		this.selected = id;
+	}
+
+	filterRunner(id: string | null): void {
+		this.runnerFilter = this.runnerFilter === id ? null : id;
+	}
+
+	/** An app the panel deployed or changed: in the list at once, before the next read. */
+	put(app: HostedApp): void {
+		const at = this.apps.findIndex((a) => a.id === app.id);
+		this.apps = at < 0 ? [app, ...this.apps] : this.apps.map((a) => (a.id === app.id ? app : a));
+		this.selected = app.id;
+	}
+
+	async stop(app: HostedApp): Promise<void> {
+		if (this.busy) return;
+		this.busy = app.id;
+		try {
+			this.put(await this.#client.stop(app.id));
+			this.#notify(`Stopped ${app.title}`);
+		} catch (err) {
+			this.#notify(errorText(err), "error");
+		} finally {
+			this.busy = null;
+		}
+	}
+}

@@ -28,7 +28,7 @@
 	<!-- The sample canvas takes the canvas keys while focused, as the real one does. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
-		class="stage canvas-dots relative overflow-hidden rounded-panel bg-bg outline-none focus-visible:ring-2 focus-visible:ring-accent-text {demo.mode === 'hand' ? 'cursor-grab' : ''}"
+		class="stage canvas-dots relative overflow-hidden rounded-(--r-3) bg-bg outline-none focus-visible:ring-2 focus-visible:ring-accent-text {demo.mode === 'hand' ? 'cursor-grab' : ''}"
 		tabindex="0"
 		role="application"
 		aria-label="Sample canvas. V selects, H pans, Ctrl or Cmd G groups, Escape clears the selection."

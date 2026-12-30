@@ -225,5 +225,15 @@ export function mergePreferences(stored: Preferences, change: Preferences): Pref
 	if (change.pins) next.pins = { ...stored.pins, ...change.pins };
 	// A list, not a section: what is sent is the whole list.
 	if (change.recent) next.recent = change.recent;
+	// The shell's frame: its records (per app, per org, per project) are merged key by key.
+	if (change.shell) {
+		const was = stored.shell ?? {};
+		const now = change.shell;
+		next.shell = { ...was, ...now };
+		for (const key of ["rightPanel", "lastScope", "runLocation"] as const) {
+			if (now[key]) next.shell[key] = { ...was[key], ...now[key] } as never;
+		}
+		if (now.rail) next.shell.rail = { ...was.rail, ...now.rail };
+	}
 	return next;
 }

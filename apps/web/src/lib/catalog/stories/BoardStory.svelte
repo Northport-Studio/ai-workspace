@@ -49,8 +49,8 @@
 {:else}
 	<div class="flex h-[600px] w-full max-w-[500px]">
 		<ReportPanel class="w-full" title="Library loads in 190 ms, was 420 ms" status={{ label: "Merged last night", tone: "ok" }} {tab} html={reportState === "read" ? html : null} {reportState} criteria="5 of 5 criteria" checks={[{ id: "1", label: "Grid with 5,000 assets", state: "passed" }, { id: "2", label: "End-to-end, all 86", state: "passed" }]} href="#" ontab={(next) => (tab = next)}>
-			{#snippet changes()}<p class="m-0 text-small text-fg-muted">Its worktrees and files.</p>{/snippet}
-			{#snippet chat()}<p class="m-0 text-small text-fg-muted">Its project's chat.</p>{/snippet}
+			{#snippet changes()}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Its worktrees and files.</p>{/snippet}
+			{#snippet chat()}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Its project's chat.</p>{/snippet}
 		</ReportPanel>
 	</div>
 {/if}

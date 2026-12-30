@@ -27,7 +27,7 @@
 				{:else}
 					<Status tone="ok" label="Yours is done" />
 				{/if}
-				{#if count}<span class="text-fg-muted">{count}</span>{/if}
+				{#if count}<span class="text-(--text-2)">{count}</span>{/if}
 			</span>
 		</Status>
 	</div>

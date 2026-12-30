@@ -29,7 +29,7 @@
 		<div class="flex flex-wrap items-center gap-[6px]" data-runner-limit>
 			<TextField size="sm" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={onlimitinput} error={limitValue === undefined ? "A number from 1 to 64" : undefined} />
 			<Button variant="secondary" size="sm" loading={limitBusy} disabled={limitValue === undefined || limitValue === saved} onclick={onsavelimit}>Save</Button>
-			{#if limitNote}<span class="basis-full text-small text-warn-text" data-runner-limit-note>{limitNote}</span>{/if}
+			{#if limitNote}<span class="basis-full text-(length:--text-sm)/(--lh) text-warn-text" data-runner-limit-note>{limitNote}</span>{/if}
 		</div>
 	</SettingRow>
 </SettingsSection>

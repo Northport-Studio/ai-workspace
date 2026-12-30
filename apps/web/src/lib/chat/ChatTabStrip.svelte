@@ -62,7 +62,7 @@
 </script>
 
 {#snippet newButton()}
-	<button type="button" title="New chat" aria-label="New chat" disabled={busy} data-chat-new-tab class="inline-grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-50" onclick={() => onnew?.()}>
+	<button type="button" title="New chat" aria-label="New chat" disabled={busy} data-chat-new-tab class="inline-grid size-7 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) transition-colors duration-150 hover:bg-(--hover) hover:text-fg disabled:opacity-50" onclick={() => onnew?.()}>
 		<Icon name="plus" size={16} />
 	</button>
 {/snippet}
@@ -74,9 +74,9 @@
 
 {#snippet end(item: TabsItem)}
 	{@const tab = byId.get(item.value)!}
-	{#if tab.badge}<span class="flex-none rounded-control border border-line px-1 text-small font-normal text-fg-muted" data-tab-doc-badge>{tab.badge}</span>{/if}
+	{#if tab.badge}<span class="flex-none rounded-(--r-2) border border-line px-1 text-(length:--text-sm)/(--lh) font-normal text-(--text-2)" data-tab-doc-badge>{tab.badge}</span>{/if}
 	{#if tab.fresh}<span class="size-1.5 flex-none rounded-full bg-accent-text" data-tab-new aria-label="New answer"></span>{/if}
-	{#if tab.from}<Icon name="git-branch" size={14} class="flex-none text-fg-muted" />{/if}
+	{#if tab.from}<Icon name="git-branch" size={14} class="flex-none text-(--text-2)" />{/if}
 	{#if tab.running}<Status variant="icon" tone="info" label="Agent working" />{:else if tab.terminal}<span class="flex" data-chat-tab-terminal><Status variant="icon" tone="info" icon="square-terminal" label="Running in a terminal" /></span>{:else if tab.attention}{@const state = chatTabState(tab)!}<Status variant="icon" tone={state.tone} label={state.label} />{/if}
 {/snippet}
 

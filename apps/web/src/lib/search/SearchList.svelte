@@ -46,11 +46,11 @@
 {#snippet name(item: ListItem)}
 	{@const result = byRef.get(item.id)!}
 	<a class="flex min-w-0 flex-1 items-start gap-2 py-1.5 no-underline" href={entityHref(result.ref, base, { projectSlug })} data-list-title>
-		<Icon name={resultKind(result).icon} size={16} class="mt-0.5 flex-none text-fg-muted" />
+		<Icon name={resultKind(result).icon} size={16} class="mt-0.5 flex-none text-(--text-2)" />
 		<span class="flex min-w-0 flex-col gap-0.5">
-			<span class="truncate text-body font-medium text-fg">{result.title || "Untitled"}</span>
+			<span class="truncate text-(length:--text-md)/(--lh) font-medium text-fg">{result.title || "Untitled"}</span>
 			{#if result.snippet}
-				<span class="line-clamp-2 text-small font-normal text-fg-muted" data-search-snippet>
+				<span class="line-clamp-2 text-(length:--text-sm)/(--lh) font-normal text-(--text-2)" data-search-snippet>
 					{#each snippetParts(result.snippet) as part, i (i)}{#if part.match}<mark class="bg-transparent font-semibold text-fg">{part.text}</mark>{:else}{part.text}{/if}{/each}
 				</span>
 			{/if}
@@ -60,11 +60,11 @@
 
 {#snippet cells(item: ListItem)}
 	{@const result = byRef.get(item.id)!}
-	<span class="truncate text-fg-muted" data-search-kind>{resultKind(result).label}{result.by ? ` · ${result.by}` : ""}</span>
+	<span class="truncate text-(--text-2)" data-search-kind>{resultKind(result).label}{result.by ? ` · ${result.by}` : ""}</span>
 	{#if onlinked}
 		<span><Button variant="ghost" size="xs" pressed={linked === result.ref} onclick={(event) => (event.stopPropagation(), onlinked?.(result))} data-search-linked={result.links}>{result.links} linked</Button></span>
 	{:else}
-		<span class="text-fg-muted" data-search-linked={result.links}>{result.links} linked</span>
+		<span class="text-(--text-2)" data-search-linked={result.links}>{result.links} linked</span>
 	{/if}
 {/snippet}
 
@@ -98,7 +98,7 @@
 		{/snippet}
 	</ListTable>
 {:else}
-	<p class="m-0 rounded-panel border border-line bg-surface px-4 py-4 text-body text-fg-muted" data-search-empty={searching ? "searching" : ""}>{searching ? "Searching…" : empty}</p>
+	<p class="m-0 rounded-(--r-3) border border-line bg-(--panel) px-4 py-4 text-(length:--text-md)/(--lh) text-(--text-2)" data-search-empty={searching ? "searching" : ""}>{searching ? "Searching…" : empty}</p>
 {/if}
 
 {#if menu && menuResult}

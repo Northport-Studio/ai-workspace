@@ -44,32 +44,32 @@
 		else next.delete(value);
 		return next;
 	}
-	const ROW = "flex min-h-10 min-w-0 items-center gap-2.5 text-body text-fg";
+	const ROW = "flex min-h-10 min-w-0 items-center gap-2.5 text-(length:--text-md)/(--lh) text-fg";
 </script>
 
 <!-- The body of "Set up monitors": which repositories, what to look for, the tab the drafts go on, and one optional line. -->
 <div class="flex min-w-0 flex-col gap-5" data-draft-monitors-form>
 	<fieldset class="m-0 flex min-w-0 flex-col border-none p-0" {disabled}>
-		<legend class="mb-1 p-0 text-small font-semibold text-fg">Repositories</legend>
+		<legend class="mb-1 p-0 text-(length:--text-sm)/(--lh) font-semibold text-fg">Repositories</legend>
 		{#if loading}
-			<p class="m-0 text-small text-fg-muted" role="status">Loading the repositories.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" role="status">Loading the repositories.</p>
 		{:else if repos.length === 0}
-			<p class="m-0 text-small text-fg-muted" data-draft-no-repos>This workspace has no repository yet. Put one on a board first: the agent drafts monitors from its code.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-draft-no-repos>This workspace has no repository yet. Put one on a board first: the agent drafts monitors from its code.</p>
 		{:else}
 			{#each repos as repo (repo.id)}
-				<span class={ROW} data-draft-repo={repo.label}><Checkbox checked={picked.has(repo.id)} label={repo.label} {disabled} onchange={(on) => onrepos(toggle(picked, repo.id, on))} /><span class="flex min-w-0 flex-col py-1"><span class="min-w-0 truncate font-mono text-small">{repo.label}</span>{#if repo.has}<span class="text-small text-fg-muted" data-draft-repo-has>Has {repo.has}</span>{/if}</span></span>
+				<span class={ROW} data-draft-repo={repo.label}><Checkbox checked={picked.has(repo.id)} label={repo.label} {disabled} onchange={(on) => onrepos(toggle(picked, repo.id, on))} /><span class="flex min-w-0 flex-col py-1"><span class="min-w-0 truncate font-mono text-(length:--text-sm)/(--lh)">{repo.label}</span>{#if repo.has}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-draft-repo-has>Has {repo.has}</span>{/if}</span></span>
 			{/each}
 		{/if}
 	</fieldset>
 	<fieldset class="m-0 flex min-w-0 flex-col border-none p-0" {disabled}>
-		<legend class="mb-1 p-0 text-small font-semibold text-fg">Look for</legend>
+		<legend class="mb-1 p-0 text-(length:--text-sm)/(--lh) font-semibold text-fg">Look for</legend>
 		{#each DRAFT_KINDS as kind (kind.id)}
 			<span class={ROW} data-draft-kind={kind.id}><Checkbox checked={kinds.has(kind.id)} label={kind.label} {disabled} onchange={(on) => onkinds(toggle(kinds, kind.id, on))} /><span class="min-w-0">{kind.label}</span></span>
 		{/each}
 	</fieldset>
 	<Select label="Put the drafts on" value={tab} options={tabs} full {disabled} onchange={ontab} />
-	<label class="flex min-w-0 flex-col gap-1.5 text-small font-semibold text-fg" for="{uid}-note">
+	<label class="flex min-w-0 flex-col gap-1.5 text-(length:--text-sm)/(--lh) font-semibold text-fg" for="{uid}-note">
 		Anything else
-		<input id="{uid}-note" class="h-11 w-full min-w-0 rounded-control border border-gray-9 bg-surface px-3 text-body font-normal text-fg placeholder:text-fg-muted disabled:opacity-60" placeholder="For example: skip the admin routes" maxlength="500" value={note} {disabled} oninput={(event) => onnote(event.currentTarget.value)} onkeydown={(event) => event.key === "Enter" && onenter?.()} />
+		<input id="{uid}-note" class="h-11 w-full min-w-0 rounded-(--r-2) border border-(--line-strong) bg-(--panel) px-3 text-(length:--text-md)/(--lh) font-normal text-fg placeholder:text-(--text-2) disabled:opacity-60" placeholder="For example: skip the admin routes" maxlength="500" value={note} {disabled} oninput={(event) => onnote(event.currentTarget.value)} onkeydown={(event) => event.key === "Enter" && onenter?.()} />
 	</label>
 </div>

@@ -21,7 +21,7 @@
 	const text = $derived(state === "reviewing" ? `${agent} is reviewing…` : state === "failed" ? `${agent} could not review${error ? `: ${error}` : ""}` : comments ? `${agent} left ${comments} comment${comments === 1 ? "" : "s"}` : `${agent} reviewed: no comments`);
 </script>
 
-<span class={["inline-flex min-w-0 max-w-full items-center gap-1.5 text-small", state === "failed" ? "text-danger-text" : "text-fg-muted"]} title={state === "done" ? (summary ?? undefined) : state === "failed" ? (error ?? undefined) : undefined} aria-live="polite" data-reviewer-status={state}>
+<span class={["inline-flex min-w-0 max-w-full items-center gap-1.5 text-(length:--text-sm)/(--lh)", state === "failed" ? "text-danger-text" : "text-(--text-2)"]} title={state === "done" ? (summary ?? undefined) : state === "failed" ? (error ?? undefined) : undefined} aria-live="polite" data-reviewer-status={state}>
 	{#if state === "reviewing"}<Spinner />{:else}<Icon name={state === "failed" ? "alert" : "check-circle"} size={14} class={state === "failed" ? "flex-none" : "flex-none text-ok-text"} />{/if}
 	<span class="min-w-0 truncate">{text}</span>
 </span>

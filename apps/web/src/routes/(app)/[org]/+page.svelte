@@ -105,16 +105,16 @@
 	{#if needsYou.length > 0}
 		<section class="flex flex-col gap-3" aria-labelledby="needs-you" data-needs-you>
 			<h2 id="needs-you" class="m-0 text-h3 font-bold">Needs you</h2>
-			<ul class="m-0 flex list-none flex-col overflow-hidden rounded-panel border border-line p-0">
+			<ul class="m-0 flex list-none flex-col overflow-hidden rounded-(--r-3) border border-line p-0">
 				<!-- The rows each workspace's Home lists (`home-lists.ts`), with the workspace they are in. -->
 				{#each needsYou as { workspace, row, at } (`${workspace.id}:${row.key}`)}
 					{@const updated = relativeTime(at)}
 					<li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-line px-4 py-1.5 last:border-b-0 hover:bg-bg-subtle sm:grid-cols-[minmax(0,1fr)_240px_200px_auto] max-sm:py-3" data-needs-you-row={row.data?.["data-home-row"] ?? row.key}>
-						<a href={row.href} class="flex min-w-0 items-center gap-2 text-body font-medium text-fg no-underline hover:underline" title={row.action ? `${row.action.label}: ${row.label}` : row.label}>
+						<a href={row.href} class="flex min-w-0 items-center gap-2 text-(length:--text-md)/(--lh) font-medium text-fg no-underline hover:underline" title={row.action ? `${row.action.label}: ${row.label}` : row.label}>
 							<Icon name={row.icon ?? "layers"} size={16} class="flex-none" label="Project" />
 							<span class="min-w-0 sm:truncate">{row.label}</span>
 						</a>
-						<span class="col-start-1 truncate text-small text-fg-muted sm:col-start-auto" title={updated ? `${workspace.name}, updated ${updated}` : workspace.name} data-needs-you-updated={at}>{workspace.name}{updated ? `, updated ${updated}` : ""}</span>
+						<span class="col-start-1 truncate text-(length:--text-sm)/(--lh) text-(--text-2) sm:col-start-auto" title={updated ? `${workspace.name}, updated ${updated}` : workspace.name} data-needs-you-updated={at}>{workspace.name}{updated ? `, updated ${updated}` : ""}</span>
 						<span class="col-start-1 sm:col-start-auto">{#if row.status}<Status variant="plain" label={row.status.label} tone={row.status.tone} />{/if}</span>
 						<span class="col-start-2 row-span-3 row-start-1 flex justify-end sm:col-start-auto sm:row-span-1 sm:row-start-auto">{#if row.action}<Button variant="secondary" size="sm" href={row.href}>{row.action.label}</Button>{/if}</span>
 					</li>
@@ -127,10 +127,10 @@
 		<div class="flex flex-wrap items-end justify-between gap-3">
 			<h2 id="all-workspaces" class="m-0 text-h3 font-bold">All workspaces</h2>
 			{#if list.workspaces.length > 4}
-				<label data-field="box" class="flex h-9 w-[260px] max-w-full items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
-					<Icon name="search" size={16} class="text-fg-muted" />
+				<label data-field="box" class="flex h-9 w-[260px] max-w-full items-center gap-2 rounded-(--r-2) border border-(--text-3) bg-(--panel) px-3">
+					<Icon name="search" size={16} class="text-(--text-2)" />
 					<span class="sr-only">Filter workspaces</span>
-					<input type="search" class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none! placeholder:text-fg-muted" placeholder="Filter workspaces" bind:value={filter} />
+					<input type="search" class="min-w-0 flex-1 border-none bg-transparent text-(length:--text-md)/(--lh) text-fg outline-none! placeholder:text-(--text-2)" placeholder="Filter workspaces" bind:value={filter} />
 				</label>
 			{/if}
 		</div>
@@ -142,8 +142,8 @@
 		{:else if !list.loaded}
 			<div class="flex justify-center py-10"><Spinner size={20} /></div>
 		{:else if list.workspaces.length === 0}
-			<div class="flex flex-col items-start gap-4 rounded-panel border border-line p-6" data-workspaces-empty>
-				<p class="m-0 max-w-[60ch] text-body">
+			<div class="flex flex-col items-start gap-4 rounded-(--r-3) border border-line p-6" data-workspaces-empty>
+				<p class="m-0 max-w-[60ch] text-(length:--text-md)/(--lh)">
 					A workspace is a shared board for one product or team: its notes, files and repositories. Projects start from it, and a coding agent builds each one in its own container on a computer.
 				</p>
 				{#if (nav?.runners.loaded ?? false) && onlineRunners === 0}
@@ -153,22 +153,22 @@
 				{/if}
 			</div>
 		{:else}
-			<ul class="m-0 flex list-none flex-col overflow-hidden rounded-panel border border-line p-0" data-workspace-grid>
+			<ul class="m-0 flex list-none flex-col overflow-hidden rounded-(--r-3) border border-line p-0" data-workspace-grid>
 				{#each shown as w (w.id)}
 					{@const summary = summaryOf(w)}
 					<li class="border-b border-line last:border-b-0" data-workspace={w.slug} data-status={w.status}>
 						<a href="{base}/w/{w.slug}" class="grid min-h-10 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 px-4 py-2 text-fg no-underline hover:bg-bg-subtle sm:grid-cols-[minmax(0,1fr)_180px_280px_96px]">
 							<span class="flex min-w-0 items-baseline gap-2">
-								<span class="min-w-0 truncate text-body font-medium">{w.name}</span>
-								<span class="flex-none text-small text-fg-muted" data-workspace-repos={w.repoCount}>{w.repoCount ? plural(w.repoCount, "repository", "repositories") : "No repositories"}</span>
+								<span class="min-w-0 truncate text-(length:--text-md)/(--lh) font-medium">{w.name}</span>
+								<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)" data-workspace-repos={w.repoCount}>{w.repoCount ? plural(w.repoCount, "repository", "repositories") : "No repositories"}</span>
 							</span>
-							<span class="col-start-1 min-w-0 truncate font-mono text-small text-fg-muted sm:col-start-auto">{w.runner?.name ?? "No computer"}</span>
-							<span class="col-start-1 min-w-0 text-small sm:col-start-auto" title={summary.title}>{#if summary.tone}<Status variant="plain" label={summary.label} tone={summary.tone} />{:else}<span class="text-fg-muted">{summary.label}</span>{/if}</span>
-							<span class="col-start-2 row-start-1 text-right text-small text-fg-muted sm:col-start-auto sm:row-start-auto">{relativeTime(w.updatedAt)}</span>
+							<span class="col-start-1 min-w-0 truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2) sm:col-start-auto">{w.runner?.name ?? "No computer"}</span>
+							<span class="col-start-1 min-w-0 text-(length:--text-sm)/(--lh) sm:col-start-auto" title={summary.title}>{#if summary.tone}<Status variant="plain" label={summary.label} tone={summary.tone} />{:else}<span class="text-(--text-2)">{summary.label}</span>{/if}</span>
+							<span class="col-start-2 row-start-1 text-right text-(length:--text-sm)/(--lh) text-(--text-2) sm:col-start-auto sm:row-start-auto">{relativeTime(w.updatedAt)}</span>
 						</a>
 					</li>
 				{:else}
-					<li class="px-4 py-4 text-small text-fg-muted">No workspace matches "{filter}".</li>
+					<li class="px-4 py-4 text-(length:--text-sm)/(--lh) text-(--text-2)">No workspace matches "{filter}".</li>
 				{/each}
 			</ul>
 		{/if}
@@ -176,15 +176,15 @@
 
 	{#if list.loaded}
 		<details class="group flex flex-col gap-3" bind:open={showArchived} data-archived>
-			<summary class="flex min-h-10 w-fit cursor-pointer list-none items-center gap-2 rounded-control text-body font-medium [&::-webkit-details-marker]:hidden">
-				<Icon name="chevron-right" size={16} class="text-fg-muted transition-transform duration-150 group-open:rotate-90" />
+			<summary class="flex min-h-10 w-fit cursor-pointer list-none items-center gap-2 rounded-(--r-2) text-(length:--text-md)/(--lh) font-medium [&::-webkit-details-marker]:hidden">
+				<Icon name="chevron-right" size={16} class="text-(--text-2) transition-transform duration-150 group-open:rotate-90" />
 				Archived{list.archivedLoaded ? ` (${list.archived.length})` : ""}
 			</summary>
 			{#if showArchived}
 				{#if !list.archivedLoaded}
 					<div class="flex py-2"><Spinner size={16} /></div>
 				{:else if list.archived.length === 0}
-					<p class="m-0 text-body text-fg-muted">No archived workspaces.</p>
+					<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">No archived workspaces.</p>
 				{:else}
 					<ul class="m-0 flex list-none flex-col gap-2 p-0" data-archived-list>
 						{#each list.archived as w (w.id)}
@@ -206,9 +206,9 @@
 		</details>
 	{/if}
 
-	<footer class="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-4 text-small text-fg-muted" data-home-footer>
-		<a href="{base}/runners" class="inline-flex items-center gap-2 text-fg-muted no-underline hover:text-fg"><Icon name="server" size={16} />{plural(onlineRunners, "computer")} online</a>
-		<a href="{base}/runners" class="inline-flex items-center gap-2 text-fg-muted no-underline hover:text-fg" data-home-hosting><Icon name="globe" size={16} />{plural(hostingCount, "computer")} with hosting</a>
+	<footer class="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-4 text-(length:--text-sm)/(--lh) text-(--text-2)" data-home-footer>
+		<a href="{base}/runners" class="inline-flex items-center gap-2 text-(--text-2) no-underline hover:text-fg"><Icon name="server" size={16} />{plural(onlineRunners, "computer")} online</a>
+		<a href="{base}/runners" class="inline-flex items-center gap-2 text-(--text-2) no-underline hover:text-fg" data-home-hosting><Icon name="globe" size={16} />{plural(hostingCount, "computer")} with hosting</a>
 	</footer>
 </div>
 

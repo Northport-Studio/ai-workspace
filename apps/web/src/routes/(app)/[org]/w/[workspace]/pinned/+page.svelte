@@ -26,9 +26,9 @@
 		<section class="flex flex-col gap-4" aria-labelledby="overview-pinned" data-overview-section="pinned">
 			<div class="flex items-baseline gap-2">
 				<h1 id="overview-pinned" class="m-0 text-h1 font-bold max-sm:text-h2">Pinned</h1>
-				<span class="text-body text-fg-muted" data-overview-pinned-count>{overview.pinned.length}</span>
+				<span class="text-(length:--text-md)/(--lh) text-(--text-2)" data-overview-pinned-count>{overview.pinned.length}</span>
 				<span class="flex-1"></span>
-				{#if session.canEdit}<span class="flex items-center gap-1.5 text-small text-fg-muted max-sm:hidden"><Icon name="pin" size={16} />Drag anything here to pin it</span>{/if}
+				{#if session.canEdit}<span class="flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden"><Icon name="pin" size={16} />Drag anything here to pin it</span>{/if}
 			</div>
 			<PinnedGrid items={overview.pinned} missing={overview.missingPinned} canEdit={session.canEdit} onnavigate={(href) => void goto(href)} ondrop={(refs, at) => overview.pin(refs, at)} onunpin={(card) => overview.unpin(card)} />
 		</section>

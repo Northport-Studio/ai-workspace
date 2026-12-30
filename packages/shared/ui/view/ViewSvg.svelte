@@ -30,5 +30,5 @@
 	<!-- Safe: renderSvg writes only allowed elements and attributes, every value escaped. -->
 	<div class="min-w-0 [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full" style={height && width ? `max-width:${width}px` : undefined} data-view-svg>{@html html}</div>
 {:else}
-	<p class="text-small text-fg-muted">This drawing is too long to show.</p>
+	<p class="text-(length:--text-sm)/(--lh) text-(--text-2)">This drawing is too long to show.</p>
 {/if}

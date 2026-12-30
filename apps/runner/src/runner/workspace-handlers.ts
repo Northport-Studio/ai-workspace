@@ -36,6 +36,7 @@ const WHILE_FROZEN = new Set([
 	"objects.list",
 	"objects.tree",
 	"objects.read",
+	"trash.list",
 	"git.status",
 	"git.log",
 	"git.show",

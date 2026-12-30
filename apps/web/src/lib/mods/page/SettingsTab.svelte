@@ -22,7 +22,7 @@
 			{#each settings.values as s (s.where)}
 				<Pane title={`Settings · ${s.where}`}>
 					{#each Object.entries(s.values) as [key, value] (key)}
-						<div class="flex gap-3 border-t border-line pt-2 text-small first-of-type:border-t-0 first-of-type:pt-0"><span>{key}</span><code class="ml-auto truncate text-fg-muted">{show(value)}</code></div>
+						<div class="flex gap-3 border-t border-line pt-2 text-(length:--text-sm)/(--lh) first-of-type:border-t-0 first-of-type:pt-0"><span>{key}</span><code class="ml-auto truncate text-(--text-2)">{show(value)}</code></div>
 					{/each}
 				</Pane>
 			{/each}

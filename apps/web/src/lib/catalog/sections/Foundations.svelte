@@ -49,8 +49,8 @@
 	const TYPE = [
 		// tokens-allow: the specimen names the 11px step it documents.
 		["text-tiny", "--text-xs", "Counts, badges, keys, the status bar"],
-		["text-small", "--text-sm", "Meta, table cells, tags"],
-		["text-body", "--text-md", "The app's default"],
+		["text-(length:--text-sm)/(--lh)", "--text-sm", "Meta, table cells, tags"],
+		["text-(length:--text-md)/(--lh)", "--text-md", "The app's default"],
 		["text-h3", "--text-lg", "Section headings, reading"],
 		["text-h2", "--text-xl", "Page sections"],
 		["text-h1", "--text-2xl", "Page titles"],
@@ -88,19 +88,19 @@
 
 {#snippet swatches(title: string, items: readonly (readonly [string, string])[], kind: "fill" | "line" | "text" = "fill")}
 	<div class="flex flex-col gap-2">
-		<span class="text-small font-medium text-fg-muted">{title}</span>
+		<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{title}</span>
 		<div class="flex flex-wrap gap-3">
 			{#each items as [name, use] (name)}
 				<div class="flex w-36 flex-col gap-1">
 					{#if kind === "line"}
-						<span class="h-10 rounded-panel border-2 bg-bg" style="border-color: var({name})"></span>
+						<span class="h-10 rounded-(--r-3) border-2 bg-bg" style="border-color: var({name})"></span>
 					{:else if kind === "text"}
-						<span class="grid h-10 place-items-center rounded-panel border border-line bg-bg text-h3 font-semibold" style="color: var({name})">Aa</span>
+						<span class="grid h-10 place-items-center rounded-(--r-3) border border-line bg-bg text-h3 font-semibold" style="color: var({name})">Aa</span>
 					{:else}
-						<span class="h-10 rounded-panel border border-line" style="background: var({name})"></span>
+						<span class="h-10 rounded-(--r-3) border border-line" style="background: var({name})"></span>
 					{/if}
-					<span class="font-mono text-small text-fg">{name}</span>
-					<span class="text-small text-fg-muted">{use}</span>
+					<span class="font-mono text-(length:--text-sm)/(--lh) text-fg">{name}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{use}</span>
 				</div>
 			{/each}
 		</div>
@@ -110,40 +110,40 @@
 <section id="Foundations" class="flex flex-col gap-8">
 	<div class="flex flex-col gap-3">
 		{@render heading("Colour")}
-		<p class="m-0 max-w-[72ch] text-body text-fg-muted">Pane's tokens in both themes. Components use the utilities that read them (bg-surface, text-fg-muted, border-line, ...) and never raw values.</p>
+		<p class="m-0 max-w-[72ch] text-(length:--text-md)/(--lh) text-(--text-2)">Pane's tokens in both themes. Components use the utilities that read them (bg-(--panel), text-(--text-2), border-line, ...) and never raw values.</p>
 		<div class="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2" data-foundations-colour>
 			{#each THEMES as [klass, label] (klass)}
-				<div class="{klass} flex min-w-0 flex-col gap-5 rounded-panel border border-line bg-bg p-4 text-fg" data-theme-copy={klass === "p-dark" ? "dark" : "light"} aria-hidden={klass === "p-dark" ? "true" : undefined}>
-					<span class="text-small font-medium text-fg">{label}</span>
+				<div class="{klass} flex min-w-0 flex-col gap-5 rounded-(--r-3) border border-line bg-bg p-4 text-fg" data-theme-copy={klass === "p-dark" ? "dark" : "light"} aria-hidden={klass === "p-dark" ? "true" : undefined}>
+					<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">{label}</span>
 					{@render swatches("Surfaces", SURFACES)}
 					{@render swatches("Lines", LINES, "line")}
 					{@render swatches("Text", TEXT, "text")}
 					{@render swatches("Accent and selection", ACCENT)}
 					<div class="flex flex-col gap-2">
-						<span class="text-small font-medium text-fg-muted">Status: the colour, its soft fill and its text</span>
+						<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Status: the colour, its soft fill and its text</span>
 						<div class="flex flex-wrap gap-3">
 							{#each STATUS as [name, use] (name)}
 								<div class="flex w-36 flex-col gap-1">
-									<span class="flex h-10 items-center gap-2 rounded-panel px-3 text-small font-medium" style="background: var(--{name}-soft); color: var(--{name}-text)">
+									<span class="flex h-10 items-center gap-2 rounded-(--r-3) px-3 text-(length:--text-sm)/(--lh) font-medium" style="background: var(--{name}-soft); color: var(--{name}-text)">
 										<span class="size-2 flex-none rounded-full" style="background: var(--{name})"></span>{use}
 									</span>
-									<span class="font-mono text-small text-fg">--{name}</span>
+									<span class="font-mono text-(length:--text-sm)/(--lh) text-fg">--{name}</span>
 								</div>
 							{/each}
 						</div>
 					</div>
 					<div class="flex flex-col gap-2">
-						<span class="text-small font-medium text-fg-muted">Code: the syntax colours (highlight.js, Monaco, the terminal)</span>
-						<div class="flex flex-wrap gap-x-4 gap-y-1 rounded-control border border-line bg-surface p-3 font-mono text-small">
+						<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Code: the syntax colours (highlight.js, Monaco, the terminal)</span>
+						<div class="flex flex-wrap gap-x-4 gap-y-1 rounded-(--r-2) border border-line bg-(--panel) p-3 font-mono text-(length:--text-sm)/(--lh)">
 							{#each SYNTAX as [name, sample] (name)}
-								<span><span style="color: var({name})">{sample}</span> <span class="text-fg-muted">{name}</span></span>
+								<span><span style="color: var({name})">{sample}</span> <span class="text-(--text-2)">{name}</span></span>
 							{/each}
 						</div>
 					</div>
 					<div class="flex flex-col gap-2">
-						<span class="text-small font-medium text-fg-muted">Brand: the logo and the brand trim only, the same in both themes</span>
+						<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Brand: the logo and the brand trim only, the same in both themes</span>
 						<div class="flex flex-wrap gap-1">
-							{#each BRAND as name (name)}<span class="size-8 rounded-control border border-line" style="background: var({name})" title={name}></span>{/each}
+							{#each BRAND as name (name)}<span class="size-8 rounded-(--r-2) border border-line" style="background: var({name})" title={name}></span>{/each}
 						</div>
 					</div>
 				</div>
@@ -153,18 +153,18 @@
 
 	<div class="flex flex-col gap-3">
 		{@render heading("Type")}
-		<p class="m-0 max-w-[72ch] text-body text-fg-muted">Geist for the interface, Geist Mono for code, paths and hashes. Weights 400, 500 and 600. Appearance picks the scale: Compact (13px) for new accounts, Comfortable (14px) for accounts that had the old 14px default.</p>
+		<p class="m-0 max-w-[72ch] text-(length:--text-md)/(--lh) text-(--text-2)">Geist for the interface, Geist Mono for code, paths and hashes. Weights 400, 500 and 600. Appearance picks the scale: Compact (13px) for new accounts, Comfortable (14px) for accounts that had the old 14px default.</p>
 		<div class="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
 			{#each SCALES as [scale, label] (scale)}
-				<div class="flex min-w-0 flex-col gap-3 rounded-panel border border-line bg-surface p-4" data-scale={scale} data-type-scale={scale}>
-					<span class="text-small font-medium text-fg-muted">{label}</span>
+				<div class="flex min-w-0 flex-col gap-3 rounded-(--r-3) border border-line bg-(--panel) p-4" data-scale={scale} data-type-scale={scale}>
+					<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{label}</span>
 					{#each TYPE as [utility, variable, use] (utility)}
 						<div class="flex min-w-0 flex-col gap-0.5 border-b border-line pb-2 last:border-b-0 last:pb-0">
-							<span class="text-small text-fg-muted"><span class="font-mono text-fg">{utility}</span> ({variable})</span>
+							<span class="text-(length:--text-sm)/(--lh) text-(--text-2)"><span class="font-mono text-fg">{utility}</span> ({variable})</span>
 							<span class="min-w-0 truncate {utility}">{use}</span>
 						</div>
 					{/each}
-					<span class="font-mono text-small text-fg">feat/bulk-select, 36cdd39, apps/web/src/lib</span>
+					<span class="font-mono text-(length:--text-sm)/(--lh) text-fg">feat/bulk-select, 36cdd39, apps/web/src/lib</span>
 				</div>
 			{/each}
 		</div>
@@ -172,12 +172,12 @@
 
 	<div class="flex flex-col gap-3">
 		{@render heading("Space, radii, shadows and focus")}
-		<div class="flex flex-col gap-4 rounded-panel border border-line bg-surface p-4">
+		<div class="flex flex-col gap-4 rounded-(--r-3) border border-line bg-(--panel) p-4">
 			<div class="flex flex-wrap items-end gap-4" data-space-ladder>
 				{#each SPACE as name (name)}
 					<div class="flex flex-col items-start gap-1">
 						<span class="h-6 bg-accent" style="width: var({name})"></span>
-						<span class="font-mono text-small text-fg-muted">{name}</span>
+						<span class="font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{name}</span>
 					</div>
 				{/each}
 			</div>
@@ -185,15 +185,15 @@
 				{#each RADII as [name, use] (name)}
 					<div class="flex w-36 flex-col gap-1">
 						<span class="h-14 border border-line-strong bg-bg" style="border-radius: var({name})"></span>
-						<span class="font-mono text-small text-fg">{name}</span>
-						<span class="text-small text-fg-muted">{use}</span>
+						<span class="font-mono text-(length:--text-sm)/(--lh) text-fg">{name}</span>
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{use}</span>
 					</div>
 				{/each}
 				{#each SHADOWS as [name, use] (name)}
 					<div class="flex w-36 flex-col gap-1">
-						<span class="h-14 rounded-panel bg-bg" style="box-shadow: var({name})"></span>
-						<span class="font-mono text-small text-fg">{name}</span>
-						<span class="text-small text-fg-muted">{use}</span>
+						<span class="h-14 rounded-(--r-3) bg-bg" style="box-shadow: var({name})"></span>
+						<span class="font-mono text-(length:--text-sm)/(--lh) text-fg">{name}</span>
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{use}</span>
 					</div>
 				{/each}
 			</div>
@@ -202,14 +202,14 @@
 
 	<div class="flex flex-col gap-3">
 		{@render heading("Icons")}
-		<p class="m-0 max-w-[72ch] text-body text-fg-muted">One set: Lucide shapes from Pane's sprite. The icon for a meaning is fixed (packages/pane/docs/icons.md).</p>
-		<input type="search" placeholder="Search icons" aria-label="Search icons" bind:value={iconQuery} class="h-8 w-64 max-w-full rounded-control border border-line bg-surface px-2.5 text-small text-fg placeholder:text-fg-muted" />
+		<p class="m-0 max-w-[72ch] text-(length:--text-md)/(--lh) text-(--text-2)">One set: Lucide shapes from Pane's sprite. The icon for a meaning is fixed (packages/pane/docs/icons.md).</p>
+		<input type="search" placeholder="Search icons" aria-label="Search icons" bind:value={iconQuery} class="h-8 w-64 max-w-full rounded-(--r-2) border border-line bg-(--panel) px-2.5 text-(length:--text-sm)/(--lh) text-fg placeholder:text-(--text-2)" />
 		{#if icons.length}
 			<div class="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-1" data-icon-grid>
 				{#each icons as name (name)}
-					<div class="flex flex-col items-center gap-1 rounded-control p-2 text-fg hover:bg-surface-hover" title={name}>
+					<div class="flex flex-col items-center gap-1 rounded-(--r-2) p-2 text-fg hover:bg-(--hover)" title={name}>
 						<Icon {name} size={20} />
-						<span class="max-w-full truncate font-mono text-small text-fg-muted">{name}</span>
+						<span class="max-w-full truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{name}</span>
 					</div>
 				{/each}
 			</div>
@@ -220,6 +220,6 @@
 
 	<div class="flex flex-col gap-3">
 		{@render heading("Motion")}
-		<p class="m-0 max-w-[72ch] text-body text-fg-muted">Hover, press and select change colour over <span class="font-mono">--t</span> (120ms) with <span class="font-mono">--ease</span>; <span class="font-mono">--t-fast</span> (80ms) for small toggles. Menus, popovers and toasts rise in (<span class="font-mono">animate-rise-in</span>) and leave at once. Reduced motion turns them off.</p>
+		<p class="m-0 max-w-[72ch] text-(length:--text-md)/(--lh) text-(--text-2)">Hover, press and select change colour over <span class="font-mono">--t</span> (120ms) with <span class="font-mono">--ease</span>; <span class="font-mono">--t-fast</span> (80ms) for small toggles. Menus, popovers and toasts rise in (<span class="font-mono">animate-rise-in</span>) and leave at once. Reduced motion turns them off.</p>
 	</div>
 </section>

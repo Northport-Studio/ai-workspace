@@ -10,6 +10,6 @@
 <Button variant="secondary" onclick={() => (shown = true)}>Open the explorer</Button>
 {#if shown}
 	<ExpandShell kind="Repository" {title} {variant} oncollapse={() => (shown = false)}>
-		<div class="p-4 text-small text-fg-muted">The expanded content fills the shell. Close, Esc or a press on the scrim closes it.</div>
+		<div class="p-4 text-(length:--text-sm)/(--lh) text-(--text-2)">The expanded content fills the shell. Close, Esc or a press on the scrim closes it.</div>
 	</ExpandShell>
 {/if}

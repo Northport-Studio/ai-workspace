@@ -27,29 +27,29 @@
 </script>
 
 <SettingsSection title="Home computer" description="The workspace's files, containers and terminals live here.{canManage ? '' : ' Workspace owners can move it.'}">
-	<div class="rounded-panel border border-line bg-surface p-0.5" data-runner-card data-online={current?.online ?? false}>
+	<div class="rounded-(--r-3) border border-line bg-(--panel) p-0.5" data-runner-card data-online={current?.online ?? false}>
 		{#if current}
 			<RunnerRow variant="item" name={current.name} kind={current.kind} spec={runner.spec || (runner.current?.version ? `v${runner.current.version}` : "")} online={current.online} workspaces={0}>
 				{#snippet trailing()}{#if canManage}<Button variant="secondary" size="sm" disabled={runner.moving || runner.stuck} onclick={() => (moveOpen = !moveOpen)}>Move…</Button>{/if}{/snippet}
 			</RunnerRow>
 		{:else}
-			<p class="m-0 px-3 py-2.5 text-body text-fg-muted">No computer. Pick one below to set the workspace up on it.</p>
+			<p class="m-0 px-3 py-2.5 text-(length:--text-md)/(--lh) text-(--text-2)">No computer. Pick one below to set the workspace up on it.</p>
 		{/if}
 	</div>
 	{#if canManage && (moveOpen || !current)}
 		<div class="flex flex-col gap-2" data-move-picker>
 			<RunnerPicker label="Move to" runners={runner.choices} value={current?.id ?? null} onchange={(id) => id !== current?.id && (runner.moveTo = id)} />
-			<span class={["text-small", runner.down ? "text-warn-text" : "text-fg-muted"]} data-move-note>{runner.note}</span>
+			<span class={["text-(length:--text-sm)/(--lh)", runner.down ? "text-warn-text" : "text-(--text-2)"]} data-move-note>{runner.note}</span>
 		</div>
 	{/if}
-	{#if workspace.status === "ready" && workspace.error}<span class="text-small text-danger-text" data-move-error>{workspace.error}</span>{/if}
+	{#if workspace.status === "ready" && workspace.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" data-move-error>{workspace.error}</span>{/if}
 	{#if runner.error}<Banner tone="red">{runner.error}</Banner>{/if}
 </SettingsSection>
 
 <SettingsSection title="Also allowed" description="Agents run commands on these for what the home computer can't do: another OS, a real screen, a GPU. Nothing moves: the agent sends its worktree and gets the results back. When none fits, the agent asks in the chat and you press Connect.">
 	<div class="flex flex-col gap-2" data-allowed-runners>
 		{#if allowed?.allowed.length}
-			<div class="rounded-panel border border-line bg-surface p-0.5">
+			<div class="rounded-(--r-3) border border-line bg-(--panel) p-0.5">
 				{#each allowed.allowed as a, i (a.runner.id)}
 					<div class={i ? "border-t border-line" : ""} data-allowed-runner={a.runner.name}>
 						<RunnerRow
@@ -67,7 +67,7 @@
 				{/each}
 			</div>
 		{:else if allowed}
-			<p class="m-0 rounded-panel border border-line bg-surface px-3 py-2.5 text-body text-fg-muted" data-no-allowed>None yet: agents here only use the home computer.</p>
+			<p class="m-0 rounded-(--r-3) border border-line bg-(--panel) px-3 py-2.5 text-(length:--text-md)/(--lh) text-(--text-2)" data-no-allowed>None yet: agents here only use the home computer.</p>
 		{/if}
 		{#if allowed?.canEdit}
 			{#if runner.allowOpen}
@@ -78,7 +78,7 @@
 						<Button variant="ghost" size="sm" onclick={() => (runner.allowOpen = false)}>Cancel</Button>
 					</div>
 				{:else}
-					<p class="m-0 text-small text-fg-muted">Every computer you could allow already is. Connect another machine from the Computers panel.</p>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Every computer you could allow already is. Connect another machine from the Computers panel.</p>
 				{/if}
 			{:else}
 				<span><Button variant="secondary" size="sm" onclick={() => (runner.allowOpen = true)}><Icon name="plus" size={16} />Allow a computer</Button></span>
@@ -92,7 +92,7 @@
 	{#if current?.gpu || workspace.useGpu}
 		<SettingRow label="Use the computer's GPU" description="Containers start with the GPU attached. Changing this restarts them."><Toggle label="Use the computer's GPU" checked={form.useGpu} disabled={!canManage || !current?.online} onchange={(checked) => (form.useGpu = checked)} /></SettingRow>
 	{:else}
-		<p class="m-0 rounded-panel border border-line bg-surface px-[12px] py-[10px] text-body text-fg-muted" data-no-gpu>This computer has no GPU.</p>
+		<p class="m-0 rounded-(--r-3) border border-line bg-(--panel) px-[12px] py-[10px] text-(length:--text-md)/(--lh) text-(--text-2)" data-no-gpu>This computer has no GPU.</p>
 	{/if}
 </SettingsSection>
 
@@ -106,7 +106,7 @@
 		</span>
 	{/if}
 	{#if runner.dockerMissing}
-		<p class="m-0 rounded-panel border border-line bg-surface px-[12px] py-[10px] text-body text-fg-muted" data-no-docker>
+		<p class="m-0 rounded-(--r-3) border border-line bg-(--panel) px-[12px] py-[10px] text-(length:--text-md)/(--lh) text-(--text-2)" data-no-docker>
 			{runner.dockerMissing}
 			<a class="text-accent-text underline underline-offset-2" href="/docs/install/runner#docker">How to set up Sysbox</a>
 		</p>
@@ -121,7 +121,7 @@
 		</span>
 	{/if}
 	{#if runner.kvmMissing}
-		<p class="m-0 rounded-panel border border-line bg-surface px-[12px] py-[10px] text-body text-fg-muted" data-no-kvm>{runner.kvmMissing}</p>
+		<p class="m-0 rounded-(--r-3) border border-line bg-(--panel) px-[12px] py-[10px] text-(length:--text-md)/(--lh) text-(--text-2)" data-no-kvm>{runner.kvmMissing}</p>
 	{/if}
 </SettingsSection>
 

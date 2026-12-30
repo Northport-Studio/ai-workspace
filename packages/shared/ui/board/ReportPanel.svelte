@@ -47,10 +47,10 @@
 	let { title, status, tab = "report", html = null, reportState = "none", pictures = [], checks = [], criteria, href, ontab, onclose, onpicture, changes, chat, class: klass = "" }: Props = $props();
 </script>
 
-<aside class={cx("flex min-h-0 min-w-0 flex-col border-l border-line bg-surface", klass)} aria-label={title} data-report-panel={tab}>
+<aside class={cx("flex min-h-0 min-w-0 flex-col border-l border-line bg-(--panel)", klass)} aria-label={title} data-report-panel={tab}>
 	<header class="flex min-w-0 flex-none items-start gap-2 px-4 pb-2 pt-3">
 		<div class="flex min-w-0 flex-1 flex-col gap-1">
-			<h2 class="m-0 text-body font-semibold text-fg [overflow-wrap:anywhere]" data-report-title>{title}</h2>
+			<h2 class="m-0 text-(length:--text-md)/(--lh) font-semibold text-fg [overflow-wrap:anywhere]" data-report-title>{title}</h2>
 			{#if status}<Status variant="plain" label={status.label} tone={status.tone} />{/if}
 		</div>
 		{#if href}<span data-report-open><Button variant="secondary" size="sm" {href}>Open project</Button></span>{/if}
@@ -76,17 +76,17 @@
 				<EmptyState>The report could not be read. It is tried again when it changes.</EmptyState>
 			{:else if html}
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-				<div class="prose-chat min-w-0 text-small text-fg [overflow-wrap:anywhere]" data-report-text>{@html html}</div>
+				<div class="prose-chat min-w-0 text-(length:--text-sm)/(--lh) text-fg [overflow-wrap:anywhere]" data-report-text>{@html html}</div>
 			{:else}
 				<EmptyState>No report yet. The agent writes report.md as the work goes on.</EmptyState>
 			{/if}
 			{#if pictures.length}
 				<section class="flex min-w-0 flex-col gap-2" aria-label="Screenshots" data-report-pictures={pictures.length}>
-					<h3 class="m-0 text-small font-semibold text-fg">Screenshots</h3>
+					<h3 class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-fg">Screenshots</h3>
 					<div class="grid min-w-0 grid-cols-2 gap-2">
 						{#each pictures as picture, index (picture.src)}
 							<button type="button" class="min-w-0 border-none bg-transparent p-0 text-left" title={picture.name} onclick={() => onpicture?.(index)}>
-								<img src={picture.src} alt={picture.name} loading="lazy" class="aspect-[16/10] w-full rounded-control border border-line bg-bg-subtle object-cover object-top" />
+								<img src={picture.src} alt={picture.name} loading="lazy" class="aspect-[16/10] w-full rounded-(--r-2) border border-line bg-bg-subtle object-cover object-top" />
 							</button>
 						{/each}
 					</div>
@@ -94,7 +94,7 @@
 			{/if}
 			{#if checks.length || criteria}
 				<section class="flex min-w-0 flex-col gap-2" aria-label="Checks" data-report-checks>
-					<h3 class="m-0 flex items-baseline justify-between gap-2 text-small font-semibold text-fg">Checks{#if criteria}<span class="font-normal text-fg-muted">{criteria}</span>{/if}</h3>
+					<h3 class="m-0 flex items-baseline justify-between gap-2 text-(length:--text-sm)/(--lh) font-semibold text-fg">Checks{#if criteria}<span class="font-normal text-(--text-2)">{criteria}</span>{/if}</h3>
 					<ProofChecks {checks} />
 				</section>
 			{/if}

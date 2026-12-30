@@ -51,12 +51,12 @@
 
 {#snippet head()}
 	<div class="flex min-h-14 flex-none items-center gap-2 border-b border-line px-4 py-2" data-workspace-chat-head>
-		<Icon name="message-square" size={16} class="flex-none text-fg-muted" />
+		<Icon name="message-square" size={16} class="flex-none text-(--text-2)" />
 		<div class="min-w-0 flex-1">
-			<h1 class="truncate text-body font-medium text-fg">{shown?.title ?? (chatId ? "Chat" : "New chat")}</h1>
-			<p class="truncate text-small text-fg-muted">Just write. It makes tickets, projects, mods or research when it needs to.</p>
+			<h1 class="truncate text-(length:--text-md)/(--lh) font-medium text-fg">{shown?.title ?? (chatId ? "Chat" : "New chat")}</h1>
+			<p class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">Just write. It makes tickets, projects, mods or research when it needs to.</p>
 		</div>
-		<button type="button" class="flex flex-none items-center gap-1 rounded-control px-2 py-1 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" aria-haspopup="menu" aria-expanded={!!history} data-workspace-chat-history onclick={(event) => (history = history ? null : event.currentTarget)}>
+		<button type="button" class="flex flex-none items-center gap-1 rounded-(--r-2) px-2 py-1 text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg" aria-haspopup="menu" aria-expanded={!!history} data-workspace-chat-history onclick={(event) => (history = history ? null : event.currentTarget)}>
 			History <Icon name="chevron-down" size={12} />
 		</button>
 		<IconButton label="New chat" disabled={!chatId} onclick={() => open(null)}><Icon name="plus" size={16} /></IconButton>
@@ -73,11 +73,11 @@
 	<Menu anchor={history} placement="bottom-end" width={320} label="Your workspace chats" onclose={() => (history = null)}>
 		{#each chats.entries as entry (entry.id)}
 			<MenuItem checked={entry.id === chatId} hint={entry.detail} onselect={() => ((history = null), open(entry.id))}>
-				{#snippet leading()}{#if entry.working}<Spinner size={12} />{:else}<Icon name="message-square" size={14} class="text-fg-muted" />{/if}{/snippet}
+				{#snippet leading()}{#if entry.working}<Spinner size={12} />{:else}<Icon name="message-square" size={14} class="text-(--text-2)" />{/if}{/snippet}
 				<span class="min-w-0 flex-1 truncate" data-workspace-chat-entry={entry.id}>{entry.title}</span>
 			</MenuItem>
 		{:else}
-			<span class="px-2.5 py-1.5 text-small text-fg-muted">{chats.loaded ? "No chats yet. What you write here starts one." : "Loading…"}</span>
+			<span class="px-2.5 py-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">{chats.loaded ? "No chats yet. What you write here starts one." : "Loading…"}</span>
 		{/each}
 	</Menu>
 {/if}

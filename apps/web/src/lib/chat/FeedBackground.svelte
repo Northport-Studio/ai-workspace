@@ -117,7 +117,7 @@
 	/>
 {/if}
 {#if confirmation}
-	<div class="flex items-center gap-2 rounded-control bg-ok-bg px-3 py-2 text-small text-ok-text" data-port-published-note={confirmed?.port}>
+	<div class="flex items-center gap-2 rounded-(--r-2) bg-ok-bg px-3 py-2 text-(length:--text-sm)/(--lh) text-ok-text" data-port-published-note={confirmed?.port}>
 		<Icon name="check" size={14} class="flex-none" /><span class="min-w-0 flex-1">Published by you: {confirmation.who}. {confirmation.before}{#if confirmation.code}<span class="font-mono">{confirmation.code}</span>{/if}{confirmation.after}</span>
 	</div>
 {/if}

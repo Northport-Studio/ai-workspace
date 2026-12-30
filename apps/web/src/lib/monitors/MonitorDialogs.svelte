@@ -56,7 +56,7 @@
 					onchange={(v) => ((view.handKind = v as HandKind), (view.error = null))}
 					label="Kind of check"
 				/>
-				<p class="m-0 text-small text-fg-muted" data-hand-note>{HAND[view.handKind].note}</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-hand-note>{HAND[view.handKind].note}</p>
 			</div>
 			{#if view.handKind === "health"}
 				<TextField label="Name" value={view.name} placeholder="API is up" autofocus oninput={(v) => (view.name = v)} />
@@ -75,7 +75,7 @@
 					<TextField label="Grace period in minutes" value={String(view.graceMinutes)} oninput={(v) => (view.graceMinutes = Number(v) || 0)} />
 				</div>
 			{/if}
-			{#if view.error}<span class="text-small text-danger-text" role="alert">{view.error}</span>{/if}
+			{#if view.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{view.error}</span>{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => view.close()}>Cancel</Button>
@@ -122,27 +122,27 @@
 				}}
 			/>
 			{#if view.importFile}
-				<div class="flex min-w-0 items-center gap-3 rounded-control border border-line bg-bg-subtle px-3 py-2" data-import-file={view.importFile.name}>
-					<Icon name="file-text" size={16} class="flex-none text-fg-muted" />
-					<span class="min-w-0 flex-1 truncate font-mono text-small text-fg" title={view.importFile.name}>{view.importFile.name}</span>
-					<span class="flex-none text-small text-fg-muted">{sizeText(view.importFile.size)}</span>
+				<div class="flex min-w-0 items-center gap-3 rounded-(--r-2) border border-line bg-(--panel) px-3 py-2" data-import-file={view.importFile.name}>
+					<Icon name="file-text" size={16} class="flex-none text-(--text-2)" />
+					<span class="min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh) text-fg" title={view.importFile.name}>{view.importFile.name}</span>
+					<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{sizeText(view.importFile.size)}</span>
 					<Button variant="ghost" size="sm" onclick={() => view.clearImportFile()}>Remove</Button>
 				</div>
 			{:else}
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-					<Button variant="secondary" size="sm" onclick={() => fileInput?.click()}><Icon name="upload" size={16} class="text-fg-muted" />Choose a file</Button>
-					<span class="text-small text-fg-muted">JSON or YAML, up to 2 MB. It is read in this browser.</span>
+					<Button variant="secondary" size="sm" onclick={() => fileInput?.click()}><Icon name="upload" size={16} class="text-(--text-2)" />Choose a file</Button>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">JSON or YAML, up to 2 MB. It is read in this browser.</span>
 				</div>
 				<TextArea label="Or paste it" value={view.importSource} rows={7} placeholder={PLACEHOLDER[view.importFormat]} oninput={(v) => ((view.importSource = v), (view.imported = null))} />
 			{/if}
 			{#if view.imported}
 				<div class="flex flex-col gap-2" data-import-result>
 					<TextField label="Name" value={view.name} oninput={(v) => (view.name = v)} />
-					<span class="text-small text-fg">{plural(view.imported.steps.length, "step")}: {view.imported.steps.slice(0, 4).map((s) => `${s.method} ${s.url}`).join(", ")}{view.imported.steps.length > 4 ? ", …" : ""}</span>
-					{#each view.imported.warnings as warning, i (i)}<span class="text-small text-warn-text">{warning}</span>{/each}
+					<span class="text-(length:--text-sm)/(--lh) text-fg">{plural(view.imported.steps.length, "step")}: {view.imported.steps.slice(0, 4).map((s) => `${s.method} ${s.url}`).join(", ")}{view.imported.steps.length > 4 ? ", …" : ""}</span>
+					{#each view.imported.warnings as warning, i (i)}<span class="text-(length:--text-sm)/(--lh) text-warn-text">{warning}</span>{/each}
 				</div>
 			{/if}
-			{#if view.error}<span class="text-small text-danger-text" role="alert">{view.error}</span>{/if}
+			{#if view.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{view.error}</span>{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => view.close()}>Cancel</Button>
@@ -161,7 +161,7 @@
 			<TextField label="Schedule" value={view.schedule} mono hint="How often the job runs: 5m, 1h, 1d, or a cron expression such as 0 3 * * *." oninput={(v) => (view.schedule = v)} />
 			<TextField label="Time zone" value={view.timezone} oninput={(v) => (view.timezone = v)} />
 			<TextField label="Grace period in minutes" value={String(view.graceMinutes)} hint="How late a ping may be before the monitor is late." oninput={(v) => (view.graceMinutes = Number(v) || 0)} />
-			{#if view.error}<span class="text-small text-danger-text" role="alert">{view.error}</span>{/if}
+			{#if view.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{view.error}</span>{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => view.close()}>Cancel</Button>
@@ -196,7 +196,7 @@
 				full
 				onchange={(v) => (view.sslMode = v as typeof view.sslMode)}
 			/>
-			{#if view.error}<span class="text-small text-danger-text" role="alert">{view.error}</span>{/if}
+			{#if view.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{view.error}</span>{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => view.close()}>Cancel</Button>
@@ -210,7 +210,7 @@
 			<TextField label="Name" value={view.name} placeholder="#ops on Slack" autofocus oninput={(v) => (view.name = v)} />
 			<TextField label="Webhook URL" type="url" value={view.url} mono placeholder="https://hooks.slack.com/services/…" disabled={!!view.address.trim()} oninput={(v) => (view.url = v)} />
 			<TextField label="Or an email address" type="email" value={view.address} placeholder="oncall@example.com" disabled={!!view.url.trim()} oninput={(v) => (view.address = v)} />
-			{#if view.error}<span class="text-small text-danger-text" role="alert">{view.error}</span>{/if}
+			{#if view.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{view.error}</span>{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => view.close()}>Cancel</Button>
@@ -243,12 +243,12 @@
 				<TextArea label="First update" value={view.body} rows={4} placeholder="We are looking into failed checkouts." oninput={(v) => (view.body = v)} />
 				<div class="flex items-start gap-3">
 					<Toggle checked={view.published} label="Publish now" onchange={(v) => (view.published = v)} />
-					<span class="flex flex-col gap-0.5 text-small"><span class="font-medium text-fg">Publish now</span><span class="text-fg-muted">{view.published ? "It shows on the page and subscribers are emailed." : "It stays a draft that only your team sees."}</span></span>
+					<span class="flex flex-col gap-0.5 text-(length:--text-sm)/(--lh)"><span class="font-medium text-fg">Publish now</span><span class="text-(--text-2)">{view.published ? "It shows on the page and subscribers are emailed." : "It stays a draft that only your team sees."}</span></span>
 				</div>
 			{:else}
-				<p class="m-0 text-body text-fg-muted">An incident belongs to a status page. Create a page first; it stays a draft until you publish it.</p>
+				<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">An incident belongs to a status page. Create a page first; it stays a draft until you publish it.</p>
 			{/if}
-			{#if view.error}<span class="text-small text-danger-text" role="alert">{view.error}</span>{/if}
+			{#if view.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{view.error}</span>{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => view.close()}>Cancel</Button>

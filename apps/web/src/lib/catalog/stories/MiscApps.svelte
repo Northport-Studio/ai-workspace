@@ -138,7 +138,7 @@
 </script>
 
 {#if kind === "AppRow"}
-	<div class={layout === "line" ? "flex max-w-[1000px] flex-col rounded-panel border border-line bg-surface" : "flex max-w-[720px] flex-col"}>
+	<div class={layout === "line" ? "flex max-w-[1000px] flex-col rounded-(--r-3) border border-line bg-(--panel)" : "flex max-w-[720px] flex-col"}>
 		<AppRow
 			layout={layout as "card"}
 			name="web"
@@ -170,11 +170,11 @@
 		/>
 	</div>
 {:else if kind === "DomainOptionRow"}
-	<div role="radiogroup" aria-label="Domain for this workspace's apps" class="flex max-w-[1000px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+	<div role="radiogroup" aria-label="Domain for this workspace's apps" class="flex max-w-[1000px] flex-col divide-y divide-line overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		<DomainOptionRow {domain} runner="runner-1" reach={reach as "tunnel"} proxiedBy={reach === "tunnel" ? "runner-1" : undefined} {selected} onselect={say(`select ${domain}`)} />
 	</div>
 {:else if kind === "EnvironmentRow"}
-	<div class="flex max-w-[1000px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="flex max-w-[1000px] flex-col divide-y divide-line overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		<EnvironmentRow
 			name="Staging"
 			slug="staging"
@@ -225,7 +225,7 @@
 	</div>
 {:else if kind === "LogView"}
 	<LogView
-		class="h-[320px] rounded-panel"
+		class="h-[320px] rounded-(--r-3)"
 		{title}
 		lines={logMode === "live" || logMode === "backlog" ? lines : []}
 		live={logMode === "live"}
@@ -237,7 +237,7 @@
 	/>
 {:else if kind === "DbTableView"}
 	<DbTableView
-		class="h-[380px] overflow-hidden rounded-panel border border-line"
+		class="h-[380px] overflow-hidden rounded-(--r-3) border border-line"
 		tables={DEMO_TABLES.tables}
 		selected={error ? null : table}
 		rows={error ? null : table ? DEMO_ROWS : { columns: ["count"], rows: [["128"]], truncated: false }}
@@ -282,4 +282,4 @@
 		/>
 	</div>
 {/if}
-{#if event}<p class="m-0 mt-2 font-mono text-small text-fg-muted" data-catalog-event>last: {event}</p>{/if}
+{#if event}<p class="m-0 mt-2 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" data-catalog-event>last: {event}</p>{/if}

@@ -24,10 +24,10 @@
 <!-- A hosting domain's verification: pending until Yard sees its TXT record, verified, or failed after a week. -->
 <div class="flex min-w-0 flex-col gap-1" data-domain-status={status}>
 	<div class="flex min-w-0 flex-wrap items-center gap-2">
-		<span class="min-w-0 truncate font-mono text-body text-fg">{domain}</span>
+		<span class="min-w-0 truncate font-mono text-(length:--text-md)/(--lh) text-fg">{domain}</span>
 		<Status label={LABEL[status]} tone={graceUntil ? "warn" : TONE[status]} />
 	</div>
-	<span class="text-small text-fg-muted">
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">
 		{#if status === "verified"}
 			Apps get addresses under it{method ? `. Verified ${HOW[method]}` : ""}.
 		{:else if graceUntil}
@@ -39,5 +39,5 @@
 		{/if}
 		{#if checked}Last checked {checked}.{/if}
 	</span>
-	{#if lastError && status !== "verified"}<span class="break-words text-small text-danger-text" data-domain-error>{lastError}</span>{/if}
+	{#if lastError && status !== "verified"}<span class="break-words text-(length:--text-sm)/(--lh) text-danger-text" data-domain-error>{lastError}</span>{/if}
 </div>

@@ -60,7 +60,7 @@
 		aria-modal="true"
 		aria-label={title}
 		tabindex="-1"
-		class="absolute bottom-2 right-2 top-2 flex w-[min(480px,calc(100vw-16px))] flex-col overflow-hidden rounded-panel border border-line-overlay bg-surface text-fg shadow-overlay outline-none max-sm:bottom-0 max-sm:right-0 max-sm:top-0 max-sm:w-full max-sm:rounded-none max-sm:pb-[var(--safe-bottom)] max-sm:pt-[var(--safe-top)]"
+		class="absolute bottom-2 right-2 top-2 flex w-[min(480px,calc(100vw-16px))] flex-col overflow-hidden rounded-(--r-3) border border-line-overlay bg-(--panel) text-fg shadow-overlay outline-none max-sm:bottom-0 max-sm:right-0 max-sm:top-0 max-sm:w-full max-sm:rounded-none max-sm:pb-[var(--safe-bottom)] max-sm:pt-[var(--safe-top)]"
 		data-side-panel
 		{...data}
 		onclick={(event) => event.stopPropagation()}
@@ -68,7 +68,7 @@
 		<header class="flex flex-none items-start gap-3 border-b border-line px-5 pb-3 pt-4">
 			<div class="flex min-w-0 flex-1 flex-col gap-1">
 				<h2 class="m-0 text-h3 font-semibold">{title}</h2>
-				{#if description}<p class="m-0 text-small text-fg-muted">{description}</p>{/if}
+				{#if description}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{description}</p>{/if}
 			</div>
 			<IconButton label="Close" size={32} variant="bare" onclick={onclose}><Icon name="x" size={16} /></IconButton>
 		</header>

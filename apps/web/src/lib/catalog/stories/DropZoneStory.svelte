@@ -12,8 +12,8 @@
 		<DropZone {label} refusal={refusal || null} {over} {disabled} hint="Drop files, docs or projects here" ondropitems={(items) => (dropped = [...dropped, ...items])} />
 	{:else}
 		<DropZone {label} refusal={refusal || null} {over} {disabled} ondropitems={(items) => (dropped = [...dropped, ...items])}>
-			<div class="rounded-control border border-line bg-surface p-3 text-small text-fg-muted">Message Opus, or @ another agent</div>
+			<div class="rounded-(--r-2) border border-line bg-(--panel) p-3 text-(length:--text-sm)/(--lh) text-(--text-2)">Message Opus, or @ another agent</div>
 		</DropZone>
 	{/if}
-	{#if dropped.length}<span class="text-small text-fg-muted">Dropped: {dropped.map((item) => item.label).join(", ")}</span>{/if}
+	{#if dropped.length}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Dropped: {dropped.map((item) => item.label).join(", ")}</span>{/if}
 </div>

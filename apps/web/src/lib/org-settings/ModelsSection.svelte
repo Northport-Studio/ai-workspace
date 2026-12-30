@@ -40,7 +40,7 @@
 			</Banner>
 		{:else if !agents.loaded}
 			{#each { length: 3 }, i (i)}
-				<div class="flex flex-col gap-[9px] rounded-panel border border-line bg-surface px-[17px] py-[15px]" aria-busy="true" aria-label="Loading">
+				<div class="flex flex-col gap-[9px] rounded-(--r-3) border border-line bg-(--panel) px-[17px] py-[15px]" aria-busy="true" aria-label="Loading">
 					<Skeleton width={i === 1 ? 80 : 120} />
 					<Skeleton width={i === 1 ? 260 : 220} />
 				</div>
@@ -81,7 +81,7 @@
 					</li>
 				{/each}
 			</ul>
-			<p class="m-0 text-small text-fg-muted">This is your own status. Teammates connect their own accounts.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">This is your own status. Teammates connect their own accounts.</p>
 		{/if}
 	</div>
 {/if}

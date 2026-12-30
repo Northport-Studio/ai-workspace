@@ -53,49 +53,49 @@
 	}
 
 	let { rows, disabled = false, onopen, onupdate, onkept, actions, empty }: Props = $props();
-	const TONE = { ok: "text-ok-text", warn: "text-warn-text font-medium", danger: "text-danger-text", muted: "text-fg-muted" };
+	const TONE = { ok: "text-ok-text", warn: "text-warn-text font-medium", danger: "text-danger-text", muted: "text-(--text-2)" };
 	const groupCount = (group: string) => rows.filter((row) => row.group === group).length;
 	const startsGroup = (index: number) => !!rows[index]!.group && rows[index - 1]?.group !== rows[index]!.group;
 	const COLUMNS = "grid grid-cols-[minmax(0,1fr)_104px_96px_minmax(84px,auto)] items-center gap-x-3 px-4 max-sm:grid-cols-[minmax(0,1fr)_auto]";
 </script>
 
-<div class="min-w-0 overflow-hidden rounded-panel border border-line" data-attachment-table={rows.length}>
-	<div class={cx(COLUMNS, "min-h-9 bg-bg-subtle text-small font-semibold text-fg-muted max-sm:hidden")} role="presentation">
+<div class="min-w-0 overflow-hidden rounded-(--r-3) border border-line" data-attachment-table={rows.length}>
+	<div class={cx(COLUMNS, "min-h-9 bg-bg-subtle text-(length:--text-sm)/(--lh) font-semibold text-(--text-2) max-sm:hidden")} role="presentation">
 		<span>Attached</span><span>Kept as</span><span>Since then</span><span></span>
 	</div>
 	{#each rows as row, index (row.key)}
 		{@const view = resourceView(row.ref, row.label)}
 		{#if startsGroup(index)}
-			<div class="flex min-h-9 items-center gap-2 border-t border-line bg-bg-subtle px-4 text-small font-semibold text-fg-muted first:border-t-0" role="presentation" data-attachment-group={row.group}>
+			<div class="flex min-h-9 items-center gap-2 border-t border-line bg-bg-subtle px-4 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2) first:border-t-0" role="presentation" data-attachment-group={row.group}>
 				<span>{row.group}</span><span class="font-normal">{groupCount(row.group!)}</span>
 			</div>
 		{/if}
 		<div class={cx(COLUMNS, "min-h-[41px] border-t border-line py-1 first:border-t-0 sm:[&:nth-child(2)]:border-t max-sm:py-2")} draggable={view.draggable} ondragstart={(event) => view.draggable && startResourceDrag(event, row.ref, view.label)} data-resource={view.key} data-resource-item={view.draggable ? JSON.stringify(resourceItem(row.ref, view.label)) : undefined} data-attachment-row={row.key} data-attachment-depth={row.depth ?? 0} role="group" aria-label={row.label} {...row.data}>
 			<span class="flex min-w-0 items-center gap-2" style="padding-left:{(row.depth ?? 0) * 20}px">
-				<Icon name={view.icon} size={16} class="flex-none text-fg-muted" />
+				<Icon name={view.icon} size={16} class="flex-none text-(--text-2)" />
 				<span class="flex min-w-0 flex-col">
 					{#if row.href}
-						<a href={row.href} class="min-w-0 truncate text-left text-small font-medium text-fg no-underline hover:underline" data-attachment-open data-project-row-title onclick={(event) => {
+						<a href={row.href} class="min-w-0 truncate text-left text-(length:--text-sm)/(--lh) font-medium text-fg no-underline hover:underline" data-attachment-open data-project-row-title onclick={(event) => {
 							if (!onopen || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
 							event.preventDefault();
 							onopen(row);
 						}}>{row.label}</a>
 					{:else if onopen && view.openable}
-						<button type="button" class="min-w-0 truncate border-none bg-transparent p-0 text-left text-small font-medium text-fg hover:underline" data-attachment-open data-project-row-title onclick={() => onopen(row)}>{row.label}</button>
+						<button type="button" class="min-w-0 truncate border-none bg-transparent p-0 text-left text-(length:--text-sm)/(--lh) font-medium text-fg hover:underline" data-attachment-open data-project-row-title onclick={() => onopen(row)}>{row.label}</button>
 					{:else}
-						<span class="min-w-0 truncate text-small font-medium" data-project-row-title>{row.label}</span>
+						<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) font-medium" data-project-row-title>{row.label}</span>
 					{/if}
-					{#if row.sub}<span class="min-w-0 truncate text-small text-fg-muted" data-attachment-sub data-project-row-sub>{row.sub}</span>{/if}
+					{#if row.sub}<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-attachment-sub data-project-row-sub>{row.sub}</span>{/if}
 				</span>
 			</span>
-			<span class="min-w-0 text-small text-fg" data-attachment-kept={row.keptValue ?? row.keptAs}>
+			<span class="min-w-0 text-(length:--text-sm)/(--lh) text-fg" data-attachment-kept={row.keptValue ?? row.keptAs}>
 				{#if row.keptOptions?.length && onkept && !disabled}
 					<Select size="sm" value={row.keptValue ?? ""} options={row.keptOptions} label="How {row.label} is kept" hideLabel onchange={(value) => onkept(row, value)} />
 				{:else}
 					{row.keptAs}
 				{/if}
 			</span>
-			<span class={cx("min-w-0 text-small max-sm:col-start-1", TONE[row.sinceTone ?? "muted"])} data-attachment-since={row.since ?? ""}>{row.since ?? ""}</span>
+			<span class={cx("min-w-0 text-(length:--text-sm)/(--lh) max-sm:col-start-1", TONE[row.sinceTone ?? "muted"])} data-attachment-since={row.since ?? ""}>{row.since ?? ""}</span>
 			<span class="flex min-w-0 flex-wrap items-center justify-end gap-1">
 				{#if row.update && onupdate}<span data-attachment-update><Button variant="secondary" size="sm" {disabled} onclick={() => onupdate(row)}>Update</Button></span>{/if}
 				{#if actions}{@render actions(row)}{/if}

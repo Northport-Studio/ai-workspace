@@ -29,9 +29,9 @@
 
 <SettingsSection title="Make official" description="Offer this computer to every organization on this instance, as an official computer. The machine keeps its token and its workspaces: nothing to set up again.">
 	{#if open}
-		<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-promotion-open>
-			<span class="text-body font-medium">Waiting for confirmation in Admin → Computers</span>
-			<span class="text-small text-fg-muted">{open.requestedBy} submitted it {open.since}. Any instance admin can confirm or decline it, you too.</span>
+		<div class="flex flex-col gap-[10px] rounded-(--r-3) border border-line bg-(--panel) px-4 py-3" data-promotion-open>
+			<span class="text-(length:--text-md)/(--lh) font-medium">Waiting for confirmation in Admin → Computers</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{open.requestedBy} submitted it {open.since}. Any instance admin can confirm or decline it, you too.</span>
 			<div class="flex flex-wrap gap-[8px]">
 				<span data-promotion-admin-link><Button variant="secondary" size="sm" href={adminHref}>Open the request</Button></span>
 				<Button variant="ghost" size="sm" loading={form.busy === "withdraw"} disabled={form.busy !== null} onclick={onwithdraw}>Withdraw</Button>
@@ -43,18 +43,18 @@
 		</SettingRow>
 		{#if hostingOn}
 			<div class="flex flex-col gap-[8px]" data-promotion-hosting={form.hosting}>
-				<span class="text-body font-medium">Its hosting</span>
+				<span class="text-(length:--text-md)/(--lh) font-medium">Its hosting</span>
 				<div class="max-w-full overflow-x-auto"><Segmented items={HOSTING_CHOICES.map((c) => ({ value: c.value, label: c.label }))} value={form.hosting} onchange={(v) => (form.hosting = v as typeof form.hosting)} label="What its hosting becomes" /></div>
-				<span class="text-small text-fg-muted">{hint}</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{hint}</span>
 			</div>
 			{#if domains.length && form.hosting !== "off"}
-				<div class="flex flex-col gap-[8px] rounded-panel border border-line bg-surface px-4 py-3" data-promotion-domains>
-					<span class="text-body font-medium">Domains</span>
-					<span class="text-small text-fg-muted">A kept domain serves every organization's apps on this computer. One given back is removed here, and {owner} can add it to another computer.</span>
+				<div class="flex flex-col gap-[8px] rounded-(--r-3) border border-line bg-(--panel) px-4 py-3" data-promotion-domains>
+					<span class="text-(length:--text-md)/(--lh) font-medium">Domains</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">A kept domain serves every organization's apps on this computer. One given back is removed here, and {owner} can add it to another computer.</span>
 					{#each domains as domain (domain)}
 						<div class="flex flex-wrap items-center gap-[10px] border-t border-line pt-[8px]" data-promotion-domain={domain}>
-							<span class="min-w-0 flex-1 truncate font-mono text-small text-fg">{domain}</span>
-							<span class="text-small text-fg-muted">{form.released.includes(domain) ? `Back to ${owner}` : "Keep for Yard"}</span>
+							<span class="min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh) text-fg">{domain}</span>
+							<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{form.released.includes(domain) ? `Back to ${owner}` : "Keep for Yard"}</span>
 							<Toggle checked={form.released.includes(domain)} label="Give {domain} back to {owner}" disabled={form.busy !== null} onchange={(v) => form.toggleDomain(domain, v)} />
 						</div>
 					{/each}

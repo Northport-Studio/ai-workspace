@@ -46,7 +46,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col" data-chat-list>
 	<div class="flex min-h-10 flex-none items-center gap-2 px-4 py-1.5">
-		<h3 class="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-small font-semibold text-fg-muted">All chats<span class="font-normal" data-chat-list-count>{tabs.length}</span></h3>
+		<h3 class="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">All chats<span class="font-normal" data-chat-list-count>{tabs.length}</span></h3>
 		{#if working}<Status variant="plain" tone="info" label="{working} working" />{/if}
 		{#if waiting}<Status variant="plain" tone="warn" label="{waiting} {waiting === 1 ? 'needs' : 'need'} you" />{/if}
 	</div>
@@ -54,7 +54,7 @@
 	<ul class="m-0 flex min-h-0 flex-1 list-none flex-col gap-0.5 overflow-y-auto px-2 pb-2" aria-label="Chats" onkeydown={keydown}>
 		{#if onnew}
 			<li class="flex">
-				<button type="button" disabled={busy} class="flex min-h-10 w-full items-center gap-2.5 rounded-control border-none bg-transparent px-2 text-left text-body text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-50 max-sm:min-h-11" data-chat-list-new onclick={() => onnew?.()}>
+				<button type="button" disabled={busy} class="flex min-h-10 w-full items-center gap-2.5 rounded-(--r-2) border-none bg-transparent px-2 text-left text-(length:--text-md)/(--lh) text-(--text-2) transition-colors duration-150 hover:bg-(--hover) hover:text-fg disabled:opacity-50 max-sm:min-h-11" data-chat-list-new onclick={() => onnew?.()}>
 					<span class="grid size-7 flex-none place-items-center"><Icon name="plus" size={16} /></span>
 					New chat
 				</button>
@@ -64,7 +64,7 @@
 			{@const active = tab.id === selected}
 			{@const state = chatTabState(tab)}
 			{@const closes = !!onclose && !!tab.closable}
-			<li class={cx("group relative flex cursor-grab items-center rounded-control transition-colors duration-150", active ? "bg-surface-active" : "hover:bg-surface-hover")} {...resourceDrag({ kind: "chat", id: tab.id, label: tab.title ?? tab.label })}>
+			<li class={cx("group relative flex cursor-grab items-center rounded-(--r-2) transition-colors duration-150", active ? "bg-(--press)" : "hover:bg-(--hover)")} {...resourceDrag({ kind: "chat", id: tab.id, label: tab.title ?? tab.label })}>
 				<button
 					type="button"
 					aria-current={active ? "true" : undefined}
@@ -76,11 +76,11 @@
 				>
 					<Avatar name={tab.owner} seed={tab.ownerId} size={28} letters={1} />
 					<span class="flex min-w-0 flex-1 flex-col">
-						<span class={cx("min-w-0 truncate text-body", active || tab.unread ? "font-semibold text-fg" : "text-fg")}>{tab.mine ? tab.label : (tab.title ?? tab.label)}</span>
-						<span class="min-w-0 truncate text-small text-fg-muted">{meta(tab)}</span>
+						<span class={cx("min-w-0 truncate text-(length:--text-md)/(--lh)", active || tab.unread ? "font-semibold text-fg" : "text-fg")}>{tab.mine ? tab.label : (tab.title ?? tab.label)}</span>
+						<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{meta(tab)}</span>
 					</span>
 					{#if state}<Status variant="plain" tone={state.tone} label={state.label} />{/if}
-					{#if tab.unread}<span class="grid h-5 min-w-5 flex-none place-items-center rounded-full bg-accent px-1.5 text-small font-semibold text-accent-contrast" aria-label="{tab.unread} unread" data-chat-list-unread>{tab.unread}</span>{/if}
+					{#if tab.unread}<span class="grid h-5 min-w-5 flex-none place-items-center rounded-full bg-accent px-1.5 text-(length:--text-sm)/(--lh) font-semibold text-accent-contrast" aria-label="{tab.unread} unread" data-chat-list-unread>{tab.unread}</span>{/if}
 				</button>
 				{#if closes}
 					<button
@@ -88,7 +88,7 @@
 						aria-label="Close chat: {tab.label}"
 						data-tip="Close chat"
 						disabled={busy}
-						class="mr-1 inline-grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted opacity-0 transition-colors duration-150 hover:bg-surface-hover hover:text-fg focus-visible:opacity-100 disabled:opacity-50 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+						class="mr-1 inline-grid size-7 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) opacity-0 transition-colors duration-150 hover:bg-(--hover) hover:text-fg focus-visible:opacity-100 disabled:opacity-50 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
 						data-chat-list-close={tab.id}
 						onclick={() => onclose?.(tab.id)}
 					>

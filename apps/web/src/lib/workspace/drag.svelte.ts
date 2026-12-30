@@ -485,7 +485,7 @@ export class DragSystem {
 		this.#ghost?.remove();
 		const ghost = document.createElement("div");
 		ghost.dataset.dragGhost = "";
-		ghost.className = "fixed -left-[999px] -top-[999px] z-50 inline-flex h-9 max-w-[280px] items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg shadow-overlay";
+		ghost.className = "fixed -left-[999px] -top-[999px] z-50 inline-flex h-9 max-w-[280px] items-center gap-2 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-sm)/(--lh) font-medium text-fg shadow-overlay";
 		const name = document.createElement("span");
 		name.className = "truncate";
 		name.textContent = items.length > 1 ? `${items[0]!.label} and ${items.length - 1} more` : items[0]!.label;

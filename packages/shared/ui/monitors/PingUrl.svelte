@@ -32,7 +32,7 @@
 <div class="flex min-w-0 flex-col gap-3" data-ping-url>
 	{#if url}
 		<div class="flex min-w-0 items-center gap-2">
-			<code class="flex h-10 min-w-0 flex-1 items-center truncate rounded-control border border-line bg-bg-subtle px-3 font-mono text-small text-fg" title={url} data-ping-address>{url}</code>
+			<code class="flex h-10 min-w-0 flex-1 items-center truncate rounded-(--r-2) border border-line bg-(--panel) px-3 font-mono text-(length:--text-sm)/(--lh) text-fg" title={url} data-ping-address>{url}</code>
 			<Button variant="secondary" onclick={() => copy(url, "Ping URL")}><Icon name="copy" size={16} />Copy</Button>
 		</div>
 		<div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
@@ -51,8 +51,8 @@
 		</div>
 		<!-- A long snippet scrolls sideways: the keyboard reaches it too. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<pre class="m-0 overflow-x-auto rounded-control border border-line bg-bg-subtle p-3 font-mono text-small leading-relaxed text-fg" tabindex="0" data-ping-snippet={kind}>{snippets[kind]}</pre>
+		<pre class="m-0 overflow-x-auto rounded-(--r-2) border border-line bg-(--panel) p-3 font-mono text-(length:--text-sm)/(--lh) leading-relaxed text-fg" tabindex="0" data-ping-snippet={kind}>{snippets[kind]}</pre>
 	{:else}
-		<p class="m-0 text-small text-fg-muted">Only people who can edit this workspace see the ping URL.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Only people who can edit this workspace see the ping URL.</p>
 	{/if}
 </div>

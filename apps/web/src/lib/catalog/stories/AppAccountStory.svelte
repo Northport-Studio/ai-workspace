@@ -138,17 +138,17 @@
 		onaction={() => {}}
 	/>
 {:else if p.kind === "AuthShell"}
-	<div class="overflow-hidden rounded-panel border border-line">
+	<div class="overflow-hidden rounded-(--r-3) border border-line">
 		{#if p.variant === "wide"}
 			<AuthShell embedded wide homeHref="#AuthShell">
 				{#snippet aside()}
-					<div class="flex flex-col gap-[4px] pt-[8px] text-small">
-						<span class="rounded-panel bg-surface-hover px-[10px] py-[8px] text-fg">Organization</span>
-						<span class="px-[10px] py-[8px] text-fg-muted">GitHub</span>
-						<span class="px-[10px] py-[8px] text-fg-muted">Storage &amp; history</span>
+					<div class="flex flex-col gap-[4px] pt-[8px] text-(length:--text-sm)/(--lh)">
+						<span class="rounded-(--r-3) bg-(--hover) px-[10px] py-[8px] text-fg">Organization</span>
+						<span class="px-[10px] py-[8px] text-(--text-2)">GitHub</span>
+						<span class="px-[10px] py-[8px] text-(--text-2)">Storage &amp; history</span>
 					</div>
 				{/snippet}
-				<div class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[24px]">
+				<div class="flex flex-col gap-[14px] rounded-(--r-3) border border-line bg-(--panel) p-[24px]">
 					<span class="text-h3 font-semibold">Set up your organization</span>
 					<TextField label="Organization name" value="Northport" />
 					<TextField label="URL" prefix="useyard.app/" mono value="northport" />
@@ -158,9 +158,9 @@
 			<AuthShell embedded steps homeHref="#AuthShell">
 				{#snippet trailing()}Signed in as alex@northport.dev{/snippet}
 				<div class="flex flex-col gap-2">
-					<span class="text-small text-fg-muted">Step 1 of 2</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Step 1 of 2</span>
 					<span class="text-h1 font-bold">Choose how Yard looks</span>
-					<span class="text-body text-fg-muted">Kept in this browser. Change it any time in Account settings, under Appearance.</span>
+					<span class="text-(length:--text-md)/(--lh) text-(--text-2)">Kept in this browser. Change it any time in Account settings, under Appearance.</span>
 				</div>
 				<div class="flex items-center gap-2 border-t border-line pt-4">
 					<span class="flex-1"></span>
@@ -172,7 +172,7 @@
 			<AuthShell embedded homeHref="#AuthShell">
 				<div class="flex flex-col gap-[8px]">
 					<span class="text-h2 font-semibold">Sign in to Yard</span>
-					<span class="text-small text-fg-muted">New here? Signing in creates your account.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">New here? Signing in creates your account.</span>
 				</div>
 				<TextField size="lg" inset={false} type="email" placeholder="you@company.com" value="" />
 				<Button variant="primary" size="lg" full>Continue</Button>
@@ -180,7 +180,7 @@
 		{/if}
 	</div>
 {:else if p.kind === "AgentAccountRow"}
-	<div class="flex max-w-[640px] flex-col rounded-panel border border-line bg-surface px-[13px] py-[2px]">
+	<div class="flex max-w-[640px] flex-col rounded-(--r-3) border border-line bg-(--panel) px-[13px] py-[2px]">
 		<AgentAccountRow
 			agentName={p.agentName ?? "Claude Code"}
 			label={p.label || undefined}
@@ -196,7 +196,7 @@
 		/>
 	</div>
 {:else if p.kind === "AgentAddPanel"}
-	<div class="flex min-w-0 max-w-[420px] flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px]">
+	<div class="flex min-w-0 max-w-[420px] flex-col gap-[10px] rounded-(--r-3) border border-line-strong bg-(--panel) p-[16px]">
 		<AgentAddPanel
 			agentName={p.agentName ?? "Claude Code"}
 			keyHint={p.keyHint ?? "An Anthropic API key (sk-ant-…). Usage is billed to that key's account."}
@@ -209,7 +209,7 @@
 		/>
 	</div>
 {:else if p.kind === "AgentLoginPanel"}
-	<div class="flex min-w-0 max-w-[420px] flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px]">
+	<div class="flex min-w-0 max-w-[420px] flex-col gap-[10px] rounded-(--r-3) border border-line-strong bg-(--panel) p-[16px]">
 		<AgentLoginPanel
 			agentName={login.state.phase === "awaiting_device" ? "Codex" : "Claude Code"}
 			state={login.state}

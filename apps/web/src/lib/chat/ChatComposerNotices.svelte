@@ -41,17 +41,17 @@
 		<ChatTerminalBanner onshow={chat.terminalId ? () => void onshowterminal() : undefined} onend={chat.mine && canAct ? () => void chat.endTerminal() : undefined} ending={chat.endingTerminal} pending={!chat.inTerminal && chat.terminalPending} />
 	{/if}
 	{#if blocked}
-		<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}{#if turnOnComposerHref}{" "}<a class="font-medium text-accent-text" href={turnOnComposerHref} data-turn-on-composer>Turn on Composer</a>{/if}</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" role="note" data-chat-blocked>{blocked}{#if turnOnComposerHref}{" "}<a class="font-medium text-accent-text" href={turnOnComposerHref} data-turn-on-composer>Turn on Composer</a>{/if}</p>
 	{/if}
 	<!-- The tab shown is not on the open doc: said where the reply is written, with the way back to the doc's chats. -->
 	{#if detached && onshowdocchats}
-		<div role="status" class="flex flex-none items-center gap-2 rounded-control bg-warn-bg px-3 py-2 text-small text-warn-text" data-chat-elsewhere>
+		<div role="status" class="flex flex-none items-center gap-2 rounded-(--r-2) bg-warn-bg px-3 py-2 text-(length:--text-sm)/(--lh) text-warn-text" data-chat-elsewhere>
 			<Icon name="file-text" size={14} class="flex-none" />
 			<span class="min-w-0 flex-1"><strong>Not attached to {docTitle}.</strong> {detached.title ? `This chat is on ${detached.title}.` : "This chat is not on any doc."}</span>
-			<button type="button" class="inline-flex h-7 flex-none items-center gap-1 rounded-control border border-line bg-bg px-2 text-small text-fg hover:bg-surface-hover max-sm:h-11" data-open-doc-chats onclick={onshowdocchats}><Icon name="message-square" size={12} />{docTitle}'s chats</button>
+			<button type="button" class="inline-flex h-7 flex-none items-center gap-1 rounded-(--r-2) border border-line bg-bg px-2 text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover) max-sm:h-11" data-open-doc-chats onclick={onshowdocchats}><Icon name="message-square" size={12} />{docTitle}'s chats</button>
 		</div>
 	{/if}
 	{#if oneditcontext}
-		<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={oneditcontext}><Icon name="sliders-horizontal" size={16} class="text-fg-muted" />Edit context</button>
+		<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover) max-sm:min-h-11" data-chat-edit-context onclick={oneditcontext}><Icon name="sliders-horizontal" size={16} class="text-(--text-2)" />Edit context</button>
 	{/if}
 </div>

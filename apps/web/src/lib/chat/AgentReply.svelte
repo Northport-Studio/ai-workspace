@@ -74,7 +74,7 @@
 				<ViewCard view={part.view} scope={chatViewScope(part.view)} markdown={renderMarkdown} {theme} onsave={onsaveview ? () => onsaveview(part.source) : undefined} />
 			{:else if part.kind === "bad-view"}
 				<ChatMessage role="assistant" html={render(part.text)} />
-				<p class="text-small text-fg-muted" data-chat-view-error>This view could not be drawn: {part.message}</p>
+				<p class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-chat-view-error>This view could not be drawn: {part.message}</p>
 			{:else}
 				<ChatMessage role="assistant" html={render(part.text)} streaming={streaming && i === parts.length - 1} />
 			{/if}

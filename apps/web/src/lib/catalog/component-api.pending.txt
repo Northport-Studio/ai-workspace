@@ -3,16 +3,7 @@
 # This list only shrinks: a name that reaches the catalog must lose its line.
 AppShell        F36
 Backlinks       F48
-BranchPicker    F27
-ChangeList      F27
-Chart           F26
-CommitRow       F27
-ConflictEditor  F27
-DataGrid        F25
 Dialog          =Modal
-DiffView        F27
 DropTarget      F49
-GraphLane       F27
 HoverPreview    F48
-Timeline        F26
 UndoToast       F49

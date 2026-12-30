@@ -20,15 +20,15 @@
 	const bad = $derived(problemDays(days));
 	const bad30 = $derived(problemDays(days.slice(-30)));
 	/** A day with no data is a light grey bar. */
-	const BAR = { ...TONE_BG, neutral: "bg-gray-5" };
+	const BAR = { ...TONE_BG, neutral: "bg-(--line)" };
 	const daysWith = (n: number) => (n ? `, ${n} ${n === 1 ? "day" : "days"} with problems` : "");
 </script>
 
 <div class="flex flex-col gap-3">
 	<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
 		<div class="min-w-0 flex-1">
-			<h3 class="m-0 break-words text-body font-semibold">{name}</h3>
-			{#if description}<p class="m-0 text-small text-fg-muted">{description}</p>{/if}
+			<h3 class="m-0 break-words text-(length:--text-md)/(--lh) font-semibold">{name}</h3>
+			{#if description}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{description}</p>{/if}
 		</div>
 		<Status label={view.label} tone={view.tone} icon={TONE_ICON[view.tone]} variant="plain" />
 	</div>
@@ -37,7 +37,7 @@
 			<span class={`min-w-0 flex-1 ${BAR[bar.tone]} ${i < bars.length - 30 ? "max-sm:hidden" : ""}`} title={bar.title}></span>
 		{/each}
 	</div>
-	<div class="flex justify-between gap-2 text-small text-fg-muted">
+	<div class="flex justify-between gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)">
 		<span class="whitespace-nowrap"><span class="max-sm:hidden">90 days ago</span><span class="sm:hidden">30 days ago</span></span>
 		<span class="text-center"><span class="max-sm:hidden">{formatUptime(uptime90d)} up{daysWith(bad)}</span><span class="sm:hidden">{formatUptime(uptime30d)} up</span></span>
 		<span class="whitespace-nowrap">Today</span>

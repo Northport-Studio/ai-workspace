@@ -36,7 +36,7 @@
 	<div class="grid grid-cols-2 gap-1.5">
 		{#each shown as image, i (image.path)}
 			<a
-				class="relative block overflow-hidden rounded border border-line bg-surface-hover"
+				class="relative block overflow-hidden rounded border border-line bg-(--hover)"
 				href={image.href}
 				title={image.name}
 				draggable="true"
@@ -46,12 +46,12 @@
 			>
 				<img class="block h-[120px] w-full object-cover" src={image.src} alt={image.name} draggable="false" />
 				{#if more > 0 && i === shown.length - 1}
-					<span class="absolute inset-0 grid place-items-center bg-surface/70 text-base font-semibold text-fg" data-gallery-more>+{more}</span>
+					<span class="absolute inset-0 grid place-items-center bg-(--panel)/70 text-base font-semibold text-fg" data-gallery-more>+{more}</span>
 				{/if}
 			</a>
 		{/each}
 	</div>
-	<div class="mt-1 flex items-center gap-1 text-small text-fg-muted">
+	<div class="mt-1 flex items-center gap-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 		<span>{images.length} images ·</span>
 		{#if use}{@render use()}{/if}
 	</div>

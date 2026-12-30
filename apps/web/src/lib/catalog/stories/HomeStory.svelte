@@ -63,7 +63,7 @@
 		{#if anchor}
 			<AgentMenu {anchor} agents={AGENTS} {selected} model="opus" efforts={["low", "medium", "high"]} effort="high" {multiple} roles={{ text: "Claude Code builds, Codex reviews", onchange: () => (note = "change roles") }} onpick={(id) => (selected = [id])} ontoggle={(id) => (selected = selected.includes(id) ? selected.filter((one) => one !== id) : [...selected, id])} oneffort={() => {}} onconnect={(id) => (note = `connect ${id}`)} onclose={() => (anchor = null)} />
 		{/if}
-		<p class="m-0 text-small text-fg-muted">last: {note}</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">last: {note}</p>
 	</div>
 {:else if kind === "ComposerPicker"}
 	<div class="flex flex-wrap items-center gap-2">
@@ -74,7 +74,7 @@
 {:else if kind === "HomeList"}
 	<div class="w-full max-w-[1016px]">
 		<HomeList {rows} label="Needs you" loading={loading ? 4 : 0} empty="Nothing needs you. Questions and reviews from agents show here." onopen={(row) => (note = `open ${row.label}`)} />
-		<p class="mt-2 text-small text-fg-muted">last: {note}</p>
+		<p class="mt-2 text-(length:--text-sm)/(--lh) text-(--text-2)">last: {note}</p>
 	</div>
 {:else if kind === "ResourceChip"}
 	<div class="flex flex-wrap items-center gap-2">
@@ -114,6 +114,6 @@
 			dropHint={look === "dragging"}
 			dictation={{ listening: false, supported: true, ontoggle: () => (note = "dictate") }}
 		/>
-		<p class="mt-2 text-small text-fg-muted">last: {note}</p>
+		<p class="mt-2 text-(length:--text-sm)/(--lh) text-(--text-2)">last: {note}</p>
 	</div>
 {/if}

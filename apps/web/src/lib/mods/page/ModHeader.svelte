@@ -41,16 +41,16 @@
 </script>
 
 <header class="flex flex-col gap-3" data-mod-header>
-	<nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-small text-fg-muted">
-		<a href={`${base}/mods`} class="text-fg-muted no-underline hover:text-fg">Mods</a>
+	<nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
+		<a href={`${base}/mods`} class="text-(--text-2) no-underline hover:text-fg">Mods</a>
 		<Icon name="chevron-right" size={16} />
 		<span class="truncate text-fg">{mod.name}</span>
 	</nav>
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 		<h1 class="m-0 text-h2 font-bold">{mod.name}</h1>
 		<Tag>{home}</Tag>
-		<span class="text-small text-fg-muted">v{mod.version.replace(/^v/, "")} · {from}{mod.openDrafts ? ` · ${plural(mod.openDrafts, "draft")} to review` : ""}</span>
-		<span class="text-small" data-mod-status>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">v{mod.version.replace(/^v/, "")} · {from}{mod.openDrafts ? ` · ${plural(mod.openDrafts, "draft")} to review` : ""}</span>
+		<span class="text-(length:--text-sm)/(--lh)" data-mod-status>
 			{#if broken}
 				<Status variant="plain" tone="danger" label="Off until its problems are fixed" />
 			{:else if progress.total && progress.done < progress.total}
@@ -72,10 +72,10 @@
 			{#if mod.origin && mod.canEdit}<Button variant="ghost" size="sm" loading={busy === "remove"} onclick={onremove}>Remove</Button>{/if}
 		</div>
 	</div>
-	{#if mod.description}<p class="m-0 max-w-[68ch] text-body text-fg-muted">{mod.description}</p>{/if}
-	<div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-small" aria-label="Where it is on" role="group">
-		<label class="flex items-center gap-2"><span class="text-fg-muted">On in this workspace</span><Toggle checked={mod.installs.find((i) => i.scope === "workspace")?.enabled ?? mod.on} label="On in this workspace" disabled={!canEditWorkspace || !!busy || broken} onchange={(on) => onturn("workspace", on)} /></label>
-		<label class="flex items-center gap-2"><span class="text-fg-muted">On for me</span><Toggle checked={mod.on} label="On for me" disabled={!!busy || broken} onchange={(on) => onturn("user", on)} /></label>
+	{#if mod.description}<p class="m-0 max-w-[68ch] text-(length:--text-md)/(--lh) text-(--text-2)">{mod.description}</p>{/if}
+	<div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-(length:--text-sm)/(--lh)" aria-label="Where it is on" role="group">
+		<label class="flex items-center gap-2"><span class="text-(--text-2)">On in this workspace</span><Toggle checked={mod.installs.find((i) => i.scope === "workspace")?.enabled ?? mod.on} label="On in this workspace" disabled={!canEditWorkspace || !!busy || broken} onchange={(on) => onturn("workspace", on)} /></label>
+		<label class="flex items-center gap-2"><span class="text-(--text-2)">On for me</span><Toggle checked={mod.on} label="On for me" disabled={!!busy || broken} onchange={(on) => onturn("user", on)} /></label>
 		{#each mod.installs.filter((i) => i.scope === "project") as i (i.scopeId)}<Tag>{i.enabled ? "On" : "Off"} in project {i.scopeId}</Tag>{/each}
 	</div>
 </header>

@@ -9,6 +9,6 @@
 	let { count }: Props = $props();
 </script>
 
-<span class="flex select-none items-center gap-2 px-1 text-small text-fg-muted" data-cards-head>
+<span class="flex select-none items-center gap-2 px-1 text-(length:--text-sm)/(--lh) text-(--text-2)" data-cards-head>
 	<Icon name="layout-grid" size={14} />Cards · {count}<span class="flex-1"></span>{count ? "wraps, drag to reorder" : "drag blocks or files here, or select and paste"}
 </span>

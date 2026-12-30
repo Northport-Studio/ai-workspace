@@ -54,11 +54,11 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="mod-editor">
 	<header class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-5 py-2.5 max-sm:px-4">
-		<nav class="flex min-w-0 flex-1 items-center gap-2 text-body text-fg-muted" aria-label="Breadcrumb">
-			<a href={`${base}/mods`} class="flex-none text-small text-fg-muted no-underline hover:underline">Mods /</a>
+		<nav class="flex min-w-0 flex-1 items-center gap-2 text-(length:--text-md)/(--lh) text-(--text-2)" aria-label="Breadcrumb">
+			<a href={`${base}/mods`} class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2) no-underline hover:underline">Mods /</a>
 			{#if mod && !mod.pending}<a href={`${base}/mods/${mod.id}`} class="min-w-0 truncate font-semibold text-fg no-underline hover:underline">{mod.name}</a>{:else}<span class="min-w-0 truncate font-semibold text-fg">{mod?.name ?? "Mod"}</span>{/if}
 			{#if editor.draft}<Status tone="warn" label={mod?.pending ? `Draft · v${String((mod?.manifest?.version as string | undefined) ?? "0.1.0")}` : `Draft · on v${String(mod?.manifest?.version ?? mod?.version ?? "")}`} />{:else if mod && !mod.pending}<Tag>v{mod.version}</Tag>{/if}
-			{#if mod}<span class="min-w-0 truncate text-small" data-mod-editor-files={editor.paths.length}>{origin ? `suggested in ${origin} · ` : ""}{editor.paths.length} file{editor.paths.length === 1 ? "" : "s"}{editor.dirty ? ` · ${editor.changed.length} changed by you` : ""}</span>{/if}
+			{#if mod}<span class="min-w-0 truncate text-(length:--text-sm)/(--lh)" data-mod-editor-files={editor.paths.length}>{origin ? `suggested in ${origin} · ` : ""}{editor.paths.length} file{editor.paths.length === 1 ? "" : "s"}{editor.dirty ? ` · ${editor.changed.length} changed by you` : ""}</span>{/if}
 		</nav>
 		{#if mod}
 			<div class="flex min-w-0 flex-wrap items-center gap-2" data-mod-editor-on>
@@ -81,7 +81,7 @@
 		<div class="p-6"><Banner tone="red">The mod could not be read{editor.error ? `: ${editor.error}` : "."}</Banner></div>
 	{:else}
 		{#if editor.newer}
-			<div class="flex flex-wrap items-center gap-2 border-b border-line bg-warn-bg px-5 py-2 text-small max-sm:px-4" data-mod-editor-newer>
+			<div class="flex flex-wrap items-center gap-2 border-b border-line bg-warn-bg px-5 py-2 text-(length:--text-sm)/(--lh) max-sm:px-4" data-mod-editor-newer>
 				<span class="min-w-0 flex-1">A newer draft arrived while you were editing.</span>
 				<Button variant="secondary" size="sm" onclick={() => editor.discard()}>Show it (drop my edits)</Button>
 				<Button variant="ghost" size="sm" disabled={!canEdit} onclick={() => void editor.save()}>Save mine over it</Button>
@@ -101,7 +101,7 @@
 				<div class="flex min-w-0 items-end gap-1 border-b border-line px-3 max-md:hidden" role="tablist" aria-label="Files">
 					{#each editor.paths as path (path)}
 						{@const changed = editor.changed.includes(path)}
-						<button type="button" role="tab" aria-selected={editor.open === path} class={["-mb-px flex max-w-56 items-center gap-1.5 border-x-0 border-b-2 border-t-0 bg-transparent px-3 py-2 font-mono text-small", editor.open === path ? "border-accent text-fg" : "border-transparent text-fg-muted hover:text-fg"]} title={path} onclick={() => editor.select(path)} data-mod-editor-file={path}>
+						<button type="button" role="tab" aria-selected={editor.open === path} class={["-mb-px flex max-w-56 items-center gap-1.5 border-x-0 border-b-2 border-t-0 bg-transparent px-3 py-2 font-mono text-(length:--text-sm)/(--lh)", editor.open === path ? "border-accent text-fg" : "border-transparent text-(--text-2) hover:text-fg"]} title={path} onclick={() => editor.select(path)} data-mod-editor-file={path}>
 							<span class="min-w-0 truncate">{path}</span>
 							{#if changed}<span class="flex-none font-sans font-semibold text-warn-text" title="Changed by you">M</span>{/if}
 						</button>
@@ -114,14 +114,14 @@
 						{/if}
 					{/if}
 					<span class="flex-1"></span>
-					<span class="whitespace-nowrap pb-2 text-small text-fg-muted">{canEdit ? "yours to edit" : "read only"}</span>
+					<span class="whitespace-nowrap pb-2 text-(length:--text-sm)/(--lh) text-(--text-2)">{canEdit ? "yours to edit" : "read only"}</span>
 				</div>
 				<div class="flex min-w-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2">
 					<div class="w-full md:hidden">
 						<Select hideLabel label="File" full value={editor.open ?? ""} options={editor.paths.map((p) => ({ value: p, label: `${editor.changed.includes(p) ? "● " : ""}${p}` }))} onchange={(path) => editor.select(path)} />
 					</div>
 					{#if editor.open}
-						<span class="flex-none text-small text-fg-muted">{language(editor.open)}{editor.changed.includes(editor.open) ? " · edited by you" : ""}</span>
+						<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{language(editor.open)}{editor.changed.includes(editor.open) ? " · edited by you" : ""}</span>
 						{#if editor.changed.includes(editor.open)}<Button variant="ghost" size="sm" onclick={() => editor.discard(editor.open!)}>Undo changes</Button>{/if}
 						{#if canEdit && editor.open !== "mod.json"}<Button variant="ghost" size="sm" onclick={() => editor.remove(editor.open!)}><Icon name="trash-2" size={14} />Delete file</Button>{/if}
 						{#if onask}<Button variant="ghost" size="sm" onclick={() => onask(editor.open!)}><Icon name="message-square" size={14} />Ask the agent about it</Button>{/if}
@@ -151,7 +151,7 @@
 				<ModPreview items={workbench.preview} host={workbench.host} modName={mod.name} />
 				<BusLog declared={workbench.declared} log={workbench.log} />
 				<ModKeys {workbench} {canEdit} />
-				{#if !mod.pending}<a href={`${base}/mods/${mod.id}`} class="text-small text-accent-text">Its page: history, setup and webhooks</a>{/if}
+				{#if !mod.pending}<a href={`${base}/mods/${mod.id}`} class="text-(length:--text-sm)/(--lh) text-accent-text">Its page: history, setup and webhooks</a>{/if}
 			</aside>
 		</div>
 	{/if}

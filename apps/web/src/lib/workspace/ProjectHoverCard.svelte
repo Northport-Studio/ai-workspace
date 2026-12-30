@@ -17,6 +17,6 @@
 	let { container, anchor }: Props = $props();
 </script>
 
-<div use:portal use:floating={{ anchor, placement: "bottom-start", gap: 6 }} role="tooltip" class="pointer-events-none z-[80] flex w-72 max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-control border border-line-strong bg-surface text-small text-fg shadow-overlay" data-project-card={container.slug}>
+<div use:portal use:floating={{ anchor, placement: "bottom-start", gap: 6 }} role="tooltip" class="pointer-events-none z-[80] flex w-72 max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-(--r-2) border border-line-strong bg-(--panel) text-(length:--text-sm)/(--lh) text-fg shadow-overlay" data-project-card={container.slug}>
 	<ProjectStateCard {...projectState(container)} />
 </div>

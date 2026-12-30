@@ -8,16 +8,59 @@ The app says **project** for the one thing a person creates, and **doc**,
 **upload**, **repository** and **sheet** for the resources a workspace holds. Component
 names keep `Container` and `Canvas`.
 
+## Pane screens and their routes
+
+The Pane demo screens (the design-system worktree, and the HTML samples in
+[`packages/pane/examples/html`](../../packages/pane/examples/html)) are the visual reference. Each screen id
+maps to the route that builds it. Places live at `/:org/:scope/<app>`, where `:scope` is `all` or a project
+key (see `apps/web/src/lib/shell/places.ts`). Settings is a page at `/:org/settings/<scope>/<section>`, where
+`<scope>` is `you`, `org` or `p/<key>`.
+
+| Pane screen id | Route | Notes |
+| --- | --- | --- |
+| `foundations`, `components-*`, `hierarchy`, `logo-marks` | `/design-system` | The catalog; stories in `apps/web/src/lib/catalog` |
+| `dashboard`, `dashboard-dark` | `/:org/:scope/runs` | The Runs overview |
+| `workspace-home` | `/:org/all` | Org home |
+| `project` | `/:org/<KEY>` | Project home |
+| `workspace-new` | New project, over any place | A dialog, not a route |
+| `project-switcher` | `/:org/all/items` | Cross-project items; the scope menu (`⌘P`) is shell chrome |
+| `inbox`, `inbox-dark`, `inbox-phone` | `/:org/inbox` | Not scoped |
+| `chat` | `/:org/chat` | Not scoped |
+| `issues`, `issues-dark`, `issues-phone` | `/:org/:scope/items` | List view |
+| `issues-board` | `/:org/:scope/items` | The board view of the same route |
+| `docs`, `docs-phone` | `/:org/:scope/docs` | |
+| `files`, `files-dark`, `files-grid`, `files-hidden`, `files-raw`, `files-open` | `/:org/:scope/files` | Grid, hidden files, raw and open file are views and states of one route |
+| `photos`, `photos-lightbox` | `/:org/:scope/photos` | |
+| `code-editor`, `code-editor-dark` | `/:org/:scope/code` | |
+| `automations`, `automations-phone` | `/:org/:scope/automations` | |
+| `automation-editor` | `/:org/:scope/automations/<id>` | |
+| `automation-integrations` | `/:org/automations/integrations` | |
+| `apps-hosting` | `/:org/:scope/apps` | |
+| (no Pane screen) | `/:org/:scope/prototypes`, `/:org/:scope/canvas`, run detail | Built from the same patterns |
+| `settings` | `/:org/settings/you/<section>`, `/:org/settings/org/<section>` | The `.p-settings` page with its own sidebar |
+| `settings-repos` | `/:org/settings/p/<KEY>/repos` | An org-wide list at org scope |
+| `settings-machines` | `/:org/settings/org/machines` (detail at `…/machines/<id>`) | `?runners`, `/:org/runners` redirect here |
+| `site-home`, `site-home-phone`, `site-mega` | `/` | `site-mega` is the header's mega menu |
+| `site-home-alt` | `templates/client-website/`, served by Apps hosting | The Northport Studio sample, the "Client website" template's seed (O45) |
+| `site-pricing` | `/pricing` | |
+| `site-docs` | `/docs`, `/docs/[...slug]` | |
+
+Pages with no Pane screen follow the nearest one: `/signin`, `/signup`, `/verify`, `/early-access`,
+`/invite/[token]` and `/cli/login` follow `site-home`'s chrome with a centred card; `/legal/[slug]`, `/privacy`,
+`/terms` and `/status/[slug]` follow `site-docs`; `/admin/*` follows `settings`. The old
+`?org-settings=<section>` dialog and `/:org/w/<workspace>/…` routes redirect to these (`lib/shell/legacy.ts`). The desktop window
+(`apps/desktop`) follows `settings` and `settings-machines`.
+
 ## Marketing (`/`)
 
 One column, at most 1080px wide, 18px text, on the canvas's ground
-(`bg-bg-subtle`) under a granite band.
+(`--panel`) under a dark hero band (`.p-dark`).
 
-- Header (stone): logo, Docs, Security; Sign in and the outlined "Join
+- Header (`--panel`): logo, Docs, Security; Sign in and the outlined "Join
   early access". It scrolls with the page; no blur.
-- Hero, in the granite band (`.frame-stone`): one sentence that says what
-  Yard is (`text-display`, normal tracking), one supporting sentence, "Join
-  early access" (lichen) and "Read the docs" (outlined on stone), the early
+- Hero, in the dark band (`.p-dark`): one sentence that says what
+  Yard is (the display size `--d-1`, normal tracking), one supporting sentence, "Join
+  early access" (the main button) and "Read the docs" (outlined), the early
   access note. Under them a real screenshot of the workspace, in the page's theme
   (`Shot raised`, images from `bun run capture -- --marketing`), pulled up so
   it breaks out of the band, with the overlay shadow.
@@ -27,32 +70,32 @@ One column, at most 1080px wide, 18px text, on the canvas's ground
   two columns right, one sentence and a doc link per item.
 - FAQ: `<details>` with 44px summary rows and a disclosure icon.
 - Closing: left-aligned heading, lead and "Join early access".
-- Footer (stone, the width of the window): Docs, Privacy, Terms, Sign in,
-  and the theme switch (the chosen theme a lichen fill).
-- Pricing and the legal pages have the same stone header and footer; legal
+- Footer (`--panel`, the width of the window): Docs, Privacy, Terms, Sign in,
+  and the theme switch (the chosen theme an accent fill).
+- Pricing and the legal pages have the same header and footer; legal
   pages use the docs article styles (`lib/docs/prose.css`).
 
 ## Docs (`/docs`)
 
-- Header (stone): logo with "Docs", the search field (`/` opens it; the shared
+- Header (`--panel`): logo with "Docs", the search field (`/` opens it; the shared
   `CommandPalette` over an index built with the site), API reference,
   Website, Sign in.
 - Three columns: the sidebar (Start, Tutorials, How-to grouped by task,
-  Reference, Install; the current page a lichen fill and `aria-current`),
+  Reference, Install; the current page `.p-nav-item.is-current` and `aria-current`),
   the article (72ch, 18px), and "On this page" on wide screens, the heading
-  being read marked with an olive line. Below that the
+  being read marked with an accent line. Below that the
   list is a disclosure above the article; on a phone the sidebar is behind a
   labelled "Menu".
-- Code blocks have a language head and a "Copy" button over a stone body
-  with the dark syntax colours; a note is a lichen wash with an olive edge, a
+- Code blocks have a language head and a "Copy" button over a `--sunken` body
+  with the dark syntax colours; a note is an `--accent-soft` wash with an accent edge, a
   warning yellow, each with its word; Previous and Next without arrows.
 - API reference: methods as word tags, tables that scroll by keyboard too.
 
 ## Auth and setup
 
-- `AuthShell`: a stone page with the logo, a centred 400px light card (12px
+- `AuthShell`: a `--panel` page with the logo, a centred 400px card (`--r-3`
   radius, the page's theme) and Privacy and Terms under it. Sign-in actions
-  are full-width 44px buttons; the wizard's steps sit on stone beside a light
+  are full-width 44px buttons; the wizard's steps sit on `--panel` beside a light
   card.
 - Setup wizard: "Step 2 of 5: Connect GitHub" as the page heading, Back and
   Continue buttons.
@@ -66,7 +109,7 @@ One column, at most 1080px wide, 18px text, on the canvas's ground
   projects that need you.
 - Middle: the level's menus. Organisation pages: Runners, Settings.
   Workspace pages have none: the sidebar lists the places. The one you are in
-  has a lichen underline (the bar is stone) and `aria-current`.
+  has an accent underline and `aria-current`.
 - Right: the **Runners pill** (`RunnersPill`: "Runners · 5 online · 1 offline",
   each count in words; it opens the Runners panel), then Search (⌘K, the
   command palette), Notifications, the account menu
@@ -149,7 +192,7 @@ runner".
 
 One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
 
-- **Sidebar** (`.frame-stone`, 272px): the workspace switcher with the runner's dot and search; the
+- **Sidebar** (`.p-sidebar`, 272px): the workspace switcher with the runner's dot and search; the
   context box (`ContextTray`) when it holds something or while anything is dragged; New project
   (`⌘J`); then three panes, VS Code style, each folding to its header (a folded header stays at the
   top or bottom) and resized by the edge between two open ones: **Workspace** (one row, Overview,
@@ -285,10 +328,10 @@ and `ResourceChip` (the foot's chips).
 - Left (212px): "Docs": the workspace's docs ("Library") and any restricted
   set of docs kept apart; "Canvases"; "Whole things": Repositories,
   Monitors, Insights, each with its count. What is chosen in a
-  place shows as a lichen pill ("2 selected", "Whole").
+  place shows as an accent pill ("2 selected", "Whole").
 - Rows (a library's items, a whole thing's blocks): a checkbox, the icon, the
   name in the body font, then its kind as a tag right after the name (and
-  where it is, for a whole thing). A picked row is tinted lichen. A row
+  where it is, for a whole thing). A picked row is tinted `--accent-soft`. A row
   already in the project (or the context) has no checkbox: a check, the row
   flat grey, and an "In project" tag with a green check next to the name.
 - Right, for a canvas: a 44px head with the name, "N items", "Select all 12"

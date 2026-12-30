@@ -40,6 +40,6 @@
 	});
 </script>
 
-<div class="w-full max-w-[800px] rounded-panel border border-line bg-surface p-4">
+<div class="w-full max-w-[800px] rounded-(--r-3) border border-line bg-(--panel) p-4">
 	<AppConfigDiff {items} {busy} onapply={readOnly ? undefined : (id) => (busy = `apply:${id}`)} onreject={readOnly ? undefined : (id) => (busy = `reject:${id}`)} />
 </div>

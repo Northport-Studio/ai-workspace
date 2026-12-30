@@ -52,22 +52,22 @@
 </script>
 
 <div class="flex flex-col gap-1">
-	<span class="text-small font-medium text-fg-muted">{label}</span>
+	<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{label}</span>
 	{#each repos as repo (repo.id)}
-		<div class={cx("flex min-h-10 items-center gap-2.5 rounded-control px-1 py-1", !repo.disabled && "hover:bg-surface-hover")}>
+		<div class={cx("flex min-h-10 items-center gap-2.5 rounded-(--r-2) px-1 py-1", !repo.disabled && "hover:bg-(--hover)")}>
 			<label class={cx("flex min-w-0 flex-1 items-center gap-2", !repo.disabled && !repo.locked && "cursor-pointer")}>
 				<Checkbox checked={(repo.checked || !!repo.locked) && !repo.disabled} size={16} disabled={repo.disabled || repo.locked} onchange={() => ontoggle(repo.id)} />
-				<span class={cx("min-w-0 truncate text-body", repo.disabled ? "text-fg-muted" : "text-fg")}>{repo.name}</span>
+				<span class={cx("min-w-0 truncate text-(length:--text-md)/(--lh)", repo.disabled ? "text-(--text-2)" : "text-fg")}>{repo.name}</span>
 			</label>
 			{#if repo.disabled}
-				{#if repo.note}<span class="flex-none text-small text-fg-muted">{repo.note}</span>{/if}
+				{#if repo.note}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{repo.note}</span>{/if}
 			{:else if repo.checked || repo.locked}
-				{#if repo.locked && repo.note}<span class="flex-none text-small text-fg-muted" data-repo-locked>{repo.note}</span>{/if}
+				{#if repo.locked && repo.note}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)" data-repo-locked>{repo.note}</span>{/if}
 				{#if repo.readOnly}
-					<span class="inline-flex h-6 flex-none items-center gap-1 rounded-control border border-line bg-surface px-2 text-small text-fg-muted" title="Read-only in this workspace: it can only be read" data-repo-read-only><Icon name="lock" size={14} />Read-only</span>
+					<span class="inline-flex h-6 flex-none items-center gap-1 rounded-(--r-2) border border-line bg-(--panel) px-2 text-(length:--text-sm)/(--lh) text-(--text-2)" title="Read-only in this workspace: it can only be read" data-repo-read-only><Icon name="lock" size={14} />Read-only</span>
 				{:else}
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-				<div class="flex flex-none items-center gap-0.5 rounded-control bg-bg-subtle p-0.5" role="radiogroup" aria-label="Mode for {repo.name}" tabindex="-1" onkeydown={(e) => modeKeydown(e, repo)}>
+				<div class="flex flex-none items-center gap-0.5 rounded-(--r-2) bg-bg-subtle p-0.5" role="radiogroup" aria-label="Mode for {repo.name}" tabindex="-1" onkeydown={(e) => modeKeydown(e, repo)}>
 					{#each MODES as mode (mode.value)}
 						<button
 							type="button"
@@ -75,7 +75,7 @@
 							aria-checked={repo.mode === mode.value}
 							data-mode={mode.value}
 							tabindex={repo.mode === mode.value ? 0 : -1}
-							class={cx("h-7 rounded-control border-none px-2.5 text-small transition-colors duration-150", repo.mode === mode.value ? "bg-surface-active font-medium text-fg" : "bg-transparent text-fg-muted hover:text-fg")}
+							class={cx("h-7 rounded-(--r-2) border-none px-2.5 text-(length:--text-sm)/(--lh) transition-colors duration-150", repo.mode === mode.value ? "bg-(--press) font-medium text-fg" : "bg-transparent text-(--text-2) hover:text-fg")}
 							onclick={() => onmode(repo.id, mode.value)}
 						>
 							{mode.label}
@@ -92,7 +92,7 @@
 					aria-haspopup="dialog"
 					title="Which branch the project works on in {repo.name}"
 					data-repo-branch={repo.id}
-					class="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-control border border-line bg-transparent px-2 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
+					class="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-(--r-2) border border-line bg-transparent px-2 text-(length:--text-sm)/(--lh) text-(--text-2) transition-colors duration-150 hover:bg-(--hover) hover:text-fg"
 					onclick={(event) => onbranch(repo.id, event.currentTarget)}
 				>
 					<Icon name="git-branch" size={14} class="flex-none" /><span class="min-w-0 truncate">{repo.branch}</span><Icon name="chevron-down" size={14} class="flex-none" />
@@ -100,6 +100,6 @@
 			</div>
 		{/if}
 	{:else}
-		<span class="text-small text-fg-muted">{emptyText}</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{emptyText}</span>
 	{/each}
 </div>

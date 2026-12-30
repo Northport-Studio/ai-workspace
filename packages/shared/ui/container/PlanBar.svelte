@@ -29,18 +29,18 @@
 </script>
 
 <!-- Spans throughout: a project's row is a button, which holds no block elements. -->
-<span class={cx("flex overflow-hidden rounded-control", size === "sm" ? "h-[3px] bg-line" : "h-2 bg-surface-active")} role="img" aria-label={progressText(shares, unit)} data-progress-bar data-blocked={warn || undefined}>
+<span class={cx("flex overflow-hidden rounded-(--r-2)", size === "sm" ? "h-[3px] bg-line" : "h-2 bg-(--press)")} role="img" aria-label={progressText(shares, unit)} data-progress-bar data-blocked={warn || undefined}>
 	<span class={cx("block h-full", warn ? "bg-warn" : "bg-ok")} style="width:{width(shares.done)}%" data-progress-part="done"></span>
 	<span class={cx("block h-full", warn ? "bg-warn" : "bg-info")} style="width:{width(shares.active)}%" data-progress-part="active"></span>
 </span>
 {#if legend}
-	<span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-muted" data-progress-legend>
+	<span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-(length:--text-sm)/(--lh) text-(--text-2)" data-progress-legend>
 		<span class="inline-flex items-center gap-1.5"><Dot tone={warn ? "warn" : "ok"} />{shares.done} done, {shares.donePercent}%</span>
 		{#if shares.active > 0}
 			<span class="inline-flex items-center gap-1.5"><Dot tone={warn ? "warn" : "info"} />{shares.active} in progress, {shares.activePercent}%</span>
 		{/if}
 		{#if shares.left > 0}
-			<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-surface-active" aria-hidden="true"></span>{shares.left} left</span>
+			<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-(--press)" aria-hidden="true"></span>{shares.left} left</span>
 		{/if}
 	</span>
 {/if}

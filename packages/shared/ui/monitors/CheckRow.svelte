@@ -56,14 +56,14 @@
 		<span class="flex min-w-0 flex-col">
 			<span class="flex min-w-0 items-center gap-2">
 				{#if href}
-					<a {href} class="min-w-0 truncate text-body font-medium text-fg no-underline hover:underline max-sm:whitespace-normal" title={name} data-monitor-name>{name}</a>
+					<a {href} class="min-w-0 truncate text-(length:--text-md)/(--lh) font-medium text-fg no-underline hover:underline max-sm:whitespace-normal" title={name} data-monitor-name>{name}</a>
 				{:else}
-					<span class="min-w-0 truncate text-body font-medium text-fg max-sm:whitespace-normal" title={name} data-monitor-name>{name}</span>
+					<span class="min-w-0 truncate text-(length:--text-md)/(--lh) font-medium text-fg max-sm:whitespace-normal" title={name} data-monitor-name>{name}</span>
 				{/if}
 				{#if kind}<span class="flex flex-none" data-check-kind-tag={kind}><Tag>{kind}</Tag></span>{/if}
 			</span>
 			<!-- What it asks and where it came from; where the row is narrow (a phone) the source goes under the line. -->
-			<span class="flex min-w-0 items-baseline gap-3 text-small text-fg-muted @max-[759px]:flex-col @max-[759px]:items-start @max-[759px]:gap-0">
+			<span class="flex min-w-0 items-baseline gap-3 text-(length:--text-sm)/(--lh) text-(--text-2) @max-[759px]:flex-col @max-[759px]:items-start @max-[759px]:gap-0">
 				{#if line}<span class="min-w-0 max-w-full flex-[0_1_auto] truncate" title={line} data-monitor-detail>{line}</span>{/if}
 				<!-- Where it came from gives way first when the line needs the room. -->
 				{#if source}
@@ -78,8 +78,8 @@
 			{#if status}
 				<span class="flex min-w-0 flex-none" data-monitor-status={statusKey ?? status.label}>
 					{#if details}
-						<button type="button" class="-ml-1.5 flex min-h-8 items-center gap-1 rounded-control border-none bg-transparent px-1.5 hover:bg-surface-hover" aria-expanded={open} aria-controls={open ? `${uid}-details` : undefined} data-tip={open ? "Hide the steps" : "Show the steps"} data-check-toggle onclick={() => ontoggle?.()}>
-							<Status label={status.label} tone={status.tone} variant="plain" /><Icon name={open ? "chevron-up" : "chevron-down"} size={14} class="flex-none text-fg-muted" />
+						<button type="button" class="-ml-1.5 flex min-h-8 items-center gap-1 rounded-(--r-2) border-none bg-transparent px-1.5 hover:bg-(--hover)" aria-expanded={open} aria-controls={open ? `${uid}-details` : undefined} data-tip={open ? "Hide the steps" : "Show the steps"} data-check-toggle onclick={() => ontoggle?.()}>
+							<Status label={status.label} tone={status.tone} variant="plain" /><Icon name={open ? "chevron-up" : "chevron-down"} size={14} class="flex-none text-(--text-2)" />
 						</button>
 					{:else}
 						<Status label={status.label} tone={status.tone} variant="plain" />
@@ -88,11 +88,11 @@
 			{/if}
 			{#if changed > 0}<span class="flex-none"><ChangedFilesNotice count={changed} /></span>{/if}
 		</span>
-		<span class={["min-w-0 truncate text-small @max-[759px]:order-last", failed ? "font-medium text-danger-text" : "text-fg-muted", !failed && "@max-[759px]:hidden"]} title={result?.label} data-check-result>{result?.label ?? ""}</span>
+		<span class={["min-w-0 truncate text-(length:--text-sm)/(--lh) @max-[759px]:order-last", failed ? "font-medium text-danger-text" : "text-(--text-2)", !failed && "@max-[759px]:hidden"]} title={result?.label} data-check-result>{result?.label ?? ""}</span>
 		<span class="flex min-w-0 flex-wrap items-center gap-2 @min-[760px]:justify-end" data-check-actions>{#if actions}{@render actions()}{/if}</span>
 	</div>
 	{#if details && open}
-		<div id="{uid}-details" class="flex min-w-0 flex-col gap-2 border-t border-line bg-bg-subtle px-4 py-3 @min-[760px]:pl-6" data-check-details>{@render details()}</div>
+		<div id="{uid}-details" class="flex min-w-0 flex-col gap-2 border-t border-line bg-(--panel) px-4 py-3 @min-[760px]:pl-6" data-check-details>{@render details()}</div>
 	{/if}
 {#if ref}<DragHandle />{/if}
 </div>

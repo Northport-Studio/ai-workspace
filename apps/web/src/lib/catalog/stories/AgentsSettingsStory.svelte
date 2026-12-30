@@ -31,11 +31,11 @@
 </script>
 
 {#if kind === "ReviewerStatus"}
-	<div class="flex w-full max-w-[560px] items-center rounded-panel border border-line bg-surface px-4 py-2">
+	<div class="flex w-full max-w-[560px] items-center rounded-(--r-3) border border-line bg-(--panel) px-4 py-2">
 		<ReviewerStatus state={review === "none" ? "done" : (review as "reviewing" | "done" | "failed")} agent="Codex" comments={review === "done" ? 3 : 0} summary="Two missing null checks and an unhandled error." error={review === "failed" ? "No Codex account of yours can run here." : null} />
 	</div>
 {:else}
-	<div class="w-full max-w-[720px] rounded-panel border border-line-strong bg-surface px-6">
+	<div class="w-full max-w-[720px] rounded-(--r-3) border border-line-strong bg-(--panel) px-6">
 		<SettingsSection layout="field" title="Who reviews" description="Reads every diff before you do and comments on it.">
 			<div class="max-w-[320px]"><Select label="Who reviews" hideLabel full size="sm" value={reviewer} options={reviewerChoices(agents)} {disabled} onchange={(value) => (reviewer = value)} /></div>
 		</SettingsSection>

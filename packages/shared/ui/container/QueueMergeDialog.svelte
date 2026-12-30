@@ -105,21 +105,21 @@
 >
 	<div class="mt-[6px] flex flex-col gap-[12px]" data-queue-dialog>
 		{#if !none}
-			<ol class="m-0 flex max-h-[160px] list-none flex-col gap-[4px] overflow-y-auto rounded-panel bg-bg p-[8px]" data-queue-list>
+			<ol class="m-0 flex max-h-[160px] list-none flex-col gap-[4px] overflow-y-auto rounded-(--r-3) bg-bg p-[8px]" data-queue-list>
 				{#each titles as title, i (i)}
-					<li class="flex min-w-0 items-center gap-[8px] text-small text-fg">
-						<span class="w-[18px] flex-none text-right text-small text-fg-muted">{i + 1}</span>
+					<li class="flex min-w-0 items-center gap-[8px] text-(length:--text-sm)/(--lh) text-fg">
+						<span class="w-[18px] flex-none text-right text-(length:--text-sm)/(--lh) text-(--text-2)">{i + 1}</span>
 						<span class="min-w-0 truncate">{title}</span>
 					</li>
 				{/each}
 			</ol>
 			<div class="flex flex-wrap items-center gap-[10px]">
-				<span class="text-small text-fg-muted">Merge method</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Merge method</span>
 				<Segmented items={METHODS} value={method} label="Merge method" onchange={(value) => (method = value as Method)} />
 			</div>
 			<div class="flex flex-col gap-[8px]" data-queue-target={target}>
 				<div class="flex flex-wrap items-center gap-[10px]">
-					<span class="text-small text-fg-muted">Merge into</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Merge into</span>
 					<Segmented items={TARGETS} value={target} label="Merge into" onchange={(value) => (target = value as "base" | "branch" | "project")} />
 				</div>
 				{#if target === "branch"}
@@ -128,20 +128,20 @@
 					<TextField label="Project title" ariaLabel="Title of the project to merge into" name="queue-into-project" size="sm" value={projectTitle} placeholder={`Merge ${titles.length} ${one ? "project" : "projects"}`} error={problem} hint="A new project on its own branch from the base. Each pull request is merged into it; its spec lists them with their summaries, and its agent checks they work together and summarizes all the changes. Its pull request takes them to main together." oninput={(value) => (projectTitle = value)} />
 				{/if}
 			</div>
-			<label class="flex cursor-pointer items-center gap-[9px] text-small text-fg">
+			<label class="flex cursor-pointer items-center gap-[9px] text-(length:--text-sm)/(--lh) text-fg">
 				<Checkbox checked={closeAfter} label="Close projects after merging" onchange={(checked) => (closeAfter = checked)} />
-				<span>Close projects after merging <span class="text-fg-muted">(they stay readable under Done and can be reopened)</span></span>
+				<span>Close projects after merging <span class="text-(--text-2)">(they stay readable under Done and can be reopened)</span></span>
 			</label>
-			<p class="m-0 text-small text-fg-muted" data-queue-ci={waitForChecks ? "wait" : "no-wait"}>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-queue-ci={waitForChecks ? "wait" : "no-wait"}>
 				{waitForChecks ? "Waits for every CI check to pass before merging; a failing check stops that project and the queue goes on." : "Merges as soon as GitHub allows it, without waiting for CI checks."}
-				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg" onclick={onsettings}>Change in settings</button>
+				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:text-fg" onclick={onsettings}>Change in settings</button>
 			</p>
 		{/if}
 		{#if held.length}
-			{#if !none}<p class="m-0 text-small text-fg-muted">Left out: open acceptance criteria hold {held.length === 1 ? "it" : "them"} up.</p>{/if}
-			<ul class="m-0 flex max-h-[160px] list-none flex-col gap-[4px] overflow-y-auto rounded-panel bg-bg p-[8px]" data-queue-held>
+			{#if !none}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Left out: open acceptance criteria hold {held.length === 1 ? "it" : "them"} up.</p>{/if}
+			<ul class="m-0 flex max-h-[160px] list-none flex-col gap-[4px] overflow-y-auto rounded-(--r-3) bg-bg p-[8px]" data-queue-held>
 				{#each held as item (item.href)}
-					<li class="flex min-w-0 flex-wrap items-center gap-x-[8px] text-small text-fg" data-queue-held-item>
+					<li class="flex min-w-0 flex-wrap items-center gap-x-[8px] text-(length:--text-sm)/(--lh) text-fg" data-queue-held-item>
 						<span class="min-w-0 flex-1 truncate">{item.title}</span>
 						<span class="flex-none text-warn-text">{item.count}</span>
 						<a href={item.href} class="inline-flex min-h-6 flex-none items-center text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11" aria-label={`Review criteria of “${item.title}”`} onclick={() => onreview?.()}>Review criteria</a>

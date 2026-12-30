@@ -70,7 +70,7 @@
 		{#if sidebar}
 			<button
 				type="button"
-				class={["relative grid size-11 flex-none place-items-center rounded-control border-none text-fg", sidebar.open ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]}
+				class={["relative grid size-11 flex-none place-items-center rounded-(--r-2) border-none text-fg", sidebar.open ? "bg-(--press)" : "bg-transparent hover:bg-(--hover)"]}
 				aria-label="Open the sidebar{sidebar.needsYou ? `, ${sidebar.needsYou} need you` : ''}"
 				aria-haspopup="dialog"
 				aria-expanded={sidebar.open}
@@ -129,14 +129,14 @@
 		{:else}
 			<button
 				type="button"
-				class="inline-flex h-10 w-[300px] min-w-10 shrink items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg max-md:w-10 max-md:flex-none max-md:justify-center max-md:px-0"
+				class="inline-flex h-10 w-[300px] min-w-10 shrink items-center gap-2 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-md)/(--lh) text-(--text-2) transition-colors duration-150 hover:bg-(--hover) hover:text-fg max-md:w-10 max-md:flex-none max-md:justify-center max-md:px-0"
 				aria-label="Search"
 				aria-keyshortcuts="Meta+K Control+K"
 				data-tip="Search ({searchKeys})"
 				data-top-search
 				onclick={onsearch}
 			>
-				<Icon name="search" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate whitespace-nowrap text-left max-md:hidden">Search or jump to…</span><kbd class="flex-none rounded-control border border-line px-1.5 text-small max-md:hidden">{searchKeys}</kbd>
+				<Icon name="search" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate whitespace-nowrap text-left max-md:hidden">Search or jump to…</span><kbd class="flex-none rounded-(--r-2) border border-line px-1.5 text-(length:--text-sm)/(--lh) max-md:hidden">{searchKeys}</kbd>
 			</button>
 		{/if}
 	{/snippet}
@@ -148,7 +148,7 @@
 			<span class="contents max-md:hidden" data-invite><Button variant="secondary" size="md" onclick={onshare}><Icon name="users" size={16} />Invite</Button></span>
 		{/if}
 		{#if phone}
-			<button type="button" class="grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg hover:bg-surface-hover" aria-label="Search" data-top-search onclick={onsearch}><Icon name="search" size={20} /></button>
+			<button type="button" class="grid size-11 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-fg hover:bg-(--hover)" aria-label="Search" data-top-search onclick={onsearch}><Icon name="search" size={20} /></button>
 		{:else if people?.length || onshare}
 			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 		{/if}

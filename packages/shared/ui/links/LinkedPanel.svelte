@@ -61,24 +61,24 @@
 {#snippet rows(title: string, list: LinkedRow[], empty: string, attach: boolean)}
 	<section class="flex flex-col gap-1" aria-label={title}>
 		<header class="flex h-7 items-center justify-between">
-			<h3 class="text-small font-medium text-fg-muted">{title} <span class="text-fg-subtle">{list.length || ""}</span></h3>
+			<h3 class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{title} <span class="text-fg-subtle">{list.length || ""}</span></h3>
 			{#if attach && canEdit && onattach}
 				<IconButton label="Attach something" size={24} variant="bare" onclick={onattach}><Icon name="plus" size={14} /></IconButton>
 			{/if}
 		</header>
 		{#if list.length === 0}
-			<p class="text-small text-fg-subtle">{loading ? "Loading…" : empty}</p>
+			<p class="text-(length:--text-sm)/(--lh) text-fg-subtle">{loading ? "Loading…" : empty}</p>
 		{:else}
 			<ul class="flex flex-col">
 				{#each list as row (row.id)}
-					<li class="group flex min-h-8 items-center gap-2 rounded-control px-1 hover:bg-surface-hover">
+					<li class="group flex min-h-8 items-center gap-2 rounded-(--r-2) px-1 hover:bg-(--hover)">
 						<button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" onclick={() => onopen?.(row)} data-linked-key={row.key}>
-							<Icon name={row.icon} size={14} class="flex-none text-fg-muted" />
+							<Icon name={row.icon} size={14} class="flex-none text-(--text-2)" />
 							<span class="min-w-0 flex-1">
-								<span class="block truncate text-body">{row.title}</span>
-								{#if row.quote}<span class="block truncate text-small text-fg-subtle">“{row.quote}”</span>{/if}
+								<span class="block truncate text-(length:--text-md)/(--lh)">{row.title}</span>
+								{#if row.quote}<span class="block truncate text-(length:--text-sm)/(--lh) text-fg-subtle">“{row.quote}”</span>{/if}
 							</span>
-							<span class="flex-none text-small text-fg-subtle">{row.label}</span>
+							<span class="flex-none text-(length:--text-sm)/(--lh) text-fg-subtle">{row.label}</span>
 						</button>
 						{#if row.detachable && canEdit && ondetach}
 							<IconButton label={`Detach ${row.title}`} size={24} variant="bare" class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onclick={() => ondetach(row)}><Icon name="x" size={12} /></IconButton>
@@ -91,7 +91,7 @@
 {/snippet}
 
 <div
-	class={cx("flex flex-col gap-4 rounded-panel p-3", dropping && "outline-2 outline-dashed outline-accent", klass)}
+	class={cx("flex flex-col gap-4 rounded-(--r-3) p-3", dropping && "outline-2 outline-dashed outline-accent", klass)}
 	role="region"
 	aria-label="Linked"
 	data-linked-drop={ondrop ? "" : undefined}
@@ -103,7 +103,7 @@
 >
 	{#if subscribed !== undefined && onsubscribe}
 		<header class="flex min-h-7 items-center justify-between gap-2" data-linked-subscription={subscribed ? "on" : "off"}>
-			<p class="min-w-0 truncate text-small text-fg-muted">{subscribed ? (subscribedWhy ?? "You get its changes as unread") : "Not following"}</p>
+			<p class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{subscribed ? (subscribedWhy ?? "You get its changes as unread") : "Not following"}</p>
 			<Button variant="ghost" size="sm" onclick={() => onsubscribe(!subscribed)} data-linked-subscribe>
 				<Icon name={subscribed ? "eye-off" : "bell"} size={14} />{subscribed ? "Unsubscribe" : "Subscribe"}
 			</Button>
@@ -112,10 +112,10 @@
 	{@render rows("This links", outgoing, "Nothing mentioned yet.", false)}
 	{@render rows("Links here", incoming, "Nothing links here yet.", false)}
 	{@render rows("Attached", attached, canEdit ? "Drop anything here, or attach it." : "Nothing attached.", true)}
-	{#if dropping}<p class="text-small text-info-text">Drop to attach</p>{/if}
+	{#if dropping}<p class="text-(length:--text-sm)/(--lh) text-info-text">Drop to attach</p>{/if}
 	{#if comments}
 		<section class="flex flex-col gap-1" aria-label="Comments">
-			<h3 class="text-small font-medium text-fg-muted">Comments</h3>
+			<h3 class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Comments</h3>
 			{@render comments()}
 		</section>
 	{/if}

@@ -242,7 +242,7 @@
 <div class="relative min-h-0 min-w-0 flex-1" data-code-editor data-ready={editor ? "true" : "false"}>
 	<div bind:this={host} class="absolute inset-0"></div>
 	{#if failed}
-		<div class="absolute inset-0 grid place-items-center p-[20px] text-center text-small text-danger-text">The editor could not be loaded. Check your connection and reload the page.</div>
+		<div class="absolute inset-0 grid place-items-center p-[20px] text-center text-(length:--text-sm)/(--lh) text-danger-text">The editor could not be loaded. Check your connection and reload the page.</div>
 	{:else if !editor}
 		<div class="absolute inset-0 grid place-items-center"><Spinner size={16} /></div>
 	{/if}

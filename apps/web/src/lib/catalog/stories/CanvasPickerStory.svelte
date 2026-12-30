@@ -38,7 +38,7 @@
 	let newName = $state("");
 	const pickerItems = $derived(pickerRepos.filter((r) => `${r.name} ${r.description ?? ""}`.toLowerCase().includes(pickerQuery.trim().toLowerCase())));
 	const pickerShown = $derived(pickerItems.some((r) => r.id === pickerActive) || pickerActive === REPO_CREATE || pickerActive === REPO_CONNECT ? pickerActive : (pickerItems[0]?.id ?? REPO_CREATE));
-	const box = "overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay self-start";
+	const box = "overflow-hidden rounded-(--r-3) border border-line-strong bg-(--panel) shadow-overlay self-start";
 </script>
 
 {#if kind === "PickerNameForm"}

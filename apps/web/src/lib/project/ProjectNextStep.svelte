@@ -31,7 +31,7 @@
 	});
 	/** The open-criteria card behind the chevron has Continue working and Accept as is: the main step does not repeat them as variants. */
 	const actions = $derived(bar.state === "done" && step.openCount > 0 ? bar.actions.map((action) => (action.id === "criteria" ? { ...action, more: undefined } : action)) : bar.actions);
-	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg disabled:opacity-55 max-sm:min-h-11";
+	const LINK = "min-h-6 border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) underline decoration-line-strong underline-offset-2 hover:text-fg disabled:opacity-55 max-sm:min-h-11";
 </script>
 
 {#snippet details()}
@@ -79,7 +79,7 @@
 	{#if bar.state === "done" && project.canEdit}
 		<div class="flex flex-wrap items-center gap-x-3.5 gap-y-1" data-next-links>
 			{#each step.prs as item (item.slug)}
-				<a href={item.url} target="_blank" rel="noopener noreferrer" class="inline-flex min-h-6 items-center gap-1 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg max-sm:min-h-11" data-pr-link={item.state}>{item.slug} #{item.number}{item.state === "merged" ? ", merged" : item.draft ? ", draft" : ""}</a>
+				<a href={item.url} target="_blank" rel="noopener noreferrer" class="inline-flex min-h-6 items-center gap-1 text-(length:--text-sm)/(--lh) text-(--text-2) underline decoration-line-strong underline-offset-2 hover:text-fg max-sm:min-h-11" data-pr-link={item.state}>{item.slug} #{item.number}{item.state === "merged" ? ", merged" : item.draft ? ", draft" : ""}</a>
 			{/each}
 			<span class="flex-1"></span>
 			<button type="button" class={LINK} data-done-new-project onclick={() => step.newProject()}>Start a new project…</button>

@@ -169,7 +169,7 @@
 		const place = container.mergeQueue;
 		return caption && place?.state === "queued" && !place.paused ? { ...caption, label: `Queued ${ordinal(place.position)}` } : caption;
 	}
-	const WHERE_TONE = { muted: "text-fg-muted", warn: "text-warn-text", danger: "text-danger-text" } as const;
+	const WHERE_TONE = { muted: "text-(--text-2)", warn: "text-warn-text", danger: "text-danger-text" } as const;
 
 	function foldQueue() {
 		queueOpen = !queueOpen;
@@ -206,7 +206,7 @@
 		} else if (event.key === "Escape" && list.picked.length && !menu) list.selection.clear();
 	}
 
-	const FOLD = "flex min-h-9 min-w-0 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-body text-fg hover:bg-surface-hover max-sm:min-h-11";
+	const FOLD = "flex min-h-9 min-w-0 items-center gap-2 rounded-(--r-2) border-none bg-transparent px-2 text-left text-(length:--text-md)/(--lh) text-fg hover:bg-(--hover) max-sm:min-h-11";
 	const SHOW: { id: ProjectsShow; label: string }[] = [
 		{ id: "open", label: "Open" },
 		{ id: "mine", label: "Mine" },
@@ -233,7 +233,7 @@
 	{@const starts = startLabel(container)}
 	{#if renaming === container.id}
 		<!-- svelte-ignore a11y_autofocus -->
-		<input class="h-8 min-w-0 rounded-control border border-gray-9 bg-surface px-2 text-body text-fg" aria-label={`New name for ${container.title}`} title={`The folder and branch keep the name ${container.slug}`} value={container.title} autofocus onkeydown={(event) => (event.stopPropagation(), event.key === "Enter" ? void rename(container, event.currentTarget.value) : event.key === "Escape" && (renaming = null))} onblur={(event) => void rename(container, event.currentTarget.value)} />
+		<input class="h-8 min-w-0 rounded-(--r-2) border border-(--text-3) bg-(--panel) px-2 text-(length:--text-md)/(--lh) text-fg" aria-label={`New name for ${container.title}`} title={`The folder and branch keep the name ${container.slug}`} value={container.title} autofocus onkeydown={(event) => (event.stopPropagation(), event.key === "Enter" ? void rename(container, event.currentTarget.value) : event.key === "Escape" && (renaming = null))} onblur={(event) => void rename(container, event.currentTarget.value)} />
 	{:else}
 		{@const line = list.lineOf(container)}
 		<!-- A sub-project sits indented under its parent, which folds it; one whose parent is elsewhere says the parent's title first. -->
@@ -241,14 +241,14 @@
 		<span class="flex min-w-0 items-baseline gap-2" style:padding-left={line.depth ? `${line.depth * 32}px` : undefined} data-project-depth={line.depth}>
 			{#if line.fold}
 				{@const what = line.count === 1 ? "1 sub-project" : `${line.count} sub-projects`}
-				<button type="button" class="grid size-6 flex-none place-items-center self-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg max-sm:size-11" aria-expanded={line.fold === "open"} aria-label={`${line.fold === "open" ? "Fold" : "Unfold"} the ${what} of ${container.title}`} data-tip={`${line.fold === "open" ? "Fold" : "Unfold"} ${what}`} data-project-fold={container.slug} data-project-children={line.count} onclick={(event) => (event.stopPropagation(), list.foldParent(container.id))}><Icon name={line.fold === "open" ? "chevron-down" : "chevron-right"} size={16} /></button>
+				<button type="button" class="grid size-6 flex-none place-items-center self-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--press) hover:text-fg max-sm:size-11" aria-expanded={line.fold === "open"} aria-label={`${line.fold === "open" ? "Fold" : "Unfold"} the ${what} of ${container.title}`} data-tip={`${line.fold === "open" ? "Fold" : "Unfold"} ${what}`} data-project-fold={container.slug} data-project-children={line.count} onclick={(event) => (event.stopPropagation(), list.foldParent(container.id))}><Icon name={line.fold === "open" ? "chevron-down" : "chevron-right"} size={16} /></button>
 			{/if}
-			{#if line.prefix}<span class="min-w-0 max-w-[35%] flex-none shrink truncate text-small text-fg-muted" title={`A sub-project of ${line.prefix}`} data-project-parent>{line.prefix} ›</span>{/if}
+			{#if line.prefix}<span class="min-w-0 max-w-[35%] flex-none shrink truncate text-(length:--text-sm)/(--lh) text-(--text-2)" title={`A sub-project of ${line.prefix}`} data-project-parent>{line.prefix} ›</span>{/if}
 			<!-- The name never gives up all its room to the progress words and the quick buttons (which keep their place while hidden): those truncate first. -->
 			<!-- Resting on the name shows the project's state in a card under it (as the sidebar does beside its row), so the name keeps no tooltip of its own. -->
 			<button
 				type="button"
-				class="min-h-8 min-w-[min(100%,5rem)] flex-none shrink truncate border-none bg-transparent p-0 text-left text-body font-medium text-fg hover:underline max-sm:whitespace-normal"
+				class="min-h-8 min-w-[min(100%,5rem)] flex-none shrink truncate border-none bg-transparent p-0 text-left text-(length:--text-md)/(--lh) font-medium text-fg hover:underline max-sm:whitespace-normal"
 				data-project-open
 				onpointerenter={(event) => showPeek(container, event.currentTarget)}
 				onpointerleave={hidePeek}
@@ -256,15 +256,15 @@
 				onfocus={(event) => event.currentTarget.matches(":focus-visible") && showPeek(container, event.currentTarget, true)}
 				onblur={hidePeek}>{container.title || container.slug}</button
 			>
-			{#if progress}<span class={["min-w-0 shrink truncate text-small max-sm:hidden", progress.blocked ? "text-warn-text" : "text-fg-muted"]} title={progress.source === "criteria" ? `${progress.done} of ${progress.total} acceptance criteria ticked` : progressText(progress, progressUnit(progress))} data-progress-text data-blocked={progress.blocked || undefined}>{progressText(progress, progressUnit(progress), true)}</span>{/if}
+			{#if progress}<span class={["min-w-0 shrink truncate text-(length:--text-sm)/(--lh) max-sm:hidden", progress.blocked ? "text-warn-text" : "text-(--text-2)"]} title={progress.source === "criteria" ? `${progress.done} of ${progress.total} acceptance criteria ticked` : progressText(progress, progressUnit(progress))} data-progress-text data-blocked={progress.blocked || undefined}>{progressText(progress, progressUnit(progress), true)}</span>{/if}
 			{#if said}
 				<!-- A test of a run still going failed: the caption, which says how many, turns red. -->
 				{@const failing = agentAtWork(container) && testsFailing(container)}
-				<span class={["flex min-w-0 flex-1 items-center gap-1 text-small max-sm:hidden", failing ? "text-danger-text" : "text-fg-muted"]} data-progress-caption data-failing={failing || undefined}>{#if failing}<Icon name="circle-x" size={14} class="flex-none" />{/if}<span class="min-w-0 truncate" title={said}>{said}</span></span>
+				<span class={["flex min-w-0 flex-1 items-center gap-1 text-(length:--text-sm)/(--lh) max-sm:hidden", failing ? "text-danger-text" : "text-(--text-2)"]} data-progress-caption data-failing={failing || undefined}>{#if failing}<Icon name="circle-x" size={14} class="flex-none" />{/if}<span class="min-w-0 truncate" title={said}>{said}</span></span>
 			{:else}<span class="flex-1"></span>{/if}
 			{#if place}
 				<!-- Its place in the merge queue ("Queued 2nd", "Merge failed"), as the queue strip says it. -->
-				<span class="flex-none text-small max-sm:hidden" title="Merge queue" data-merge-queue={place.label}><Status variant="plain" tone={QUEUE_TONE[place.tone]} label={place.label} /></span>
+				<span class="flex-none text-(length:--text-sm)/(--lh) max-sm:hidden" title="Merge queue" data-merge-queue={place.label}><Status variant="plain" tone={QUEUE_TONE[place.tone]} label={place.label} /></span>
 			{/if}
 			{#if canEdit && !container.closedAt && !container.deletingAt}
 				<!-- Quick buttons while the pointer is on the row (Stop, Start work or Resume, Close); the ⋯ menu has them too, and a phone uses that. -->
@@ -300,20 +300,20 @@
 {#snippet projectCells(item: ListItem)}
 	{@const container = byId.get(item.id)!}
 	{@render projectState(item)}
-	<span class="truncate text-fg-muted">{agentOf(container)}</span>
-	{#if withRepo}<span class="truncate text-fg-muted" data-project-repo>{repoOf(container) ?? "None"}</span>{/if}
+	<span class="truncate text-(--text-2)">{agentOf(container)}</span>
+	{#if withRepo}<span class="truncate text-(--text-2)" data-project-repo>{repoOf(container) ?? "None"}</span>{/if}
 	{#if container.additions || container.deletions}
-		<span class="truncate font-mono text-small"><span class="text-ok-text">+{container.additions ?? 0}</span> <span class="text-danger-text">−{container.deletions ?? 0}</span></span>
+		<span class="truncate font-mono text-(length:--text-sm)/(--lh)"><span class="text-ok-text">+{container.additions ?? 0}</span> <span class="text-danger-text">−{container.deletions ?? 0}</span></span>
 	{:else}
-		<span class="truncate text-fg-muted">No changes</span>
+		<span class="truncate text-(--text-2)">No changes</span>
 	{/if}
 {/snippet}
 
 {#snippet closedCells(item: ListItem)}
 	{@const container = byId.get(item.id)!}
-	{#if withRepo}<span class="truncate text-fg-muted">{repoOf(container) ?? "None"}</span>{/if}
+	{#if withRepo}<span class="truncate text-(--text-2)">{repoOf(container) ?? "None"}</span>{/if}
 	<span class="flex min-w-0 items-center gap-1">
-		{#if allPrsMerged(worktreePrs(container.repos))}<span class="text-small text-ok-text" data-closed-merged>Merged</span>{:else}<span class="text-fg-muted">Closed</span>{/if}
+		{#if allPrsMerged(worktreePrs(container.repos))}<span class="text-(length:--text-sm)/(--lh) text-ok-text" data-closed-merged>Merged</span>{:else}<span class="text-(--text-2)">Closed</span>{/if}
 	</span>
 {/snippet}
 
@@ -365,19 +365,19 @@
 	<div class="flex flex-wrap items-center gap-2">
 		<h1 class="m-0 min-w-0 flex-1 text-h1 font-bold max-sm:text-h2">Projects</h1>
 		{#if onnew}<span class="flex flex-none" data-new-project><Button variant="primary" class="max-sm:h-11" onclick={onnew}><Icon name="plus" size={16} class="flex-none" />New project</Button></span>{/if}
-		<p class="m-0 basis-full text-body text-fg-muted" data-projects-lead>{lead}</p>
+		<p class="m-0 basis-full text-(length:--text-md)/(--lh) text-(--text-2)" data-projects-lead>{lead}</p>
 	</div>
 
 	<div class="flex flex-wrap items-center gap-2">
-		<label data-field="box" class="flex h-8 w-[240px] flex-none items-center gap-2 rounded-control border border-gray-9 bg-surface px-3 max-sm:h-11 max-sm:w-full">
-			<Icon name="search" size={16} class="flex-none text-fg-muted" />
+		<label data-field="box" class="flex h-8 w-[240px] flex-none items-center gap-2 rounded-(--r-2) border border-(--text-3) bg-(--panel) px-3 max-sm:h-11 max-sm:w-full">
+			<Icon name="search" size={16} class="flex-none text-(--text-2)" />
 			<span class="sr-only">Find a project</span>
-			<input type="search" class="min-w-0 flex-1 border-none bg-transparent text-small text-fg outline-none! placeholder:text-fg-muted" placeholder="Find a project" bind:value={list.query} data-projects-find />
+			<input type="search" class="min-w-0 flex-1 border-none bg-transparent text-(length:--text-sm)/(--lh) text-fg outline-none! placeholder:text-(--text-2)" placeholder="Find a project" bind:value={list.query} data-projects-find />
 		</label>
 		<!-- On a phone the chips scroll in their own row, cut hard at its edge, as the Files page's do. -->
 		<div class="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:thin]" role="group" aria-label="Show">
 			{#each SHOW as chip (chip.id)}
-				<Button variant="secondary" size="sm" class={cx("flex-none", list.show !== chip.id && "border-gray-9 text-fg-muted")} pressed={list.show === chip.id} onclick={() => list.setShow(list.show === chip.id && chip.id !== "open" ? "open" : chip.id)} data-projects-filter={chip.id} {...chip.id === "closed" ? { "data-closed-section": list.show === "closed" ? "open" : "folded", "data-closed-count": String(counts.closed) } : {}}>{chip.label} <span class="font-normal">{counts[chip.id]}</span></Button>
+				<Button variant="secondary" size="sm" class={cx("flex-none", list.show !== chip.id && "border-(--text-3) text-(--text-2)")} pressed={list.show === chip.id} onclick={() => list.setShow(list.show === chip.id && chip.id !== "open" ? "open" : chip.id)} data-projects-filter={chip.id} {...chip.id === "closed" ? { "data-closed-section": list.show === "closed" ? "open" : "folded", "data-closed-count": String(counts.closed) } : {}}>{chip.label} <span class="font-normal">{counts[chip.id]}</span></Button>
 			{/each}
 		</div>
 		<span class="flex flex-1 justify-end gap-1 max-sm:basis-full">
@@ -388,29 +388,29 @@
 
 	{#if queue.length > 0 && list.show !== "closed"}
 		<!-- The workspace's merge queue first, unfolded unless folded: the projects it holds in the order it merges them, then the failed ones, and the switch that stops it. -->
-		<div bind:this={queueStrip} class="flex flex-none scroll-mt-4 flex-col rounded-panel border border-line bg-surface p-1" data-merge-queue-strip={queuePaused ? "paused" : "running"} data-merge-queue-count={inQueue.length}>
+		<div bind:this={queueStrip} class="flex flex-none scroll-mt-4 flex-col rounded-(--r-3) border border-line bg-(--panel) p-1" data-merge-queue-strip={queuePaused ? "paused" : "running"} data-merge-queue-count={inQueue.length}>
 			<div class="flex items-center gap-1">
 				<button type="button" class={[FOLD, "flex-1"]} aria-expanded={queueOpen} aria-controls="merge-queue-list" data-merge-queue-fold onclick={foldQueue}>
-					<Icon name={queueOpen ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
+					<Icon name={queueOpen ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-(--text-2)" />
 					<span class="flex min-w-0 flex-1">{#if queuePaused}<Status variant="plain" label="Merge queue paused" tone="warn" class="min-w-0 shrink" />{:else}<span class="truncate font-medium">Merge queue</span>{/if}</span>
-					<span class="flex-none text-small text-fg-muted">{inQueue.length}</span>
+					<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{inQueue.length}</span>
 				</button>
 				{#if canEdit && inQueue.length > 0}
-					<button type="button" class="min-h-8 flex-none rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover disabled:opacity-50 max-sm:min-h-11" disabled={!!store?.busy?.startsWith("queue-")} data-merge-queue-toggle onclick={() => void pauseQueue(!queuePaused)}>{queuePaused ? "Resume" : "Pause"}</button>
+					<button type="button" class="min-h-8 flex-none rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover) disabled:opacity-50 max-sm:min-h-11" disabled={!!store?.busy?.startsWith("queue-")} data-merge-queue-toggle onclick={() => void pauseQueue(!queuePaused)}>{queuePaused ? "Resume" : "Pause"}</button>
 				{/if}
 			</div>
 			{#if queueOpen}
 				<ol id="merge-queue-list" class="m-0 flex list-none flex-col p-0 pl-6" aria-label={`Merge queue, ${inQueue.length} ${inQueue.length === 1 ? "project" : "projects"}${queue.length > inQueue.length ? `, ${queue.length - inQueue.length} failed` : ""}`} data-merge-queue-list>
 					{#each queue as entry (entry.container.id)}
 						{@const container = entry.container}
-						<li class="flex min-h-9 min-w-0 items-center gap-2 px-2 text-small max-sm:min-h-11" data-merge-queue-item={container.slug} data-merge-queue-position={entry.position ?? undefined} data-merge-queue-failed={entry.failed || undefined}>
-							<span class="w-5 flex-none text-right tabular-nums text-fg-muted" aria-hidden={entry.failed || undefined}>{entry.position ?? "–"}</span>
+						<li class="flex min-h-9 min-w-0 items-center gap-2 px-2 text-(length:--text-sm)/(--lh) max-sm:min-h-11" data-merge-queue-item={container.slug} data-merge-queue-position={entry.position ?? undefined} data-merge-queue-failed={entry.failed || undefined}>
+							<span class="w-5 flex-none text-right tabular-nums text-(--text-2)" aria-hidden={entry.failed || undefined}>{entry.position ?? "–"}</span>
 							<button type="button" class="min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left text-fg hover:underline" title={container.title} onclick={() => session.openContainer(container.id, container.slug)}>{container.title}</button>
-							{#if container.mergeQueue?.into}<span class="min-w-0 max-w-40 flex-none truncate font-mono text-small text-fg-muted max-sm:hidden" title={`Merges into ${container.mergeQueue.into}`} data-merge-queue-into={container.mergeQueue.into}>→ {container.mergeQueue.into}</span>{/if}
+							{#if container.mergeQueue?.into}<span class="min-w-0 max-w-40 flex-none truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden" title={`Merges into ${container.mergeQueue.into}`} data-merge-queue-into={container.mergeQueue.into}>→ {container.mergeQueue.into}</span>{/if}
 							{#if entry.caption}<Status variant="plain" tone={QUEUE_TONE[entry.caption.tone]} label={entry.caption.label} class="min-w-0 flex-none" />{/if}
 							{#if entry.failed && canEdit}
-								<button type="button" class="min-h-8 flex-none rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover disabled:opacity-50 max-sm:min-h-11" disabled={!!store?.isBusy(container.id)} data-merge-queue-retry onclick={() => void retryMerge(container)}>Retry</button>
-								<button type="button" class="min-h-8 flex-none rounded-control border-none bg-transparent px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-50 max-sm:min-h-11" disabled={!!store?.isBusy(container.id)} data-merge-queue-remove onclick={() => void dequeue(container)}>Remove</button>
+								<button type="button" class="min-h-8 flex-none rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover) disabled:opacity-50 max-sm:min-h-11" disabled={!!store?.isBusy(container.id)} data-merge-queue-retry onclick={() => void retryMerge(container)}>Retry</button>
+								<button type="button" class="min-h-8 flex-none rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg disabled:opacity-50 max-sm:min-h-11" disabled={!!store?.isBusy(container.id)} data-merge-queue-remove onclick={() => void dequeue(container)}>Remove</button>
 							{/if}
 						</li>
 					{/each}
@@ -444,7 +444,7 @@
 				{/snippet}
 			</ListTable>
 		{:else}
-			<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-projects-empty>{list.closed.length ? "No closed project matches." : "No closed projects."}</p>
+			<p class="m-0 rounded-(--r-3) border border-line bg-(--panel) px-6 py-8 text-(length:--text-md)/(--lh) text-(--text-2)" data-projects-empty>{list.closed.length ? "No closed project matches." : "No closed projects."}</p>
 		{/if}
 	{:else if list.found.length}
 		<ListTable label="Projects" columns={COLUMNS} heads={[{ label: "Name" }, { label: "State" }, { label: "Agents" }, ...(withRepo ? [{ label: "Repository" }] : []), { label: "Changes" }, { label: "Updated", end: true, sort: list.sort }]} grouped checkable onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")}>
@@ -464,7 +464,7 @@
 			{/each}
 		</ListTable>
 	{:else}
-		<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-projects-empty>{list.containers.length ? "No project matches." : "No open project. Say what you want on Home, or select blocks on a canvas, and a project starts from it."}</p>
+		<p class="m-0 rounded-(--r-3) border border-line bg-(--panel) px-6 py-8 text-(length:--text-md)/(--lh) text-(--text-2)" data-projects-empty>{list.containers.length ? "No project matches." : "No open project. Say what you want on Home, or select blocks on a canvas, and a project starts from it."}</p>
 	{/if}
 </div>
 

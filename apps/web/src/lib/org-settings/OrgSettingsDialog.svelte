@@ -72,7 +72,7 @@
 	</svelte:boundary>
 	{#snippet footer()}
 		<DialogFooter justify="between">
-			<span class="min-w-0 truncate text-small text-fg-muted" data-org-settings-saved>Each section saves its own changes</span>
+			<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-org-settings-saved>Each section saves its own changes</span>
 			<Button variant="secondary" size="sm" class="!px-[14px]" onclick={onclose}>Done</Button>
 		</DialogFooter>
 	{/snippet}

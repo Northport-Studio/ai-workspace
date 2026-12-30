@@ -162,7 +162,7 @@
 			{#if meta}
 				<input
 					bind:this={titleInput}
-					class={["m-0 min-w-[3ch] max-w-full flex-shrink truncate rounded-control border-none bg-transparent p-0 font-bold outline-none [field-sizing:content] placeholder:text-fg-muted focus-visible:focus-ring focus-visible:outline-offset-2", phone ? "text-h3" : "text-h2", untitled && !draftTitle ? "text-fg-muted" : "text-fg"]}
+					class={["m-0 min-w-[3ch] max-w-full flex-shrink truncate rounded-(--r-2) border-none bg-transparent p-0 font-bold outline-none [field-sizing:content] placeholder:text-(--text-2) focus-visible:focus-ring focus-visible:outline-offset-2", phone ? "text-h3" : "text-h2", untitled && !draftTitle ? "text-(--text-2)" : "text-fg"]}
 					value={draftTitle ?? (untitled ? "" : meta.title)}
 					placeholder="Untitled"
 					aria-label="Title"
@@ -179,13 +179,13 @@
 					}}
 				/>
 			{/if}
-			{#if !phone}<span class="flex-none whitespace-nowrap text-small text-fg-muted pane-compact:sr-only" role="status" data-doc-saved>Doc, {saved.toLowerCase()}</span>{/if}
+			{#if !phone}<span class="flex-none whitespace-nowrap text-(length:--text-sm)/(--lh) text-(--text-2) pane-compact:sr-only" role="status" data-doc-saved>Doc, {saved.toLowerCase()}</span>{/if}
 			{#if shared && meta}
-				<button type="button" class="grid size-6 flex-none place-items-center rounded-control border border-line bg-transparent p-0 text-fg-muted hover:bg-surface-hover disabled:hover:bg-transparent" data-tip="Public link: anyone with the link can view this doc" aria-label="Public link" disabled={!onshare} data-doc-public-chip onclick={onshare}><Icon name="globe" size={14} /></button>
+				<button type="button" class="grid size-6 flex-none place-items-center rounded-(--r-2) border border-line bg-transparent p-0 text-(--text-2) hover:bg-(--hover) disabled:hover:bg-transparent" data-tip="Public link: anyone with the link can view this doc" aria-label="Public link" disabled={!onshare} data-doc-public-chip onclick={onshare}><Icon name="globe" size={14} /></button>
 			{/if}
 		</span>
 		{#if picked?.count && !phone}
-			<span class="flex-none text-small font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
+			<span class="flex-none text-(length:--text-sm)/(--lh) font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
 			<Button variant="ghost" size="sm" onclick={picked.onclear}><span data-picked-clear>Clear</span></Button>
 		{/if}
 		{#if !phone && people.length}<span class="flex flex-none pane-compact:hidden"><AvatarStack {people} /></span>{/if}
@@ -199,7 +199,7 @@
 			{/if}
 		{/if}
 		{#if chatHidden && !phone}
-			<span class="flex-none" data-doc-show-chat><Button title="Show the chat (⌘.)" onclick={chatHidden.onshow}><Icon name="message-square" size={16} /><span class="pane-compact:sr-only">Chat</span><span class="font-normal text-fg-muted">{chatHidden.count}</span></Button></span>
+			<span class="flex-none" data-doc-show-chat><Button title="Show the chat (⌘.)" onclick={chatHidden.onshow}><Icon name="message-square" size={16} /><span class="pane-compact:sr-only">Chat</span><span class="font-normal text-(--text-2)">{chatHidden.count}</span></Button></span>
 		{/if}
 		<IconButton label="More doc actions" variant={phone ? "bare" : "outline"} size={phone ? 44 : 36} haspopup="menu" expanded={!!menu} onclick={(event) => (menu = menu ? null : (event.currentTarget as HTMLElement))}><Icon name="ellipsis" size={16} /></IconButton>
 	</div>
@@ -248,7 +248,7 @@
 
 	<div class="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-doc-scroll>
 		{#if !meta}
-			<div class="grid h-full place-items-center p-6 text-small text-fg-muted" data-doc-state={library.migrating ? "migrating" : "loading"}>
+			<div class="grid h-full place-items-center p-6 text-(length:--text-sm)/(--lh) text-(--text-2)" data-doc-state={library.migrating ? "migrating" : "loading"}>
 				<span class="flex items-center gap-2"><Spinner size={14} />{library.migrating ? "Moving this library's tabs into docs…" : "Opening the doc…"}</span>
 			</div>
 		{:else}
@@ -256,26 +256,26 @@
 			<div class={["mx-auto flex min-h-full max-w-[760px] flex-col gap-1 pt-8", phone ? "px-4" : "px-6"]} style="padding-bottom:{composerHeight + 40}px" data-doc-body onclick={writeBelow}>
 				<div class={phone ? "pl-0" : "pl-[50px]"}>
 					{#if untitled && !library.readOnly}
-						<div class="flex flex-wrap items-center gap-1.5 pb-3 text-small text-fg-muted" data-doc-naming>
-							<button type="button" class="inline-flex items-center gap-1 border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={() => titleInput?.focus()}><Icon name="pencil" size={12} />Name it</button>
+						<div class="flex flex-wrap items-center gap-1.5 pb-3 text-(length:--text-sm)/(--lh) text-(--text-2)" data-doc-naming>
+							<button type="button" class="inline-flex items-center gap-1 border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) hover:text-fg" onclick={() => titleInput?.focus()}><Icon name="pencil" size={12} />Name it</button>
 							{#each meta.suggestions ?? [] as name, i (i)}
-								<button type="button" class={["inline-flex h-6 items-center rounded-control border px-2 text-small", i === 0 ? "border-accent-text bg-accent-subtle font-medium text-accent-text" : "border-line bg-surface text-fg hover:bg-surface-hover"]} data-doc-suggestion={i} onclick={() => library.rename(meta.id, name)}>{name}</button>
+								<button type="button" class={["inline-flex h-6 items-center rounded-(--r-2) border px-2 text-(length:--text-sm)/(--lh)", i === 0 ? "border-accent-text bg-accent-subtle font-medium text-accent-text" : "border-line bg-(--panel) text-fg hover:bg-(--hover)"]} data-doc-suggestion={i} onclick={() => library.rename(meta.id, name)}>{name}</button>
 							{/each}
 							<IconButton label="Other names" size={24} onclick={() => void library.suggest(meta.id)}><Icon name="refresh-cw" size={12} /></IconButton>
 							{#if meta.suggestions?.length}<span title="If you don't pick one, the first is used after 5 minutes" data-doc-auto>· auto in {autoIn} min</span>{:else}<span>· names come as you write</span>{/if}
 						</div>
 					{/if}
-					<p class="m-0 pb-4 text-small text-fg-muted" data-doc-meta>{metaLine}</p>
+					<p class="m-0 pb-4 text-(length:--text-sm)/(--lh) text-(--text-2)" data-doc-meta>{metaLine}</p>
 					<!-- The projects that read this doc: each one's state, how far it is, and Open project. -->
 					<LinkedWorkBand items={linked} inline />
 					{#if meta.archived}
-						<p class="m-0 mb-2 flex items-center gap-2 rounded-control bg-surface px-3 py-2 text-small text-fg-muted" data-doc-archived>
+						<p class="m-0 mb-2 flex items-center gap-2 rounded-(--r-2) bg-(--panel) px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-doc-archived>
 							<Icon name="archive" size={14} class="flex-none" /><span class="flex-1">This doc is archived: it is listed under "Archived", not with the library's docs.</span>
-							{#if !library.readOnly}<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-fg hover:underline" onclick={() => library.archive(meta.id, false)}>Restore</button>{/if}
+							{#if !library.readOnly}<button type="button" class="border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) font-medium text-fg hover:underline" onclick={() => library.archive(meta.id, false)}>Restore</button>{/if}
 						</p>
 					{/if}
 					{#if whole}
-						<p class="m-0 mb-2 flex items-center gap-2 rounded-control bg-accent-subtle px-3 py-2 text-small text-accent-text" data-doc-whole>
+						<p class="m-0 mb-2 flex items-center gap-2 rounded-(--r-2) bg-accent-subtle px-3 py-2 text-(length:--text-sm)/(--lh) text-accent-text" data-doc-whole>
 							<Icon name="check" size={14} class="flex-none" />The whole doc is picked: {sections} section{sections === 1 ? "" : "s"} and the {placed.length} file{placed.length === 1 ? "" : "s"} placed in it. Untick it to pick single sections instead.
 						</p>
 					{/if}
@@ -319,10 +319,10 @@
 			<!-- Only the button takes the pointer: the strip around it is the doc's, to click and drag in. -->
 			<div class="flex w-full max-w-[720px] flex-col gap-2" bind:clientHeight={composerHeight}>
 				{#if unsent}
-					<div class="pointer-events-auto flex min-w-0 items-center gap-2 rounded-panel border border-accent-text bg-surface py-2 pl-3 pr-2 shadow-overlay" role="status" data-doc-unsent-answers={unsent}>
+					<div class="pointer-events-auto flex min-w-0 items-center gap-2 rounded-(--r-3) border border-accent-text bg-(--panel) py-2 pl-3 pr-2 shadow-overlay" role="status" data-doc-unsent-answers={unsent}>
 						<Icon name="message-circle-question" size={14} class="flex-none text-accent-text" />
-						<span class="min-w-0 flex-1 truncate text-small text-fg">
-							{unsent} answer{unsent === 1 ? "" : "s"} not sent yet{#if stillOpen}<span class="text-fg-muted"> · {stillOpen} question{stillOpen === 1 ? "" : "s"} still open</span>{/if}
+						<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-fg">
+							{unsent} answer{unsent === 1 ? "" : "s"} not sent yet{#if stillOpen}<span class="text-(--text-2)"> · {stillOpen} question{stillOpen === 1 ? "" : "s"} still open</span>{/if}
 						</span>
 						<Button variant="primary" size="sm" loading={docState.sending} disabled={docState.sending} onclick={() => void docState.sendAnswers(meta.id)}>Send {unsent === 1 ? "answer" : "answers"}</Button>
 					</div>

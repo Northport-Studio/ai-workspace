@@ -21,16 +21,16 @@
 		{#if view.waitingForOwner}
 			<!-- Not a spinner: nothing moves until someone answers on the computer. -->
 			<span class="grid size-10 place-items-center rounded-full bg-warn-bg text-warn-text" aria-hidden="true"><Icon name="shield" size={20} /></span>
-			<p class="m-0 text-body font-semibold text-fg" data-workspace-waiting-for-owner>{view.title}</p>
-			<p class="m-0 break-words text-body text-fg-muted" data-workspace-setup-detail>{view.detail}</p>
-			<p class="m-0 flex items-center gap-1.5 text-small text-fg-muted"><Spinner size={12} />Setup goes on as soon as it is approved.</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) font-semibold text-fg" data-workspace-waiting-for-owner>{view.title}</p>
+			<p class="m-0 break-words text-(length:--text-md)/(--lh) text-(--text-2)" data-workspace-setup-detail>{view.detail}</p>
+			<p class="m-0 flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner size={12} />Setup goes on as soon as it is approved.</p>
 		{:else if view.state === "provisioning"}
 			<Spinner size={20} />
-			<p class="m-0 text-body text-fg">{view.title}</p>
-			<p class="m-0 break-words text-body text-fg-muted" data-workspace-setup-detail>{view.detail}</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-fg">{view.title}</p>
+			<p class="m-0 break-words text-(length:--text-md)/(--lh) text-(--text-2)" data-workspace-setup-detail>{view.detail}</p>
 		{:else}
 			<h1 class="m-0 text-h3 font-bold">{view.title}</h1>
-			<p class="m-0 break-words text-body text-fg-muted" data-workspace-setup-detail>{view.detail}</p>
+			<p class="m-0 break-words text-(length:--text-md)/(--lh) text-(--text-2)" data-workspace-setup-detail>{view.detail}</p>
 		{/if}
 		{#if view.actions.length}
 			<div class="mt-1 flex flex-wrap items-center justify-center gap-2" data-workspace-setup-actions>

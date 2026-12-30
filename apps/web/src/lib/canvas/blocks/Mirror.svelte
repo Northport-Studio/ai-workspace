@@ -33,7 +33,7 @@
 <!-- Turned off on this sheet, and drawn only because "Show hidden" is on: a dashed outline marks it (fading it would fade its text below AA). -->
 <div class="relative h-full min-h-[64px]" data-mirror={view.status} data-mirror-hidden={block.hidden ? "" : undefined}>
 	{#if block.hidden}
-		<span class="pointer-events-none absolute -inset-[3px] z-[1] rounded-panel border border-dashed border-line-strong" aria-hidden="true"></span>
+		<span class="pointer-events-none absolute -inset-[3px] z-[1] rounded-(--r-3) border border-dashed border-line-strong" aria-hidden="true"></span>
 		<span class="sr-only">Hidden on this sheet.</span>
 	{/if}
 	{#if view.status === "ok" && source}
@@ -60,22 +60,22 @@
 		{:else if code}
 			<Code {canvas} block={code} />
 		{:else}
-			<div class="flex h-full flex-col items-start gap-1.5 rounded-panel border border-line bg-surface px-3 py-2.5">
+			<div class="flex h-full flex-col items-start gap-1.5 rounded-(--r-3) border border-line bg-(--panel) px-3 py-2.5">
 				<Tag>{KIND[source.type] ?? source.type.charAt(0).toUpperCase() + source.type.slice(1)}</Tag>
-				<span class="max-w-full truncate text-body font-semibold text-fg">{blockTitle(source)}</span>
+				<span class="max-w-full truncate text-(length:--text-md)/(--lh) font-semibold text-fg">{blockTitle(source)}</span>
 			</div>
 		{/if}
 	{:else}
 		<!-- Nothing of the source is shown here, not its title: the person may not open its sheet, or it is gone. -->
-		<div class="flex h-full min-h-[64px] flex-col items-start justify-center gap-1 rounded-panel border border-dashed border-line-strong bg-surface px-3 py-2.5" role="note">
+		<div class="flex h-full min-h-[64px] flex-col items-start justify-center gap-1 rounded-(--r-3) border border-dashed border-line-strong bg-(--panel) px-3 py-2.5" role="note">
 			{#if view.status === "no-access"}
-				<span class="text-body font-semibold text-fg" data-mirror-placeholder="no-access">No access</span>
-				<span class="text-small text-fg-muted">This block is on a sheet you cannot open.</span>
+				<span class="text-(length:--text-md)/(--lh) font-semibold text-fg" data-mirror-placeholder="no-access">No access</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">This block is on a sheet you cannot open.</span>
 			{:else if view.status === "removed"}
-				<span class="text-body font-semibold text-fg" data-mirror-placeholder="removed">Removed</span>
-				<span class="text-small text-fg-muted">The original was deleted on its sheet. You can delete this one too.</span>
+				<span class="text-(length:--text-md)/(--lh) font-semibold text-fg" data-mirror-placeholder="removed">Removed</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">The original was deleted on its sheet. You can delete this one too.</span>
 			{:else}
-				<span class="text-small text-fg-muted" data-mirror-placeholder="loading">Loading…</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-mirror-placeholder="loading">Loading…</span>
 			{/if}
 		</div>
 	{/if}

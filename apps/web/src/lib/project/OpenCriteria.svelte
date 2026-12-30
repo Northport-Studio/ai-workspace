@@ -41,20 +41,20 @@
 </script>
 
 <Card layout="item" data={{ "data-open-criteria": String(open), "data-expanded": String(expanded) }}>
-	{#snippet details()}<span class="flex items-start gap-2 text-body text-fg"><Icon name="circle-alert" size={16} class="mt-1 flex-none text-warn-text" /><span><b class="font-semibold text-warn-text">{open} of {total} {unit} {open === 1 ? "is" : "are"} not ticked.</b> The agent finished, but did not meet or verify {open === 1 ? "this one" : "these"}.</span></span>{/snippet}
+	{#snippet details()}<span class="flex items-start gap-2 text-(length:--text-md)/(--lh) text-fg"><Icon name="circle-alert" size={16} class="mt-1 flex-none text-warn-text" /><span><b class="font-semibold text-warn-text">{open} of {total} {unit} {open === 1 ? "is" : "are"} not ticked.</b> The agent finished, but did not meet or verify {open === 1 ? "this one" : "these"}.</span></span>{/snippet}
 	{#if expanded && items.length > 0}
-		<ul class="m-0 flex list-none flex-col gap-1.5 p-0 text-small" data-open-criteria-items>
+		<ul class="m-0 flex list-none flex-col gap-1.5 p-0 text-(length:--text-sm)/(--lh)" data-open-criteria-items>
 			{#each items.slice(0, SHOWN) as item, i (i)}
 				<li class="flex min-w-0 gap-2" data-open-criterion>
-					<span class="mt-0.5 flex-none text-fg-muted" aria-hidden="true"><Icon name="circle" size={16} /></span>
+					<span class="mt-0.5 flex-none text-(--text-2)" aria-hidden="true"><Icon name="circle" size={16} /></span>
 					<span class="min-w-0 break-words">
 						<span class="text-fg">{item.text}</span>
 						{#if item.blocked}<span class="block text-warn-text" data-open-blocked>Blocked by base branch ({item.blocked.count} {item.blocked.count === 1 ? "failure" : "failures"} on {item.blocked.branch})</span>
-						{:else if item.reason}<span class="block text-fg-muted" data-open-reason>Open: {item.reason}</span>{/if}
+						{:else if item.reason}<span class="block text-(--text-2)" data-open-reason>Open: {item.reason}</span>{/if}
 					</span>
 				</li>
 			{/each}
-			{#if rest > 0}<li class="pl-6 text-fg-muted">and {rest} more</li>{/if}
+			{#if rest > 0}<li class="pl-6 text-(--text-2)">and {rest} more</li>{/if}
 		</ul>
 	{/if}
 	{#if !readonly || onreview || (ontoggle && items.length > 0)}
@@ -64,12 +64,12 @@
 				<Button variant="secondary" size="md" loading={accepting} disabled={busy} onclick={() => onaccept()}>Accept as is</Button>
 			{/if}
 			{#if onreview}
-				<button type="button" class="min-h-6 rounded-control border-none bg-transparent px-1.5 text-small font-medium text-accent-text hover:bg-surface-hover max-sm:min-h-11" data-open-criteria-review onclick={() => onreview()}>See all on the Plan tab</button>
+				<button type="button" class="min-h-6 rounded-(--r-2) border-none bg-transparent px-1.5 text-(length:--text-sm)/(--lh) font-medium text-accent-text hover:bg-(--hover) max-sm:min-h-11" data-open-criteria-review onclick={() => onreview()}>See all on the Plan tab</button>
 			{/if}
 			{#if ontoggle && items.length > 0}
-				<button type="button" class="min-h-6 rounded-control border-none bg-transparent px-1.5 text-small font-medium text-accent-text hover:bg-surface-hover" aria-expanded={expanded} data-card-toggle onclick={() => ontoggle(!expanded)}>{expanded ? "Hide criteria" : "Show criteria"}</button>
+				<button type="button" class="min-h-6 rounded-(--r-2) border-none bg-transparent px-1.5 text-(length:--text-sm)/(--lh) font-medium text-accent-text hover:bg-(--hover)" aria-expanded={expanded} data-card-toggle onclick={() => ontoggle(!expanded)}>{expanded ? "Hide criteria" : "Show criteria"}</button>
 			{/if}
-			{#if expanded && !readonly}<span class="min-w-[160px] flex-1 text-small text-fg-muted" data-open-criteria-note>Merging waits until the agent works on them or you accept the project as it is. {prLine}</span>{/if}
+			{#if expanded && !readonly}<span class="min-w-[160px] flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)" data-open-criteria-note>Merging waits until the agent works on them or you accept the project as it is. {prLine}</span>{/if}
 		</div>
 	{/if}
 </Card>

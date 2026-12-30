@@ -29,9 +29,9 @@
 
 <section class="flex w-full flex-col gap-2" data-trace>
 	<div class="flex items-center gap-2">
-		<h2 class="m-0 flex-1 text-small font-semibold text-fg-muted">What Yard is doing</h2>
+		<h2 class="m-0 flex-1 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">What Yard is doing</h2>
 		<Button size="sm" variant="ghost" onclick={copy}>{copied ? "Copied" : "Copy"}</Button>
 	</div>
-	<pre bind:this={box} class="m-0 h-72 overflow-auto rounded-lg border border-line bg-bg-subtle p-3 font-mono text-small leading-relaxed whitespace-pre-wrap">{#each lines as l, i (i)}<span class="text-fg-muted">{time(l.at)}</span> {#if l.from === "window"}<span class="text-fg-muted">[window]</span> {/if}{l.text}
+	<pre bind:this={box} class="m-0 h-72 overflow-auto rounded-lg border border-line bg-bg-subtle p-3 font-mono text-(length:--text-sm)/(--lh) leading-relaxed whitespace-pre-wrap">{#each lines as l, i (i)}<span class="text-(--text-2)">{time(l.at)}</span> {#if l.from === "window"}<span class="text-(--text-2)">[window]</span> {/if}{l.text}
 {/each}</pre>
 </section>

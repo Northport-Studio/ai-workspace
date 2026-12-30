@@ -93,7 +93,7 @@
 	{#if form.error}<Banner tone="red">{form.error}</Banner>{/if}
 	{#snippet footer()}
 		<DialogFooter justify="between">
-			<span class="min-w-0 truncate text-small text-fg-muted" data-settings-unsaved>
+			<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-settings-unsaved>
 				{#if form.dirty}Unsaved changes{:else if settings.resources.limitsDirty}Limits changed, not applied yet{:else if SAVES_AT_ONCE.has(tab)}Changes save as you make them.{/if}
 			</span>
 			<Button variant={form.dirty ? "primary" : "secondary"} size="sm" class="!px-[14px]" loading={form.saving} onclick={save}>{form.dirty ? "Save" : "Done"}</Button>

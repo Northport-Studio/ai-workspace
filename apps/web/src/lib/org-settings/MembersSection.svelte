@@ -77,7 +77,7 @@
 				</form>
 				<div class="flex flex-wrap items-center gap-[10px]">
 					<Button variant="secondary" size="sm" loading={view.inviting === "link"} disabled={view.inviting !== null} onclick={createLink}>Copy invite link</Button>
-					<span class="text-small text-fg-muted">Creates a link that lets anyone join as {view.inviteRole === "admin" ? "an Admin" : view.inviteRole === "viewer" ? "a Viewer, who reads everything" : "a Member"}.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Creates a link that lets anyone join as {view.inviteRole === "admin" ? "an Admin" : view.inviteRole === "viewer" ? "a Viewer, who reads everything" : "a Member"}.</span>
 				</div>
 				{#if view.createdUrl}
 					<OneTimeLink url={view.createdUrl} oncopy={() => void copyInviteLink(view.createdUrl ?? "")} ondismiss={() => (view.createdUrl = null)} />
@@ -90,8 +90,8 @@
 			/>
 			<SettingsPanel data-allowed-domains>
 				<div class="flex flex-col gap-[3px]">
-					<span class="text-body font-medium">Allowed email domains</span>
-					<span class="text-small text-fg-muted">
+					<span class="text-(length:--text-md)/(--lh) font-medium">Allowed email domains</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">
 						{view.domains.length === 0
 							? "Anyone you invite can join, whatever their address."
 							: `Only addresses at ${view.domains.map((d) => `@${d}`).join(", ")} can accept an invite or use an invite link.`}
@@ -117,8 +117,8 @@
 			<SettingsPanel data-public-doc-links>
 				<div class="flex items-start gap-3">
 					<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
-						<span class="text-body font-medium">Allow public links to docs</span>
-						<span class="text-small text-fg-muted">{org.allowPublicDocLinks ? "Docs can be shared with people outside the organization." : "No doc can be shared with a public link."}</span>
+						<span class="text-(length:--text-md)/(--lh) font-medium">Allow public links to docs</span>
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{org.allowPublicDocLinks ? "Docs can be shared with people outside the organization." : "No doc can be shared with a public link."}</span>
 					</div>
 					<Toggle checked={org.allowPublicDocLinks} label="Allow public links to docs" disabled={view.publicLinksBusy} onchange={(on) => void setPublicLinks(on)} />
 				</div>
@@ -130,8 +130,8 @@
 					{#each orgState.invites as inv, i (inv.id)}
 						<li class={["flex items-center gap-[10px] py-[8px]", i > 0 && "border-t border-line"]}>
 							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="truncate text-body">{inv.email ?? "Invite link"}</span>
-								<span class="text-small text-fg-muted">Expires {expiry.format(new Date(inv.expiresAt))}</span>
+								<span class="truncate text-(length:--text-md)/(--lh)">{inv.email ?? "Invite link"}</span>
+								<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Expires {expiry.format(new Date(inv.expiresAt))}</span>
 							</span>
 							<Tag>{ROLE_LABEL[inv.role]}</Tag>
 							<Button variant="ghost" size="sm" onclick={() => revoke(inv.id)}>Revoke</Button>

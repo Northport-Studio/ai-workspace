@@ -21,15 +21,15 @@
 	export const PRIORITY_TONE = {
 		must: "border-transparent bg-danger-bg text-danger-text",
 		should: "border-transparent bg-info-bg text-info-text",
-		nice: "border-line bg-bg-subtle text-fg-muted",
+		nice: "border-line bg-bg-subtle text-(--text-2)",
 	} as const;
-	export const BADGE = "inline-flex h-6 flex-none items-center whitespace-nowrap rounded-control border px-2 text-small font-medium";
+	export const BADGE = "inline-flex h-6 flex-none items-center whitespace-nowrap rounded-(--r-2) border px-2 text-(length:--text-sm)/(--lh) font-medium";
 </script>
 
 {#if area || ranked || tags.length}
 	<span class="flex flex-none flex-wrap justify-end gap-1 pt-0.5 max-sm:justify-start" data-criterion-marks>
-		{#if area}<span class="{BADGE} border-line bg-bg-subtle font-normal text-fg-muted">{area}</span>{/if}
+		{#if area}<span class="{BADGE} border-line bg-bg-subtle font-normal text-(--text-2)">{area}</span>{/if}
 		{#if ranked}<span class="{BADGE} {PRIORITY_TONE[priority]}" data-criterion-priority={priority}>{PRIORITY_LABEL[priority]}</span>{/if}
-		{#each tags as tag (tag)}<span class="{BADGE} border-line bg-bg-subtle font-normal text-fg-muted" data-criterion-tag={tag}>#{tag}</span>{/each}
+		{#each tags as tag (tag)}<span class="{BADGE} border-line bg-bg-subtle font-normal text-(--text-2)" data-criterion-tag={tag}>#{tag}</span>{/each}
 	</span>
 {/if}

@@ -1,0 +1,129 @@
+<!--
+	The hosted apps table (A68): each app with its project, address, status, the runner it runs on, 14 days of
+	uptime and what happens to its saves; a row's actions open it, deploy it again and stop it. Stateless: the page
+	passes `HostedAppsState`'s apps.
+-->
+<script lang="ts">
+	import type { HostedApp } from "@yard/shared/contract";
+	import { Button, EmptyState, Icon, Skeleton, Table, type TableColumn } from "@yard/shared/ui";
+	import { hueOf } from "#lib/shell/chip/objects.ts";
+	import { PERSISTENCE_WORDS, STATUS_LOOK, uptimeBars, uptimeLow, uptimeText } from "./hosted.ts";
+
+	interface Props {
+		apps: readonly HostedApp[];
+		selected?: string | null;
+		loading?: boolean;
+		error?: string | null;
+		busy?: string | null;
+		/** Shown with an empty list: there is no runner with hosting, so nothing can be deployed. */
+		noRunner?: boolean;
+		/** The list is narrowed to one runner's apps. */
+		filtered?: boolean;
+		/** Show which project each app is of (the `all` scope). */
+		showProject?: boolean;
+		onselect?: (id: string) => void;
+		onredeploy?: (app: HostedApp) => void;
+		onstop?: (app: HostedApp) => void;
+		ondeploy?: () => void;
+	}
+
+	let { apps, selected = null, loading = false, error = null, busy = null, noRunner = false, filtered = false, showProject = true, onselect, onredeploy, onstop, ondeploy }: Props = $props();
+
+	const columns: TableColumn[] = [
+		{ key: "app", label: "App" },
+		{ key: "status", label: "Status", width: "104px" },
+		{ key: "runs", label: "Runs on", width: "160px" },
+		{ key: "uptime", label: "Uptime, 14 days", width: "124px" },
+		{ key: "saves", label: "Saves", width: "124px" },
+		{ key: "actions", label: "", width: "92px", align: "end" },
+	];
+</script>
+
+{#snippet deployAction()}<Button variant="primary" icon="rocket" onclick={ondeploy}>Deploy demo</Button>{/snippet}
+
+{#if error}
+	<div class="p-alert danger" role="alert"><div class="p-alert-title">The apps could not be read</div><div>{error}</div></div>
+{:else if loading && !apps.length}
+	<div class="pad">{#each [90, 76, 84] as width (width)}<Skeleton width="{width}%" height="32px" />{/each}</div>
+{:else if !apps.length}
+	<EmptyState title={filtered ? "No apps on this runner" : "No hosted apps yet"} icon="rocket" action={!filtered && !noRunner && ondeploy ? deployAction : undefined}>
+		{#if filtered}
+			Pick the runner again to see every app.
+		{:else if noRunner}
+			Turn on hosting on a runner in Settings, then deploy a demo of a project to its own address.
+		{:else}
+			Deploy a demo of a project and it gets its own address, served by one of your runners.
+		{/if}
+	</EmptyState>
+{:else}
+	<div class="p-card">
+		<Table {columns} rows={apps as HostedApp[]} selected={selected ? [selected] : []} onselect={(id) => onselect?.(id)} class="tall" label="Hosted apps" data-apps-list>
+			{#snippet cell(app, column)}
+				{#if column.key === "app"}
+					<div class="p-cellstack">
+						<span class="p-int-name">
+							{app.title}
+							{#if showProject && app.projectKey}
+								<span class="p-proj" title={app.projectName}><span class="p-pdot p-hue{hueOf(app.projectKey)}" aria-hidden="true"></span>{app.projectKey}</span>
+							{/if}
+						</span>
+						{#if app.url}
+							<a class="p-mono" href={app.url} target="_blank" rel="noopener noreferrer" onclick={(e) => e.stopPropagation()}>{app.url.replace(/^https?:\/\//, "")}</a>
+						{:else}
+							<span class="p-mono p-c3">{app.subdomain}</span>
+						{/if}
+					</div>
+				{:else if column.key === "status"}
+					{@const look = STATUS_LOOK[app.status]}
+					<span class="p-trig" data-status={app.status}><Icon name={look.icon} size="sm" class="{look.tone}{look.spin ? ' spin' : ''}" />{look.label}</span>
+				{:else if column.key === "runs"}
+					{#if app.runsOn}
+						<span class="p-where remote" class:off={!app.runsOn.online} title={app.runsOn.online ? undefined : `${app.runsOn.name} is offline`}><Icon name="server" size="sm" />{app.runsOn.name}</span>
+					{:else}
+						<span class="p-c3">Nowhere yet</span>
+					{/if}
+				{:else if column.key === "uptime"}
+					<div class="p-cellstack">
+						<span class="p-uptime">{#each uptimeBars(app.uptime.days) as bar, i (i)}<i class={bar}></i>{/each}</span>
+						<span class:p-t-danger={uptimeLow(app)}>{uptimeText(app)}</span>
+					</div>
+				{:else if column.key === "saves"}
+					<div class="p-cellstack">
+						<span>{PERSISTENCE_WORDS[app.persistence]}</span>
+						{#if app.stopAfterDays}<span class="p-c3">stops after {app.stopAfterDays}d idle</span>{/if}
+					</div>
+				{:else}
+					<span class="acts">
+						<button type="button" class="p-ib xs" aria-label="Deploy {app.title} again" title="Deploy again" disabled={busy === app.id} onclick={(e) => (e.stopPropagation(), onredeploy?.(app))} data-app-redeploy><Icon name="rotate-cw" size="sm" /></button>
+						{#if app.status !== "stopped"}
+							<button type="button" class="p-ib xs" aria-label="Stop {app.title}" title="Stop" disabled={busy === app.id} onclick={(e) => (e.stopPropagation(), onstop?.(app))} data-app-stop><Icon name="circle-pause" size="sm" /></button>
+						{/if}
+					</span>
+				{/if}
+			{/snippet}
+		</Table>
+	</div>
+{/if}
+
+<style>
+	.pad {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 12px;
+	}
+	.acts {
+		display: inline-flex;
+		gap: 2px;
+	}
+	.p-cellstack a.p-mono {
+		color: var(--text-3);
+		text-decoration: none;
+	}
+	.p-cellstack a.p-mono:hover {
+		text-decoration: underline;
+	}
+	:global(.p-trig .spin) {
+		animation: p-spin 0.9s linear infinite;
+	}
+</style>

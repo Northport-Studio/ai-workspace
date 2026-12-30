@@ -48,7 +48,7 @@ export async function visibleProjects(db: Db, caller: SearchCaller): Promise<Map
 type ObjectRow = typeof object.$inferSelect;
 
 /** Keeps the objects the caller may see by `visible_to` (agents: only those shared with everyone). */
-async function privacyFilter(db: Db, caller: SearchCaller, rows: ObjectRow[]): Promise<ObjectRow[]> {
+export async function privacyFilter(db: Db, caller: SearchCaller, rows: ObjectRow[]): Promise<ObjectRow[]> {
 	const scoped = rows.filter((r) => r.projectId);
 	if (!scoped.length) return rows;
 	const keys = [...new Set(scoped.map((r) => `${r.kind}:${r.refId}`))];
@@ -61,7 +61,7 @@ async function privacyFilter(db: Db, caller: SearchCaller, rows: ObjectRow[]): P
 	return rows.filter((r) => !r.projectId || !hidden.has(`${r.projectId}|${r.kind}:${r.refId}`));
 }
 
-async function hitsOf(db: Db, rows: ObjectRow[], projects: Map<string, { key: string | null }>): Promise<ObjectSearchHit[]> {
+export async function hitsOf(db: Db, rows: ObjectRow[], projects: Map<string, { key: string | null }>): Promise<ObjectSearchHit[]> {
 	const itemIds = rows.filter((r) => r.kind === "item").map((r) => r.refId);
 	const items = new Map((itemIds.length ? await db.select({ id: item.id, number: item.number, title: item.title }).from(item).where(inArray(item.id, itemIds)) : []).map((i) => [i.id, i]));
 	return rows.map((r) => {

@@ -45,7 +45,7 @@
 			{@const on = inspect.picked === region.id}
 			{@const inside = region.rect.top < 12}
 			<div
-				class={["absolute rounded-panel border-info", on ? "border-[3px] bg-info/10" : "border-2 bg-info/5"]}
+				class={["absolute rounded-(--r-3) border-info", on ? "border-[3px] bg-info/10" : "border-2 bg-info/5"]}
 				style="left:{region.rect.left}px;top:{region.rect.top}px;width:{region.rect.width}px;height:{region.rect.height}px"
 				data-inspect-region={region.kind}
 				data-inspect-mod={region.mod}
@@ -53,7 +53,7 @@
 				<button
 					type="button"
 					bind:this={anchors[region.id]}
-					class={["pointer-events-auto absolute right-2.5 max-w-[calc(100%-20px)] cursor-pointer truncate whitespace-nowrap rounded-control border-0 bg-info px-[7px] py-px text-small font-semibold leading-4 text-bg", inside ? "top-1" : "-top-[11px]"]}
+					class={["pointer-events-auto absolute right-2.5 max-w-[calc(100%-20px)] cursor-pointer truncate whitespace-nowrap rounded-(--r-2) border-0 bg-info px-[7px] py-px text-(length:--text-sm)/(--lh) font-semibold leading-4 text-bg", inside ? "top-1" : "-top-[11px]"]}
 					aria-expanded={on}
 					onclick={() => inspect.pick(region.id)}
 				>
@@ -62,13 +62,13 @@
 			</div>
 		{/each}
 
-		<div class="pointer-events-auto fixed bottom-[18px] left-1/2 flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-3 rounded-full bg-gray-12 py-2 pl-4 pr-2 text-small text-gray-1 shadow-overlay" role="status" data-inspect-pill>
+		<div class="pointer-events-auto fixed bottom-[18px] left-1/2 flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-3 rounded-full bg-(--text) py-2 pl-4 pr-2 text-(length:--text-sm)/(--lh) text-(--bg) shadow-overlay" role="status" data-inspect-pill>
 			<b class="text-accent">Inspect</b>
 			<span class="max-sm:hidden"><Kbd>{formatKeys(KEYS.inspect)}</Kbd></span>
 			<span class="min-w-0 truncate">
 				{#if project}tabs, panes, cards and actions in a project are mods too.{:else}every part of this page comes from a mod. Click one to switch, add or change it.{/if}
 			</span>
-			<button type="button" class="h-7 flex-none cursor-pointer rounded-control border border-gray-1/30 bg-transparent px-2.5 text-small font-semibold text-gray-1 hover:bg-gray-1/10" onclick={() => inspect.close()}>Done</button>
+			<button type="button" class="h-7 flex-none cursor-pointer rounded-(--r-2) border border-(--bg)/30 bg-transparent px-2.5 text-(length:--text-sm)/(--lh) font-semibold text-(--bg) hover:bg-(--bg)/10" onclick={() => inspect.close()}>Done</button>
 		</div>
 	</div>
 

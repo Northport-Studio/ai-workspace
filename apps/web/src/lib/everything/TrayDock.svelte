@@ -29,17 +29,17 @@
 		{#if tray.open}
 			<section class="pointer-events-auto flex max-h-[60vh] w-[320px] flex-col rounded-lg border border-line bg-bg shadow-overlay max-sm:w-[calc(100vw-32px)]" aria-label="Tray" data-tray-panel>
 				<header class="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
-					<h2 class="m-0 text-body font-semibold">Tray <span class="font-normal text-fg-muted">{count}</span></h2>
+					<h2 class="m-0 text-(length:--text-md)/(--lh) font-semibold">Tray <span class="font-normal text-(--text-2)">{count}</span></h2>
 					<IconButton label="Close the tray" size={28} onclick={() => (tray.open = false)}><Icon name="x" size={14} /></IconButton>
 				</header>
 				<ul class="m-0 flex min-h-0 flex-1 list-none flex-col overflow-y-auto p-1">
 					{#each tray.items as item (`${item.kind}:${item.id}`)}
-						<li class="group flex items-center gap-2 rounded px-2 py-1 hover:bg-surface-hover" data-tray-item={`${item.kind}:${item.id}`}>
+						<li class="group flex items-center gap-2 rounded px-2 py-1 hover:bg-(--hover)" data-tray-item={`${item.kind}:${item.id}`}>
 							<Icon name={item.icon ?? "file"} size={14} />
 							{#if item.href}
-								<a class="min-w-0 flex-1 truncate text-body text-fg no-underline hover:underline" href={item.href}>{item.label}</a>
+								<a class="min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) text-fg no-underline hover:underline" href={item.href}>{item.label}</a>
 							{:else}
-								<span class="min-w-0 flex-1 truncate text-body">{item.label}</span>
+								<span class="min-w-0 flex-1 truncate text-(length:--text-md)/(--lh)">{item.label}</span>
 							{/if}
 							<IconButton label={`Remove ${item.label} from the tray`} size={24} onclick={() => tray.remove(item)}><Icon name="x" size={12} /></IconButton>
 						</li>
@@ -52,8 +52,8 @@
 				</footer>
 			</section>
 		{/if}
-		<button type="button" class="pointer-events-auto flex items-center gap-2 rounded-full border border-line bg-bg px-3 py-1.5 text-body shadow-overlay hover:bg-surface-hover" aria-expanded={tray.open} onclick={() => (tray.open = !tray.open)} data-tray-chip>
-			<Icon name="inbox" size={14} />Tray <span class="rounded-full bg-accent-subtle px-1.5 text-small text-accent-text">{count}</span>
+		<button type="button" class="pointer-events-auto flex items-center gap-2 rounded-full border border-line bg-bg px-3 py-1.5 text-(length:--text-md)/(--lh) shadow-overlay hover:bg-(--hover)" aria-expanded={tray.open} onclick={() => (tray.open = !tray.open)} data-tray-chip>
+			<Icon name="inbox" size={14} />Tray <span class="rounded-full bg-accent-subtle px-1.5 text-(length:--text-sm)/(--lh) text-accent-text">{count}</span>
 		</button>
 	</div>
 {/if}

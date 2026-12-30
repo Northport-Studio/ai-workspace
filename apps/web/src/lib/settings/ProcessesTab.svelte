@@ -53,7 +53,7 @@
 		<Button variant="secondary" size="sm" disabled={!processes.canStopAll} loading={processes.stoppingAll} onclick={() => (processes.stopAllAsked = true)}><span data-stop-all>Stop all</span></Button>
 	{/snippet}
 	{#if !processes.canStopAll}
-		<p class="m-0 text-small text-fg-muted">{processes.live ? "Workspace owners can do this." : "The computer is offline."}</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{processes.live ? "Workspace owners can do this." : "The computer is offline."}</p>
 	{/if}
 </SettingsSection>
 

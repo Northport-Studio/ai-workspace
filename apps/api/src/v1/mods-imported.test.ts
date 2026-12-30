@@ -137,8 +137,17 @@ describe("Tickets and Local models, imported", () => {
 describe("neither mod is in core", () => {
 	// The docs topic list links every docs page, the mods' feature pages too; that is navigation, not core naming a mod.
 	// The handover list (`mod/fold.ts`, DM42) names every mod by id to say where it goes: data, not core running it.
+	// The redirect table (`redirects.ts`, DM40) names the old `/w/[ws]/tickets` URL to send it to Items: data too.
 	const source = (dir: string) =>
-		walk(join(repo, dir)).filter((path) => /\.(ts|svelte|json)$/.test(path) && !/\.test\.ts$/.test(path) && !path.includes("generated") && !path.endsWith("lib/docs/topics.ts") && !path.endsWith("mod/fold.ts"));
+		walk(join(repo, dir)).filter(
+			(path) =>
+				/\.(ts|svelte|json)$/.test(path) &&
+				!/\.test\.ts$/.test(path) &&
+				!path.includes("generated") &&
+				!path.endsWith("lib/docs/topics.ts") &&
+				!path.endsWith("mod/fold.ts") &&
+				path !== "redirects.ts",
+		);
 
 	test("each ships only files Yard reads at runtime: no Svelte, no api/, nothing built", () => {
 		for (const id of ["tickets", "local-models"]) {

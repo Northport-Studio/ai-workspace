@@ -69,7 +69,7 @@
 	const items = $derived(loading || error ? [] : needle ? all.filter((item) => `${item.label} ${item.hint ?? ""}`.toLowerCase().includes(needle)) : all);
 </script>
 
-<div class={inline ? "w-[300px] overflow-hidden rounded-panel border border-line bg-surface" : "contents"}>
+<div class={inline ? "w-[300px] overflow-hidden rounded-(--r-3) border border-line bg-(--panel)" : "contents"}>
 	<Picker
 		{items}
 		{multi}

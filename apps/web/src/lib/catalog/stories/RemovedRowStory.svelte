@@ -9,18 +9,18 @@
 </script>
 
 <div class="flex w-full flex-col gap-3" data-story-still={still || undefined}>
-	<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0">
+	<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-(--r-3) border border-line bg-(--panel) p-0">
 		{#each rows as row (row ?? "removed")}
 			<li animate:flip out:collapse>
 				{#if row}
-					<div class="px-3.5 py-3 text-body text-fg">{row}</div>
+					<div class="px-3.5 py-3 text-(length:--text-md)/(--lh) text-fg">{row}</div>
 				{:else}
 					<RemovedRow {text} icon={icon as IconName} {ms} keys="⌘Z" ariaKeys="Meta+Z" onundo={() => (removed = false)} />
 				{/if}
 			</li>
 		{/each}
 	</ul>
-	{#if !removed}<button type="button" class="self-start text-small text-accent-text" onclick={() => (removed = true)}>Remove again</button>{/if}
+	{#if !removed}<button type="button" class="self-start text-(length:--text-sm)/(--lh) text-accent-text" onclick={() => (removed = true)}>Remove again</button>{/if}
 </div>
 
 <style>

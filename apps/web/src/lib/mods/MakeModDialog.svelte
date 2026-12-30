@@ -34,13 +34,13 @@
 			<TextArea label={copy ? "What should change? (optional)" : "What should it do?"} placeholder={copy ? "Only list the docs of the current project, and show their owner." : "Show a payout card when an invoice number comes up in a chat, using the Stripe CLI. Agents can look payouts up too."} rows={4} value={model.what} autofocus={!model.what} oninput={(v) => (model.what = v)} />
 			<TextField label="Name" placeholder={copy ? `My ${copy.name}` : "Stripe payouts"} value={model.name} autofocus={!!model.what} oninput={(v) => (model.name = v)} onenter={() => void make()} hint={model.id && model.id === copy?.id ? "Give the copy a name of its own." : model.id ? `Its id: ${model.id}` : "Letters and digits; it becomes the mod's id."} />
 			{#if model.what.trim() && model.host.startProject}
-				<div class="flex flex-col gap-1.5 text-small" data-make-mod-how>
+				<div class="flex flex-col gap-1.5 text-(length:--text-sm)/(--lh)" data-make-mod-how>
 					<span class="font-semibold">The agent works on it</span>
 					<Segmented items={HOW} value={model.how} onchange={(v) => (model.how = v as MakeHow)} size="sm" />
-					<span class="text-fg-muted">{model.how === "project" ? "A project opens: its agent writes a spec for you to check, then the mod. Its drafts arrive in the mod editor." : "The mod editor opens with the agent's chat beside the files; its drafts arrive there."}</span>
+					<span class="text-(--text-2)">{model.how === "project" ? "A project opens: its agent writes a spec for you to check, then the mod. Its drafts arrive in the mod editor." : "The mod editor opens with the agent's chat beside the files; its drafts arrive there."}</span>
 				</div>
 			{/if}
-			<div class="flex flex-col gap-1.5 text-small">
+			<div class="flex flex-col gap-1.5 text-(length:--text-sm)/(--lh)">
 				<span class="font-semibold">For</span>
 				<Segmented items={[{ value: "workspace", label: "This workspace" }, { value: "user", label: "Just me" }, ...(canOrg ? [{ value: "org", label: "The org" }] : [])]} value={model.forWhom} onchange={(v) => (model.forWhom = v as MakeFor)} size="sm" />
 			</div>

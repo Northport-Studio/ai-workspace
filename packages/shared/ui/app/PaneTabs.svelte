@@ -57,7 +57,7 @@
 	{@render children()}
 	{#if zoom !== 100}
 		<span class="flex flex-none items-center px-1">
-			<button type="button" class="rounded-control border border-line bg-bg px-1.5 py-0.5 text-small tabular-nums text-fg-muted hover:bg-surface-hover" aria-label={`Zoom ${zoom} %, back to 100 %`} data-tip="Back to 100 % (⌘0)" data-pane-zoom={zoom} onclick={() => onzoom?.(0)}>{zoom} %</button>
+			<button type="button" class="rounded-(--r-2) border border-line bg-bg px-1.5 py-0.5 text-(length:--text-sm)/(--lh) tabular-nums text-(--text-2) hover:bg-(--hover)" aria-label={`Zoom ${zoom} %, back to 100 %`} data-tip="Back to 100 % (⌘0)" data-pane-zoom={zoom} onclick={() => onzoom?.(0)}>{zoom} %</button>
 		</span>
 	{/if}
 	{@render end?.()}

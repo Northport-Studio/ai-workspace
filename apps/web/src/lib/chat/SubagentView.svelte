@@ -64,9 +64,9 @@
 			{:else if subagent.summary}
 				<AgentReply text={subagent.summary} {fileHref} {fileSrc} {githubPill} {referencePill} version={subagent.id} />
 			{:else if running}
-				<span class="text-small text-fg-muted">Working…</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Working…</span>
 			{:else}
-				<span class="text-small text-fg-muted">It wrote nothing back.</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">It wrote nothing back.</span>
 			{/if}
 		{/snippet}
 	</SubagentThread>

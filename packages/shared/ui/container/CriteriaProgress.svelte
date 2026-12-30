@@ -28,18 +28,18 @@
 	const checkLine = $derived(lastCheck ? [lastCheck.command, lastCheck.ok ? "passed" : `failed (exit ${lastCheck.exitCode})`, short(lastCheck.commits)].filter(Boolean).join(", ") : null);
 </script>
 
-<div class="flex flex-col gap-1 text-small text-fg-muted">
+<div class="flex flex-col gap-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 	<div class="flex items-center gap-2.5">
-		<div class="h-1 flex-1 overflow-hidden rounded-full bg-surface-active" role="progressbar" aria-label="Criteria met" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+		<div class="h-1 flex-1 overflow-hidden rounded-full bg-(--press)" role="progressbar" aria-label="Criteria met" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
 			<div class="h-1 bg-accent-text" style="width:{pct}%"></div>
 		</div>
 		<span class="flex-none" title={tickTitle} data-criteria-ticks={ticks.length || undefined}>{done}/{total} criteria</span>
 	</div>
 	{#if checkLine}
-		<span class={["min-w-0 truncate", lastCheck!.ok ? "text-fg-muted" : "text-danger-text"]} title={lastCheck!.command} data-last-check={lastCheck!.ok ? "passed" : "failed"}>{checkLine}</span>
+		<span class={["min-w-0 truncate", lastCheck!.ok ? "text-(--text-2)" : "text-danger-text"]} title={lastCheck!.command} data-last-check={lastCheck!.ok ? "passed" : "failed"}>{checkLine}</span>
 	{/if}
 	{#if baselines.length}
-		<div class="flex flex-wrap justify-end gap-x-2.5 gap-y-0.5 text-small" data-criteria-baseline>
+		<div class="flex flex-wrap justify-end gap-x-2.5 gap-y-0.5 text-(length:--text-sm)/(--lh)" data-criteria-baseline>
 			{#each baselines as b (b.repo)}
 				<span title={`Open criteria were compared against the test baseline of ${b.repo} at ${b.branch}@${b.sha}`}>
 					{baselines.length > 1 ? `${b.repo}: ` : ""}baseline <span class="font-mono">{b.branch}@{b.sha.slice(0, 7)}</span>, {b.count} failing

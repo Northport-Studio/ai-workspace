@@ -16,7 +16,7 @@
 <!-- The Send feedback button. Its dialog is FeedbackHost's, in the app layout. -->
 <span class="flex flex-none" data-feedback-button>
 	{#if variant === "row"}
-		<Button variant="ghost" size="sm" class="w-full justify-start gap-[8px] text-fg-muted" onclick={onshow}><Icon name="megaphone" size={16} />Send feedback</Button>
+		<Button variant="ghost" size="sm" class="w-full justify-start gap-[8px] text-(--text-2)" onclick={onshow}><Icon name="megaphone" size={16} />Send feedback</Button>
 	{:else}
 		<IconButton label="Send feedback" active={open} onclick={onshow}>
 			<Icon name="megaphone" size={20} />

@@ -17,7 +17,7 @@
 {#if agents.canOpenTerminal}
 	<div class="mt-[14px] flex flex-col gap-[10px] border-t border-line pt-[12px]" data-login-terminal={agents.terminalOpen ? "open" : "closed"}>
 		<div class="flex flex-wrap items-center justify-between gap-[8px]">
-			<span class="min-w-0 flex-1 text-small text-fg-muted">
+			<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				{agents.terminalOpen ? "Type here to answer it yourself. Yard then stops answering it for you." : "Stuck? Open the sign-in's terminal and answer it yourself."}
 			</span>
 			{#if agents.terminalOpen}
@@ -27,7 +27,7 @@
 			{/if}
 		</div>
 		{#if agents.terminalOpen}
-			<div class="flex h-[320px] min-h-0 flex-col overflow-hidden rounded-panel border border-line max-sm:h-[260px]">
+			<div class="flex h-[320px] min-h-0 flex-col overflow-hidden rounded-(--r-3) border border-line max-sm:h-[260px]">
 				<Terminal workspaceId="ws_agentlogin" container={null} terminalId={agents.loginTerminal} active relayOnly agent />
 			</div>
 		{/if}

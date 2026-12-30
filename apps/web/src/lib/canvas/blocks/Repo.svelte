@@ -206,8 +206,8 @@
 			<div class="flex items-start gap-1 border-b border-line px-2 py-2">
 				<IconButton label="Back to the menu" variant="bare" size={28} onclick={backToMenu}><Icon name="chevron-left" size={16} /></IconButton>
 				<div class="flex min-w-0 flex-col pt-0.5">
-					<span class="text-body font-semibold text-fg">Main branch</span>
-					<span class="text-small text-fg-muted">The board reads it; projects start from it and merge into it</span>
+					<span class="text-(length:--text-md)/(--lh) font-semibold text-fg">Main branch</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">The board reads it; projects start from it and merge into it</span>
 				</div>
 			</div>
 			<Picker
@@ -233,7 +233,7 @@
 				data={{ "data-branch-picker": "" }}
 			/>
 			{#if defaultBranch}
-				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-small text-fg-muted" data-repo-merge-note>
+				<p class="m-0 flex gap-2 border-t border-line px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-repo-merge-note>
 					<Icon name="git-merge" size={14} class="mt-0.5 flex-none" /><span>Pick another branch and new projects start from it and open their pull requests into it. GitHub's default is <span class="font-mono text-fg">{defaultBranch}</span>.</span>
 				</p>
 			{/if}

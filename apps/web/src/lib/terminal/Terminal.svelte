@@ -63,7 +63,7 @@
 </script>
 
 {#snippet item(label: string, keys: string)}
-	<span class="flex items-center justify-between gap-[18px]"><span>{label}</span>{#if keys}<span class="font-mono text-small text-fg-muted">{keys}</span>{/if}</span>
+	<span class="flex items-center justify-between gap-[18px]"><span>{label}</span>{#if keys}<span class="font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{keys}</span>{/if}</span>
 {/snippet}
 
 <TerminalFrame message={session ? (session.message ?? undefined) : "Starting shell…"} notice={session?.notice ?? undefined} direct={session?.direct ?? false} onreconnect={session?.canReconnect ? () => session?.reconnect() : undefined}>

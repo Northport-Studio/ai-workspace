@@ -112,7 +112,7 @@
 	});
 </script>
 
-<div bind:this={root} class="flex max-w-full flex-col gap-[8px] self-start rounded-panel bg-surface p-[12px]" style:width="{WIDTH[width]}px" style:padding-top={suggest === "commands" ? "180px" : suggest === "mentions" ? "110px" : undefined}>
+<div bind:this={root} class="flex max-w-full flex-col gap-[8px] self-start rounded-(--r-3) bg-(--panel) p-[12px]" style:width="{WIDTH[width]}px" style:padding-top={suggest === "commands" ? "180px" : suggest === "mentions" ? "110px" : undefined}>
 	<Composer
 		value={draft}
 		{placeholder}
@@ -162,7 +162,7 @@
 				}
 			: undefined}
 	/>
-	<span class="min-w-0 truncate text-small text-fg-muted">Sent: {sent}</span>
+	<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">Sent: {sent}</span>
 </div>
 {#if menuAnchor}
 	<AgentMenu anchor={menuAnchor} agents={AGENTS} selected={agents} model="opus" efforts={["low", "medium", "high"]} effort="high" onpick={(id) => ((agents = [id]), (menuAnchor = null))} oneffort={() => {}} onconnect={() => {}} onclose={() => (menuAnchor = null)} />

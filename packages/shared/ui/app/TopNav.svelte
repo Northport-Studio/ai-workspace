@@ -69,7 +69,7 @@
 	{#if hasMenu}
 	<button
 		type="button"
-		class={cx("relative inline-flex h-10 flex-none items-center gap-2 rounded-control border border-line-strong px-3 text-body text-fg max-sm:h-11 max-sm:px-2.5 @3xl:hidden", menuOpen ? "bg-surface-active" : "bg-surface hover:bg-surface-hover")}
+		class={cx("relative inline-flex h-10 flex-none items-center gap-2 rounded-(--r-2) border border-line-strong px-3 text-(length:--text-md)/(--lh) text-fg max-sm:h-11 max-sm:px-2.5 @3xl:hidden", menuOpen ? "bg-(--press)" : "bg-(--panel) hover:bg-(--hover)")}
 		aria-expanded={menuOpen}
 		aria-controls={menuOpen ? `${uid}-menu` : undefined}
 		data-top-nav-menu
@@ -84,31 +84,31 @@
 		{@render actions()}
 	</div>
 	{#if menuOpen && hasMenu}
-		<nav id="{uid}-menu" aria-label="Sections" class="absolute inset-x-0 top-full z-50 flex flex-col gap-1 border-b border-line bg-surface p-2 shadow-overlay @3xl:hidden">
+		<nav id="{uid}-menu" aria-label="Sections" class="absolute inset-x-0 top-full z-50 flex flex-col gap-1 border-b border-line bg-(--panel) p-2 shadow-overlay @3xl:hidden">
 			{#if onsearch}
-				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" onclick={() => (onmenu(false), onsearch())}>
-					<Icon name="search" size={16} class="text-fg-muted" />Search
+				<button type="button" class="flex h-11 items-center gap-2 rounded-(--r-2) border-none bg-transparent px-3 text-left text-(length:--text-md)/(--lh) text-fg hover:bg-(--hover) sm:hidden" onclick={() => (onmenu(false), onsearch())}>
+					<Icon name="search" size={16} class="text-(--text-2)" />Search
 				</button>
 			{/if}
 			{#if onshare}
-				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" data-top-nav-share onclick={() => (onmenu(false), onshare())}>
-					<Icon name="users" size={16} class="text-fg-muted" />Invite
+				<button type="button" class="flex h-11 items-center gap-2 rounded-(--r-2) border-none bg-transparent px-3 text-left text-(length:--text-md)/(--lh) text-fg hover:bg-(--hover) sm:hidden" data-top-nav-share onclick={() => (onmenu(false), onshare())}>
+					<Icon name="users" size={16} class="text-(--text-2)" />Invite
 				</button>
 			{/if}
 			{#if onfeedback}
-				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" data-top-nav-feedback onclick={() => (onmenu(false), onfeedback())}>
-					<Icon name="megaphone" size={16} class="text-fg-muted" />Send feedback
+				<button type="button" class="flex h-11 items-center gap-2 rounded-(--r-2) border-none bg-transparent px-3 text-left text-(length:--text-md)/(--lh) text-fg hover:bg-(--hover) sm:hidden" data-top-nav-feedback onclick={() => (onmenu(false), onfeedback())}>
+					<Icon name="megaphone" size={16} class="text-(--text-2)" />Send feedback
 				</button>
 			{/if}
 			{#each links as link (link.href)}
 				<a
 					href={link.href}
-					class={cx("flex h-11 items-center gap-2 rounded-control px-3 text-body no-underline", link.current ? "bg-accent font-semibold text-accent-contrast" : "text-fg hover:bg-surface-hover")}
+					class={cx("flex h-11 items-center gap-2 rounded-(--r-2) px-3 text-(length:--text-md)/(--lh) no-underline", link.current ? "bg-accent font-semibold text-accent-contrast" : "text-fg hover:bg-(--hover)")}
 					aria-current={link.current ? "page" : undefined}
 					onclick={() => onmenu(false)}
 				>
 					<span class="flex-1">{link.label}</span>
-					{#if link.count !== undefined}<span class={cx("text-small", link.current ? "text-accent-contrast" : "text-fg-muted")}>{link.count}</span>{/if}
+					{#if link.count !== undefined}<span class={cx("text-(length:--text-sm)/(--lh)", link.current ? "text-accent-contrast" : "text-(--text-2)")}>{link.count}</span>{/if}
 				</a>
 			{/each}
 			{#if rows}

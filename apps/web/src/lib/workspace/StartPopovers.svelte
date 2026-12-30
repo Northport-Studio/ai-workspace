@@ -48,11 +48,11 @@
 				{#snippet leading()}<Icon name="book-marked" size={16} class="flex-none" />{/snippet}
 				<span class="flex min-w-0 flex-1 items-center gap-2" title={choice.reason ?? undefined}>
 					<span class="truncate" data-work-repo={mounted.repo.id}>{mounted.repo.fullName}</span>
-					{#if choice.note}<span class="ml-auto flex-none text-small {choice.tone === 'danger' ? 'text-danger-text' : 'text-fg-muted'}" data-work-repo-state={mounted.repo.id}>{choice.note}</span>{/if}
+					{#if choice.note}<span class="ml-auto flex-none text-(length:--text-sm)/(--lh) {choice.tone === 'danger' ? 'text-danger-text' : 'text-(--text-2)'}" data-work-repo-state={mounted.repo.id}>{choice.note}</span>{/if}
 				</span>
 			</MenuItem>
 		{:else}
-			<p class="m-0 px-3 py-2 text-small text-fg-muted">No repositories on this workspace yet.</p>
+			<p class="m-0 px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)">No repositories on this workspace yet.</p>
 		{/each}
 	</Menu>
 {/if}

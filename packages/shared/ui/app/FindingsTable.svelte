@@ -36,15 +36,15 @@
 <section class="flex min-w-0 flex-col gap-2" data-findings-table aria-label={title}>
 	<header class="flex flex-wrap items-center gap-2">
 		<div class="min-w-0 flex-1">
-			<h3 class="m-0 text-body font-bold text-fg">{title}</h3>
-			{#if summary}<p class="m-0 text-small text-fg-muted">{summary}</p>{/if}
+			<h3 class="m-0 text-(length:--text-md)/(--lh) font-bold text-fg">{title}</h3>
+			{#if summary}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{summary}</p>{/if}
 		</div>
 		{#if onthreads && threads > 0}<Button size="sm" onclick={onthreads}><span data-findings-threads>Open the {threads} threads</span></Button>{/if}
 		{#if onfix && confirmed > 0}<Button variant="primary" onclick={onfix}><span data-findings-fix>Fix {confirmed} confirmed</span></Button>{/if}
 	</header>
-	<div class="overflow-x-auto rounded-panel border border-line-strong" role="region" aria-label="Findings" tabindex="0">
-		<table class="w-full border-collapse text-left text-small">
-			<thead class="bg-surface-hover font-medium text-fg-muted">
+	<div class="overflow-x-auto rounded-(--r-3) border border-line-strong" role="region" aria-label="Findings" tabindex="0">
+		<table class="w-full border-collapse text-left text-(length:--text-sm)/(--lh)">
+			<thead class="bg-(--hover) font-medium text-(--text-2)">
 				<tr><th class="px-3 py-2 font-medium">Finding</th><th class="px-3 py-2 font-medium">Where</th><th class="px-3 py-2 font-medium">Found by</th><th class="px-3 py-2 font-medium">Reviewer's verdict</th></tr>
 			</thead>
 			<tbody class="divide-y divide-line">
@@ -53,10 +53,10 @@
 					<tr data-finding={row.verdict}>
 						<td class="px-3 py-2 align-top font-medium text-fg">{row.finding}</td>
 						<td class="px-3 py-2 align-top font-mono text-fg">{row.where ?? ""}</td>
-						<td class="px-3 py-2 align-top"><span class="flex items-center gap-1.5">{#each row.by as who (who.name)}<AgentLogo provider={who.provider} size={18} label={who.name} />{:else}<span class="text-fg-muted">Not said</span>{/each}</span></td>
+						<td class="px-3 py-2 align-top"><span class="flex items-center gap-1.5">{#each row.by as who (who.name)}<AgentLogo provider={who.provider} size={18} label={who.name} />{:else}<span class="text-(--text-2)">Not said</span>{/each}</span></td>
 						<td class="px-3 py-2 align-top">
 							<span class="flex items-center gap-1.5 font-medium {verdict.tone}"><Icon name={verdict.icon} size={14} class="flex-none" />{verdict.label}</span>
-							{#if row.note}<span class="text-fg-muted">{row.note}</span>{/if}
+							{#if row.note}<span class="text-(--text-2)">{row.note}</span>{/if}
 						</td>
 					</tr>
 				{/each}

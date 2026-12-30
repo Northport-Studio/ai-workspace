@@ -53,16 +53,16 @@
 	});
 </script>
 
-<div class="relative flex min-h-0 flex-1 flex-col bg-surface" data-file-editor>
+<div class="relative flex min-h-0 flex-1 flex-col bg-(--panel)" data-file-editor>
 	{#if bench.fileError}
-		<p class="m-0 px-[14px] py-[12px] text-small text-danger-text">{bench.fileError}</p>
+		<p class="m-0 px-[14px] py-[12px] text-(length:--text-sm)/(--lh) text-danger-text">{bench.fileError}</p>
 	{:else if !file}
 		{#if bench.loading || bench.listing}
 			<div class="flex flex-col gap-[9px] px-[14px] py-[14px]" aria-busy="true">
 				{#each [58, 44, 67, 36] as size (size)}<Skeleton tone="paper" width="{size}%" />{/each}
 			</div>
 		{:else}
-			<p class="m-0 px-[14px] py-[12px] text-small text-fg-muted">{idle}</p>
+			<p class="m-0 px-[14px] py-[12px] text-(length:--text-sm)/(--lh) text-(--text-2)">{idle}</p>
 		{/if}
 	{:else if file.kind === "text" && markdown && view === "preview"}
 		<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-workbench-md-preview>
@@ -84,7 +84,7 @@
 	{:else if file.kind === "image"}
 		<ImageViewer src={rawFileUrl(workspaceId, root, file.path)} name={file.path.split("/").pop() ?? file.path} zoom={1} />
 	{:else}
-		<div class="px-[14px] py-[12px] text-small text-fg-muted" data-workbench-notice={file.kind}>
+		<div class="px-[14px] py-[12px] text-(length:--text-sm)/(--lh) text-(--text-2)" data-workbench-notice={file.kind}>
 			{#if file.kind === "binary"}
 				This is a binary file ({formatBytes(file.size)}). There is no text to edit.
 			{:else}

@@ -24,14 +24,14 @@
 	let { agent, first, state, busy = false, children, onsend, onfollowup, ondismiss }: Props = $props();
 </script>
 
-<section class="overflow-hidden rounded-panel border border-line-strong" data-second-opinion={state} aria-label="Second opinion from {agent.name}">
-	<header class="flex min-w-0 items-center gap-2 border-b border-line-strong bg-surface-hover px-3 py-2 text-small">
+<section class="overflow-hidden rounded-(--r-3) border border-line-strong" data-second-opinion={state} aria-label="Second opinion from {agent.name}">
+	<header class="flex min-w-0 items-center gap-2 border-b border-line-strong bg-(--hover) px-3 py-2 text-(length:--text-sm)/(--lh)">
 		<AgentLogo provider={agent.provider} size={18} />
 		<span class="min-w-0 flex-1 truncate font-medium text-fg">Second opinion from {agent.name}</span>
-		<span class="flex-none text-fg-muted" data-second-opinion-seen>{state === "sent" ? `Sent to ${first}` : state === "dismissed" ? "Dismissed" : `${first} has not seen this`}</span>
+		<span class="flex-none text-(--text-2)" data-second-opinion-seen>{state === "sent" ? `Sent to ${first}` : state === "dismissed" ? "Dismissed" : `${first} has not seen this`}</span>
 	</header>
 	<div class="flex flex-col gap-2 px-3 py-2.5">
-		{#if state === "asked"}<span class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={12} />Asking {agent.name}…</span>{:else}{@render children()}{/if}
+		{#if state === "asked"}<span class="flex items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner size={12} />Asking {agent.name}…</span>{:else}{@render children()}{/if}
 	</div>
 	{#if state === "answered"}
 		<footer class="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2">

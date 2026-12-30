@@ -1,0 +1,339 @@
+/**
+ * Hosted apps (plan A68, A69): the demos and previews a project serves from the organization's own runners. Each is a
+ * `.app` bundle on the project's runner (`app.yaml`, `yard/app@1`), indexed by the `app` table with its object row;
+ * its address is `<subdomain>.<the org's hosting domain>` (`remap.northport.run`). The list shows the apps, the runners
+ * that host them and 14 days of uptime (`app_uptime_bucket`); the Deploy panel makes a demo or deploys one again.
+ *
+ * A deploy here records what is to run where and says which steps are left: the runner starting the bundle and the
+ * edge pointing the address at it is the hosting step (A72), which reads the same rows. An app whose runner is offline
+ * or has no hosting waits for it (`waiting`).
+ */
+import { createRoute, z } from "@hono/zod-openapi";
+import { notFound, RequestError } from "@yard/shared";
+import {
+	type DeployRequest,
+	DeployRequest as DeployBody,
+	DeployResult,
+	type DeployStep,
+	HostedApp,
+	HostedAppList,
+	type HostedAppStatus,
+	RESERVED_SUBDOMAINS,
+	RunnerTile,
+	SubdomainAvailability,
+	SubdomainQuery,
+	UptimeSeries,
+} from "@yard/shared/contract";
+import { AppSubdomain } from "@yard/shared/objects";
+import { OBJECTS_FEATURE } from "@yard/shared/protocol";
+import { and, count, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
+import type { Context } from "hono";
+import type { App, AppEnv } from "../app.ts";
+import { hashPassword } from "../auth/password.ts";
+import { app, appUptimeBucket, object, runner, workspace } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+import { projectKeys } from "../lib/items/query.ts";
+import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { requireOrgMember } from "../lib/scope.ts";
+import { requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
+import { requireAuth } from "../middleware/auth.ts";
+import { liveRunnerWith, runnerCall } from "./objects.ts";
+
+const tags = ["hosted-apps"];
+const projectParam = z.object({ project: z.string() });
+const orgParam = z.object({ org: z.string() });
+const idParam = z.object({ id: z.string() });
+
+/** Days of uptime the list shows. */
+export const UPTIME_DAYS = 14;
+
+const projectList = createRoute({ method: "get", path: "/projects/{project}/apps", tags, summary: "A project's hosted apps and the runners that can host them", request: { params: projectParam }, responses: { 200: jsonRes(HostedAppList), ...errorResponses } });
+const create = createRoute({ method: "post", path: "/projects/{project}/apps", tags, summary: "Deploy a new demo of the project", request: { params: projectParam, body: jsonBody(DeployBody) }, responses: { 200: jsonRes(DeployResult), ...errorResponses } });
+const orgList = createRoute({ method: "get", path: "/orgs/{org}/apps", tags, summary: "The hosted apps of every project the caller can open, and the org's runners", request: { params: orgParam }, responses: { 200: jsonRes(HostedAppList), ...errorResponses } });
+const get = createRoute({ method: "get", path: "/apps/{id}", tags, summary: "One hosted app", request: { params: idParam }, responses: { 200: jsonRes(HostedApp), ...errorResponses } });
+const uptime = createRoute({ method: "get", path: "/apps/{id}/uptime", tags, summary: "An app's uptime by day, the last 14 days", request: { params: idParam }, responses: { 200: jsonRes(UptimeSeries), ...errorResponses } });
+const deploy = createRoute({ method: "post", path: "/apps/{id}/deploy", tags, summary: "Deploy an app again, with its settings changed", request: { params: idParam, body: jsonBody(DeployBody) }, responses: { 200: jsonRes(DeployResult), ...errorResponses } });
+const stop = createRoute({ method: "post", path: "/apps/{id}/stop", tags, summary: "Stop an app (its address answers that it is stopped)", request: { params: idParam }, responses: { 200: jsonRes(HostedApp), ...errorResponses } });
+const available = createRoute({ method: "get", path: "/hosting/subdomains/{sub}/available", tags, summary: "Whether a subdomain of the org's hosting domain is free", request: { params: z.object({ sub: z.string().max(100) }), query: SubdomainQuery }, responses: { 200: jsonRes(SubdomainAvailability), ...errorResponses } });
+
+type AppRow = typeof app.$inferSelect;
+type RunnerRow = typeof runner.$inferSelect;
+
+/** The share of an hour's checks that answered, from its seconds up. */
+export function uptimeDays(rows: { day: string; up: number; hours: number }[], now = new Date(), days = UPTIME_DAYS): z.infer<typeof UptimeSeries> {
+	const byDay = new Map(rows.map((r) => [r.day, r]));
+	const out: { day: string; percent: number | null }[] = [];
+	let up = 0;
+	let hours = 0;
+	for (let i = days - 1; i >= 0; i--) {
+		const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i)).toISOString().slice(0, 10);
+		const row = byDay.get(day);
+		out.push({ day, percent: row && row.hours > 0 ? Math.round((row.up / (row.hours * 3600)) * 1000) / 10 : null });
+		if (row) {
+			up += row.up;
+			hours += row.hours;
+		}
+	}
+	return { days: out, percent: hours > 0 ? Math.round((up / (hours * 3600)) * 1000) / 10 : null };
+}
+
+/** Why a subdomain cannot be an app's address, or null when it can (taken aside). */
+export function subdomainRefusal(sub: string): "invalid" | "reserved" | null {
+	if (!AppSubdomain.safeParse(sub).success) return "invalid";
+	if (RESERVED_SUBDOMAINS.has(sub)) return "reserved";
+	return null;
+}
+
+/** The steps a deploy goes through, as the panel shows them; `waiting`: nothing can start until the runner is back. */
+export function deploySteps(state: "deploying" | "waiting", channel: string | null): DeployStep[] {
+	const labels: [DeployStep["id"], string][] = [
+		["pull", "Pull build"],
+		["volume", "Create volume"],
+		["start", "Start and wait for health check"],
+		["address", "Point address"],
+		["post", channel ? `Post the link in #${channel}` : "Post the link"],
+	];
+	return labels.map(([id, label], i) => ({ id, label, state: state === "waiting" ? (i === 0 ? "waiting" : "pending") : i === 0 ? "running" : "pending", ms: null, note: state === "waiting" && i === 0 ? "Waiting for the runner" : null }));
+}
+
+export function registerHostedAppRoutes(v1: App, deps: AppDeps): void {
+	const { db, links } = deps;
+
+	const orgRunners = (orgId: string) => db.select().from(runner).where(eq(runner.orgId, orgId));
+
+	/** The org's hosting domain: the first of its runners with hosting on and a domain set. */
+	const domainOf = (runners: RunnerRow[]): string | null => runners.find((r) => r.hostingEnabled && r.hostingDomain)?.hostingDomain ?? null;
+
+	async function tiles(runners: RunnerRow[]): Promise<z.infer<typeof RunnerTile>[]> {
+		const ids = runners.map((r) => r.id);
+		const counts = ids.length ? await db.select({ runsOn: app.runsOn, n: count() }).from(app).where(inArray(app.runsOn, ids)).groupBy(app.runsOn) : [];
+		const countOf = new Map(counts.map((c) => [c.runsOn, Number(c.n)]));
+		return runners.map((r) => {
+			const host = links.health(r.id)?.host ?? null;
+			const disk = host?.diskUsedBytes != null && host.diskTotalBytes ? Math.round((host.diskUsedBytes / host.diskTotalBytes) * 100) : null;
+			return {
+				id: r.id,
+				name: r.displayName ?? r.name,
+				where: r.scope === "personal" ? "local" : "remote",
+				online: links.isOnline(r.id),
+				hosting: r.hostingEnabled,
+				apps: countOf.get(r.id) ?? 0,
+				cpuPercent: host?.cpuPercent != null ? Math.round(host.cpuPercent) : null,
+				diskPercent: disk,
+				lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
+			};
+		});
+	}
+
+	async function uptimeOf(ids: string[]): Promise<Map<string, z.infer<typeof UptimeSeries>>> {
+		const since = new Date(Date.now() - UPTIME_DAYS * 86_400_000);
+		const rows = ids.length
+			? await db
+					.select({ appId: appUptimeBucket.appId, day: sql<string>`to_char(date_trunc('day', ${appUptimeBucket.hour} at time zone 'UTC'), 'YYYY-MM-DD')`, up: sql<number>`sum(${appUptimeBucket.upSeconds})::int`, hours: sql<number>`count(*) filter (where ${appUptimeBucket.checks} > 0)::int` })
+					.from(appUptimeBucket)
+					.where(and(inArray(appUptimeBucket.appId, ids), gte(appUptimeBucket.hour, since)))
+					.groupBy(appUptimeBucket.appId, sql`2`)
+			: [];
+		const out = new Map<string, z.infer<typeof UptimeSeries>>();
+		for (const id of ids) out.set(id, uptimeDays(rows.filter((r) => r.appId === id).map((r) => ({ day: r.day, up: Number(r.up), hours: Number(r.hours) }))));
+		return out;
+	}
+
+	async function dtos(rows: AppRow[], runners: RunnerRow[]): Promise<z.infer<typeof HostedApp>[]> {
+		if (rows.length === 0) return [];
+		const domain = domainOf(runners);
+		const objects = await db.select({ id: object.id, path: object.path, title: object.title }).from(object).where(inArray(object.id, rows.map((r) => r.objectId)));
+		const objectOf = new Map(objects.map((o) => [o.id, o]));
+		const projects = await db.select({ id: workspace.id, name: workspace.name }).from(workspace).where(inArray(workspace.id, [...new Set(rows.map((r) => r.projectId))]));
+		const nameOf = new Map(projects.map((p) => [p.id, p.name]));
+		const keys = await projectKeys(db, rows.map((r) => r.projectId));
+		const runnerOf = new Map(runners.map((r) => [r.id, r]));
+		const up = await uptimeOf(rows.map((r) => r.objectId));
+		return rows.map((r) => {
+			const o = objectOf.get(r.objectId);
+			const name = (o?.path ?? "").split("/").at(-1)?.replace(/\.app$/, "") || r.subdomain;
+			const on = r.runsOn ? runnerOf.get(r.runsOn) : undefined;
+			const online = on ? links.isOnline(on.id) : false;
+			// A live app whose runner went away is waiting for it again.
+			const status: HostedAppStatus = (r.status === "live" || r.status === "deploying") && on && !online ? "waiting" : r.status;
+			return {
+				id: r.objectId,
+				projectId: r.projectId,
+				projectKey: keys.get(r.projectId) ?? null,
+				projectName: nameOf.get(r.projectId) ?? "",
+				name,
+				title: o?.title ?? name,
+				subdomain: r.subdomain,
+				url: domain ? `https://${r.subdomain}.${domain}` : null,
+				access: r.access,
+				persistence: r.persistence,
+				stopAfterDays: r.stopAfterDays,
+				runsOn: on ? { id: on.id, name: on.displayName ?? on.name, online } : null,
+				status,
+				uptime: up.get(r.objectId) ?? uptimeDays([]),
+				updatedAt: r.updatedAt.toISOString(),
+			};
+		});
+	}
+
+	/** The app and the caller's standing in its project; none is a 404, like an app that does not exist. */
+	async function appFor(c: Context<AppEnv>, id: string, need: "view" | "edit") {
+		const auth = requireAuth(c);
+		const [row] = await db.select().from(app).where(eq(app.objectId, id));
+		const access = row ? await workspaceAccess(db, auth.user.id, row.projectId, auth.apiKey) : null;
+		// An app is an object: the same 404 as any object that does not exist.
+		if (!row || !access) throw notFound("object_not_found");
+		const scope = await requireWorkspace(c, row.projectId, need);
+		return { row, scope };
+	}
+
+	/** The runner a deploy names: one of the org's; whether it can start now. */
+	async function target(orgId: string, runnerId: string): Promise<{ runner: RunnerRow; ready: boolean }> {
+		const [row] = await db.select().from(runner).where(and(eq(runner.id, runnerId), eq(runner.orgId, orgId)));
+		if (!row) throw new RequestError(400, "runner_not_found", "That runner is not one of this organization's.");
+		return { runner: row, ready: row.hostingEnabled && links.isOnline(row.id) };
+	}
+
+	async function requireFree(sub: string, exceptAppId: string | null): Promise<void> {
+		const refusal = subdomainRefusal(sub);
+		if (refusal) throw new RequestError(400, `subdomain_${refusal}`, refusal === "reserved" ? "That address is kept for Yard itself." : "Lower-case letters, digits and dashes, up to 63.");
+		const [taken] = await db
+			.select({ id: app.objectId })
+			.from(app)
+			.where(exceptAppId ? and(eq(app.subdomain, sub), ne(app.objectId, exceptAppId)) : eq(app.subdomain, sub));
+		if (taken) throw new RequestError(409, "subdomain_taken", `${sub} is taken.`);
+	}
+
+	/** What `app.yaml` says about where and how it runs (the password is never in the file). */
+	const identity = (body: DeployRequest, runnerId: string) => ({
+		subdomain: body.subdomain,
+		access: body.access,
+		persistence: body.persistence,
+		stopAfterDays: body.stopAfterDays ?? null,
+		runsOn: runnerId,
+		...(body.repo ? { source: { repo: body.repo, ref: body.ref ?? null } } : {}),
+		...(body.persistence === "reset_daily" ? { seed: "seed" } : {}),
+	});
+
+	v1.openapi(projectList, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
+		const runners = await orgRunners(scope.org.id);
+		const rows = await db
+			.select({ app })
+			.from(app)
+			.innerJoin(object, eq(object.id, app.objectId))
+			.where(and(eq(app.projectId, scope.workspace.id), isNull(object.deletedAt)));
+		return c.json({ apps: await dtos(rows.map((r) => r.app), runners), runners: await tiles(runners), domain: domainOf(runners) }, 200);
+	});
+
+	v1.openapi(orgList, async (c) => {
+		const { auth, org } = await requireOrgMember(c, c.req.valid("param").org);
+		const runners = await orgRunners(org.id);
+		const rows = (
+			await db
+				.select({ app })
+				.from(app)
+				.innerJoin(object, eq(object.id, app.objectId))
+				.where(and(eq(app.orgId, org.id), isNull(object.deletedAt)))
+		).map((r) => r.app);
+		// Only the projects the caller can open.
+		const open = new Set<string>();
+		for (const projectId of new Set(rows.map((r) => r.projectId))) if (await workspaceAccess(db, auth.user.id, projectId, auth.apiKey)) open.add(projectId);
+		return c.json({ apps: await dtos(rows.filter((r) => open.has(r.projectId)), runners), runners: await tiles(runners), domain: domainOf(runners) }, 200);
+	});
+
+	v1.openapi(get, async (c) => {
+		const { row, scope } = await appFor(c, c.req.valid("param").id, "view");
+		const [dto] = await dtos([row], await orgRunners(scope.org.id));
+		return c.json(dto!, 200);
+	});
+
+	v1.openapi(uptime, async (c) => {
+		const { row } = await appFor(c, c.req.valid("param").id, "view");
+		return c.json((await uptimeOf([row.objectId])).get(row.objectId)!, 200);
+	});
+
+	v1.openapi(create, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project, "edit");
+		const body = c.req.valid("json");
+		await requireFree(body.subdomain, null);
+		const { runner: on, ready } = await target(scope.org.id, body.runsOn);
+		// The bundle lives in the project's home: its own runner writes it, whichever runner serves it.
+		const home = liveRunnerWith(links, scope, OBJECTS_FEATURE);
+		const info = await runnerCall(() =>
+			links.call(home, "objects.create", { workspaceId: scope.workspace.id, kind: "app", title: body.title ?? body.subdomain, stem: body.subdomain, identity: identity(body, on.id) }),
+		);
+		const [obj] = await db
+			.insert(object)
+			.values({ orgId: scope.org.id, projectId: scope.workspace.id, kind: "app", refId: info.id ?? info.path, path: info.path, title: info.title })
+			.onConflictDoUpdate({ target: [object.orgId, object.kind, object.refId], set: { path: info.path, title: info.title, deletedAt: null, updatedAt: new Date() } })
+			.returning();
+		if (!obj) throw new RequestError(500, "app_failed", "The app was made but could not be recorded.");
+		const status = ready ? "deploying" : "waiting";
+		const [row] = await db
+			.insert(app)
+			.values({
+				objectId: obj.id,
+				orgId: scope.org.id,
+				projectId: scope.workspace.id,
+				subdomain: body.subdomain,
+				access: body.access,
+				passwordHash: body.access === "password" && body.password ? await hashPassword(body.password) : null,
+				persistence: body.persistence,
+				seedPath: body.persistence === "reset_daily" ? "seed" : null,
+				stopAfterDays: body.stopAfterDays ?? null,
+				runsOn: on.id,
+				status,
+			})
+			.returning();
+		const [dto] = await dtos([row!], await orgRunners(scope.org.id));
+		return c.json({ app: dto!, steps: deploySteps(status, null) }, 200);
+	});
+
+	v1.openapi(deploy, async (c) => {
+		const { row, scope } = await appFor(c, c.req.valid("param").id, "edit");
+		const body = c.req.valid("json");
+		await requireFree(body.subdomain, row.objectId);
+		const { runner: on, ready } = await target(scope.org.id, body.runsOn);
+		const [obj] = await db.select().from(object).where(eq(object.id, row.objectId));
+		if (!obj?.path || obj.deletedAt) throw new RequestError(409, "object_trashed", "This app is in the trash: restore it first.");
+		const home = liveRunnerWith(links, scope, OBJECTS_FEATURE);
+		// The file first: `app.yaml` is the truth, the row indexes it.
+		const file = await runnerCall(() => links.call(home, "objects.read", { workspaceId: scope.workspace.id, bundle: obj.path!, path: "app.yaml" }));
+		const current = (Bun.YAML.parse(file.content) ?? {}) as Record<string, unknown>;
+		const next = { ...current, ...identity(body, on.id), ...(body.title ? { title: body.title } : {}) };
+		const saved = await runnerCall(() => links.call(home, "objects.write", { workspaceId: scope.workspace.id, bundle: obj.path!, path: "app.yaml", content: Bun.YAML.stringify(next, null, 2), encoding: "utf8", baseMtimeMs: file.mtimeMs }));
+		if (!saved.ok) throw new RequestError(409, saved.reason === "conflict" ? "app_changed" : "app_invalid", saved.reason === "conflict" ? "app.yaml changed meanwhile: try again." : (saved.errors[0]?.message ?? "app.yaml would not be valid."));
+		const status = ready ? "deploying" : "waiting";
+		const passwordHash = body.access !== "password" ? null : body.password ? await hashPassword(body.password) : row.passwordHash;
+		const [updated] = await db
+			.update(app)
+			.set({ subdomain: body.subdomain, access: body.access, passwordHash, persistence: body.persistence, seedPath: body.persistence === "reset_daily" ? "seed" : null, stopAfterDays: body.stopAfterDays ?? null, runsOn: on.id, status, updatedAt: new Date() })
+			.where(eq(app.objectId, row.objectId))
+			.returning();
+		const [dto] = await dtos([updated!], await orgRunners(scope.org.id));
+		return c.json({ app: dto!, steps: deploySteps(status, null) }, 200);
+	});
+
+	v1.openapi(stop, async (c) => {
+		const { row, scope } = await appFor(c, c.req.valid("param").id, "edit");
+		const [updated] = await db.update(app).set({ status: "stopped", updatedAt: new Date() }).where(eq(app.objectId, row.objectId)).returning();
+		const [dto] = await dtos([updated!], await orgRunners(scope.org.id));
+		return c.json(dto!, 200);
+	});
+
+	v1.openapi(available, async (c) => {
+		const sub = c.req.valid("param").sub.toLowerCase();
+		const { org: orgRef, app: exceptId } = c.req.valid("query");
+		const { org } = await requireOrgMember(c, orgRef);
+		const domain = domainOf(await orgRunners(org.id));
+		const address = domain ? `${sub}.${domain}` : null;
+		const refusal = subdomainRefusal(sub);
+		if (refusal) return c.json({ subdomain: sub, available: false, reason: refusal, address }, 200);
+		const [taken] = await db
+			.select({ id: app.objectId })
+			.from(app)
+			.where(exceptId ? and(eq(app.subdomain, sub), ne(app.objectId, exceptId)) : eq(app.subdomain, sub));
+		return c.json({ subdomain: sub, available: !taken, reason: taken ? ("taken" as const) : null, address }, 200);
+	});
+}

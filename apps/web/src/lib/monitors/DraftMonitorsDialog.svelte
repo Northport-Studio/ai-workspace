@@ -98,8 +98,8 @@
 	<DialogHeader title="Set up monitors from your repositories" description={`The workspace agent reads the code and ${existing.length ? `the ${existing.length === 1 ? "monitor" : `${existing.length} monitors`} you already have` : "what you already have"}, then puts drafts of what is missing on a board. You review and edit them there; nothing runs until you turn a draft on.`} />
 	<DialogBody>
 		<DraftMonitorsForm repos={listed} {picked} {kinds} {tabs} {tab} {note} {loading} disabled={busy} onrepos={(next) => (picked = next)} onkinds={(next) => (kinds = next)} ontab={(value) => (tab = value)} onnote={(value) => (note = value)} onenter={() => void draft()} />
-		{#if error ?? loadError}<p class="m-0 text-small text-danger-text" role="alert">{error ?? loadError}</p>{/if}
-		{#if !session.runnerOnline}<p class="m-0 text-small text-fg-muted">The computer is offline: the agent starts once it is back.</p>{/if}
+		{#if error ?? loadError}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{error ?? loadError}</p>{/if}
+		{#if !session.runnerOnline}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The computer is offline: the agent starts once it is back.</p>{/if}
 	</DialogBody>
 	<DialogFooter>
 		<Button variant="secondary" disabled={busy} onclick={onclose}>Cancel</Button>

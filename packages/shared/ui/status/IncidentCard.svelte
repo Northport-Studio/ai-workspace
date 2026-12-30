@@ -35,12 +35,12 @@
 
 <article class="flex flex-col gap-1 px-5 py-4">
 	<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-		<h3 class="m-0 min-w-0 flex-1 break-words text-body font-semibold">
+		<h3 class="m-0 min-w-0 flex-1 break-words text-(length:--text-md)/(--lh) font-semibold">
 			{#if href}<a class="text-accent-text underline-offset-2 hover:underline" {href}>{incident.title}</a>{:else}{incident.title}{/if}
 		</h3>
 		<Status label={view.label} tone={view.tone} icon={TONE_ICON[view.tone]} />
 	</div>
-	<div class="flex flex-wrap gap-x-3 gap-y-1 text-small text-fg-muted">
+	<div class="flex flex-wrap gap-x-3 gap-y-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 		<span>{IMPACT[incident.impact].label}</span>
 		<span>Affects {affectedLabel(incident.componentIds, components)}</span>
 		<span>Started <time datetime={incident.startedAt}>{formatDateTime(incident.startedAt)}</time></span>
@@ -49,7 +49,7 @@
 	<ol class="m-0 mt-2 list-none divide-y divide-line p-0">
 		{#each updates as update (update.id)}
 			<li class="grid grid-cols-1 gap-x-4 gap-y-1 py-3 sm:grid-cols-[176px_minmax(0,1fr)]">
-				<div class="flex gap-2 text-small text-fg-muted sm:flex-col sm:gap-0"><span>{INCIDENT_STATUS[update.status].label}</span><time datetime={update.createdAt}>{formatDateTime(update.createdAt)}</time></div>
+				<div class="flex gap-2 text-(length:--text-sm)/(--lh) text-(--text-2) sm:flex-col sm:gap-0"><span>{INCIDENT_STATUS[update.status].label}</span><time datetime={update.createdAt}>{formatDateTime(update.createdAt)}</time></div>
 				<div class="flex flex-col gap-2 break-words">
 					{#each paragraphs(update.body) as p, i (i)}<p class="m-0 whitespace-pre-line">{p}</p>{/each}
 				</div>

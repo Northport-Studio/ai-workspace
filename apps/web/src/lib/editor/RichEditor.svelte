@@ -597,7 +597,7 @@
 >
 	<div bind:this={mount} class={compact ? "paper-doc compact min-h-[1.55em] break-words outline-none" : "paper-doc min-h-[1.65em] break-words outline-none"}></div>
 	{#if placeholder && empty && !placeholders}
-		<span class={cx("rich-placeholder pointer-events-none absolute top-0 text-fg-muted", compact ? "text-small" : "text-body")} style="left:{showBlocks ? gutter : 0}px">{placeholder}</span>
+		<span class={cx("rich-placeholder pointer-events-none absolute top-0 text-(--text-2)", compact ? "text-(length:--text-sm)/(--lh)" : "text-(length:--text-md)/(--lh)")} style="left:{showBlocks ? gutter : 0}px">{placeholder}</span>
 	{/if}
 
 	{#if showBlocks && handles.handle}
@@ -610,7 +610,7 @@
 				data-block-add
 				aria-label="Add a block below"
 				title="Add a block below"
-				class="absolute z-[2] grid cursor-pointer place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-hover hover:text-fg-muted"
+				class="absolute z-[2] grid cursor-pointer place-items-center rounded-(--r-2) border-none bg-transparent p-0 text-(--text-2) hover:bg-(--hover) hover:text-(--text-2)"
 				style="left:{handle.left - gripSize.w - 2}px;top:{handle.top}px;width:{gripSize.w}px;height:{gripSize.h}px"
 				onpointerdown={(event) => event.preventDefault()}
 				onclick={handles.addBelow}
@@ -630,11 +630,11 @@
 			aria-expanded={handles.menuOpen}
 			title="Drag to move, click for options"
 			class={cx(
-				"absolute z-[2] grid touch-none place-items-center rounded-control border-none p-0 hover:bg-surface-hover hover:text-fg-muted",
+				"absolute z-[2] grid touch-none place-items-center rounded-(--r-2) border-none p-0 hover:bg-(--hover) hover:text-(--text-2)",
 				handles.ghost ? "cursor-grabbing" : "cursor-grab",
 				// A finger needs more to land on than a pointer does; the extra reaches away from the text.
 				handles.touch && "before:absolute before:-inset-y-[8px] before:-left-[12px] before:right-0 before:content-['']",
-				handles.menuOpen || handles.ghost ? "bg-surface-hover text-fg-muted" : "bg-transparent text-fg-muted",
+				handles.menuOpen || handles.ghost ? "bg-(--hover) text-(--text-2)" : "bg-transparent text-(--text-2)",
 			)}
 			style="left:{handle.left}px;top:{handle.top}px;width:{gripSize.w}px;height:{gripSize.h}px"
 			onpointerdown={handles.gripDown}
@@ -660,8 +660,8 @@
 				data-page-tick={row.index}
 				data-ticked={on ? "" : undefined}
 				class={cx(
-					"absolute z-[2] grid size-[18px] place-items-center rounded-control border p-0 transition-opacity duration-100",
-					on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg hover:border-fg-muted",
+					"absolute z-[2] grid size-[18px] place-items-center rounded-(--r-2) border p-0 transition-opacity duration-100",
+					on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg hover:border-(--text-2)",
 					on || handles.touch || handles.handle?.pos === row.pos ? "opacity-100" : "opacity-0 hover:opacity-100 focus-visible:opacity-100",
 				)}
 				style="left:{gutter - TICK + 1}px;top:{row.top}px"
@@ -685,7 +685,7 @@
 	{#if handles.uploads.length}
 		<div class="mt-[6px] flex flex-col gap-[4px]" data-note-uploads>
 			{#each handles.uploads as upload (upload.id)}
-				<div class="flex items-center gap-[8px] rounded-control bg-surface-hover px-[8px] py-[5px] text-small text-fg-muted" role="status">
+				<div class="flex items-center gap-[8px] rounded-(--r-2) bg-(--hover) px-[8px] py-[5px] text-(length:--text-sm)/(--lh) text-(--text-2)" role="status">
 					<span class="min-w-0 flex-1 truncate">Uploading {upload.name}</span>
 					<span class="h-[3px] w-[48px] flex-none overflow-hidden rounded-full bg-line-strong"><span class="block h-full rounded-full bg-accent-text" style="width:{Math.round(upload.progress * 100)}%"></span></span>
 				</div>
@@ -751,10 +751,10 @@
 	<div
 		use:portal
 		data-block-ghost="carried"
-		class="pointer-events-none fixed z-[70] flex max-w-[260px] items-center gap-[6px] rounded-panel border border-line-strong bg-surface px-[10px] py-[6px] text-small text-fg shadow-overlay"
+		class="pointer-events-none fixed z-[70] flex max-w-[260px] items-center gap-[6px] rounded-(--r-3) border border-line-strong bg-(--panel) px-[10px] py-[6px] text-(length:--text-sm)/(--lh) text-fg shadow-overlay"
 		style="left:{drags.carried.x + 12}px;top:{drags.carried.y + 10}px"
 	>
-		<Icon name={drags.carried.icon} size={16} class="flex-none text-fg-muted" />
+		<Icon name={drags.carried.icon} size={16} class="flex-none text-(--text-2)" />
 		<span class="min-w-0 truncate">{drags.carried.text}</span>
 	</div>
 {/if}
@@ -763,7 +763,7 @@
 	<div
 		use:portal
 		data-block-ghost
-		class="pointer-events-none fixed z-[70] max-w-[240px] truncate rounded-panel border border-line-strong bg-surface px-[10px] py-[6px] text-small text-fg shadow-overlay"
+		class="pointer-events-none fixed z-[70] max-w-[240px] truncate rounded-(--r-3) border border-line-strong bg-(--panel) px-[10px] py-[6px] text-(length:--text-sm)/(--lh) text-fg shadow-overlay"
 		style="left:{handles.ghost.x + 12}px;top:{handles.ghost.y + 10}px"
 	>
 		{handles.ghost.label}

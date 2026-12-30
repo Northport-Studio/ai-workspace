@@ -269,7 +269,7 @@
 
 {#if p.kind === "ChatMessage"}
 	{@const v = p.variant ?? "assistant"}
-	<div class="flex w-[340px] flex-col gap-[11px] rounded-panel bg-surface p-[14px]">
+	<div class="flex w-[340px] flex-col gap-[11px] rounded-(--r-3) bg-(--panel) p-[14px]">
 		{#if v === "assistant"}
 			<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." streaming={p.streaming} />
 		{:else if v === "user"}
@@ -301,12 +301,12 @@
 		{:else}
 			<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]">
 				<ChatMessage role="log" time="09:22" text="`bun run check` was killed: the box hit its 4 GB memory limit (peak 4.0 GB)." tone="red" />
-				<a class="font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg" href="?settings=resources">Raise memory limit</a>
+				<a class="font-mono text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 hover:text-fg" href="?settings=resources">Raise memory limit</a>
 			</div>
 		{/if}
 	</div>
 {:else if p.kind === "ChatActivity"}
-	<div class="flex w-[340px] flex-col gap-[11px] rounded-panel bg-surface p-[14px]">
+	<div class="flex w-[340px] flex-col gap-[11px] rounded-(--r-3) bg-(--panel) p-[14px]">
 		<ChatActivity steps={p.variant === "empty" ? [] : steps} running={p.running ?? true} summary={p.running === false ? "Edited 2 files and ran the tests" : undefined} open={activityShown} ontoggle={() => (activityShown = !activityShown)} onopen={() => {}} />
 	</div>
 {:else if p.kind === "ChatForkConfirm"}
@@ -314,7 +314,7 @@
 		<ChatForkConfirm owner={p.owner ?? "Alex Kim"} answering={p.answering} busy={p.busy} oncancel={() => {}} onconfirm={() => {}} />
 	</div>
 {:else if p.kind === "ChatOwnerNote"}
-	<div class="flex w-[340px] flex-col gap-[12px] self-start rounded-panel border border-line bg-surface p-[12px]">
+	<div class="flex w-[340px] flex-col gap-[12px] self-start rounded-(--r-3) border border-line bg-(--panel) p-[12px]">
 		<ChatOwnerNote owner={p.variant === "owner gone" ? null : (p.owner ?? "Alex Kim")} busy={p.busy} oncontinue={p.variant === "viewer" || p.variant === "owner gone" ? undefined : () => {}} />
 	</div>
 {:else if p.kind === "ChatTerminalBanner"}
@@ -322,30 +322,30 @@
 		<ChatTerminalBanner onshow={() => {}} onend={p.variant === "watcher" ? undefined : () => {}} ending={p.ending} pending={p.variant === "pending"} />
 	</div>
 {:else if p.kind === "ChatList"}
-	<div class="flex h-[340px] w-[340px] self-start overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="flex h-[340px] w-[340px] self-start overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		<ChatList tabs={chatRows} selected={tabSelected} onselect={(id) => (tabSelected = id)} onclose={() => {}} onnew={() => {}} />
 	</div>
 {:else if p.kind === "ChatRail"}
-	<div class="flex h-[300px] self-start overflow-hidden rounded-panel border border-line">
+	<div class="flex h-[300px] self-start overflow-hidden rounded-(--r-3) border border-line">
 		<ChatRail tabs={chatRows} selected={tabSelected} onexpand={() => {}} onselect={(id) => (tabSelected = id)} onnew={() => {}} shortcut={p.shortcut} />
 	</div>
 {:else if p.kind === "ChatTurnRail"}
 	{@const count = p.count ?? 6}
 	{@const turns = Array.from({ length: count }, (_, i) => ({ id: `t${i + 1}`, label: `Message ${i + 1} of the conversation`, time: `09:${String(10 + (i % 50)).padStart(2, "0")}` }))}
-	<div class="flex h-[300px] w-[340px] self-start overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="flex h-[300px] w-[340px] self-start overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		<ChatTurnRail {turns} active={turnSelected ?? "t2"} onjump={(id) => (turnSelected = id)} onearlier={p.earlier ? () => {} : undefined} />
-		<p class="m-0 p-3 text-small text-fg-muted">The feed, reading {turnSelected ?? "t2"}</p>
+		<p class="m-0 p-3 text-(length:--text-sm)/(--lh) text-(--text-2)">The feed, reading {turnSelected ?? "t2"}</p>
 	</div>
 {:else if p.kind === "ChatHead"}
 	{@const scope = (p.scope ?? "project") as "project" | "doc" | "prototype" | "canvas"}
 	{@const band = { project: { name: "Fix invite emails", path: ["useyard.app", "Work", "Fix invite emails"] }, doc: { name: "Pricing notes", path: ["useyard.app", "Docs", "Pricing notes"] }, prototype: { name: "Onboarding flow", path: ["useyard.app", "Dev canvas", "Onboarding flow"] }, canvas: { name: "Dev", path: ["useyard.app", "Canvases", "Dev"] } }[scope]}
-	<div class="w-[380px] self-start overflow-hidden rounded-panel border border-line">
+	<div class="w-[380px] self-start overflow-hidden rounded-(--r-3) border border-line">
 		<ChatHead kind={scope} name={band.name} path={band.path.map((label) => ({ label }))} onback={scope === "prototype" ? () => {} : undefined}>
 			{#snippet actions()}<IconButton label="More chat actions" onclick={() => {}}><Icon name="ellipsis" size={20} /></IconButton><IconButton label="Collapse the chat" onclick={() => {}}><Icon name="panel-right" size={16} /></IconButton>{/snippet}
 		</ChatHead>
 	</div>
 {:else if p.kind === "BackgroundWorkList"}
-	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">
+	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-(--r-3) bg-(--panel) p-[14px]">
 		<BackgroundWorkList
 			processes={rowsFor}
 			{now}
@@ -360,7 +360,7 @@
 		/>
 	</div>
 {:else if p.kind === "PortNotice"}
-	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">
+	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-(--r-3) bg-(--panel) p-[14px]">
 		<PortNotice port={Number(p.port ?? 5173)} onpublish={p.canPublish === false ? undefined : () => {}} onopen={() => {}} ondismiss={() => {}} onquiet={() => {}} />
 	</div>
 {:else if p.kind === "FilePeek"}
@@ -377,11 +377,11 @@
 		{/if}
 	</div>
 {:else if p.kind === "MentionChip"}
-	<p class="m-0 flex max-w-[420px] flex-wrap items-center gap-[6px] text-body text-fg">
+	<p class="m-0 flex max-w-[420px] flex-wrap items-center gap-[6px] text-(length:--text-md)/(--lh) text-fg">
 		{#each mentionSamples as chip (chip.key)}<MentionChip {chip} />{/each}
 	</p>
 {:else if p.kind === "MessageMentions"}
-	<div class="flex w-[340px] flex-col gap-[6px] rounded-panel bg-surface p-[14px]">
+	<div class="flex w-[340px] flex-col gap-[6px] rounded-(--r-3) bg-(--panel) p-[14px]">
 		<MessageMentions groups={p.variant === "one group" ? mentionGroups.slice(4) : mentionGroups} max={p.variant === "many" ? 6 : 99} />
 	</div>
 {:else if p.kind === "MentionPeek"}
@@ -427,10 +427,10 @@
 			value={tokenValue ?? (p.variant === "plain" ? "No references, just text" : tokenStart)}
 			rows={3}
 			aria-label="Message"
-			class="box-border block w-full resize-none rounded-control border border-line bg-surface px-3 py-2 text-body text-fg outline-none focus:border-accent"
+			class="box-border block w-full resize-none rounded-(--r-2) border border-line bg-(--panel) px-3 py-2 text-(length:--text-md)/(--lh) text-fg outline-none focus:border-accent"
 			oninput={(next) => (tokenValue = next)}
 		/>
-		<p class="text-small text-fg-muted break-words">Sent as: <code class="break-all">{tokenValue ?? (p.variant === "plain" ? "No references, just text" : tokenStart)}</code></p>
+		<p class="text-(length:--text-sm)/(--lh) text-(--text-2) break-words">Sent as: <code class="break-all">{tokenValue ?? (p.variant === "plain" ? "No references, just text" : tokenStart)}</code></p>
 	</div>
 {:else if p.kind === "DictationButton"}
 	<div class="flex items-center gap-[8px]">
@@ -438,7 +438,7 @@
 	</div>
 {:else if p.kind === "CommandPalette"}
 	<Button variant="secondary" onclick={() => (paletteShown = true)}>Open the command palette</Button>
-	<span class="ml-2 text-small text-fg-muted">Picked: {paletteEvent}</span>
+	<span class="ml-2 text-(length:--text-sm)/(--lh) text-(--text-2)">Picked: {paletteEvent}</span>
 	{#if paletteShown}
 		<CommandPalette
 			query={paletteQuery}

@@ -20,7 +20,7 @@
 		<TextField size="sm" label="Longest wait (minutes)" placeholder="No limit" value={form.maxWait} oninput={(v) => (form.maxWait = v)} error={form.errors.maxWait} hint="Empty: a turn waits as long as it takes." />
 		<TextField size="sm" label="Stop finished boxes after (minutes)" value={form.busyIdle} oninput={(v) => (form.busyIdle = v)} error={form.errors.busyIdle} hint="While more turns wait than may run." />
 	</div>
-	<label class="flex items-center justify-between gap-[12px] text-small text-fg-muted">
+	<label class="flex items-center justify-between gap-[12px] text-(length:--text-sm)/(--lh) text-(--text-2)">
 		<span>Pause idle workspaces when the load is critical; they restart by themselves once it is back to normal. Ones a person stopped stay stopped.</span>
 		<Toggle checked={form.autoPause} label="Pause idle workspaces under critical load" onchange={(v) => (form.autoPause = v)} />
 	</label>

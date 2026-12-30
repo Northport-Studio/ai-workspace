@@ -76,8 +76,8 @@
 {#snippet list(title: string, runners: Runner[], attr: string, notes: (r: Runner) => string | undefined = () => undefined)}
 	{#if runners.length}
 		<section class="flex flex-col gap-2" {...{ [attr]: "" }}>
-			<h3 class="m-0 text-small font-semibold text-fg-muted">{title}</h3>
-			<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0.5">
+			<h3 class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">{title}</h3>
+			<div class="flex flex-col divide-y divide-line rounded-(--r-3) border border-line bg-(--panel) p-0.5">
 				{#each runners as runner (runner.id)}{@render row(runner, notes(runner))}{/each}
 			</div>
 		</section>
@@ -101,10 +101,10 @@
 	{#if panel.workspaceId && ws}
 		<section class="flex flex-col gap-2" data-runners-workspace>
 			<div class="flex items-center gap-2">
-				<h3 class="m-0 flex-1 text-small font-semibold text-fg-muted">This workspace</h3>
-				<a class="text-small font-medium text-accent-text no-underline hover:underline" href={panel.manageWorkspaceHref}>Manage</a>
+				<h3 class="m-0 flex-1 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">This workspace</h3>
+				<a class="text-(length:--text-sm)/(--lh) font-medium text-accent-text no-underline hover:underline" href={panel.manageWorkspaceHref}>Manage</a>
 			</div>
-			<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0.5">
+			<div class="flex flex-col divide-y divide-line rounded-(--r-3) border border-line bg-(--panel) p-0.5">
 				{#if ws.home}
 					<RunnerRow variant="item" name={ws.home.name} kind={ws.home.kind} spec={platformSpec(ws.home)} online={ws.home.online} workspaces={0} note="home" href={panel.settingsHref(ws.home)} />
 				{/if}
@@ -116,7 +116,7 @@
 	{/if}
 
 	{#if panel.runners.loaded && panel.runners.runners.length === 0}
-		<p class="m-0 rounded-panel border border-line bg-surface px-3 py-2.5 text-body text-fg-muted" data-runners-empty>No computers yet. Connect a machine: a server, a cloud VM or your own PC.</p>
+		<p class="m-0 rounded-(--r-3) border border-line bg-(--panel) px-3 py-2.5 text-(length:--text-md)/(--lh) text-(--text-2)" data-runners-empty>No computers yet. Connect a machine: a server, a cloud VM or your own PC.</p>
 	{/if}
 	{@render list("The organization's", panel.orgRunners, "data-runner-list")}
 	{@render list("Yours", panel.personalRunners, "data-personal-list")}
@@ -124,6 +124,6 @@
 
 	{#snippet foot()}
 		<Button variant="primary" size="md" href={panel.connectHref}><Icon name="plus" size={16} />Connect a machine</Button>
-		<span class="ml-auto text-small text-fg-muted">A row opens its settings</span>
+		<span class="ml-auto text-(length:--text-sm)/(--lh) text-(--text-2)">A row opens its settings</span>
 	{/snippet}
 </SidePanel>

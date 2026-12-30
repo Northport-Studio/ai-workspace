@@ -64,7 +64,7 @@
 <svelte:head><title>{container ? `${container.title}, ` : closed ? `${closed.title}, ` : ""}{session.workspace?.name ?? "Workspace"}, Yard</title></svelte:head>
 
 {#snippet nameField()}
-	<input bind:this={titleInput} class="h-9 min-w-0 flex-[0_1_420px] rounded-control border border-accent bg-surface px-2 text-h3 font-bold text-fg outline-none!" aria-label="Project name" value={container?.title} onkeydown={(event) => {
+	<input bind:this={titleInput} class="h-9 min-w-0 flex-[0_1_420px] rounded-(--r-2) border border-accent bg-(--panel) px-2 text-h3 font-bold text-fg outline-none!" aria-label="Project name" value={container?.title} onkeydown={(event) => {
 		if (event.key === "Enter") ((project.renaming = false), void project.rename(event.currentTarget.value.trim() || container!.title));
 		if (event.key === "Escape") project.renaming = false;
 	}} onblur={() => (project.renaming = false)} />
@@ -130,7 +130,7 @@
 				}}
 			/>
 			{#if project.narrow && project.pane !== "chat" && project.question}
-				<div class="mx-6 my-2 flex flex-none items-center gap-2 rounded-panel border border-warn bg-warn-bg py-2 pl-3 pr-2 text-small max-sm:mx-4" role="status" data-project-question>
+				<div class="mx-6 my-2 flex flex-none items-center gap-2 rounded-(--r-3) border border-warn bg-warn-bg py-2 pl-3 pr-2 text-(length:--text-sm)/(--lh) max-sm:mx-4" role="status" data-project-question>
 					<Icon name="message-circle-question" size={16} class="flex-none" />
 					<span class="min-w-0 flex-1"><b>{project.agentLabel} asks:</b> {project.question} Merge waits for your answer.</span>
 					<Button variant="secondary" onclick={() => (project.pane = "chat")}>Answer</Button>
@@ -160,17 +160,17 @@
 				<section aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-bg" style={`width:${folded ? CHAT_RAIL : chatWidth}px`} data-chat-window={folded ? "folded" : "open"} data-chat-docked data-chat-pinned data-chat-side="right">
 					{#if folded}
 						<!-- Folded to a rail: the chat stays mounted (its draft is kept), and the rail opens it again. -->
-						<button type="button" class="flex min-h-0 flex-1 flex-col items-center gap-3 border-none bg-transparent pt-3 text-fg-muted hover:bg-surface hover:text-fg" aria-expanded="false" aria-label="Open the chat" data-tip="Open the chat" onclick={() => project.toggleChatFold(false)} data-project-chat-fold>
+						<button type="button" class="flex min-h-0 flex-1 flex-col items-center gap-3 border-none bg-transparent pt-3 text-(--text-2) hover:bg-(--panel) hover:text-fg" aria-expanded="false" aria-label="Open the chat" data-tip="Open the chat" onclick={() => project.toggleChatFold(false)} data-project-chat-fold>
 							<Icon name="chevron-left" size={14} />
 							<Icon name="message-square" size={16} />
 							{#if project.question}<span class="size-2 rounded-full bg-warn" aria-label={`${project.agentLabel} asks a question`}></span>{/if}
 						</button>
 					{:else}
 						<ResizeHandle direction="horizontal" overlay class="absolute inset-y-0 -left-[3px] z-10 w-[5px]" label="Resize chat and work" value={chatWidth} min={CHAT_COLUMN.min} max={Math.round(rowWidth * CHAT_COLUMN.max)} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "left" }} ondragstart={() => (origin = chatWidth)} ondrag={(dx) => project.setChatWidth(origin - dx)} onreset={() => project.setChatWidth(null)} />
-						<div class="flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-small" data-project-chat-bar>
-							<Icon name="message-square" size={14} class="flex-none text-fg-muted" />
+						<div class="flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-(length:--text-sm)/(--lh)" data-project-chat-bar>
+							<Icon name="message-square" size={14} class="flex-none text-(--text-2)" />
 							<span class="font-semibold">Chat</span>
-							<span class="min-w-0 flex-1 truncate text-fg-muted">{project.agentLabel}{project.question ? " asks a question" : ""}</span>
+							<span class="min-w-0 flex-1 truncate text-(--text-2)">{project.agentLabel}{project.question ? " asks a question" : ""}</span>
 							<IconButton label="Fold the chat to the side" size={28} variant="bare" expanded={true} onclick={() => project.toggleChatFold(true)} data-project-chat-fold><Icon name="chevron-right" size={14} /></IconButton>
 						</div>
 					{/if}
@@ -186,14 +186,14 @@
 		<div class="grid h-full place-items-center p-6">
 			<div class="flex max-w-[380px] flex-col items-center gap-3 text-center" data-container-state="missing">
 				<h1 class="m-0 text-h3 font-semibold">Project not found</h1>
-				<p class="m-0 text-small text-fg-muted">This project does not exist (it may have been deleted).</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">This project does not exist (it may have been deleted).</p>
 				<Button variant="secondary" size="sm" href={project.base}>Back to the workspace</Button>
 			</div>
 		</div>
 	{:else if project.lookupError}
 		<div class="grid h-full place-items-center p-6">
 			<div class="flex max-w-[380px] flex-col items-center gap-3 text-center">
-				<p class="m-0 text-small text-fg-muted">{project.lookupError}</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{project.lookupError}</p>
 				<Button variant="secondary" size="sm" href={project.base}>Back to the workspace</Button>
 			</div>
 		</div>
@@ -236,7 +236,7 @@
 			<MenuItem onselect={() => void project.attachRepo(repo.repoId, "worktree")}><span data-add-repo-option={repo.fullName}><span class="font-mono">{repo.fullName}</span>, as a worktree</span></MenuItem>
 			<MenuItem onselect={() => void project.attachRepo(repo.repoId, "readonly")}><span><span class="font-mono">{repo.fullName}</span>, read-only</span></MenuItem>
 		{:else}
-			<p class="m-0 px-3 py-2 text-small text-fg-muted">Every repository of the workspace is in this project. Connect more from a doc or a sheet.</p>
+			<p class="m-0 px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)">Every repository of the workspace is in this project. Connect more from a doc or a sheet.</p>
 		{/each}
 	</Menu>
 {/if}

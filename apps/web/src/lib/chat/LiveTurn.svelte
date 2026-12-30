@@ -49,10 +49,10 @@
 				{#if live.queuedReason === "load"}<Status label="Computer busy" tone="warn" />{/if}
 				<ChatMessage role="log" tone="accent" text="Queued: position {live?.queuedPosition} on the computer{live?.queuedReason === 'load' && loadText ? `, ${loadText}` : ''}" />
 				{#if canStartNow && !(chat.confirmingStart && live.queuedReason === "load")}
-					<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the computer is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
+					<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the computer is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
 				{/if}
 				{#if limitHref}
-					<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this computer runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
+					<a class="inline-flex min-h-6 items-center text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this computer runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
 				{/if}
 			</div>
 			{#if canStartNow && chat.confirmingStart && live.queuedReason === "load"}
@@ -71,10 +71,10 @@
 			<div data-chat-streaming><AgentReply text={live?.text ?? ""} streaming {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} version={live?.turnId} /></div>
 		{/if}
 		{#if live.todos.length > 0}
-			<ul class="m-0 flex list-none flex-col gap-[3px] p-0 text-small" aria-label="The agent's plan">
+			<ul class="m-0 flex list-none flex-col gap-[3px] p-0 text-(length:--text-sm)/(--lh)" aria-label="The agent's plan">
 				{#each live.todos as todo, i (i)}
-					<li class="flex items-center gap-[7px] {todo.status === 'completed' ? 'text-fg-muted' : todo.status === 'in_progress' ? 'text-fg' : 'text-fg-muted'}">
-						<span class="flex flex-none {todo.status === 'completed' ? 'text-ok-text' : todo.status === 'in_progress' ? 'text-accent-text' : 'text-fg-muted'}" aria-hidden="true"
+					<li class="flex items-center gap-[7px] {todo.status === 'completed' ? 'text-(--text-2)' : todo.status === 'in_progress' ? 'text-fg' : 'text-(--text-2)'}">
+						<span class="flex flex-none {todo.status === 'completed' ? 'text-ok-text' : todo.status === 'in_progress' ? 'text-accent-text' : 'text-(--text-2)'}" aria-hidden="true"
 							><Icon name={todo.status === "completed" ? "check" : todo.status === "in_progress" ? "chevron-right" : "dot"} size={14} /></span
 						>
 						<span class="min-w-0 break-words">{todo.text}</span>
@@ -99,7 +99,7 @@
 		{#if live.activity.length > 0}
 			<div data-chat-activity="live"><ChatActivity {steps} lines={live ? activityLines(steps) : null} running {open} {ontoggle} onopen={openSubagent} /></div>
 		{:else if !live.text && live.queuedPosition === null && (!chat.inTerminal || chat.terminalBusy)}
-			<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
+			<div class="flex items-center gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
 		{/if}
 	</div>
 {/if}

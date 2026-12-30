@@ -104,22 +104,22 @@
 
 	const probeOn = (runnerId: string) => runs.find((r) => r.probe && r.runnerId === runnerId) ?? null;
 	const commands = $derived(runs.filter((r) => !r.probe).slice(0, 5));
-	const button = "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-control border px-3 text-small font-medium transition-colors duration-150 disabled:opacity-60 max-sm:h-11";
-	const link = "min-h-6 border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg max-sm:min-h-11";
+	const button = "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-(--r-2) border px-3 text-(length:--text-sm)/(--lh) font-medium transition-colors duration-150 disabled:opacity-60 max-sm:h-11";
+	const link = "min-h-6 border-0 bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 </script>
 
 <Card layout="item" eyebrow="Needs a machine" title={label} description={why || undefined} class={metHere || chosenId ? "" : "border-line-strong"} data={{ "data-needs-card": "", "data-needs-met-here": metHere ? "" : undefined }}>
 	{#if metHere}
-		<span class="flex items-center gap-2 text-body text-fg" role="status" data-needs-here><Icon name="circle-check" size={16} class="flex-none text-ok-text" />This box already has it: checks run here.</span>
+		<span class="flex items-center gap-2 text-(length:--text-md)/(--lh) text-fg" role="status" data-needs-here><Icon name="circle-check" size={16} class="flex-none text-ok-text" />This box already has it: checks run here.</span>
 	{:else if !loaded}
-		<span class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={14} tone="current" />Looking for computers…</span>
+		<span class="flex items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner size={14} tone="current" />Looking for computers…</span>
 	{:else}
 		{@const fits = runners.filter((r) => r.state !== "missing")}
 		{@const misfits = runners.filter((r) => r.state === "missing")}
 		{#if fits.length}
 			<div class="flex min-w-0 flex-col gap-1.5">
-				<span class="text-small font-semibold text-fg-muted">Fits</span>
-				<ul class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface p-0.5" aria-label="Computers that fit this need">
+				<span class="text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Fits</span>
+				<ul class="m-0 flex list-none flex-col rounded-(--r-3) border border-line bg-(--panel) p-0.5" aria-label="Computers that fit this need">
 					{#each fits as runner, i (runner.id)}
 						{@const state = RUNNER_STATE[runner.state]}
 						{@const probe = probeOn(runner.id)}
@@ -138,11 +138,11 @@
 							{#if canAct && !runner.outdated && runner.state !== "not-allowed"}
 								<!-- Allowed already: a probe first (a screenshot of its screen), or send the runs there. -->
 								<div class="flex flex-wrap justify-end gap-1.5 px-3 pb-2">
-									<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} disabled={!runner.online || busy !== null} data-needs-probe-button onclick={() => onprobe(runner.id)}>
+									<button type="button" class={cx(button, "border-line-strong bg-(--panel) text-fg hover:bg-(--hover)")} disabled={!runner.online || busy !== null} data-needs-probe-button onclick={() => onprobe(runner.id)}>
 										{#if busy === `probe:${runner.id}`}<Spinner size={12} tone="current" />{/if}Run probe
 									</button>
 									{#if !chosen}
-										<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} disabled={busy !== null} data-needs-choose onclick={() => onchoose(runner.id, scope)}>
+										<button type="button" class={cx(button, "border-line-strong bg-(--panel) text-fg hover:bg-(--hover)")} disabled={busy !== null} data-needs-choose onclick={() => onchoose(runner.id, scope)}>
 											{#if busy === `choose:${runner.id}`}<Spinner size={12} tone="current" />{/if}Use this one
 										</button>
 									{/if}
@@ -151,57 +151,57 @@
 							{#if probe}
 								{@const ps = RUN_STATE[probe.state]}
 								<div class="flex min-w-0 flex-col gap-1 px-3 pb-2" data-needs-probe={probe.state}>
-									<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">Probe <Status label={ps.label} tone={ps.tone} variant="plain" />{#if probe.error}<span class="min-w-0 truncate">{probe.error}</span>{/if}</span>
-									{#if shot}<img src={shot} alt="{runner.name}'s screen, from the probe" class="max-h-40 w-full rounded-control border border-line object-contain" loading="lazy" />{/if}
+									<span class="flex min-w-0 items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">Probe <Status label={ps.label} tone={ps.tone} variant="plain" />{#if probe.error}<span class="min-w-0 truncate">{probe.error}</span>{/if}</span>
+									{#if shot}<img src={shot} alt="{runner.name}'s screen, from the probe" class="max-h-40 w-full rounded-(--r-2) border border-line object-contain" loading="lazy" />{/if}
 								</div>
 							{/if}
 						</li>
 					{/each}
 				</ul>
 				{#if canAct && fits.some((r) => r.state === "not-allowed")}
-					<div class="flex flex-col gap-1 text-small" role="radiogroup" aria-label="Where Connect allows it" data-needs-scope={scope}>
+					<div class="flex flex-col gap-1 text-(length:--text-sm)/(--lh)" role="radiogroup" aria-label="Where Connect allows it" data-needs-scope={scope}>
 						<label class="flex min-h-6 items-center gap-2"><input type="radio" name="needs-scope-{label}" class="accent-accent-text" checked={scope === "workspace"} onchange={() => onscope("workspace")} />Allow it in this workspace, for every project</label>
 						<label class="flex min-h-6 items-center gap-2"><input type="radio" name="needs-scope-{label}" class="accent-accent-text" checked={scope === "project"} onchange={() => onscope("project")} />Only for this project</label>
 					</div>
 				{/if}
 			</div>
 		{:else}
-			<p class="m-0 text-small text-fg-muted" data-needs-none>No computer you can use fits yet. Install Yard on a machine that has it and connect it.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-needs-none>No computer you can use fits yet. Install Yard on a machine that has it and connect it.</p>
 		{/if}
 		{#if misfits.length}
-			<p class="m-0 text-small text-fg-muted" data-needs-misfits>Doesn't fit: {misfits.map((r) => `${r.name} (${r.missing.join(", ") || "does not match"})`).join("; ")}</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-needs-misfits>Doesn't fit: {misfits.map((r) => `${r.name} (${r.missing.join(", ") || "does not match"})`).join("; ")}</p>
 		{/if}
 	{/if}
 	{#if !metHere && canAct && onconnectmachine}
-		<div class="flex flex-wrap items-center gap-2 rounded-control bg-bg-subtle px-3 py-2" data-needs-connect-machine>
-			<span class="min-w-0 flex-1 text-small text-fg-muted">Another machine with what this needs? Install Yard on it and connect it.</span>
-			<button type="button" class={cx(button, "border-line-strong bg-surface text-fg hover:bg-surface-hover")} onclick={onconnectmachine}><Icon name="plus" size={14} />Connect a machine</button>
+		<div class="flex flex-wrap items-center gap-2 rounded-(--r-2) bg-bg-subtle px-3 py-2" data-needs-connect-machine>
+			<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)">Another machine with what this needs? Install Yard on it and connect it.</span>
+			<button type="button" class={cx(button, "border-line-strong bg-(--panel) text-fg hover:bg-(--hover)")} onclick={onconnectmachine}><Icon name="plus" size={14} />Connect a machine</button>
 		</div>
 	{/if}
-	{#if error}<span class="text-small text-danger-text" role="alert" data-needs-error>{error}</span>{/if}
+	{#if error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert" data-needs-error>{error}</span>{/if}
 	{#if commands.length}
 		<div class="flex min-w-0 flex-col gap-1" data-remote-runs>
-			<span class="text-small font-medium text-fg-muted">Remote runs</span>
+			<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Remote runs</span>
 			{#each commands as run (run.id)}
 				{@const rs = RUN_STATE[run.state]}
 				{@const live = run.state === "queued" || run.state === "running"}
-				<div class="flex min-w-0 flex-col gap-1 rounded-control border border-line px-2 py-1.5" data-remote-run={run.id} data-remote-run-state={run.state}>
+				<div class="flex min-w-0 flex-col gap-1 rounded-(--r-2) border border-line px-2 py-1.5" data-remote-run={run.id} data-remote-run-state={run.state}>
 					<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
 						<Status label={rs.label} tone={rs.tone} variant="icon" spin={live} />
-						<code class="min-w-0 flex-1 truncate font-mono text-small text-fg" title={run.command}>{run.command}</code>
-						<span class="text-small text-fg-muted">{run.runnerName} · {runDuration(run.createdAt, run.finishedAt)}{run.exitCode !== null ? ` · exit ${run.exitCode}` : ""}</span>
+						<code class="min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh) text-fg" title={run.command}>{run.command}</code>
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{run.runnerName} · {runDuration(run.createdAt, run.finishedAt)}{run.exitCode !== null ? ` · exit ${run.exitCode}` : ""}</span>
 						<button type="button" class={link} aria-expanded={openRun === run.id} onclick={() => ontogglelog(run.id)}>{openRun === run.id ? "Hide log" : "Log"}</button>
 						{#if live && canAct}<button type="button" class={link} disabled={busy !== null} onclick={() => oncancel(run.id)}>Cancel</button>{/if}
 					</div>
-					{#if run.error}<span class="text-small text-danger-text">{run.error}</span>{/if}
+					{#if run.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text">{run.error}</span>{/if}
 					{#if openRun === run.id}
-						<pre class="m-0 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-control bg-bg-subtle p-2 font-mono text-small text-fg" data-remote-run-log>{log.length ? log.join("\n") : "No output yet."}</pre>
+						<pre class="m-0 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-(--r-2) bg-bg-subtle p-2 font-mono text-(length:--text-sm)/(--lh) text-fg" data-remote-run-log>{log.length ? log.join("\n") : "No output yet."}</pre>
 					{/if}
 					{#if run.screenshots.length}
 						<div class="flex flex-wrap gap-1.5" data-remote-run-shots>
 							{#each run.screenshots.slice(0, 4) as path (path)}
 								{@const src = fileUrl(path)}
-								{#if src}<a href={src} target="_blank" rel="noreferrer" class="block"><img {src} alt={path.split("/").at(-1)} class="h-16 rounded-control border border-line object-cover" loading="lazy" /></a>{/if}
+								{#if src}<a href={src} target="_blank" rel="noreferrer" class="block"><img {src} alt={path.split("/").at(-1)} class="h-16 rounded-(--r-2) border border-line object-cover" loading="lazy" /></a>{/if}
 							{/each}
 						</div>
 					{/if}

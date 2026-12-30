@@ -35,12 +35,12 @@
 			aria-controls="mod-tab-panel"
 			tabindex={tab === t ? 0 : -1}
 			data-mod-tab={t}
-			class={["-mb-px flex flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-2 py-2 text-small", tab === t ? "border-accent font-semibold text-fg" : "border-transparent text-fg-muted hover:text-fg"]}
+			class={["-mb-px flex flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-2 py-2 text-(length:--text-sm)/(--lh)", tab === t ? "border-accent font-semibold text-fg" : "border-transparent text-(--text-2) hover:text-fg"]}
 			onclick={() => onchange(t)}
 			onkeydown={(e) => key(e, i)}
 		>
 			{TAB_LABEL[t]}
-			{#if count}<span class={["font-normal", count.warn ? "text-danger-text" : "text-fg-muted"]}>{count.text}</span>{/if}
+			{#if count}<span class={["font-normal", count.warn ? "text-danger-text" : "text-(--text-2)"]}>{count.text}</span>{/if}
 		</button>
 	{/each}
 </div>

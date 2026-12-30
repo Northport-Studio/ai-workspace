@@ -35,34 +35,34 @@
 </script>
 
 <section class="flex min-w-0 flex-col gap-3 px-5 py-4 max-sm:px-4" aria-label="Branches in {repo}" data-branches-panel={repo}>
-	<h3 class="m-0 text-body font-bold text-fg">Branches in <span class="font-mono">{repo}</span></h3>
-	<div class="flex min-w-0 flex-col rounded-panel border border-line bg-surface">
+	<h3 class="m-0 text-(length:--text-md)/(--lh) font-bold text-fg">Branches in <span class="font-mono">{repo}</span></h3>
+	<div class="flex min-w-0 flex-col p-card">
 		{#each rows as row (row.id)}
 			<div class="flex min-w-0 items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0" data-branch-row={row.branch} data-branch-part={row.part}>
-				<span class="grid size-5 flex-none place-items-center rounded-full border border-line-strong text-small font-medium tabular-nums">{row.part}</span>
+				<span class="grid size-5 flex-none place-items-center rounded-full border border-line-strong text-(length:--text-sm)/(--lh) font-medium tabular-nums">{row.part}</span>
 				<span class="flex min-w-0 flex-1 flex-col">
-					<span class="truncate font-mono text-small text-fg">{row.branch}</span>
-					<span class="truncate text-small text-fg-muted" data-branch-base>Based on {row.base}</span>
-					<span class="truncate text-small text-fg" data-branch-title>{row.title}</span>
+					<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-fg">{row.branch}</span>
+					<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-branch-base>Based on {row.base}</span>
+					<span class="truncate text-(length:--text-sm)/(--lh) text-fg" data-branch-title>{row.title}</span>
 				</span>
-				{#if row.status}<span class="flex flex-none text-small"><Status variant="plain" label={row.status.label} tone={row.status.tone} /></span>{/if}
+				{#if row.status}<span class="flex flex-none text-(length:--text-sm)/(--lh)"><Status variant="plain" label={row.status.label} tone={row.status.tone} /></span>{/if}
 			</div>
 		{/each}
 	</div>
-	<div class="flex min-w-0 flex-col rounded-panel border border-line bg-surface">
-		<div class="flex min-h-11 items-center gap-3 border-b border-line px-4 py-2 text-small text-fg" data-branch-auto-rebase={autoRebase ? "on" : "off"}>
+	<div class="flex min-w-0 flex-col p-card">
+		<div class="flex min-h-11 items-center gap-3 border-b border-line px-4 py-2 text-(length:--text-sm)/(--lh) text-fg" data-branch-auto-rebase={autoRebase ? "on" : "off"}>
 			<span class="min-w-0 flex-1">When part 1 changes, rebase the follow-up on it</span>
 			<Toggle label="When part 1 changes, rebase the follow-up on it" checked={autoRebase} disabled={readonly} onchange={ontoggle} />
 		</div>
 		{#if lastMove}
-			<div class="flex min-h-11 items-center gap-3 border-b border-line px-4 py-2 text-small text-fg">
-				<Icon name="refresh-cw" size={16} class="flex-none text-fg-muted" />
+			<div class="flex min-h-11 items-center gap-3 border-b border-line px-4 py-2 text-(length:--text-sm)/(--lh) text-fg">
+				<Icon name="refresh-cw" size={16} class="flex-none text-(--text-2)" />
 				<span class="min-w-0 flex-1">{lastMove}</span>
 				{#if onsee}<Button variant="secondary" size="sm" onclick={onsee}>See what moved</Button>{/if}
 			</div>
 		{/if}
-		<div class="flex min-h-11 items-center gap-3 px-4 py-2 text-small text-fg">
-			<Icon name="git-pull-request" size={16} class="flex-none text-fg-muted" />
+		<div class="flex min-h-11 items-center gap-3 px-4 py-2 text-(length:--text-sm)/(--lh) text-fg">
+			<Icon name="git-pull-request" size={16} class="flex-none text-(--text-2)" />
 			<span class="min-w-0 flex-1">When part 1 merges, the follow-up moves onto the base</span>
 		</div>
 	</div>

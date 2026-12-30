@@ -39,13 +39,13 @@
 	const p = $derived(node as Record<string, any>);
 	const shown = $derived(!node.when || Boolean(run(node.when, scope)));
 	const GAP: Record<string, string> = { none: "gap-0", xs: "gap-1", sm: "gap-2", md: "gap-3", lg: "gap-5" };
-	const TEXT: Record<string, string> = { display: "text-display font-semibold", title: "text-h2 font-semibold", heading: "text-h3 font-medium", body: "text-body", small: "text-small", mono: "font-mono text-small", muted: "text-small text-fg-muted" };
-	const TONE: Record<string, string> = { default: "text-fg", muted: "text-fg-muted", info: "text-info-text", success: "text-ok-text", warning: "text-warn-text", danger: "text-danger-text", accent: "text-accent-text" };
+	const TEXT: Record<string, string> = { display: "text-display font-semibold", title: "text-h2 font-semibold", heading: "text-h3 font-medium", body: "text-(length:--text-md)/(--lh)", small: "text-(length:--text-sm)/(--lh)", mono: "font-mono text-(length:--text-sm)/(--lh)", muted: "text-(length:--text-sm)/(--lh) text-(--text-2)" };
+	const TONE: Record<string, string> = { default: "text-fg", muted: "text-(--text-2)", info: "text-info-text", success: "text-ok-text", warning: "text-warn-text", danger: "text-danger-text", accent: "text-accent-text" };
 	const WEIGHT: Record<string, string> = { regular: "font-normal", medium: "font-medium", semibold: "font-semibold", bold: "font-bold" };
 	const FONT: Record<string, string> = { system: "font-sans", product: "font-sans", mono: "font-mono", serif: "font-serif" };
 	type Tone = "neutral" | "info" | "ok" | "warn" | "danger";
 
-	const CARD_TONE: Record<string, string> = { default: "border-line bg-surface", subtle: "border-line bg-bg-subtle", accent: "border-accent bg-accent-subtle", info: "border-line bg-info-bg", success: "border-line bg-ok-bg", warning: "border-line bg-warn-bg", danger: "border-line bg-danger-bg" };
+	const CARD_TONE: Record<string, string> = { default: "border-line bg-(--panel)", subtle: "border-line bg-(--panel)", accent: "border-accent bg-(--accent-soft)", info: "border-line bg-info-bg", success: "border-line bg-ok-bg", warning: "border-line bg-warn-bg", danger: "border-line bg-danger-bg" };
 
 	let tab = $state(0); // ui-state: which tab is open; no data lives here
 
@@ -119,20 +119,20 @@
 	{:else if node.type === "grid"}
 		<div class={cx("grid min-w-0", GAP[p.gap ?? "md"])} style={`grid-template-columns: repeat(auto-fit, minmax(min(100%, ${p.min ?? (p.columns ? `max(${Math.floor(100 / p.columns) - 4}%, 8rem)` : "14rem")}), 1fr))`}>{@render kids(node.children)}</div>
 	{:else if node.type === "card"}
-		<div class={cx("flex min-w-0 flex-col gap-2 rounded-panel border p-3", CARD_TONE[p.tone ?? "default"])}>
-			{#if p.title}<div class="flex flex-col"><span class="text-body font-medium">{bindText(p.title, scope)}</span>{#if p.subtitle}<span class="text-small text-fg-muted">{bindText(p.subtitle, scope)}</span>{/if}</div>{/if}
+		<div class={cx("flex min-w-0 flex-col gap-2 rounded-(--r-3) border p-3", CARD_TONE[p.tone ?? "default"])}>
+			{#if p.title}<div class="flex flex-col"><span class="text-(length:--text-md)/(--lh) font-medium">{bindText(p.title, scope)}</span>{#if p.subtitle}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{bindText(p.subtitle, scope)}</span>{/if}</div>{/if}
 			{@render kids(node.children)}
 		</div>
 	{:else if node.type === "section"}
 		{#if p.title && p.collapsible}
 			<!-- Folding is the browser's own (<details>): nothing to keep here. -->
 			<details class="group flex min-w-0 flex-col gap-2" open={!p.collapsed}>
-				<summary class="flex cursor-pointer list-none flex-col text-left text-small font-medium text-fg-muted hover:text-fg"><span><span class="inline-block transition-transform group-open:rotate-90" aria-hidden="true">▸</span> {bindText(p.title, scope)}</span>{#if p.subtitle}<span class="font-normal">{bindText(p.subtitle, scope)}</span>{/if}</summary>
+				<summary class="flex cursor-pointer list-none flex-col text-left text-(length:--text-sm)/(--lh) font-medium text-(--text-2) hover:text-fg"><span><span class="inline-block transition-transform group-open:rotate-90" aria-hidden="true">▸</span> {bindText(p.title, scope)}</span>{#if p.subtitle}<span class="font-normal">{bindText(p.subtitle, scope)}</span>{/if}</summary>
 				<div class="mt-2 flex min-w-0 flex-col gap-2">{@render kids(node.children)}</div>
 			</details>
 		{:else}
 			<section class="flex min-w-0 flex-col gap-2">
-				{#if p.title}<div class="flex flex-col"><h3 class="text-small font-medium text-fg-muted">{bindText(p.title, scope)}</h3>{#if p.subtitle}<span class="text-small text-fg-muted">{bindText(p.subtitle, scope)}</span>{/if}</div>{/if}
+				{#if p.title}<div class="flex flex-col"><h3 class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{bindText(p.title, scope)}</h3>{#if p.subtitle}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{bindText(p.subtitle, scope)}</span>{/if}</div>{/if}
 				{@render kids(node.children)}
 			</section>
 		{/if}
@@ -144,7 +144,7 @@
 	{:else if node.type === "tabs"}
 		<div class="flex min-w-0 flex-col gap-2">
 			<div class="flex gap-1 overflow-x-auto border-b border-line" role="tablist">
-				{#each p.tabs as t, i (i)}<button type="button" role="tab" aria-selected={tab === i} class={cx("-mb-px whitespace-nowrap border-b-2 px-2 py-1 text-small", tab === i ? "border-accent text-fg" : "border-transparent text-fg-muted hover:text-fg")} onclick={() => (tab = i)}>{bindText(t.label, scope)}</button>{/each}
+				{#each p.tabs as t, i (i)}<button type="button" role="tab" aria-selected={tab === i} class={cx("-mb-px whitespace-nowrap border-b-2 px-2 py-1 text-(length:--text-sm)/(--lh)", tab === i ? "border-accent text-fg" : "border-transparent text-(--text-2) hover:text-fg")} onclick={() => (tab = i)}>{bindText(t.label, scope)}</button>{/each}
 			</div>
 			<div role="tabpanel">{@render kids(p.tabs[tab]?.body)}</div>
 		</div>
@@ -155,9 +155,9 @@
 	{:else if node.type === "text"}
 		<p class={cx("min-w-0 break-words", TEXT[p.style ?? "body"], TONE[p.tone ?? "default"], p.weight && WEIGHT[p.weight], p.font && FONT[p.font], p.align === "center" ? "text-center" : p.align === "end" ? "text-right" : "")}>{bindText(p.text, scope)}</p>
 	{:else if node.type === "markdown"}
-		{#if host.markdown}<div class="prose-view min-w-0 text-body">{@html host.markdown(bindText(p.text, scope))}</div>{:else}<p class="whitespace-pre-wrap text-body">{bindText(p.text, scope)}</p>{/if}
+		{#if host.markdown}<div class="prose-view min-w-0 text-(length:--text-md)/(--lh)">{@html host.markdown(bindText(p.text, scope))}</div>{:else}<p class="whitespace-pre-wrap text-(length:--text-md)/(--lh)">{bindText(p.text, scope)}</p>{/if}
 	{:else if node.type === "code"}
-		<pre class="overflow-x-auto rounded-control border border-line bg-bg-subtle p-2 font-mono text-small"><code>{bindText(p.text, scope)}</code></pre>
+		<pre class="overflow-x-auto rounded-(--r-2) border border-line bg-(--panel) p-2 font-mono text-(length:--text-sm)/(--lh)"><code>{bindText(p.text, scope)}</code></pre>
 	{:else if node.type === "kbd"}
 		<Kbd>{p.text}</Kbd>
 	{:else if node.type === "table"}
@@ -195,15 +195,15 @@
 					{#each rows as row, i (rowId(row, i))}
 						{@const id = rowId(row, i)}
 						{@const [head, ...rest] = cardColumns}
-						<li class={cx("flex flex-col gap-1.5 rounded-panel border border-line p-3", selectedIn(p.rows).includes(id) ? "bg-accent-subtle" : "bg-surface")}>
+						<li class={cx("flex flex-col gap-1.5 rounded-(--r-3) border border-line p-3", selectedIn(p.rows).includes(id) ? "bg-(--accent-soft)" : "bg-(--panel)")}>
 							<div class="flex min-h-11 items-center gap-2">
 								{#if mode !== "none"}<input class="size-5 flex-none" type={mode === "one" ? "radio" : "checkbox"} aria-label={`Select ${titleOf(row)}`} checked={selectedIn(p.rows).includes(id)} onchange={() => toggleRow(p.rows, id, mode)} />{/if}
-								<span class="min-w-0 flex-1 text-body font-medium">{#if head}{@render tableCell(row, head)}{/if}</span>
+								<span class="min-w-0 flex-1 text-(length:--text-md)/(--lh) font-medium">{#if head}{@render tableCell(row, head)}{/if}</span>
 							</div>
 							{#if rest.length}
-								<dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-small">
+								<dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-(length:--text-sm)/(--lh)">
 									{#each rest as col (col.field)}
-										<dt class="text-fg-muted">{col.label ?? humanize(col.field.split(".").at(-1) ?? col.field)}</dt>
+										<dt class="text-(--text-2)">{col.label ?? humanize(col.field.split(".").at(-1) ?? col.field)}</dt>
 										<dd class="m-0 min-w-0 break-words">{@render tableCell(row, col)}</dd>
 									{/each}
 								</dl>
@@ -213,9 +213,9 @@
 					{/each}
 				</ul>
 			{/if}
-			<div class={cx("min-w-0 overflow-x-auto rounded-panel border border-line", cards && "@max-[480px]:hidden")}>
-				<table class="w-full text-small">
-					<thead class="bg-bg-subtle text-left text-fg-muted">
+			<div class={cx("min-w-0 overflow-x-auto rounded-(--r-3) border border-line", cards && "@max-[480px]:hidden")}>
+				<table class="w-full text-(length:--text-sm)/(--lh)">
+					<thead class="bg-(--panel) text-left text-(--text-2)">
 						<tr>
 							{#if mode !== "none"}<th class="w-8 px-2 py-1.5"><span class="sr-only">Select</span></th>{/if}
 							{#each p.columns as col (col.field)}<th class={cx("px-2 py-1.5 font-medium", col.align === "end" ? "text-right" : "")} style={col.width ? `width:${col.width}` : undefined}>{col.label ?? humanize(col.field.split(".")[col.field.split(".").length > 1 && /^[A-Z]/.test(col.field) ? 0 : col.field.split(".").length - 1] ?? col.field)}</th>{/each}
@@ -225,7 +225,7 @@
 					<tbody>
 						{#each rows as row, i (rowId(row, i))}
 							{@const id = rowId(row, i)}
-							<tr class={cx("border-t border-line", selectedIn(p.rows).includes(id) ? "bg-accent-subtle" : "hover:bg-surface-hover")}>
+							<tr class={cx("border-t border-line", selectedIn(p.rows).includes(id) ? "bg-(--accent-soft)" : "hover:bg-(--hover)")}>
 								{#if mode !== "none"}<td class="px-2 py-1.5"><input type={mode === "one" ? "radio" : "checkbox"} aria-label={`Select ${titleOf(row)}`} checked={selectedIn(p.rows).includes(id)} onchange={() => toggleRow(p.rows, id, mode)} /></td>{/if}
 								{#each p.columns as col (col.field)}
 									<td class={cx("px-2 py-1.5", col.align === "end" ? "text-right tabular-nums" : "")}>{@render tableCell(row, col)}</td>
@@ -239,7 +239,7 @@
 				</table>
 			</div>
 			</div>
-			{#if mode === "multi" && selectedIn(p.rows).length}<p class="text-small text-fg-muted" data-view-selection>{selectedIn(p.rows).length} selected</p>{/if}
+			{#if mode === "multi" && selectedIn(p.rows).length}<p class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-view-selection>{selectedIn(p.rows).length} selected</p>{/if}
 		{/if}
 	{:else if node.type === "list"}
 		{@const rows = rowsOf(p.rows)}
@@ -249,11 +249,11 @@
 			<ul class="flex min-w-0 flex-col">
 				{#each rows as row, i (rowId(row, i))}
 					{@const st = p.status ? statusOf(fieldOf(row, p.status)) : null}
-					<li class="flex min-w-0 items-center gap-2 rounded-control px-1.5 py-1 hover:bg-surface-hover" draggable={host.ondragrow ? "true" : undefined} ondragstart={host.ondragrow ? (event) => host.ondragrow?.(row, event.dataTransfer) : undefined} data-view-row>
+					<li class="flex min-w-0 items-center gap-2 rounded-(--r-2) px-1.5 py-1 hover:bg-(--hover)" draggable={host.ondragrow ? "true" : undefined} ondragstart={host.ondragrow ? (event) => host.ondragrow?.(row, event.dataTransfer) : undefined} data-view-row>
 						{#if st?.label}<Status label={st.label} tone={st.tone} variant="icon" />{/if}
 						<button type="button" class="flex min-w-0 flex-1 flex-col text-left" onclick={() => host.onopen?.(row)}>
-							<span class="truncate text-small">{p.title ? cell(row, p.title, "text") : titleOf(row)}</span>
-							{#if p.subtitle}<span class="truncate text-small text-fg-muted">{cell(row, p.subtitle, "text")}</span>{/if}
+							<span class="truncate text-(length:--text-sm)/(--lh)">{p.title ? cell(row, p.title, "text") : titleOf(row)}</span>
+							{#if p.subtitle}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{cell(row, p.subtitle, "text")}</span>{/if}
 						</button>
 					</li>
 				{/each}
@@ -264,17 +264,17 @@
 		<div class="flex min-w-0 gap-3 overflow-x-auto">
 			{#each p.columns as column (column)}
 				{@const inColumn = rows.filter((row) => cell(row, p.by, "text") === column)}
-				<div class="flex w-56 flex-none flex-col gap-1.5 rounded-panel bg-bg-subtle p-2">
-					<span class="text-small font-medium text-fg-muted">{humanize(column)} · {inColumn.length}</span>
-					{#each inColumn as row, i (rowId(row, i))}<button type="button" class="rounded-control border border-line bg-surface p-2 text-left text-small hover:bg-surface-hover" onclick={() => host.onopen?.(row)}>{p.title ? cell(row, p.title, "text") : titleOf(row)}</button>{/each}
+				<div class="flex w-56 flex-none flex-col gap-1.5 rounded-(--r-3) bg-(--panel) p-2">
+					<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{humanize(column)} · {inColumn.length}</span>
+					{#each inColumn as row, i (rowId(row, i))}<button type="button" class="rounded-(--r-2) border border-line bg-(--panel) p-2 text-left text-(length:--text-sm)/(--lh) hover:bg-(--hover)" onclick={() => host.onopen?.(row)}>{p.title ? cell(row, p.title, "text") : titleOf(row)}</button>{/each}
 				</div>
 			{/each}
 		</div>
 	{:else if node.type === "keyvalue"}
-		<dl class="grid min-w-0 grid-cols-[minmax(6rem,auto)_1fr] gap-x-4 gap-y-1 text-small">
+		<dl class="grid min-w-0 grid-cols-[minmax(6rem,auto)_1fr] gap-x-4 gap-y-1 text-(length:--text-sm)/(--lh)">
 			{#each p.items as item (item.label)}
 				{@const value = bindData(item.value, scope)}
-				<dt class="text-fg-muted">{item.label}</dt>
+				<dt class="text-(--text-2)">{item.label}</dt>
 				<dd class="min-w-0 break-words">{item.as && item.as !== "text" ? formatValue(value, item.as) : (value ?? bindText(item.value, scope))}</dd>
 			{/each}
 		</dl>
@@ -282,7 +282,7 @@
 		{#snippet branch(rows: unknown[], depth: number)}
 			<ul class={cx("flex flex-col", depth ? "ml-4 border-l border-line pl-2" : "")}>
 				{#each rows as row, i (rowId(row, i))}
-					<li class="flex flex-col"><button type="button" class="rounded-control px-1 py-0.5 text-left text-small hover:bg-surface-hover" onclick={() => host.onopen?.(row)}>{cell(row, p.title, "text")}</button>{#if p.children && depth < 8}{@render branch(rowsOf(fieldOf(row, p.children)), depth + 1)}{/if}</li>
+					<li class="flex flex-col"><button type="button" class="rounded-(--r-2) px-1 py-0.5 text-left text-(length:--text-sm)/(--lh) hover:bg-(--hover)" onclick={() => host.onopen?.(row)}>{cell(row, p.title, "text")}</button>{#if p.children && depth < 8}{@render branch(rowsOf(fieldOf(row, p.children)), depth + 1)}{/if}</li>
 				{/each}
 			</ul>
 		{/snippet}
@@ -290,14 +290,14 @@
 	{:else if node.type === "timeline"}
 		<ol class="flex min-w-0 flex-col gap-2 border-l border-line pl-3">
 			{#each rowsOf(p.rows) as row, i (rowId(row, i))}
-				<li class="flex flex-col"><span class="text-small text-fg-muted">{formatValue(fieldOf(row, p.at), "datetime")}</span><span class="text-small">{cell(row, p.title, "text")}</span></li>
+				<li class="flex flex-col"><span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{formatValue(fieldOf(row, p.at), "datetime")}</span><span class="text-(length:--text-sm)/(--lh)">{cell(row, p.title, "text")}</span></li>
 			{/each}
 		</ol>
 	{:else if node.type === "chart"}
 		{@const fmt = (v: number) => formatValue(v, p.format ?? "number")}
 		{@const title = p.title ? bindText(p.title, scope) : ""}
 		<figure class="flex min-w-0 flex-col gap-1">
-			{#if title && p.chart !== "number"}<figcaption class="text-small font-medium">{title}</figcaption>{/if}
+			{#if title && p.chart !== "number"}<figcaption class="text-(length:--text-sm)/(--lh) font-medium">{title}</figcaption>{/if}
 			{#if p.chart === "number"}
 				{@const value = bindData(p.value, scope)}
 				{@const delta = p.delta ? bindData(p.delta, scope) : undefined}
@@ -315,16 +315,16 @@
 					{@const total = values.reduce((a, b) => a + b, 0) || 1}
 					<div class="flex flex-col gap-1">
 						{#each data.labels as lbl, i (i)}
-							<div class="flex items-center gap-2 text-small"><span class="w-24 truncate">{lbl}</span><Meter label={lbl} value={values[i]! / total} text={`${fmt(values[i]!)} · ${Math.round((values[i]! / total) * 100)}%`} /></div>
+							<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)"><span class="w-24 truncate">{lbl}</span><Meter label={lbl} value={values[i]! / total} text={`${fmt(values[i]!)} · ${Math.round((values[i]! / total) * 100)}%`} /></div>
 						{/each}
 					</div>
 				{:else if p.chart === "table"}
-					<table class="w-full text-small"><tbody>{#each data.labels as lbl, i (i)}<tr class="border-t border-line"><td class="py-1">{lbl}</td>{#each data.series as s (s.name)}<td class="py-1 text-right tabular-nums">{s.values[i] === null ? "" : fmt(s.values[i]!)}</td>{/each}</tr>{/each}</tbody></table>
+					<table class="w-full text-(length:--text-sm)/(--lh)"><tbody>{#each data.labels as lbl, i (i)}<tr class="border-t border-line"><td class="py-1">{lbl}</td>{#each data.series as s (s.name)}<td class="py-1 text-right tabular-nums">{s.values[i] === null ? "" : fmt(s.values[i]!)}</td>{/each}</tr>{/each}</tbody></table>
 				{:else}
 					<LineChart labels={data.labels} series={data.series} label={title || "Chart"} format={fmt} height={p.height} />
 				{/if}
 			{/if}
-			{#if p.snapshotAt}<span class="text-small text-fg-muted">As of {formatValue(p.snapshotAt, "datetime")}</span>{/if}
+			{#if p.snapshotAt}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">As of {formatValue(p.snapshotAt, "datetime")}</span>{/if}
 		</figure>
 	{:else if node.type === "status"}
 		{@const st = statusOf(bindData(p.value, scope) ?? p.value)}
@@ -339,15 +339,15 @@
 		<Avatar name={bindText(p.name, scope)} size={p.size ?? 24} />
 	{:else if node.type === "person"}
 		{@const name = String(bindData(p.value, scope) ?? p.value)}
-		<span class="inline-flex items-center gap-1.5 text-small"><Avatar {name} size={18} />{name}</span>
+		<span class="inline-flex items-center gap-1.5 text-(length:--text-sm)/(--lh)"><Avatar {name} size={18} />{name}</span>
 	{:else if node.type === "date"}
 		{@const value = bindData(p.value, scope) ?? p.value}
-		<time class="text-small text-fg-muted" datetime={String(value)} title={formatValue(value, "datetime")}>{formatValue(value, p.as ?? "date")}</time>
+		<time class="text-(length:--text-sm)/(--lh) text-(--text-2)" datetime={String(value)} title={formatValue(value, "datetime")}>{formatValue(value, p.as ?? "date")}</time>
 	{:else if node.type === "image"}
-		<img class="max-w-full rounded-control border border-line object-contain" src={bindText(p.src, scope)} alt={p.alt ?? ""} style={p.height ? `max-height:${p.height}px` : undefined} loading="lazy" />
+		<img class="max-w-full rounded-(--r-2) border border-line object-contain" src={bindText(p.src, scope)} alt={p.alt ?? ""} style={p.height ? `max-height:${p.height}px` : undefined} loading="lazy" />
 	{:else if node.type === "file" || node.type === "embed"}
 		{@const ref = bindData(p.ref, scope) ?? p.ref}
-		<button type="button" class="flex min-w-0 items-center gap-2 rounded-panel border border-line bg-surface p-2 text-left text-small hover:bg-surface-hover" onclick={() => host.onopen?.(ref)}>{p.label ? bindText(p.label, scope) : titleOf(ref) || String(ref)}</button>
+		<button type="button" class="flex min-w-0 items-center gap-2 rounded-(--r-3) border border-line bg-(--panel) p-2 text-left text-(length:--text-sm)/(--lh) hover:bg-(--hover)" onclick={() => host.onopen?.(ref)}>{p.label ? bindText(p.label, scope) : titleOf(ref) || String(ref)}</button>
 	{:else if node.type === "frame"}
 		{@const src = p.src ? bindText(p.src, scope) : null}
 		{@const fileHtml = src ? (host.frameHtml?.(src) ?? null) : null}
@@ -356,7 +356,7 @@
 			<!-- Only what `data` names is sent; without it, the view's data (never the host or the session). -->
 			<div class={["flex min-w-0 flex-col gap-1", p.fill && "h-full min-h-0 flex-1"]}>
 				<ViewFrame {script} html={fileHtml ?? p.html} data={p.data ? run(p.data, scope) : scope} network={host.frameNetwork ?? []} theme={host.theme ?? "light"} title={p.title ?? "Custom element"} height={p.height ?? 240} fill={p.fill ?? false} api={host.frameApi} oncall={(action, args) => call({ action, with: args })} kv={host.kv} />
-				{#if !p.fill}<span class="text-small text-fg-muted">Drawn by the {p.html ? "view" : "mod"} in a sandbox</span>{/if}
+				{#if !p.fill}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Drawn by the {p.html ? "view" : "mod"} in a sandbox</span>{/if}
 			</div>
 		{:else}
 			<EmptyState>This element's file is not in the mod.</EmptyState>
@@ -388,9 +388,9 @@
 		{@render actionButton(p as ViewAction, {}, p.variant ?? "secondary")}
 	{:else if node.type === "menu"}
 		<details class="relative">
-			<summary class="inline-flex h-8 cursor-pointer list-none items-center rounded-control border border-line px-2.5 text-small hover:bg-surface-hover">{bindText(p.label, scope)} ▾</summary>
-			<div class="absolute z-10 mt-1 flex min-w-40 flex-col rounded-panel border border-line bg-surface p-1 shadow-lg" role="menu">
-				{#each p.items as item, i (i)}<button type="button" role="menuitem" class="rounded-control px-2 py-1 text-left text-small hover:bg-surface-hover disabled:opacity-50" disabled={!actionReady(item, scope)} onclick={() => call(item)}>{bindText(item.label ?? item.action, scope)}</button>{/each}
+			<summary class="inline-flex h-8 cursor-pointer list-none items-center rounded-(--r-2) border border-line px-2.5 text-(length:--text-sm)/(--lh) hover:bg-(--hover)">{bindText(p.label, scope)} ▾</summary>
+			<div class="absolute z-10 mt-1 flex min-w-40 flex-col rounded-(--r-3) border border-line bg-(--panel) p-1 shadow-lg" role="menu">
+				{#each p.items as item, i (i)}<button type="button" role="menuitem" class="rounded-(--r-2) px-2 py-1 text-left text-(length:--text-sm)/(--lh) hover:bg-(--hover) disabled:opacity-50" disabled={!actionReady(item, scope)} onclick={() => call(item)}>{bindText(item.label ?? item.action, scope)}</button>{/each}
 			</div>
 		</details>
 	{:else if node.type === "form"}
@@ -405,36 +405,36 @@
 			}}
 		>
 			{#each p.fields as field (field.name)}
-				<label class="flex flex-col gap-1 text-small">
-					<span class="text-fg-muted">{field.label}{field.required ? " *" : ""}</span>
+				<label class="flex flex-col gap-1 text-(length:--text-sm)/(--lh)">
+					<span class="text-(--text-2)">{field.label}{field.required ? " *" : ""}</span>
 					{#if field.input === "textarea"}
-						<textarea class="rounded-control border border-line bg-bg p-2" name={field.name} required={field.required} placeholder={field.placeholder}>{field.value ?? ""}</textarea>
+						<textarea class="rounded-(--r-2) border border-line bg-bg p-2" name={field.name} required={field.required} placeholder={field.placeholder}>{field.value ?? ""}</textarea>
 					{:else if field.input === "select" || field.input === "multiselect"}
-						<select class="h-8 rounded-control border border-line bg-bg px-2" name={field.name} multiple={field.input === "multiselect"} required={field.required}>
+						<select class="h-8 rounded-(--r-2) border border-line bg-bg px-2" name={field.name} multiple={field.input === "multiselect"} required={field.required}>
 							{#each field.options ?? [] as option (option)}<option value={option} selected={field.value === option || (Array.isArray(field.value) && field.value.includes(option))}>{option}</option>{/each}
 						</select>
 					{:else if field.input === "toggle"}
 						<input type="checkbox" name={field.name} checked={Boolean(field.value)} />
 					{:else}
-						<input class="h-8 rounded-control border border-line bg-bg px-2" name={field.name} type={field.input === "secret" ? "password" : field.input === "date" ? "date" : field.input === "number" ? "number" : "text"} autocomplete={field.input === "secret" ? "off" : undefined} required={field.required} placeholder={field.placeholder} value={field.input === "secret" ? "" : (field.value ?? "")} />
+						<input class="h-8 rounded-(--r-2) border border-line bg-bg px-2" name={field.name} type={field.input === "secret" ? "password" : field.input === "date" ? "date" : field.input === "number" ? "number" : "text"} autocomplete={field.input === "secret" ? "off" : undefined} required={field.required} placeholder={field.placeholder} value={field.input === "secret" ? "" : (field.value ?? "")} />
 					{/if}
 				</label>
 			{/each}
 			<div><Button size="sm" variant="primary" type="submit" loading={host.busy?.has(p.submit.action)}>{bindText(p.submit.label ?? "Save", scope)}</Button></div>
 		</form>
 	{:else if node.type === "input" || node.type === "textarea"}
-		<label class="flex min-w-0 flex-col gap-1 text-small">
-			{#if p.label}<span class="text-fg-muted">{bindText(p.label, scope)}</span>{/if}
+		<label class="flex min-w-0 flex-col gap-1 text-(length:--text-sm)/(--lh)">
+			{#if p.label}<span class="text-(--text-2)">{bindText(p.label, scope)}</span>{/if}
 			{#if node.type === "textarea"}
-				<textarea class="rounded-control border border-line bg-bg p-2" value={String(bindData(p.bind, scope) ?? "")} oninput={(e) => host.onbind?.(p.bind, e.currentTarget.value)}></textarea>
+				<textarea class="rounded-(--r-2) border border-line bg-bg p-2" value={String(bindData(p.bind, scope) ?? "")} oninput={(e) => host.onbind?.(p.bind, e.currentTarget.value)}></textarea>
 			{:else}
-				<input class="h-8 rounded-control border border-line bg-bg px-2" placeholder={p.placeholder} value={String(bindData(p.bind, scope) ?? "")} oninput={(e) => host.onbind?.(p.bind, e.currentTarget.value)} />
+				<input class="h-8 rounded-(--r-2) border border-line bg-bg px-2" placeholder={p.placeholder} value={String(bindData(p.bind, scope) ?? "")} oninput={(e) => host.onbind?.(p.bind, e.currentTarget.value)} />
 			{/if}
 		</label>
 	{:else if node.type === "select"}
-		<label class="flex items-center gap-2 text-small">
-			{#if p.label}<span class="text-fg-muted">{bindText(p.label, scope)}</span>{/if}
-			<select class="h-8 rounded-control border border-line bg-bg px-2" value={String(bindData(p.bind, scope) ?? "")} onchange={(e) => host.onbind?.(p.bind, e.currentTarget.value)}>
+		<label class="flex items-center gap-2 text-(length:--text-sm)/(--lh)">
+			{#if p.label}<span class="text-(--text-2)">{bindText(p.label, scope)}</span>{/if}
+			<select class="h-8 rounded-(--r-2) border border-line bg-bg px-2" value={String(bindData(p.bind, scope) ?? "")} onchange={(e) => host.onbind?.(p.bind, e.currentTarget.value)}>
 				{#each p.options as option (option)}<option value={option}>{humanize(option)}</option>{/each}
 			</select>
 		</label>
@@ -454,7 +454,7 @@
 			{#snippet action()}{#if p.action}{@render actionButton(p.action, {}, "secondary")}{/if}{/snippet}
 		</EmptyState>
 	{:else if node.type === "loading"}
-		<p class="text-small text-fg-muted" aria-busy="true">{bindText(p.text ?? "Loading…", scope)}</p>
+		<p class="text-(length:--text-sm)/(--lh) text-(--text-2)" aria-busy="true">{bindText(p.text ?? "Loading…", scope)}</p>
 	{:else if node.type === "error"}
 		<Status label={bindText(p.text, scope)} tone="danger" variant="banner" />
 	{/if}

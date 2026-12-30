@@ -76,34 +76,34 @@
 			<header class="flex flex-wrap items-start gap-x-6 gap-y-3">
 				<div class="flex min-w-0 flex-1 basis-[320px] flex-col gap-2">
 					<h1 class="m-0 flex items-center gap-2 text-h1 font-bold">{#if icon}<Icon name={icon} size={22} />{/if}{title}</h1>
-					{#if lead}<p class="m-0 max-w-[60ch] text-body text-fg-muted" data-overview-lead>{lead}</p>{/if}
+					{#if lead}<p class="m-0 max-w-[60ch] text-(length:--text-md)/(--lh) text-(--text-2)" data-overview-lead>{lead}</p>{/if}
 				</div>
 				{#if onnew && newLabel}<span class="flex flex-none" data-overview-new><Button variant="primary" onclick={onnew}>{newLabel}</Button></span>{/if}
 			</header>
 			{#if items.length > 1}
-				<input type="search" class="w-full max-w-[360px] rounded-control border border-line bg-surface px-3 py-2 text-body text-fg placeholder:text-fg-muted" placeholder="Search {title.toLowerCase()}" aria-label="Search {title.toLowerCase()}" bind:value={query} data-overview-search />
+				<input type="search" class="w-full max-w-[360px] rounded-(--r-2) border border-line bg-(--panel) px-3 py-2 text-(length:--text-md)/(--lh) text-fg placeholder:text-(--text-2)" placeholder="Search {title.toLowerCase()}" aria-label="Search {title.toLowerCase()}" bind:value={query} data-overview-search />
 			{/if}
 			{#if loading && !items.length}
-				<p class="m-0 text-body text-fg-muted" data-overview-loading>Loading…</p>
+				<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)" data-overview-loading>Loading…</p>
 			{:else if !items.length}
-				<p class="m-0 rounded-panel border border-dashed border-line px-6 py-10 text-center text-body text-fg-muted" data-overview-empty>{empty}</p>
+				<p class="m-0 rounded-(--r-3) border border-dashed border-line px-6 py-10 text-center text-(length:--text-md)/(--lh) text-(--text-2)" data-overview-empty>{empty}</p>
 			{:else if !shown.length}
-				<p class="m-0 text-body text-fg-muted" data-overview-none>Nothing matches “{query}”.</p>
+				<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)" data-overview-none>Nothing matches “{query}”.</p>
 			{:else}
 				<ul class="m-0 grid list-none gap-4 p-0 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]" data-overview-grid>
 					{#each shown as item (item.id)}
-						<li class="relative flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface hover:border-line-strong" data-overview-card={item.id} oncontextmenu={(event) => openAt(event, item)}>
+						<li class="relative flex min-w-0 flex-col overflow-hidden p-card interactive" data-overview-card={item.id} oncontextmenu={(event) => openAt(event, item)}>
 							<a href={item.href} class="flex min-w-0 flex-1 flex-col gap-2 text-inherit no-underline" onclick={(event) => onopen && !(event.metaKey || event.ctrlKey || event.shiftKey || event.button) && (event.preventDefault(), onopen(item.href, event))}>
 								{#if item.image !== undefined}
-									<div class="grid aspect-[16/10] w-full place-items-center overflow-hidden border-b border-line bg-surface-sunken" data-overview-preview>
-										{#if item.image}<img src={imageSrc(item.image)} alt="" class="size-full object-cover object-top" loading="lazy" />{:else}<Icon name={icon ?? "file-text"} size={28} class="text-fg-muted" />{/if}
+									<div class="grid aspect-[16/10] w-full place-items-center overflow-hidden border-b border-line bg-(--sunken)" data-overview-preview>
+										{#if item.image}<img src={imageSrc(item.image)} alt="" class="size-full object-cover object-top" loading="lazy" />{:else}<Icon name={icon ?? "file-text"} size={28} class="text-(--text-2)" />{/if}
 									</div>
 								{/if}
 								<div class="flex min-w-0 flex-1 flex-col gap-1.5 px-4 pb-3 pt-3 pr-10">
-									<span class={cx("truncate text-body font-semibold text-fg", item.untitled && "italic")} title={item.title}>{item.title}</span>
-									{#if item.excerpt}<span class="line-clamp-3 text-small text-fg-muted" data-overview-excerpt>{item.excerpt}</span>{/if}
+									<span class={cx("truncate text-(length:--text-md)/(--lh) font-semibold text-fg", item.untitled && "italic")} title={item.title}>{item.title}</span>
+									{#if item.excerpt}<span class="line-clamp-3 text-(length:--text-sm)/(--lh) text-(--text-2)" data-overview-excerpt>{item.excerpt}</span>{/if}
 									{#if item.status || item.meta?.length}
-										<span class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-small text-fg-muted">
+										<span class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 											{#if item.status}<Status label={item.status.label} tone={item.status.tone ?? "neutral"} />{/if}
 											{#each item.meta ?? [] as fact}<span>{fact}</span>{/each}
 										</span>
@@ -111,7 +111,7 @@
 								</div>
 							</a>
 							{#if item.menu && itemMenu}
-								<button type="button" class="absolute right-2 bottom-2 grid size-7 place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Menu for {item.title}" aria-haspopup="menu" data-overview-menu={item.id} onclick={(event) => (menu = menu?.item.id === item.id ? null : { item, anchor: event.currentTarget })}>
+								<button type="button" class="absolute right-2 bottom-2 grid size-7 place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg" aria-label="Menu for {item.title}" aria-haspopup="menu" data-overview-menu={item.id} onclick={(event) => (menu = menu?.item.id === item.id ? null : { item, anchor: event.currentTarget })}>
 									<Icon name="ellipsis" size={14} />
 								</button>
 							{/if}

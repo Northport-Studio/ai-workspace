@@ -19,7 +19,7 @@
 	<div class="flex max-w-[44ch] flex-col items-center gap-3 text-center">
 		<Icon name="puzzle" size={24} />
 		<h1 class="m-0 text-h3 font-semibold">{name} is off</h1>
-		<p class="m-0 text-body text-fg-muted">{name} is turned off here. Turn the {name} mod on in Mods to use it again; nothing it kept was removed.</p>
+		<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">{name} is turned off here. Turn the {name} mod on in Mods to use it again; nothing it kept was removed.</p>
 		<Button variant="primary" size="sm" href={`${base}/mods/${encodeURIComponent(mod)}`}>Open the {name} mod</Button>
 	</div>
 </div>

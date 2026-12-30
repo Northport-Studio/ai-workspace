@@ -30,7 +30,7 @@
 
 	let { commits, selected, dirtyCount, onselect, repoId }: Props = $props();
 
-	const ROW = "flex min-h-9 w-full flex-col justify-center gap-0.5 rounded-control border-none px-2.5 py-1.5 text-left transition-colors duration-150";
+	const ROW = "flex min-h-9 w-full flex-col justify-center gap-0.5 rounded-(--r-2) border-none px-2.5 py-1.5 text-left transition-colors duration-150";
 	/** The commits a span selects: one contiguous run of the list, whichever end it was written from. */
 	const span = $derived.by(() => {
 		if (!selected.startsWith("range:")) return null;
@@ -39,7 +39,7 @@
 		return new Set(commits.slice(Math.min(...ends), Math.max(...ends) + 1).map((commit) => commit.sha));
 	});
 	const isSelected = (value: string) => selected === value || !!span?.has(value);
-	const row = (value: string) => cx(ROW, "group relative", isSelected(value) ? "bg-accent-subtle" : "bg-transparent hover:bg-surface-hover");
+	const row = (value: string) => cx(ROW, "group relative", isSelected(value) ? "bg-accent-subtle" : "bg-transparent hover:bg-(--hover)");
 </script>
 
 <div class="flex flex-col gap-0.5" role="listbox" aria-label="Changes" aria-multiselectable="true" tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=option]")} data-commit-picker>
@@ -47,16 +47,16 @@
 		<button type="button" role="option" aria-selected={selected === "uncommitted"} class={row("uncommitted")} onclick={() => onselect("uncommitted")} data-commit-row="uncommitted">
 			<span class="flex items-center gap-2">
 				<Icon name="pencil" size={16} class="flex-none text-warn-text" />
-				<span class="min-w-0 flex-1 truncate text-small font-medium text-fg">Uncommitted</span>
-				<span class="flex-none text-small tabular-nums text-fg-muted" title="{dirtyCount} {dirtyCount === 1 ? 'file' : 'files'}">{dirtyCount}</span>
+				<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) font-medium text-fg">Uncommitted</span>
+				<span class="flex-none text-(length:--text-sm)/(--lh) tabular-nums text-(--text-2)" title="{dirtyCount} {dirtyCount === 1 ? 'file' : 'files'}">{dirtyCount}</span>
 			</span>
 		</button>
 	{/if}
 	<button type="button" role="option" aria-selected={selected === "all"} class={row("all")} onclick={() => onselect("all")} data-commit-row="all">
 		<span class="flex items-center gap-2">
-			<Icon name="layers" size={16} class="flex-none text-fg-muted" />
-			<span class="min-w-0 flex-1 truncate text-small font-medium text-fg">All changes</span>
-			<span class="flex-none text-small text-fg-muted">{commits.length} commit{commits.length === 1 ? "" : "s"}</span>
+			<Icon name="layers" size={16} class="flex-none text-(--text-2)" />
+			<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) font-medium text-fg">All changes</span>
+			<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{commits.length} commit{commits.length === 1 ? "" : "s"}</span>
 		</span>
 	</button>
 	{#each commits as commit (commit.sha)}
@@ -73,12 +73,12 @@
 		>
 			{#if repoId}<DragHandle />{/if}
 			<span class="flex items-center gap-2">
-				<Icon name="git-commit-horizontal" size={16} class="flex-none text-fg-muted" />
-				<span class="flex-none font-mono text-small text-fg">{commit.short}</span>
-				<span class="min-w-0 flex-1 truncate text-small text-fg">{commit.message}</span>
+				<Icon name="git-commit-horizontal" size={16} class="flex-none text-(--text-2)" />
+				<span class="flex-none font-mono text-(length:--text-sm)/(--lh) text-fg">{commit.short}</span>
+				<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-fg">{commit.message}</span>
 			</span>
 		</button>
 	{:else}
-		<span class="px-2.5 py-1.5 text-small text-fg-muted">No commits yet</span>
+		<span class="px-2.5 py-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">No commits yet</span>
 	{/each}
 </div>

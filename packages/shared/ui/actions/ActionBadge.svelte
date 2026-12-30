@@ -27,8 +27,8 @@
 
 <span
 	class={cx(
-		"inline-flex h-6 flex-none items-center gap-1 whitespace-nowrap rounded-full border px-2 text-small",
-		kind === "agent" ? "border-transparent bg-info-bg text-info-text" : "border-line bg-surface text-fg-muted",
+		"inline-flex h-6 flex-none items-center gap-1 whitespace-nowrap rounded-full border px-2 text-(length:--text-sm)/(--lh)",
+		kind === "agent" ? "border-transparent bg-info-bg text-info-text" : "border-line bg-(--panel) text-(--text-2)",
 		klass,
 	)}
 	data-action-badge={kind}

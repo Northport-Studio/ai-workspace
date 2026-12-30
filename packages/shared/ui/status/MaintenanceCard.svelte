@@ -16,10 +16,10 @@
 
 <article class="flex flex-col gap-1 px-5 py-4">
 	<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-		<h3 class="m-0 min-w-0 flex-1 break-words text-body font-semibold">{maintenance.title}</h3>
+		<h3 class="m-0 min-w-0 flex-1 break-words text-(length:--text-md)/(--lh) font-semibold">{maintenance.title}</h3>
 		<Status label={view.label} tone={view.tone} icon={TONE_ICON[view.tone]} />
 	</div>
-	<div class="flex flex-wrap gap-x-3 gap-y-1 text-small text-fg-muted">
+	<div class="flex flex-wrap gap-x-3 gap-y-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 		<span>Affects {affectedLabel(maintenance.componentIds, components)}</span>
 		<span><time datetime={maintenance.startsAt}>{formatDateTime(maintenance.startsAt)}</time> to <time datetime={maintenance.endsAt}>{formatDateTime(maintenance.endsAt)}</time></span>
 	</div>

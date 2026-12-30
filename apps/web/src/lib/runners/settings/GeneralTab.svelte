@@ -50,13 +50,13 @@
 		<div data-runner-settings-problem><Banner tone="red">{runner.capabilities.dataDirProblem}</Banner></div>
 	{/if}
 	{#if toolProblems.length}
-		<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-runner-tools>
-			<p class="m-0 text-small font-medium text-fg">Missing on this machine</p>
+		<div class="flex min-w-0 flex-col gap-[10px] rounded-(--r-3) border border-line bg-(--panel) px-4 py-3" data-runner-tools>
+			<p class="m-0 text-(length:--text-sm)/(--lh) font-medium text-fg">Missing on this machine</p>
 			{#each toolProblems as problem (problem.text)}
 				<div class="flex min-w-0 flex-col gap-[6px]" data-runner-tool-problem>
-					<p class="m-0 text-small text-fg-muted">{problem.text}. On the machine, run (then yard runner service restart):</p>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{problem.text}. On the machine, run (then yard runner service restart):</p>
 					<div class="flex min-w-0 items-center gap-[8px]">
-						<code class="min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-control bg-surface-hover px-[10px] py-[6px] font-mono text-small text-fg">{problem.command}</code>
+						<code class="min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-(--r-2) bg-(--hover) px-[10px] py-[6px] font-mono text-(length:--text-sm)/(--lh) text-fg">{problem.command}</code>
 						{#if oncopy}<Button variant="secondary" size="sm" onclick={() => oncopy(problem.command)}>Copy</Button>{/if}
 					</div>
 				</div>
@@ -67,9 +67,9 @@
 		<StatTile label="Agents" value={host ? `${host.runningTurns} of ${limit}` : `– of ${limit}`} detail={host ? "running now" : runner.online ? "not reported yet" : "not reported while it is offline"} stale={!host} />
 		<StatTile label="Waiting" value={String(waiting)} stale={!queue}>
 			{#if onqueue}
-				<button type="button" class="w-fit cursor-pointer border-0 bg-transparent p-0 text-left text-small underline-offset-2 hover:underline {waiting > 0 ? 'text-accent-text' : 'text-fg-muted'}" onclick={onqueue}>in the queue</button>
+				<button type="button" class="w-fit cursor-pointer border-0 bg-transparent p-0 text-left text-(length:--text-sm)/(--lh) underline-offset-2 hover:underline {waiting > 0 ? 'text-accent-text' : 'text-(--text-2)'}" onclick={onqueue}>in the queue</button>
 			{:else}
-				<span class="text-small {waiting > 0 ? 'text-accent-text' : 'text-fg-muted'}">in the queue</span>
+				<span class="text-(length:--text-sm)/(--lh) {waiting > 0 ? 'text-accent-text' : 'text-(--text-2)'}">in the queue</span>
 			{/if}
 		</StatTile>
 		{#if runner.hosting.enabled}
@@ -79,12 +79,12 @@
 		{/if}
 	</div>
 	{#if canManage}
-		<div class="flex flex-col gap-[12px] rounded-panel border border-line bg-surface px-4 py-3" data-runner-meters>
+		<div class="flex flex-col gap-[12px] rounded-(--r-3) border border-line bg-(--panel) px-4 py-3" data-runner-meters>
 			{#each [{ label: "CPU", use: cpu, stale: !host }, { label: "Memory", use: memory, stale: !host }, ...(disk ? [{ label: "Disk", use: disk, stale: false }] : [])] as m (m.label)}
 				<div class="flex min-w-0 flex-col gap-[6px]">
-					<div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 text-small">
+					<div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 text-(length:--text-sm)/(--lh)">
 						<span class="font-medium text-fg">{m.label}</span>
-						<span class="text-fg-muted">{m.use.text}</span>
+						<span class="text-(--text-2)">{m.use.text}</span>
 					</div>
 					<Meter label={m.label} value={m.use.value} stale={m.stale} />
 				</div>
@@ -116,10 +116,10 @@
 			{/if}
 		</SettingRow>
 		{#if manualUpdate}
-			<div class="flex min-w-0 flex-col gap-[8px] rounded-panel border border-line bg-surface px-4 py-3" data-runner-manual-update>
-				<p class="m-0 text-small text-fg-muted">{manualUpdate.text}</p>
+			<div class="flex min-w-0 flex-col gap-[8px] rounded-(--r-3) border border-line bg-(--panel) px-4 py-3" data-runner-manual-update>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{manualUpdate.text}</p>
 				<div class="flex min-w-0 items-center gap-[8px]">
-					<code class="min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-control bg-surface-hover px-[10px] py-[6px] font-mono text-small text-fg">{manualUpdate.command}</code>
+					<code class="min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-(--r-2) bg-(--hover) px-[10px] py-[6px] font-mono text-(length:--text-sm)/(--lh) text-fg">{manualUpdate.command}</code>
 					{#if oncopy}<Button variant="secondary" size="sm" onclick={() => oncopy(manualUpdate.command)}>Copy</Button>{/if}
 				</div>
 			</div>

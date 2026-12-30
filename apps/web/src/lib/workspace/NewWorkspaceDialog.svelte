@@ -46,9 +46,9 @@
 	<DialogHeader title="New workspace" />
 	<DialogBody class="gap-[14px] pt-1.5 pb-4">
 		<TextField value={name} name="workspace-name" placeholder="Workspace name, e.g. Asset library" ariaLabel="Workspace name" autofocus oninput={(value) => (name = value)} onenter={submit} />
-		{#if looksLikeDomain(name)}<p class="m-0 text-small text-warn-text" data-name-lookalike>{LOOKALIKE_NAME_WARNING}</p>{/if}
+		{#if looksLikeDomain(name)}<p class="m-0 text-(length:--text-sm)/(--lh) text-warn-text" data-name-lookalike>{LOOKALIKE_NAME_WARNING}</p>{/if}
 
-		<span class="text-small font-medium text-fg-muted">Where it runs</span>
+		<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Where it runs</span>
 		{#if !loaded}
 			<div class="flex justify-center py-[14px]"><Spinner size={14} /></div>
 		{:else}
@@ -56,17 +56,17 @@
 				<RunnerPicker label="Where it runs" runners={offered.map((r) => runnerChoice(r))} value={runnerId} defaultId={online.find(isOfficial)?.id ?? null} onchange={(id) => (picked = id)} />
 			{/if}
 			{#if online.length === 0}
-				<p class="m-0 rounded-panel border border-dashed border-line-strong p-[12px] text-small text-fg-muted" data-no-runner>
+				<p class="m-0 rounded-(--r-3) border border-dashed border-line-strong p-[12px] text-(length:--text-sm)/(--lh) text-(--text-2)" data-no-runner>
 					{offered.length ? "None of the computers is online." : "No computer yet."} A workspace needs a running one to hold its files.
 					<a href={connectHref} class="whitespace-nowrap text-accent-text underline">Connect a machine</a>
 				</p>
 			{:else}
-				<p class="m-0 text-small text-fg-muted">Change it later in workspace settings. Your own machine? <a href={connectHref} class="text-accent-text underline-offset-2 hover:underline">Connect a machine</a></p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Change it later in workspace settings. Your own machine? <a href={connectHref} class="text-accent-text underline-offset-2 hover:underline">Connect a machine</a></p>
 			{/if}
 		{/if}
 
 		{#if buckets.length > 1}
-			<span class="text-small font-medium text-fg-muted">Where its files are kept</span>
+			<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Where its files are kept</span>
 			<div role="radiogroup" aria-label="Storage bucket" class="flex flex-col gap-[6px]" data-bucket-choice>
 				{#each buckets as option (option.id)}
 					<SettingRow variant="radio" label={option.name} description="{option.provider}{option.scope === 'org' ? ', this organization' : ', provided by this instance'}" selected={option.id === bucketId} onselect={() => (bucketPicked = option.id)} />
@@ -75,13 +75,13 @@
 		{/if}
 
 		{#if hasGpu}
-			<div class="flex items-center rounded-panel bg-bg px-[12px] py-[10px] text-small text-fg">
+			<div class="flex items-center rounded-(--r-3) bg-bg px-[12px] py-[10px] text-(length:--text-sm)/(--lh) text-fg">
 				<Checkbox checked={useGpu} label="Give this workspace's containers the GPU" onchange={(checked) => (useGpu = checked)} />
 			</div>
 		{/if}
 
 
-		{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}
+		{#if error}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{error}</p>{/if}
 	</DialogBody>
 	<DialogFooter>
 		<Button variant="secondary" size="md" disabled={busy} onclick={() => onclose()}>Cancel</Button>

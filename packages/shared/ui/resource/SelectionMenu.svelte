@@ -38,7 +38,7 @@
 
 	let question = $state("");
 	let unfolded = $state(false);
-	const ROW = "flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-control border-none bg-transparent px-2.5 text-left text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11";
+	const ROW = "flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-(--r-2) border-none bg-transparent px-2.5 text-left text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover) max-sm:min-h-11";
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -46,7 +46,7 @@
 	role="dialog"
 	aria-label="What to do with the selection"
 	tabindex="-1"
-	class="fixed z-50 flex w-[340px] max-w-[calc(100vw-16px)] flex-col gap-0.5 rounded-panel border border-line bg-surface p-1.5 shadow-overlay"
+	class="fixed z-50 flex w-[340px] max-w-[calc(100vw-16px)] flex-col gap-0.5 rounded-(--r-3) border border-line bg-(--panel) p-1.5 shadow-overlay"
 	style="left:{x}px;top:{y}px"
 	data-selection-menu
 	onkeydown={(event) => {
@@ -55,7 +55,7 @@
 >
 	<div class="px-1 pb-1"><ResourceChip {ref} size="sm" /></div>
 	<input
-		class="mb-1 h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-body text-fg placeholder:text-fg-muted"
+		class="mb-1 h-11 w-full rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-md)/(--lh) text-fg placeholder:text-(--text-2)"
 		placeholder="Ask about {about}"
 		aria-label="Ask about {about}"
 		data-selection-ask

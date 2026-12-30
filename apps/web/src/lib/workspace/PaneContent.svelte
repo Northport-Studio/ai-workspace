@@ -24,7 +24,7 @@
 	const slug = $derived(paneProject(ref));
 	const project = $derived(slug ? (session.containerState?.bySlug(slug) ?? null) : null);
 	const workspaceId = $derived(session.workspace?.id ?? "");
-	const LINK = "text-small text-accent-text underline underline-offset-2 hover:text-fg";
+	const LINK = "text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:text-fg";
 
 	const target = $derived(entry.view === "file" ? { path: ref.id, ...(ref.repo?.lines ? { line: ref.repo.lines.from } : {}) } : null);
 
@@ -37,32 +37,32 @@
 	</div>
 {:else if entry.view === "report"}
 	<div class="min-h-0 flex-1 overflow-y-auto p-4" data-scroll>
-		{#if project}<ReportCard {session} container={project} {base} />{:else}<p class="m-0 text-body text-fg-muted">This project's report is on its page: Expand opens it.</p>{/if}
+		{#if project}<ReportCard {session} container={project} {base} />{:else}<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">This project's report is on its page: Expand opens it.</p>{/if}
 	</div>
 {:else if entry.view === "project"}
 	<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-5 max-sm:p-4" data-scroll data-pane-project={ref.id}>
 		{#if project}
 			{@const status = projectStatus(project)}
 			<h2 class="m-0 text-h3 font-bold text-fg [overflow-wrap:anywhere]">{project.title}</h2>
-			<span class="flex text-small"><Status variant="plain" label={status.label} tone={status.tone} /></span>
+			<span class="flex text-(length:--text-sm)/(--lh)"><Status variant="plain" label={status.label} tone={status.tone} /></span>
 			{#each project.repos.filter((repo) => !repo.worktreeRemoved) as repo (repo.linkId)}
-				<p class="m-0 truncate font-mono text-small text-fg-muted">{repo.fullName} · {repo.branch}</p>
+				<p class="m-0 truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{repo.fullName} · {repo.branch}</p>
 			{/each}
 			<div class="flex flex-wrap items-center gap-3">
 				<a class={LINK} href={fileHref(base, project.slug, { root: "", path: "spec.md" })} data-pane-project-spec>spec.md</a>
 				{#if project.reportAt}<a class={LINK} href={`${projectViewHref(base, project.slug, "overview")}#report`} data-pane-project-report>Report</a>{/if}
 			</div>
 		{:else}
-			<p class="m-0 text-body text-fg-muted">This project is closed, or not in this workspace's list.</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">This project is closed, or not in this workspace's list.</p>
 			<span class="self-start"><Button variant="secondary" size="sm" href={entry.href} external>Open it</Button></span>
 		{/if}
 	</div>
 {:else if entry.view === "commit"}
 	<div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-4" data-scroll data-pane-commit={ref.id}>
 		{#if !diff || diff.loading}
-			<span class="flex items-center gap-2 text-small text-fg-muted"><Spinner />Loading changes…</span>
+			<span class="flex items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner />Loading changes…</span>
 		{:else if diff.error}
-			<p class="m-0 text-small text-danger-text" role="alert">{diff.error}</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{diff.error}</p>
 		{:else}
 			{#each diff.files as file (file.path)}
 				{@const body = diff.diffs.get(file.path)}
@@ -70,7 +70,7 @@
 					{#if body && !body.loading}<DiffLines lines={body.lines} numbers wrap />{/if}
 				</DiffFile>
 			{:else}
-				<span class="text-small text-fg-muted">This commit changed no files.</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">This commit changed no files.</span>
 			{/each}
 		{/if}
 	</div>

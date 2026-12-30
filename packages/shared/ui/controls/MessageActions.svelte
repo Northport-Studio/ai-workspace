@@ -47,7 +47,7 @@
 </script>
 
 <div
-	class="flex items-center gap-0.5 rounded-control border border-line bg-surface p-0.5 shadow-overlay transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-sm:opacity-100 {open ? 'opacity-100' : 'opacity-0'}"
+	class="flex items-center gap-0.5 rounded-(--r-2) border border-line bg-(--panel) p-0.5 shadow-overlay transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-sm:opacity-100 {open ? 'opacity-100' : 'opacity-0'}"
 	role="toolbar"
 	aria-label="Message actions"
 	data-message-actions
@@ -67,7 +67,7 @@
 			{#each QUICK_REACTIONS as emoji (emoji)}
 				<button
 					type="button"
-					class="rounded-control px-1.5 py-1 text-base hover:bg-surface-hover focus-visible:bg-surface-hover"
+					class="rounded-(--r-2) px-1.5 py-1 text-base hover:bg-(--hover) focus-visible:bg-(--hover)"
 					aria-label={`React with ${emoji}`}
 					onclick={() => {
 						reacting = false;

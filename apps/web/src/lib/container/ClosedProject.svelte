@@ -115,7 +115,7 @@
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={pageWidth} data-container-state="closed">
 	<div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-scroll data-project-page="closed">
 		<div class="mx-auto flex w-full max-w-[960px] flex-col gap-4 px-5 pb-16 pt-5 max-sm:px-4 max-sm:pt-4">
-			<p class="m-0 text-body text-fg-muted" data-closed-note>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)" data-closed-note>
 				This project is finished. Its worktrees and its box were removed; its spec, its context and what it made are kept to read.
 				{canEdit ? "Reopening checks its worktrees out again." : session.runnerOnline ? "Someone who can edit this workspace can reopen it." : "It can be reopened when the computer is back online."}
 				<a href={base} class="text-accent-text underline underline-offset-2">Back to the workspace</a>
@@ -149,7 +149,7 @@
 							{#if line.pr}<a href={line.pr.url} target="_blank" rel="noopener noreferrer" class="inline-flex min-h-6 items-center gap-1 text-accent-text underline underline-offset-2 max-sm:min-h-11" data-worktree-pr={repo.pr?.state}>#{line.pr.number}, {line.pr.label.toLowerCase()}</a>{/if}
 						{/snippet}</ResourceRow>
 					{:else}
-						<p class="m-0 px-4 py-3 text-body text-fg-muted" data-worktrees-state="empty">No repository was attached: the agent worked in the project's own files.</p>
+						<p class="m-0 px-4 py-3 text-(length:--text-md)/(--lh) text-(--text-2)" data-worktrees-state="empty">No repository was attached: the agent worked in the project's own files.</p>
 					{/each}
 				</ListSection>
 			</div>
@@ -157,15 +157,15 @@
 			<div id="context" data-project-section="context">
 				<ListSection label="Context" count={archive ? contextCount(linked.length) : ""} open={!folded.has("context")} ontoggle={() => fold("context")}>
 					{#if loading}
-						<p class="m-0 flex items-center gap-2 px-4 py-3 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />Reading the archive.</p>
+						<p class="m-0 flex items-center gap-2 px-4 py-3 text-(length:--text-md)/(--lh) text-(--text-2)" role="status" data-context-state="loading"><Spinner size={14} />Reading the archive.</p>
 					{:else if error}
-						<p class="m-0 px-4 py-3 text-body text-fg-muted" data-context-state="error">{error}</p>
+						<p class="m-0 px-4 py-3 text-(length:--text-md)/(--lh) text-(--text-2)" data-context-state="error">{error}</p>
 					{:else}
 						{#each linked as block (block.id)}
 							<ResourceRow variant="section" tag={BLOCK_KIND[block.type] ?? "Block"} label={block.title || "Untitled"} mono={block.type === "code" || block.type === "file"} aside={block.detail ? [block.detail] : []} data={{ "data-context-block": block.id }} />
 						{/each}
 						{#if linked.length === 0}
-							<p class="m-0 px-4 py-3 text-body text-fg-muted" data-context-state="empty">Nothing was linked to this project.</p>
+							<p class="m-0 px-4 py-3 text-(length:--text-md)/(--lh) text-(--text-2)" data-context-state="empty">Nothing was linked to this project.</p>
 						{/if}
 					{/if}
 				</ListSection>

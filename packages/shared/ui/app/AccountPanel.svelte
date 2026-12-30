@@ -82,11 +82,11 @@
 </script>
 
 {#snippet row(link: AccountPanelLink)}
-	{@const klass = cx("flex items-center gap-2.5 rounded-control border-none bg-transparent px-2.5 text-left text-body text-fg no-underline hover:bg-surface-hover", phone ? "min-h-11" : "min-h-9 py-1.5")}
+	{@const klass = cx("flex items-center gap-2.5 rounded-(--r-2) border-none bg-transparent px-2.5 text-left text-(length:--text-md)/(--lh) text-fg no-underline hover:bg-(--hover)", phone ? "min-h-11" : "min-h-9 py-1.5")}
 	{#snippet inner()}
-		<Icon name={link.icon} size={16} class="flex-none text-fg-muted" /><span class="min-w-0 flex-1 truncate">{link.label}</span>
-		{#if link.external}<Icon name="external-link" size={14} class="flex-none text-fg-muted" />{/if}
-		{#if link.kbd && !phone}<kbd class="rounded-control border border-line px-1.5 text-small text-fg-muted">{link.kbd}</kbd>{/if}
+		<Icon name={link.icon} size={16} class="flex-none text-(--text-2)" /><span class="min-w-0 flex-1 truncate">{link.label}</span>
+		{#if link.external}<Icon name="external-link" size={14} class="flex-none text-(--text-2)" />{/if}
+		{#if link.kbd && !phone}<kbd class="rounded-(--r-2) border border-line px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">{link.kbd}</kbd>{/if}
 	{/snippet}
 	{#if link.href}
 		<a href={link.href} class={klass} target={link.external ? "_blank" : undefined} rel={link.external ? "noopener noreferrer" : undefined} data-account-item={link.id} onclick={() => choose(link)}>{@render inner()}</a>
@@ -100,24 +100,24 @@
 		<Avatar name={user.name} seed={user.id} size={44} />
 		<div class="min-w-0 flex-1">
 			<p class="m-0 truncate font-semibold text-fg" title={user.name}>{user.name}</p>
-			<p class="m-0 truncate text-small text-fg-muted" title={user.email}>{user.email}</p>
+			<p class="m-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)" title={user.email}>{user.email}</p>
 		</div>
 	</div>
 	{#if org}
-		<div class="mx-3 mb-2 flex flex-col gap-2 rounded-control bg-bg-subtle p-3" data-account-org>
+		<div class="mx-3 mb-2 flex flex-col gap-2 rounded-(--r-2) bg-bg-subtle p-3" data-account-org>
 			<div class="flex items-center gap-2.5">
 				<Avatar name={org.name} seed={org.id} size={32} square />
 				<div class="min-w-0 flex-1">
 					<p class="m-0 truncate font-medium text-fg">{org.name}</p>
-					<p class="m-0 truncate text-small text-fg-muted">{org.detail}</p>
+					<p class="m-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{org.detail}</p>
 				</div>
-				{#if onswitch}<button type="button" class={cx("flex-none rounded-control border-none bg-transparent px-1 text-small font-medium text-accent-text hover:underline", phone && "min-h-11")} onclick={() => (close(false), onswitch())}>Switch</button>{/if}
+				{#if onswitch}<button type="button" class={cx("flex-none rounded-(--r-2) border-none bg-transparent px-1 text-(length:--text-sm)/(--lh) font-medium text-accent-text hover:underline", phone && "min-h-11")} onclick={() => (close(false), onswitch())}>Switch</button>{/if}
 			</div>
 			{#if orgLinks.length}
 				<div class="grid grid-cols-2 gap-1">
 					{#each orgLinks as link (link.id)}
-						<a href={link.href} class={cx("flex items-center gap-2 rounded-control bg-surface px-2.5 text-small font-medium text-fg no-underline hover:bg-surface-hover", phone ? "h-11" : "h-9")} data-account-item={link.id} onclick={() => choose(link)}>
-							<Icon name={link.icon} size={14} class="flex-none text-fg-muted" /><span class="truncate">{link.label}</span>
+						<a href={link.href} class={cx("flex items-center gap-2 rounded-(--r-2) bg-(--panel) px-2.5 text-(length:--text-sm)/(--lh) font-medium text-fg no-underline hover:bg-(--hover)", phone ? "h-11" : "h-9")} data-account-item={link.id} onclick={() => choose(link)}>
+							<Icon name={link.icon} size={14} class="flex-none text-(--text-2)" /><span class="truncate">{link.label}</span>
 						</a>
 					{/each}
 				</div>
@@ -125,17 +125,17 @@
 		</div>
 	{/if}
 	<div class="flex flex-col px-1 pb-1">
-		<p class="m-0 px-3 pb-1 pt-1 text-small font-medium text-fg-muted">You</p>
+		<p class="m-0 px-3 pb-1 pt-1 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">You</p>
 		{#each youLinks as link (link.id)}{@render row(link)}{/each}
 		<div class={cx("flex items-center gap-2.5 px-2.5", phone ? "min-h-11" : "min-h-9 py-1.5")} data-account-theme>
-			<Icon name="sun" size={16} class="flex-none text-fg-muted" /><span class="flex-1 text-body text-fg" id="account-theme-label">Theme</span>
-			<span class="flex rounded-control border border-line p-0.5" role="radiogroup" aria-labelledby="account-theme-label">
+			<Icon name="sun" size={16} class="flex-none text-(--text-2)" /><span class="flex-1 text-(length:--text-md)/(--lh) text-fg" id="account-theme-label">Theme</span>
+			<span class="flex rounded-(--r-2) border border-line p-0.5" role="radiogroup" aria-labelledby="account-theme-label">
 				{#each THEMES as t (t.id)}
 					<button
 						type="button"
 						role="radio"
 						aria-checked={theme === t.id}
-						class={cx("rounded-control border-none px-2 text-small", phone ? "h-9" : "h-6", theme === t.id ? "bg-surface-active font-medium text-fg" : "bg-transparent text-fg-muted hover:text-fg")}
+						class={cx("rounded-(--r-2) border-none px-2 text-(length:--text-sm)/(--lh)", phone ? "h-9" : "h-6", theme === t.id ? "bg-(--press) font-medium text-fg" : "bg-transparent text-(--text-2) hover:text-fg")}
 						onclick={() => ontheme(t.id)}>{t.label}</button
 					>
 				{/each}
@@ -157,7 +157,7 @@
 	aria-haspopup="dialog"
 	aria-expanded={open}
 	title={user.name}
-	class={asRow ? cx("flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg", phone && "h-11", open ? "bg-surface-active" : "hover:bg-surface-hover") : cx("relative flex flex-none items-center gap-2.5 rounded-full border-none transition-colors duration-150", phone ? "size-11 justify-center" : "h-10 py-1 pl-1 pr-2", open ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover")}
+	class={asRow ? cx("flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-(--r-2) border-none bg-transparent px-2 text-left text-(length:--text-sm)/(--lh) font-medium text-fg", phone && "h-11", open ? "bg-(--press)" : "hover:bg-(--hover)") : cx("relative flex flex-none items-center gap-2.5 rounded-full border-none transition-colors duration-150", phone ? "size-11 justify-center" : "h-10 py-1 pl-1 pr-2", open ? "bg-(--press)" : "bg-transparent hover:bg-(--hover)")}
 	data-account-menu
 	onclick={() => ontoggle(!open)}
 >
@@ -167,9 +167,9 @@
 	{:else}
 		<span class="relative flex">
 			<Avatar name={user.name} seed={user.id} size={28} />
-			{#if org}<span class="absolute -bottom-1.5 -right-2 flex rounded-control border-2 border-bg"><Avatar name={org.name} seed={org.id} size={14} square letters={1} /></span>{/if}
+			{#if org}<span class="absolute -bottom-1.5 -right-2 flex rounded-(--r-2) border-2 border-bg"><Avatar name={org.name} seed={org.id} size={14} square letters={1} /></span>{/if}
 		</span>
-		{#if !phone}<Icon name="chevron-down" size={16} class="text-fg-muted" />{/if}
+		{#if !phone}<Icon name="chevron-down" size={16} class="text-(--text-2)" />{/if}
 	{/if}
 </button>
 

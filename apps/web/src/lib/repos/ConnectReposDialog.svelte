@@ -71,7 +71,7 @@
 		<AddRepoPanel {github} {repos} {workspace} onreconnect={reconnect} />
 	</DialogBody>
 	<DialogFooter justify="between">
-		<span class="text-small text-fg-muted">{inWorkspace.size === 0 ? "None in this workspace yet" : `${inWorkspace.size} in this workspace`}</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{inWorkspace.size === 0 ? "None in this workspace yet" : `${inWorkspace.size} in this workspace`}</span>
 		<Button variant="secondary" size="sm" onclick={onclose}>Done</Button>
 	</DialogFooter>
 </Modal>

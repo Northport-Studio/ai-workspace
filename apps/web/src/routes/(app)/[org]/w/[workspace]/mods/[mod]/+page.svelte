@@ -117,9 +117,9 @@
 <div class="min-h-0 min-w-0 flex-1 overflow-y-auto" data-view="mod" data-scroll>
 	<div class="mx-auto flex w-full max-w-[1280px] flex-col gap-4 px-6 pb-16 pt-6 max-sm:px-4 max-sm:pt-4">
 		{#if model.error}
-			<p class="m-0 text-body text-danger-text" role="alert">{model.error}</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-danger-text" role="alert">{model.error}</p>
 		{:else if !mod}
-			<p class="m-0 text-body text-fg-muted">Loading…</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">Loading…</p>
 		{:else}
 			<ModHeader
 				{mod}

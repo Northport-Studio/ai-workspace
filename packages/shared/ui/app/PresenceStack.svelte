@@ -75,13 +75,13 @@
 			<div class="min-w-0 flex-1">
 				<p class="m-0 truncate font-semibold text-fg">{person.name}</p>
 				<div class="mt-1 flex flex-wrap gap-1.5">
-					<span class="inline-flex h-6 items-center rounded-control bg-ok-bg px-2 text-small font-medium text-ok-text">Online</span>
-					{#if person.role}<span class="inline-flex h-6 items-center rounded-control bg-surface-hover px-2 text-small font-medium text-fg-muted">{person.role}</span>{/if}
+					<span class="inline-flex h-6 items-center rounded-(--r-2) bg-ok-bg px-2 text-(length:--text-sm)/(--lh) font-medium text-ok-text">Online</span>
+					{#if person.role}<span class="inline-flex h-6 items-center rounded-(--r-2) bg-(--hover) px-2 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{person.role}</span>{/if}
 				</div>
 			</div>
 		</div>
 		{#if person.where}
-			<p class="m-0 flex items-start gap-2 rounded-control bg-bg-subtle p-2.5 text-small text-fg"><Icon name="mouse-pointer-2" size={14} class="mt-0.5 flex-none text-fg-muted" />{person.where}</p>
+			<p class="m-0 flex items-start gap-2 rounded-(--r-2) bg-bg-subtle p-2.5 text-(length:--text-sm)/(--lh) text-fg"><Icon name="mouse-pointer-2" size={14} class="mt-0.5 flex-none text-(--text-2)" />{person.where}</p>
 		{/if}
 		{#if person.href}
 			<Button variant="secondary" size="md" href={person.href} onclick={() => ((hovered = null), ontoggle(false))}><Icon name="mouse-pointer-2" size={16} />Go to {person.name.split(" ")[0]}</Button>
@@ -92,28 +92,28 @@
 {#if phone}
 	<button
 		type="button"
-		class="flex h-11 min-w-11 flex-none items-center justify-center gap-1.5 rounded-full border-none bg-transparent px-1 hover:bg-surface-hover"
+		class="flex h-11 min-w-11 flex-none items-center justify-center gap-1.5 rounded-full border-none bg-transparent px-1 hover:bg-(--hover)"
 		aria-label="{people.length} here now"
 		aria-haspopup="dialog"
 		aria-expanded={open}
 		data-presence
 		onclick={() => ontoggle(!open)}
 	>
-		{#if others[0]}{@render face(others[0], 24)}{:else}<Icon name="users" size={18} class="text-fg-muted" />{/if}
-		<span class="grid h-7 min-w-7 place-items-center rounded-full bg-surface-active px-2 text-small font-medium text-fg">{people.length}</span>
+		{#if others[0]}{@render face(others[0], 24)}{:else}<Icon name="users" size={18} class="text-(--text-2)" />{/if}
+		<span class="grid h-7 min-w-7 place-items-center rounded-full bg-(--press) px-2 text-(length:--text-sm)/(--lh) font-medium text-fg">{people.length}</span>
 	</button>
 	{#if open}
 		<Sheet title="Here now · {people.length}" placement="bottom" onclose={() => ontoggle(false)} data={{ "data-presence-sheet": "" }}>
 			<ul class="m-0 flex list-none flex-col gap-1 p-0 px-2 pb-2">
 				{#each [...others, ...people.filter((p) => p.you)] as person (person.id)}
-					<li class="flex items-center gap-3 rounded-control px-2 py-2">
+					<li class="flex items-center gap-3 rounded-(--r-2) px-2 py-2">
 						{@render face(person, 36)}
 						<span class="flex min-w-0 flex-1 flex-col">
-							<span class="truncate font-medium text-fg">{person.name}{#if person.you}<span class="font-normal text-fg-muted">&nbsp;(you)</span>{/if}{#if person.role}<span class="font-normal text-fg-muted">&nbsp;· {person.role}</span>{/if}</span>
-							{#if person.where}<span class="truncate text-small text-fg-muted">{person.where}</span>{/if}
+							<span class="truncate font-medium text-fg">{person.name}{#if person.you}<span class="font-normal text-(--text-2)">&nbsp;(you)</span>{/if}{#if person.role}<span class="font-normal text-(--text-2)">&nbsp;· {person.role}</span>{/if}</span>
+							{#if person.where}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{person.where}</span>{/if}
 						</span>
 						{#if person.href && !person.you}
-							<a href={person.href} class="flex min-h-11 flex-none items-center gap-1.5 rounded-control border border-line-strong px-3 text-small font-medium text-fg no-underline" onclick={() => ontoggle(false)}>Go to</a>
+							<a href={person.href} class="flex min-h-11 flex-none items-center gap-1.5 rounded-(--r-2) border border-line-strong px-3 text-(length:--text-sm)/(--lh) font-medium text-fg no-underline" onclick={() => ontoggle(false)}>Go to</a>
 						{/if}
 					</li>
 				{/each}
@@ -142,7 +142,7 @@
 			</button>
 		{/each}
 		{#if extra > 0}
-			<button bind:this={moreAnchor} type="button" class="ml-1 h-8 rounded-control border-none bg-transparent px-1.5 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="{extra} more here" aria-expanded={open} onclick={() => ontoggle(!open)}>+{extra}</button>
+			<button bind:this={moreAnchor} type="button" class="ml-1 h-8 rounded-(--r-2) border-none bg-transparent px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg" aria-label="{extra} more here" aria-expanded={open} onclick={() => ontoggle(!open)}>+{extra}</button>
 		{/if}
 	</div>
 	{#if hovered}
@@ -152,7 +152,7 @@
 			role="dialog"
 			aria-label={hovered.person.name}
 			tabindex="-1"
-			class="z-[70] w-[300px] rounded-panel border border-line bg-surface p-4 text-fg shadow-overlay"
+			class="z-[70] w-[300px] rounded-(--r-3) border border-line bg-(--panel) p-4 text-fg shadow-overlay"
 			onmouseenter={keep}
 			onmouseleave={leave}
 		>
@@ -166,15 +166,15 @@
 			role="dialog"
 			aria-label="Here now"
 			tabindex="-1"
-			class="z-[70] flex max-h-[420px] w-[320px] flex-col overflow-y-auto rounded-panel border border-line bg-surface p-2 text-fg shadow-overlay"
+			class="z-[70] flex max-h-[420px] w-[320px] flex-col overflow-y-auto rounded-(--r-3) border border-line bg-(--panel) p-2 text-fg shadow-overlay"
 		>
-			<p class="m-0 px-2 pb-1 pt-1 text-small font-medium text-fg-muted">Here now · {people.length}</p>
+			<p class="m-0 px-2 pb-1 pt-1 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Here now · {people.length}</p>
 			{#each people as person (person.id)}
-				<svelte:element this={person.href && !person.you ? "a" : "div"} href={person.href && !person.you ? person.href : undefined} class="flex items-center gap-3 rounded-control px-2 py-2 text-fg no-underline hover:bg-surface-hover" onclick={() => ontoggle(false)} role={person.href && !person.you ? undefined : "presentation"}>
+				<svelte:element this={person.href && !person.you ? "a" : "div"} href={person.href && !person.you ? person.href : undefined} class="flex items-center gap-3 rounded-(--r-2) px-2 py-2 text-fg no-underline hover:bg-(--hover)" onclick={() => ontoggle(false)} role={person.href && !person.you ? undefined : "presentation"}>
 					{@render face(person, 28)}
 					<span class="flex min-w-0 flex-1 flex-col">
-						<span class="truncate font-medium">{person.name}{#if person.you}<span class="font-normal text-fg-muted">&nbsp;(you)</span>{/if}</span>
-						{#if person.where}<span class="truncate text-small text-fg-muted">{person.where}</span>{/if}
+						<span class="truncate font-medium">{person.name}{#if person.you}<span class="font-normal text-(--text-2)">&nbsp;(you)</span>{/if}</span>
+						{#if person.where}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{person.where}</span>{/if}
 					</span>
 				</svelte:element>
 			{/each}

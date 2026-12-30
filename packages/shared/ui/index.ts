@@ -31,3 +31,6 @@ export * from "./objects.ts";
 export * from "./layout.ts";
 export * from "./data.ts";
 export * from "./rich.ts";
+// F27: code (diffs, conflicts, git).
+export * from "./diff.ts";
+export * from "./git.ts";

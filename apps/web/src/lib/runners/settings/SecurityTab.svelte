@@ -49,19 +49,19 @@
 
 <SettingsSection title="Token" description="The token connects the machine to Yard.">
 	{#if rotated}
-		<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-runner-rotated="delivered">
+		<div class="flex flex-col gap-[10px] rounded-(--r-3) border border-line bg-(--panel) px-4 py-3" data-runner-rotated="delivered">
 			<Banner>{runner.name} saved the new token and stays connected. Nothing to do on the machine.</Banner>
 			{#if rotated.fromEnv}
-				<p class="m-0 text-small text-fg-muted">
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">
 					This computer reads its token from RUNNER_TOKEN. It keeps working, also after a restart, but set the new value where it is configured when convenient. It is shown only now.
 				</p>
 				<div class="flex min-w-0 flex-col gap-[6px]" data-runner-machine={mode}>
 					<div class="max-w-full overflow-x-auto"><Segmented items={MODES} value={mode} onchange={(v) => ((mode = v as MachineMode), saveMachineMode(mode))} label="Which machine" /></div>
-					<span class="text-small text-fg-muted">{mode === "multi" ? "Moving it to a machine that is already a Yard computer for another organization: run this there instead of setting RUNNER_TOKEN." : "Set this in the computer's compose file or environment."}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{mode === "multi" ? "Moving it to a machine that is already a Yard computer for another organization: run this there instead of setting RUNNER_TOKEN." : "Set this in the computer's compose file or environment."}</span>
 				</div>
-				<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{rotatedText}</code>
+				<code class="select-all whitespace-pre-wrap break-all rounded-(--r-3) border border-line bg-bg p-[12px] font-mono text-(length:--text-sm)/(--lh) text-fg">{rotatedText}</code>
 			{/if}
-			<div class="flex flex-wrap items-center gap-[8px] text-small text-fg-muted">
+			<div class="flex flex-wrap items-center gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)">
 				{#if rotated.fromEnv}<Button variant="secondary" size="sm" onclick={() => oncopy(rotatedText)}>Copy</Button>{/if}
 				<span>Rotated just now{rotatedBy ? ` by ${rotatedBy}` : ""}</span>
 			</div>

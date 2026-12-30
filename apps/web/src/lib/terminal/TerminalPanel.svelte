@@ -15,7 +15,7 @@
 	const list = $derived(view.list);
 	const current = $derived(view.current);
 	const settingUp = $derived(view.settingUp);
-	const TAB = "h-8 flex-none whitespace-nowrap rounded-control border-none px-[10px] text-small transition-colors duration-100";
+	const TAB = "h-8 flex-none whitespace-nowrap rounded-(--r-2) border-none px-[10px] text-(length:--text-sm)/(--lh) transition-colors duration-100";
 </script>
 
 {#snippet tabStrip()}
@@ -26,7 +26,7 @@
 					{@const active = current?.key === tab.key}
 					{@const closable = list.closable(tab)}
 					{@const name = tab.agent ? agentTabTitle(tab.title) : tab.title}
-					<span class={["flex flex-none items-center rounded-control transition-colors duration-100", active ? "bg-surface-hover text-fg" : "text-fg-muted hover:text-fg"]} data-terminal-tab={tab.agent ? "agent" : "shell"} data-terminal-tab-chat={tab.agent?.chatId}>
+					<span class={["flex flex-none items-center rounded-(--r-2) transition-colors duration-100", active ? "bg-(--hover) text-fg" : "text-(--text-2) hover:text-fg"]} data-terminal-tab={tab.agent ? "agent" : "shell"} data-terminal-tab-chat={tab.agent?.chatId}>
 						<button
 							type="button"
 							role="tab"
@@ -45,7 +45,7 @@
 								: undefined}
 						>
 							{#if tab.agent}
-								<span class="inline-flex h-6 flex-none items-center gap-[4px] rounded-control border border-line px-[6px] text-small text-fg-muted" data-terminal-agent-badge><Icon name="square-terminal" size={14} />Agent</span>
+								<span class="inline-flex h-6 flex-none items-center gap-[4px] rounded-(--r-2) border border-line px-[6px] text-(length:--text-sm)/(--lh) text-(--text-2)" data-terminal-agent-badge><Icon name="square-terminal" size={14} />Agent</span>
 								<span class="max-w-[220px] truncate">{name}</span>
 								{#if view.agentWorking(tab)}<Status variant="icon" tone="info" label="Agent working" />{/if}
 							{:else}
@@ -53,22 +53,22 @@
 							{/if}
 						</button>
 						{#if tab.agent}
-							<button type="button" aria-label="Agent terminal actions" aria-haspopup="menu" title="Agent terminal actions" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" data-terminal-agent-menu onclick={(event) => view.openAgentMenu(event.currentTarget as HTMLElement, tab)}><Icon name="ellipsis" size={14} /></button>
+							<button type="button" aria-label="Agent terminal actions" aria-haspopup="menu" title="Agent terminal actions" class="grid size-6 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg" data-terminal-agent-menu onclick={(event) => view.openAgentMenu(event.currentTarget as HTMLElement, tab)}><Icon name="ellipsis" size={14} /></button>
 						{/if}
 						{#if closable}
-							<button type="button" aria-label="Close {name}" aria-hidden="true" tabindex="-1" title={tab.agent ? "Close the tab (the agent keeps running)" : "Close terminal"} class="mr-[3px] grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" data-terminal-tab-close onclick={() => void list.close(tab.key)}><Icon name="x" size={14} /></button>
+							<button type="button" aria-label="Close {name}" aria-hidden="true" tabindex="-1" title={tab.agent ? "Close the tab (the agent keeps running)" : "Close terminal"} class="mr-[3px] grid size-6 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg" data-terminal-tab-close onclick={() => void list.close(tab.key)}><Icon name="x" size={14} /></button>
 						{/if}
 					</span>
 				{/each}
 			</div>
-			<button type="button" aria-label="New terminal" title="New terminal" disabled={list.adding || settingUp || !session.runnerOnline} class="grid size-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg disabled:opacity-50" onclick={() => void view.addTerminal()}><Icon name="plus" size={16} /></button>
+			<button type="button" aria-label="New terminal" title="New terminal" disabled={list.adding || settingUp || !session.runnerOnline} class="grid size-8 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) transition-colors duration-100 hover:bg-(--hover) hover:text-fg disabled:opacity-50" onclick={() => void view.addTerminal()}><Icon name="plus" size={16} /></button>
 		</div>
 {/snippet}
 
 {#snippet panelBody()}
 	{#if panel === "terminal"}
 		{#if view.setup?.state === "failed"}
-			<div class="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-2.5 bg-bg p-4 text-center font-sans text-body text-fg-muted" role="status" data-terminal-setup-failed>
+			<div class="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-2.5 bg-bg p-4 text-center font-sans text-(length:--text-md)/(--lh) text-(--text-2)" role="status" data-terminal-setup-failed>
 				<p class="m-0 max-w-[560px] break-words">{view.setup.message}</p>
 				{#if view.canRetrySetup}<Button variant="secondary" size="sm" onclick={() => view.retrySetup()}>Retry setup</Button>{/if}
 			</div>
@@ -100,7 +100,7 @@
 					onaction={() => (view.needsPr(row) ? void view.openPr(row) : session.openContainer(container.id, container.slug, "git"))}
 				/>
 			{:else}
-				<span class="text-small text-fg-muted">No project worktrees yet.</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">No project worktrees yet.</span>
 			{/each}
 		</div>
 	{/if}
@@ -108,7 +108,7 @@
 
 <!-- The bar's Git and Terminal buttons switch between the panels: the header only names the open one, and a terminal adds its tabs. -->
 {#snippet panelTabs()}
-	<span class="flex h-8 flex-none items-center gap-[6px] px-[6px] text-small text-fg" data-panel-title><Icon name={panel === "terminal" ? "terminal" : "branch"} size={14} />{panel === "terminal" ? "Terminal" : "Git"}</span>
+	<span class="flex h-8 flex-none items-center gap-[6px] px-[6px] text-(length:--text-sm)/(--lh) text-fg" data-panel-title><Icon name={panel === "terminal" ? "terminal" : "branch"} size={14} />{panel === "terminal" ? "Terminal" : "Git"}</span>
 	{#if panel === "terminal"}<span class="min-w-0 flex-1">{@render tabStrip()}</span>{/if}
 {/snippet}
 

@@ -183,11 +183,11 @@
 
 {#if kind === "StepRow"}
 	{#if a.variant === "result"}
-		<div role="list" class="flex w-full max-w-[720px] flex-col rounded-panel border border-line bg-surface">
+		<div role="list" class="flex w-full max-w-[720px] flex-col rounded-(--r-3) border border-line bg-(--panel)">
 			<StepRow variant="result" number={a.number} method={a.method} target={a.target} status={lineStatus} time={a.time || undefined} />
 		</div>
 	{:else if a.variant === "line"}
-		<div role="list" class="flex w-full max-w-[560px] flex-col rounded-control bg-bg-subtle px-4 py-3">
+		<div role="list" class="flex w-full max-w-[560px] flex-col rounded-(--r-2) bg-bg-subtle px-4 py-3">
 			<StepRow variant="line" number={a.number} method={a.method} target={a.target} status={lineStatus} />
 		</div>
 	{:else}
@@ -234,7 +234,7 @@
 {:else if kind === "BarChart"}
 	<div class="w-full max-w-[560px]"><BarChart labels={HOURS} values={FAILED} label={a.label} highlight={a.highlight ? [13, 14, 15] : undefined} /></div>
 {:else if kind === "InsightCard"}
-	<div class="w-full max-w-[420px] rounded-panel border border-line p-4">
+	<div class="w-full max-w-[420px] rounded-(--r-3) border border-line p-4">
 		{#if a.viz === "stat"}
 			<InsightCard title={a.title} question="How many orders were placed today?" viz="stat" mapping={{ value: "orders" }} result={{ columns: ["orders"], rows: [{ orders: 1284 }], truncated: false, durationMs: 41 }} trend={[1190, 1320, 1402, 1250, 1388, 1410, 1284]} when="6 min ago" compact={a.compact} />
 		{:else if a.viz === "line"}
@@ -278,7 +278,7 @@
 		{/if}
 	</div>
 {:else if kind === "DraftFooter"}
-	<div class="w-[260px] rounded-panel border border-dashed border-line-strong bg-surface p-3">
+	<div class="w-[260px] rounded-(--r-3) border border-dashed border-line-strong bg-(--panel) p-3">
 		<DraftFooter missing={a.missing} canEdit={a.canEdit} busy={a.busy} onturnon={noop} onopen={noop} />
 	</div>
 {:else if kind === "DraftsLine"}
@@ -307,7 +307,7 @@
 		{/if}
 	</div>
 {:else if kind === "DraftMonitorsForm"}
-	<div class="w-full max-w-[420px] rounded-panel border border-line bg-surface p-4">
+	<div class="w-full max-w-[420px] rounded-(--r-3) border border-line bg-(--panel) p-4">
 		<DraftMonitorsForm
 			repos={a.loading || !a.hasRepos ? [] : [{ id: "atlas", label: "northport/atlas", has: "2 flows, 1 cron monitor" }, { id: "infra", label: "northport/atlas-infra" }]}
 			loading={a.loading}
@@ -348,7 +348,7 @@
 		{/if}
 	</div>
 {:else if kind === "MonitorOutputs"}
-	<div class="w-full max-w-[560px] overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="w-full max-w-[560px] overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		{#if a.state === "loading"}
 			<MonitorOutputs items={[]} picked={new Set()} loading onpick={noop} />
 		{:else if a.state === "nothing made"}
@@ -360,7 +360,7 @@
 		{/if}
 	</div>
 {:else if kind === "CheckRow"}
-	<div class="flex w-full max-w-[1016px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="flex w-full max-w-[1016px] flex-col divide-y divide-line overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		{#if a.failing}
 			<CheckRow kind="API flow" name={a.name} href="#" line={a.line} source={{ icon: "book-marked", label: "atlas" }} changed={a.changed || undefined} status={{ label: "Failing", tone: "danger" }} statusKey="Failing" runs={bars("oooooxxxxx")} result={{ label: "Step 3: expected 201, got 500", tone: "danger" }} open={checkOpen ?? a.open} ontoggle={() => (checkOpen = !(checkOpen ?? a.open))} actions={checkActions}>
 				{#snippet details()}
@@ -369,7 +369,7 @@
 						<StepRow variant="line" number={2} method="POST" target={"{{env.HOST}}/workspaces"} status={{ label: "Expected 201, got 500", tone: "danger" }} />
 						<StepRow variant="line" number={3} method="DELETE" target={"{{env.HOST}}/workspaces/{{steps.1.body.id}}"} status={{ label: "Not run", tone: "neutral" }} />
 					</div>
-					<div class="flex flex-wrap items-center gap-2"><p class="m-0 min-w-0 flex-1 basis-[12rem] text-small text-fg-muted">Failing since 09:42, 3 runs.</p><Button variant="secondary" size="sm">Open last run</Button></div>
+					<div class="flex flex-wrap items-center gap-2"><p class="m-0 min-w-0 flex-1 basis-[12rem] text-(length:--text-sm)/(--lh) text-(--text-2)">Failing since 09:42, 3 runs.</p><Button variant="secondary" size="sm">Open last run</Button></div>
 				{/snippet}
 			</CheckRow>
 		{:else}
@@ -382,7 +382,7 @@
 		<IconButton label="More for {a.name}" variant="outline" haspopup="menu" expanded={false} onclick={noop}><Icon name="ellipsis" size={16} /></IconButton>
 	{/snippet}
 {:else if kind === "MonitorRow"}
-	<div class="flex w-full max-w-[720px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="flex w-full max-w-[720px] flex-col divide-y divide-line overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		{#if a.row === "tab"}
 			<MonitorRow icon="layout-grid" name="Dev, tab Monitors" detail="2 flows, 1 cron monitor, 1 environment. 2 ready, 2 need values.">
 				{#snippet actions()}<Button variant="secondary" size="sm">Open board</Button><Button variant="secondary" size="sm">Turn on 2</Button>{/snippet}

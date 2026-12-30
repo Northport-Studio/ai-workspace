@@ -152,9 +152,9 @@
 	{:else}
 		<NavMenu id="story-empty" label="Settings" open={shown} ontoggle={(v) => (shown = v)} groups={[]} empty="No settings match." query="" onquery={() => {}} />
 	{/if}
-	<span class="mt-2 block text-small text-fg-muted">Last pick: {event}</span>
+	<span class="mt-2 block text-(length:--text-sm)/(--lh) text-(--text-2)">Last pick: {event}</span>
 {:else if kind === "TopNav"}
-	<div class="rounded-panel border border-line">
+	<div class="rounded-(--r-3) border border-line">
 		{#if variant === "full"}
 			<TopNav homeHref="#TopNav" onsearch={() => (event = "Search")}>
 				{#snippet switchers()}
@@ -162,7 +162,7 @@
 				{/snippet}
 
 				{#snippet search()}
-					<button type="button" class="inline-flex h-10 w-[300px] min-w-10 shrink items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body text-fg-muted" onclick={() => (event = "Search")}><Icon name="search" size={16} /><span class="min-w-0 flex-1 truncate text-left">Search</span></button>
+					<button type="button" class="inline-flex h-10 w-[300px] min-w-10 shrink items-center gap-2 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-md)/(--lh) text-(--text-2)" onclick={() => (event = "Search")}><Icon name="search" size={16} /><span class="min-w-0 flex-1 truncate text-left">Search</span></button>
 				{/snippet}
 				{#snippet actions()}
 					<PresenceStack people={PRESENCE} open={false} ontoggle={() => (event = "Here now")} />
@@ -191,7 +191,7 @@
 			</TopNav>
 		{/if}
 	</div>
-	<span class="mt-2 block text-small text-fg-muted">Last event: {event}</span>
+	<span class="mt-2 block text-(length:--text-sm)/(--lh) text-(--text-2)">Last event: {event}</span>
 {:else if kind === "PresenceStack"}
 	<PresenceStack people={PRESENCE.slice(0, Math.min(count, PRESENCE.length))} max={3} {phone} open={shown && !phone} ontoggle={(v) => (shown = v)} oninvite={phone ? () => {} : undefined} />
 {:else if kind === "SettingsMenu"}

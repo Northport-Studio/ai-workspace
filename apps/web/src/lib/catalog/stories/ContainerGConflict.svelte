@@ -37,11 +37,11 @@
 
 {#if kind === "ConflictList"}
 	{#if p.withTree}
-		<div class="w-[230px] rounded-panel bg-bg p-[8px]">
+		<div class="w-[230px] rounded-(--r-3) bg-bg p-[8px]">
 			<FileTree tone="dark" nodes={tree} onselect={() => {}} ontoggle={() => {}} />
 		</div>
 	{:else}
-		<div class="w-[300px] rounded-panel bg-bg p-[8px]">
+		<div class="w-[300px] rounded-(--r-3) bg-bg p-[8px]">
 			<ConflictList items={p.empty ? [] : items} activeId={active} onselect={(id) => (active = id)} />
 		</div>
 	{/if}
@@ -86,6 +86,6 @@
 		{:else}
 			<ConflictFilePick kind="binary" name="export.zip" base={null} ours={{ label: "Agent", url: "#", size: "1.2 MB" }} theirs={{ label: "Alex Kim", url: "#", size: "1.1 MB" }} canResolve={!!p.canResolve} onpick={(v) => (picked = v)} />
 		{/if}
-		<span class="text-small text-fg-muted">Picked: {picked}</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Picked: {picked}</span>
 	</div>
 {/if}

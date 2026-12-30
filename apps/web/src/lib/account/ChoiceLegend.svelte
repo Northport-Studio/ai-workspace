@@ -16,5 +16,5 @@
 {#if settings}
 	<legend class="p-0"><SettingsHeading {first} {title} {description} /></legend>
 {:else}
-	<legend class="p-0 pb-2"><span class="block text-body font-semibold text-fg">{title}</span><span class="block text-small text-fg-muted">{description}</span></legend>
+	<legend class="p-0 pb-2"><span class="block text-(length:--text-md)/(--lh) font-semibold text-fg">{title}</span><span class="block text-(length:--text-sm)/(--lh) text-(--text-2)">{description}</span></legend>
 {/if}

@@ -10,7 +10,7 @@
 </script>
 
 <div class="contents" data-account-section="context">
-	<p class="m-0 text-body text-fg-muted">What the agent reads when you send a request without selecting blocks first. A selection always wins over it. Kept on your account.</p>
+	<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">What the agent reads when you send a request without selecting blocks first. A selection always wins over it. Kept on your account.</p>
 
 	<DefaultContextFields settings workspace={chosen.workspace} project={chosen.project} onworkspace={view.setWorkspace} onproject={view.setProject} />
 </div>

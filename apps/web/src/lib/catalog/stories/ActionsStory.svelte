@@ -87,13 +87,13 @@
 			{#each ["script", "agent", "approval", "action", "wait", "if", "notify"] as other (other)}<ActionBadge kind={other as ActionBadgeKind} />{/each}
 		</div>
 	{:else if kind === "ActionRow"}
-		<div class="flex flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+		<div class="flex flex-col divide-y divide-line overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 			{#each DEMO_ACTION_ROWS as row (row.title)}
 				<ActionRow {...row} drag={{ draggable: true }} menuOpen={menu === row.title} {canEdit} onrun={say(`Run ${row.title}`)} onedit={say(`Edit ${row.title}`)} onmenu={() => (menu = menu === row.title ? null : row.title)} />
 			{/each}
 		</div>
 	{:else if kind === "ActionRunRow"}
-		<div class="flex flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+		<div class="flex flex-col divide-y divide-line overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 			<ActionRunRow title="Publish to Steam" href="#run-15" line="Run 15 · tag v0.9.3-beta · by Claude Code in Store page refresh" status={{ label: "Waiting for Steam Guard · 2 m", tone: "warn", icon: "shield" }} result="step 4 of 5" when="just now" />
 			<ActionRunRow title="Store screenshots" href="#run-3" line="Run 3 · by Claude Code in Store page refresh" status={{ label: "Succeeded", tone: "ok" }} result="12 files" when="4 m" />
 			<ActionRunRow title="Publish to Steam" href="#run-14" line="Run 14 · tag v0.9.3" status={{ label: "Failed at step 4", tone: "danger" }} result="fixed in v5" when="1 h" />
@@ -133,7 +133,7 @@
 	{:else if kind === "ActionSecretsTable"}
 		<ActionSecretsTable secrets={DEMO_SECRETS} open={menu} onmenu={(id) => (menu = menu === id ? null : id)} />
 	{:else if kind === "ActionVersionRow"}
-		<div class="flex flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+		<div class="flex flex-col divide-y divide-line overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 			<ActionVersionRow number={proposed ? null : 5} status={proposed ? "proposed" : "applied"} branch="chat/post-to-releases" summary="Post the build number to #releases after the upload" by="Claude Code" when="10 m" files={[{ path: "workflow.yaml", added: 9, removed: 1 }, { path: "notify.sh", added: 14, removed: 0 }]} problems={problems ? ["steps.4.run: a script step needs run"] : []} diff={diff ? DEMO_DIFF : null} {canEdit} onviewdiff={say("View diff")} onapply={say("Apply")} ondiscard={say("Discard")} ontest={say("Test run")} />
 			<ActionVersionRow number={4} status="applied" current branch="edit/publish-to-steam-2" summary="Fix depot content root" by="Henrik Schwebcke" when="1 h" files={[{ path: "steam/app_build.vdf", added: 1, removed: 1 }]} onviewdiff={say("View diff")} />
 		</div>
@@ -144,5 +144,5 @@
 	{:else if kind === "ActionCallCard"}
 		<div class="max-w-[420px]"><ActionCallCard toolName="store_screenshots" params={{ files: "captures/0.9.3/*.png", sizes: "capsule, header, library" }} state={CALL[callState] ?? CALL.done!} runHref="#run-3" runLabel="Run 3" error={error ? "Not approved: you are not an approver of this step" : null} onapprove={say("Approve")} /></div>
 	{/if}
-	{#if note}<p class="m-0 text-small text-fg-muted" data-story-note>{note}</p>{/if}
+	{#if note}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-story-note>{note}</p>{/if}
 </div>

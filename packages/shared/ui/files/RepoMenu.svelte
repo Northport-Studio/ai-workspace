@@ -32,10 +32,10 @@
 
 <Menu {anchor} placement="bottom-start" label={`Actions for ${name}`} {onclose}>
 	{#if onadd && !dir}
-		<MenuItem onselect={onadd}>{#snippet leading()}<Icon name="plus" size={16} class="flex-none text-fg-muted" />{/snippet}Add to canvas</MenuItem>
+		<MenuItem onselect={onadd}>{#snippet leading()}<Icon name="plus" size={16} class="flex-none text-(--text-2)" />{/snippet}Add to canvas</MenuItem>
 	{/if}
-	<MenuItem onselect={() => window.open(githubUrl, "_blank", "noopener")}>{#snippet leading()}<Icon name="github" size={16} class="flex-none text-fg-muted" />{/snippet}Open on GitHub</MenuItem>
-	<MenuItem onselect={oncopy}>{#snippet leading()}<Icon name="copy" size={16} class="flex-none text-fg-muted" />{/snippet}Copy path</MenuItem>
+	<MenuItem onselect={() => window.open(githubUrl, "_blank", "noopener")}>{#snippet leading()}<Icon name="github" size={16} class="flex-none text-(--text-2)" />{/snippet}Open on GitHub</MenuItem>
+	<MenuItem onselect={oncopy}>{#snippet leading()}<Icon name="copy" size={16} class="flex-none text-(--text-2)" />{/snippet}Copy path</MenuItem>
 	{#if repo && onremove}
 		<MenuDivider />
 		<span class="contents" data-menu-remove-repo>

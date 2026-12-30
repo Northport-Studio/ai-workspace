@@ -54,25 +54,25 @@
 	const MERGEABLE: Record<GitBarMergeable, { label: (base: string) => string; tone: string }> = {
 		mergeable: { label: () => "Can be merged", tone: "text-ok-text" },
 		conflicting: { label: (base) => `Conflicts with ${base}`, tone: "text-danger-text" },
-		unknown: { label: () => "Checking…", tone: "text-fg-muted" },
+		unknown: { label: () => "Checking…", tone: "text-(--text-2)" },
 	};
 	const mergeable = $derived(pr?.state === "open" && pr.mergeable ? { label: MERGEABLE[pr.mergeable].label(base), tone: MERGEABLE[pr.mergeable].tone } : null);
 
-	const BTN = "flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50";
-	const COUNT = "flex-none whitespace-nowrap text-small tabular-nums";
+	const BTN = "flex h-8 flex-none items-center gap-1.5 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-sm)/(--lh) font-medium text-fg transition-colors duration-150 hover:bg-(--hover) disabled:opacity-50";
+	const COUNT = "flex-none whitespace-nowrap text-(length:--text-sm)/(--lh) tabular-nums";
 </script>
 
 <!-- One worktree's git state and what can be done about it: counts on the left, then the state, then the actions. -->
 <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-line bg-bg-subtle px-3 py-1.5 text-fg" data-git-actions>
-	<span class={cx(COUNT, ahead > 0 ? "text-fg" : "text-fg-muted")} title={`${ahead} commit(s) on this branch that ${base} does not have`} data-git-ahead={ahead}>↑ {ahead}</span>
-	<span class={cx(COUNT, behind > 0 ? "text-warn-text" : "text-fg-muted")} title={`${behind} commit(s) on ${base} that this branch does not have (as last fetched)`} data-git-behind={behind}>↓ {behind}</span>
-	<span class={cx(COUNT, changed > 0 ? "text-fg" : "text-fg-muted")} title="Uncommitted files" data-git-changed={changed}>{changed} changed</span>
+	<span class={cx(COUNT, ahead > 0 ? "text-fg" : "text-(--text-2)")} title={`${ahead} commit(s) on this branch that ${base} does not have`} data-git-ahead={ahead}>↑ {ahead}</span>
+	<span class={cx(COUNT, behind > 0 ? "text-warn-text" : "text-(--text-2)")} title={`${behind} commit(s) on ${base} that this branch does not have (as last fetched)`} data-git-behind={behind}>↓ {behind}</span>
+	<span class={cx(COUNT, changed > 0 ? "text-fg" : "text-(--text-2)")} title="Uncommitted files" data-git-changed={changed}>{changed} changed</span>
 	{#if pr}
-		<a href={pr.url} target="_blank" rel="noopener noreferrer" class="flex flex-none items-center gap-1 whitespace-nowrap text-small text-accent-text underline underline-offset-2" data-git-pr={pr.state}>PR #{pr.number}, {pr.state}<Icon name="external-link" size={14} /></a>
-		{#if mergeable}<span class={cx("flex-none whitespace-nowrap text-small", mergeable.tone)} data-git-mergeable={pr.mergeable}>{mergeable.label}</span>{/if}
+		<a href={pr.url} target="_blank" rel="noopener noreferrer" class="flex flex-none items-center gap-1 whitespace-nowrap text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2" data-git-pr={pr.state}>PR #{pr.number}, {pr.state}<Icon name="external-link" size={14} /></a>
+		{#if mergeable}<span class={cx("flex-none whitespace-nowrap text-(length:--text-sm)/(--lh)", mergeable.tone)} data-git-mergeable={pr.mergeable}>{mergeable.label}</span>{/if}
 	{/if}
 	{#if status}
-		<span class={cx("flex min-w-0 items-center gap-1.5 text-small font-medium", statusTone === "amber" ? "text-warn-text" : "text-info-text")} role="status" data-git-status>
+		<span class={cx("flex min-w-0 items-center gap-1.5 text-(length:--text-sm)/(--lh) font-medium", statusTone === "amber" ? "text-warn-text" : "text-info-text")} role="status" data-git-status>
 			<Icon name={statusTone === "amber" ? "alert" : "loader"} size={14} class="flex-none" /><span class="min-w-0 truncate">{status}</span>
 		</span>
 	{/if}
@@ -94,7 +94,7 @@
 			<button
 				type="button"
 				disabled={busy !== null || primary.disabled}
-				class="flex h-8 flex-none items-center gap-1.5 rounded-control border border-accent bg-accent px-3 text-small font-medium text-accent-contrast transition-colors duration-150 hover:border-accent-hover hover:bg-accent-hover disabled:opacity-55"
+				class="flex h-8 flex-none items-center gap-1.5 rounded-(--r-2) border border-accent bg-accent px-3 text-(length:--text-sm)/(--lh) font-medium text-accent-contrast transition-colors duration-150 hover:border-accent-hover hover:bg-accent-hover disabled:opacity-55"
 				data-git-action="primary"
 				onclick={() => onprimary?.()}
 			>

@@ -13,9 +13,9 @@
 	let { title, aside, children, flush = false }: Props = $props();
 </script>
 
-<section class="flex min-w-0 flex-col gap-3 rounded-panel border border-line bg-surface px-4 py-3" class:pb-0={flush} data-insight={title}>
+<section class="flex min-w-0 flex-col gap-3 rounded-(--r-3) border border-line bg-(--panel) px-4 py-3" class:pb-0={flush} data-insight={title}>
 	<div class="flex min-w-0 flex-wrap items-center gap-2">
-		<h3 class="m-0 min-w-0 flex-1 text-body font-semibold text-fg">{title}</h3>
+		<h3 class="m-0 min-w-0 flex-1 text-(length:--text-md)/(--lh) font-semibold text-fg">{title}</h3>
 		{#if aside}<div class="flex min-w-0 max-w-full flex-wrap items-center gap-3">{@render aside()}</div>{/if}
 	</div>
 	{@render children()}

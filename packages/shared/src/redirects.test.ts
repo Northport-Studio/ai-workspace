@@ -1,0 +1,146 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { itemTab, REDIRECT_ROWS, type RedirectLookups, type RedirectRowId, resolveRedirect } from "./redirects.ts";
+
+const lookups: RedirectLookups = {
+	projectKey: async (ws) => ({ main: "ACME", old: "OLD" })[ws] ?? null,
+	itemRef: async (ws, of) => {
+		if ("container" in of) return ws === "main" && of.container === "fix-login" ? "ACME-12" : null;
+		return of.task === "tsk_1" ? "ACME-7" : null;
+	},
+	docSlug: async (_ws, doc) => (doc === "doc_1" ? "launch-plan" : null),
+	canvasName: async (_ws, sheet) => (sheet === "sht_1" ? "roadmap" : null),
+	prototypeSlug: async (_ws, block) => (block === "blk_1" ? "onboarding" : null),
+};
+
+const covered = new Set<RedirectRowId>();
+
+/** Expects `url` to go to `href` by `row`. */
+async function goes(url: string, href: string, row: RedirectRowId) {
+	const u = new URL(url, "https://yard.test");
+	const found = await resolveRedirect("north", u.pathname, u.search, lookups);
+	expect(found?.href).toBe(href);
+	expect(found?.row).toBe(row);
+	covered.add(row);
+}
+
+async function stays(url: string) {
+	const u = new URL(url, "https://yard.test");
+	expect(await resolveRedirect("north", u.pathname, u.search, lookups)).toBeNull();
+}
+
+describe("redirects (DM40)", () => {
+	test("ws-home: a workspace is its project", () => goes("/north/w/main", "/north/ACME", "ws-home"));
+	test("ws-chat: a workspace's chat is the org's", async () => {
+		await goes("/north/w/main/chat?id=cht_1", "/north/chat/cht_1", "ws-chat");
+		await goes("/north/w/main/chat", "/north/chat?project=ACME", "ws-chat");
+	});
+	test("container: a project container is its item, its tab kept or folded", async () => {
+		await goes("/north/w/main/c/fix-login", "/north/ACME/items/ACME-12", "container");
+		await goes("/north/w/main/c/fix-login/overview", "/north/ACME/items/ACME-12", "container");
+		await goes("/north/w/main/c/fix-login/git", "/north/ACME/items/ACME-12?tab=changes", "container");
+		await goes("/north/w/main/c/fix-login/ports", "/north/ACME/items/ACME-12?tab=apps", "container");
+		await goes("/north/w/main/c/fix-login/spec", "/north/ACME/items/ACME-12?tab=plan", "container");
+		await goes("/north/w/main/c/fix-login/attached", "/north/ACME/items/ACME-12?tab=context", "container");
+		await goes("/north/w/main/c/fix-login/mod:board", "/north/ACME/items/ACME-12?tab=mod%3Aboard", "container");
+		// A container that has no item yet keeps its page.
+		await stays("/north/w/main/c/not-moved");
+		expect(itemTab("talk")).toBe("talk");
+		expect(itemTab("nonsense")).toBeUndefined();
+	});
+	test("plan: a task is its item, a cycle a milestone filter", async () => {
+		await goes("/north/w/main/plan?task=tsk_1", "/north/ACME/items/ACME-7", "plan");
+		await goes("/north/w/main/plan?cycle=cyc_1", "/north/ACME/items?milestone=cyc_1", "plan");
+		await goes("/north/w/main/plan", "/north/ACME/items", "plan");
+	});
+	test("tickets: the items list", () => goes("/north/w/main/tickets", "/north/ACME/items", "tickets"));
+	test("projects: the items list, closed ones done", async () => {
+		await goes("/north/w/main/projects", "/north/ACME/items", "projects");
+		await goes("/north/w/main/projects?closed=1", "/north/ACME/items?status=done", "projects");
+	});
+	test("canvas: a sheet is a named canvas", async () => {
+		await goes("/north/w/main/canvases/sht_1", "/north/ACME/canvas/roadmap", "canvas");
+		await goes("/north/w/main/canvases/sht_unknown", "/north/ACME/canvas/sht_unknown", "canvas");
+		await goes("/north/w/main/canvases/main", "/north/ACME/canvas", "canvas");
+	});
+	test("doc: a doc by its slug, the comment kept", () => goes("/north/w/main/docs/doc_1?sheet=sht_1&comment=c9", "/north/ACME/docs/launch-plan?comment=c9", "doc"));
+	test("inbox: the org's inbox for the project, its params kept", () => goes("/north/w/main/inbox?t=th1&m=m2", "/north/inbox?project=ACME&t=th1&m=m2", "inbox"));
+	test("pinned: the project's Home, pinned", () => goes("/north/w/main/pinned", "/north/ACME?pinned", "pinned"));
+	test("repos: under .yard/repos in Files", async () => {
+		await goes("/north/w/main/repos", "/north/ACME/files/.yard/repos", "repos");
+		await goes("/north/w/main/repos/web", "/north/ACME/files/.yard/repos/web", "repos");
+		await goes("/north/w/main/repos/web/file?path=src/app.ts&at=main&line=12", "/north/ACME/files/.yard/repos/web/src/app.ts?at=main&line=12", "repos");
+	});
+	test("history: Files' history", async () => {
+		await goes("/north/w/main/history", "/north/ACME/files?history", "history");
+		await goes("/north/w/main/git", "/north/ACME/files?history", "history");
+	});
+	test("conflicts: Files' conflict", () => goes("/north/w/main/conflicts?id=cf1", "/north/ACME/files?conflict=cf1", "conflicts"));
+	test("computers: Settings › Machines", () => goes("/north/w/main/computers?computer=rn1", "/north/settings/machines?machine=rn1", "computers"));
+	test("accounts: Settings › Agents", () => goes("/north/w/main/accounts", "/north/settings/agents", "accounts"));
+	test("mods: under the project", () => goes("/north/w/main/mods/board/settings", "/north/ACME/mods/board/settings", "mods"));
+	test("actions: automations", async () => {
+		await goes("/north/w/main/actions", "/north/ACME/automations", "actions");
+		await goes("/north/w/main/actions/deploy/runs/r1", "/north/ACME/automations/deploy", "actions");
+	});
+	test("monitors: flows and crons are automations, the rest its tabs", async () => {
+		await goes("/north/w/main/monitors/flows/nightly", "/north/ACME/automations/nightly", "monitors");
+		await goes("/north/w/main/monitors/cron/backup", "/north/ACME/automations/backup", "monitors");
+		await goes("/north/w/main/monitors/incidents/inc1", "/north/ACME/automations?tab=incidents&id=inc1", "monitors");
+		await goes("/north/w/main/monitors", "/north/ACME/automations", "monitors");
+	});
+	test("insights: automations' insights", () => goes("/north/w/main/insights", "/north/ACME/automations?tab=insights", "insights"));
+	test("everything: Files with the search", () => goes("/north/w/main/everything?kind=doc&q=plan&dir=src", "/north/ACME/files?q=plan&kind=doc&dir=src", "everything"));
+	test("apps: the project's apps", () => goes("/north/w/main/apps", "/north/ACME/apps", "apps"));
+	test("prototypes: by slug, the screen kept", async () => {
+		await goes("/north/w/main/prototypes/blk_1?screen=2&sheet=sht_1", "/north/ACME/prototypes/onboarding?screen=2", "prototypes");
+		await goes("/north/w/main/prototypes", "/north/ACME/prototypes", "prototypes");
+	});
+	test("running: runs", () => goes("/north/w/main/running", "/north/ACME/runs", "running"));
+	test("terminal: runs with the terminal", () => goes("/north/w/main/terminal", "/north/ACME/runs?terminal", "terminal"));
+	test("files: Files, uploads a folder of it", async () => {
+		await goes("/north/w/main/files", "/north/ACME/files", "files");
+		await goes("/north/w/main/uploads", "/north/ACME/files/uploads", "files");
+		await goes("/north/w/main/b/brd1/uploads/x", "/north/ACME/files/uploads", "files");
+	});
+	test("search: Files with the query", () => goes("/north/w/main/search?q=login", "/north/ACME/files?q=login", "search"));
+	test("mod-page: a mod's page under the project's mods", async () => {
+		await goes("/north/w/main/crm/contacts", "/north/ACME/mods/crm/contacts", "mod-page");
+		// Workspace pages with no row of their own stay.
+		await stays("/north/w/main/calendar");
+	});
+	test("org-runners: Settings › Machines", () => goes("/north/runners", "/north/settings/machines", "org-runners"));
+	test("org-hosters: Settings › Machines, hosting", () => goes("/north/hosters", "/north/settings/machines?tab=hosting", "org-hosters"));
+	test("org-project: /p/<key> is the scope", () => goes("/north/p/acme/items", "/north/ACME/items", "org-project"));
+	test("org-item: /i/<KEY-n> is the item", () => goes("/north/i/ACME-3", "/north/ACME/items/ACME-3", "org-item"));
+	test("dialog-settings: a workspace's settings dialog", () => goes("/north/w/main?settings=members", "/north/settings/projects?project=ACME&tab=members", "dialog-settings"));
+	test("dialog-org-settings: the org's settings dialog", async () => {
+		await goes("/north/w/main/files?org-settings=members", "/north/settings/members", "dialog-org-settings");
+		await goes("/north?org-settings=", "/north/settings/general", "dialog-org-settings");
+	});
+	test("dialog-github: connect repositories", async () => {
+		await goes("/north/w/main?connect-repos=1", "/north/settings/github", "dialog-github");
+		await goes("/north?github=installed", "/north/settings/github", "dialog-github");
+	});
+	test("dialog-connect: connect a machine", () => goes("/north?connect=ws1", "/north/settings/machines?connect=ws1", "dialog-connect"));
+	test("dialog-runners: the runners panel", () => goes("/north/w/main?runners", "/north/settings/machines", "dialog-runners"));
+	test("dialog-runner: one runner's settings", () => goes("/north?runner=rn1&runner-tab=logs", "/north/settings/machines?machine=rn1&tab=logs", "dialog-runner"));
+	test("dialog-account: account settings, AI accounts under Agents", async () => {
+		await goes("/north?account=agents", "/north/settings/agents", "dialog-account");
+		await goes("/north?account=security", "/north/settings/account?tab=security", "dialog-account");
+	});
+	test("ref: ?ref=task:<id> resolves through the alias", () => goes("/north/w/main?ref=task:tsk_1", "/north/ACME/items/ACME-7", "ref"));
+
+	test("what is not an old address stays", async () => {
+		await stays("/north");
+		await stays("/north/ACME/items");
+		await stays("/north/settings/members");
+		await stays("/other/w/main");
+		// A workspace without a key yet keeps its pages.
+		await stays("/north/w/nokey/files");
+	});
+
+	afterAll(() => {
+		// Every row has a test.
+		expect([...REDIRECT_ROWS].filter((r) => !covered.has(r))).toEqual([]);
+	});
+});

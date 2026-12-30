@@ -23,7 +23,7 @@
 		{#each docRepoSources.repos as mounted (mounted.repo.id)}
 			<MenuItem onselect={() => ((anchor = null), void onrefs([{ kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.slug }]))}><span class="font-mono" data-doc-chat-repo={mounted.repo.fullName}>{mounted.repo.fullName}</span></MenuItem>
 		{:else}
-			<p class="m-0 px-3 py-2 text-small text-fg-muted">No repository is in this workspace yet.</p>
+			<p class="m-0 px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)">No repository is in this workspace yet.</p>
 		{/each}
 	</Menu>
 {/if}

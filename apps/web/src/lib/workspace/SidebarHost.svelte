@@ -53,7 +53,7 @@
 		host.peek.close();
 		onnavigate(inWorkspace(href, page.url.pathname) ?? href);
 	}
-	const FOOT_ROW = "mx-2 flex items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover";
+	const FOOT_ROW = "mx-2 flex items-center gap-2 rounded-(--r-2) border-none bg-transparent px-2 text-left text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)";
 	/** Each view a mod adds to `sidebar.section` is a section of its own, folded, moved and hidden like Yard's. */
 	const modSections = $derived<NavKindSection[]>(registry.forSlot("sidebar.section").map((entry) => ({ id: viewSectionId(entry.key), label: entry.view.title || entry.key, items: [], folded: sidebar.tree.folded(viewSectionId(entry.key)), body: modSection })));
 	/** Every section before the person's order and hiding. */
@@ -111,7 +111,7 @@
 
 {#snippet foot()}
 	{#each footRows as row (row.id)}
-		<a href={row.href} class={[FOOT_ROW, "no-underline", variant === "drawer" ? "min-h-10" : "min-h-8", row.current && "bg-surface-active"]} aria-current={row.current ? "page" : undefined} data-sidebar-foot={row.id} onclick={(event) => (event.preventDefault(), onnavigate(row.href))}>
+		<a href={row.href} class={[FOOT_ROW, "no-underline", variant === "drawer" ? "min-h-10" : "min-h-8", row.current && "bg-(--press)"]} aria-current={row.current ? "page" : undefined} data-sidebar-foot={row.id} onclick={(event) => (event.preventDefault(), onnavigate(row.href))}>
 			<Icon name={row.icon} size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">{row.label}</span>
 		</a>
 	{/each}
@@ -126,7 +126,7 @@
 		<span class="relative flex" data-sidebar-more-wrap>
 			<button
 				type="button"
-				class={["grid flex-none place-items-center rounded-control border-none text-fg-muted hover:bg-surface-hover hover:text-fg", variant === "drawer" ? "size-10" : "size-8", moreAnchor ? "bg-surface-active text-fg" : "bg-transparent"]}
+				class={["grid flex-none place-items-center rounded-(--r-2) border-none text-(--text-2) hover:bg-(--hover) hover:text-fg", variant === "drawer" ? "size-10" : "size-8", moreAnchor ? "bg-(--press) text-fg" : "bg-transparent"]}
 				aria-label="More in workspace"
 				data-tip="More in workspace"
 				aria-haspopup="menu"
@@ -178,12 +178,12 @@
 	<nav class="flex min-w-0 flex-none items-center gap-1 px-2" aria-label="Workspace" data-top-switcher>
 		<div class="w-56 min-w-0 flex-none max-sm:w-40">{@render switcher()}</div>
 		{#each host.places as row (row.id)}
-			{@const rowClass = ["relative inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none px-2 text-small font-medium no-underline hover:bg-surface-hover", row.current ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted"]}
+			{@const rowClass = ["relative inline-flex h-8 flex-none items-center gap-1.5 rounded-(--r-2) border-none px-2 text-(length:--text-sm)/(--lh) font-medium no-underline hover:bg-(--hover)", row.current ? "bg-(--press) text-fg" : "bg-transparent text-(--text-2)"]}
 			{#if row.href}
 				{@const href = row.href}
 				<a {href} class={rowClass} aria-current={row.current ? "page" : undefined} data-top-place={row.id} onclick={(event) => (event.preventDefault(), onnavigate(href))}>
 					<Icon name={row.icon} size={16} class="flex-none" /><span class="max-md:sr-only">{row.label}</span>
-					{#if row.count}<span class="text-small tabular-nums text-fg-muted">{row.count}</span>{/if}
+					{#if row.count}<span class="text-(length:--text-sm)/(--lh) tabular-nums text-(--text-2)">{row.count}</span>{/if}
 				</a>
 			{:else}
 				<button type="button" class={rowClass} data-top-place={row.id} onclick={(event) => row.onselect?.(event.currentTarget)}>
@@ -247,11 +247,11 @@
 	{@const mode = host.peek.mode(shown.view)}
 	<!-- A mod's row's peek (`hover` in its `mod.json`): its `nav.hover` view, as a bar beside the sidebar or a card by the row. -->
 	{#if mode === "bar"}
-		<div use:portal role="dialog" aria-label={shown.label} tabindex="-1" class="fixed inset-y-0 z-[80] flex w-80 max-w-[calc(100vw-16px)] flex-col overflow-hidden border-r border-line-strong bg-surface text-small text-fg shadow-overlay" style={`left:${barLeft(shown.anchor)}px`} onpointerenter={() => host.peek.hold(true)} onpointerleave={() => host.peek.hold(false)} ondragstart={() => host.peek.drag(true)} ondragend={() => host.peek.drag(false)} data-nav-hover={shown.view} data-peek-mode="bar">
+		<div use:portal role="dialog" aria-label={shown.label} tabindex="-1" class="fixed inset-y-0 z-[80] flex w-80 max-w-[calc(100vw-16px)] flex-col overflow-hidden border-r border-line-strong bg-(--panel) text-(length:--text-sm)/(--lh) text-fg shadow-overlay" style={`left:${barLeft(shown.anchor)}px`} onpointerenter={() => host.peek.hold(true)} onpointerleave={() => host.peek.hold(false)} ondragstart={() => host.peek.drag(true)} ondragend={() => host.peek.drag(false)} data-nav-hover={shown.view} data-peek-mode="bar">
 			{@render peekBody(shown, mode)}
 		</div>
 	{:else}
-		<div use:portal use:floating={{ anchor: shown.anchor, placement: "right-start", gap: 6, onoutside: () => host.peek.close() }} role="dialog" aria-label={shown.label} tabindex="-1" class="z-[80] flex max-h-[min(560px,calc(100vh-16px))] w-80 max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-control border border-line-strong bg-surface text-small text-fg shadow-overlay" onpointerenter={() => host.peek.hold(true)} onpointerleave={() => host.peek.hold(false)} ondragstart={() => host.peek.drag(true)} ondragend={() => host.peek.drag(false)} data-nav-hover={shown.view} data-peek-mode="card">
+		<div use:portal use:floating={{ anchor: shown.anchor, placement: "right-start", gap: 6, onoutside: () => host.peek.close() }} role="dialog" aria-label={shown.label} tabindex="-1" class="z-[80] flex max-h-[min(560px,calc(100vh-16px))] w-80 max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-(--r-2) border border-line-strong bg-(--panel) text-(length:--text-sm)/(--lh) text-fg shadow-overlay" onpointerenter={() => host.peek.hold(true)} onpointerleave={() => host.peek.hold(false)} ondragstart={() => host.peek.drag(true)} ondragend={() => host.peek.drag(false)} data-nav-hover={shown.view} data-peek-mode="card">
 			{@render peekBody(shown, mode)}
 		</div>
 	{/if}
@@ -292,8 +292,8 @@
 					}}
 				>
 					<MenuItem onselect={() => host.moreRow(row)}>
-						{#snippet leading()}<Icon name={row.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
-						<span class="flex min-w-0 items-baseline gap-2" data-more-item={row.id} data-current={row.current ? "" : undefined}><span class="min-w-0 flex-1 truncate">{row.label}</span>{#if row.aside}<span class="flex-none text-small text-fg-muted">{row.aside}</span>{/if}</span>
+						{#snippet leading()}<Icon name={row.icon} size={16} class="flex-none text-(--text-2)" />{/snippet}
+						<span class="flex min-w-0 items-baseline gap-2" data-more-item={row.id} data-current={row.current ? "" : undefined}><span class="min-w-0 flex-1 truncate">{row.label}</span>{#if row.aside}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{row.aside}</span>{/if}</span>
 					</MenuItem>
 				</div>
 			{/each}
@@ -312,16 +312,16 @@
 	<!-- Where a mod's page shows: among the places, or in More in workspace. -->
 	<Menu anchor={host.placeMenu.anchor} point={host.placeMenu.point} placement="right-start" width={248} label={`Where ${target.label} shows`} data={{ "data-nav-place-menu": target.key }} onclose={() => (host.placeMenu = null)}>
 		<MenuItem checked={target.where === "top"} hint={target.defaultWhere === "top" ? "Default" : undefined} onselect={() => place("top")}>
-			{#snippet leading()}<Icon name="panel-left" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="panel-left" size={16} class="flex-none text-(--text-2)" />{/snippet}
 			<span data-place-choice="top">Show in the sidebar</span>
 		</MenuItem>
 		<MenuItem checked={target.where === "more"} hint={target.defaultWhere === "more" ? "Default" : undefined} onselect={() => place("more")}>
-			{#snippet leading()}<Icon name="ellipsis" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="ellipsis" size={16} class="flex-none text-(--text-2)" />{/snippet}
 			<span data-place-choice="more">Only in More in workspace</span>
 		</MenuItem>
 		<MenuDivider />
 		<MenuItem onselect={() => ((host.placeMenu = null), (host.customizing = true))}>
-			{#snippet leading()}<Icon name="sliders-horizontal" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="sliders-horizontal" size={16} class="flex-none text-(--text-2)" />{/snippet}
 			Customize sidebar…
 		</MenuItem>
 	</Menu>
@@ -331,11 +331,11 @@
 	<Menu anchor={host.context.attachAt} placement="right-start" width={280} label="Attach to a project or doc" onclose={() => (host.context.attachAt = null)}>
 		{#each host.context.targets as target (target.id)}
 			<MenuItem onselect={() => void host.context.attach(target)}>
-				{#snippet leading()}<Icon name={target.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
+				{#snippet leading()}<Icon name={target.icon} size={16} class="flex-none text-(--text-2)" />{/snippet}
 				<span class="truncate" data-context-attach-target={target.id}>{target.title}</span>
 			</MenuItem>
 		{:else}
-			<p class="m-0 px-3 py-2 text-small text-fg-muted">No open projects or docs</p>
+			<p class="m-0 px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)">No open projects or docs</p>
 		{/each}
 	</Menu>
 {/if}

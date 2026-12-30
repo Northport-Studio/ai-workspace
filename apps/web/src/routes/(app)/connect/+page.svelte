@@ -26,7 +26,7 @@
 <AuthShell>
 	<div class="flex flex-col gap-2" data-page="connect">
 		<h1 class="m-0 text-h2 font-semibold">{connect.request ? `Connect ${connect.request.machine.hostname}?` : "Connect a machine"}</h1>
-		<p class="m-0 text-body text-fg-muted">
+		<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">
 			Only confirm if you just started this on the machine and it shows the same code{#if connect.request}: <span class="font-mono font-semibold text-fg" data-connect-code>{connect.request.code}</span>{/if}.
 		</p>
 	</div>
@@ -37,67 +37,67 @@
 		<Banner tone="red">{connect.error ?? "No machine is waiting for this code. Run yard connect again on the machine."}</Banner>
 	{:else}
 		{@const request = connect.request}
-		<div class="flex flex-col rounded-panel border border-line bg-surface">
+		<div class="flex flex-col rounded-(--r-3) border border-line bg-(--panel)">
 			<div class="flex items-center gap-3 px-3 py-2.5">
-				<span class="grid size-8 flex-none place-items-center rounded-control border border-line bg-bg-subtle text-fg-muted" aria-hidden="true"><Icon name="monitor" size={16} /></span>
+				<span class="grid size-8 flex-none place-items-center rounded-(--r-2) border border-line bg-bg-subtle text-(--text-2)" aria-hidden="true"><Icon name="monitor" size={16} /></span>
 				<span class="flex min-w-0 flex-col">
-					<span class="truncate font-mono text-small font-semibold text-fg" data-connect-machine>{request.machine.hostname}</span>
-					<span class="text-small text-fg-muted">{machineLine(request.machine)}</span>
+					<span class="truncate font-mono text-(length:--text-sm)/(--lh) font-semibold text-fg" data-connect-machine>{request.machine.hostname}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{machineLine(request.machine)}</span>
 				</span>
 			</div>
 			<div class="flex items-center gap-3 border-t border-line px-3 py-2.5">
-				<span class="grid size-8 flex-none place-items-center rounded-control border border-line bg-bg-subtle text-fg-muted" aria-hidden="true"><Icon name="globe" size={16} /></span>
+				<span class="grid size-8 flex-none place-items-center rounded-(--r-2) border border-line bg-bg-subtle text-(--text-2)" aria-hidden="true"><Icon name="globe" size={16} /></span>
 				<span class="flex min-w-0 flex-col">
-					<span class="text-small text-fg" data-connect-server>{serverLine}</span>
-					<span class="truncate text-small text-fg-muted">Signed in as {auth.user?.name ?? ""} · {auth.user?.email ?? ""}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-fg" data-connect-server>{serverLine}</span>
+					<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">Signed in as {auth.user?.name ?? ""} · {auth.user?.email ?? ""}</span>
 				</span>
 			</div>
 		</div>
 
 		{#if request.status === "pending"}
 			<div class="flex flex-col gap-3" data-connect-choices>
-				<h2 class="m-0 text-small font-semibold text-fg-muted">What this machine may do</h2>
+				<h2 class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">What this machine may do</h2>
 				{#if connect.unified}
 					<div class="flex items-start gap-3" data-connect-terminal>
 						<Checkbox checked={true} disabled label="Use Yard from its terminal" />
 						<span class="flex flex-col">
-							<span class="text-small font-semibold">Use Yard from its terminal</span>
-							<span class="text-small text-fg-muted">yard commands act as you: list workspaces, open a shell, push files. Always on.</span>
+							<span class="text-(length:--text-sm)/(--lh) font-semibold">Use Yard from its terminal</span>
+							<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">yard commands act as you: list workspaces, open a shell, push files. Always on.</span>
 						</span>
 					</div>
 					<div class="flex items-start gap-3" data-connect-runner={connect.runner ? "on" : "off"}>
 						<Toggle checked={connect.runner} label="Run workspaces and agents' commands on it" onchange={(v) => (connect.runner = v)} />
 						<span class="flex flex-col">
-							<span class="text-small font-semibold">Run workspaces and agents' commands on it</span>
-							<span class="text-small text-fg-muted">Makes it a computer for your workspaces. It only dials out to Yard; no port is opened.</span>
+							<span class="text-(length:--text-sm)/(--lh) font-semibold">Run workspaces and agents' commands on it</span>
+							<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Makes it a computer for your workspaces. It only dials out to Yard; no port is opened.</span>
 						</span>
 					</div>
 				{/if}
 				{#if connect.makesRunner}
 					<fieldset class="m-0 flex flex-col gap-2 border-0 p-0 {connect.unified ? 'pl-12' : ''}">
-						<legend class="mb-1 p-0 text-small font-semibold text-fg-muted">Who can use it</legend>
+						<legend class="mb-1 p-0 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Who can use it</legend>
 						{#if !connect.adding}
 							<label class="flex items-start gap-3">
 								<Checkbox checked={connect.personal} label="Only me" onchange={() => connect.togglePersonal()} />
-								<span class="flex flex-col"><span class="text-small font-semibold">Only me</span><span class="text-small text-fg-muted">Your own computer, in every organization you are in.</span></span>
+								<span class="flex flex-col"><span class="text-(length:--text-sm)/(--lh) font-semibold">Only me</span><span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Your own computer, in every organization you are in.</span></span>
 							</label>
 						{/if}
 						{#each request.orgs as o (o.id)}
 							<label class="flex items-start gap-3 {o.canShare ? '' : 'opacity-60'}" data-connect-org={o.slug}>
 								<Checkbox checked={connect.orgIds.includes(o.id)} label="Share with {o.name}" disabled={!o.canShare} onchange={() => connect.toggleOrg(o.id)} />
 								<span class="flex min-w-0 flex-col">
-									<span class="flex items-center gap-1.5 text-small font-semibold">{o.name} <Tag>{o.role}</Tag></span>
-									<span class="text-small text-fg-muted">{o.canShare ? `Everyone in ${o.name} can use it.` : `Only owners and admins can share a machine with ${o.name}.`}</span>
+									<span class="flex items-center gap-1.5 text-(length:--text-sm)/(--lh) font-semibold">{o.name} <Tag>{o.role}</Tag></span>
+									<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{o.canShare ? `Everyone in ${o.name} can use it.` : `Only owners and admins can share a machine with ${o.name}.`}</span>
 								</span>
 							</label>
 						{/each}
 						{#if connect.workspaces.length}
-							<span class="mt-2 text-small font-semibold text-fg-muted">Allow it in</span>
-							<span class="-mt-1 text-small text-fg-muted">Agents there may run commands on it: another OS, a real screen, a GPU. Change it later in each workspace's settings.</span>
+							<span class="mt-2 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Allow it in</span>
+							<span class="-mt-1 text-(length:--text-sm)/(--lh) text-(--text-2)">Agents there may run commands on it: another OS, a real screen, a GPU. Change it later in each workspace's settings.</span>
 							{#each connect.workspaces as w (w.id)}
 								<label class="flex items-center gap-3" data-connect-workspace={w.slug}>
 									<Checkbox checked={connect.workspaceIds.includes(w.id)} label="Allow in {w.name}" onchange={() => connect.toggleWorkspace(w.id)} />
-									<span class="text-small">{w.name}</span>
+									<span class="text-(length:--text-sm)/(--lh)">{w.name}</span>
 								</label>
 							{/each}
 						{/if}

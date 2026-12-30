@@ -29,17 +29,17 @@
 		alt={title}
 		title={title}
 		draggable="false"
-		class={cx("block max-w-full select-none rounded-panel bg-surface-hover", compact ? "max-h-[200px]" : "max-h-[460px]")}
+		class={cx("block max-w-full select-none rounded-(--r-3) bg-(--hover)", compact ? "max-h-[200px]" : "max-h-[460px]")}
 		onerror={() => (failed = src ?? null)}
 	/>
 {:else}
-	<div class={cx("flex items-center rounded-panel border border-line bg-surface", compact ? "gap-2 px-2 py-1.5" : "gap-2.5 px-2.5 py-2")}>
-		<span class={cx("grid flex-none place-items-center rounded-control bg-surface-hover text-fg-muted", compact ? "h-6 w-6" : "h-7 w-7")}>
+	<div class={cx("flex items-center rounded-(--r-3) border border-line bg-(--panel)", compact ? "gap-2 px-2 py-1.5" : "gap-2.5 px-2.5 py-2")}>
+		<span class={cx("grid flex-none place-items-center rounded-(--r-2) bg-(--hover) text-(--text-2)", compact ? "h-6 w-6" : "h-7 w-7")}>
 			<Icon name={kind} size={16} />
 		</span>
 		<span class="flex min-w-0 flex-1 flex-col gap-px">
-			<span class={cx("truncate font-medium text-fg", compact ? "text-small" : "text-body")}>{title}</span>
-			{#if meta}<span class={cx("truncate text-small text-fg-muted", kind === "link" && "font-mono")}>{meta}</span>{/if}
+			<span class={cx("truncate font-medium text-fg", compact ? "text-(length:--text-sm)/(--lh)" : "text-(length:--text-md)/(--lh)")}>{title}</span>
+			{#if meta}<span class={cx("truncate text-(length:--text-sm)/(--lh) text-(--text-2)", kind === "link" && "font-mono")}>{meta}</span>{/if}
 		</span>
 	</div>
 {/if}

@@ -4,7 +4,41 @@
  */
 import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerChoice, ServerKind } from "@yard/shared/desktop";
 
-export type Page = "computer" | "workspaces" | "settings" | "control" | "activity" | "logs";
+export type Page = "computer" | "run" | "workspaces" | "settings" | "control" | "activity" | "logs";
+
+/**
+ * A run on this computer the window started: a project run locally (`yard run`) or a playtest, with the address it
+ * serves on once it is up. The backend lists them as `runs` in `/api/state`; an older backend has none.
+ */
+export interface LocalRun {
+	id: string;
+	/** The workspace (project) it runs. */
+	workspace: string;
+	kind: "run" | "playtest";
+	state: "starting" | "running" | "stopped" | "failed";
+	/** Where it serves, once it does (opened in the browser). */
+	url: string | null;
+	startedAt: string;
+	/** Why it stopped or failed, in a line. */
+	note?: string | null;
+}
+
+export function localRuns(s: DesktopState | null): LocalRun[] {
+	return (s as (DesktopState & { runs?: LocalRun[] }) | null)?.runs ?? [];
+}
+
+/** The projects on this computer, last used first: the tray's Run locally ▸ and Playtest ▸ menus (at most 8). */
+export function recentProjects(s: DesktopState | null): { id: string; name: string }[] {
+	if (!s?.runner) return [];
+	const used = new Map<string, string>();
+	for (const r of [...localRuns(s)].sort((a, b) => b.startedAt.localeCompare(a.startedAt))) if (!used.has(r.workspace)) used.set(r.workspace, r.startedAt);
+	const ids = s.runner.workspaces.map((w) => w.id);
+	ids.sort((a, b) => (used.get(b) ?? "").localeCompare(used.get(a) ?? ""));
+	return ids.slice(0, 8).map((id) => ({ id, name: s.workspaceNames?.[id] ?? id }));
+}
+
+/** What a tray menu item asks the window to do (the shell sends it as a `yard-tray` event). */
+export type TrayAction = { kind: "page"; page: Page } | { kind: "pause" } | { kind: "resume" } | { kind: "run" | "playtest"; workspace: string };
 
 /** What the tray shows (the Tauri shell's `set_tray`). */
 export type TrayState = "online" | "working" | "needs-you" | "paused" | "offline";
@@ -141,6 +175,9 @@ export class Desktop {
 		// The trace, so the "Starting" screen (and the Logs page) shows what happens.
 		const tracer = setInterval(() => void this.loadTrace(), 1500);
 		void this.refresh().then(() => (this.state?.account && !this.state.checks ? this.check() : undefined));
+		// The tray's menu (src-tauri/src/main.rs) sends what it was asked for.
+		const onTray = (e: Event) => this.onTray((e as CustomEvent<TrayAction>).detail);
+		addEventListener("yard-tray", onTray);
 		this.timer = setInterval(() => void this.refresh(), 2000);
 		// A problem is checked again every 30 seconds, so a fixed one clears by itself.
 		const recheck = setInterval(() => (this.state?.problem && !this.state.task?.running ? void this.check() : undefined), 30_000);
@@ -148,13 +185,41 @@ export class Desktop {
 			if (this.timer) clearInterval(this.timer);
 			clearInterval(recheck);
 			clearInterval(tracer);
+			removeEventListener("yard-tray", onTray);
 		};
+	}
+
+	onTray(action: TrayAction): void {
+		if (action.kind === "page") this.page = action.page;
+		else if (action.kind === "pause") void this.pause();
+		else if (action.kind === "resume") void this.resume();
+		else void this.runLocal(action.workspace, action.kind);
+	}
+
+	/** The project last run from here: ⌘R runs it again. */
+	lastProject = $state<string | null>(null);
+	runs = $derived(localRuns(this.state));
+
+	/** Runs a project on this computer (or playtests it), then shows the Run page. */
+	runLocal = async (workspace: string, kind: "run" | "playtest" = "run") => {
+		this.lastProject = workspace;
+		this.page = "run";
+		await this.act("/api/runs/start", { workspace, kind });
+	};
+	stopRun = (id: string) => this.act("/api/runs/stop", { id });
+	/** ⌘R: the last project again, else the first on this computer. */
+	runLast = () => {
+		const id = this.lastProject ?? recentProjects(this.state)[0]?.id;
+		if (id) void this.runLocal(id);
+	};
+	openRun(url: string): void {
+		window.open(url, "_blank");
 	}
 
 	/** Tells the Tauri shell what the tray shows; nothing outside the shell. */
 	private tray(): void {
 		const tauri = (globalThis as { __TAURI__?: { core?: { invoke?: (cmd: string, args: unknown) => Promise<unknown> } } }).__TAURI__;
-		void tauri?.core?.invoke?.("set_tray", { state: trayState(this.state) }).catch(() => {});
+		void tauri?.core?.invoke?.("set_tray", { state: trayState(this.state), paused: !!this.state?.runner?.control.paused, recent: recentProjects(this.state) }).catch(() => {});
 		// The shell updates itself only while automatic updates are on, like the runner.
 		if (this.state) void tauri?.core?.invoke?.("set_auto_update", { on: this.state.updates.auto }).catch(() => {});
 	}

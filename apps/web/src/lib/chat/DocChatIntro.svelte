@@ -19,11 +19,11 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col justify-end gap-2 p-3" data-chat-empty data-side-body="new">
-	<h3 class="m-0 text-body font-semibold">New chat on {docTitle}</h3>
-	<p class="m-0 text-small text-fg-muted">Questions you send from the composer are answered here. Reply here to keep a thread going.</p>
+	<h3 class="m-0 text-(length:--text-md)/(--lh) font-semibold">New chat on {docTitle}</h3>
+	<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Questions you send from the composer are answered here. Reply here to keep a thread going.</p>
 	<div class="flex flex-col items-start gap-1.5 pt-1">
 		{#each docSuggestions as text (text)}
-			<button type="button" class="inline-flex min-h-8 items-center gap-2 rounded-control border border-line bg-bg px-2.5 py-1 text-left text-small text-fg hover:bg-surface-hover" data-chat-suggestion onclick={() => onask(text)}><Icon name="message-square" size={12} class="flex-none text-fg-muted" />{text}</button>
+			<button type="button" class="inline-flex min-h-8 items-center gap-2 rounded-(--r-2) border border-line bg-bg px-2.5 py-1 text-left text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover)" data-chat-suggestion onclick={() => onask(text)}><Icon name="message-square" size={12} class="flex-none text-(--text-2)" />{text}</button>
 		{/each}
 	</div>
 </div>

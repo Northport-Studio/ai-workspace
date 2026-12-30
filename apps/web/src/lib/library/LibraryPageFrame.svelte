@@ -122,13 +122,13 @@
 			{@render phoneHead(frame)}
 		{:else if crumbs}
 			<div class="flex h-12 flex-none items-center gap-2 border-b border-line bg-bg px-4" data-library-bar {...barData}>
-				<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">{@render crumbs()}</nav>
+				<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">{@render crumbs()}</nav>
 				<span class="flex-1"></span>
 				{#if actions}{@render actions()}{/if}
-				{#if showSaved}<span class="text-small text-fg-muted" role="status">{saved}</span>{/if}
+				{#if showSaved}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" role="status">{saved}</span>{/if}
 				{#if session.everyone.length}<AvatarStack people={session.everyone} />{/if}
 				{#if phone}
-					<button type="button" class="inline-flex h-11 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover" aria-label="Chats, {chatCount}" data-phone-chats onclick={() => (chatsOpen = true)}><Icon name="message-square" size={18} />{chatCount}</button>
+					<button type="button" class="inline-flex h-11 flex-none items-center gap-1.5 rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)" aria-label="Chats, {chatCount}" data-phone-chats onclick={() => (chatsOpen = true)}><Icon name="message-square" size={18} />{chatCount}</button>
 				{/if}
 			</div>
 		{/if}

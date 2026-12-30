@@ -28,7 +28,7 @@
 <div class="overflow-x-auto" role="region" aria-label={label} tabindex="0" data-sizing-table>
 	<table class="w-full min-w-[320px] border-collapse text-left" aria-label={label}>
 		<thead>
-			<tr class="border-b border-line text-small text-fg-muted">
+			<tr class="border-b border-line text-(length:--text-sm)/(--lh) text-(--text-2)">
 				<th scope="col" class="px-3 py-2 font-medium"><span class="sr-only">Size</span></th>
 				<th scope="col" class="px-3 py-2 font-medium">CPUs</th>
 				<th scope="col" class="px-3 py-2 font-medium">Memory</th>
@@ -37,7 +37,7 @@
 		</thead>
 		<tbody>
 			{#each rows as row (row.id)}
-				<tr class="border-b border-line text-body text-fg" data-size={row.id}>
+				<tr class="border-b border-line text-(length:--text-md)/(--lh) text-fg" data-size={row.id}>
 					<th scope="row" class={cx("px-3 py-2.5", row.strong ? "font-semibold" : "font-normal")}>{row.label}</th>
 					<td class="whitespace-nowrap px-3 py-2.5">{row.cpus}</td>
 					<td class="whitespace-nowrap px-3 py-2.5">{row.memoryGb} GB</td>

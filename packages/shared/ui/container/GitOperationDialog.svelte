@@ -29,17 +29,17 @@
 <Modal width={480} label={title} onclose={() => !busy && onclose()}>
 	<DialogHeader {title} />
 	<div class="flex flex-col gap-2.5 px-5 pt-1 pb-5" data-git-operation={operation}>
-		<p class="m-0 text-body text-fg">
+		<p class="m-0 text-(length:--text-md)/(--lh) text-fg">
 			It stopped in the middle{files.length ? `, with ${files.length} ${files.length === 1 ? "file" : "files"} still in conflict` : ""}. Nothing can be committed, pulled or updated in this worktree until it is finished or aborted.
 		</p>
 		{#if files.length > 0}
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<ul aria-label="Files in conflict" tabindex="0" class="m-0 flex max-h-[180px] list-none flex-col gap-0.5 overflow-auto rounded-control border border-line bg-bg-subtle p-2.5 font-mono text-small text-fg-muted">
+			<ul aria-label="Files in conflict" tabindex="0" class="m-0 flex max-h-[180px] list-none flex-col gap-0.5 overflow-auto rounded-(--r-2) border border-line bg-bg-subtle p-2.5 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">
 				{#each files.slice(0, SHOWN) as file (file)}<li class="truncate" title={file}>{file}</li>{/each}
-				{#if files.length > SHOWN}<li class="font-sans text-fg-muted">and {files.length - SHOWN} more</li>{/if}
+				{#if files.length > SHOWN}<li class="font-sans text-(--text-2)">and {files.length - SHOWN} more</li>{/if}
 			</ul>
 		{/if}
-		<p class="m-0 text-small text-fg-muted">Aborting puts the worktree back to where it was before the {operation}. What was resolved so far in it is lost.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Aborting puts the worktree back to where it was before the {operation}. What was resolved so far in it is lost.</p>
 	</div>
 	<DialogFooter>
 		<Button variant="secondary" size="md" disabled={!!busy} onclick={() => onclose()}>Cancel</Button>

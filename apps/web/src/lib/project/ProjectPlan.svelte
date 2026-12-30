@@ -13,7 +13,7 @@
 
 	let { project }: Props = $props();
 	const container = $derived(project.container!);
-	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
+	const LINK = "min-h-6 border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 	let width = $state(0); // ui-state: measured width
 	const onanswer = () => project.showChat();
 </script>
@@ -23,22 +23,22 @@
 		<Banner tone="amber">The computer is offline. This is the spec as it was last known; nothing can be started or changed until the computer is back.</Banner>
 	{/if}
 	{#if project.canEdit}
-		<p class="m-0 flex flex-wrap items-center gap-x-2 text-small text-fg-muted" data-plan-depth>
+		<p class="m-0 flex flex-wrap items-center gap-x-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-plan-depth>
 			Verification: {container.verificationDepth ?? `the workspace's (${project.session.workspace?.verificationDepth ?? "standard"})`}
 			<button type="button" class={LINK} onclick={() => (project.depthDraft = container.verificationDepth ?? "")}>Change</button>
 		</p>
 	{/if}
-	{#if project.savedLine}<p class="m-0 text-small text-fg-muted" data-spec-saved>{project.savedLine}</p>{/if}
+	{#if project.savedLine}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-spec-saved>{project.savedLine}</p>{/if}
 	{#if project.specPage && container.instructions.trim()}
 		{@const long = container.instructions.length > 320}
-		<div class="flex items-start gap-3 rounded-control border border-line bg-bg-subtle px-3 py-2 text-small" data-spec-request>
+		<div class="flex items-start gap-3 rounded-(--r-2) border border-line bg-bg-subtle px-3 py-2 text-(length:--text-sm)/(--lh)" data-spec-request>
 			{#if container.createdBy}<span class="mt-0.5 flex flex-none"><Avatar name={container.createdBy.name} size={20} /></span>{/if}
 			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span class="text-fg-muted">{project.mine ? "Your request" : container.createdBy ? `${container.createdBy.name}'s request` : "The request"}, {relativeTime(container.createdAt)}</span>
-				<span class={["whitespace-pre-wrap text-body text-fg [overflow-wrap:anywhere]", long && !project.requestOpen && "line-clamp-3"]} data-spec-request-text>{container.instructions.trim()}</span>
+				<span class="text-(--text-2)">{project.mine ? "Your request" : container.createdBy ? `${container.createdBy.name}'s request` : "The request"}, {relativeTime(container.createdAt)}</span>
+				<span class={["whitespace-pre-wrap text-(length:--text-md)/(--lh) text-fg [overflow-wrap:anywhere]", long && !project.requestOpen && "line-clamp-3"]} data-spec-request-text>{container.instructions.trim()}</span>
 				{#if long}<button type="button" class={[LINK, "self-start"]} aria-expanded={project.requestOpen} onclick={() => (project.requestOpen = !project.requestOpen)}>{project.requestOpen ? "Show less" : "Show all of it"}</button>{/if}
 			</div>
-			<span class="flex-none self-center whitespace-nowrap text-fg-muted max-sm:hidden" data-spec-request-context>{project.attachedCount} attached</span>
+			<span class="flex-none self-center whitespace-nowrap text-(--text-2) max-sm:hidden" data-spec-request-context>{project.attachedCount} attached</span>
 		</div>
 	{/if}
 	{#if project.started}
@@ -51,5 +51,5 @@
 			</div>
 		{/snippet}
 	</ViewState>
-	{#if project.specPage}<div class="text-body"><ProjectProgress {container} {onanswer} /></div>{/if}
+	{#if project.specPage}<div class="text-(length:--text-md)/(--lh)"><ProjectProgress {container} {onanswer} /></div>{/if}
 </div>

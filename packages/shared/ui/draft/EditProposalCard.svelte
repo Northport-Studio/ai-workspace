@@ -55,17 +55,17 @@
 	}
 </script>
 
-<div class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface" data-edit-proposal={overall} data-edit-count={edits.length}>
-	<div class="flex min-h-10 items-center gap-2 bg-bg-subtle px-3 text-small font-medium" class:border-b={expanded} class:border-line={expanded}>
+<div class="flex min-w-0 flex-col overflow-hidden p-card" data-edit-proposal={overall} data-edit-count={edits.length}>
+	<div class="flex min-h-10 items-center gap-2 bg-bg-subtle px-3 text-(length:--text-sm)/(--lh) font-medium" class:border-b={expanded} class:border-line={expanded}>
 		{#if open.length}
 			<Icon name="pencil" size={14} class="flex-none" /><span class="min-w-0 flex-1 truncate" data-edit-title>{title}</span>
 		{:else}
 			<button type="button" class="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={opened} onclick={() => (opened = !opened)} data-edit-toggle>
-				<Icon name={opened ? "chevron-down" : "chevron-right"} size={14} class="flex-none text-fg-muted" />
+				<Icon name={opened ? "chevron-down" : "chevron-right"} size={14} class="flex-none text-(--text-2)" />
 				<Icon name="pencil" size={14} class="flex-none" /><span class="min-w-0 flex-1 truncate" data-edit-title>{title}</span>
 			</button>
 		{/if}
-		{#if word}<span class="flex-none text-fg-muted" data-edit-state>{word}</span>{/if}
+		{#if word}<span class="flex-none text-(--text-2)" data-edit-state>{word}</span>{/if}
 		{#if canEdit && !open.length && live.length}
 			<span class="flex-none" data-edit-undo><Button variant="ghost" size="sm" disabled={working} onclick={undoAll}>Undo</Button></span>
 		{/if}
@@ -73,7 +73,7 @@
 	{#if expanded}
 		{#each edits as edit, index (edit.id)}
 			<div class="flex min-w-0 flex-col" class:border-t={index > 0} class:border-line={index > 0} data-edit-item={edit.state}>
-				<div class="whitespace-pre-wrap break-words px-3 py-2 text-small" class:opacity-60={edit.state === "undone"} data-edit-diff>
+				<div class="whitespace-pre-wrap break-words px-3 py-2 text-(length:--text-sm)/(--lh)" class:opacity-60={edit.state === "undone"} data-edit-diff>
 					{#if edit.before}<del class="bg-danger-bg text-danger-text" data-edit-before>{edit.before}</del>{" "}{/if}{#if edit.after}<ins class="bg-ok-bg text-fg no-underline" data-edit-after>{edit.after}</ins>{/if}
 				</div>
 				{#if canEdit && edit.state === "proposed"}
@@ -92,7 +92,7 @@
 		{#if canEdit && open.length > 1 && onacceptall}
 			<div class="flex flex-wrap items-center gap-1 border-t border-line px-3 py-2">
 				<span data-edit-accept-all><Button variant="secondary" size="sm" disabled={working} onclick={onacceptall}>Accept all</Button></span>
-				<span class="text-small text-fg-muted">In the order they were made</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">In the order they were made</span>
 			</div>
 		{/if}
 	{/if}

@@ -26,7 +26,7 @@
 	</DialogBody>
 	<DialogFooter>
 		{#if state.step === 1}
-			<span class="mr-auto text-small text-fg-muted">Already installed? <button type="button" class="min-h-6 border-0 bg-transparent p-0 text-small font-medium text-accent-text hover:underline" onclick={() => (state.step = 2)}>Skip to Connect</button></span>
+			<span class="mr-auto text-(length:--text-sm)/(--lh) text-(--text-2)">Already installed? <button type="button" class="min-h-6 border-0 bg-transparent p-0 text-(length:--text-sm)/(--lh) font-medium text-accent-text hover:underline" onclick={() => (state.step = 2)}>Skip to Connect</button></span>
 			<Button variant="ghost" size="sm" onclick={onclose}>Cancel</Button>
 			<Button variant="primary" size="sm" onclick={() => (state.step = 2)}>Next: connect it</Button>
 		{:else}

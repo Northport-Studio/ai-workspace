@@ -45,24 +45,24 @@
 
 <form class="flex min-w-0 flex-col gap-3" data-rule-editor onsubmit={(event) => (event.preventDefault(), !refusal && onsave({ ...draft, name: draft.name.trim(), instructions: draft.instructions.trim() }, where))}>
 	<div class="flex min-w-0 flex-wrap items-center gap-2">
-		<h3 class="m-0 min-w-0 flex-1 text-small font-semibold text-fg">Edit rule</h3>
+		<h3 class="m-0 min-w-0 flex-1 text-(length:--text-sm)/(--lh) font-semibold text-fg">Edit rule</h3>
 		{#if scope}
-			<span class="text-small text-fg-muted" id="rule-scope-label">Change it for</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" id="rule-scope-label">Change it for</span>
 			<Segmented role="radio" size="sm" label="Change it for" items={SCOPES} value={where} onchange={(value) => (where = value as RuleScope)} data-rule-scope={where} />
 		{/if}
 	</div>
-	{#if scope && where === "workspace"}<p class="m-0 text-small text-fg-muted" data-rule-scope-note>{workspaceRefusal ?? "Every project that has not changed this rule gets the change."}</p>{/if}
+	{#if scope && where === "workspace"}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-rule-scope-note>{workspaceRefusal ?? "Every project that has not changed this rule gets the change."}</p>{/if}
 	<TextField label="Name" size="sm" value={draft.name} autofocus={focusName} data={{ "data-rule-name": "" }} oninput={(value) => (draft.name = value)} />
 	<div class="flex min-w-0 flex-col gap-1">
 		<TextArea label="What it is for" rows={2} autosize maxRows={8} value={draft.instructions} data={{ "data-rule-instructions": "" }} oninput={(value) => (draft.instructions = value)} />
-		<p class="m-0 text-small text-fg-muted">The agents read this to know when the rule applies.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The agents read this to know when the rule applies.</p>
 	</div>
 	<div class="flex min-w-0 flex-col gap-1">
-		<span class="text-small font-medium text-fg">Agents, in order</span>
+		<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">Agents, in order</span>
 		<RuleCard bare name={draft.name || "The rule"} {agents} {available} mode={draft.mode} disabled={busy} onorder={(ids) => (draft.agentIds = ids)} onmode={(mode) => (draft.mode = mode)} />
 	</div>
 	<div class="flex flex-wrap items-center justify-end gap-2">
-		{#if refusal}<span class="min-w-0 flex-1 text-small text-fg-muted" data-rule-refusal>{refusal}</span>{/if}
+		{#if refusal}<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)" data-rule-refusal>{refusal}</span>{/if}
 		<Button variant="ghost" size="sm" onclick={oncancel}>Cancel</Button>
 		<span data-rule-save><Button type="submit" size="sm" loading={busy} disabled={!!refusal || busy}>Save</Button></span>
 	</div>

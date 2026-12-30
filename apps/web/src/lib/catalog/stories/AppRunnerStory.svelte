@@ -109,7 +109,7 @@
 		<OfflineBanner {runnerName} lastSynced={lastSynced || undefined} storage={storage === "unknown" ? undefined : storage === "yes"} />
 	</div>
 {:else if kind === "RunnerBusyList"}
-	<div class="w-[420px] max-w-full self-start rounded-panel bg-surface p-[12px]">
+	<div class="w-[420px] max-w-full self-start rounded-(--r-3) bg-(--panel) p-[12px]">
 		<RunnerBusyList
 			rows={[
 				{ title: "Bulk select in the asset library", what: "Agent turn", since: "for 4 min" },

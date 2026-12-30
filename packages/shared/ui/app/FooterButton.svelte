@@ -33,7 +33,7 @@
 
 	const ICON: Record<StatusTone, IconName> = { ok: "check-circle", warn: "alert", danger: "x-circle", info: "commit", neutral: "circle" };
 	/** `info` is the commit icon beside a hash: muted, as the label. */
-	const TEXT: Record<StatusTone, string> = { ...TONE_TEXT, info: "text-fg-muted" };
+	const TEXT: Record<StatusTone, string> = { ...TONE_TEXT, info: "text-(--text-2)" };
 	const resolved = $derived(dot ? (toneNamed(dot) ?? null) : null);
 	const warn = $derived(tone === "warn" || tone === "amber");
 </script>
@@ -45,11 +45,11 @@
 	aria-pressed={active}
 	title={tip ?? [code, label].filter(Boolean).join(" ")}
 	class={cx(
-		"flex h-7 min-w-0 flex-none items-center gap-2 whitespace-nowrap rounded-control border-none px-1 text-small transition-colors duration-150 max-sm:h-11 max-sm:flex-initial",
-		warn ? "bg-warn-bg px-2 text-warn-text hover:bg-warn-bg" : active ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
+		"flex h-7 min-w-0 flex-none items-center gap-2 whitespace-nowrap rounded-(--r-2) border-none px-1 text-(length:--text-sm)/(--lh) transition-colors duration-150 max-sm:h-11 max-sm:flex-initial",
+		warn ? "bg-warn-bg px-2 text-warn-text hover:bg-warn-bg" : active ? "bg-(--press) text-fg" : "bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg",
 	)}
 >
-	{#if resolved}<Icon name={ICON[resolved]} size={14} class={cx("flex-none", TEXT[resolved])} />{:else if icon}<Icon name={icon} size={14} class="flex-none text-fg-muted" />{/if}
+	{#if resolved}<Icon name={ICON[resolved]} size={14} class={cx("flex-none", TEXT[resolved])} />{:else if icon}<Icon name={icon} size={14} class="flex-none text-(--text-2)" />{/if}
 	{#if code}<span class="min-w-0 truncate font-mono">{code}</span>{/if}
 	{#if label}<span class={cx("min-w-0 truncate", mono && "font-mono")}>{label}</span>{/if}
 </button>

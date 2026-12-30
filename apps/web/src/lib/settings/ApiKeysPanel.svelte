@@ -29,12 +29,12 @@
 	{#if keys.error && !keys.creating && !keys.rotating && !keys.revoking}<Banner tone="red">{keys.error}</Banner>{/if}
 
 	{#if !keys.loaded}
-		<div class="flex flex-col gap-[9px] rounded-panel border border-line bg-surface px-[15px] py-[15px]" aria-busy="true" aria-label="Loading">
+		<div class="flex flex-col gap-[9px] rounded-(--r-3) border border-line bg-(--panel) px-[15px] py-[15px]" aria-busy="true" aria-label="Loading">
 			<Skeleton width={130} />
 			<Skeleton width={220} />
 		</div>
 	{:else if keys.keys.length === 0}
-		<EmptyState class="rounded-panel! p-[16px]!" title="No API keys">
+		<EmptyState class="rounded-(--r-3)! p-[16px]!" title="No API keys">
 			{kind === "personal" ? "Signing the yard CLI in makes one for it; make one here for a script or CI." : "Make one for a deploy pipeline or a script that works for the whole organization."}
 		</EmptyState>
 	{:else}
@@ -68,13 +68,13 @@
 				<div class="flex flex-col gap-[14px]">
 					<TextField label="Name" name="api-key-name" placeholder={kind === "personal" ? "My laptop script" : "GitHub Actions deploy"} autofocus value={keys.name} oninput={(v) => (keys.name = v)} />
 					<fieldset class="m-0 flex flex-col gap-[8px] border-0 p-0">
-						<legend class="mb-[6px] p-0 text-small font-medium text-fg">Scopes</legend>
+						<legend class="mb-[6px] p-0 text-(length:--text-sm)/(--lh) font-medium text-fg">Scopes</legend>
 						{#each keys.availableScopes as scope (scope)}
 							<div class="flex items-start gap-[9px]" data-scope={scope}>
 								<Checkbox checked={keys.scopes.includes(scope)} label={SCOPE_INFO[scope].label} onchange={(on) => keys.toggleScope(scope, on)} />
 								<span class="flex flex-col gap-[1px]">
-									<span class="text-body text-fg">{SCOPE_INFO[scope].label}</span>
-									<span class="text-small text-fg-muted">{SCOPE_INFO[scope].hint}</span>
+									<span class="text-(length:--text-md)/(--lh) text-fg">{SCOPE_INFO[scope].label}</span>
+									<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{SCOPE_INFO[scope].hint}</span>
 								</span>
 							</div>
 						{/each}
@@ -85,7 +85,7 @@
 							<Select label="Acts as" size="md" full value={keys.role} options={[{ value: "member", label: "Member" }, { value: "admin", label: "Admin" }]} onchange={(v) => (keys.role = v as "admin" | "member")} />
 						{/if}
 					</div>
-					{#if keys.error}<p class="m-0 text-small text-danger-text" role="alert">{keys.error}</p>{/if}
+					{#if keys.error}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{keys.error}</p>{/if}
 				</div>
 			</DialogBody>
 			<DialogFooter>
@@ -101,7 +101,7 @@
 		<DialogHeader title="Rotate “{keys.rotating.name}”?" description="A new secret is made and shown once. Whatever uses the old one needs the new one." />
 		<DialogBody>
 			<Select label="The old secret" size="md" full value={keys.grace} options={GRACE_OPTIONS} onchange={(v) => (keys.grace = v)} />
-			{#if keys.error}<p class="m-0 mt-[10px] text-small text-danger-text" role="alert">{keys.error}</p>{/if}
+			{#if keys.error}<p class="m-0 mt-[10px] text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{keys.error}</p>{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="ghost" size="sm" disabled={keys.busy !== null} onclick={() => (keys.rotating = null)}>Cancel</Button>

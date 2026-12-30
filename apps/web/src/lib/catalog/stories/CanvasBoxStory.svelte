@@ -161,7 +161,7 @@
 {:else if kind === "CommentBadge"}
 	<CommentBadge count={a.count} onclick={none} />
 {:else if kind === "CommentThread"}
-	<div class="flex max-w-[360px] flex-col gap-[16px] rounded-panel border border-line bg-surface p-[12px]">
+	<div class="flex max-w-[360px] flex-col gap-[16px] rounded-(--r-3) border border-line bg-(--panel) p-[12px]">
 		{#if a.state === "resolved"}
 			<CommentThread quote="Ship the bulk select on Friday" resolved resolvedBy="Alex Kim" comments={[{ id: "c3", author: "Sam Ortiz", when: "2d ago", text: "Is Friday still right after the review?", state: "open" as const, replies: [], attachments: [] }]} canWrite draft="" ondraft={none} onreply={none} onresolve={none} />
 		{:else if a.state === "viewer"}
@@ -171,7 +171,7 @@
 		{/if}
 	</div>
 {:else if kind === "CommentList"}
-	<div class="flex w-[340px] flex-col gap-[16px] rounded-panel border border-line bg-surface p-[12px]">
+	<div class="flex w-[340px] flex-col gap-[16px] rounded-(--r-3) border border-line bg-(--panel) p-[12px]">
 		<CommentList variant={a.variant} comments={a.variant === "pins" ? PINNED : a.variant === "review" ? REVIEWED : comments} onreply={a.variant === "pins" ? none : undefined} ondelete={none} onedit={none} />
 	</div>
 {:else if kind === "ZoomImage"}

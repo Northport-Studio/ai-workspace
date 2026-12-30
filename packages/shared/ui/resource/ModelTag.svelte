@@ -18,8 +18,8 @@
 	const detail = $derived([model, effort ? `${effort} effort` : null].filter(Boolean).join(", "));
 </script>
 
-<span class={cx("inline-flex min-w-0 max-w-full items-center gap-2 text-small", klass)} data-model-tag>
+<span class={cx("inline-flex min-w-0 max-w-full items-center gap-2 text-(length:--text-sm)/(--lh)", klass)} data-model-tag>
 	<AgentLogo {provider} size={18} label={name} />
 	<span class="flex-none font-medium text-fg">{name}</span>
-	{#if detail}<span class="min-w-0 truncate rounded-control bg-accent-subtle px-2 py-0.5 font-medium text-fg">{detail}</span>{/if}
+	{#if detail}<span class="min-w-0 truncate rounded-(--r-2) bg-accent-subtle px-2 py-0.5 font-medium text-fg">{detail}</span>{/if}
 </span>

@@ -70,7 +70,7 @@
 				<Button variant="primary" size="lg" loading={github.busy === "token"} disabled={!account.token.trim()} onclick={saveToken}>Save token</Button>
 				{#if github.configured || renew}<Button variant="ghost" size="sm" class="h-[38px]" onclick={() => ((account.tokenOpen = false), (account.token = ""), (account.tokenError = null))}>Cancel</Button>{/if}
 			</div>
-			<span class="text-small text-fg-muted">A fine-grained or classic token that can read and write the repositories' contents and pull requests (and workflows, to push changes to .github/workflows). It is stored encrypted and used only for your own actions.</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">A fine-grained or classic token that can read and write the repositories' contents and pull requests (and workflows, to push changes to .github/workflows). It is stored encrypted and used only for your own actions.</span>
 		</div>
 	{/if}
 </ConnectionStatus>

@@ -39,15 +39,15 @@
 </script>
 
 {#if kind === "StatusComponentRow"}
-	<div class="rounded-panel border border-line bg-surface px-5 py-4">
+	<div class="rounded-(--r-3) border border-line bg-(--panel) px-5 py-4">
 		<StatusComponentRow name="API" description="Public REST API" state={state as "operational"} days={days(state === "operational" ? {} : { 70: "degraded", 84: "down", 89: state as DayState })} uptime30d={state === "unknown" ? null : 99.62} uptime90d={state === "unknown" ? null : 99.62} />
 	</div>
 {:else if kind === "IncidentCard"}
-	<div class="rounded-panel border border-line bg-surface">
+	<div class="rounded-(--r-3) border border-line bg-(--panel)">
 		<IncidentCard {incident} {components} {allUpdates} href={allUpdates ? undefined : "#IncidentCard"} />
 	</div>
 {:else}
-	<div class="rounded-panel border border-line bg-surface">
+	<div class="rounded-(--r-3) border border-line bg-(--panel)">
 		<MaintenanceCard maintenance={{ title: "Database upgrade", body: "Writes may be slow for a few minutes.", componentIds: ["stc_api"], ...windows[maintenance]! }} {components} />
 	</div>
 {/if}

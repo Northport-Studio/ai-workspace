@@ -39,30 +39,30 @@
 	}
 
 	let { title, icon, items, onback, empty = "Nothing here", onclose, inline = false }: Props = $props();
-	const ROW = "flex min-h-12 w-full items-center gap-3 rounded-control border-none bg-transparent px-3 text-left text-body text-fg enabled:hover:bg-surface-hover enabled:active:bg-surface-active disabled:opacity-50";
+	const ROW = "flex min-h-12 w-full items-center gap-3 rounded-(--r-2) border-none bg-transparent px-3 text-left text-(length:--text-md)/(--lh) text-fg enabled:hover:bg-(--hover) enabled:active:bg-(--press) disabled:opacity-50";
 </script>
 
 <Sheet {title} placement="bottom" {onclose} {inline} data={{ "data-action-sheet": "" }}>
 	{#snippet header()}
-		{#if icon && !onback}<Icon name={icon} size={16} class="flex-none text-fg-muted" />{/if}
+		{#if icon && !onback}<Icon name={icon} size={16} class="flex-none text-(--text-2)" />{/if}
 	{/snippet}
 	<ul class="m-0 flex list-none flex-col p-2 pt-0" role="menu" aria-label={title}>
 		{#if onback}
-			<li class="m-0 p-0"><button type="button" role="menuitem" class={ROW} data-action-sheet-back onclick={onback}><Icon name="chevron-left" size={18} class="flex-none text-fg-muted" /><span class="truncate text-fg-muted">Back</span></button></li>
+			<li class="m-0 p-0"><button type="button" role="menuitem" class={ROW} data-action-sheet-back onclick={onback}><Icon name="chevron-left" size={18} class="flex-none text-(--text-2)" /><span class="truncate text-(--text-2)">Back</span></button></li>
 		{/if}
 		{#each items as item (item.id)}
 			<li class="m-0 p-0">
 				<button type="button" role="menuitem" class={ROW} disabled={!item.onselect} data-sheet-action={item.id} onclick={() => item.onselect?.()}>
-					<Icon name={item.icon} size={18} class="flex-none text-fg-muted" />
+					<Icon name={item.icon} size={18} class="flex-none text-(--text-2)" />
 					<span class="flex min-w-0 flex-1 flex-col">
 						<span class="truncate">{item.label}</span>
-						{#if item.hint}<span class="truncate text-small text-fg-muted">{item.hint}</span>{/if}
+						{#if item.hint}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{item.hint}</span>{/if}
 					</span>
-					{#if item.more}<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />{/if}
+					{#if item.more}<Icon name="chevron-right" size={16} class="flex-none text-(--text-2)" />{/if}
 				</button>
 			</li>
 		{:else}
-			<li class="m-0 px-3 py-3 text-small text-fg-muted">{empty}</li>
+			<li class="m-0 px-3 py-3 text-(length:--text-sm)/(--lh) text-(--text-2)">{empty}</li>
 		{/each}
 	</ul>
 </Sheet>

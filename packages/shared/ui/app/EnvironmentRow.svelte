@@ -55,10 +55,10 @@
 <div class="flex flex-col" data-environment={slug} data-open={open ? "true" : "false"}>
 	<div class="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
 		<button type="button" class="flex min-w-0 flex-1 basis-[220px] items-center gap-2 border-none bg-transparent p-0 text-left text-fg" aria-expanded={open} onclick={() => ontoggle()} data-environment-toggle>
-			<Icon name={open ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
+			<Icon name={open ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-(--text-2)" />
 			<span class="min-w-0">
-				<span class="block truncate text-body font-medium">{name}</span>
-				<span class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-small text-fg-muted">
+				<span class="block truncate text-(length:--text-md)/(--lh) font-medium">{name}</span>
+				<span class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 					{#each sources as source (source.repo)}
 						<span class={["inline-flex min-w-0 items-center gap-1", source.gone && "text-warn-text"]} data-environment-branch={source.repo} title={source.gone ? `${source.branch} is not on the remote any more: its apps keep what they have` : undefined}>
 							<Icon name="git-branch" size={12} class="flex-none" />

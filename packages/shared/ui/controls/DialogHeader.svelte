@@ -23,7 +23,7 @@
 </script>
 
 <!-- `data-window-handle`: a draggable `Modal` moves by its header. -->
-<div data-window-handle class="flex flex-none flex-col gap-1 px-5 pt-5 {gap === 8 ? 'pb-2' : 'pb-1.5'}">
-	<h2 {id} class="m-0 text-h3 font-semibold text-fg">{title}</h2>
-	{#if description}<p class="m-0 text-body text-fg-muted">{description}</p>{/if}
+<div data-window-handle class="p-dialog-head flex-none flex-col gap-1 px-5 pt-5 {gap === 8 ? 'pb-2' : 'pb-1.5'}">
+	<h2 {id} class="p-dialog-title text-fg">{title}</h2>
+	{#if description}<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">{description}</p>{/if}
 </div>

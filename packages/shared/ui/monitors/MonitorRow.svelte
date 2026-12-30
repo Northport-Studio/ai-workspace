@@ -32,16 +32,16 @@
 </script>
 
 <!-- One row of the Monitors list: a monitor with its state, or a place that has monitors waiting with what to do about them. -->
-<div class="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 hover:bg-surface-hover" data-monitor-row {...data}>
-	{#if kind}<Tag class="min-w-[3.25rem] justify-center">{kind}</Tag>{:else if icon}<Icon name={icon} size={18} class="mx-1 flex-none text-fg-muted" />{/if}
+<div class="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 hover:bg-(--hover)" data-monitor-row {...data}>
+	{#if kind}<Tag class="min-w-[3.25rem] justify-center">{kind}</Tag>{:else if icon}<Icon name={icon} size={18} class="mx-1 flex-none text-(--text-2)" />{/if}
 	<span class="flex min-w-[14ch] flex-1 flex-col gap-0.5">
 		{#if href}
-			<a {href} class="min-w-0 truncate text-body font-medium text-fg no-underline hover:underline" title={name} data-monitor-name>{name}</a>
+			<a {href} class="min-w-0 truncate text-(length:--text-md)/(--lh) font-medium text-fg no-underline hover:underline" title={name} data-monitor-name>{name}</a>
 		{:else}
-			<span class="min-w-0 truncate text-body font-medium text-fg" title={name} data-monitor-name>{name}</span>
+			<span class="min-w-0 truncate text-(length:--text-md)/(--lh) font-medium text-fg" title={name} data-monitor-name>{name}</span>
 		{/if}
-		{#if detail}<span class="min-w-0 text-small text-fg-muted sm:truncate" data-monitor-detail>{detail}</span>{/if}
-		{#if note}<span class="min-w-0 truncate text-small text-fg-muted" data-monitor-note>{note}</span>{/if}
+		{#if detail}<span class="min-w-0 text-(length:--text-sm)/(--lh) text-(--text-2) sm:truncate" data-monitor-detail>{detail}</span>{/if}
+		{#if note}<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-monitor-note>{note}</span>{/if}
 	</span>
 	{#if changed > 0}<ChangedFilesNotice count={changed} />{/if}
 	{#if bars.length}<HistoryBars {bars} label="Last runs of {name}" slots={10} height={18} class="max-md:hidden" />{/if}

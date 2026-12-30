@@ -141,17 +141,17 @@
 
 	const action = $derived(
 		cx(
-			"grid h-6 min-w-6 flex-none place-items-center rounded-control border border-line-strong bg-surface font-sans text-small leading-none text-fg-muted hover:bg-surface-hover hover:text-fg",
+			"grid h-6 min-w-6 flex-none place-items-center rounded-(--r-2) border border-line-strong bg-(--panel) font-sans text-(length:--text-sm)/(--lh) leading-none text-(--text-2) hover:bg-(--hover) hover:text-fg",
 		),
 	);
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class={cx("flex min-w-0 flex-col text-small", icons ? "gap-0.5 font-sans" : "font-mono")} role="tree" aria-label={label} aria-multiselectable={selection ? true : undefined} tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
+<div class={cx("flex min-w-0 flex-col text-(length:--text-sm)/(--lh)", icons ? "gap-0.5 font-sans" : "font-mono")} role="tree" aria-label={label} aria-multiselectable={selection ? true : undefined} tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
 	{#each nodes as node (node.path)}
 		{@const current = (!node.dir && node.path === selected) || !!selection?.has(node.path)}
 		{#if node.note}
-			<p role="presentation" class={cx("m-0 py-1.5 pr-2 font-sans text-small", node.note === "error" ? "text-danger-text" : "text-fg-muted")} style="padding-left:{8 + node.depth * step + (icons ? 22 : 0)}px" data-file-note={node.path}>{node.name}</p>
+			<p role="presentation" class={cx("m-0 py-1.5 pr-2 font-sans text-(length:--text-sm)/(--lh)", node.note === "error" ? "text-danger-text" : "text-(--text-2)")} style="padding-left:{8 + node.depth * step + (icons ? 22 : 0)}px" data-file-note={node.path}>{node.name}</p>
 		{:else}
 			<div class="group relative flex min-w-0" data-file-row={node.path} data-dir={node.dir ? "true" : undefined}>
 				<button
@@ -163,7 +163,7 @@
 					tabindex={node.path === tabStop ? 0 : -1}
 					data-row-draggable={onrowpointerdown && !node.dir ? "" : undefined}
 					class={cx(
-						"flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-control border-none py-1 pr-2 text-left focus-visible:-outline-offset-2",
+						"flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-(--r-2) border-none py-1 pr-2 text-left focus-visible:-outline-offset-2",
 						// A row that can be dragged: a long press on a phone starts the drag, not a text selection.
 						onrowpointerdown && !node.dir && "select-none [-webkit-touch-callout:none]",
 						// Room for the buttons that lie over the end of the row while it is pointed at.
@@ -171,8 +171,8 @@
 							const buttons = (onadd && !node.dir ? 1 : 0) + (onpin && !node.dir ? 1 : 0) + (onmenu ? 1 : 0);
 							return buttons === 3 ? ROOM[3] : buttons === 2 ? ROOM[2] : buttons === 1 ? ROOM[1] : "";
 						})(),
-						current ? (icons ? "bg-surface-active font-medium" : "bg-accent-subtle") : "bg-transparent hover:bg-surface-hover focus-visible:bg-surface-hover",
-						node.dir && !icons ? "text-fg-muted" : "text-fg",
+						current ? (icons ? "bg-(--press) font-medium" : "bg-accent-subtle") : "bg-transparent hover:bg-(--hover) focus-visible:bg-(--hover)",
+						node.dir && !icons ? "text-(--text-2)" : "text-fg",
 					)}
 					style="padding-left:{8 + node.depth * step}px"
 					title={node.path}
@@ -191,26 +191,26 @@
 					onpointerleave={() => !node.dir && onhover?.(node, null)}
 				>
 					{#if icons}
-						<span class="grid size-4 flex-none place-items-center text-fg-muted">{#if node.dir}<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} />{/if}</span>
-						<Icon name={node.icon ?? (node.dir ? "folder" : "file")} size={14} class="flex-none text-fg-muted" />
+						<span class="grid size-4 flex-none place-items-center text-(--text-2)">{#if node.dir}<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} />{/if}</span>
+						<Icon name={node.icon ?? (node.dir ? "folder" : "file")} size={14} class="flex-none text-(--text-2)" />
 					{:else if node.dir}
 						<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
 					{/if}
 					<span class={cx("min-w-0 flex-1 truncate", icons && !node.dir && "font-mono")}>{node.name}</span>
 					{#if node.tag}
-						<span class="flex-none rounded-control border border-line px-1 font-sans text-small font-medium leading-4 text-fg-muted" data-file-tag={node.tag}>{node.tag}</span>
+						<span class="flex-none rounded-(--r-2) border border-line px-1 font-sans text-(length:--text-sm)/(--lh) font-medium leading-4 text-(--text-2)" data-file-tag={node.tag}>{node.tag}</span>
 					{/if}
 					{#if node.meta}
-						<span class="flex-none font-sans text-small font-normal text-fg-muted">{node.meta}</span>
+						<span class="flex-none font-sans text-(length:--text-sm)/(--lh) font-normal text-(--text-2)">{node.meta}</span>
 					{/if}
 					{#if node.pinned}
-						<span class="flex-none text-fg-muted" title="Pinned" data-file-pinned><Icon name="pin" size={14} label="Pinned" /></span>
+						<span class="flex-none text-(--text-2)" title="Pinned" data-file-pinned><Icon name="pin" size={14} label="Pinned" /></span>
 					{/if}
 					{#if node.onCanvas}
-						<span class="flex-none text-fg-muted" title="On the canvas"><Icon name="frame" size={14} label="On the canvas" /></span>
+						<span class="flex-none text-(--text-2)" title="On the canvas"><Icon name="frame" size={14} label="On the canvas" /></span>
 					{/if}
 					{#if node.badge}
-						<span class={cx("flex-none rounded-control px-1.5 font-mono text-small font-semibold", BADGES[node.badge])} title={BADGE_LABELS[node.badge]} aria-label={BADGE_LABELS[node.badge]}>{node.badge}</span>
+						<span class={cx("flex-none rounded-(--r-2) px-1.5 font-mono text-(length:--text-sm)/(--lh) font-semibold", BADGES[node.badge])} title={BADGE_LABELS[node.badge]} aria-label={BADGE_LABELS[node.badge]}>{node.badge}</span>
 					{/if}
 				</button>
 				{#if (onadd && !node.dir) || (onpin && !node.dir) || onmenu}

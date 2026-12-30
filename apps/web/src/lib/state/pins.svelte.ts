@@ -1,5 +1,7 @@
-import type { NavPin } from "@yard/shared/contract";
+import type { NavPin, Pin } from "@yard/shared/contract";
 import type { WorkRef } from "@yard/shared/ui";
+import { api, unwrap } from "#lib/api.ts";
+import { subscribeTopic } from "#lib/realtime/topics.ts";
 import { preferences } from "./preferences.svelte.ts";
 import { addPin, canPin, movePin, pinKey, refOfPin, refPinKey, removePin, type ResolvedPins } from "./pins.ts";
 
@@ -107,5 +109,67 @@ export class PinsState {
 	/** Moves `ref` to the gap before the `to`th pin shown. */
 	move(ref: Pick<WorkRef, "kind" | "id" | "path" | "ref" | "repoId">, to: number): void {
 		this.#set(movePin(this.list, ref, this.#storedAt(to)));
+	}
+}
+
+/**
+ * The person's pins in an org (plan W5, F38): the shell sidebar's Pinned. Kept by the API (`/v1/orgs/{org}/pins`), read
+ * again on `pins.changed` (their own channel), so a pin made on another device shows here.
+ */
+export class OrgPins {
+	pins = $state.raw<Pin[]>([]);
+	loaded = $state(false);
+	readonly #org: () => string | null;
+
+	constructor(org: () => string | null) {
+		this.#org = org;
+	}
+
+	async load(): Promise<void> {
+		const org = this.#org();
+		if (!org) return;
+		try {
+			const { pins } = await unwrap(api.GET("/v1/orgs/{org}/pins", { params: { path: { org } } }));
+			if (this.#org() === org) this.pins = [...pins].sort((a, b) => a.position - b.position);
+		} catch {
+			// Pins are a convenience: without them the sidebar shows none.
+		} finally {
+			this.loaded = true;
+		}
+	}
+
+	/** Follows `pins.changed` for the person; returns the stop. */
+	watch(userId: string): () => void {
+		const org = this.#org();
+		return subscribeTopic("user", userId, ["pins.changed"], (event) => {
+			if (event.payload.orgId === org) void this.load();
+		}, { onReady: () => void this.load() });
+	}
+
+	async unpin(id: string): Promise<void> {
+		const before = this.pins;
+		this.pins = before.filter((p) => p.id !== id);
+		try {
+			await unwrap(api.DELETE("/v1/pins/{id}", { params: { path: { id } } }));
+		} catch {
+			this.pins = before;
+		}
+	}
+
+	/** Puts the pin `id` before the `to`th pin. */
+	async move(id: string, to: number): Promise<void> {
+		const org = this.#org();
+		const from = this.pins.findIndex((p) => p.id === id);
+		if (!org || from < 0) return;
+		const next = [...this.pins];
+		const [pin] = next.splice(from, 1);
+		next.splice(to > from ? to - 1 : to, 0, pin!);
+		const before = this.pins;
+		this.pins = next;
+		try {
+			await unwrap(api.POST("/v1/pins/reorder", { body: { orgId: org, ids: next.map((p) => p.id) } }));
+		} catch {
+			this.pins = before;
+		}
 	}
 }

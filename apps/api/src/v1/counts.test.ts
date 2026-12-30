@@ -1,0 +1,79 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { item } from "../db/schema/index.ts";
+import { watchCounts } from "../lib/counts.ts";
+import { channels } from "@yard/shared/protocol";
+import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+
+let t: TestApp;
+let owner: TestUser;
+let member: TestUser;
+let outsider: TestUser;
+let orgId: string;
+let open: string;
+let closed: string;
+
+beforeAll(async () => {
+	t = await createTestApp();
+	owner = await t.signUp("owner@counts.test", "Owner");
+	orgId = await t.createOrg(owner, "Counts");
+	member = await t.addMember(owner, orgId, "mia@counts.test", "Mia");
+	outsider = await t.signUp("eve@elsewhere.test", "Eve");
+	await t.createOrg(outsider, "Elsewhere");
+	open = await t.addWorkspace(orgId, owner, { slug: "shed", name: "Shed", key: "SHED" } as never);
+	closed = await t.addWorkspace(orgId, owner, { slug: "vault", name: "Vault", key: "VLT", orgAccess: "none" } as never);
+	await t.deps.db.insert(item).values([
+		{ orgId, projectId: open, number: 1, title: "Planned" },
+		{ orgId, projectId: open, number: 2, title: "Mine", derivedStatus: "needs_you", assigneeUserId: member.id },
+		{ orgId, projectId: open, number: 3, title: "Done", derivedStatus: "done" },
+		{ orgId, projectId: closed, number: 1, title: "Hidden" },
+	]);
+});
+afterAll(() => t.close());
+
+type Body = { scope: string; counts: Record<string, Record<string, number>> };
+const get = async (who: TestUser, query: string, status = 200): Promise<Body> => {
+	const res = await who.get(`/v1/orgs/${orgId}/counts?${query}`);
+	expect(res.status).toBe(status);
+	return (await res.json()) as Body;
+};
+
+describe("counts", () => {
+	test("items count open work, per view, only in projects the caller can open", async () => {
+		const all = await get(member, "scope=all");
+		expect(all.counts.items).toEqual({ "": 2, mine: 1, active: 1, backlog: 1 });
+		expect((await get(member, "scope=SHED&app=items")).counts).toEqual({ items: { "": 2, mine: 1, active: 1, backlog: 1 } });
+		// The owner sees the closed project too.
+		expect((await get(owner, "scope=all")).counts.items![""]).toBe(3);
+	});
+
+	test("apps not built yet count 0, and every place answers", async () => {
+		const { counts } = await get(member, "scope=all");
+		expect(counts.canvas).toEqual({ "": 0 });
+		expect(counts.runs).toEqual({ "": 0, running: 0 });
+		expect(Object.keys(counts)).toContain("home");
+		expect((await get(member, "app=someone-elses")).counts).toEqual({ "someone-elses": { "": 0 } });
+	});
+
+	test("a project the caller cannot open, or another org, is not found", async () => {
+		await get(member, "scope=VLT", 404);
+		await get(member, "scope=NOPE", 404);
+		await get(member, "scope=lowercase", 400);
+		expect((await outsider.get(`/v1/orgs/${orgId}/counts`)).status).toBe(404);
+	});
+
+	test("item events send the project's shared counts once, on the org's channel", async () => {
+		const seen: { name: string; payload: unknown }[] = [];
+		const untap = t.deps.broker.tap((channel, name, payload) => {
+			if (channel === channels.org(orgId) && name === "counts") seen.push({ name, payload });
+		});
+		const stop = watchCounts(t.deps.db, t.deps.broker, 10);
+		t.deps.broker.publish(channels.project(open), "item.changed", { id: "x" });
+		t.deps.broker.publish(channels.project(open), "item.changed", { id: "y" });
+		await new Promise((r) => setTimeout(r, 80));
+		stop();
+		untap();
+		const views = seen.map((s) => s.payload as { scope: string; app: string; view: string; n: number });
+		expect(views.every((v) => v.scope === "SHED" && v.app === "items")).toBe(true);
+		expect(Object.fromEntries(views.map((v) => [v.view, v.n]))).toEqual({ "": 2, active: 1, backlog: 1 });
+	});
+});

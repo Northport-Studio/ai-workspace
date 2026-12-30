@@ -16,7 +16,7 @@
 	data-nodrag="1"
 	data-comment-badge={count}
 	aria-label="{count} open {count === 1 ? 'comment thread' : 'comment threads'}"
-	class="flex h-6 min-w-6 items-center gap-1 rounded-control border border-line-strong bg-surface px-1.5 text-small font-medium tabular-nums text-fg hover:bg-surface-hover"
+	class="flex h-6 min-w-6 items-center gap-1 rounded-(--r-2) border border-line-strong bg-(--panel) px-1.5 text-(length:--text-sm)/(--lh) font-medium tabular-nums text-fg hover:bg-(--hover)"
 	onclick={(event) => onclick(event.currentTarget)}
 >
 	<Icon name="message-circle" size={14} />{count}

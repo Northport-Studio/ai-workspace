@@ -143,10 +143,10 @@
 	{#if shown}
 		<SettingsDialogShell title={a.title} subtitle={a.subtitle} items={SHELL_TABS} value={shellTab} idPrefix="story-shell" closeLabel="Close organization settings" onchange={(value) => (shellTab = value)} onclose={() => (shown = false)} data-dialog="story-settings-shell">
 			<SettingsHeading first title={SHELL_TABS.find((t) => t.value === shellTab)?.label ?? ""} description="The open tab scrolls here, between the header and the foot." />
-			<SettingsPanel><p class="m-0 text-small text-fg-muted">The rows of the "{shellTab}" tab.</p></SettingsPanel>
+			<SettingsPanel><p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The rows of the "{shellTab}" tab.</p></SettingsPanel>
 			{#snippet footer()}
 				<DialogFooter justify="between">
-					<span class="min-w-0 truncate text-small text-fg-muted">Each section saves its own changes</span>
+					<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">Each section saves its own changes</span>
 					<Button variant="secondary" size="sm" onclick={() => (shown = false)}>Done</Button>
 				</DialogFooter>
 			{/snippet}
@@ -155,8 +155,8 @@
 {:else if kind === "SettingsSection"}
 	<div class="w-full max-w-[560px]">
 		<SettingsSection title={a.title} description={a.description}>
-			{#snippet aside()}{#if a.aside}<span class="text-small">{a.aside}</span>{/if}{/snippet}
-			<div class="rounded-panel bg-bg px-[12px] py-[10px] text-small text-fg-muted">The rows of the section.</div>
+			{#snippet aside()}{#if a.aside}<span class="text-(length:--text-sm)/(--lh)">{a.aside}</span>{/if}{/snippet}
+			<div class="rounded-(--r-3) bg-bg px-[12px] py-[10px] text-(length:--text-sm)/(--lh) text-(--text-2)">The rows of the section.</div>
 		</SettingsSection>
 	</div>
 {:else if kind === "StatTile"}
@@ -164,7 +164,7 @@
 		<StatTile label={a.label} value={a.value} detail={a.detail} stale={a.stale}>
 			{#snippet trend()}{#if a.trend}<Sparkline points={CPU} label="{a.label} over the last two minutes" format={(v) => `${v}`} width={54} stale={a.stale} />{/if}{/snippet}
 			{#if a.meter}<Meter label={a.label} value={0.38} />{/if}
-			{#if a.action}<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg">{a.action}</button>{/if}
+			{#if a.action}<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 hover:text-fg">{a.action}</button>{/if}
 		</StatTile>
 	</div>
 {:else if kind === "DeltaBadge"}
@@ -242,20 +242,20 @@
 	<div class="w-full max-w-[620px]">
 		{#if a.variant === "list"}
 			<SettingsPanel variant="list" as="ul">
-				<li class="py-[10px] text-small">ada@northport.dev</li>
-				<li class="border-t border-line py-[10px] text-small">grace@northport.dev</li>
+				<li class="py-[10px] text-(length:--text-sm)/(--lh)">ada@northport.dev</li>
+				<li class="border-t border-line py-[10px] text-(length:--text-sm)/(--lh)">grace@northport.dev</li>
 			</SettingsPanel>
 		{:else}
 			<SettingsPanel>
-				<span class="text-small font-medium">Allowed email domains</span>
-				<span class="text-small text-fg-muted">Anyone you invite can join, whatever their address.</span>
+				<span class="text-(length:--text-sm)/(--lh) font-medium">Allowed email domains</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Anyone you invite can join, whatever their address.</span>
 			</SettingsPanel>
 		{/if}
 	</div>
 {:else if kind === "SettingsLayout"}
-	<div class="w-full max-w-[760px] rounded-panel border border-line p-[16px]">
+	<div class="w-full max-w-[760px] rounded-(--r-3) border border-line p-[16px]">
 		<SettingsLayout items={ACCOUNT} label="Account (story)">
-			<p class="m-0 text-small text-fg-muted">The "{curSection}" section.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The "{curSection}" section.</p>
 			<div class="flex gap-[6px]">
 				{#each ACCOUNT as item (item.id)}<Button variant="ghost" size="sm" onclick={() => (section = item.id)}>{item.label}</Button>{/each}
 			</div>

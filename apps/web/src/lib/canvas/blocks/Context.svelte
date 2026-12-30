@@ -50,8 +50,8 @@
 -->
 <div
 	class={[
-		"relative h-full w-full rounded-control border transition-colors duration-100",
-		dropping ? "border-2 border-dashed border-accent-text bg-accent-subtle/40" : selected ? "border-accent-text bg-surface-hover/30" : "border-line-strong bg-surface-hover/30",
+		"relative h-full w-full rounded-(--r-2) border transition-colors duration-100",
+		dropping ? "border-2 border-dashed border-accent-text bg-(--accent-soft)/40" : selected ? "border-accent-text bg-(--hover)/30" : "border-line-strong bg-(--hover)/30",
 	]}
 	data-frame={block.id}
 	data-frame-drop={dropping || undefined}
@@ -62,7 +62,7 @@
 		<input
 			bind:this={input}
 			data-nodrag="1"
-			class="absolute -top-[30px] left-0 w-[220px] max-w-full rounded-control border border-accent bg-surface px-2 py-0.5 text-small text-fg"
+			class="absolute -top-[30px] left-0 w-[220px] max-w-full rounded-(--r-2) border border-accent bg-(--panel) px-2 py-0.5 text-(length:--text-sm)/(--lh) text-fg"
 			value={block.title}
 			maxlength={80}
 			aria-label="Frame name"
@@ -72,13 +72,13 @@
 		/>
 	{:else if hint}
 		<!-- In place of its name while blocks are held over it (or one of its own is held outside it): what letting go does. -->
-		<div class="pointer-events-none absolute -top-[30px] left-0 max-w-full truncate whitespace-nowrap rounded-control bg-accent px-2 py-0.5 text-small font-medium text-accent-contrast" role="status" data-frame-hint>{hint}</div>
+		<div class="pointer-events-none absolute -top-[30px] left-0 max-w-full truncate whitespace-nowrap rounded-(--r-2) bg-accent px-2 py-0.5 text-(length:--text-sm)/(--lh) font-medium text-accent-contrast" role="status" data-frame-hint>{hint}</div>
 	{:else if !selected}
-		<div class="absolute -top-[24px] left-0 max-w-full truncate whitespace-nowrap text-small font-medium text-fg-muted" data-frame-label>{block.title} · {caption}</div>
+		<div class="absolute -top-[24px] left-0 max-w-full truncate whitespace-nowrap text-(length:--text-sm)/(--lh) font-medium text-(--text-2)" data-frame-label>{block.title} · {caption}</div>
 	{/if}
 	{#if selected && !canvas.readOnly}
 		{#each MIDDLES as place (place)}
-			<span class="pointer-events-none absolute z-[8] size-[8px] rounded-control border border-accent bg-surface {place}" aria-hidden="true" data-frame-handle></span>
+			<span class="pointer-events-none absolute z-[8] size-[8px] rounded-(--r-2) border border-accent bg-(--panel) {place}" aria-hidden="true" data-frame-handle></span>
 		{/each}
 	{/if}
 </div>

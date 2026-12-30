@@ -48,29 +48,29 @@
 
 	const filled = $derived(missing.every((field) => (values[field.name] ?? "").trim() !== ""));
 	const anySecret = $derived(missing.some((field) => field.secret));
-	const FIELD = "h-11 w-full min-w-0 rounded-control border border-gray-9 bg-surface px-3 text-body text-fg placeholder:text-fg-muted disabled:opacity-60";
+	const FIELD = "h-11 w-full min-w-0 rounded-(--r-2) border border-(--line-strong) bg-(--panel) px-3 text-(length:--text-md)/(--lh) text-fg placeholder:text-(--text-2) disabled:opacity-60";
 </script>
 
 <!-- "Needs you": the values a draft monitor could not get from the repository, one field each. A secret is typed into a password field and never shown again. -->
-<section class="flex min-w-0 flex-col gap-4 rounded-panel border border-line bg-surface p-4" aria-labelledby="{uid}-title" data-needs-you={missing.length}>
+<section class="flex min-w-0 flex-col gap-4 rounded-(--r-3) border border-line bg-(--panel) p-4" aria-labelledby="{uid}-title" data-needs-you={missing.length}>
 	<header class="flex flex-col gap-1">
-		<h2 id="{uid}-title" class="m-0 text-body font-semibold">{missing.length ? `Needs you: ${missing.length} ${missing.length === 1 ? "value" : "values"}` : "Nothing is missing"}</h2>
-		<p class="m-0 text-small text-fg-muted">{missing.length ? "The agent filled in what the repository says. These it could not find." : "Every value this draft uses is set. It can be turned on."}</p>
+		<h2 id="{uid}-title" class="m-0 text-(length:--text-md)/(--lh) font-semibold">{missing.length ? `Needs you: ${missing.length} ${missing.length === 1 ? "value" : "values"}` : "Nothing is missing"}</h2>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{missing.length ? "The agent filled in what the repository says. These it could not find." : "Every value this draft uses is set. It can be turned on."}</p>
 	</header>
 	{#each known as item (item.name)}
 		<div class="flex min-w-0 flex-col gap-1 border-b border-line pb-3" data-known-value={item.name}>
-			<span class="font-mono text-small font-semibold text-fg">{item.name}</span>
-			<span class="min-w-0 break-all font-mono text-small text-fg">{item.value ?? "Secret, set"}</span>
-			{#if item.from}<span class="min-w-0 break-all text-small text-fg-muted">From <span class="font-mono">{item.from}</span></span>{/if}
+			<span class="font-mono text-(length:--text-sm)/(--lh) font-semibold text-fg">{item.name}</span>
+			<span class="min-w-0 break-all font-mono text-(length:--text-sm)/(--lh) text-fg">{item.value ?? "Secret, set"}</span>
+			{#if item.from}<span class="min-w-0 break-all text-(length:--text-sm)/(--lh) text-(--text-2)">From <span class="font-mono">{item.from}</span></span>{/if}
 		</div>
 	{/each}
 	{#each missing as field (field.name)}
 		<div class="flex min-w-0 flex-col gap-2" data-missing-value={field.name}>
 			<div class="flex min-w-0 flex-wrap items-center gap-2">
-				<label for="{uid}-{field.name}" class="min-w-0 break-all font-mono text-small font-semibold text-fg">{field.name}</label>
+				<label for="{uid}-{field.name}" class="min-w-0 break-all font-mono text-(length:--text-sm)/(--lh) font-semibold text-fg">{field.name}</label>
 				<Status label="Missing" tone="warn" variant="plain" />
 				{#if !field.fixed && !readonly}
-					<span class="ml-auto flex flex-none items-center gap-1.5 text-small text-fg"><Checkbox checked={field.secret} label="{field.name} is a secret" onchange={(on) => onsecret?.(field.name, on)} />Secret</span>
+					<span class="ml-auto flex flex-none items-center gap-1.5 text-(length:--text-sm)/(--lh) text-fg"><Checkbox checked={field.secret} label="{field.name} is a secret" onchange={(on) => onsecret?.(field.name, on)} />Secret</span>
 				{/if}
 			</div>
 			{#if !readonly}
@@ -89,12 +89,12 @@
 			{/if}
 		</div>
 	{/each}
-	{#if anySecret && !readonly}<p class="m-0 text-small text-fg-muted">A secret is stored sealed. The agent never reads it, and it is not shown again.</p>{/if}
-	{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}
+	{#if anySecret && !readonly}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">A secret is stored sealed. The agent never reads it, and it is not shown again.</p>{/if}
+	{#if error}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{error}</p>{/if}
 	{#if readonly}
-		{#if missing.length}<p class="m-0 text-small text-fg-muted">Someone who may edit this workspace gives these values.</p>{/if}
+		{#if missing.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Someone who may edit this workspace gives these values.</p>{/if}
 	{:else if missing.length}
 		<Button variant="primary" full loading={busy} disabled={busy || !filled} onclick={() => onsave()}>{actionLabel}</Button>
-		{#if after}<p class="m-0 text-small text-fg-muted">{after}</p>{/if}
+		{#if after}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{after}</p>{/if}
 	{/if}
 </section>

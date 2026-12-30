@@ -44,15 +44,15 @@
 </script>
 
 <!-- One document on the board: what it is about, how much it holds, and the one next step in its footer. -->
-<div class="flex h-full min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface text-fg" data-spec-block data-spec-project={project ? project.label : undefined}>
+<div class="flex h-full min-w-0 flex-col overflow-hidden rounded-(--r-3) border border-line bg-(--panel) text-fg" data-spec-block data-spec-project={project ? project.label : undefined}>
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden px-[14px] pb-3 pt-3">
 		<div class="flex min-w-0 flex-none items-center gap-2">
-			<Icon name="file-text" size={16} class="flex-none text-fg-muted" />
+			<Icon name="file-text" size={16} class="flex-none text-(--text-2)" />
 			<Tag>Spec</Tag>
 			{#if project}<Status label={project.label} tone={project.tone} />{:else}<Status label="Draft" tone="neutral" />{/if}
 			<span class="min-w-0 flex-1"></span>
 			{#if onopen}
-				<button type="button" class="grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Open the spec" title="Open the spec" data-nodrag data-spec-open onclick={() => onopen()}>
+				<button type="button" class="grid size-7 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg" aria-label="Open the spec" title="Open the spec" data-nodrag data-spec-open onclick={() => onopen()}>
 					<Icon name="maximize-2" size={16} />
 				</button>
 			{/if}
@@ -62,23 +62,23 @@
 				<Skeleton width="70%" /><Skeleton width="92%" /><Skeleton width="54%" />
 			</div>
 		{:else if error}
-			<p class="m-0 text-small text-fg-muted" data-spec-error>{error}</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-spec-error>{error}</p>
 		{:else if empty}
-			<div class="flex flex-col gap-1 text-fg-muted" data-spec-empty>
-				<span class="text-body font-semibold">Untitled spec</span>
-				<span class="text-small">Nothing written yet. Open it to say what should be built.</span>
+			<div class="flex flex-col gap-1 text-(--text-2)" data-spec-empty>
+				<span class="text-(length:--text-md)/(--lh) font-semibold">Untitled spec</span>
+				<span class="text-(length:--text-sm)/(--lh)">Nothing written yet. Open it to say what should be built.</span>
 			</div>
 		{:else}
-			<span class="min-w-0 break-words text-body font-semibold text-fg" data-spec-title>{title || "Untitled spec"}</span>
-			{#if paragraph}<p class="m-0 line-clamp-3 min-w-0 break-words text-small text-fg" data-spec-paragraph>{paragraph}</p>{/if}
+			<span class="min-w-0 break-words text-(length:--text-md)/(--lh) font-semibold text-fg" data-spec-title>{title || "Untitled spec"}</span>
+			{#if paragraph}<p class="m-0 line-clamp-3 min-w-0 break-words text-(length:--text-sm)/(--lh) text-fg" data-spec-paragraph>{paragraph}</p>{/if}
 			{#if image && !broken}
-				<img src={image.src} alt={image.alt} draggable="false" class="max-h-[160px] w-full flex-none rounded-control border border-line bg-bg-subtle object-cover" data-spec-image onerror={() => (broken = true)} />
+				<img src={image.src} alt={image.alt} draggable="false" class="max-h-[160px] w-full flex-none rounded-(--r-2) border border-line bg-(--panel) object-cover" data-spec-image onerror={() => (broken = true)} />
 			{/if}
 		{/if}
-		{#if counts && !loading}<span class="mt-auto flex-none pt-1 text-small text-fg-muted" data-spec-counts>{counts}</span>{/if}
+		{#if counts && !loading}<span class="mt-auto flex-none pt-1 text-(length:--text-sm)/(--lh) text-(--text-2)" data-spec-counts>{counts}</span>{/if}
 	</div>
-	<div class="flex min-w-0 flex-none items-center gap-2 border-t border-line bg-bg-subtle px-[14px] py-2" data-spec-footer>
-		<span class="min-w-0 flex-1 truncate text-small text-fg-muted" data-spec-state>{project ? project.label : "No project yet"}</span>
+	<div class="flex min-w-0 flex-none items-center gap-2 border-t border-line bg-(--panel) px-[14px] py-2" data-spec-footer>
+		<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-spec-state>{project ? project.label : "No project yet"}</span>
 		{#if project}
 			<span class="flex-none" data-nodrag><Button variant="secondary" size="sm" onclick={() => onproject?.()}>Open project</Button></span>
 		{:else if canEdit}

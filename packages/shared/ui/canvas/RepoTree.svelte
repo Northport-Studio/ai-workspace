@@ -32,23 +32,23 @@
 	let { nodes, ontoggle, onopen, onstar, onextract, readonly = false }: Props = $props();
 </script>
 
-<div class="flex flex-col font-mono text-small">
+<div class="flex flex-col font-mono text-(length:--text-sm)/(--lh)">
 	{#each nodes as node (node.path)}
 		<div
-			class={cx("flex min-h-7 items-center gap-1.5 rounded-control py-0.5 pr-1.5", node.selected && "bg-accent-subtle", node.dir ? "text-fg-muted" : "text-fg")}
+			class={cx("flex min-h-7 items-center gap-1.5 rounded-(--r-2) py-0.5 pr-1.5", node.selected && "bg-(--accent-soft)", node.dir ? "text-(--text-2)" : "text-fg")}
 			style="padding-left:{6 + node.depth * 14}px"
 			data-path={node.path}
 			data-dir={node.dir ? "true" : undefined}
 		>
 			{#if readonly}
-				<span class={cx("flex-none px-0.5 font-sans text-small", node.highlighted ? "text-warn-text" : "text-fg-muted")} title={node.highlighted ? "Highlighted" : undefined}>{node.highlighted ? "★" : "☆"}</span>
+				<span class={cx("flex-none px-0.5 font-sans text-(length:--text-sm)/(--lh)", node.highlighted ? "text-warn-text" : "text-(--text-2)")} title={node.highlighted ? "Highlighted" : undefined}>{node.highlighted ? "★" : "☆"}</span>
 			{:else}
 				<button
 					type="button"
 					title="Highlight"
 					aria-label={node.highlighted ? `Remove highlight from ${node.name}` : `Highlight ${node.name}`}
 					aria-pressed={node.highlighted}
-					class={cx("grid size-6 flex-none place-items-center rounded-control border-none bg-transparent p-0 font-sans text-small hover:bg-surface-hover", node.highlighted ? "text-warn-text" : "text-fg-muted hover:text-fg")}
+					class={cx("grid size-6 flex-none place-items-center rounded-(--r-2) border-none bg-transparent p-0 font-sans text-(length:--text-sm)/(--lh) hover:bg-(--hover)", node.highlighted ? "text-warn-text" : "text-(--text-2) hover:text-fg")}
 					onclick={() => onstar(node.path)}
 				>
 					{node.highlighted ? "★" : "☆"}
@@ -77,7 +77,7 @@
 					<button
 						type="button"
 						title="Extract as block"
-						class="h-6 flex-none rounded-control border border-line-strong bg-surface px-2 font-sans text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover"
+						class="h-6 flex-none rounded-(--r-2) border border-line-strong bg-(--panel) px-2 font-sans text-(length:--text-sm)/(--lh) font-medium text-fg transition-colors duration-150 hover:bg-(--hover)"
 						onclick={() => onextract(node.path)}
 					>
 						Extract

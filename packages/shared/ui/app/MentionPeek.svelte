@@ -51,7 +51,7 @@
 
 	let { anchor, id, kindLabel, icon, heading, location, preview, image, status = null, details = [], state, error, onopen, inline = false, onenter, onleave }: Props = $props();
 
-	const CARD = "w-[360px] max-w-[calc(100vw-16px)] overflow-hidden rounded-panel border border-line-strong bg-surface text-fg shadow-overlay";
+	const CARD = "w-[360px] max-w-[calc(100vw-16px)] overflow-hidden rounded-(--r-3) border border-line-strong bg-(--panel) text-fg shadow-overlay";
 </script>
 
 {#snippet card()}
@@ -61,9 +61,9 @@
 			{#if state === "loading" && !heading}
 				<Skeleton width="80%" />
 			{:else}
-				<span class="line-clamp-2 min-w-0 text-body text-fg" data-mention-peek-heading>{heading}</span>
+				<span class="line-clamp-2 min-w-0 text-(length:--text-md)/(--lh) text-fg" data-mention-peek-heading>{heading}</span>
 			{/if}
-			<span class="truncate text-small text-fg-muted">{kindLabel}{location ? ` · ${location}` : ""}</span>
+			<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{kindLabel}{location ? ` · ${location}` : ""}</span>
 		</div>
 		{#if status}<Status tone={status.tone} label={status.label} />{/if}
 	</div>
@@ -73,10 +73,10 @@
 			<Skeleton width="45%" />
 		</div>
 	{:else if state === "error" || state === "missing"}
-		<p class="m-0 px-[10px] py-[10px] text-small {state === 'missing' ? 'text-danger-text' : 'text-fg-muted'}" data-mention-peek-error>{error || (state === "missing" ? "It is no longer there: deleted or moved." : "Could not read it.")}</p>
+		<p class="m-0 px-[10px] py-[10px] text-(length:--text-sm)/(--lh) {state === 'missing' ? 'text-danger-text' : 'text-(--text-2)'}" data-mention-peek-error>{error || (state === "missing" ? "It is no longer there: deleted or moved." : "Could not read it.")}</p>
 	{:else}
 		{#if image}<img src={image} alt="" class="block max-h-[160px] w-full border-b border-line bg-bg-subtle object-cover object-top" />{/if}
-		{#if preview}<p class="m-0 line-clamp-4 whitespace-pre-line break-words px-[10px] pt-[8px] text-small text-fg-muted" data-mention-peek-preview>{preview}</p>{/if}
+		{#if preview}<p class="m-0 line-clamp-4 whitespace-pre-line break-words px-[10px] pt-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)" data-mention-peek-preview>{preview}</p>{/if}
 		{#if details.length}
 			<div class="flex flex-wrap gap-[4px] px-[10px] pt-[8px]">
 				{#each details as detail (detail)}<Tag>{detail}</Tag>{/each}
@@ -85,9 +85,9 @@
 		<div class="h-[8px]"></div>
 	{/if}
 	{#if onopen && state !== "missing"}
-		<div class="flex items-center gap-2 border-t border-line px-[10px] py-[5px] text-small text-fg-muted">
+		<div class="flex items-center gap-2 border-t border-line px-[10px] py-[5px] text-(length:--text-sm)/(--lh) text-(--text-2)">
 			<span class="flex-1">Click to open</span>
-			<button type="button" class="inline-flex h-6 items-center rounded-control border border-line-strong bg-surface px-2 text-small font-medium text-fg transition-colors duration-100 hover:bg-surface-hover" onclick={onopen} data-mention-peek-open>Open</button>
+			<button type="button" class="inline-flex h-6 items-center rounded-(--r-2) border border-line-strong bg-(--panel) px-2 text-(length:--text-sm)/(--lh) font-medium text-fg transition-colors duration-100 hover:bg-(--hover)" onclick={onopen} data-mention-peek-open>Open</button>
 		</div>
 	{/if}
 {/snippet}

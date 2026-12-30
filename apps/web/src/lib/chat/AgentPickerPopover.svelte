@@ -32,7 +32,7 @@
 					<span class="flex-none font-normal">Not connected</span>
 					<button
 						type="button"
-						class="min-h-6 rounded-control border-none bg-transparent px-1 font-medium text-accent-text hover:bg-surface-hover"
+						class="min-h-6 rounded-(--r-2) border-none bg-transparent px-1 font-medium text-accent-text hover:bg-(--hover)"
 						onclick={() => {
 							onclose();
 							void goto("/account#agents");
@@ -44,7 +44,7 @@
 				<!-- Agents without effort levels (Cursor) have no such row. -->
 				{#if agent.efforts.length}
 					<div class="flex items-center gap-2.5 border-t border-line px-3 py-2" data-chat-picker-effort>
-						<span class="flex-1 text-small text-fg-muted">Effort</span>
+						<span class="flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)">Effort</span>
 						<Segmented size="sm" label="Effort" items={agent.efforts.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) }))} value={agent.effort} onchange={(value) => agent.setEffort(value)} />
 					</div>
 				{/if}

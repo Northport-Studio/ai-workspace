@@ -42,7 +42,7 @@
 </script>
 
 {#if p.kind === "FooterBar"}
-	<div class="w-full rounded-panel border border-line">
+	<div class="w-full rounded-(--r-3) border border-line">
 		<FooterBar>
 			{#snippet left()}
 				<FooterButton label="a91f2c on main" dot="accent" onclick={() => {}} />
@@ -62,7 +62,7 @@
 		<FooterButton label={p.title || "Connected"} dot={p.variant === "status" ? "ok" : undefined} icon={p.variant === "action" ? "terminal" : undefined} tone={p.variant === "warn" ? "warn" : "default"} active={p.canRevert} onclick={() => {}} />
 	</div>
 {:else if p.kind === "HistoryList"}
-	<div class="w-[380px] self-start rounded-panel border border-line-strong bg-surface p-[8px] shadow-overlay">
+	<div class="w-[380px] self-start rounded-(--r-3) border border-line-strong bg-(--panel) p-[8px] shadow-overlay">
 		{#if p.variant === "loading"}
 			<HistoryList commits={[]} loading onrevert={() => {}} />
 		{:else if p.variant === "empty"}
@@ -72,7 +72,7 @@
 		{/if}
 	</div>
 {:else if p.kind === "HealthCard"}
-	<div class="w-[300px] rounded-panel border border-line-strong bg-surface shadow-overlay">
+	<div class="w-[300px] rounded-(--r-3) border border-line-strong bg-(--panel) shadow-overlay">
 		<HealthCard {...hc as any} tab={healthTab} ontab={(t) => (healthTab = t)} onlimits={() => {}} />
 	</div>
 {:else if p.kind === "GitPanelRow"}

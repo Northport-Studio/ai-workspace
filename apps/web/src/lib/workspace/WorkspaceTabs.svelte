@@ -159,8 +159,8 @@
 	{@const canSplit = !!inPane && inPane.tabs.length > 1 && !phone && (panes?.panes.length ?? 0) < MAX_PANES}
 	{#if open}
 		<Menu anchor={tabMenu.anchor} point={tabMenu.point} placement="bottom-start" width={220} label={`Tab ${open.label}`} data={{ "data-tab-menu": open.key }} onclose={() => (tabMenu = null)}>
-			<MenuItem onselect={() => tabs?.pin(open.key, !open.pinned)}>{#snippet leading()}<Icon name="pin" size={16} class="flex-none text-fg-muted" />{/snippet}{open.pinned ? "Unpin tab" : "Pin tab"}</MenuItem>
-			{#if !open.pinned}<MenuItem onselect={() => onclose(open.key)}>{#snippet leading()}<Icon name="x" size={16} class="flex-none text-fg-muted" />{/snippet}Close</MenuItem>{/if}
+			<MenuItem onselect={() => tabs?.pin(open.key, !open.pinned)}>{#snippet leading()}<Icon name="pin" size={16} class="flex-none text-(--text-2)" />{/snippet}{open.pinned ? "Unpin tab" : "Pin tab"}</MenuItem>
+			{#if !open.pinned}<MenuItem onselect={() => onclose(open.key)}>{#snippet leading()}<Icon name="x" size={16} class="flex-none text-(--text-2)" />{/snippet}Close</MenuItem>{/if}
 			<MenuItem onselect={() => oncloseothers(open.key)}>Close others</MenuItem>
 			{#if canSplit && inPane}
 				<MenuItem icon="columns-2" onselect={() => panes?.splitWith(inPane.id, "right", { key: open.key })}>Split right</MenuItem>

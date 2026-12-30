@@ -2,7 +2,8 @@
 	/*
 	 * A merge's conflicts resolved by hand, in the Changes tab: the files in conflict on the left, the open file's
 	 * conflicts on the right, each settled by picking a side, both, or writing the result. What it does lives in
-	 * `ManualMerge`; this lays it out.
+	 * `ManualMerge`; this lays it out. Its clashes are Pane's conflict pieces (ConflictHunk on `.p-conflict-hunk`,
+	 * F27); the three-pane Pane ConflictEditor does not fit here, as a hunk can be written by hand or taken diff3-style.
 	 */
 	import { Banner, Button, ConflictContext, ConflictHunk, Icon, Select, Spinner, Status, type DiffLine, type HunkPick } from "@yard/shared/ui";
 	import { plural } from "@yard/shared";
@@ -50,10 +51,10 @@
 <section class="@container flex min-w-0 flex-col" data-manual-merge aria-label="Resolve conflicts">
 	<header class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-5 py-3 max-sm:px-4">
 		<div class="flex min-w-[240px] flex-1 flex-col gap-0.5">
-			<h2 class="m-0 text-body font-semibold text-fg">Resolve conflicts with {base}</h2>
-			<p class="m-0 text-small text-fg-muted">Pick what to keep for each conflict, or edit the result. Nothing is committed until you commit the merge.</p>
+			<h2 class="m-0 text-(length:--text-md)/(--lh) font-semibold text-fg">Resolve conflicts with {base}</h2>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Pick what to keep for each conflict, or edit the result. Nothing is committed until you commit the merge.</p>
 		</div>
-		<span class="text-small text-fg-muted" data-manual-merge-left>{merge.ready ? "Every conflict is resolved" : `${plural(merge.unresolved, "file")} to resolve`}</span>
+		<span class="p-conflict-count" data-manual-merge-left>{merge.ready ? "Every conflict is resolved" : `${plural(merge.unresolved, "file")} to resolve`}</span>
 		<Button size="sm" variant="secondary" loading={aborting} disabled={merge.finishing} onclick={() => onabort()}>Abort merge</Button>
 		<Button size="sm" variant="primary" loading={merge.finishing} disabled={!merge.ready || aborting} onclick={() => void merge.finish()}>Commit merge</Button>
 	</header>
@@ -67,16 +68,16 @@
 				{@const status = state(item)}
 				<button
 					type="button"
-					class={["flex w-full flex-col items-start gap-0.5 rounded-control border-none px-2.5 py-2 text-left transition-colors duration-150", item === path ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]}
+					class={["flex w-full flex-col items-start gap-0.5 rounded-(--r-2) border-none px-2.5 py-2 text-left transition-colors duration-150", item === path ? "bg-(--press)" : "bg-transparent hover:bg-(--hover)"]}
 					aria-current={item === path ? "true" : undefined}
 					data-manual-merge-file={item}
 					onclick={() => (merge.selected = item)}
 				>
 					<span class="flex w-full items-center gap-2">
 						<Icon name="file" size={14} />
-						<span class="min-w-0 flex-1 truncate text-body font-medium text-fg">{item.split("/").pop()}</span>
+						<span class="min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) font-medium text-fg">{item.split("/").pop()}</span>
 					</span>
-					<span class="w-full truncate font-mono text-small text-fg-muted">{item}</span>
+					<span class="w-full truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{item}</span>
 					<Status variant="plain" tone={status.tone} label={status.label} />
 				</button>
 			{/each}
@@ -84,16 +85,16 @@
 
 		<div class="flex min-w-0 flex-col gap-3 p-3 @min-[720px]:p-5" data-manual-merge-open={path ?? ""}>
 			{#if !path || !file || file.loading}
-				<div class="flex items-center gap-2 text-small text-fg-muted"><Spinner />Reading the file…</div>
+				<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner />Reading the file…</div>
 			{:else if file.error}
 				<Banner tone="red">{file.error}</Banner>
 			{:else if file.missing}
-				<p class="m-0 text-body text-fg-muted">{path} was deleted on one side and changed on the other. Committing the merge leaves it deleted; to keep it, ask the agent to resolve the conflicts instead.</p>
+				<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">{path} was deleted on one side and changed on the other. Committing the merge leaves it deleted; to keep it, ask the agent to resolve the conflicts instead.</p>
 			{:else if file.binary}
-				<p class="m-0 text-body text-fg-muted">{path} is not a text file, or too large to edit here. Committing the merge keeps it as it is in the worktree (this branch's version).</p>
+				<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">{path} is not a text file, or too large to edit here. Committing the merge keeps it as it is in the worktree (this branch's version).</p>
 			{:else}
 				<div class="flex flex-wrap items-center gap-1.5" data-manual-merge-actions>
-					<span class="mr-1 font-mono text-small text-fg">{path}</span>
+					<span class="mr-1 font-mono text-(length:--text-sm)/(--lh) text-fg">{path}</span>
 					<span class="flex-1"></span>
 					{#if file.whole === null}
 						<Button size="sm" variant="secondary" disabled={busy || total === 0} onclick={() => merge.chooseAll(path, "ours")}>Keep yours</Button>
@@ -105,9 +106,10 @@
 
 				{#if file.whole !== null}
 					<label class="flex flex-col gap-1.5">
-						<span class="text-small font-medium text-fg-muted">The whole file. Remove every conflict marker before committing.</span>
+						<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">The whole file. Remove every conflict marker before committing.</span>
 						<textarea
-							class="min-h-[360px] w-full resize-y rounded-panel border border-line-strong bg-bg px-3 py-2.5 font-mono text-small text-fg outline-none focus:border-accent-text"
+							class="p-editor min-h-[360px] w-full resize-y rounded-(--r-3) px-3 py-2.5 outline-none"
+							style:box-shadow="0 0 0 1px var(--line-strong)"
 							value={file.whole}
 							disabled={busy}
 							spellcheck="false"
@@ -116,7 +118,7 @@
 						></textarea>
 					</label>
 				{:else if total === 0}
-					<p class="m-0 text-body text-fg-muted">No conflict markers left in this file.{merge.dirty(path) ? " Save it, or commit the merge to save it with the others." : ""}</p>
+					<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">No conflict markers left in this file.{merge.dirty(path) ? " Save it, or commit the merge to save it with the others." : ""}</p>
 				{:else}
 					<div class="flex flex-col gap-2" data-manual-merge-hunks>
 						{#each parts as part, i (i)}
@@ -142,7 +144,7 @@
 				{/if}
 
 				<div class="sticky bottom-0 flex flex-wrap items-center gap-2.5 border-t border-line bg-bg py-2.5" data-manual-merge-save>
-					<span class="text-small text-fg-muted">{merge.left(path) ? `${plural(merge.left(path), "conflict")} left in this file` : merge.dirty(path) ? "Resolved, not saved yet" : "Saved"}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{merge.left(path) ? `${plural(merge.left(path), "conflict")} left in this file` : merge.dirty(path) ? "Resolved, not saved yet" : "Saved"}</span>
 					<span class="flex-1"></span>
 					{#if merge.dirty(path)}<Button size="sm" variant="ghost" disabled={busy} onclick={() => merge.reset(path)}>Start over</Button>{/if}
 					<Button size="sm" variant="secondary" loading={file.saving} disabled={!merge.dirty(path) || busy} onclick={() => void merge.save(path)}>Save file</Button>

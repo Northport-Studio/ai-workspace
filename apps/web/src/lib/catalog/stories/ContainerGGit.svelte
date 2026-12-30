@@ -101,7 +101,7 @@
 			ontoggle={noteAct("toggle")}
 		/>
 	</div>
-	<span class="text-small text-fg-muted">Last action: {note}</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {note}</span>
 {:else if kind === "ProofChecks"}
 	<div class="w-full max-w-[720px]"><ProofChecks checks={[{ id: "a", label: "signin-dialog.spec.ts", state: "passed", note: "Failed before, passes now" }, { id: "b", label: "bun test", state: "failed" }, { id: "c", label: "bun run e2e", state: "running" }]} /></div>
 {:else if kind === "ProjectHeader"}
@@ -110,9 +110,9 @@
 			{#snippet actions()}<Button variant="secondary" onclick={noteAct("open app")}><Icon name="play" size={16} />Open app</Button>{#if p.working}<NextStepBar header head="Agent working" text="3/6 tasks done, 1 in progress: selection state and shift-range" working actions={[{ id: "stop", label: "Stop", danger: true }]} onaction={(id) => (note = id)} />{/if}{/snippet}
 		</ProjectHeader>
 	</div>
-	<span class="text-small text-fg-muted">Last action: {note}</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {note}</span>
 {:else if kind === "GitActionBar"}
-	<div class="w-full max-w-[860px] overflow-hidden rounded-panel border border-line">
+	<div class="w-full max-w-[860px] overflow-hidden rounded-(--r-3) border border-line">
 		{#if p.bar === "merge"}
 			<GitActionBar base={p.base} ahead={Number(p.ahead)} behind={Number(p.behind)} changed={Number(p.changed)} pr={{ ...PR, mergeable: "mergeable" }} primary={{ label: "Merge" }} onprimary={noteAct("merge")} onfetch={noteAct("fetch")} onpull={noteAct("pull")} onupdate={noteAct("update")} />
 		{:else if p.bar === "commit"}
@@ -133,10 +133,10 @@
 			<GitActionBar base={p.base} ahead={Number(p.ahead)} behind={Number(p.behind)} changed={Number(p.changed)} readonly />
 		{/if}
 	</div>
-	<span class="text-small text-fg-muted">Last action: {note}</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {note}</span>
 {:else if kind === "GitOperationDialog"}
 	<Button variant="secondary" size="sm" onclick={() => (shown = true)}>Open the dialog</Button>
-	<span class="text-small text-fg-muted">Last action: {note}</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {note}</span>
 	{#if shown}
 		<GitOperationDialog
 			repo={p.repo}
@@ -164,7 +164,7 @@
 		{ id: "c1", author: "Alex Kim", when: "9:52", text: "Shift-click should select a range from the last one, like Finder.", replies: [], attachments: [], state: "open" as const },
 		...(p.state === "open" || p.state === "answering" ? [] : [{ id: "c2", author: "Sam Lee", when: "9:58", text: "Agreed, with Cmd-click to add one.", replies: [], attachments: [], state: "open" as const }]),
 	]}
-	<div class="w-full max-w-[720px] overflow-hidden rounded-panel border border-line">
+	<div class="w-full max-w-[720px] overflow-hidden rounded-(--r-3) border border-line">
 		<DiffLines lines={numbered} numbers oncomment={(i) => (note = `comment on row ${i}`)} onrevert={(i) => (note = `revert the hunk at row ${i}`)}>
 			{#snippet below(i)}
 				{#if i === 2 && p.state !== "outdated"}
@@ -187,18 +187,18 @@
 		</DiffLines>
 		{#if p.state === "outdated"}
 			<div class="flex flex-col border-t border-line pt-2">
-				<span class="px-3 text-small text-fg-muted">1 comment on lines no longer in this diff</span>
+				<span class="px-3 text-(length:--text-sm)/(--lh) text-(--text-2)">1 comment on lines no longer in this diff</span>
 				<DiffThread title="Alex Kim on line 13" comments={said} outdated quote="  const selection = useAssetSelection(sorted)" canWrite={!!p.canWrite} agent="Claude Code" onsend={() => (note = "sent")} onresolve={() => (note = "resolved")} draft="" ondraft={() => {}} onreply={() => {}} />
 			</div>
 		{/if}
 	</div>
-	<p class="m-0 mt-2 text-small text-fg-muted">Last: {note}</p>
+	<p class="m-0 mt-2 text-(length:--text-sm)/(--lh) text-(--text-2)">Last: {note}</p>
 {:else if kind === "DiffLines"}
 	<div class="w-full max-w-[720px]">
 		<DiffLines lines={p.numbers ? numbered : diff} numbers={!!p.numbers} maxHeight={p.maxHeight ? Number(p.maxHeight) : undefined} />
 	</div>
 {:else if kind === "CommitPicker"}
-	<div class="w-[280px] rounded-panel bg-surface p-[6px]">
+	<div class="w-[280px] rounded-(--r-3) bg-(--panel) p-[6px]">
 		{#if p.empty}
 			<CommitPicker commits={[]} selected="all" dirtyCount={0} onselect={noop} />
 		{:else}
@@ -226,23 +226,23 @@
 {:else if kind === "ZoomButtons"}
 	<div class="flex items-center gap-3">
 		<ZoomButtons {zoom} onzoomin={() => (zoom = Math.min(3, zoom + 0.25))} onzoomout={() => (zoom = Math.max(0.5, zoom - 0.25))} />
-		<span class="text-small text-fg-muted">{Math.round(zoom * 100)}%</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{Math.round(zoom * 100)}%</span>
 	</div>
 {:else if kind === "FilePathBar"}
 	<div class="w-full max-w-[720px]">
 		<FilePathBar path={p.path} note={p.note || undefined} dirty={!!p.dirty}>
 			{#snippet actions()}
 				{#if p.save}
-					<button type="button" class="rounded-control border-none bg-accent-hover px-[10px] py-[3px] font-sans text-small font-semibold text-accent-contrast" onclick={noteAct("save")}>Save</button>
+					<button type="button" class="rounded-(--r-2) border-none bg-accent-hover px-[10px] py-[3px] font-sans text-(length:--text-sm)/(--lh) font-semibold text-accent-contrast" onclick={noteAct("save")}>Save</button>
 				{/if}
 			{/snippet}
 		</FilePathBar>
 	</div>
 {:else if kind === "TerminalFrame"}
-	<div class="flex h-[160px] w-full max-w-[520px] overflow-hidden rounded-panel border border-line">
+	<div class="flex h-[160px] w-full max-w-[520px] overflow-hidden rounded-(--r-3) border border-line">
 		<TerminalFrame message={p.message || undefined} notice={p.notice || undefined} direct={!!p.direct} onreconnect={p.message === "Computer offline" ? noteAct("reconnect") : undefined}>
 			{#if !p.message}
-				<div class="whitespace-pre-wrap text-fg-muted">~/bulk-select $ git status</div>
+				<div class="whitespace-pre-wrap text-(--text-2)">~/bulk-select $ git status</div>
 				<div class="whitespace-pre-wrap">On branch ctr/bulk-select</div>
 				<div class="whitespace-pre-wrap">nothing to commit, working tree clean</div>
 				<div><span class="text-accent-text">~/bulk-select $</span></div>

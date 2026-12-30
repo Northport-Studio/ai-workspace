@@ -31,20 +31,20 @@
 			<span class="font-semibold">{draft.summary}</span>
 			{#if draft.status === "refining"}<Status tone="info" label="Sent back" />{/if}
 		</div>
-		<span class="text-small text-fg-muted">by {draft.byName ?? draft.by ?? "someone"} · {when(draft.createdAt)} · not applied</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">by {draft.byName ?? draft.by ?? "someone"} · {when(draft.createdAt)} · not applied</span>
 	</div>
-	{#if draft.feedback}<p class="m-0 text-small text-fg-muted">Note sent back: {draft.feedback}</p>{/if}
-	{#if draft.newNeeds.length}<p class="m-0 flex items-center gap-1.5 text-small text-warn-text" data-draft-needs><Icon name="shield" size={16} />Asks for new access: {draft.newNeeds.join(", ")}</p>{/if}
-	{#each draft.problems as p (p.path + p.message)}<p class="m-0 text-small text-danger-text"><code>{p.path}</code>: {p.message}</p>{/each}
+	{#if draft.feedback}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Note sent back: {draft.feedback}</p>{/if}
+	{#if draft.newNeeds.length}<p class="m-0 flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-warn-text" data-draft-needs><Icon name="shield" size={16} />Asks for new access: {draft.newNeeds.join(", ")}</p>{/if}
+	{#each draft.problems as p (p.path + p.message)}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text"><code>{p.path}</code>: {p.message}</p>{/each}
 	{#each files as f (f.path)}
 		<div class="flex flex-col gap-1" data-draft-file={f.path}>
-			<span class="text-small text-fg-muted"><code class="text-fg">{f.path}</code> · {f.after === null ? "removed" : f.before === null ? "new" : "changed"} · {plural(f.diff.removed, "line")} removed, {f.diff.added} added</span>
-			<div class="max-h-80 overflow-auto rounded-control bg-bg-subtle py-2 font-mono text-small" role="table" aria-label={`Changes to ${f.path}`}>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)"><code class="text-fg">{f.path}</code> · {f.after === null ? "removed" : f.before === null ? "new" : "changed"} · {plural(f.diff.removed, "line")} removed, {f.diff.added} added</span>
+			<div class="max-h-80 overflow-auto rounded-(--r-2) bg-bg-subtle py-2 font-mono text-(length:--text-sm)/(--lh)" role="table" aria-label={`Changes to ${f.path}`}>
 				{#each f.diff.rows as row, i (i)}
 					{#if row.op === "skip"}
-						<div class="px-3 text-fg-muted" role="row">⋯</div>
+						<div class="px-3 text-(--text-2)" role="row">⋯</div>
 					{:else}
-						<div role="row" data-diff={row.op} class={["flex gap-3 whitespace-pre px-3", row.op === "add" ? "bg-ok-bg text-ok-text" : row.op === "del" ? "bg-danger-bg text-danger-text line-through" : "text-fg-muted"]}>
+						<div role="row" data-diff={row.op} class={["flex gap-3 whitespace-pre px-3", row.op === "add" ? "bg-ok-bg text-ok-text" : row.op === "del" ? "bg-danger-bg text-danger-text line-through" : "text-(--text-2)"]}>
 							<span class="w-8 flex-none select-none text-right opacity-60">{row.line}</span>
 							<span class="w-3 flex-none select-none">{row.op === "add" ? "+" : row.op === "del" ? "−" : " "}</span>
 							<span>{row.text || " "}</span>

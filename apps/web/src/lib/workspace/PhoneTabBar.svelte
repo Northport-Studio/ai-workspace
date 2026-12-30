@@ -27,12 +27,12 @@
 		{ id: "ask", label: "Ask AI", icon: "message-square", href: `${base}/inbox?filter=messages`, current: place === "inbox" && chats },
 	]);
 
-	const TAB = "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 border-none bg-transparent px-1 text-small no-underline";
+	const TAB = "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 border-none bg-transparent px-1 text-(length:--text-sm)/(--lh) no-underline";
 </script>
 
 <nav aria-label="Workspace" class="grid flex-none auto-cols-fr grid-flow-col border-t border-line bg-bg-subtle pb-[var(--safe-bottom)]" data-phone-tabbar>
 	{#each tabs as tab (tab.id)}
-		<a href={tab.href} class={[TAB, tab.current ? "font-bold text-fg" : "font-medium text-fg-muted"]} aria-current={tab.current ? "page" : undefined} data-phone-tab={tab.id}>
+		<a href={tab.href} class={[TAB, tab.current ? "font-bold text-fg" : "font-medium text-(--text-2)"]} aria-current={tab.current ? "page" : undefined} data-phone-tab={tab.id}>
 			<span class="relative">
 				<Icon name={tab.icon} size={20} />
 				{#if tab.count}<span class="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-xs font-bold leading-4 text-accent-contrast" aria-hidden="true">{tab.count > 99 ? "99+" : tab.count}</span>{/if}

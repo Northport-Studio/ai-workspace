@@ -91,7 +91,7 @@
 
 {#if kind === "PaperPane"}
 	<div class="h-[520px] w-[420px] max-w-full">
-		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
+		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-(--r-3)">
 			{#if p.pane === "creating"}
 				<SpecSkeleton />
 			{:else}
@@ -135,9 +135,9 @@
 	</div>
 {:else if kind === "NextStepBar"}
 	<div class="w-full">{@render actionBar()}</div>
-	<span class="text-small text-fg-muted">Last action: {note}</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {note}</span>
 {:else if kind === "ProjectSpecSummary"}
-	<div class="w-[460px] max-w-full overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="w-[460px] max-w-full overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		{#if p.summary === "loading"}
 			<ProjectSpecSummary title="" loading />
 		{:else if p.summary === "error"}
@@ -181,12 +181,12 @@
 		</ListSection>
 		{#if p.noRepo}
 			<ListSection label="Worktrees" count="No repository" open ontoggle={() => {}}>
-				<p class="m-0 px-4 py-3 text-body text-fg-muted">No repository is attached: the agent works in this project's own files.</p>
+				<p class="m-0 px-4 py-3 text-(length:--text-md)/(--lh) text-(--text-2)">No repository is attached: the agent works in this project's own files.</p>
 			</ListSection>
 		{/if}
 	</div>
 {:else if kind === "CriterionNote"}
-	<p class="m-0 text-small text-fg">
+	<p class="m-0 text-(length:--text-sm)/(--lh) text-fg">
 		<span aria-hidden="true">☐</span>
 		{p.criterion}<CriterionNote reason={p.reason} blocked={blockedProp} expanded={!!expanded} ontoggle={() => (expanded = !expanded)} />
 	</p>

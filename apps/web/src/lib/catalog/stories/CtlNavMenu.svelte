@@ -51,7 +51,7 @@
 </script>
 
 {#if kind === "MenuItem"}
-	<div role="menu" aria-label="Block actions" class="flex w-[240px] flex-col rounded-panel border border-line-strong bg-surface p-[5px] shadow-overlay">
+	<div role="menu" aria-label="Block actions" class="flex w-[240px] flex-col rounded-(--r-3) border border-line-strong bg-(--panel) p-[5px] shadow-overlay">
 		{#if withIcon}
 			<MenuItem tone={tone as "default"} checked={checked ? true : undefined} {disabled} onselect={() => {}}>
 				{#snippet leading()}<Avatar name="Northport" square accent letters={1} size={20} />{/snippet}
@@ -63,7 +63,7 @@
 		<MenuItem onselect={() => {}}>Terminal</MenuItem>
 	</div>
 {:else if kind === "MenuDivider"}
-	<div role="menu" aria-label="Account" class="flex w-[220px] flex-col rounded-panel border border-line-strong bg-surface p-[5px] shadow-overlay">
+	<div role="menu" aria-label="Account" class="flex w-[220px] flex-col rounded-(--r-3) border border-line-strong bg-(--panel) p-[5px] shadow-overlay">
 		<MenuItem onselect={() => {}}>Account settings</MenuItem>
 		<MenuItem onselect={() => {}}>Agent accounts</MenuItem>
 		<MenuDivider />
@@ -81,5 +81,5 @@
 	</div>
 {:else}
 	<Toaster {toasts} ondismiss={dismiss} onaction={(id) => dismiss(id)} />
-	<span class="text-small text-fg-muted">The toast appears at the bottom centre of the page.</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">The toast appears at the bottom centre of the page.</span>
 {/if}

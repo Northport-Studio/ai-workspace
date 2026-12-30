@@ -9,7 +9,7 @@
 <span bind:this={anchor} class="relative flex flex-none" data-notifications data-unread={menu.unread}>
 	<button
 		type="button"
-		class={["inline-grid flex-none place-items-center rounded-control border-none text-fg transition-colors duration-150 max-sm:size-11 sm:size-10", menu.open ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]}
+		class={["inline-grid flex-none place-items-center rounded-(--r-2) border-none text-fg transition-colors duration-150 max-sm:size-11 sm:size-10", menu.open ? "bg-(--press)" : "bg-transparent hover:bg-(--hover)"]}
 		aria-label={menu.unread ? `Notifications, ${menu.unread} unread` : "Notifications"}
 		aria-haspopup="dialog"
 		aria-expanded={menu.open}
@@ -18,7 +18,7 @@
 		<Icon name="bell" size={20} />
 	</button>
 	{#if menu.unread > 0}
-		<span class="pointer-events-none absolute -right-0.5 top-0.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-bg bg-accent px-1 text-small font-bold leading-none text-accent-contrast" data-unread-dot aria-hidden="true">{menu.count}</span>
+		<span class="pointer-events-none absolute -right-0.5 top-0.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-bg bg-accent px-1 text-(length:--text-sm)/(--lh) font-bold leading-none text-accent-contrast" data-unread-dot aria-hidden="true">{menu.count}</span>
 	{/if}
 </span>
 

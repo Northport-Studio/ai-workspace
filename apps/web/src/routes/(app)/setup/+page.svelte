@@ -118,12 +118,12 @@
 {#snippet heading(title: string, description: string)}
 	<div class="flex flex-col gap-2">
 		<h1 class="m-0 text-h2 font-semibold" data-setup-heading>Step {wizard.step + 1} of {SETUP_STEPS.length}: {title}</h1>
-		<p class="m-0 text-body text-fg-muted">{description}</p>
+		<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">{description}</p>
 	</div>
 {/snippet}
 
 {#snippet chip(label: string, on: boolean, toggle: () => void, data: string)}
-	<button type="button" class="inline-flex h-8 items-center gap-[6px] rounded-control border px-3 text-small {on ? 'border-accent bg-accent-soft text-fg' : 'border-line bg-bg text-fg-muted hover:bg-surface-hover'}" aria-pressed={on} data-tool={data} onclick={toggle}>{label}</button>
+	<button type="button" class="inline-flex h-8 items-center gap-[6px] rounded-(--r-2) border px-3 text-(length:--text-sm)/(--lh) {on ? 'border-accent bg-accent-soft text-fg' : 'border-line bg-bg text-(--text-2) hover:bg-(--hover)'}" aria-pressed={on} data-tool={data} onclick={toggle}>{label}</button>
 {/snippet}
 
 {#if wizard.resuming}
@@ -134,21 +134,21 @@
 <AuthShell wide>
 	{#snippet aside()}
 		<div class="flex flex-col gap-3 pt-2">
-			<p class="m-0 text-body font-semibold text-fg">Get started</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) font-semibold text-fg">Get started</p>
 			<ol class="m-0 flex list-none flex-col gap-[6px] p-0" data-setup-steps>
 				{#each SETUP_STEPS as title, i (title)}
 					{@const skipped = i === STEP.custom && wizard.custom.length === 0}
 					<li>
-						<button type="button" class="text-left text-small {i === wizard.step ? 'font-semibold text-fg' : i < wizard.step ? 'text-fg-muted hover:text-fg' : 'text-fg-subtle'} {skipped ? 'line-through' : ''}" disabled={i > wizard.step || skipped} onclick={() => wizard.goTo(i)}>{i + 1}. {title}</button>
+						<button type="button" class="text-left text-(length:--text-sm)/(--lh) {i === wizard.step ? 'font-semibold text-fg' : i < wizard.step ? 'text-(--text-2) hover:text-fg' : 'text-fg-subtle'} {skipped ? 'line-through' : ''}" disabled={i > wizard.step || skipped} onclick={() => wizard.goTo(i)}>{i + 1}. {title}</button>
 					</li>
 				{/each}
 			</ol>
-			<p class="m-0 text-small text-fg-muted">Skip what you do not need yet: everything can be changed later.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Skip what you do not need yet: everything can be changed later.</p>
 		</div>
 	{/snippet}
 
 	<form
-		class="flex min-w-0 max-w-[680px] flex-col gap-5 rounded-panel border border-line bg-surface p-5 min-[480px]:p-7"
+		class="flex min-w-0 max-w-[680px] flex-col gap-5 rounded-(--r-3) border border-line bg-(--panel) p-5 min-[480px]:p-7"
 		data-setup-step={wizard.step + 1}
 		onsubmit={(event) => {
 			event.preventDefault();
@@ -162,7 +162,7 @@
 			<TextField label="URL" name="slug" autocomplete="off" prefix="useyard.app/" mono disabled={!!wizard.org} value={wizard.slug} oninput={(v) => wizard.setSlug(v)} />
 			<TextField label="Workspace name" name="workspace" autocomplete="off" placeholder="Main" disabled={!!wizard.workspace} value={wizard.workspaceName} oninput={(v) => (wizard.workspaceName = v)} />
 			<div class="flex flex-col gap-[8px]" data-setup-invite>
-				<span class="text-body font-semibold">Who joins</span>
+				<span class="text-(length:--text-md)/(--lh) font-semibold">Who joins</span>
 				<div class="flex items-stretch gap-[8px]">
 					<TextField
 						class="min-w-0 flex-1"
@@ -186,9 +186,9 @@
 				{#if wizard.added.length > 0}
 					<ul class="m-0 flex list-none flex-col gap-[6px] p-0">
 						{#each wizard.added as invite (invite.id)}
-							<li class="flex items-center gap-[10px] rounded-panel bg-bg py-[6.5px] pl-[12px] pr-[6px]">
-								<span class="min-w-0 flex-1 truncate text-body">{invite.email ?? "Invite link"}</span>
-								<span class="text-small text-fg-muted">{ROLE_LABEL[invite.role]}</span>
+							<li class="flex items-center gap-[10px] rounded-(--r-3) bg-bg py-[6.5px] pl-[12px] pr-[6px]">
+								<span class="min-w-0 flex-1 truncate text-(length:--text-md)/(--lh)">{invite.email ?? "Invite link"}</span>
+								<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{ROLE_LABEL[invite.role]}</span>
 								<Button variant="ghost" size="sm" title="Revoke this invite" onclick={() => wizard.removeInvite(invite.id)}>Remove</Button>
 							</li>
 						{/each}
@@ -197,7 +197,7 @@
 				{#if link}<OneTimeLink url={link} oncopy={() => void copyInviteLink(link ?? "")} ondismiss={() => (link = null)} />{/if}
 				<div class="flex flex-wrap items-center gap-[10px]">
 					<Button variant="ghost" size="sm" disabled={wizard.busy || !wizard.name.trim()} onclick={copyLink}>Copy invite link</Button>
-					<span class="text-small text-fg-muted">Anyone with the link can join for 7 days. Invite people later too.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Anyone with the link can join for 7 days. Invite people later too.</span>
 				</div>
 			</div>
 		{:else if wizard.step === STEP.tools}
@@ -207,8 +207,8 @@
 					{@const none = wizard.picks.none.includes(group.id)}
 					<div class="flex flex-col gap-[6px]" data-tool-group={group.id}>
 						<div class="flex flex-col">
-							<span class="text-body font-semibold">{group.label}</span>
-							<span class="text-small text-fg-muted">{group.hint}</span>
+							<span class="text-(length:--text-md)/(--lh) font-semibold">{group.label}</span>
+							<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{group.hint}</span>
 						</div>
 						<div class="flex flex-wrap items-center gap-[6px]">
 							{#each group.options as option (option.id)}
@@ -220,7 +220,7 @@
 							{@render chip("None", none, () => wizard.setPicks(toggleTool(wizard.picks, group, "none")), "none")}
 							<span class="inline-flex items-center gap-[4px]">
 								<input
-									class="h-8 w-[130px] rounded-control border border-line bg-bg px-2 text-small"
+									class="h-8 w-[130px] rounded-(--r-2) border border-line bg-bg px-2 text-(length:--text-sm)/(--lh)"
 									placeholder="+ Other…"
 									aria-label="Another {group.label.toLowerCase()} tool"
 									value={otherText[group.id] ?? ""}
@@ -239,18 +239,18 @@
 				{/each}
 			</div>
 			<div class="flex flex-col gap-[6px] border-t border-line pt-4" data-setup-features>
-				<span class="text-body font-semibold">Yard's own features</span>
-				<span class="text-small text-fg-muted">All on. Switch off what you will not use; turn it back on any time under Mods.</span>
+				<span class="text-(length:--text-md)/(--lh) font-semibold">Yard's own features</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">All on. Switch off what you will not use; turn it back on any time under Mods.</span>
 				<div class="grid grid-cols-1 gap-x-4 gap-y-[6px] min-[480px]:grid-cols-2">
 					{#each FEATURE_ROWS as feature (feature.key)}
 						{@const on = !wizard.picks.featuresOff.includes(feature.key)}
-						<label class="flex items-center justify-between gap-3 text-body"><span>{feature.name}</span><Toggle checked={on} label={feature.name} onchange={(v) => wizard.setPicks(toggleFeature(wizard.picks, feature.key, v))} /></label>
+						<label class="flex items-center justify-between gap-3 text-(length:--text-md)/(--lh)"><span>{feature.name}</span><Toggle checked={on} label={feature.name} onchange={(v) => wizard.setPicks(toggleFeature(wizard.picks, feature.key, v))} /></label>
 					{/each}
 				</div>
 			</div>
 		{:else if wizard.step === STEP.computer}
 			{@render heading("A computer", "Agents work on a computer: this one through Yard Desktop, or a server with one command. Your code and files stay on it. The AI signs in on it next.")}
-			<div class="flex flex-col gap-4 rounded-panel border border-line bg-surface px-[14px] py-[12px]" data-setup-runner>
+			<div class="flex flex-col gap-4 rounded-(--r-3) border border-line bg-(--panel) px-[14px] py-[12px]" data-setup-runner>
 				<ConnectMachineSteps state={machine} />
 				<div class="flex gap-2">
 					{#if machine.step === 1}
@@ -260,16 +260,16 @@
 					{/if}
 				</div>
 			</div>
-			<div class="flex flex-wrap items-center gap-[10px] rounded-panel border border-line bg-bg px-[14px] py-[10px]" data-setup-runner-status>
+			<div class="flex flex-wrap items-center gap-[10px] rounded-(--r-3) border border-line bg-bg px-[14px] py-[10px]" data-setup-runner-status>
 				{#if wizard.runnerReady}
 					<Status tone="ok" label="Computer connected" />
-					<span class="text-small text-fg-muted">{wizard.computer?.name} is online. Continue to make the workspace on it.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{wizard.computer?.name} is online. Continue to make the workspace on it.</span>
 				{:else if wizard.computer}
 					<Status tone="info" label="Waiting for your computer" spin />
-					<span class="text-small text-fg-muted">Or continue on Yard's cloud computer ({wizard.computer.name}), and move the workspace to yours later.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Or continue on Yard's cloud computer ({wizard.computer.name}), and move the workspace to yours later.</span>
 				{:else}
 					<Status tone="info" label="Waiting for a computer" spin />
-					<span class="text-small text-fg-muted">This step moves on as soon as a computer connects. Skipping it leaves the workspace to be made later.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">This step moves on as soon as a computer connects. Skipping it leaves the workspace to be made later.</span>
 				{/if}
 			</div>
 		{:else if wizard.step === STEP.ai}
@@ -282,7 +282,7 @@
 			{:else if !agents.loaded}
 				<div class="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-[10px]" aria-busy="true" aria-label="Loading">
 					{#each { length: 3 }, i (i)}
-						<div class="flex flex-col gap-[9px] rounded-panel border border-line bg-bg p-[14px]"><Skeleton width={90} /><Skeleton width={130} /></div>
+						<div class="flex flex-col gap-[9px] rounded-(--r-3) border border-line bg-bg p-[14px]"><Skeleton width={90} /><Skeleton width={130} /></div>
 					{/each}
 				</div>
 			{:else}
@@ -293,8 +293,8 @@
 					{/each}
 				</div>
 				{#if agents.login}
-					<div class="flex flex-col gap-[12px] rounded-panel border border-line bg-bg p-[14px]">
-						<span class="text-body font-semibold">Sign in to {agents.loginAgentName}</span>
+					<div class="flex flex-col gap-[12px] rounded-(--r-3) border border-line bg-bg p-[14px]">
+						<span class="text-(length:--text-md)/(--lh) font-semibold">Sign in to {agents.loginAgentName}</span>
 						<AgentLoginPanel
 							agentName={agents.loginAgentName}
 							state={agents.login}
@@ -322,13 +322,13 @@
 			<ul class="m-0 flex list-none flex-col gap-[8px] p-0" data-setup-custom>
 				{#each wizard.custom as tool (tool.name)}
 					{@const check = wizard.checks[tool.name]}
-					<li class="flex flex-wrap items-center gap-x-[12px] gap-y-[6px] rounded-panel border border-line bg-bg px-[14px] py-[10px]">
-						<span class="min-w-[160px] flex-1 text-body"><b class="font-semibold">{tool.name}</b> <span class="text-small text-fg-muted">{TOOL_GROUPS.find((g) => g.id === tool.group)?.label}</span></span>
+					<li class="flex flex-wrap items-center gap-x-[12px] gap-y-[6px] rounded-(--r-3) border border-line bg-bg px-[14px] py-[10px]">
+						<span class="min-w-[160px] flex-1 text-(length:--text-md)/(--lh)"><b class="font-semibold">{tool.name}</b> <span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{TOOL_GROUPS.find((g) => g.id === tool.group)?.label}</span></span>
 						{#if check?.status === "started" && check.href}
 							<Status tone="info" label="Agent checking" />
-							<a class="text-small text-accent-text underline" href={check.href} target="_blank" rel="noopener">Open its chat</a>
+							<a class="text-(length:--text-sm)/(--lh) text-accent-text underline" href={check.href} target="_blank" rel="noopener">Open its chat</a>
 						{:else}
-							{#if check?.status === "error"}<span class="text-small text-danger-text">{check.error}</span>{/if}
+							{#if check?.status === "error"}<span class="text-(length:--text-sm)/(--lh) text-danger-text">{check.error}</span>{/if}
 							<Button variant="secondary" size="sm" disabled={!wizard.canCheck} loading={check?.status === "starting"} onclick={() => wizard.checkTool(tool)}>Ask an agent</Button>
 						{/if}
 					</li>
@@ -344,24 +344,24 @@
 			{/if}
 			{#if wizard.code === "github"}
 					<div class="flex flex-col gap-[8px]" data-setup-github>
-						<span class="text-body font-semibold">GitHub</span>
+						<span class="text-(length:--text-md)/(--lh) font-semibold">GitHub</span>
 						{#if github.error && !github.status}
 							<Banner tone="red">{github.error}</Banner>
 						{:else if !github.status}
-							<div class="flex flex-col gap-[9px] rounded-panel border border-line bg-bg px-[14px] py-[14px]" aria-busy="true" aria-label="Loading"><Skeleton width={220} /><Skeleton width={150} /></div>
+							<div class="flex flex-col gap-[9px] rounded-(--r-3) border border-line bg-bg px-[14px] py-[14px]" aria-busy="true" aria-label="Loading"><Skeleton width={220} /><Skeleton width={150} /></div>
 						{:else}
 							{#if !github.status.configured}
 								<Banner tone="info">This Yard has no GitHub App set up. Connect with a personal access token instead.</Banner>
 							{:else}
 								{#each github.installations as installation (installation.id)}
-									<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[6px] rounded-panel border border-line bg-bg px-[14px] py-[12px]">
-										<span class="min-w-[180px] flex-1 text-body">GitHub App installed on <b class="font-semibold">{installation.accountLogin}</b></span>
+									<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[6px] rounded-(--r-3) border border-line bg-bg px-[14px] py-[12px]">
+										<span class="min-w-[180px] flex-1 text-(length:--text-md)/(--lh)">GitHub App installed on <b class="font-semibold">{installation.accountLogin}</b></span>
 										{#if installation.suspended}<Status tone="warn" label="Suspended" />{/if}
 										<Button variant="ghost" size="sm" loading={github.busy === "install"} onclick={() => wizard.installGithub()}>Manage</Button>
 									</div>
 								{:else}
-									<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-panel border border-line bg-bg px-[14px] py-[12px]">
-										<span class="min-w-[180px] flex-1 text-body">Install the GitHub App on the account that owns your repositories</span>
+									<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-(--r-3) border border-line bg-bg px-[14px] py-[12px]">
+										<span class="min-w-[180px] flex-1 text-(length:--text-md)/(--lh)">Install the GitHub App on the account that owns your repositories</span>
 										<Button variant="primary" size="sm" loading={github.busy === "install"} onclick={() => wizard.installGithub()}>Install GitHub App</Button>
 									</div>
 								{/each}
@@ -375,13 +375,13 @@
 										<Banner tone="red">{repos.availableError}</Banner>
 									{:else}
 										{#each repos.available as repo (repo.fullName)}
-											<div class="flex items-center gap-[11px] rounded-panel px-[8px] py-[9px] hover:bg-surface-hover">
+											<div class="flex items-center gap-[11px] rounded-(--r-3) px-[8px] py-[9px] hover:bg-(--hover)">
 												<Checkbox checked={repo.connected} label="Connect {repo.fullName}" disabled={repos.busy !== null} onchange={() => wizard.toggleRepo(repo)} />
-												<span class="min-w-0 flex-1 truncate font-mono text-small">{repo.fullName}</span>
+												<span class="min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh)">{repo.fullName}</span>
 												{#if repos.busy === repo.fullName}<Spinner size={10} />{/if}
 											</div>
 										{:else}
-											<p class="m-0 px-[8px] text-small text-fg-muted">No repositories to pick yet. Install the GitHub App on the account that owns them.</p>
+											<p class="m-0 px-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)">No repositories to pick yet. Install the GitHub App on the account that owns them.</p>
 										{/each}
 									{/if}
 								</div>
@@ -396,7 +396,7 @@
 					</div>
 				{/each}
 				{#if wizard.mods.length === 0 && wizard.code !== "github"}
-					<p class="m-0 text-body text-fg-muted">No mods to set up: you picked none with a Yard mod. Find more under Mods any time.</p>
+					<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">No mods to set up: you picked none with a Yard mod. Find more under Mods any time.</p>
 				{/if}
 			{:else if wizard.mods.length}
 				<Banner tone="info">{wizard.mods.length === 1 ? "This mod is" : "These mods are"} set up once the workspace exists: connect a computer first, then open its Mods page.</Banner>
@@ -424,7 +424,7 @@
 			{/if}
 		{/if}
 
-		{#if wizard.error}<p class="m-0 text-small text-danger-text" role="alert">{wizard.error}</p>{/if}
+		{#if wizard.error}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{wizard.error}</p>{/if}
 
 		<div class="flex flex-wrap items-center gap-3 border-t border-line pt-4">
 			{#if wizard.step > 0}

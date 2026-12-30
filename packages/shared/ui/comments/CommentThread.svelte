@@ -48,8 +48,8 @@
 
 <!-- One comment thread: what was said, in order, and an answer box. -->
 <div class="flex min-w-0 flex-col gap-3" data-comment-thread data-resolved={resolved}>
-	{#if quote}<blockquote class="m-0 rounded-control bg-bg-subtle px-3 py-2 text-small text-fg-muted">{quote}</blockquote>{/if}
-	{#if resolved}<span class="flex items-center gap-1.5 text-small text-fg-muted"><Status tone="ok" label="Resolved" />{resolvedBy ? `by ${resolvedBy}` : ""}</span>{/if}
+	{#if quote}<blockquote class="p-comment-quote m-0">{quote}</blockquote>{/if}
+	{#if resolved}<span class="flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><Status tone="ok" label="Resolved" />{resolvedBy ? `by ${resolvedBy}` : ""}</span>{/if}
 	{#if comments.length}<CommentList {comments} {ondelete} />{/if}
 	{#if canWrite}
 		<Composer variant="comment"

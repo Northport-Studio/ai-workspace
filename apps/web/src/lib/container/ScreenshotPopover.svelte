@@ -33,7 +33,7 @@
 		>
 			<TextField label="Page to capture" name="screenshot-url" mono autocomplete="off" hint="As seen from inside the container: localhost is the container itself." value={shots.url} oninput={(v) => (shots.url = v)} />
 			<Select label="Size" full value={shots.viewport} options={VIEWPORTS.map((v) => ({ value: v.value, label: v.label }))} onchange={(v) => (shots.viewport = v as ViewportId)} />
-			<div class="flex items-center gap-[8px] text-small text-fg-muted">
+			<div class="flex items-center gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)">
 				<Checkbox label="Capture the whole page" checked={shots.fullPage} onchange={(checked) => (shots.fullPage = checked)} />
 				<span>Whole page, not only what fits</span>
 			</div>

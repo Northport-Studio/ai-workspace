@@ -18,13 +18,13 @@
 </script>
 
 <section class="flex flex-col" aria-label="Keys" data-mod-keys>
-	<h2 class="m-0 mb-1.5 text-body font-semibold">Keys</h2>
+	<h2 class="m-0 mb-1.5 text-(length:--text-md)/(--lh) font-semibold">Keys</h2>
 	{#each workbench.keys as key (key.name)}
 		<div class="flex flex-col gap-2 border-b border-line py-2.5" data-mod-key={key.name}>
 			<div class="flex flex-wrap items-start gap-2">
 				<div class="min-w-0 flex-1">
-					<span class="font-mono text-small">{key.name}</span>
-					<div class="text-small text-fg-muted">{workbench.keyStatus(key)}</div>
+					<span class="font-mono text-(length:--text-sm)/(--lh)">{key.name}</span>
+					<div class="text-(length:--text-sm)/(--lh) text-(--text-2)">{workbench.keyStatus(key)}</div>
 				</div>
 				<Segmented size="sm" role="radio" label={`Whose ${key.name}`} disabled={!canEdit} value={key.scope} items={KEY_CHOICES.map((c) => ({ value: c.value, label: c.label, title: c.title }))} onchange={(scope) => workbench.setScope(key.name, scope as (typeof KEY_CHOICES)[number]["value"])} />
 			</div>
@@ -38,6 +38,6 @@
 			{/if}
 		</div>
 	{:else}
-		<p class="m-0 text-small text-fg-muted">It needs no keys.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">It needs no keys.</p>
 	{/each}
 </section>

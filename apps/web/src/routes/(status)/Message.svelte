@@ -12,9 +12,9 @@
 	let { heading, text = null, loading = false, href, linkLabel }: Props = $props();
 </script>
 
-<div class="flex flex-col gap-4" data-status-message>
-	<h1 class="m-0 text-h2 font-semibold sm:text-h1">{heading}</h1>
+<div class="p-vstack items-start gap-4" data-status-message>
+	<h1 class="status-h1">{heading}</h1>
 	{#if loading}<Spinner size={18} />{/if}
-	{#if text}<p class="m-0 text-body text-fg-muted">{text}</p>{/if}
-	{#if href && linkLabel}<a class="text-small text-accent-text underline-offset-2 hover:underline" {href}>{linkLabel}</a>{/if}
+	{#if text}<p class="status-lead">{text}</p>{/if}
+	{#if href && linkLabel}<a class="p-link text-(length:--text-sm)" {href}>{linkLabel}</a>{/if}
 </div>

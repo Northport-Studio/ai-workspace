@@ -105,8 +105,8 @@
 	bind:this={trigger}
 	type="button"
 	class={cx(
-		"inline-flex h-10 flex-none items-center gap-2 rounded-control border px-3 text-body text-fg transition-colors duration-150",
-		open ? "border-line-strong bg-surface-active" : "border-transparent hover:bg-surface-hover",
+		"inline-flex h-10 flex-none items-center gap-2 rounded-(--r-2) border px-3 text-(length:--text-md)/(--lh) text-fg transition-colors duration-150",
+		open ? "border-line-strong bg-(--press)" : "border-transparent hover:bg-(--hover)",
 		klass,
 	)}
 	aria-haspopup="dialog"
@@ -115,15 +115,15 @@
 	data-settings-menu
 	onclick={() => ontoggle(!open)}
 >
-	<Icon name="settings" size={16} class="flex-none" />Settings<Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />
+	<Icon name="settings" size={16} class="flex-none" />Settings<Icon name="chevron-down" size={16} class="flex-none text-(--text-2)" />
 </button>
 
 {#snippet entryLink(entry: SettingsEntry, scopeId: string)}
-	<a href={entry.href} class="flex min-w-0 items-start gap-2.5 rounded-control px-2.5 py-2 text-fg no-underline transition-colors duration-150 hover:bg-surface-hover" data-nav-stop data-settings-entry="{scopeId}:{entry.id}" onclick={() => close(false)}>
-		<Icon name={entry.icon} size={16} class="mt-0.5 flex-none text-fg-muted" />
+	<a href={entry.href} class="flex min-w-0 items-start gap-2.5 rounded-(--r-2) px-2.5 py-2 text-fg no-underline transition-colors duration-150 hover:bg-(--hover)" data-nav-stop data-settings-entry="{scopeId}:{entry.id}" onclick={() => close(false)}>
+		<Icon name={entry.icon} size={16} class="mt-0.5 flex-none text-(--text-2)" />
 		<span class="flex min-w-0 flex-col">
-			<span class="truncate text-body">{entry.label}</span>
-			{#if entry.detail}<span class="truncate text-small text-fg-muted">{entry.detail}</span>{/if}
+			<span class="truncate text-(length:--text-md)/(--lh)">{entry.label}</span>
+			{#if entry.detail}<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{entry.detail}</span>{/if}
 		</span>
 	</a>
 {/snippet}
@@ -133,19 +133,19 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div bind:this={panel} id="{uid}-panel" class="flex max-h-[min(640px,calc(100dvh-80px))] flex-col overflow-hidden" data-nav-panel="settings" onkeydown={keydown}>
 		<div class="flex-none border-b border-line p-2">
-			<label data-field="box" class="flex h-10 items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
-				<Icon name="search" size={16} class="flex-none text-fg-muted" />
+			<label data-field="box" class="flex h-10 items-center gap-2 rounded-(--r-2) border border-(--text-3) bg-(--panel) px-3">
+				<Icon name="search" size={16} class="flex-none text-(--text-2)" />
 				<span class="sr-only">Find a setting</span>
 				<input
 					bind:this={search}
 					type="search"
-					class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none! placeholder:text-fg-muted"
+					class="min-w-0 flex-1 border-none bg-transparent text-(length:--text-md)/(--lh) text-fg outline-none! placeholder:text-(--text-2)"
 					placeholder="Find a setting…"
 					value={query}
 					oninput={(e) => onquery(e.currentTarget.value)}
 					data-nav-stop
 				/>
-				{#if !query}<span class="flex-none text-small text-fg-muted max-sm:hidden" aria-hidden="true">“members”, “ports”, “theme”</span>{/if}
+				{#if !query}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden" aria-hidden="true">“members”, “ports”, “theme”</span>{/if}
 			</label>
 		</div>
 		<div class="flex min-h-0 flex-1 max-[560px]:flex-col">
@@ -155,7 +155,7 @@
 					<button
 						type="button"
 						role="tab"
-						class={cx("flex items-center gap-2.5 rounded-control border-none px-2.5 py-2 text-left transition-colors duration-150", !words && item.id === shown?.id ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover")}
+						class={cx("flex items-center gap-2.5 rounded-(--r-2) border-none px-2.5 py-2 text-left transition-colors duration-150", !words && item.id === shown?.id ? "bg-(--press)" : "bg-transparent hover:bg-(--hover)")}
 						aria-selected={!words && item.id === shown?.id}
 						aria-controls="{uid}-entries"
 						data-nav-stop
@@ -165,13 +165,13 @@
 						{#if item.avatar}
 							<Avatar name={item.avatar.name} seed={item.avatar.seed} size={24} square={!item.avatar.round} letters={1} />
 						{:else}
-							<span class="grid size-6 flex-none place-items-center rounded-control bg-surface text-fg-muted"><Icon name={item.icon ?? "gear"} size={16} /></span>
+							<span class="grid size-6 flex-none place-items-center rounded-(--r-2) bg-(--panel) text-(--text-2)"><Icon name={item.icon ?? "gear"} size={16} /></span>
 						{/if}
 						<span class="flex min-w-0 flex-1 flex-col">
-							<span class={cx("truncate text-body text-fg", !words && item.id === shown?.id && "font-semibold")}>{item.label}</span>
-							{#if item.detail}<span class={cx("truncate text-small text-fg-muted", item.mono && "font-mono")}>{item.detail}</span>{/if}
+							<span class={cx("truncate text-(length:--text-md)/(--lh) text-fg", !words && item.id === shown?.id && "font-semibold")}>{item.label}</span>
+							{#if item.detail}<span class={cx("truncate text-(length:--text-sm)/(--lh) text-(--text-2)", item.mono && "font-mono")}>{item.detail}</span>{/if}
 						</span>
-						{#if !words && item.id === shown?.id}<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />{/if}
+						{#if !words && item.id === shown?.id}<Icon name="chevron-right" size={14} class="flex-none text-(--text-2)" />{/if}
 					</button>
 				{/each}
 			</div>
@@ -179,23 +179,23 @@
 				{#if words}
 					{#each found as group (group.scope.id)}
 						<div class="flex flex-col">
-							<h3 class="m-0 px-2.5 pb-1 pt-1 text-small font-semibold text-fg-muted">{heading(group.scope)}</h3>
+							<h3 class="m-0 px-2.5 pb-1 pt-1 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">{heading(group.scope)}</h3>
 							<div class="grid grid-cols-1 gap-0.5 min-[560px]:grid-cols-2">
 								{#each group.entries as entry (entry.id)}{@render entryLink(entry, group.scope.id)}{/each}
 							</div>
 						</div>
 					{:else}
-						<p class="m-0 px-2.5 py-4 text-small text-fg-muted" data-nav-empty>No setting matches “{query.trim()}”.</p>
+						<p class="m-0 px-2.5 py-4 text-(length:--text-sm)/(--lh) text-(--text-2)" data-nav-empty>No setting matches “{query.trim()}”.</p>
 					{/each}
 				{:else if shown}
-					<h3 class="m-0 px-2.5 pb-1 pt-1 text-small font-semibold text-fg-muted">{shown.label}{#if shown.detail}{" · "}<span class={cx(shown.mono && "font-mono")}>{shown.detail}</span>{/if}</h3>
+					<h3 class="m-0 px-2.5 pb-1 pt-1 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">{shown.label}{#if shown.detail}{" · "}<span class={cx(shown.mono && "font-mono")}>{shown.detail}</span>{/if}</h3>
 					<div class="grid grid-cols-1 gap-0.5 min-[560px]:grid-cols-2">
 						{#each shown.entries as entry (entry.id)}{@render entryLink(entry, shown.id)}{/each}
 					</div>
 				{/if}
 			</div>
 		</div>
-		<p class="m-0 flex flex-none items-center gap-2 border-t border-line bg-bg-subtle px-4 py-2.5 text-small text-fg-muted">
+		<p class="m-0 flex flex-none items-center gap-2 border-t border-line bg-bg-subtle px-4 py-2.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 			<Icon name="info" size={14} class="flex-none" />{(!words && shown?.note) || "Settings open as a dialog over this page: you stay where you were."}
 		</p>
 		</div>

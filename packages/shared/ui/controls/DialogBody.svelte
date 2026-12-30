@@ -13,6 +13,6 @@
 </script>
 
 <!-- Scrolls when the dialog is taller than the viewport; header and footer stay put. -->
-<div class={cx("flex min-h-0 flex-col overflow-y-auto px-5 text-body", klass)}>
+<div class={cx("flex min-h-0 flex-col overflow-y-auto px-5 text-(length:--text-md)/(--lh)", klass)}>
 	{@render children()}
 </div>

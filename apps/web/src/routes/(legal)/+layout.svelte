@@ -1,43 +1,31 @@
 <script lang="ts">
-	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
-	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
+	import { onMount } from "svelte";
+	import { page } from "$app/state";
+	import { SiteSession } from "#lib/site/site-session.svelte.ts";
+	import SitePage from "#lib/site/SitePage.svelte";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 
 	let { children } = $props();
+
+	const site = new SiteSession();
+	onMount(() => site.start());
 </script>
 
-<!-- The legal pages read like a docs article: the same type, measure and headings (lib/docs/prose.css). -->
-<div class="min-h-dvh bg-bg text-fg">
-	<SiteHeader />
-	<div class="mx-auto box-content max-w-[1080px] px-4 md:px-8">
-		<main class="legal mx-auto max-w-[72ch] pb-20 pt-10 md:pt-16">
-			{@render children()}
-		</main>
+<!-- The legal pages read like a docs article: Pane's `.p-site-article` type and headings, in one readable column. -->
+<SitePage current={page.url.pathname} signedIn={site.signedIn} status={site.status.line} theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} page="legal">
+	<div class="p-site-wrap">
+		<div class="legal">{@render children()}</div>
 	</div>
-	<SiteFooter theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} />
-</div>
+</SitePage>
 
 <style>
-	.legal :global(h1) {
-		margin: 0 0 12px;
-		font-size: 2rem;
-		line-height: 2.5rem;
-		font-weight: 700;
+	.legal {
+		max-width: 760px;
+		margin: 0 auto;
 	}
-	.legal :global(.meta) {
-		margin: 0 0 32px;
-		font-size: 0.875rem;
-		color: var(--text-muted);
-	}
-	.legal :global(.summary) {
-		margin: 0 0 24px;
-		border: 1px solid var(--line);
-		border-radius: var(--radius-panel);
-		background: var(--surface);
-		padding: 16px 20px;
-	}
-	.legal :global(.summary p:last-child),
-	.legal :global(.summary ul:last-child) {
-		margin-bottom: 0;
+	@media (max-width: 767.98px) {
+		.legal :global(.p-site-article) {
+			padding: 24px 0 64px;
+		}
 	}
 </style>

@@ -19,5 +19,5 @@
 
 <div class="w-[272px] bg-bg py-3">
 	<ContextTray {items} {dragging} onremove={(key) => (removed = [...removed, key])} onstart={noop} onattach={noop} onpinall={noop} onclear={() => (removed = ALL.map((item) => item.key))} ongroupdrag={noop} />
-	<div class="mx-3 flex h-10 items-center rounded-control border border-line-strong px-3 text-body font-medium text-fg">New project</div>
+	<div class="mx-3 flex h-10 items-center rounded-(--r-2) border border-line-strong px-3 text-(length:--text-md)/(--lh) font-medium text-fg">New project</div>
 </div>

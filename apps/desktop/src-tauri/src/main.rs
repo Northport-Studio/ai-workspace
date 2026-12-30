@@ -1,7 +1,8 @@
 // Yard for desktop's shell. Everything the window does is in TypeScript: the bundled `yard desktop` serves the window
 // and its API on 127.0.0.1 (apps/runner/src/desktop/). This file only starts it, opens a window on its address, keeps
-// a tray icon, starts with the computer, and installs updates of itself without asking, unless the person turned
-// automatic updates off in the window (Help & logs).
+// a tray icon (its menu: Open Yard, Open this machine, Pause/Resume runner, Run locally ▸, Playtest ▸, Check for
+// updates, Quit; its icon: the Yard mark with the runner's state), starts with the computer, and installs updates of
+// itself without asking, unless the person turned automatic updates off in the window (Settings).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{
@@ -11,9 +12,10 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    menu::{Menu, MenuItem},
+    image::Image,
+    menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
-    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager, RunEvent, Wry, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_shell::{process::CommandChild, ShellExt};
 
@@ -44,9 +46,121 @@ async fn update_now(app: AppHandle) -> Result<(), String> {
     update_shell(&app).await.map_err(|e| e.to_string())
 }
 
-/// What the window says the tray shows (`trayState` in apps/desktop/src/lib/desktop.svelte.ts).
+/// A project in the tray's Run locally ▸ and Playtest ▸ menus (`recentProjects` in desktop.svelte.ts).
+#[derive(serde::Deserialize, Clone, PartialEq)]
+struct Project {
+    id: String,
+    name: String,
+}
+
+/// What the tray shows now, so a refresh that changes nothing (every 2 seconds) rebuilds nothing.
+static TRAY_SHOWN: Mutex<Option<(String, bool, Vec<Project>)>> = Mutex::new(None);
+
+/// The tray's menu: the runner's Pause or Resume, and the projects here to run or playtest.
+fn tray_menu(app: &AppHandle, paused: bool, recent: &[Project]) -> tauri::Result<Menu<Wry>> {
+    let open = MenuItem::with_id(app, "open", "Open Yard", true, None::<&str>)?;
+    let machine = MenuItem::with_id(app, "machine", "Open this machine", true, None::<&str>)?;
+    let pause = if paused {
+        MenuItem::with_id(app, "resume", "Resume runner", true, None::<&str>)?
+    } else {
+        MenuItem::with_id(app, "pause", "Pause runner", true, None::<&str>)?
+    };
+    let projects = |prefix: &str, id: &str, label: &str| -> tauri::Result<Submenu<Wry>> {
+        let items = if recent.is_empty() {
+            vec![MenuItem::with_id(app, format!("{prefix}:none"), "No projects on this machine yet", false, None::<&str>)?]
+        } else {
+            recent
+                .iter()
+                .map(|p| MenuItem::with_id(app, format!("{prefix}:{}", p.id), &p.name, true, None::<&str>))
+                .collect::<tauri::Result<Vec<_>>>()?
+        };
+        let refs: Vec<&dyn IsMenuItem<Wry>> = items.iter().map(|i| i as &dyn IsMenuItem<Wry>).collect();
+        Submenu::with_id_and_items(app, id, label, true, &refs)
+    };
+    let run = projects("run", "run-menu", "Run locally")?;
+    let play = projects("playtest", "playtest-menu", "Playtest")?;
+    let updates = MenuItem::with_id(app, "updates", "Check for updates", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit (workspaces keep running)", true, None::<&str>)?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let sep3 = PredefinedMenuItem::separator(app)?;
+    Menu::with_items(app, &[&open, &machine, &sep1, &pause, &run, &play, &sep2, &updates, &sep3, &quit])
+}
+
+/// The tray icon for a state: the app's icon (the Yard mark, D-54) with a dot in the corner, the sun's yellow while
+/// agents work, tomato when Yard needs the person, grey while paused; faded while offline; the plain mark online.
+fn state_icon(base: &Image<'_>, state: &str) -> Image<'static> {
+    let (w, h) = (base.width(), base.height());
+    let mut px = base.rgba().to_vec();
+    if state == "offline" {
+        for p in px.chunks_exact_mut(4) {
+            let grey = ((p[0] as u32 * 30 + p[1] as u32 * 59 + p[2] as u32 * 11) / 100) as u8;
+            p[0] = grey;
+            p[1] = grey;
+            p[2] = grey;
+            p[3] = p[3] / 2;
+        }
+        return Image::new_owned(px, w, h);
+    }
+    let dot = match state {
+        "working" => [0xF5, 0xC0, 0x4A],
+        "needs-you" => [0xDD, 0x5A, 0x34],
+        "paused" => [0x9A, 0x98, 0x92],
+        _ => return Image::new_owned(px, w, h),
+    };
+    let r = w.min(h) as f32 * 0.22;
+    let (cx, cy) = (w as f32 - r - 1.0, h as f32 - r - 1.0);
+    for y in 0..h {
+        for x in 0..w {
+            let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+            let i = ((y * w + x) * 4) as usize;
+            if d <= r {
+                px[i..i + 4].copy_from_slice(&[dot[0], dot[1], dot[2], 0xFF]);
+            } else if d <= r + (w as f32 / 32.0).max(1.0) {
+                // A ring of the menu bar's own colour around the dot, so it reads on the mark.
+                px[i..i + 4].copy_from_slice(&[0xED, 0xEA, 0xE3, 0xFF]);
+            }
+        }
+    }
+    Image::new_owned(px, w, h)
+}
+
+/// A tray menu item the window carries out (`onTray` in desktop.svelte.ts), sent as a `yard-tray` event.
+fn tell_window(app: &AppHandle, action: serde_json::Value) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.eval(format!("window.dispatchEvent(new CustomEvent('yard-tray', {{ detail: {action} }}))"));
+    }
+}
+
+/// ⌘Q in the window: the app quits; workspaces keep running (the runner is a service of its own).
 #[tauri::command]
-fn set_tray(app: AppHandle, state: String) -> Result<(), String> {
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
+/// What the window says the tray shows (`trayState` in apps/desktop/src/lib/desktop.svelte.ts), whether the runner is
+/// paused, and the projects here, last run first.
+#[tauri::command]
+fn set_tray(app: AppHandle, state: String, paused: Option<bool>, recent: Option<Vec<Project>>) -> Result<(), String> {
+    let paused = paused.unwrap_or(false);
+    let recent = recent.unwrap_or_default();
+    let shown = (state.clone(), paused, recent.clone());
+    {
+        let mut last = TRAY_SHOWN.lock().map_err(|e| e.to_string())?;
+        if last.as_ref() == Some(&shown) {
+            return Ok(());
+        }
+        let menu_changed = last.as_ref().map_or(true, |(_, p, r)| *p != paused || *r != recent);
+        *last = Some(shown);
+        if let Some(tray) = app.tray_by_id("yard") {
+            if menu_changed {
+                tray.set_menu(Some(tray_menu(&app, paused, &recent).map_err(|e| e.to_string())?)).map_err(|e| e.to_string())?;
+            }
+            if let Some(base) = app.default_window_icon() {
+                tray.set_icon(Some(state_icon(base, &state))).map_err(|e| e.to_string())?;
+            }
+        }
+    }
     let text = match state.as_str() {
         "online" => "Yard: online",
         "working" => "Yard: agents working",
@@ -93,7 +207,7 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--hidden"]),
         ))
-        .invoke_handler(tauri::generate_handler![set_tray, set_auto_update, update_now])
+        .invoke_handler(tauri::generate_handler![set_tray, set_auto_update, update_now, quit])
         .setup(|app| {
             // `yard desktop` writes where it listens and the window's key here (0600), then serves until the app quits.
             let port_file = app.path().app_cache_dir()?.join("window.json");
@@ -129,17 +243,39 @@ fn main() {
                 .visible(!hidden)
                 .build()?;
 
-            let open = MenuItem::with_id(app, "open", "Open Yard", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit (workspaces keep running)", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
+            // Until the window first says what runs here: offline, nothing to run yet.
+            let menu = tray_menu(app.handle(), false, &[])?;
             TrayIconBuilder::with_id("yard")
-                .icon(app.default_window_icon().unwrap().clone())
+                .icon(state_icon(app.default_window_icon().unwrap(), "offline"))
                 .tooltip("Yard")
                 .menu(&menu)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open" => show(app),
-                    "quit" => app.exit(0),
-                    _ => {}
+                .on_menu_event(|app, event| {
+                    let id = event.id.as_ref();
+                    match id {
+                        "open" => show(app),
+                        "machine" => {
+                            show(app);
+                            tell_window(app, serde_json::json!({ "kind": "page", "page": "computer" }));
+                        }
+                        "pause" | "resume" => tell_window(app, serde_json::json!({ "kind": id })),
+                        "updates" => {
+                            show(app);
+                            tell_window(app, serde_json::json!({ "kind": "page", "page": "settings" }));
+                            let handle = app.clone();
+                            tauri::async_runtime::spawn(async move {
+                                let _ = update_shell(&handle).await;
+                            });
+                        }
+                        "quit" => app.exit(0),
+                        _ => {
+                            if let Some((kind, workspace)) = id.split_once(':') {
+                                if (kind == "run" || kind == "playtest") && workspace != "none" {
+                                    show(app);
+                                    tell_window(app, serde_json::json!({ "kind": kind, "workspace": workspace }));
+                                }
+                            }
+                        }
+                    }
                 })
                 .build(app)?;
 

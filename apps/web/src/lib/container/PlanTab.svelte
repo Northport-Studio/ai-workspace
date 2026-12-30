@@ -114,7 +114,7 @@
 		query = "";
 		list = "criteria";
 	});
-	const CHIP = "inline-flex h-7 flex-none items-center whitespace-nowrap rounded-control border px-2 text-small max-sm:h-11";
+	const CHIP = "inline-flex h-7 flex-none items-center whitespace-nowrap rounded-(--r-2) border px-2 text-(length:--text-sm)/(--lh) max-sm:h-11";
 	const skipped = $derived(rows.filter((row) => row.state === "skipped").length);
 	const left = $derived(Math.max(0, criteria.total - criteria.done - skipped));
 	const width = (n: number) => (criteria.total > 0 ? (n / criteria.total) * 100 : 0);
@@ -136,7 +136,7 @@
 	const cancelSkip = () => ((asking = null), (reason = ""));
 
 	const ICON = { met: "check-circle", open: "circle", blocked: "alert", skipped: "minus" } as const;
-	const TONE = { met: "text-ok-text", open: "text-fg-muted", blocked: "text-warn-text", skipped: "text-fg-muted" } as const;
+	const TONE = { met: "text-ok-text", open: "text-(--text-2)", blocked: "text-warn-text", skipped: "text-(--text-2)" } as const;
 	const WORD = { met: "Met", open: "Open", blocked: "Blocked by the base branch", skipped: "Skipped" } as const;
 	const EXPLAIN = "The agent stops working on it. It counts as skipped, not met: the report and the pull request say so, and merging no longer waits for it.";
 </script>
@@ -164,16 +164,16 @@
 		<div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" data-plan-criteria-filters>
 			{#if allTags.length}
 				<div class="flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto [scrollbar-width:none] max-sm:basis-full [&::-webkit-scrollbar]:hidden" role="group" aria-label="Tags" data-plan-tags>
-					<span class="flex-none text-small text-fg-muted">Tags</span>
+					<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">Tags</span>
 					{#each allTags as tag (tag)}
 						{@const on = tags.includes(tag)}
-						<button type="button" class={[CHIP, on ? "border-accent-text bg-accent-subtle font-medium text-accent-text" : "border-line bg-bg-subtle text-fg-muted hover:text-fg"]} aria-pressed={on} data-plan-tag={tag} onclick={() => toggleTag(tag)}>#{tag}</button>
+						<button type="button" class={[CHIP, on ? "border-accent-text bg-accent-subtle font-medium text-accent-text" : "border-line bg-bg-subtle text-(--text-2) hover:text-fg"]} aria-pressed={on} data-plan-tag={tag} onclick={() => toggleTag(tag)}>#{tag}</button>
 					{/each}
 				</div>
 			{/if}
 			<span class="flex-1 max-sm:hidden"></span>
 			<div class="flex flex-none items-center gap-2" data-plan-group-by>
-				<span class="text-small text-fg-muted">Group by</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Group by</span>
 				<Segmented items={[{ value: "area", label: "Area" }, ...(summary.ranked ? [{ value: "priority", label: "Priority" }] : []), { value: "none", label: "None" }]} value={by} label="Group by" onchange={(value) => (groupBy = value as "area" | "priority" | "none")} />
 			</div>
 		</div>
@@ -181,19 +181,19 @@
 
 	<div class={["grid min-w-0 items-start gap-4", columns && !phone ? "grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" : "grid-cols-1"]}>
 		{#if !phone || list === "steps"}
-			<div class="min-w-0 text-body" data-plan-steps>
+			<div class="min-w-0 text-(length:--text-md)/(--lh)" data-plan-steps>
 				<ProjectProgress {container} {onanswer} {filter} {query} bare />
 			</div>
 		{/if}
 		{#if !phone || list === "criteria"}
-			<section class="flex min-w-0 flex-col rounded-panel border border-line bg-surface" aria-label="Acceptance criteria" data-plan-criteria={`${criteria.done}/${criteria.total}`} data-plan-skipped={skipped}>
+			<section class="flex min-w-0 flex-col rounded-(--r-3) border border-line bg-(--panel)" aria-label="Acceptance criteria" data-plan-criteria={`${criteria.done}/${criteria.total}`} data-plan-skipped={skipped}>
 				<div class="flex min-h-11 flex-wrap items-center gap-x-2 border-b border-line py-1 pl-4 pr-4">
-					<h2 class="m-0 min-w-0 flex-1 text-body font-bold text-fg">Acceptance criteria</h2>
-					<span class="text-small text-fg-muted" data-plan-criteria-count>{#if mustView}Open must-haves · {shownRows.length} of {criteria.total}{:else}{criteria.done} of {criteria.total} met{skipped ? ` · ${skipped} skipped` : ""}{by === "area" && groups.length > 1 ? " · grouped by area" : ""}{/if}</span>
+					<h2 class="m-0 min-w-0 flex-1 text-(length:--text-md)/(--lh) font-bold text-fg">Acceptance criteria</h2>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-plan-criteria-count>{#if mustView}Open must-haves · {shownRows.length} of {criteria.total}{:else}{criteria.done} of {criteria.total} met{skipped ? ` · ${skipped} skipped` : ""}{by === "area" && groups.length > 1 ? " · grouped by area" : ""}{/if}</span>
 				</div>
 				<div class="flex min-w-0 flex-col gap-3 p-4">
 					{#if holding > 0 && criteria.total > 0}
-						<div class="flex min-w-0 flex-col gap-2 rounded-control bg-warn-bg px-2.5 py-2 text-small text-warn-text" role="group" aria-label="Open criteria" data-plan-holding={holding} data-plan-must-note={mustView ? "" : undefined}>
+						<div class="flex min-w-0 flex-col gap-2 rounded-(--r-2) bg-warn-bg px-2.5 py-2 text-(length:--text-sm)/(--lh) text-warn-text" role="group" aria-label="Open criteria" data-plan-holding={holding} data-plan-must-note={mustView ? "" : undefined}>
 							<p class="m-0 flex items-start gap-2">
 								<Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />
 								<span><b class="font-semibold">{holdingWords(holding, statusCriteria(container))} {holding === 1 ? "holds" : "hold"} up the merge.</b> Continue working to let the agent take {holding === 1 ? "it" : "them"} on, or accept the project as it is.</span>
@@ -207,29 +207,29 @@
 						</div>
 					{/if}
 					{#if criteria.total === 0}
-						<p class="m-0 text-small text-fg-muted">The spec has no acceptance criteria.</p>
+						<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The spec has no acceptance criteria.</p>
 					{:else if mustView && holding > 0}
 						<!-- The strip above says what holds the merge and what to do about it. -->
 					{:else if mustView}
-						<p class="m-0 flex items-start gap-2 rounded-control bg-warn-bg px-2.5 py-2 text-small text-warn-text" data-plan-must-note>
+						<p class="m-0 flex items-start gap-2 rounded-(--r-2) bg-warn-bg px-2.5 py-2 text-(length:--text-sm)/(--lh) text-warn-text" data-plan-must-note>
 							<Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />
 							<span><b class="font-semibold">These hold up the merge.</b> The agent works on them first; everything else is should or nice to have.</span>
 						</p>
 					{:else if summary.ranked}
 						<CriteriaTiles priorities={summary.priorities} />
 					{:else}
-						<span class="flex h-2 overflow-hidden rounded-control bg-surface-active" role="img" aria-label="{criteria.done} met, {skipped} skipped, {left} open">
+						<span class="flex h-2 overflow-hidden rounded-(--r-2) bg-(--press)" role="img" aria-label="{criteria.done} met, {skipped} skipped, {left} open">
 							<span class="block h-full bg-ok" style="width:{width(criteria.done)}%"></span>
 							<span class="block h-full bg-line-strong" style="width:{width(skipped)}%"></span>
 						</span>
-						<span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-muted">
+						<span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 							<span class="inline-flex items-center gap-1.5"><Dot tone="ok" />{criteria.done} met</span>
 							{#if skipped}<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-line-strong" aria-hidden="true"></span>{skipped} skipped</span>{/if}
-							<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-surface-active" aria-hidden="true"></span>{left} open</span>
+							<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-(--press)" aria-hidden="true"></span>{left} open</span>
 						</span>
 					{/if}
 					{#if check}
-						<p class={["m-0 min-w-0 text-small [overflow-wrap:anywhere]", check.ok ? "text-fg-muted" : "text-danger-text"]}>
+						<p class={["m-0 min-w-0 text-(length:--text-sm)/(--lh) [overflow-wrap:anywhere]", check.ok ? "text-(--text-2)" : "text-danger-text"]}>
 							Last check <span class="font-mono">{check.command}</span>, {check.ok ? "passed" : `failed with exit code ${check.exitCode}`}, {relativeTime(check.at)}
 						</p>
 					{/if}
@@ -240,27 +240,27 @@
 							{#if mustView}
 								<!-- The open must-haves read as one list: each row says its area. -->
 							{:else if folds}
-								<h3 class="m-0 flex min-w-0 items-center gap-2 border-t border-line pt-2.5 pb-1 text-body first-of-type:border-t-0" data-criteria-group-head>
+								<h3 class="m-0 flex min-w-0 items-center gap-2 border-t border-line pt-2.5 pb-1 text-(length:--text-md)/(--lh) first-of-type:border-t-0" data-criteria-group-head>
 									<button type="button" class="flex min-h-7 min-w-0 flex-1 items-center gap-2 border-none bg-transparent p-0 text-left text-fg max-sm:min-h-11" aria-expanded={!shut} onclick={() => toggleGroup(group.id)}>
-										<Icon name={shut ? "chevron-right" : "chevron-down"} size={16} class="flex-none text-fg-muted" />
+										<Icon name={shut ? "chevron-right" : "chevron-down"} size={16} class="flex-none text-(--text-2)" />
 										<span class="min-w-0 font-semibold [overflow-wrap:anywhere]">{group.label}</span>
-										<span class="flex-none text-small font-normal tabular-nums text-fg-muted">{group.done} of {group.total} met</span>
-										{#if group.mustOpen && summary.ranked && by === "area"}<span class="inline-flex h-6 flex-none items-center rounded-control bg-danger-bg px-2 text-small font-medium text-danger-text">{group.mustOpen} must open</span>{/if}
+										<span class="flex-none text-(length:--text-sm)/(--lh) font-normal tabular-nums text-(--text-2)">{group.done} of {group.total} met</span>
+										{#if group.mustOpen && summary.ranked && by === "area"}<span class="inline-flex h-6 flex-none items-center rounded-(--r-2) bg-danger-bg px-2 text-(length:--text-sm)/(--lh) font-medium text-danger-text">{group.mustOpen} must open</span>{/if}
 									</button>
 									<span class="w-20 flex-none max-sm:hidden"><PlanBar done={group.done} total={group.total} unit="criteria" size="sm" /></span>
 								</h3>
 							{:else}
-								<h3 class="m-0 text-small font-semibold text-fg">{group.label} <span class="font-normal text-fg-muted">{group.rows.length}</span></h3>
+								<h3 class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-fg">{group.label} <span class="font-normal text-(--text-2)">{group.rows.length}</span></h3>
 							{/if}
 							{#if !shut || !folds}
 							<ul class="m-0 flex list-none flex-col gap-0.5 p-0">
 								{#each group.rows as row, i (i)}
-									<li class={["flex items-start gap-2 rounded-control px-1 py-1 text-body max-sm:flex-wrap", asking?.text === row.text && "bg-surface-active"]} data-criterion={row.state} data-criterion-priority-row={row.priority}>
+									<li class={["flex items-start gap-2 rounded-(--r-2) px-1 py-1 text-(length:--text-md)/(--lh) max-sm:flex-wrap", asking?.text === row.text && "bg-(--press)"]} data-criterion={row.state} data-criterion-priority-row={row.priority}>
 										<Icon name={ICON[row.state]} size={18} class="mt-0.5 flex-none {TONE[row.state]}" label={WORD[row.state]} />
-										<span class={["min-w-0 flex-1 [overflow-wrap:anywhere]", row.state === "skipped" && "text-fg-muted"]}>
+										<span class={["min-w-0 flex-1 [overflow-wrap:anywhere]", row.state === "skipped" && "text-(--text-2)"]}>
 											{row.text}
-											{#if row.reason}<span class={["block text-small", row.state === "blocked" ? "text-warn-text" : "text-fg-muted"]}>Open: {row.reason}</span>{/if}
-											{#if row.skip}<span class="block text-small text-fg-muted">Skipped{row.skip.by ? ` by ${row.skip.by}` : ""}{row.skip.reason ? `: ${row.skip.reason}` : ""}</span>{/if}
+											{#if row.reason}<span class={["block text-(length:--text-sm)/(--lh)", row.state === "blocked" ? "text-warn-text" : "text-(--text-2)"]}>Open: {row.reason}</span>{/if}
+											{#if row.skip}<span class="block text-(length:--text-sm)/(--lh) text-(--text-2)">Skipped{row.skip.by ? ` by ${row.skip.by}` : ""}{row.skip.reason ? `: ${row.skip.reason}` : ""}</span>{/if}
 										</span>
 										<span class="max-w-[45%] max-sm:order-last max-sm:max-w-full max-sm:basis-full max-sm:pl-[26px]">
 											<CriterionMarks priority={row.priority} area={by === "area" && !mustView ? null : row.area} tags={row.tags} ranked={summary.ranked && by !== "priority"} />
@@ -278,17 +278,17 @@
 							{/if}
 						</div>
 					{:else}
-						{#if criteria.total > 0}<p class="m-0 text-small text-fg-muted" data-criteria-none>{filter === "needs" ? "No criterion waits on you." : "No criterion matches."}</p>{/if}
+						{#if criteria.total > 0}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-criteria-none>{filter === "needs" ? "No criterion waits on you." : "No criterion matches."}</p>{/if}
 					{/each}
 					{#if narrowed && criteria.total > 0}
-						<button type="button" class="min-h-6 self-start border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11" data-plan-clear onclick={clearFilters}>Clear filters</button>
+						<button type="button" class="min-h-6 self-start border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11" data-plan-clear onclick={clearFilters}>Clear filters</button>
 					{/if}
 					{#if mustView && summary.tags.length}
 						<div class="flex flex-col gap-1.5" data-plan-tag-counts>
-							<h3 class="m-0 text-small font-semibold text-fg">By tag <span class="font-normal text-fg-muted">open of all</span></h3>
+							<h3 class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-fg">By tag <span class="font-normal text-(--text-2)">open of all</span></h3>
 							<div class="flex flex-wrap gap-1.5">
 								{#each summary.tags as t (t.tag)}
-									<button type="button" class={[CHIP, "border-line bg-bg-subtle text-fg-muted hover:text-fg"]} data-plan-tag-count={t.tag} onclick={() => ((priority = "all"), (tags = [t.tag]))}>#{t.tag} {t.open}/{t.total}</button>
+									<button type="button" class={[CHIP, "border-line bg-bg-subtle text-(--text-2) hover:text-fg"]} data-plan-tag-count={t.tag} onclick={() => ((priority = "all"), (tags = [t.tag]))}>#{t.tag} {t.open}/{t.total}</button>
 								{/each}
 							</div>
 						</div>
@@ -314,8 +314,8 @@
 {#snippet skipForm()}
 	{#if asking}
 		<div class="flex flex-col gap-3" data-skip-criterion>
-			<p class="m-0 text-body text-fg [overflow-wrap:anywhere]">“{asking?.text}”</p>
-			<p class="m-0 text-small text-fg-muted">{EXPLAIN}</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-fg [overflow-wrap:anywhere]">“{asking?.text}”</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{EXPLAIN}</p>
 			<TextArea value={reason} label="Why (optional)" placeholder="Why (optional), e.g. it comes in a later release" rows={2} oninput={(value) => (reason = value)} />
 			<div class={["flex gap-2", phone ? "flex-col-reverse" : "justify-end"]}>
 				<Button variant="secondary" size={phone ? "lg" : "sm"} class={phone ? "w-full" : ""} onclick={cancelSkip}>Cancel</Button>
@@ -330,7 +330,7 @@
 		<Sheet title="Skip this criterion?" placement="bottom" onclose={cancelSkip}>{@render skipForm()}</Sheet>
 	{:else}
 		<Popover anchor={asking?.anchor ?? null} placement="bottom-end" width={340} label="Skip this criterion?" onclose={cancelSkip}>
-			<h3 class="m-0 mb-2 text-body font-bold">Skip this criterion?</h3>
+			<h3 class="m-0 mb-2 text-(length:--text-md)/(--lh) font-bold">Skip this criterion?</h3>
 			{@render skipForm()}
 		</Popover>
 	{/if}

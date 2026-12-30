@@ -75,13 +75,13 @@
 
 <div
 	bind:this={panel}
-	class={cx("absolute left-1/2 top-[10px] z-30 flex max-h-[min(420px,70%)] w-[min(560px,calc(100%-24px))] -translate-x-1/2 flex-col overflow-hidden rounded-panel border shadow-overlay", paper ? "border-line bg-surface" : "border-line-strong bg-surface")}
+	class={cx("absolute left-1/2 top-[10px] z-30 flex max-h-[min(420px,70%)] w-[min(560px,calc(100%-24px))] -translate-x-1/2 flex-col overflow-hidden rounded-(--r-3) border shadow-overlay", paper ? "border-line bg-(--panel)" : "border-line-strong bg-(--panel)")}
 	role="dialog"
 	aria-label="Go to file"
 	data-quick-open
 >
 	<div data-field="inset" class={cx("flex flex-none items-center gap-[8px] border-b px-[12px] py-[8px]", paper ? "border-line" : "border-line")}>
-		<Icon name="search" size={16} class={paper ? "text-fg-muted" : "text-fg-muted"} />
+		<Icon name="search" size={16} class={paper ? "text-(--text-2)" : "text-(--text-2)"} />
 		<input
 			bind:this={input}
 			bind:value={query}
@@ -89,7 +89,7 @@
 			aria-label="File name"
 			spellcheck="false"
 			autocomplete="off"
-			class={cx("min-w-0 flex-1 border-none bg-transparent font-mono text-small outline-none", paper ? "text-fg placeholder:text-fg-muted" : "text-fg placeholder:text-fg-muted")}
+			class={cx("min-w-0 flex-1 border-none bg-transparent font-mono text-(length:--text-sm)/(--lh) outline-none", paper ? "text-fg placeholder:text-(--text-2)" : "text-fg placeholder:text-(--text-2)")}
 			onkeydown={keydown}
 		/>
 	</div>
@@ -104,17 +104,17 @@
 				data-selected={index === selected}
 				class={cx(
 					"flex w-full items-baseline gap-[8px] border-none px-[12px] py-[4px] text-left",
-					index === selected ? (paper ? "bg-accent-subtle" : "bg-surface-active") : "bg-transparent",
-					"text-fg hover:bg-surface-hover",
+					index === selected ? (paper ? "bg-(--accent-soft)" : "bg-(--press)") : "bg-transparent",
+					"text-fg hover:bg-(--hover)",
 				)}
 				onpointermove={() => (selected = index)}
 				onclick={() => onpick(path)}
 			>
-				<span class="flex-none font-mono text-small">{name}</span>
-				<span class={cx("min-w-0 truncate font-mono text-small", paper ? "text-fg-muted" : "text-fg-muted")}>{dir}</span>
+				<span class="flex-none font-mono text-(length:--text-sm)/(--lh)">{name}</span>
+				<span class={cx("min-w-0 truncate font-mono text-(length:--text-sm)/(--lh)", paper ? "text-(--text-2)" : "text-(--text-2)")}>{dir}</span>
 			</button>
 		{:else}
-			<p class={cx("m-0 px-[12px] py-[8px] text-small", paper ? "text-fg-muted" : "text-fg-muted")}>{files.length ? "No file matches." : "No files here yet."}</p>
+			<p class={cx("m-0 px-[12px] py-[8px] text-(length:--text-sm)/(--lh)", paper ? "text-(--text-2)" : "text-(--text-2)")}>{files.length ? "No file matches." : "No files here yet."}</p>
 		{/each}
 	</div>
 </div>

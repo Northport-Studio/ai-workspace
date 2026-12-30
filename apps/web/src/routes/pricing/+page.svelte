@@ -1,88 +1,160 @@
 <script lang="ts">
+	/* The pricing page (O42), prerendered, from lib/marketing/pricing.ts: Monthly / Yearly, the three plans, the backup
+	   add-on, the compare table (Export CSV writes the same rows), the agent card, the sizes of a server of your own and
+	   the questions. No checkout: the buttons go to sign-up or to contact. */
 	import { onMount } from "svelte";
 	import { RECOMMENDED, SIZES, SIZING_DOCS, SIZING_NOTE } from "@yard/shared";
-	import { Button, Icon, SizingTable } from "@yard/shared/ui";
-	import { ACCESS_CTA, PRICING, SITE } from "#lib/marketing/content.ts";
+	import { Icon, Segmented, SizingTable } from "@yard/shared/ui";
+	import { SITE } from "#lib/marketing/content.ts";
+	import { BACKUP, BILLING_ON, cellText, COMPARE, compareCsv, FAQ, FOOTNOTE, formatPrice, type Period, PERIODS, planCta, PLANS, priceNote, YEARLY_NOTE } from "#lib/marketing/pricing.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
-	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
+	import { PAGES } from "#lib/marketing/seo.ts";
+	import { SiteSession } from "#lib/site/site-session.svelte.ts";
+	import SitePage from "#lib/site/SitePage.svelte";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
-	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
-	import { auth } from "#lib/state/auth.svelte.ts";
+
+	const site = new SiteSession();
+	onMount(() => site.start());
+
+	let period = $state<Period>("yearly"); // ui-state: the prices shown, monthly or yearly
 
 	const sizes = SIZES.map((s) => ({ id: s.id, label: s.id === "minimum" ? "Minimum, 1 agent at a time" : `${s.label}, ${s.agentsAtOnce} agents`, cpus: s.cpus, memoryGb: s.memoryGb, diskGb: s.diskGb, strong: s.id === RECOMMENDED.id }));
 
 	const schema = [
-		{ "@context": "https://schema.org", "@type": "SoftwareApplication", name: SITE.name, description: PRICING.description, applicationCategory: "DeveloperApplication", offers: { "@type": "Offer", price: "0", priceCurrency: "USD" } },
-		{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: PRICING.faq.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })) },
+		{
+			"@context": "https://schema.org",
+			"@type": "SoftwareApplication",
+			name: SITE.name,
+			description: PAGES.pricing.description,
+			applicationCategory: "DeveloperApplication",
+			offers: PLANS.map((plan) => ({ "@type": "Offer", name: plan.name, price: String(plan.price.yearly), priceCurrency: "EUR" })),
+		},
+		{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })) },
 	];
 
-	let signedIn = $state(false);
-	onMount(async () => {
-		await auth.ensureIfSeen();
-		signedIn = auth.status === "authed";
-	});
+	function exportCsv() {
+		const url = URL.createObjectURL(new Blob([compareCsv()], { type: "text/csv" }));
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = "yard-plans.csv";
+		a.click();
+		URL.revokeObjectURL(url);
+	}
 </script>
 
-<Seo title={PRICING.title} description={PRICING.description} path="/pricing" {schema} />
+<Seo title={PAGES.pricing.title} description={PAGES.pricing.description} path={PAGES.pricing.path} {schema} />
 
-<div class="min-h-dvh bg-bg text-fg">
-	<SiteHeader {signedIn} />
-	<div class="mx-auto box-content max-w-[1080px] px-4 md:px-8">
-		<main class="text-reading" data-page="pricing">
-			<section class="flex flex-col gap-6 pb-12 pt-12 md:pt-16" aria-labelledby="pricing">
-				<h1 id="pricing" class="m-0 text-h1 font-bold md:text-display">Free during the beta</h1>
-				<p class="m-0 max-w-[64ch] text-reading text-fg-muted">{PRICING.lead}</p>
-				<div class="flex flex-wrap gap-3">
-					<Button variant="primary" size="lg" href={signedIn ? "/app" : ACCESS_CTA.href}>{signedIn ? "Open the app" : ACCESS_CTA.label}</Button>
+<SitePage current="/pricing" signedIn={site.signedIn} status={site.status.line} theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} page="pricing">
+	<section class="p-site-hero" aria-labelledby="pricing" style:padding-bottom="40px">
+		<div class="p-site-wrap">
+			{#if !BILLING_ON}<span class="p-site-pill"><span class="p-badge accent">Beta</span>Every plan is free while Yard is in beta</span>{/if}
+			<h1 class="p-site-display" id="pricing">Free on your own machine. <span class="soft">Pay when you share it.</span></h1>
+			<p class="p-site-lede">Every app is free for solo work. Studio and Agency add a shared org, remote boxes and client projects.</p>
+			<div class="p-site-actions">
+				<Segmented items={PERIODS.map((p) => ({ value: p.value, label: p.value === "yearly" ? `${p.label} · ${YEARLY_NOTE}` : p.label }))} value={period} onchange={(value) => (period = value as Period)} label="Billing period" role="radio" />
+			</div>
+		</div>
+	</section>
 
+	<section class="p-site-section tight" aria-label="Plans">
+		<div class="p-site-wrap">
+			<div class="p-site-plans" data-plans>
+				{#each PLANS as plan (plan.id)}
+					{@const cta = planCta(plan)}
+					<div class={["p-site-plan", plan.featured && "featured"]} id={plan.id} data-plan={plan.id}>
+						<div class="p-site-plan-name">{plan.name}{#if plan.badge}<span class="p-badge accent">{plan.badge}</span>{/if}</div>
+						<p class="p-site-plan-for">{plan.for}</p>
+						<div class="p-site-price"><b>{formatPrice(plan.price[period])}</b><span>{priceNote(plan, period)}</span></div>
+						<a class={["p-btn lg", plan.featured && "primary"]} style:justify-content="center" href={cta.href}>{cta.label}</a>
+						{#if plan.trial && BILLING_ON}<span class="p-site-plan-for" style:margin="0">{plan.trial}, no card needed</span>{/if}
+						<ul class="p-site-plan-list">
+							{#if plan.head}<li class="head">{plan.head}</li>{/if}
+							{#each plan.features as feature (feature)}<li><Icon name="check" class="p-i" />{feature}</li>{/each}
+						</ul>
+					</div>
+				{/each}
+			</div>
+			<div class="site-addon" data-addon>
+				<div>
+					<b>{BACKUP.name}</b>
+					<p>{BACKUP.body}</p>
+					<p>{BACKUP.note}</p>
 				</div>
-			</section>
+				<span class="site-addon-price"><b>{BACKUP.price}</b> {BACKUP.unit}</span>
+				<a class="p-btn" href={site.signedIn ? "/app" : "/signup"}><Icon name="plus" class="p-i" />Add to plan</a>
+			</div>
+			<p class="site-footnote">{FOOTNOTE}</p>
+		</div>
+	</section>
 
+	<section class="p-site-section lined" aria-labelledby="compare">
+		<div class="p-site-wrap">
+			<div class="site-plans-head">
+				<h2 class="p-site-h1" id="compare">Compare plans</h2>
+				<button type="button" class="p-btn" onclick={exportCsv} data-export-csv><Icon name="download" class="p-i" />Export CSV</button>
+			</div>
+			<div class="site-compare-wrap">
+				<table class="p-table p-site-compare" data-compare>
+					<thead>
+						<tr><th scope="col" style:width="40%">Feature</th>{#each PLANS as plan (plan.id)}<th scope="col" class={plan.featured ? "featured" : undefined}>{plan.name}</th>{/each}</tr>
+					</thead>
+					<tbody>
+						{#each COMPARE as group (group.name)}
+							<tr class="grp"><td colspan={PLANS.length + 1}>{group.name}</td></tr>
+							{#each group.rows as row (row.feature)}
+								<tr>
+									<td>{row.feature}</td>
+									{#each row.cells as cell, i (i)}
+										<td class={PLANS[i]?.featured ? "featured" : undefined}>
+											{#if cell === true}<Icon name="check" class="p-i yes" label="Yes" />{:else if cell === false}<Icon name="minus" class="p-i no" label="No" />{:else}{cellText(cell)}{/if}
+										</td>
+									{/each}
+								</tr>
+							{/each}
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</section>
 
-			<section class="grid gap-6 border-t border-line py-12 md:grid-cols-[1fr_2fr] md:gap-12" aria-labelledby="features">
-				<div class="flex flex-col gap-2">
-					<h2 id="features" class="m-0 text-h2 font-bold">Every feature, for everyone</h2>
-					<p class="m-0 text-fg-muted">Nothing is counted or limited: workspaces, projects, agents, monitors and the computers you bring.</p>
+	<section class="p-site-section tight" aria-labelledby="ask">
+		<div class="p-site-wrap">
+			<div class="site-ask">
+				<div>
+					<h2 class="p-site-h3" id="ask"><Icon name="circle-help" class="p-i" /> Still deciding?</h2>
+					<p>Ask the agent in your workspace which plan fits your team, or read how runs, boxes and seats are counted.</p>
 				</div>
-				<dl class="m-0 grid gap-x-6 gap-y-4 sm:grid-cols-[200px_1fr]">
-					{#each PRICING.features as item (item.title)}
-						<dt class="font-semibold">{item.title}</dt>
-						<dd class="m-0 text-fg-muted">{item.body}</dd>
-					{/each}
-				</dl>
-			</section>
-
-			<section class="grid gap-6 border-t border-line py-12 md:grid-cols-[1fr_2fr] md:gap-12" aria-labelledby="server">
-				<div class="flex flex-col gap-2">
-					<h2 id="server" class="m-0 text-h2 font-bold">{PRICING.server.heading}</h2>
-					<p class="m-0 text-fg-muted">{PRICING.server.body}</p>
+				<div class="p-site-actions" style:margin="0">
+					<a class="p-btn lg primary" href={site.signedIn ? "/app" : "/signin"}><Icon name="message-circle" class="p-i" />Ask the agent</a>
+					<a class="p-btn lg" href="/docs">Read the docs</a>
 				</div>
-				<div class="flex min-w-0 flex-col gap-3">
-					<SizingTable rows={sizes} />
-					<p class="m-0 text-small text-fg-muted">{SIZING_NOTE} <a class="text-accent-text underline underline-offset-2" href={SIZING_DOCS}>Sizes and example servers</a></p>
-				</div>
-			</section>
+			</div>
+		</div>
+	</section>
 
-			<section class="grid gap-6 border-t border-line py-12 md:grid-cols-[1fr_2fr] md:gap-12" aria-labelledby="self-host">
-				<h2 id="self-host" class="m-0 text-h2 font-bold">{PRICING.selfHost.heading}</h2>
-				<p class="m-0">{PRICING.selfHost.body}</p>
-			</section>
+	<section class="p-site-section lined" aria-labelledby="server">
+		<div class="p-site-wrap">
+			<div class="p-site-sechead">
+				<div><span class="p-site-index">Your own machine</span><h2 class="p-site-h1" id="server">What a computer needs</h2></div>
+				<p class="p-site-body">Every agent working at the same time needs about 1 CPU and 2 GB of memory, on top of what Yard itself uses. A laptop, a home server or any Linux server with Docker works.</p>
+			</div>
+			<SizingTable rows={sizes} />
+			<p class="site-footnote">{SIZING_NOTE} <a href={SIZING_DOCS}>Sizes and example servers</a></p>
+		</div>
+	</section>
 
-			<section class="grid gap-6 border-t border-line py-12 md:grid-cols-[1fr_2fr] md:gap-12" aria-labelledby="questions">
-				<h2 id="questions" class="m-0 text-h2 font-bold">Questions</h2>
-				<div class="flex flex-col border-t border-line">
-					{#each PRICING.faq as item, i (item.q)}
-						<details class="group border-b border-line" open={i === 0}>
-							<summary class="flex min-h-11 cursor-pointer list-none items-center gap-3 py-3 font-bold [&::-webkit-details-marker]:hidden">
-								<span class="flex-1">{item.q}</span>
-								<Icon name="chevron-down" size={20} class="flex-none text-fg-muted transition-transform duration-150 group-open:rotate-180" />
-							</summary>
-							<p class="m-0 pb-4 text-fg-muted">{item.a}</p>
-						</details>
-					{/each}
-				</div>
-			</section>
-		</main>
-	</div>
-	<SiteFooter theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} />
-</div>
+	<section class="p-site-section lined" aria-labelledby="questions">
+		<div class="p-site-wrap">
+			<h2 class="p-site-h1" id="questions" style:margin-bottom="24px">Questions</h2>
+			<div class="p-site-faq">
+				{#each FAQ as item, i (item.q)}
+					<details open={i === 0}>
+						<summary>{item.q}<Icon name="plus" class="p-i" /></summary>
+						<div class="ans"><p>{item.a}</p></div>
+					</details>
+				{/each}
+			</div>
+		</div>
+	</section>
+</SitePage>

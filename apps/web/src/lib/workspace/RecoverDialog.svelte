@@ -36,15 +36,15 @@
 			{#if !loaded}
 				<div class="flex justify-center py-[14px]"><Spinner size={14} /></div>
 			{:else if online.length === 0}
-				<p class="m-0 rounded-panel border border-dashed border-line-strong p-[12px] text-small text-fg-muted" data-no-runner>
+				<p class="m-0 rounded-(--r-3) border border-dashed border-line-strong p-[12px] text-(length:--text-sm)/(--lh) text-(--text-2)" data-no-runner>
 					None of the computers is online, and recovering needs one to hold the files. Start one and try again.
 					<a href={runnersHref} class="whitespace-nowrap text-accent-text underline">Open Computers</a>
 				</p>
 			{:else}
-				<span class="text-small font-medium text-fg-muted">Where it runs</span>
+				<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Where it runs</span>
 				<RunnerPicker label="Where it runs" runners={online.map((r) => runnerChoice(r, undefined, r.id === previousRunnerId ? "where it was" : undefined))} value={runnerId} onchange={(id) => (picked = id)} />
 			{/if}
-			{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}
+			{#if error}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{error}</p>{/if}
 		</div>
 	</DialogBody>
 	<DialogFooter>

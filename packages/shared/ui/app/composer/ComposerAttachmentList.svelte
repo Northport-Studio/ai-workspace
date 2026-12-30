@@ -68,7 +68,7 @@
 		{@const pending = pendingOf(file)}
 		{@const note = file.kind ? attachmentNote(file.name, file.size) : ""}
 		<li
-			class={cx("relative flex h-7 max-w-full items-center gap-1 overflow-hidden rounded-control border pl-2 pr-0.5 text-small", file.error ? "border-danger bg-danger-bg text-danger-text" : "border-line bg-surface text-fg")}
+			class={cx("relative flex h-7 max-w-full items-center gap-1 overflow-hidden rounded-(--r-2) border pl-2 pr-0.5 text-(length:--text-sm)/(--lh)", file.error ? "border-danger bg-danger-bg text-danger-text" : "border-line bg-(--panel) text-fg")}
 			data-attachment={file.name}
 			data-attachment-kind={file.kind}
 			data-attachment-state={file.error ? "failed" : pending ? "uploading" : "ready"}
@@ -78,7 +78,7 @@
 			{#if file.excerpt !== undefined}
 				<button
 					type="button"
-					class="min-w-0 truncate border-none bg-transparent p-0 text-left text-small text-current outline-none focus-visible:underline"
+					class="min-w-0 truncate border-none bg-transparent p-0 text-left text-(length:--text-sm)/(--lh) text-current outline-none focus-visible:underline"
 					aria-label="Show the first lines of {file.name}"
 					aria-expanded={peek?.id === file.id}
 					data-attachment-peek
@@ -92,11 +92,11 @@
 			{:else}
 				<span class="min-w-0 truncate">{file.name}</span>
 			{/if}
-			{#if note && !file.error}<span class="flex-none text-fg-muted" data-attachment-note>{note}</span>{/if}
+			{#if note && !file.error}<span class="flex-none text-(--text-2)" data-attachment-note>{note}</span>{/if}
 			{#if file.error}<span class="min-w-0 truncate opacity-80">· {file.error}</span>{/if}
-			{#if pending}<span class="flex-none tabular-nums text-fg-muted">{Math.round((file.progress ?? 0) * 100)}%</span>{/if}
-			{#if file.error && onretry}<button type="button" class="flex-none rounded-control border-none bg-transparent px-1 text-small font-medium text-current hover:bg-surface-hover" data-attachment-retry onclick={() => onretry(file.id)}>Retry</button>{/if}
-			<button type="button" aria-label="Remove {file.name}" onclick={() => remove(file.id)} class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-current opacity-70 transition-colors duration-150 hover:bg-surface-hover hover:opacity-100"><Icon name="x" size={14} /></button>
+			{#if pending}<span class="flex-none tabular-nums text-(--text-2)">{Math.round((file.progress ?? 0) * 100)}%</span>{/if}
+			{#if file.error && onretry}<button type="button" class="flex-none rounded-(--r-2) border-none bg-transparent px-1 text-(length:--text-sm)/(--lh) font-medium text-current hover:bg-(--hover)" data-attachment-retry onclick={() => onretry(file.id)}>Retry</button>{/if}
+			<button type="button" aria-label="Remove {file.name}" onclick={() => remove(file.id)} class="grid size-6 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-current opacity-70 transition-colors duration-150 hover:bg-(--hover) hover:opacity-100"><Icon name="x" size={14} /></button>
 			{#if pending}
 				<span
 					class="absolute bottom-0 left-0 h-[2px] bg-info"

@@ -3,11 +3,21 @@
 	import { onMount } from "svelte";
 	import { beforeNavigate } from "$app/navigation";
 	import { installTooltips, Toaster } from "@yard/shared/ui";
+	import { palette } from "#lib/commands/app.ts";
+	import CommandsRoot from "#lib/commands/CommandsRoot.svelte";
+	import { setGlobalPalette } from "#lib/commands/palette.svelte.ts";
+	import { commands } from "#lib/commands/registry.svelte.ts";
+	import { hotkeys } from "#lib/hotkeys.svelte.ts";
+	import { objects, setObjectCache } from "#lib/shell/chip/resolve.svelte.ts";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { undoDeletes } from "#lib/state/undo-delete.svelte.ts";
 
 	let { children } = $props();
+
+	// Every object chip looks up through one cache; the older palettes add their rows to the one palette.
+	setObjectCache(objects);
+	setGlobalPalette(palette);
 
 	// Theme and text size are applied before the first paint by app.html; this keeps them following the system.
 	void appearance;
@@ -25,4 +35,5 @@
 
 {@render children()}
 
+<CommandsRoot {commands} {palette} {hotkeys} />
 <Toaster toasts={toasts.items} ondismiss={(id) => toasts.dismiss(id)} onaction={(id) => toasts.act(id)} onhold={(id, by, held) => toasts.hold(id, by, held)} />

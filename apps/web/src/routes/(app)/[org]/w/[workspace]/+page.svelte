@@ -205,7 +205,7 @@
 				<section class="flex flex-col gap-3" aria-labelledby="home-build" data-home-section="build">
 					<div class="flex flex-col gap-1">
 						<h2 id="home-build" class="m-0 text-h2 font-bold max-sm:text-h3">What should we build?</h2>
-						<p class="m-0 text-body text-fg-muted">Say it in a sentence. Drag in anything as context: a doc, a canvas, a running app, a file from your computer.</p>
+						<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">Say it in a sentence. Drag in anything as context: a doc, a canvas, a running app, a file from your computer.</p>
 					</div>
 					<div data-overview-composer><StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={2} /></div>
 				</section>
@@ -216,7 +216,7 @@
 		{#if empty && !firstRun}
 			<section class="flex flex-col gap-3" aria-labelledby="home-start" data-home-section="start">
 				<h2 id="home-start" class="m-0 text-h3 font-bold">Start here</h2>
-				<p class="m-0 text-body text-fg-muted">Yard runs agents on your repositories, each in its own container. Say what to build above, or start with one of these.</p>
+				<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">Yard runs agents on your repositories, each in its own container. Say what to build above, or start with one of these.</p>
 				<HomeList rows={starters} label="Start here" />
 			</section>
 		{/if}
@@ -224,14 +224,14 @@
 		<section class="flex flex-col gap-3" aria-labelledby="home-needs" data-home-section="needs-you">
 			<div class="flex items-baseline gap-3">
 				<h2 id="home-needs" class="m-0 flex-1 text-h3 font-bold">Needs you</h2>
-				{#if !empty}<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/projects">All projects</a>{/if}
+				{#if !empty}<a class="text-(length:--text-md)/(--lh) font-medium text-accent-text no-underline hover:underline" href="{base}/projects">All projects</a>{/if}
 			</div>
 			<HomeList rows={needsYou} label="Needs you" loading={loading ? 3 : 0} empty="Nothing needs you. Questions and reviews from agents show here." onopen={(row) => row.href && open(row.href)} />
 		</section>
 
 		<!-- Files from the computer dropped on Recent files (or on its empty box) go into uploads/, as Upload does. -->
 		<section
-			class={["flex flex-col gap-3 rounded-panel", filesOver && recent.length && "outline-2 outline-offset-4 outline-dashed outline-accent"]}
+			class={["flex flex-col gap-3 rounded-(--r-3)", filesOver && recent.length && "outline-2 outline-offset-4 outline-dashed outline-accent"]}
 			aria-labelledby="home-recent"
 			data-home-section="recent"
 			ondragover={(event) => {
@@ -250,19 +250,19 @@
 		>
 			<div class="flex items-baseline gap-3">
 				<h2 id="home-recent" class="m-0 flex-1 text-h3 font-bold">{empty ? "Files" : "Recent files"}</h2>
-				{#if !empty}<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/everything?kind=files">All files</a>{/if}
+				{#if !empty}<a class="text-(length:--text-md)/(--lh) font-medium text-accent-text no-underline hover:underline" href="{base}/everything?kind=files">All files</a>{/if}
 			</div>
 			{#if recent.length || loading}
 				<HomeList rows={recent} label="Recent files" loading={loading ? 5 : 0} onopen={(row) => row.href && open(row.href)} />
 			{:else}
 				<!-- Nothing yet: drop files here to upload them, or connect a repository. -->
 				<div
-					class={["flex flex-wrap items-center gap-3 rounded-panel border border-dashed p-6", filesOver ? "border-accent bg-accent-subtle" : "border-gray-9"]}
+					class={["flex flex-wrap items-center gap-3 rounded-(--r-3) border border-dashed p-6", filesOver ? "border-accent bg-accent-subtle" : "border-(--text-3)"]}
 					role="region"
 					aria-label="Files"
 					data-home-files-empty
 				>
-					<p class="m-0 min-w-[min(100%,240px)] flex-1 text-body"><b class="font-bold">No files yet.</b> <span class="text-fg-muted">Drop docs, images or PDFs here, or connect a repository.</span></p>
+					<p class="m-0 min-w-[min(100%,240px)] flex-1 text-(length:--text-md)/(--lh)"><b class="font-bold">No files yet.</b> <span class="text-(--text-2)">Drop docs, images or PDFs here, or connect a repository.</span></p>
 					{#if session.canEdit}
 						<input bind:this={uploadPicker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={(event) => void overview.upload([...(event.currentTarget.files ?? [])])} />
 						<Button variant="secondary" loading={overview.uploading} onclick={() => uploadPicker?.click()}><Icon name="paperclip" size={16} />Upload</Button>

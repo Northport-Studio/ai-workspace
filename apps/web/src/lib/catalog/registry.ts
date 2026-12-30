@@ -31,6 +31,7 @@ import { covers as paneNavigationCovers } from "./sections/pane-navigation.cover
 import { covers as paneObjectsCovers } from "./sections/pane-objects.covers.ts";
 import { covers as paneLayoutCovers } from "./sections/pane-layout.covers.ts";
 import { covers as paneDataCovers } from "./sections/pane-data.covers.ts";
+import { covers as paneCodeCovers } from "./sections/pane-code.covers.ts";
 import { covers as paneRichCovers } from "./sections/pane-rich.covers.ts";
 
 export interface CatalogSection {
@@ -79,6 +80,7 @@ const GROUPS: { id: string; covers: string[]; to: string }[] = [
 	{ id: "pane-objects", covers: paneObjectsCovers, to: "objects" },
 	{ id: "pane-layout", covers: paneLayoutCovers, to: "layout" },
 	{ id: "pane-data", covers: paneDataCovers, to: "data" },
+	{ id: "pane-code", covers: paneCodeCovers, to: "code" },
 	{ id: "pane-rich", covers: paneRichCovers, to: "rich" },
 ];
 

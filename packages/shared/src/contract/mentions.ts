@@ -75,3 +75,25 @@ export const ResolvedMention = z
 	.meta({ id: "ResolvedMention" });
 export const MentionResolveResult = z.object({ mentions: z.array(ResolvedMention) }).meta({ id: "MentionResolveResult" });
 export type MentionResolveResult = z.infer<typeof MentionResolveResult>;
+
+/**
+ * Chips and hover previews (F48) look objects up by their `obj_…` id, many at once: what each is now and whether the
+ * caller may open it. `missing` is gone (or never was), `no-access` exists but is not the caller's to see (its title
+ * is not given), `archived` is in an archived project.
+ */
+export const OBJECT_RESOLVE_MAX = 100;
+export const ObjectRefState = z.enum(["ok", "missing", "no-access", "archived"]).meta({ id: "ObjectRefState" });
+export type ObjectRefState = z.infer<typeof ObjectRefState>;
+export const ObjectResolveBody = z.object({ ids: z.array(z.string().max(64)).min(1).max(OBJECT_RESOLVE_MAX) }).meta({ id: "ObjectResolveBody" });
+export const ObjectResolved = z.object({ id: z.string(), state: ObjectRefState, object: ObjectSearchHit.nullable() }).meta({ id: "ObjectResolved" });
+export type ObjectResolved = z.infer<typeof ObjectResolved>;
+export const ObjectResolveResult = z.object({ objects: z.array(ObjectResolved) }).meta({ id: "ObjectResolveResult" });
+export type ObjectResolveResult = z.infer<typeof ObjectResolveResult>;
+
+/** One link to an object (a backlink): what links to it, how, and the quoted text when the link is in a body. */
+export const ObjectBacklink = z
+	.object({ id: z.string(), relation: z.string(), quote: z.string().nullable(), createdAt: z.string(), object: ObjectSearchHit })
+	.meta({ id: "ObjectBacklink" });
+export type ObjectBacklink = z.infer<typeof ObjectBacklink>;
+export const ObjectBacklinks = z.object({ backlinks: z.array(ObjectBacklink), truncated: z.boolean() }).meta({ id: "ObjectBacklinks" });
+export type ObjectBacklinks = z.infer<typeof ObjectBacklinks>;

@@ -25,11 +25,11 @@
 		<DialogBody class="gap-4 pb-5 pt-2.5">
 			{#each groups as group (group.group)}
 				<section class="flex flex-col gap-0.5">
-					<h3 class="m-0 pb-1 text-small font-medium text-fg-muted">{group.group}</h3>
+					<h3 class="m-0 pb-1 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{group.group}</h3>
 					{#each group.items as item (item.label + item.keys)}
 						<div class="flex items-center justify-between gap-4 border-b border-line py-1.5 last:border-b-0" data-shortcut={item.keys}>
-							<span class="text-body text-fg">{item.label}</span>
-							<kbd class="flex-none rounded-control border border-line bg-surface px-1.5 py-0.5 font-mono text-small text-fg">{item.keys}</kbd>
+							<span class="text-(length:--text-md)/(--lh) text-fg">{item.label}</span>
+							<kbd class="p-kbd flex-none">{item.keys}</kbd>
 						</div>
 					{/each}
 				</section>

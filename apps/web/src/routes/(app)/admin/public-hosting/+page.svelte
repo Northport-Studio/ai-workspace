@@ -53,15 +53,15 @@
 	{#if hosting.error}<Banner tone="red">{hosting.error}</Banner>{:else}<Skeleton width={240} />{/if}
 {:else}
 	<div class="flex flex-col gap-[16px]" data-page="admin-public-hosting">
-		<div class="flex flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3" data-edge-state={view.edge ? (view.edge.online ? "online" : "offline") : "none"}>
+		<div class="flex flex-wrap items-center gap-3 rounded-(--r-3) border border-line bg-(--panel) px-4 py-3" data-edge-state={view.edge ? (view.edge.online ? "online" : "offline") : "none"}>
 			{#if view.edge}
 				<div class="flex min-w-[200px] flex-1 flex-col gap-0.5">
-					<span class="text-body font-medium">Edge: {view.edge.name}</span>
-					<span class="text-small text-fg-muted">{view.edge.domain ? `*.${view.edge.domain}` : "No verified domain yet: set one and mark it verified on the computer"}{view.edge.tunnels !== null ? `, ${view.edge.tunnels} ${view.edge.tunnels === 1 ? "tunnel" : "tunnels"} open` : ""}</span>
+					<span class="text-(length:--text-md)/(--lh) font-medium">Edge: {view.edge.name}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{view.edge.domain ? `*.${view.edge.domain}` : "No verified domain yet: set one and mark it verified on the computer"}{view.edge.tunnels !== null ? `, ${view.edge.tunnels} ${view.edge.tunnels === 1 ? "tunnel" : "tunnels"} open` : ""}</span>
 				</div>
 				<Status variant="plain" label={view.edge.online ? "Online" : "Offline"} tone={view.edge.online ? "ok" : "danger"} />
 			{:else}
-				<span class="text-small text-fg-muted">No edge yet. Turn on Public edge in an official computer's settings (Computers), with the edge's domain marked verified.</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">No edge yet. Turn on Public edge in an official computer's settings (Computers), with the edge's domain marked verified.</span>
 			{/if}
 		</div>
 
@@ -116,7 +116,7 @@
 
 		<div class="flex flex-col gap-[8px]" data-edge-limits>
 			<h3 class="m-0 text-h3 font-semibold">Limits</h3>
-			<p class="m-0 text-small text-fg-muted">The same in tunnel and proxy mode. Over a limit the edge answers 429 with Retry-After.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The same in tunnel and proxy mode. Over a limit the edge answers 429 with Retry-After.</p>
 			<div class="grid grid-cols-2 gap-[8px] max-[560px]:grid-cols-1">
 				{#each LIMIT_FIELDS as field (field.key)}
 					<TextField size="sm" label={field.label} hint={field.hint} value={hosting.limits[field.key] ?? ""} error={hosting.limitError(field.key)} oninput={(v) => (hosting.limits = { ...hosting.limits, [field.key]: v })} />

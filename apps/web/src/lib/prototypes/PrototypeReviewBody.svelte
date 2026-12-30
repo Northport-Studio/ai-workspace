@@ -94,7 +94,7 @@
 <svelte:window onkeydown={(event) => event.key === "Escape" && (proto.commentsOf || proto.pin || proto.newPin) && proto.closePopovers()} />
 
 {#if proto.loading}
-	<div class="grid h-full place-items-center p-6 text-small text-fg-muted"><span class="flex items-center gap-2"><Spinner size={14} />Opening the prototype…</span></div>
+	<div class="grid h-full place-items-center p-6 text-(length:--text-sm)/(--lh) text-(--text-2)"><span class="flex items-center gap-2"><Spinner size={14} />Opening the prototype…</span></div>
 {:else if !block}
 	<div class="grid h-full place-items-center p-6"><EmptyState size="page" data={{ "data-prototype-missing": "" }}>{proto.onPage ? "This prototype is not on the library any more." : "This prototype is not here any more."}</EmptyState></div>
 {:else}
@@ -183,11 +183,11 @@
 	<Menu anchor={linking} placement="bottom-end" width={280} label="Link to a project" onclose={() => (linking = null)}>
 		{#each proto.linkable as project (project.id)}
 			<MenuItem onselect={() => ((linking = null), void proto.linkTo(project))}>
-				{#snippet leading()}<Icon name="layers" size={14} class="text-fg-muted" />{/snippet}
+				{#snippet leading()}<Icon name="layers" size={14} class="text-(--text-2)" />{/snippet}
 				<span class="min-w-0 flex-1 truncate" data-link-project={project.id}>{project.title}</span>
 			</MenuItem>
 		{:else}
-			<span class="px-2.5 py-1.5 text-small text-fg-muted">No open project to link it to</span>
+			<span class="px-2.5 py-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">No open project to link it to</span>
 		{/each}
 	</Menu>
 {/if}

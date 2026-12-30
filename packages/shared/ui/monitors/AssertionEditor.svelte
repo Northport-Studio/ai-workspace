@@ -91,7 +91,7 @@
 		}
 	}
 
-	const INPUT = "h-10 w-full min-w-0 rounded-control border border-gray-9 bg-surface px-3 text-small text-fg placeholder:text-fg-muted disabled:opacity-60";
+	const INPUT = "h-10 w-full min-w-0 rounded-(--r-2) border border-(--line-strong) bg-(--panel) px-3 text-(length:--text-sm)/(--lh) text-fg placeholder:text-(--text-2) disabled:opacity-60";
 </script>
 
 <div class="flex flex-col gap-2" data-assertion-editor>
@@ -100,17 +100,17 @@
 			<Select value={assertion.type} options={KINDS} label="Check {i + 1}" hideLabel full {disabled} onchange={(v) => set(i, fresh(v as Kind))} />
 			<div class="flex min-w-0 flex-wrap items-center gap-2 max-sm:col-span-2 max-sm:row-start-2">
 				{#if assertion.type === "status_code"}
-					<span class="text-small text-fg-muted">equals</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">equals</span>
 					<input class="{INPUT} max-w-28 font-mono" type="number" inputmode="numeric" aria-label="Expected status code" value={assertion.expected} {disabled} onchange={(e) => set(i, { ...assertion, expected: Number(e.currentTarget.value) || 200 })} />
 				{:else if assertion.type === "response_time"}
-					<span class="text-small text-fg-muted">below</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">below</span>
 					<input class="{INPUT} max-w-28 font-mono" type="number" inputmode="numeric" aria-label="Most milliseconds" value={assertion.maxMs} {disabled} onchange={(e) => set(i, { ...assertion, maxMs: Math.max(1, Number(e.currentTarget.value) || 2000) })} />
-					<span class="text-small text-fg-muted">ms</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">ms</span>
 				{:else if assertion.type === "field_exists"}
 					<input class="{INPUT} flex-1 font-mono" aria-label="Field of the body" placeholder="order.id" value={assertion.path} {disabled} onchange={(e) => set(i, { ...assertion, path: e.currentTarget.value })} />
 				{:else if assertion.type === "field_equals"}
 					<input class="{INPUT} min-w-32 flex-1 font-mono" aria-label="Field of the body" placeholder="status" value={assertion.path} {disabled} onchange={(e) => set(i, { ...assertion, path: e.currentTarget.value })} />
-					<span class="text-small text-fg-muted">equals</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">equals</span>
 					<input class="{INPUT} min-w-24 flex-1 font-mono" aria-label="Expected value" value={shown(assertion.expected)} {disabled} onchange={(e) => set(i, { ...assertion, expected: parsed(e.currentTarget.value) })} />
 				{:else if assertion.type === "condition"}
 					{@const op = OPERATORS.find((o) => o.value === assertion.operator)}
@@ -122,7 +122,7 @@
 				{:else if assertion.type === "response_schema"}
 					<div class="flex w-full flex-col gap-1">
 						<textarea class="{INPUT} h-auto resize-y py-2 font-mono" rows="5" aria-label="JSON schema" spellcheck="false" {disabled} onchange={(e) => setSchema(i, e.currentTarget.value)}>{JSON.stringify(assertion.schema, null, 2)}</textarea>
-						{#if schemaErrors[i]}<span class="text-small text-danger-text" role="alert">{schemaErrors[i]}</span>{/if}
+						{#if schemaErrors[i]}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{schemaErrors[i]}</span>{/if}
 					</div>
 				{/if}
 			</div>
@@ -131,7 +131,7 @@
 			{/if}
 		</div>
 	{:else}
-		<p class="m-0 text-small text-fg-muted">No checks yet. A step without checks passes whenever it gets an answer.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No checks yet. A step without checks passes whenever it gets an answer.</p>
 	{/each}
 	{#if !disabled}
 		<div><Button variant="secondary" size="sm" onclick={() => onchange([...assertions, fresh(assertions.some((a) => a.type === "status_code") ? "field_exists" : "status_code")])}><Icon name="plus" size={16} />Add check</Button></div>

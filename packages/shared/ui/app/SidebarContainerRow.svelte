@@ -251,14 +251,14 @@
 	{:else}
 		<span class="flex gap-0.5" aria-hidden="true">
 			{#each [1, 2, 3] as i (i)}
-				<span class={cx("h-[3px] flex-1 rounded-control", i < info.stageIndex ? "bg-fg-muted" : i === info.stageIndex ? "bg-fg" : "bg-line")}></span>
+				<span class={cx("h-[3px] flex-1 rounded-(--r-2)", i < info.stageIndex ? "bg-(--text-2)" : i === info.stageIndex ? "bg-fg" : "bg-line")}></span>
 			{/each}
 		</span>
 	{/if}
 	<!-- One line where the row is wide enough; in a narrow sidebar the lines changed go under the status, whole. -->
-	<span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 whitespace-nowrap text-small text-fg-muted">
+	<span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 whitespace-nowrap text-(length:--text-sm)/(--lh) text-(--text-2)">
 		<span class="inline-flex min-w-0 max-w-full" title={statusTitle} data-status-label><Status variant="plain" tone={info.tone} label={info.label} class="min-w-0 shrink" /></span>
-		{#if status === "done" && info.kind === "working"}<span class="text-fg-muted">Was done</span>{/if}
+		{#if status === "done" && info.kind === "working"}<span class="text-(--text-2)">Was done</span>{/if}
 		<span class="ml-auto flex flex-none gap-2 font-mono" data-row-lines>
 			<span class="text-ok-text" aria-label="{additions} lines added">+{additions}</span>
 			<span class="text-danger-text" aria-label="{deletions} lines removed">−{deletions}</span>
@@ -266,19 +266,19 @@
 	</span>
 	{#if total > 0}
 		<!-- The same numbers the bar draws, on a line of their own: the status line has no room for them. -->
-		<span class="-mt-0.5 flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
-			<span class="min-w-0 truncate text-fg-muted" title={unit === "criteria" ? `${shares.done} of ${total} acceptance criteria ticked` : progressText(shares, unit)} data-progress-text>{progressText(shares, unit, true)}</span>
+		<span class="-mt-0.5 flex min-w-0 items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
+			<span class="min-w-0 truncate text-(--text-2)" title={unit === "criteria" ? `${shares.done} of ${total} acceptance criteria ticked` : progressText(shares, unit)} data-progress-text>{progressText(shares, unit, true)}</span>
 		</span>
 	{/if}
 	{#if queue}
 		<!-- "Merge queue:" and its state share a line where they fit; the state goes under it in a narrow sidebar. -->
-		<span class="-mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-small" title="Merge queue" data-merge-queue={queue.label}>
-			<span class="flex flex-none items-center gap-1.5 text-fg-muted"><Icon name="git-pull-request" size={14} class="flex-none" />Merge queue:</span>
+		<span class="-mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-(length:--text-sm)/(--lh)" title="Merge queue" data-merge-queue={queue.label}>
+			<span class="flex flex-none items-center gap-1.5 text-(--text-2)"><Icon name="git-pull-request" size={14} class="flex-none" />Merge queue:</span>
 			<Status variant="plain" tone={queueTone ?? "neutral"} label={queue.label} class="min-w-0 shrink" />
 		</span>
 	{/if}
 	{#if caption}
-		<span class={cx("-mt-0.5 flex min-w-0 items-center gap-1.5 text-small", failing ? "text-danger-text" : blocked ? "text-warn-text" : "text-fg-muted")} data-progress-caption data-blocked={blocked || undefined} data-failing={failing || undefined}>
+		<span class={cx("-mt-0.5 flex min-w-0 items-center gap-1.5 text-(length:--text-sm)/(--lh)", failing ? "text-danger-text" : blocked ? "text-warn-text" : "text-(--text-2)")} data-progress-caption data-blocked={blocked || undefined} data-failing={failing || undefined}>
 			{#if failing}<Icon name="circle-x" size={14} class="flex-none" />{:else if blocked}<Icon name="circle-alert" size={14} class="flex-none" />{/if}
 			<span class="min-w-0 truncate" title={caption}>{caption}</span>
 		</span>
@@ -286,7 +286,7 @@
 {/snippet}
 
 {#snippet card()}
-	<span class="line-clamp-2 text-body font-medium text-fg">{title}</span>
+	<span class="line-clamp-2 text-(length:--text-md)/(--lh) font-medium text-fg">{title}</span>
 	{@render details()}
 {/snippet}
 
@@ -313,27 +313,27 @@
 		aria-current={active ? "page" : undefined}
 		data-selected={selected || undefined}
 		class={cx(
-			compact ? cx("flex w-full items-center rounded-control border px-2 text-left text-fg transition-colors duration-150", roomy ? "min-h-11" : "min-h-8 max-sm:min-h-11") : "flex w-full flex-col gap-2 rounded-panel border p-2.5 text-left text-fg transition-colors duration-150",
-			dropActive ? "border-accent bg-accent-subtle" : selected ? "border-line-strong bg-surface-active" : active ? (compact ? "border-transparent bg-accent-subtle" : "border-line bg-accent-subtle") : compact ? "border-transparent bg-transparent hover:bg-surface-hover" : "border-line bg-transparent hover:bg-surface-hover",
+			compact ? cx("flex w-full items-center rounded-(--r-2) border px-2 text-left text-fg transition-colors duration-150", roomy ? "min-h-11" : "min-h-8 max-sm:min-h-11") : "flex w-full flex-col gap-2 rounded-(--r-3) border p-2.5 text-left text-fg transition-colors duration-150",
+			dropActive ? "border-accent bg-accent-subtle" : selected ? "border-line-strong bg-(--press)" : active ? (compact ? "border-transparent bg-accent-subtle" : "border-line bg-accent-subtle") : compact ? "border-transparent bg-transparent hover:bg-(--hover)" : "border-line bg-transparent hover:bg-(--hover)",
 			// The canvas marks the row itself (`data-project-drop-over`) while blocks are dragged over it.
 			"group-data-[project-drop-over]:border-accent group-data-[project-drop-over]:bg-accent-subtle",
 		)}
 	>
 		<span class={cx("flex items-center gap-2", compact && "min-w-0 flex-1")}>
 			{#if selected}
-				<span class="grid size-4 flex-none place-items-center rounded-control bg-accent text-accent-contrast" aria-hidden="true" data-row-selected><Icon name="check" size={14} /></span>
+				<span class="grid size-4 flex-none place-items-center rounded-(--r-2) bg-accent text-accent-contrast" aria-hidden="true" data-row-selected><Icon name="check" size={14} /></span>
 			{:else if compact && icon}
-				<Icon name={icon.name} size={14} class={cx("flex-none", icon.spin && "animate-spin", icon.tone ? TONE_TEXT[icon.tone] : "text-fg-muted")} />
+				<Icon name={icon.name} size={14} class={cx("flex-none", icon.spin && "animate-spin", icon.tone ? TONE_TEXT[icon.tone] : "text-(--text-2)")} />
 			{:else if compact}
 				<!-- The status in a dot, in its tone; the word is read out, and shown in the card. -->
 				<span class="grid size-4 flex-none place-items-center" data-row-dot={dotTone}><Dot tone={dotTone} /></span>
 			{/if}
 			<!-- The title makes room for the actions only while they show. -->
 			<span
-				class={cx("min-w-0 flex-1 truncate text-body font-medium", actions.length > 0 && "group-focus-within:pr-[var(--row-actions)] group-hover:pr-[var(--row-actions)] [@media(hover:none)]:pr-[var(--row-actions)]")}
+				class={cx("min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) font-medium", actions.length > 0 && "group-focus-within:pr-[var(--row-actions)] group-hover:pr-[var(--row-actions)] [@media(hover:none)]:pr-[var(--row-actions)]")}
 				{title}>{title}</span
 			>
-			{#if compact && note}<span class="min-w-0 max-w-[45%] flex-none truncate text-small text-fg-muted" title={note} data-row-note>{note}</span>{/if}
+			{#if compact && note}<span class="min-w-0 max-w-[45%] flex-none truncate text-(length:--text-sm)/(--lh) text-(--text-2)" title={note} data-row-note>{note}</span>{/if}
 			{#if compact && total > 0}
 				<!-- Progress as a ring (as the context usage in the chat box): done solid, in progress lighter. -->
 				<svg class="size-4 flex-none -rotate-90" viewBox="0 0 16 16" role="img" aria-label={progressText(shares, unit)} data-row-ring data-ring-percent={shares.donePercent}>
@@ -357,17 +357,17 @@
 	</button>
 	{#if renaming}
 		<!-- Over the title: a button cannot hold an input. -->
-		<div class={cx("absolute z-10 flex flex-col gap-1 rounded-panel border border-line bg-surface p-1 shadow-overlay", compact ? "inset-x-0 top-0" : "inset-x-[7px] top-[5px]")} data-row-rename>
+		<div class={cx("absolute z-10 flex flex-col gap-1 rounded-(--r-3) border border-line bg-(--panel) p-1 shadow-overlay", compact ? "inset-x-0 top-0" : "inset-x-[7px] top-[5px]")} data-row-rename>
 			<input
 				aria-label="Project title"
 				maxlength="80"
-				class="h-8 w-full min-w-0 rounded-control border border-line-strong bg-surface px-2 text-body font-medium text-fg"
+				class="h-8 w-full min-w-0 rounded-(--r-2) border border-line-strong bg-(--panel) px-2 text-(length:--text-md)/(--lh) font-medium text-fg"
 				oninput={(e) => (draft = e.currentTarget.value)}
 				onblur={finishRename}
 				onkeydown={renameKey}
 				{@attach startRename}
 			/>
-			{#if renameHint}<span class="px-1 pb-0.5 text-small text-fg-muted">{renameHint}</span>{/if}
+			{#if renameHint}<span class="px-1 pb-0.5 text-(length:--text-sm)/(--lh) text-(--text-2)">{renameHint}</span>{/if}
 		</div>
 	{/if}
 	{#if actions.length > 0 && !renaming}
@@ -388,7 +388,7 @@
 					disabled={busy && !action.menu}
 					data-row-action={action.id}
 					class={cx(
-						"grid size-6 place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50",
+						"grid size-6 place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) transition-colors duration-150 hover:bg-(--hover) disabled:opacity-50",
 						action.danger ? "hover:text-danger-text" : "hover:text-fg",
 					)}
 					onclick={(event) => action.run(event.currentTarget)}
@@ -400,13 +400,13 @@
 	{/if}
 	{#if compact && oninfo && !renaming}
 		<!-- Touch screens have no hover: ⓘ shows the project's state. A tap on the row opens the project. -->
-		<button type="button" class="absolute right-0.5 top-1/2 hidden size-10 -translate-y-1/2 place-items-center rounded-control border-none bg-transparent text-fg-muted [@media(hover:none)]:grid" aria-label={`State of ${title}`} data-row-info onclick={oninfo}>
+		<button type="button" class="absolute right-0.5 top-1/2 hidden size-10 -translate-y-1/2 place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) [@media(hover:none)]:grid" aria-label={`State of ${title}`} data-row-info onclick={oninfo}>
 			<Icon name="info" size={18} />
 		</button>
 	{/if}
 </div>
 {#if compact && peek}
-	<div class="mt-1 flex w-full flex-col gap-2 rounded-panel border border-line-strong bg-surface p-2.5 text-fg shadow-overlay" data-row-card="inline">{@render card()}</div>
+	<div class="mt-1 flex w-full flex-col gap-2 rounded-(--r-3) border border-line-strong bg-(--panel) p-2.5 text-fg shadow-overlay" data-row-card="inline">{@render card()}</div>
 {:else if compact && cardOpen && row && cardBody}
 	<!-- Beside the sidebar, at the row's height. The pointer can go onto it (for Open); leaving both closes it. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -414,7 +414,7 @@
 		bind:this={cardEl}
 		use:portal
 		use:floating={{ anchor: row, placement: "right-start", gap: 8, shift: cardShift }}
-		class="z-[80] flex w-[340px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface text-fg shadow-overlay"
+		class="z-[80] flex w-[340px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-(--r-3) border border-line-strong bg-(--panel) text-fg shadow-overlay"
 		data-row-card
 		onpointerenter={() => clearTimeout(timer)}
 		onpointerleave={hoverOut}
@@ -424,7 +424,7 @@
 	</div>
 {:else if compact && cardOpen && row}
 	<!-- Beside the sidebar, at the row's height; the pointer passes through it, so leaving the row closes it. -->
-	<div use:portal use:floating={{ anchor: row, placement: "right-start", gap: 8, shift: cardShift }} role="tooltip" class="pointer-events-none z-[80] flex w-[300px] max-w-[calc(100vw-16px)] flex-col gap-2 rounded-panel border border-line-strong bg-surface p-2.5 text-fg shadow-overlay" data-row-card>
+	<div use:portal use:floating={{ anchor: row, placement: "right-start", gap: 8, shift: cardShift }} role="tooltip" class="pointer-events-none z-[80] flex w-[300px] max-w-[calc(100vw-16px)] flex-col gap-2 rounded-(--r-3) border border-line-strong bg-(--panel) p-2.5 text-fg shadow-overlay" data-row-card>
 		{@render card()}
 	</div>
 {/if}

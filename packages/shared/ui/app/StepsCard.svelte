@@ -82,10 +82,10 @@
 	};
 </script>
 
-<section class="overflow-hidden rounded-panel border border-line-strong" data-steps-card={proposed > 0 ? "proposed" : "started"} aria-label="Proposed steps">
-	<header class="flex items-center gap-2 border-b border-line-strong bg-surface-hover px-3 py-2 text-small font-medium text-fg"><Icon name="list" size={16} class="flex-none" />{editable ? "Proposed steps, change anything" : "Steps"}</header>
+<section class="overflow-hidden rounded-(--r-3) border border-line-strong" data-steps-card={proposed > 0 ? "proposed" : "started"} aria-label="Proposed steps">
+	<header class="flex items-center gap-2 border-b border-line-strong bg-(--hover) px-3 py-2 text-(length:--text-sm)/(--lh) font-medium text-fg"><Icon name="list" size={16} class="flex-none" />{editable ? "Proposed steps, change anything" : "Steps"}</header>
 	{#each groups as group (group.label + group.steps[0]?.id)}
-		<div class="border-b border-line px-3 pb-1 pt-2 text-small font-medium text-fg" data-steps-group>{group.label}</div>
+		<div class="border-b border-line px-3 pb-1 pt-2 text-(length:--text-sm)/(--lh) font-medium text-fg" data-steps-group>{group.label}</div>
 		<ul class="m-0 list-none divide-y divide-line p-0">
 			{#each group.steps as step (step.id)}
 				{@const shown = STATE[step.state]}
@@ -100,16 +100,16 @@
 					ondragend={() => (dragging = null)}
 				>
 					{#if editable && step.state === "proposed"}
-						<Icon name="grip-vertical" size={14} class="flex-none cursor-grab text-fg-muted" />
-						<input class="h-8 min-w-[120px] flex-1 rounded-control border border-transparent bg-transparent px-1 text-small text-fg hover:border-line focus:border-accent" value={step.title} placeholder="What should be done" aria-label="Step" data-step-title oninput={(event) => put(step.id, { title: event.currentTarget.value, task: step.task && step.task !== step.title ? step.task : event.currentTarget.value })} />
+						<Icon name="grip-vertical" size={14} class="flex-none cursor-grab text-(--text-2)" />
+						<input class="h-8 min-w-[120px] flex-1 rounded-(--r-2) border border-transparent bg-transparent px-1 text-(length:--text-sm)/(--lh) text-fg hover:border-line focus:border-accent" value={step.title} placeholder="What should be done" aria-label="Step" data-step-title oninput={(event) => put(step.id, { title: event.currentTarget.value, task: step.task && step.task !== step.title ? step.task : event.currentTarget.value })} />
 						<span class="w-[150px] flex-none" data-step-agent><Select label="Who does {step.title}" hideLabel full value={step.agent ?? ""} options={agents} onchange={(value) => put(step.id, { agent: value || undefined })} /></span>
 						<IconButton label="Remove {step.title}" size={28} onclick={() => remove(step.id)}><Icon name="x" size={14} /></IconButton>
 					{:else}
-						<span class="min-w-0 flex-1 truncate text-small text-fg">{step.title}</span>
-						{#if step.agent}<span class="flex-none text-small text-fg-muted">{step.agent}</span>{/if}
+						<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-fg">{step.title}</span>
+						{#if step.agent}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{step.agent}</span>{/if}
 						{#if shown}<Status variant="plain" label={shown.label} tone={shown.tone} />{/if}
-						{#if step.chatId && onopen}<button type="button" class="h-7 flex-none rounded-control border border-line bg-transparent px-2 text-small text-fg hover:bg-surface-hover" data-step-open onclick={() => onopen(step.chatId!)}>Open</button>{/if}
-						{#if step.chatId && step.state === "running" && onstop}<button type="button" class="h-7 flex-none rounded-control border border-line bg-transparent px-2 text-small text-danger-text hover:bg-danger-bg" data-step-stop onclick={() => onstop(step.chatId!)}>Stop</button>{/if}
+						{#if step.chatId && onopen}<button type="button" class="h-7 flex-none rounded-(--r-2) border border-line bg-transparent px-2 text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover)" data-step-open onclick={() => onopen(step.chatId!)}>Open</button>{/if}
+						{#if step.chatId && step.state === "running" && onstop}<button type="button" class="h-7 flex-none rounded-(--r-2) border border-line bg-transparent px-2 text-(length:--text-sm)/(--lh) text-danger-text hover:bg-danger-bg" data-step-stop onclick={() => onstop(step.chatId!)}>Stop</button>{/if}
 					{/if}
 				</li>
 			{/each}

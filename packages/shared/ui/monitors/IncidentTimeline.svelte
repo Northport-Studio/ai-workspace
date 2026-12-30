@@ -23,14 +23,14 @@
 			<li class="grid min-w-0 grid-cols-1 gap-x-4 gap-y-1.5 border-b border-line py-3 last:border-b-0 sm:grid-cols-[168px_minmax(0,1fr)]" data-incident-update={update.id}>
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-col sm:items-start">
 					<Status label={word.label} tone={word.tone} />
-					<time class="text-small text-fg-muted" datetime={update.createdAt}>{when(update.createdAt)}</time>
+					<time class="text-(length:--text-sm)/(--lh) text-(--text-2)" datetime={update.createdAt}>{when(update.createdAt)}</time>
 				</div>
-				<div class="flex min-w-0 flex-col gap-2 break-words text-body text-fg">
+				<div class="flex min-w-0 flex-col gap-2 break-words text-(length:--text-md)/(--lh) text-fg">
 					{#each paragraphs(update.body) as p, i (i)}<p class="m-0 whitespace-pre-line">{p}</p>{/each}
 				</div>
 			</li>
 		{/each}
 	</ol>
 {:else}
-	<p class="m-0 text-small text-fg-muted">{empty}</p>
+	<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{empty}</p>
 {/if}

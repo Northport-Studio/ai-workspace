@@ -52,7 +52,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <section
-	class={cx("flex min-h-0 min-w-0 flex-col gap-2 rounded-panel max-md:flex-none", accent ? "border border-accent bg-accent-subtle p-2.5" : "", depth > 0 && "outline-2 outline-offset-2 outline-accent", klass)}
+	class={cx("flex min-h-0 min-w-0 flex-col gap-2 rounded-(--r-3) max-md:flex-none", accent ? "border border-accent bg-accent-subtle p-2.5" : "", depth > 0 && "outline-2 outline-offset-2 outline-accent", klass)}
 	aria-label={title}
 	data-board-column={id}
 	data-board-drop-over={depth > 0 ? "" : undefined}
@@ -77,15 +77,15 @@
 		if (card) ondropcard?.(card, indexAt(event));
 	}}
 >
-	<header class="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 text-small">
-		<h3 class="m-0 text-small font-bold">
+	<header class="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 text-(length:--text-sm)/(--lh)">
+		<h3 class="m-0 text-(length:--text-sm)/(--lh) font-bold">
 			{#if icon}<Status variant="plain" label={title} {tone} {icon} spin={false} />{:else}<span class="text-fg">{title}</span>{/if}
 		</h3>
-		{#if count !== undefined}<span class="text-fg-muted" data-board-column-count>{count}</span>{/if}
-		{#if note}<span class="ml-auto text-fg-muted" data-board-column-note>{note}</span>{/if}
+		{#if count !== undefined}<span class="text-(--text-2)" data-board-column-count>{count}</span>{/if}
+		{#if note}<span class="ml-auto text-(--text-2)" data-board-column-note>{note}</span>{/if}
 	</header>
 	<div bind:this={list} class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto" data-scroll>
 		{@render children?.()}
-		{#if empty}<p class="m-0 px-1 py-2 text-small text-fg-muted" data-board-column-empty>{empty}</p>{/if}
+		{#if empty}<p class="m-0 px-1 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-board-column-empty>{empty}</p>{/if}
 	</div>
 </section>

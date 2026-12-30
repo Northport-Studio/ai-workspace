@@ -24,9 +24,9 @@
 	{onconfirm}
 	{oncancel}
 >
-	<ul class="m-0 mt-[6px] flex max-h-[160px] list-none flex-col gap-[4px] overflow-y-auto rounded-panel bg-bg p-[8px]" data-close-list>
+	<ul class="m-0 mt-[6px] flex max-h-[160px] list-none flex-col gap-[4px] overflow-y-auto rounded-(--r-3) bg-bg p-[8px]" data-close-list>
 		{#each titles as title, i (i)}
-			<li class="min-w-0 truncate text-small text-fg">{title}</li>
+			<li class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-fg">{title}</li>
 		{/each}
 	</ul>
 </ConfirmDialog>

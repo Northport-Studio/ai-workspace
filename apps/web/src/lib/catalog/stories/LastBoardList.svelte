@@ -61,7 +61,7 @@
 			{#if actions}<IconButton label="Remove {item.title}" size={36} onclick={() => {}}><Icon name="x" size={16} /></IconButton>{/if}
 		{/snippet}
 		{#snippet sectionAction(section)}
-			{#if actions && section.id === "repos"}<button type="button" class="min-h-9 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover">Add a repository</button>{/if}
+			{#if actions && section.id === "repos"}<button type="button" class="min-h-9 rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)">Add a repository</button>{/if}
 		{/snippet}
 	</BoardList>
 </div>

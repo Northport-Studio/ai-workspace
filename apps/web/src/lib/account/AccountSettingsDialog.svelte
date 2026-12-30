@@ -40,7 +40,7 @@
 <SettingsDialogShell title="Account settings" subtitle={user ? `Signed in as ${user.email}` : undefined} {items} value={tab} tabsLabel="Account" idPrefix="account" closeLabel="Close account settings" onchange={(value) => ontab(value as AccountSection)} {onclose} panelData={{ "data-account-panel": tab }} data-dialog="account-settings" data-page="account" data-account-tab={tab}>
 	<svelte:boundary onerror={(error) => console.error("account settings:", error)}>
 		{#if !user}
-			<p class="m-0 text-body text-fg-muted">Sign in to change your account.</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">Sign in to change your account.</p>
 		{:else if tab === "profile"}
 			<ProfileTab {user} />
 		{:else if tab === "appearance"}

@@ -74,7 +74,7 @@
 	bind:this={row}
 	out:collapse
 	role="status"
-	class="relative flex min-h-10 items-center gap-2 overflow-hidden bg-surface-hover py-1 pr-2 pl-3.5 text-small text-fg-muted max-sm:min-h-11"
+	class="relative flex min-h-10 items-center gap-2 overflow-hidden bg-(--hover) py-1 pr-2 pl-3.5 text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:min-h-11"
 	data-removed-row
 	onpointerenter={() => hold("pointer", true)}
 	onpointerleave={() => hold("pointer", false)}
@@ -97,13 +97,13 @@
 	<button
 		bind:this={undoButton}
 		type="button"
-		class="inline-flex h-8 flex-none items-center gap-1.5 rounded-control px-2.5 font-medium text-accent-text transition-colors hovered:bg-surface-active pressed:bg-surface-active max-sm:h-11"
+		class="inline-flex h-8 flex-none items-center gap-1.5 rounded-(--r-2) px-2.5 font-medium text-accent-text transition-colors hovered:bg-(--press) pressed:bg-(--press) max-sm:h-11"
 		aria-label={keys ? `Undo (${keys})` : "Undo"}
 		aria-keyshortcuts={ariaKeys}
 		data-removed-undo
 		onclick={onundo}
 	>
-		<Icon name="undo-2" size={16} />Undo{#if keys}<span class="font-normal text-fg-muted max-sm:hidden" aria-hidden="true">{keys}</span>{/if}
+		<Icon name="undo-2" size={16} />Undo{#if keys}<span class="font-normal text-(--text-2) max-sm:hidden" aria-hidden="true">{keys}</span>{/if}
 	</button>
 	<span class="removed-bar pointer-events-none absolute bottom-0 left-0 h-0.5 w-full origin-left bg-line-strong" style:animation-duration="{ms}ms" style:animation-play-state={held.size ? "paused" : "running"} aria-hidden="true" data-removed-bar></span>
 </svelte:element>

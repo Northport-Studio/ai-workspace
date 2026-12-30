@@ -159,7 +159,7 @@
 		});
 	}
 
-	const LINK = "min-h-6 self-start border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
+	const LINK = "min-h-6 self-start border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 </script>
 
 {#if container.reportAt}
@@ -170,25 +170,25 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -- the pictures inside are links: the keyboard follows them -->
 			<div class={["relative min-w-0", long && !all && "overflow-hidden"]} style={long && !all ? `max-height:${FOLDED}px` : undefined} data-report-folded={long && !all ? "true" : "false"} onclick={clicked}>
 				<div class="min-w-0 max-w-[80ch]" bind:clientHeight={height} data-chat-message data-report-body><ChatMessage role="assistant" {html} /></div>
-				{#if long && !all}<div class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-surface to-transparent" aria-hidden="true"></div>{/if}
+				{#if long && !all}<div class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-(--panel) to-transparent" aria-hidden="true"></div>{/if}
 			</div>
 			{#if long}<button type="button" class={LINK} aria-expanded={all} data-report-more onclick={() => (all = !all)}>{all ? "Show less" : "Show all of the report"}</button>{/if}
 			{#if parts.items.length}
 				<section class="flex min-w-0 max-w-[80ch] flex-col gap-2 border-t border-line pt-3" aria-labelledby="report-follow-ups" data-report-follow-ups>
 					<div class="flex items-center gap-3">
-						<h4 id="report-follow-ups" class="m-0 min-w-0 flex-1 text-body font-bold text-fg">Follow-ups</h4>
+						<h4 id="report-follow-ups" class="m-0 min-w-0 flex-1 text-(length:--text-md)/(--lh) font-bold text-fg">Follow-ups</h4>
 						{#if pickable.length > 1}
-							<span class="flex items-center gap-1 text-small text-fg" data-report-follow-ups-all>
+							<span class="flex items-center gap-1 text-(length:--text-sm)/(--lh) text-fg" data-report-follow-ups-all>
 								<Checkbox checked={allPicked} mixed={!allPicked && pickedItems.length > 0} label="Select all follow-ups" onchange={() => followUps.toggleAll(pickable.map((item) => item.title))} />
 								<span aria-hidden="true">Select all</span>
 							</span>
 						{/if}
 					</div>
 					{#if closed}
-						<p class="m-0 text-small text-fg-muted">{missing ? "More the agent can do, left out of this project. Add them to the workspace's Feedback to work through them there." : "More the agent can do, left out of this project. They are in the workspace's Feedback, linked back to this project."}</p>
+						<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{missing ? "More the agent can do, left out of this project. Add them to the workspace's Feedback to work through them there." : "More the agent can do, left out of this project. They are in the workspace's Feedback, linked back to this project."}</p>
 						{#if missing && canAct}<span class="self-start" data-report-add-to-feedback><Button size="sm" variant="secondary" loading={report.adding} onclick={() => void addToFeedback()}>Add to Feedback</Button></span>{/if}
 					{:else}
-						<p class="m-0 text-small text-fg-muted">More the agent can do. Pick the ones to make into sub-projects of this project: they are set up as drafts on this project's branch, and no agent starts until someone opens one. Or have the agent continue them on this branch. When the project closes, follow-ups left here move to Feedback.</p>
+						<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">More the agent can do. Pick the ones to make into sub-projects of this project: they are set up as drafts on this project's branch, and no agent starts until someone opens one. Or have the agent continue them on this branch. When the project closes, follow-ups left here move to Feedback.</p>
 					{/if}
 					<ul class="m-0 flex list-none flex-col gap-2 p-0">
 						{#each parts.items as item, n (n)}
@@ -197,19 +197,19 @@
 							{@const made = closed ? null : madeFrom(children, item)}
 							{@const canPick = pickable.includes(item)}
 							{@const isPicked = canPick && followUps.picked.includes(item.title)}
-							<li class={["flex gap-3 rounded-control border p-3", isPicked ? "border-accent-text bg-accent-subtle" : "border-line"]} data-report-follow-up={item.title} data-picked={isPicked ? "" : undefined}>
+							<li class={["flex gap-3 rounded-(--r-2) border p-3", isPicked ? "border-accent-text bg-accent-subtle" : "border-line"]} data-report-follow-up={item.title} data-picked={isPicked ? "" : undefined}>
 								{#if canPick}<span class="-m-1 flex flex-none self-start"><Checkbox checked={isPicked} label={`Pick ${item.title}`} onchange={(on) => followUps.toggle(item.title, on)} /></span>{/if}
 								<div class="flex min-w-0 flex-1 flex-col gap-2">
 								<div class="flex min-w-0 flex-col gap-1">
-									<span class="text-body font-semibold text-fg [overflow-wrap:anywhere]">{item.title}</span>
-									{#if item.detail !== item.title}<span class="text-small text-fg-muted [overflow-wrap:anywhere]">{#each item.detail.split(/(`[^`\n]+`)/) as piece, i (i)}{#if piece.length > 2 && piece.startsWith("`") && piece.endsWith("`")}<code class="font-mono">{piece.slice(1, -1)}</code>{:else}{piece}{/if}{/each}</span>{/if}
+									<span class="text-(length:--text-md)/(--lh) font-semibold text-fg [overflow-wrap:anywhere]">{item.title}</span>
+									{#if item.detail !== item.title}<span class="text-(length:--text-sm)/(--lh) text-(--text-2) [overflow-wrap:anywhere]">{#each item.detail.split(/(`[^`\n]+`)/) as piece, i (i)}{#if piece.length > 2 && piece.startsWith("`") && piece.endsWith("`")}<code class="font-mono">{piece.slice(1, -1)}</code>{:else}{piece}{/if}{/each}</span>{/if}
 								</div>
 								{#if entry}
-									<a class="self-start text-small text-accent-text no-underline hover:underline" href={entryHref(entry.entryId)} data-report-follow-up-entry={entry.entryId}>In Feedback</a>
+									<a class="self-start text-(length:--text-sm)/(--lh) text-accent-text no-underline hover:underline" href={entryHref(entry.entryId)} data-report-follow-up-entry={entry.entryId}>In Feedback</a>
 								{:else if made}
-									<a class="inline-flex items-center gap-1 self-start text-small text-accent-text no-underline hover:underline" href={session.containerHref(made.slug)} data-report-follow-up-project={made.slug}><Icon name="layers" size={14} class="flex-none" />Sub-project: {made.title}</a>
+									<a class="inline-flex items-center gap-1 self-start text-(length:--text-sm)/(--lh) text-accent-text no-underline hover:underline" href={session.containerHref(made.slug)} data-report-follow-up-project={made.slug}><Icon name="layers" size={14} class="flex-none" />Sub-project: {made.title}</a>
 								{:else if sent}
-									<p class="m-0 text-small text-fg-muted" role="status" data-report-follow-up-sent={sent}>{SENT[sent]}</p>
+									<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" role="status" data-report-follow-up-sent={sent}>{SENT[sent]}</p>
 								{:else if canAct}
 									<div class="flex flex-wrap gap-2">
 										{#if closed}
@@ -241,11 +241,11 @@
 					{/if}
 				</section>
 			{/if}
-			{#if closed}<p class="m-0 text-small text-fg-muted">The project is finished: the files the report names are in the workspace's archive.</p>{/if}
+			{#if closed}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The project is finished: the files the report names are in the workspace's archive.</p>{/if}
 		{:else if report.failed}
-			<p class="m-0 text-body text-fg-muted" data-report-error>The report cannot be read right now.</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)" data-report-error>The report cannot be read right now.</p>
 		{:else}
-			<p class="m-0 flex items-center gap-2 text-body text-fg-muted" role="status"><Spinner size={14} />Reading the report.</p>
+			<p class="m-0 flex items-center gap-2 text-(length:--text-md)/(--lh) text-(--text-2)" role="status"><Spinner size={14} />Reading the report.</p>
 		{/if}
 	</Card>
 	{#if viewer}

@@ -49,17 +49,17 @@
 </script>
 
 <Popover {anchor} {placement} width={320} label="Personal data" {onclose}>
-	<div class="flex flex-col gap-2.5 text-small" data-personal-popover data-personal-choice-now={choice}>
+	<div class="flex flex-col gap-2.5 text-(length:--text-sm)/(--lh)" data-personal-popover data-personal-choice-now={choice}>
 		<div class="flex items-baseline justify-between gap-2">
-			<span class="text-body font-semibold text-fg">Personal data</span>
+			<span class="text-(length:--text-md)/(--lh) font-semibold text-fg">Personal data</span>
 			<span class={["font-semibold", allowed ? "text-ok-text" : "text-warn-text"]} data-personal-state>{allowed ? "Allowed here" : "Hidden"}</span>
 		</div>
-		<p class="m-0 leading-5 text-fg-muted">
+		<p class="m-0 leading-5 text-(--text-2)">
 			{fields.length === 1 ? "1 field" : `${fields.length} fields`} of <span class="font-medium text-fg">{label}</span>{names.length ? ` (${names.join(", ")})` : ""}
 			{fields.length === 1 ? "is" : "are"} marked personal. {explain[choice]}
 		</p>
 		<Segmented {items} value={choice} onchange={(value) => onchoose(value as PersonalChoice)} role="radio" size="sm" label="Personal data in chats" disabled={busy} class="self-start" data-personal-choices />
-		<div class="rounded-control bg-warn-bg px-2.5 py-2 leading-5 text-fg" data-personal-disclaimer>
+		<div class="rounded-(--r-2) bg-warn-bg px-2.5 py-2 leading-5 text-fg" data-personal-disclaimer>
 			<b>Not a guarantee.</b> Yard hides what it recognises as personal data; it can miss some. A note someone typed, a screenshot or a value from another tool can still hold personal data, and the agent can still get it wrong.
 			{#if onreport}<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-medium text-accent-text hover:underline" onclick={onreport} data-personal-report>Report a leak</button>{/if}
 		</div>

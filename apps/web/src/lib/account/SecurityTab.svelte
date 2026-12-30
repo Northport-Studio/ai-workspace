@@ -20,24 +20,24 @@
 {#if user}
 	<div class="contents" data-account-section="security">
 		<SettingsHeading first title="Password" description="Changing your password signs out your other devices." />
-		<form class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[16px]" onsubmit={changePassword}>
+		<form class="flex flex-col gap-[14px] rounded-(--r-3) border border-line bg-(--panel) p-[16px]" onsubmit={changePassword}>
 			<TextField label="Current password" type="password" name="current-password" autocomplete="current-password" value={view.current} oninput={(v) => (view.current = v)} />
 			<TextField label="New password" type="password" name="new-password" autocomplete="new-password" hint="At least 10 characters" value={view.next} oninput={(v) => (view.next = v)} />
-			{#if view.tried && view.authError}<p class="m-0 text-small text-danger-text" role="alert">{view.authError}</p>{/if}
+			{#if view.tried && view.authError}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{view.authError}</p>{/if}
 			<div class="flex justify-end">
 				<Button variant="primary" type="submit" size="sm" loading={view.changing && view.authBusy} disabled={!view.current || !view.next}>Change password</Button>
 			</div>
 		</form>
 
 		<SettingsHeading title="Two-step sign-in" description="Optional. After your password, Yard also asks for a code from an authenticator app or for one of your passkeys. A code sent to your email works as a backup for either." />
-		<div class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[16px]" data-totp={security.totpOn ? "on" : security.setup ? "setup" : "off"}>
+		<div class="flex flex-col gap-[14px] rounded-(--r-3) border border-line bg-(--panel) p-[16px]" data-totp={security.totpOn ? "on" : security.setup ? "setup" : "off"}>
 			<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px]">
 				<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
-					<span class="flex items-center gap-[8px] text-body font-medium">
+					<span class="flex items-center gap-[8px] text-(length:--text-md)/(--lh) font-medium">
 						Authenticator app
 						{#if security.totpOn}<Status tone="ok" label="On" />{/if}
 					</span>
-					<span class="text-small text-fg-muted">
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">
 						{#if security.totpOn}
 							Sign-in asks for a 6-digit code from the app. {security.recoveryLeft} {security.recoveryLeft === 1 ? "recovery code" : "recovery codes"} left.
 						{:else}
@@ -57,12 +57,12 @@
 				<div class="flex flex-col gap-[16px] border-t border-line pt-[14px] min-[620px]:flex-row" data-totp-setup>
 					<QrCode modules={setup.qr} label="QR code to add Yard to an authenticator app" size={176} />
 					<div class="flex min-w-0 flex-1 flex-col gap-[12px]">
-						<ol class="m-0 flex list-decimal flex-col gap-[6px] pl-[18px] text-small text-fg-muted">
+						<ol class="m-0 flex list-decimal flex-col gap-[6px] pl-[18px] text-(length:--text-sm)/(--lh) text-(--text-2)">
 							<li>Scan the code with your authenticator app.</li>
 							<li>
 								Cannot scan it? Add an account by hand with this key:
 								<span class="mt-[4px] flex flex-wrap items-center gap-[6px]">
-									<code class="select-all break-all rounded-control bg-bg px-[8px] py-[4px] font-mono text-small text-fg" data-totp-secret>{groupSecret(setup.secret)}</code>
+									<code class="select-all break-all rounded-(--r-2) bg-bg px-[8px] py-[4px] font-mono text-(length:--text-sm)/(--lh) text-fg" data-totp-secret>{groupSecret(setup.secret)}</code>
 									<Button variant="ghost" size="sm" onclick={copySecret}>Copy</Button>
 								</span>
 							</li>
@@ -92,23 +92,23 @@
 			{/if}
 		</div>
 
-		<div class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[16px]">
+		<div class="flex flex-col gap-[14px] rounded-(--r-3) border border-line bg-(--panel) p-[16px]">
 			<div class="flex flex-col gap-[14px]" data-email-factor={security.emailOn ? "on" : security.emailSetup ? "setup" : "off"}>
 				<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px]">
 					<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
-						<span class="flex items-center gap-[8px] text-body font-medium">
+						<span class="flex items-center gap-[8px] text-(length:--text-md)/(--lh) font-medium">
 							Email code backup
 							{#if security.emailOn}<Status tone="ok" label="On" />{/if}
 						</span>
-						<span class="text-small text-fg-muted">
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">
 							{#if !security.emailVerified}
 								Verify your email first.
 							{:else if !security.emailOn}
 								Off. Sign-in asks only for your passkey or authenticator app, with no way back in by email.
 							{:else if security.hasSecondStep}
-								If your passkey or phone is not at hand, sign-in can send a 6-digit code to <span class="break-all text-fg-muted">{user.email}</span> instead.
+								If your passkey or phone is not at hand, sign-in can send a 6-digit code to <span class="break-all text-(--text-2)">{user.email}</span> instead.
 							{:else}
-								Once you add a passkey or an authenticator app, sign-in can also send a 6-digit code to <span class="break-all text-fg-muted">{user.email}</span>, so a lost device does not lock you out.
+								Once you add a passkey or an authenticator app, sign-in can also send a 6-digit code to <span class="break-all text-(--text-2)">{user.email}</span>, so a lost device does not lock you out.
 							{/if}
 						</span>
 					</div>
@@ -143,8 +143,8 @@
 			{#if security.methods.length >= 2}
 				<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px] border-t border-line pt-[14px]" data-preferred-factor={security.preferred}>
 					<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
-						<span class="text-body font-medium">Default method</span>
-						<span class="text-small text-fg-muted">What sign-in asks for first. The others stay available as other ways to sign in.</span>
+						<span class="text-(length:--text-md)/(--lh) font-medium">Default method</span>
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">What sign-in asks for first. The others stay available as other ways to sign in.</span>
 					</div>
 					<Select size="sm" label="Default method" hideLabel value={security.preferred ?? ""} options={security.methods} disabled={security.busy !== null} onchange={choosePreferred} />
 				</div>
@@ -164,7 +164,7 @@
 		{/if}
 		{#if security.naming}
 			<form
-				class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface p-[14px]"
+				class="flex flex-col gap-[10px] rounded-(--r-3) border border-line bg-(--panel) p-[14px]"
 				data-passkey-new
 				onsubmit={(event) => {
 					event.preventDefault();
@@ -177,13 +177,13 @@
 				<div class="flex flex-wrap items-center gap-[8px]">
 					<Button variant="primary" type="submit" size="sm" loading={security.busy === "passkey"} disabled={!security.passkeyName.trim()}>Create passkey</Button>
 					<Button variant="ghost" size="sm" disabled={security.busy === "passkey"} onclick={() => security.cancelNaming()}>Cancel</Button>
-					<span class="min-w-[180px] flex-1 text-small text-fg-muted">Your browser asks you to confirm with your device.</span>
+					<span class="min-w-[180px] flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)">Your browser asks you to confirm with your device.</span>
 				</div>
 			</form>
 		{/if}
 		{#if security.errorFor("passkeys")}<Banner tone="red">{security.errorFor("passkeys")}</Banner>{/if}
 		{#if !security.passkeysLoaded}
-			<div class="flex flex-col gap-[9px] rounded-panel border border-line bg-surface px-[15px] py-[15px]" aria-busy="true" aria-label="Loading">
+			<div class="flex flex-col gap-[9px] rounded-(--r-3) border border-line bg-(--panel) px-[15px] py-[15px]" aria-busy="true" aria-label="Loading">
 				<Skeleton width={130} />
 				<Skeleton width={200} />
 			</div>

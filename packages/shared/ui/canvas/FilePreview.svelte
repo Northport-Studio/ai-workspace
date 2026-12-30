@@ -85,16 +85,16 @@
 </script>
 
 {#snippet message(textLine: string, retry = false)}
-	<div class="flex h-full min-h-[64px] flex-col items-center justify-center gap-1.5 px-3 py-2.5 text-center text-small text-fg-muted" data-file-preview-message>
+	<div class="flex h-full min-h-[64px] flex-col items-center justify-center gap-1.5 px-3 py-2.5 text-center text-(length:--text-sm)/(--lh) text-(--text-2)" data-file-preview-message>
 		<span>{textLine}</span>
 		{#if retry && onretry && !offline}
-			<button type="button" data-nodrag class="h-8 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover" onclick={onretry}>Try again</button>
+			<button type="button" data-nodrag class="h-8 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-sm)/(--lh) font-medium text-fg transition-colors duration-150 hover:bg-(--hover)" onclick={onretry}>Try again</button>
 		{/if}
 	</div>
 {/snippet}
 
 <div
-	class={cx("relative flex min-w-0 flex-col overflow-hidden", area, kind !== "audio" && !full && "rounded-control bg-bg", full && "bg-bg")}
+	class={cx("relative flex min-w-0 flex-col overflow-hidden", area, kind !== "audio" && !full && "rounded-(--r-2) bg-bg", full && "bg-bg")}
 	data-file-preview={kind}
 	data-preview-state={textual ? (text?.status ?? "idle") : src ? "ready" : "idle"}
 >
@@ -109,14 +109,14 @@
 			<!-- svelte-ignore a11y_media_has_caption -->
 			<video {src} controls preload="metadata" playsinline data-nodrag class="h-full w-full bg-bg object-contain" aria-label={name}></video>
 		{:else}
-			<div class="placeholder-stripes grid h-full w-full place-items-center text-fg-muted"><Icon name="play" size={18} /></div>
+			<div class="placeholder-stripes grid h-full w-full place-items-center text-(--text-2)"><Icon name="play" size={18} /></div>
 		{/if}
 	{:else if kind === "audio"}
 		<div class={cx("flex items-center", full ? "h-full justify-center p-[24px]" : "")}>
 			{#if src}
 				<audio {src} controls preload="metadata" data-nodrag class={cx("h-[36px] w-full", full && "max-w-[520px]")} aria-label={name}></audio>
 			{:else}
-				<div class="placeholder-stripes h-[36px] w-full rounded-panel"></div>
+				<div class="placeholder-stripes h-[36px] w-full rounded-(--r-3)"></div>
 			{/if}
 		</div>
 	{:else if kind === "pdf"}
@@ -126,12 +126,12 @@
 		{:else if failed}
 			{@render message(reason, true)}
 		{:else}
-			<div class="placeholder-stripes grid h-full w-full place-items-center text-fg-muted"><Icon name="file" size={18} /></div>
+			<div class="placeholder-stripes grid h-full w-full place-items-center text-(--text-2)"><Icon name="file" size={18} /></div>
 		{/if}
 	{:else if textual}
 		{#if !text || text.status === "loading"}
 			<div class="flex flex-col gap-[7px] px-[11px] py-[10px]" aria-label="Loading the preview" role="status">
-				{#each [82, 64, 90, 48, 70] as width, i (i)}<span class="h-[7px] rounded-control bg-line-strong" style="width:{width}%"></span>{/each}
+				{#each [82, 64, 90, 48, 70] as width, i (i)}<span class="h-[7px] rounded-(--r-2) bg-line-strong" style="width:{width}%"></span>{/each}
 			</div>
 		{:else if text.status === "binary"}
 			{@render message("Binary file: no text to show.")}
@@ -142,40 +142,40 @@
 			<div class={cx("min-h-0 flex-1", full || scroll ? "overflow-auto overscroll-contain" : "overflow-hidden")} role={full || scroll ? "region" : undefined} aria-label={full || scroll ? name : undefined} tabindex={full || scroll ? 0 : undefined} data-scroll={full || scroll ? "" : undefined} data-file-preview-body>
 				{#if sheet}
 					<div class="flex flex-col" data-file-preview-sheet>
-						<table class="w-full border-collapse text-left text-small">
-							<thead class="bg-bg-subtle"><tr>{#each sheet.head as cell, i (i)}<th scope="col" class="truncate border-b border-line px-2 py-1 font-medium">{cell}</th>{/each}</tr></thead>
+						<table class="w-full border-collapse text-left text-(length:--text-sm)/(--lh)">
+							<thead class="bg-(--panel)"><tr>{#each sheet.head as cell, i (i)}<th scope="col" class="truncate border-b border-line px-2 py-1 font-medium">{cell}</th>{/each}</tr></thead>
 							<tbody>
 								{#each sheet.body as row, r (r)}
 									<tr>{#each row as cell, i (i)}<td class="max-w-[160px] truncate border-b border-line px-2 py-1">{cell}</td>{/each}</tr>
 								{/each}
 							</tbody>
 						</table>
-						<p class="m-0 px-2 py-1 text-small text-fg-muted">{sheet.more ? "At least " : ""}{sheet.rows} {sheet.rows === 1 ? "row" : "rows"}, {sheet.columns} {sheet.columns === 1 ? "column" : "columns"}</p>
+						<p class="m-0 px-2 py-1 text-(length:--text-sm)/(--lh) text-(--text-2)">{sheet.more ? "At least " : ""}{sheet.rows} {sheet.rows === 1 ? "row" : "rows"}, {sheet.columns} {sheet.columns === 1 ? "column" : "columns"}</p>
 					</div>
 				{:else if kind === "markdown"}
-					<div class={cx("file-md break-words text-fg", full ? "mx-auto max-w-[760px] px-[28px] py-6 text-reading" : "px-3 py-2 text-small")}>
+					<div class={cx("file-md break-words text-fg", full ? "mx-auto max-w-[760px] px-[28px] py-6 text-reading" : "px-3 py-2 text-(length:--text-sm)/(--lh)")}>
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- rendered and sanitised by the caller: raw HTML escaped, only workspace images -->
 						{@html text.html ?? ""}
 					</div>
 				{:else if kind === "code" && text.lines}
-					<div bind:this={codeHost} class={cx("hljs-host w-max min-w-full font-mono text-fg-muted", full ? "py-[12px] text-small" : "py-[8px] text-small")}>
+					<div bind:this={codeHost} class={cx("hljs-host w-max min-w-full font-mono text-(--text-2)", full ? "py-[12px] text-(length:--text-sm)/(--lh)" : "py-[8px] text-(length:--text-sm)/(--lh)")}>
 						{#each text.lines as code, i (i)}
 							<div class={cx("flex", full ? "gap-[14px] px-[14px]" : "gap-[10px] px-[10px]", line === i + 1 && "bg-warn-bg")} data-preview-line={i + 1} data-preview-marked={line === i + 1 ? "" : undefined}>
-								<span class="flex-none select-none text-right text-fg-muted" style="width:{numberWidth}">{i + 1}</span>
+								<span class="flex-none select-none text-right text-(--text-2)" style="width:{numberWidth}">{i + 1}</span>
 								<!-- eslint-disable-next-line svelte/no-at-html-tags -- highlight.js output of escaped text -->
 								<span class="whitespace-pre">{@html code || " "}</span>
 							</div>
 						{/each}
 					</div>
 				{:else}
-					<pre class={cx("m-0 whitespace-pre-wrap break-words font-mono text-fg-muted", full ? "px-[20px] py-[16px] text-small" : "px-[11px] py-[9px] text-small")}>{text.text}</pre>
+					<pre class={cx("m-0 whitespace-pre-wrap break-words font-mono text-(--text-2)", full ? "px-[20px] py-[16px] text-(length:--text-sm)/(--lh)" : "px-[11px] py-[9px] text-(length:--text-sm)/(--lh)")}>{text.text}</pre>
 				{/if}
 				{#if text.truncated && full}
-					<div class="px-5 pb-4 text-small text-fg-muted" data-file-preview-truncated>Truncated: only the first {limit} are shown. Download the file for the rest.</div>
+					<div class="px-5 pb-4 text-(length:--text-sm)/(--lh) text-(--text-2)" data-file-preview-truncated>Truncated: only the first {limit} are shown. Download the file for the rest.</div>
 				{/if}
 			</div>
 			{#if text.truncated && !full}
-				<span class="absolute bottom-1 right-2 rounded-control bg-surface px-1.5 text-small text-fg-muted" data-file-preview-truncated>Truncated</span>
+				<span class="absolute bottom-1 right-2 rounded-(--r-2) bg-(--panel) px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-file-preview-truncated>Truncated</span>
 			{/if}
 			{#if text.error && !text.refreshing}
 				<span class="absolute right-2 top-1.5 flex" title={reason}><Tag>Last copy</Tag></span>

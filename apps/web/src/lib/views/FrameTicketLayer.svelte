@@ -72,7 +72,7 @@
 		{@const at = shown.at}
 		<div class="pointer-events-none fixed z-10 overflow-hidden" style:left="{at.clip.x}px" style:top="{at.clip.y}px" style:width="{at.clip.w}px" style:height="{at.clip.h}px" data-frame-reply={shown.project}>
 			<div class="pointer-events-auto absolute flex flex-col gap-1 text-fg" style:left="{at.rect.x - at.clip.x}px" style:top="{at.rect.y - at.clip.y}px" style:width="{at.rect.w}px" use:measured={shown}>
-				{#if shown.opts.to}<span class="text-small text-fg-muted" data-frame-reply-to>To {shown.opts.to}</span>{/if}
+				{#if shown.opts.to}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-frame-reply-to>To {shown.opts.to}</span>{/if}
 				<Composer
 					variant="comment"
 					value={shown.text}

@@ -64,7 +64,7 @@
 <div class="flex min-h-0 flex-1 flex-col text-fg" data-repo-refs={noun}>
 	{#if searchable}
 		<label data-field="inset" class="flex flex-none items-center gap-2 border-b border-line px-[14px] py-2">
-			<Icon name="search" size={16} class="flex-none text-fg-muted" />
+			<Icon name="search" size={16} class="flex-none text-(--text-2)" />
 			<input
 				type="text"
 				aria-label="Search {noun}"
@@ -72,37 +72,37 @@
 				spellcheck="false"
 				value={query}
 				placeholder="Search {noun}…"
-				class="min-w-0 flex-1 border-none bg-transparent p-0 text-body text-fg placeholder:text-fg-muted"
+				class="min-w-0 flex-1 border-none bg-transparent p-0 text-(length:--text-md)/(--lh) text-fg placeholder:text-(--text-2)"
 				oninput={(event) => onquery?.(event.currentTarget.value)}
 			/>
-			{#if loading}<Spinner size={14} />{:else}<span class="flex-none text-small text-fg-muted">{rows.length}</span>{/if}
+			{#if loading}<Spinner size={14} />{:else}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{rows.length}</span>{/if}
 		</label>
 	{/if}
 
 	<ul class="m-0 flex min-h-0 flex-1 list-none flex-col gap-0.5 overflow-y-auto overscroll-contain p-1.5" aria-label={noun} aria-busy={loading}>
 		{#each rows as row (row.id)}
 			{@const expanded = open === row.id}
-			<li class={cx("flex flex-col gap-2 rounded-control px-2.5 py-2", expanded ? "bg-surface-hover" : "hover:bg-surface-hover")} data-repo-ref={row.id}>
+			<li class={cx("flex flex-col gap-2 rounded-(--r-2) px-2.5 py-2", expanded ? "bg-(--hover)" : "hover:bg-(--hover)")} data-repo-ref={row.id}>
 				<div class="flex items-start gap-2.5">
-					<Icon name={row.number === undefined ? "branch" : "pull-request"} size={16} class="mt-0.5 flex-none text-fg-muted" />
+					<Icon name={row.number === undefined ? "branch" : "pull-request"} size={16} class="mt-0.5 flex-none text-(--text-2)" />
 					<div class="flex min-w-0 flex-1 flex-col gap-1">
 						<div class="flex min-w-0 items-center gap-1.5">
-							{#if row.number !== undefined}<span class="flex-none text-small text-fg-muted">#{row.number}</span>{/if}
+							{#if row.number !== undefined}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">#{row.number}</span>{/if}
 							{#if row.url}
-								<a href={row.url} target="_blank" rel="noopener noreferrer" class={cx("min-w-0 truncate text-body font-medium text-fg hover:underline", row.number === undefined && "font-mono text-small")}>{row.title}</a>
+								<a href={row.url} target="_blank" rel="noopener noreferrer" class={cx("min-w-0 truncate text-(length:--text-md)/(--lh) font-medium text-fg hover:underline", row.number === undefined && "font-mono text-(length:--text-sm)/(--lh)")}>{row.title}</a>
 							{:else}
-								<span class={cx("min-w-0 truncate", row.number === undefined ? "font-mono text-small" : "text-body font-medium")}>{row.title}</span>
+								<span class={cx("min-w-0 truncate", row.number === undefined ? "font-mono text-(length:--text-sm)/(--lh)" : "text-(length:--text-md)/(--lh) font-medium")}>{row.title}</span>
 							{/if}
 							{#if row.current}<Tag>Current</Tag>{/if}
 						</div>
 						{#if row.branch || row.meta || row.tags?.length}
-							<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg-muted">
-								{#if row.branch}<span class="min-w-0 truncate font-mono text-small">{row.branch}</span>{/if}
+							<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
+								{#if row.branch}<span class="min-w-0 truncate font-mono text-(length:--text-sm)/(--lh)">{row.branch}</span>{/if}
 								{#if row.meta}<span class="min-w-0 truncate">{row.meta}</span>{/if}
 								{#each row.tags ?? [] as tag (tag.label)}<Status label={tag.label} tone={tag.tone} />{/each}
 							</div>
 						{/if}
-						{#if row.blocked}<span class="text-small text-fg-muted" data-repo-ref-blocked>{row.blocked}</span>{/if}
+						{#if row.blocked}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-repo-ref-blocked>{row.blocked}</span>{/if}
 					</div>
 					<Button variant="secondary" size="sm" class="flex-none" disabled={!!row.blocked} title={row.blocked} onclick={() => onopen(expanded ? null : row.id)}>New project from this</Button>
 				</div>
@@ -115,16 +115,16 @@
 				{/if}
 			</li>
 		{:else}
-			<li class="flex items-center gap-2 px-2.5 py-3 text-small text-fg-muted">
+			<li class="flex items-center gap-2 px-2.5 py-3 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				{#if loading}<Spinner size={14} />Reading the {noun}…{:else if query.trim()}Nothing matches “{query.trim()}”.{:else if !error}{emptyText ?? `No ${noun}.`}{/if}
 			</li>
 		{/each}
 	</ul>
 
 	{#if error}
-		<span role="alert" class="flex-none break-words border-t border-line px-[14px] py-2 text-small text-danger-text">{error}</span>
+		<span role="alert" class="flex-none break-words border-t border-line px-[14px] py-2 text-(length:--text-sm)/(--lh) text-danger-text">{error}</span>
 	{/if}
 	{#if footnote}
-		<span class="flex-none border-t border-line px-[14px] py-2 text-small text-fg-muted">{footnote}</span>
+		<span class="flex-none border-t border-line px-[14px] py-2 text-(length:--text-sm)/(--lh) text-(--text-2)">{footnote}</span>
 	{/if}
 </div>

@@ -196,6 +196,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "docs-api", path: "/docs/api", waitFor: "#schemas" },
 	{ id: "signin", path: "/signin", waitFor: "form[data-page='signin'] button[type='submit']" },
 	{ id: "signup", path: "/signup", waitFor: "form[data-page='signup'] button[type='submit']" },
+	{ id: "site-mega", path: "/", waitFor: "#hero", steps: [{ clickIfVisible: "[aria-controls='site-product']" }], only: "desktop" },
+	{ id: "download", path: "/download", waitFor: "[data-page='download'] h1" },
 
 	// ── The app: need the API and the seeded Northport org ──
 	{ id: "invite", path: "/invite/:inviteToken", waitFor: "[data-page='invite'] h1", needsStack: true },

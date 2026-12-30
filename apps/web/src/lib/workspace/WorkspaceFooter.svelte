@@ -74,9 +74,9 @@
 {#if open?.what === "desktop" && bar.downloads}
 	<Popover anchor={open.anchor} placement="top-end" gap={8} width={300} padding={12} label="Download Yard for desktop" onclose={bar.close}>
 		<div class="flex flex-col gap-3" data-footer-desktop-panel>
-			<p class="m-0 text-small">Runs workspaces on this computer and keeps it connected.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh)">Runs workspaces on this computer and keeps it connected.</p>
 			<DesktopDownloadButtons downloads={bar.downloads} stacked />
-			<div class="flex items-center justify-between gap-2 text-small">
+			<div class="flex items-center justify-between gap-2 text-(length:--text-sm)/(--lh)">
 				<a class="text-accent-text underline-offset-2 hover:underline" href={bar.DESKTOP_DOCS} data-footer-desktop-docs>Install guide</a>
 				<a class="text-accent-text underline-offset-2 hover:underline" href={bar.connectHref} onclick={bar.close} data-footer-desktop-connect>Connect a machine</a>
 			</div>

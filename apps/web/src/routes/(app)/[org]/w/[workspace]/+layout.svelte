@@ -712,7 +712,7 @@
 			<div class="grid h-full place-items-center p-[24px]">
 				<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-workspace-state="missing">
 					<h1 class="m-0 text-h3 font-semibold">Workspace not available</h1>
-					<p class="m-0 text-small text-fg-muted">{session.notFound ? "This workspace does not exist, or you do not have access to it." : (session.error ?? "Something went wrong.")}</p>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{session.notFound ? "This workspace does not exist, or you do not have access to it." : (session.error ?? "Something went wrong.")}</p>
 					<Button variant="secondary" size="sm" href="/{orgSlug}">Back to workspaces</Button>
 				</div>
 			</div>
@@ -769,7 +769,7 @@
 							{#if !parts.sidebar}
 								{#if sidebar && !settingUp}{@render sidebarHost("top")}{/if}
 							{:else if drawerMode || !layout!.sidebarOpen}
-								<button type="button" class={["relative flex flex-none items-center justify-center gap-2 border-none border-r border-line bg-transparent text-small font-medium text-fg hover:bg-surface-hover", viewport.phone ? "w-11" : "px-3"]} aria-label="{viewport.phone ? 'Open the sidebar' : 'Menu'}{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" data-tip="Open the sidebar" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout!.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout!.drawer = true) : layout!.setSidebar(true))}>
+								<button type="button" class={["relative flex flex-none items-center justify-center gap-2 border-none border-r border-line bg-transparent text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)", viewport.phone ? "w-11" : "px-3"]} aria-label="{viewport.phone ? 'Open the sidebar' : 'Menu'}{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" data-tip="Open the sidebar" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout!.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout!.drawer = true) : layout!.setSidebar(true))}>
 									<Icon name="menu" size={viewport.phone ? 20 : 16} />{#if !viewport.phone}Menu{/if}
 									{#if sidebar?.needsYou}<Dot tone="warn" class="absolute right-1.5 top-1.5" />{/if}
 								</button>
@@ -784,7 +784,7 @@
 					{/snippet}
 					{#snippet banners()}
 					{#if cloning.length && !offline}
-						<button type="button" class="flex min-h-9 w-full cursor-pointer items-center gap-2 border-0 border-b border-line bg-surface px-4 py-1 text-left text-small text-fg-muted hover:bg-surface-hover" data-cloning-strip onclick={() => void openSettings("repositories")}>
+						<button type="button" class="flex min-h-9 w-full cursor-pointer items-center gap-2 border-0 border-b border-line bg-(--panel) px-4 py-1 text-left text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover)" data-cloning-strip onclick={() => void openSettings("repositories")}>
 							<Spinner size={12} />
 							<span class="min-w-0 truncate">
 								{#each cloning as mounted, i (mounted.repo.id)}{i ? " · " : ""}<span class="font-mono text-fg">{mounted.repo.fullName}</span> {repoChoice(mounted).note}{/each}

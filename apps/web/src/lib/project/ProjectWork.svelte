@@ -112,9 +112,9 @@
 			{#if project.roots.length > 1 || project.canEdit}
 				<div class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-5 py-2 max-sm:px-4" data-view-bar>
 					{#if project.roots.length > 1}
-						<span class="text-small text-fg-muted">Showing</span>
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Showing</span>
 						<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={project.roots} class="w-[280px] max-w-full" onchange={(value) => project.goRoot(value)} />
-						{#if project.worktrees.length > 0}<span class="min-w-0 flex-1 truncate text-small text-fg-muted max-sm:hidden">Files the agent changed are marked A and M</span>{/if}
+						{#if project.worktrees.length > 0}<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden">Files the agent changed are marked A and M</span>{/if}
 					{/if}
 					{#if project.canEdit}<span class="ml-auto flex flex-none" data-files-take><Button variant="ghost" size="sm" disabled={container.status === "creating"} onclick={() => project.session.takeFiles(container.id)}>Take files into the workspace…</Button></span>{/if}
 				</div>

@@ -27,27 +27,27 @@
 	</div>
 	<div class="flex min-w-0 flex-col gap-4">
 		<Pane title="Where the data lives">
-			<p class="m-0 text-small">What it reads stays in the service. Yard keeps a copy in the mod's cache and refreshes it on a schedule or when a webhook arrives. Nothing is written back unless an action does it.</p>
-			{#each model.declaredKv as k (k.key)}<div class="flex gap-2 text-small"><code>{k.key}</code><span class="ml-auto text-fg-muted">{SCOPE_WORD[k.scope] ?? k.scope}</span></div>{/each}
+			<p class="m-0 text-(length:--text-sm)/(--lh)">What it reads stays in the service. Yard keeps a copy in the mod's cache and refreshes it on a schedule or when a webhook arrives. Nothing is written back unless an action does it.</p>
+			{#each model.declaredKv as k (k.key)}<div class="flex gap-2 text-(length:--text-sm)/(--lh)"><code>{k.key}</code><span class="ml-auto text-(--text-2)">{SCOPE_WORD[k.scope] ?? k.scope}</span></div>{/each}
 		</Pane>
 		<Pane title="Webhooks" note="any mod can receive them">
 			{#each hooks as h (h.id)}
-				<div class="flex items-center gap-2 text-small">
+				<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)">
 					<Status variant="icon" tone={h.failCount ? "danger" : h.lastAt ? "ok" : "info"} label={h.failCount ? "Refusing" : h.lastAt ? "Working" : "Waiting"} />
 					<span>{h.system}</span>
-					<span class="truncate text-fg-muted">· {h.failCount ? (h.lastError ?? `${h.failCount} refused`) : h.lastAt ? ago(h.lastAt) : "waiting for the first event"}</span>
+					<span class="truncate text-(--text-2)">· {h.failCount ? (h.lastError ?? `${h.failCount} refused`) : h.lastAt ? ago(h.lastAt) : "waiting for the first event"}</span>
 				</div>
 			{/each}
-			{#if !hooks.length}<p class="m-0 text-small text-fg-muted">None yet. Without one, its systems check on their schedule.</p>{/if}
-			<p class="m-0 text-small text-fg-muted">Each event is checked against its secret, then goes on the bus where views refresh and actions can start.</p>
+			{#if !hooks.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">None yet. Without one, its systems check on their schedule.</p>{/if}
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Each event is checked against its secret, then goes on the bus where views refresh and actions can start.</p>
 		</Pane>
 		<Pane title="What it can do">
-			{#each setup?.networks ?? [] as host (host)}<div class="flex items-center gap-2 text-small"><Status variant="icon" tone="ok" label="Allowed" />Calls <code>{host}</code></div>{/each}
+			{#each setup?.networks ?? [] as host (host)}<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)"><Status variant="icon" tone="ok" label="Allowed" />Calls <code>{host}</code></div>{/each}
 			{#each writes as a (a.key)}
-				<div class="flex items-center gap-2 text-small"><Status variant="icon" tone={a.write ? "warn" : "ok"} label={a.write ? "Changes things" : "Reads"} />{a.label}<span class="ml-auto text-fg-muted">{a.write ? "asks first" : "reads only"}</span></div>
+				<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)"><Status variant="icon" tone={a.write ? "warn" : "ok"} label={a.write ? "Changes things" : "Reads"} />{a.label}<span class="ml-auto text-(--text-2)">{a.write ? "asks first" : "reads only"}</span></div>
 			{/each}
-			{#if !setup?.networks.length && !writes.length}<p class="m-0 text-small text-fg-muted">It calls no service and has no actions.</p>{/if}
-			<p class="m-0 text-small text-fg-muted">A mod asks for more access only when one of its actions needs it, as a draft to approve.</p>
+			{#if !setup?.networks.length && !writes.length}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">It calls no service and has no actions.</p>{/if}
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">A mod asks for more access only when one of its actions needs it, as a draft to approve.</p>
 		</Pane>
 		<div class="flex justify-end"><Button size="sm" variant="ghost" onclick={onlater}>Finish later</Button></div>
 	</div>
