@@ -117,3 +117,107 @@ export type HistoryDiff = z.infer<typeof HistoryDiff>;
 export const HistoryRevertRequest = z.object({ mode: z.enum(["revert", "restore"]).default("revert") }).meta({ id: "HistoryRevertRequest" });
 
 export const HistoryRevertResult = z.object({ ok: z.literal(true), sha: z.string().nullable() }).meta({ id: "HistoryRevertResult" });
+
+/**
+ * A new name in the project home (A8): no `/`, not `.` or `..`, and not starting with `~` (`~history`, `~trash` and
+ * the other side views of Files live there). Null when the name can be used, else why not.
+ */
+export function newNameRefusal(name: string): string | null {
+	if (!name.trim()) return "A name is needed.";
+	if (name !== name.trim()) return "A name does not start or end with a space.";
+	if (name === "." || name === "..") return "That name is taken by the folder itself.";
+	if (name.includes("/") || name.includes("\\") || name.includes("\0")) return "A name has no slashes.";
+	if (name.startsWith("~")) return "A name does not start with ~.";
+	if (name.length > 255) return "That name is too long.";
+	return null;
+}
+
+/** A file or folder to make or move to: a path in the project whose last part is a usable new name. */
+export const NewPath = FolderPath.refine((p) => p !== "" && newNameRefusal(p.split("/").pop() ?? "") === null, "a new name in the project").meta({ id: "NewPath" });
+
+export const FolderCreate = z.object({ path: NewPath }).meta({ id: "FolderCreate" });
+export const FolderCreated = z.object({ path: z.string() }).meta({ id: "FolderCreated" });
+
+/** Renames and moves, each from one path to another; a move never replaces what is already there. */
+export const FileMoveRequest = z
+	.object({ moves: z.array(z.object({ from: FolderPath.refine((p) => p !== "", "a path"), to: NewPath })).min(1).max(500) })
+	.meta({ id: "FileMoveRequest" });
+export type FileMoveRequest = z.infer<typeof FileMoveRequest>;
+
+/** `exists`: something already has that name there. `missing`: the source is gone. `into_itself`: a folder into its own inside. */
+export const FileMoveFailure = z.object({ from: z.string(), to: z.string(), code: z.string(), message: z.string() }).meta({ id: "FileMoveFailure" });
+export const FileMoveResult = z.object({ moved: z.array(z.object({ from: z.string(), to: z.string() })), failed: z.array(FileMoveFailure) }).meta({ id: "FileMoveResult" });
+export type FileMoveResult = z.infer<typeof FileMoveResult>;
+
+export const FilePathQuery = z.object({ path: FolderPath.refine((p) => p !== "", "a path") }).meta({ id: "FilePathQuery" });
+
+/**
+ * One machine's copy of a file (A9, DM·sync): the project's home and its Primary machines keep full copies; an
+ * on-demand machine has it only when it was opened there, or kept (pinned) on it.
+ */
+export const FileCopy = z
+	.object({
+		machineId: z.string(),
+		name: z.string(),
+		role: z.enum(["primary", "on_demand", "runner_only"]),
+		/** The project's home machine. */
+		home: z.boolean(),
+		online: z.boolean(),
+		/** `full`: a full copy, up to date. `catching_up`: full, a round behind. `offline`: full, catches up when back. `on_demand`: fetched when opened. `pinned`: kept on that machine. */
+		state: z.enum(["full", "catching_up", "offline", "on_demand", "pinned"]),
+		/** "Full copy", "Offline · catches up", "On demand", "Kept on this machine". */
+		label: z.string(),
+	})
+	.meta({ id: "FileCopy" });
+export type FileCopy = z.infer<typeof FileCopy>;
+export const FileCopies = z.object({ path: z.string(), copies: z.array(FileCopy) }).meta({ id: "FileCopies" });
+export type FileCopies = z.infer<typeof FileCopies>;
+
+export const FileVersionsQuery = z
+	.object({ path: FolderPath.refine((p) => p !== "", "a path"), limit: z.coerce.number().int().min(1).max(200).default(20) })
+	.meta({ id: "FileVersionsQuery" });
+
+/**
+ * One version of a file (A9, A34): a commit of the project's history that changed it (`git`), or a snapshot a doc
+ * keeps in its bundle's `.meta/history/` (`snapshot`). `id` names it to read or restore: the commit's sha, or the
+ * snapshot's path in the project.
+ */
+export const FileVersion = z
+	.object({
+		id: z.string(),
+		source: z.enum(["git", "snapshot"]),
+		/** The file whose text this version is (a doc's `index.md`, or the snapshot file). */
+		path: z.string(),
+		message: z.string(),
+		author: z.string(),
+		date: z.string(),
+		short: z.string().nullable(),
+		run: z.string().nullable(),
+	})
+	.meta({ id: "FileVersion" });
+export type FileVersion = z.infer<typeof FileVersion>;
+
+export const FileVersions = z
+	.object({
+		path: z.string(),
+		/** The file the versions are of: the path itself, or a bundle's main file (`plan.ydoc/index.md`). */
+		file: z.string(),
+		versions: z.array(FileVersion),
+		truncated: z.boolean(),
+	})
+	.meta({ id: "FileVersions" });
+export type FileVersions = z.infer<typeof FileVersions>;
+
+export const FileVersionQuery = z.object({ path: FolderPath.refine((p) => p !== "", "a path"), version: z.string().min(1).max(1000) }).meta({ id: "FileVersionQuery" });
+
+/** A version's text; null when it is binary or not there. */
+export const FileVersionContent = z
+	.object({ id: z.string(), file: z.string(), exists: z.boolean(), text: z.string().nullable(), size: z.number().int(), truncated: z.boolean() })
+	.meta({ id: "FileVersionContent" });
+export type FileVersionContent = z.infer<typeof FileVersionContent>;
+
+export const FileVersionRestore = z.object({ path: FolderPath.refine((p) => p !== "", "a path"), version: z.string().min(1).max(1000) }).meta({ id: "FileVersionRestore" });
+export const FileVersionRestored = z.object({ ok: z.literal(true), file: z.string() }).meta({ id: "FileVersionRestored" });
+
+export const FileThumbQuery = z.object({ path: FolderPath.refine((p) => p !== "", "a path"), size: z.enum(["256", "1024"]).default("256") }).meta({ id: "FileThumbQuery" });
+export const FileThumb = z.object({ content: z.string(), mime: z.literal("image/jpeg") }).meta({ id: "FileThumb" });

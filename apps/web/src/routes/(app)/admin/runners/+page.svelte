@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { agentsAtOnceNote, belowMinimum } from "@yard/shared";
 	import { onMount } from "svelte";
-	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, RunnerDeviceChange, RunnerRow, RunnerUpdateDialog, Segmented, SettingsHeading, Skeleton, TextField } from "@yard/shared/ui";
+	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, EmptyState, Inspector, KeyValue, Modal, RunnerDeviceChange, RunnerUpdateDialog, Segmented, Select, Skeleton, Status, Table, type TableColumn, TextField } from "@yard/shared/ui";
 	import { admin, type AdminRunner } from "#lib/admin/admin.svelte.ts";
+	import AdminDetail from "#lib/admin/AdminDetail.svelte";
+	import { counts, filterRunners, RUNNER_FILTERS, RUNNER_KINDS, runnerStatus, showingText, type RunnerFilter, type RunnerKindFilter } from "#lib/admin/tables.ts";
 	import { copyText } from "#lib/format/nav.ts";
 	import { page } from "$app/state";
 	import { busyRows, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, runnerSpec, runnerUpdateNotice, type UpdateMode } from "#lib/state/runners.svelte.ts";
@@ -133,6 +135,25 @@
 	const hostingBadge = (runner: AdminRunner): string | undefined =>
 		runner.hosting.enabled ? (runner.hosting.domainStatus === "verified" && runner.hosting.domain ? runner.hosting.domain : runner.hosting.publicSubdomains ? "yrd.sh" : "") : undefined;
 
+	const COLUMNS: TableColumn[] = [
+		{ key: "name", label: "Computer" },
+		{ key: "status", label: "Status", width: "130px" },
+		{ key: "kind", label: "Kind", width: "110px" },
+		{ key: "workspaces", label: "Workspaces", align: "end", width: "100px" },
+		{ key: "limit", label: "At once", align: "end", width: "80px" },
+		{ key: "seen", label: "Last seen", align: "end", width: "110px" },
+	];
+	const KIND = { official: "Official", "official-pro": "Official Pro", org: "Organization", personal: "Personal" } as const;
+	const STATUS = { online: { label: "Online", tone: "ok" }, offline: { label: "Offline", tone: "neutral" }, attention: { label: "Needs a look", tone: "warn" } } as const;
+	let query = $state(""); // ui-state: the table's search
+	let status = $state<RunnerFilter>("all"); // ui-state: the status chip
+	let kind = $state<RunnerKindFilter>("any"); // ui-state: the kind filter
+	const tally = $derived(admin.runners ? counts(admin.runners, RUNNER_FILTERS.map((f) => f.value), runnerStatus) : null);
+	const chips = $derived(RUNNER_FILTERS.map((f) => ({ value: f.value, label: tally ? `${f.label} ${tally[f.value]}` : f.label })));
+	const rows = $derived(admin.runners ? filterRunners(admin.runners, { query, status, kind }) : []);
+	let selectedId = $state<string | null>(null); // ui-state: the row the detail shows
+	const selected = $derived(rows.find((r) => r.id === selectedId) ?? null);
+
 	/** Which update choice of the dialog is in flight. */
 	let updateMode = $state<"idle" | "force" | null>(null);
 
@@ -153,9 +174,10 @@
 	}
 </script>
 
-<SettingsHeading first title="Computers" description="Every computer: the official ones this instance offers to all organizations, and each organization's own.">
-	{#snippet aside()}<Button variant="secondary" size="sm" onclick={() => ((registering = true), (created = null), (name = ""))}>Register official computer</Button>{/snippet}
-</SettingsHeading>
+<div class="lede-row">
+	<p class="p-c2 admin-lede">Every computer: the official ones this instance offers to all organizations, and each organization's own.</p>
+	<Button variant="secondary" size="sm" icon="plus" onclick={() => ((registering = true), (created = null), (name = ""))}>Register official computer</Button>
+</div>
 {#if requests.list?.length}
 	<div class="mb-[14px]">
 		<PromotionRequestList promotions={requests.list} busy={requests.busy} since={relativeTime} onreview={(p) => (reviewing = new ConfirmForm(p))} ondecline={(p) => void declinePromotion(p)} />
@@ -174,51 +196,130 @@
 {#if !admin.runners}
 	<Skeleton width={240} />
 {:else if admin.runners.length === 0}
-	<EmptyState title="No computers yet">Register an official computer, or let organizations register their own.</EmptyState>
+	<EmptyState size="page" icon="server" title="No computers yet">Register an official computer, or let organizations register their own.</EmptyState>
 {:else}
-	<div class="flex flex-col gap-[10px]" data-admin-runners>
-		{#each admin.runners as runner (runner.id)}
-			<RunnerRow
-				name={runner.name}
-				kind={runner.kind}
-				spec="{runner.org ? `${runner.org.name}, ` : ''}{runnerSpec(runner)}{runner.device ? `, ${runner.device.state}` : ''}"
-				workspaces={runner.workspaceCount}
-				online={runner.online}
-				lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt) || undefined}
-				notice={runnerUpdateNotice(runner, admin.latestRunner) ?? undefined}
-				problem={runner.capabilities?.dataDirProblem ?? undefined}
-					warning={runner.online && runner.capabilities ? (belowMinimum(runner.capabilities) ?? undefined) : undefined}
-				hosting={hostingBadge(runner)}
-				hostingOnly={!runner.hosting.acceptsWorkspaces}
-				edge={runner.hosting.edge}
-			>
-				{#snippet trailing()}
-					{#if runner.kind === "official" || runner.kind === "official-pro"}
-						<Button variant="ghost" size="sm" onclick={() => openHosting(runner)}>{runner.hosting.edge ? "Public edge" : "Hosting"}</Button>
-					{/if}
-					<Button variant="ghost" size="sm" onclick={() => openLimit(runner)}>{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY} at once, {runner.load.cpuThreshold}% load</Button>
-					{#if runner.updatePending}
-						<Button variant="ghost" size="sm" onclick={() => cancelUpdate(runner)}>Cancel update</Button>
-					{:else if runner.online && runnerUpdateNotice(runner, admin.latestRunner)}
-						<Button variant="primary" size="sm" loading={admin.busy === `update:${runner.id}` && !updateMode} onclick={() => update(runner)}>Update</Button>
-					{/if}
-				{/snippet}
-			</RunnerRow>
-			{#if runner.device?.change}
-				{@const change = runner.device.change}
-				<RunnerDeviceChange
-					runner={runner.name}
-					pinned={runner.device.hostname ? { hostname: runner.device.hostname, os: runner.device.os ?? "" } : null}
-					incoming={{ hostname: change.hostname, os: change.os, ip: change.ip, since: relativeTime(change.firstSeenAt) }}
-					waiting={change.waiting}
-					busy={admin.busy === `device:${runner.id}` ? "approve" : null}
-					onapprove={() => decide(runner, "approve")}
-					onreject={() => decide(runner, "reject")}
-				/>
-			{/if}
-		{/each}
+	<!-- Another machine wants a computer's token: decided here, before anything else. -->
+	{#each admin.runners as runner (runner.id)}
+		{#if runner.device?.change}
+			{@const change = runner.device.change}
+			<RunnerDeviceChange
+				runner={runner.name}
+				pinned={runner.device.hostname ? { hostname: runner.device.hostname, os: runner.device.os ?? "" } : null}
+				incoming={{ hostname: change.hostname, os: change.os, ip: change.ip, since: relativeTime(change.firstSeenAt) }}
+				waiting={change.waiting}
+				busy={admin.busy === `device:${runner.id}` ? "approve" : null}
+				onapprove={() => decide(runner, "approve")}
+				onreject={() => decide(runner, "reject")}
+			/>
+		{/if}
+	{/each}
+	<div class="admin-filters">
+		<div class="admin-search"><TextField size="sm" label="Search" placeholder="Search by name, organization or host" value={query} oninput={(v) => (query = v)} /></div>
+		<Select size="sm" label="Kind" value={kind} options={RUNNER_KINDS} onchange={(v) => (kind = v as RunnerKindFilter)} />
+		<Segmented size="sm" items={chips} value={status} onchange={(v) => (status = v as RunnerFilter)} label="Status" />
 	</div>
+	{#if rows.length === 0}
+		<EmptyState size="page" icon="search" title="Nothing matches">Try another name, kind or status.</EmptyState>
+	{:else}
+		<div class={["admin-split", { open: !!selected }]}>
+			<div class="p-card admin-table" data-admin-runners>
+				<Table columns={COLUMNS} {rows} label="Computers" selected={selected ? [selected.id] : []} onselect={(id) => (selectedId = selectedId === id ? null : id)}>
+					{#snippet cell(runner, c)}
+						{#if c.key === "name"}
+							<span class="admin-cell" data-admin-runner={runner.name}>
+								<span>{runner.name}</span>
+								<span>{runner.org ? `${runner.org.name} · ` : ""}{runnerSpec(runner)}</span>
+							</span>
+						{:else if c.key === "status"}
+							{@const s = STATUS[runnerStatus(runner)]}
+							<Status label={runnerUpdateNotice(runner, admin.latestRunner) && s.label === "Online" ? "Update" : s.label} tone={runnerUpdateNotice(runner, admin.latestRunner) && s.label === "Online" ? "info" : s.tone} />
+						{:else if c.key === "kind"}
+							{KIND[runner.kind]}
+						{:else if c.key === "workspaces"}
+							{runner.workspaceCount}
+						{:else if c.key === "limit"}
+							{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY}
+						{:else}
+							<span class="p-c2">{runner.online ? "Now" : relativeTime(runner.lastSeenAt) || "Never"}</span>
+						{/if}
+					{/snippet}
+				</Table>
+				<div class="admin-table-foot"><span>{showingText(rows.length, admin.runners.length, ["computer", "computers"])}</span></div>
+			</div>
+			{#if selected}
+				{@const runner = selected}
+				{@const notice = runnerUpdateNotice(runner, admin.latestRunner)}
+				{@const warning = runner.online && runner.capabilities ? belowMinimum(runner.capabilities) : null}
+				<AdminDetail title={runner.name} onclose={() => (selectedId = null)} data-admin-runner-detail={runner.name}>
+					{#snippet meta()}
+						<Status label={STATUS[runnerStatus(runner)].label} tone={STATUS[runnerStatus(runner)].tone} />
+						{#if runner.hosting.edge}<Status label="Public edge" tone="info" />{:else if hostingBadge(runner)}<Status label="Hosts {hostingBadge(runner)}" tone="info" />{/if}
+					{/snippet}
+					{#if notice || warning || runner.capabilities?.dataDirProblem}
+						<div class="notes">
+							{#if runner.capabilities?.dataDirProblem}<Banner tone="red">{runner.capabilities.dataDirProblem}</Banner>{/if}
+							{#if warning}<Banner tone="amber">{warning}</Banner>{/if}
+							{#if notice}<Banner tone="info">{notice}</Banner>{/if}
+						</div>
+					{/if}
+					<Inspector sections={[{ id: "machine", title: "Machine" }, { id: "work", title: "Work" }]}>
+						{#snippet section(id)}
+							{#if id === "machine"}
+								<KeyValue
+									rows={[
+										{ key: "Kind", value: KIND[runner.kind] },
+										...(runner.org ? [{ key: "Organization", value: runner.org.name }] : []),
+										{ key: "Spec", value: runnerSpec(runner) },
+										...(runner.capabilities ? [{ key: "Host", value: runner.capabilities.hostname, mono: true }] : []),
+										...(runner.version ? [{ key: "Version", value: runner.version, mono: true }] : []),
+										...(runner.device ? [{ key: "Machine", value: runner.device.state }] : []),
+										{ key: "Last seen", value: runner.online ? "Now" : relativeTime(runner.lastSeenAt) || "Never" },
+									]}
+								/>
+							{:else}
+								<KeyValue
+									rows={[
+										{ key: "Workspaces", value: String(runner.workspaceCount) },
+										{ key: "Agents at once", value: String(runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY) },
+										{ key: "Waits above", value: `${runner.load.cpuThreshold}% CPU, ${runner.load.memoryThreshold}% memory` },
+										{ key: "Takes workspaces", value: runner.hosting.acceptsWorkspaces ? "Yes" : "No, hosting only" },
+									]}
+								/>
+							{/if}
+						{/snippet}
+					</Inspector>
+					{#snippet actions()}
+						<Button variant="secondary" size="sm" onclick={() => openLimit(runner)}>Agents and load</Button>
+						{#if runner.kind === "official" || runner.kind === "official-pro"}
+							<Button variant="secondary" size="sm" onclick={() => openHosting(runner)}>{runner.hosting.edge ? "Public edge" : "Hosting"}</Button>
+						{/if}
+						{#if runner.updatePending}
+							<Button variant="ghost" size="sm" onclick={() => cancelUpdate(runner)}>Cancel update</Button>
+						{:else if runner.online && notice}
+							<Button variant="primary" size="sm" loading={admin.busy === `update:${runner.id}` && !updateMode} onclick={() => update(runner)}>Update</Button>
+						{/if}
+					{/snippet}
+				</AdminDetail>
+			{/if}
+		</div>
+	{/if}
 {/if}
+
+<style>
+	.lede-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s3);
+	}
+	.notes {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s2);
+		padding: var(--s3) var(--s3) 0;
+	}
+</style>
 
 {#if admin.confirmUpdate}
 	{@const pending = admin.confirmUpdate}

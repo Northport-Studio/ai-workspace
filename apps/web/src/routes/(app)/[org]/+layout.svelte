@@ -3,7 +3,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { Banner, Button, Logo, Spinner } from "@yard/shared/ui";
+	import { Banner, Button, Logo, Sheet, Spinner } from "@yard/shared/ui";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { hotkeys } from "#lib/hotkeys.svelte.ts";
@@ -23,6 +23,11 @@
 	import { ShellFrame } from "#lib/shell/frame.svelte.ts";
 	import Shell from "#lib/shell/Shell.svelte";
 	import { commands } from "#lib/commands/registry.svelte.ts";
+	import InspectLayer from "#lib/inspect/InspectLayer.svelte";
+	import { inspect } from "#lib/inspect/inspect.svelte.ts";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
+	import DragLayer from "#lib/shell/DragLayer.svelte";
+	import { dragLink } from "#lib/links/drag-link-app.svelte.ts";
 	import BottomHost from "#lib/shell/bottom/BottomHost.svelte";
 	import { BottomView, output, problems } from "#lib/shell/bottom/bottom.svelte.ts";
 	import { PaneState } from "#lib/shell/panes/panes.svelte.ts";
@@ -30,6 +35,21 @@
 	import { setShellState, ShellState } from "#lib/shell/shell.svelte.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { hub } from "#lib/realtime/hub.ts";
+	import { PresenceState } from "#lib/realtime/presence.svelte.ts";
+	import { notifications } from "#lib/state/notifications.svelte.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import TopBar from "#lib/shell/TopBar.svelte";
+	import StatusBar from "#lib/shell/StatusBar.svelte";
+	import MenuBar from "#lib/shell/panel/MenuBar.svelte";
+	import RightPanel from "#lib/shell/panel/RightPanel.svelte";
+	import { AskSession } from "#lib/shell/panel/ask.svelte.ts";
+	import { PanelComments } from "#lib/shell/panel/comments.svelte.ts";
+	import { shellCrumbs } from "#lib/shell/panel/crumbs.ts";
+	import { PanelState, setPanelState } from "#lib/shell/panel/panel.svelte.ts";
+	import { ChromeSlots } from "#lib/shell/panel/slots.svelte.ts";
+	import { StatusState } from "#lib/shell/panel/status.svelte.ts";
+	import ShellToasts from "#lib/shell/notify/ShellToasts.svelte";
 
 	let { children } = $props();
 
@@ -107,6 +127,10 @@
 			goto: (href) => void goto(href),
 		}),
 	);
+	// Mod+L "Link to…" (F49): the page's object, linked to what is picked.
+	$effect(() => {
+		if (inShell) return dragLink.provide(commands);
+	});
 	$effect(() => {
 		if (!inShell || !org.org?.id) return;
 		untrack(() => {
@@ -121,6 +145,95 @@
 		void shell.linkScope;
 		if (inShell && org.org?.id) untrack(() => void shell.loadCounts());
 	});
+	// The shell's chrome (F39, F41, F44, F45): the top bar, the right panel (Ask, the page's object), the status bar,
+	// the bell and the toasts, who else is here. Pages and mods add to it through `slots`.
+	const slots = new ChromeSlots();
+	const panel = setPanelState(new PanelState({ frame: shell.frame, app: () => shell.app, slots }));
+	const ask = new AskSession({ org: () => org.org?.slug ?? null, userId: () => auth.user?.id ?? null, projectId: () => shell.project?.id ?? null });
+	const comments = new PanelComments();
+	const status = new StatusState({ frame: shell.frame, projectId: () => shell.project?.id ?? null, runners: () => nav.runners.runners, runnersLoaded: () => nav.runners.loaded, connection: hub });
+	const presence = new PresenceState({ me: () => auth.user?.id ?? null });
+	const desktop = $derived(commands.active("desktop"));
+	const here = $derived(panel.object?.ref ?? shell.app ?? "home");
+	const crumbs = $derived(
+		shellCrumbs({
+			org: org.org ? { slug: org.org.slug, name: org.org.name } : null,
+			orgs: auth.orgs.map((o) => ({ slug: o.slug, name: o.name })),
+			scopes: shell.scopes,
+			scope: shell.scope,
+			linkScope: shell.linkScope,
+			app: shell.app ?? "home",
+			hrefOf: (app, scope) => shell.hrefOf(app, scope),
+			scopeHref: (scope) => shell.scopeHref(scope),
+			object: panel.object,
+		}),
+	);
+	const follow = (href: string) => {
+		if (href.startsWith("/")) void goto(href);
+	};
+	async function share() {
+		try {
+			await navigator.clipboard.writeText(page.url.href);
+			toasts.show("Link copied");
+		} catch {
+			toasts.show("Could not copy the link", "error");
+		}
+	}
+	// What each of these reads while starting is not a reason to start again: only `inShell` is.
+	$effect(() => {
+		if (!inShell) return;
+		const offs = untrack(() => [
+			panel.install(commands),
+			toasts.host(),
+			status.watch(),
+			commands.provide("share", () => void share()),
+			commands.provide("notifications.open", () => void goto(shell.hrefOf("inbox"))),
+			commands.provide("help.feedback", () => feedback.show({ orgId: org.org?.id })),
+			commands.provide("help.docs", () => void window.open("/docs", "_blank", "noopener")),
+			commands.provide("help.whatsNew", () => void window.open("/", "_blank", "noopener")),
+		]);
+		notifications.opener = follow;
+		return () => {
+			notifications.opener = null;
+			for (const off of offs) off();
+		};
+	});
+	$effect(() => {
+		const userId = auth.user?.id;
+		if (inShell && userId) return untrack(() => notifications.start(userId));
+	});
+	$effect(() => {
+		if (!inShell) return;
+		const path = page.url.pathname;
+		const look = () => notifications.viewing(document.visibilityState === "visible" ? path : null);
+		untrack(look);
+		document.addEventListener("visibilitychange", look);
+		return () => document.removeEventListener("visibilitychange", look);
+	});
+	// Ask: the person's own thread, read once the shell is up and followed while it is.
+	$effect(() => {
+		if (!inShell || !org.org?.id || !auth.user?.id) return;
+		return untrack(() => {
+			void ask.load();
+			return ask.watch();
+		});
+	});
+	// The object's comments, while its tab is open.
+	$effect(() => {
+		const id = panel.object?.id;
+		if (inShell && panel.open && panel.tab === "comments" && id) untrack(() => void comments.load(id));
+	});
+	// Who else is in this project, and where.
+	$effect(() => {
+		if (!inShell) return;
+		const project = shell.project?.id ?? null;
+		const view = here;
+		untrack(() => presence.join(project, view));
+	});
+	$effect(() => {
+		if (inShell) return () => untrack(() => presence.leave());
+	});
+
 	// The shell's panes (kept in localStorage) and its bottom panel's tab.
 	const paneState = new PaneState({ storage: typeof localStorage === "undefined" ? null : localStorage });
 	const bottomView = new BottomView();
@@ -149,6 +262,8 @@
 	}
 </script>
 
+{#snippet sidePanel()}<RightPanel {panel} {ask} {comments} {slots} userId={auth.user?.id ?? null} />{/snippet}
+
 {#if org.notFound}
 	<div class="grid min-h-dvh place-items-center bg-bg p-6 text-fg pad-safe" data-page="org-not-found">
 		<div class="flex max-w-[400px] flex-col items-center gap-4 text-center">
@@ -161,9 +276,70 @@
 		</div>
 	</div>
 {:else if inShell}
-	<Shell {shell} pathname={page.url.pathname} onclassic={() => void goto(`/${slug}?shell=old`)}>
+	<Shell
+		{shell}
+		pathname={page.url.pathname}
+		onclassic={() => void goto(`/${slug}?shell=old`)}
+		onsearch={() => commands.run("palette.search")}
+		fab={{ label: "Ask", icon: "message-circle-question", run: () => commands.run("ask") }}
+		rightPanel={panel.open && !panel.sheet ? sidePanel : undefined}
+		rightWidth={panel.width}
+	>
 		{#snippet panes(body)}<ShellPanes panes={paneState} registry={commands} org={slug} pathname={page.url.pathname} search={page.url.search} page={body} goto={(href) => void goto(href)} />{/snippet}
 		{#snippet bottom()}<BottomHost frame={shell.frame} view={bottomView} {output} {problems} registry={commands} />{/snippet}
+		{#snippet top()}
+			{#if panel.menuBar(desktop)}<MenuBar registry={commands} />{/if}
+			<TopBar
+				{crumbs}
+				goto={follow}
+				people={presence.people.map((p) => ({ id: p.id, name: p.name, here: p.view === here }))}
+				bell={{
+					items: notifications.items,
+					unread: notifications.unread,
+					loaded: notifications.loaded,
+					inboxHref: shell.hrefOf("inbox"),
+					onopen: follow,
+					onread: (ids) => ids.forEach((id) => void notifications.markRead(id)),
+					onreadall: () => void notifications.markAllRead(),
+				}}
+				agent={ask.agent}
+				askOpen={panel.open && panel.tab === "ask"}
+				askKeys={commands.keysOf("ask")}
+				onask={() => commands.run("ask")}
+				panelOpen={panel.open}
+				panelKeys={commands.keysOf("panel.toggle")}
+				onpanel={() => commands.run("panel.toggle")}
+				onshare={() => void share()}
+				slotActions={slots.actions}
+				offline={status.sync === "offline"}
+				onretry={() => hub.start()}
+			/>
+		{/snippet}
+
+		{#snippet statusBar()}
+			<StatusBar
+				scope={shell.currentScope.name}
+				sync={status.sync}
+				onsync={() => hub.start()}
+				runLocation={{ current: status.current, options: status.options, project: shell.project?.name ?? null, onpick: (value) => status.pick(value), onadd: () => void goto(runnersPanelUrl(page.url.href, true)) }}
+				computers={{ online: status.onlineCount, total: status.computers.length, loaded: nav.runners.loaded }}
+				oncomputers={() => void goto(runnersPanelUrl(page.url.href, true))}
+				running={shell.count("runs")}
+				slotItems={slots.items}
+				helpKeys={commands.keysOf("shortcuts")}
+				onhelp={() => commands.run("shortcuts")}
+				sidebarDocked={shell.frame.sidebarDocked}
+				ontogglesidebar={() => shell.frame.toggleSidebar()}
+			/>
+		{/snippet}
+		{#snippet overlays()}
+			<ShellToasts toasts={toasts.shown} ondismiss={(id) => toasts.dismiss(id)} onaction={(id) => toasts.act(id)} onhold={(id, by, held) => toasts.hold(id, by, held)} />
+			{#if panel.sheet && panel.open}
+				<Sheet title={panel.tabs.find((t) => t.id === panel.tab)?.label ?? "Ask"} bare onclose={() => panel.close()} data={{ shell: "panel-sheet" }}>
+					<RightPanel {panel} {ask} {comments} {slots} userId={auth.user?.id ?? null} sheet />
+				</Sheet>
+			{/if}
+		{/snippet}
 		{#if org.org}
 			{@render children()}
 		{:else if org.error}
@@ -177,6 +353,8 @@
 			<div class="shell-note shell-wait"><Spinner size={20} /></div>
 		{/if}
 	</Shell>
+	<InspectLayer {inspect} views={viewRegistry.views} register={(rows) => hotkeys.register(rows)} registry={commands} />
+	<DragLayer drag={dragLink} />
 	<PaletteHost {palette} placeholder="Search workspaces, settings and actions" register={(rows) => hotkeys.register(rows)} />
 	<DialogRoute {dialogs} {nav} orgState={org} user={auth.user} {appearance} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
 {:else}

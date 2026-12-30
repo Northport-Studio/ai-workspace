@@ -18,7 +18,7 @@
 
 	const items: RailItem[] = $derived([
 		...shell.rail.map((p) => ({ id: p.id, label: p.label, icon: p.icon, href: shell.hrefOf(p.id), count: p.count ? shell.count(p.id) || undefined : undefined })),
-		...shell.mods.railApps.map((m) => ({ id: `mod:${m.key}`, label: m.label, icon: m.icon, href: m.href, count: m.count || undefined })),
+		...shell.mods.railApps.map((m) => ({ id: `mod:${m.key}`, label: m.label, icon: m.icon, href: m.href, count: m.count || undefined, slot: "rail.app", mod: m.mod })),
 	]);
 	const foot: RailItem[] = $derived([
 		{ id: "settings", label: "Settings", icon: "settings", href: `?org-settings=general` },

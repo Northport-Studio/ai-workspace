@@ -13,12 +13,12 @@ import { isIconName, type IconName } from "@yard/shared/ui/icons.ts";
  * commands, listeners have no slot of their own today) has no chip until one does.
  */
 export const MOD_KINDS: readonly { id: string; label: string; surfaces: readonly string[] }[] = [
-	{ id: "navigation", label: "Navigation", surfaces: ["sidebar.section"] },
-	{ id: "header-actions", label: "Header actions", surfaces: [] },
+	{ id: "navigation", label: "Navigation", surfaces: ["sidebar.section", "rail.app"] },
+	{ id: "header-actions", label: "Header actions", surfaces: ["topbar.action", "statusbar.item"] },
 	{ id: "menus", label: "Menus", surfaces: [] },
-	{ id: "pages", label: "Pages", surfaces: ["everything.view", "settings.section"] },
+	{ id: "pages", label: "Pages", surfaces: ["files.view", "everything.view", "settings.section"] },
 	{ id: "project-tabs", label: "Project tabs", surfaces: ["project.tab"] },
-	{ id: "panes", label: "Panes", surfaces: ["pane.tab"] },
+	{ id: "panes", label: "Panes", surfaces: ["panel.tab", "pane.tab"] },
 	{ id: "layouts", label: "Layouts", surfaces: [] },
 	{ id: "components", label: "Components", surfaces: ["home.card", "project.overview.card", "entity.hover"] },
 	{ id: "chat-cards", label: "Chat cards", surfaces: ["chat.card"] },
@@ -31,7 +31,12 @@ export const MOD_KINDS: readonly { id: string; label: string; surfaces: readonly
 /** A surface's tag on a row, and the line under "Where it shows up". */
 const SURFACES: Record<string, { tag: string; where: string }> = {
 	"sidebar.section": { tag: "navigation", where: "A section in the sidebar" },
-	"everything.view": { tag: "page", where: "A view in Everything" },
+	"rail.app": { tag: "app", where: "An app on the rail" },
+	"topbar.action": { tag: "action", where: "A button in the top bar" },
+	"statusbar.item": { tag: "status", where: "An item in the status bar" },
+	"files.view": { tag: "page", where: "A view in Files" },
+	"everything.view": { tag: "page", where: "A view in Files" },
+	"panel.tab": { tag: "pane", where: "A tab of the right panel" },
 	"settings.section": { tag: "settings", where: "A section in Settings" },
 	"project.tab": { tag: "project tab", where: "A tab in every project" },
 	"pane.tab": { tag: "pane", where: "A pane beside the chat" },

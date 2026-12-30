@@ -2,7 +2,7 @@
  * The hosting routes (A68, A69): a project's or the org's hosted apps with the runner tiles, Deploy demo, deploy
  * again, Stop, and whether a subdomain is free. One function per route; the systems take a `HostingClient`.
  */
-import type { DeployRequest, DeployResult, HostedApp, HostedAppList, SubdomainAvailability } from "@yard/shared/contract";
+import type { AppDeployList, AppGate, AppUnlockResult, DeployRequest, DeployResult, HostedApp, HostedAppList, HostedAppLogs, SubdomainAvailability } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 
 export interface HostingClient {
@@ -12,7 +12,24 @@ export interface HostingClient {
 	redeploy(app: string, body: DeployRequest): Promise<DeployResult>;
 	stop(app: string): Promise<HostedApp>;
 	available(org: string, subdomain: string, app?: string): Promise<SubdomainAvailability>;
+	/** A72: start it again from a fresh source, start a stopped one, move it with its saves. */
+	restart(app: string): Promise<HostedApp>;
+	wake(app: string): Promise<HostedApp>;
+	move(app: string, runnerId: string): Promise<HostedApp>;
+	logs(app: string, stream: "app" | "proxy", since?: number): Promise<HostedAppLogs>;
+	deploys(app: string): Promise<AppDeployList>;
 }
+
+/** `/open-app` (A70): what an address needs, and a password app's ticket. Public routes. */
+export interface AppGateClient {
+	gate(url: string): Promise<AppGate>;
+	unlock(url: string, password: string): Promise<AppUnlockResult>;
+}
+
+export const gateApi: AppGateClient = {
+	gate: (url) => unwrap(api.GET("/v1/hosted/apps/gate", { params: { query: { url } } })),
+	unlock: (url, password) => unwrap(api.POST("/v1/hosted/apps/unlock", { body: { url, password } })),
+};
 
 export const hostingApi: HostingClient = {
 	projectApps: (project) => unwrap(api.GET("/v1/projects/{project}/apps", { params: { path: { project } } })),
@@ -20,5 +37,10 @@ export const hostingApi: HostingClient = {
 	create: (project, body) => unwrap(api.POST("/v1/projects/{project}/apps", { params: { path: { project } }, body })),
 	redeploy: (id, body) => unwrap(api.POST("/v1/apps/{id}/deploy", { params: { path: { id } }, body })),
 	stop: (id) => unwrap(api.POST("/v1/apps/{id}/stop", { params: { path: { id } } })),
+	restart: (id) => unwrap(api.POST("/v1/apps/{id}/restart", { params: { path: { id } } })),
+	wake: (id) => unwrap(api.POST("/v1/apps/{id}/wake", { params: { path: { id } } })),
+	move: (id, runnerId) => unwrap(api.POST("/v1/apps/{id}/move", { params: { path: { id } }, body: { runnerId } })),
+	logs: (id, stream, since = 0) => unwrap(api.GET("/v1/apps/{id}/logs", { params: { path: { id }, query: { stream, since, tail: 500 } } })),
+	deploys: (id) => unwrap(api.GET("/v1/apps/{id}/deploys", { params: { path: { id } } })),
 	available: (org, sub, app) => unwrap(api.GET("/v1/hosting/subdomains/{sub}/available", { params: { path: { sub }, query: { org, ...(app ? { app } : {}) } } })),
 };

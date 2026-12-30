@@ -48,11 +48,13 @@
 			onmove={(id, to) => void shell.moveView(id, to)}
 		/>
 		{#each shell.mods.sections as section (section.key)}
-			<SidebarGroup label={section.label}>
-				{#each section.rows as row (row.key)}
-					<SidebarItem label={row.label} icon={row.icon} href={row.href} count={row.count || undefined} active={row.current} />
-				{/each}
-			</SidebarGroup>
+			<div class="contents" data-slot="sidebar.section" data-mod={section.mod}>
+				<SidebarGroup label={section.label}>
+					{#each section.rows as row (row.key)}
+						<SidebarItem label={row.label} icon={row.icon} href={row.href} count={row.count || undefined} active={row.current} />
+					{/each}
+				</SidebarGroup>
+			</div>
 		{/each}
 		<Pinned pins={shell.pinRows} current={pathname} onunpin={(id) => void shell.pins.unpin(id)} onmove={(id, to) => void shell.pins.move(id, to)} />
 	</div>

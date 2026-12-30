@@ -518,7 +518,14 @@ export const hostingMethods = {
 	"app.network.remove": defineMethod(z.object({ network: z.string() }), Ok),
 	"app.status": defineMethod(z.object({ instanceIds: z.array(z.string()) }), z.object({ instances: z.array(HostedInstanceStatus) })),
 	/** The ring, or the last run's file when the ring is empty (after a runner restart). */
-	"app.logs": defineMethod(z.object({ instanceId: z.string(), since: z.number().int().default(0), tail: z.number().int().min(1).max(2000).default(500) }), z.object({ lines: z.array(AppLogLine) })),
+	/**
+	 * `stream: "proxy"` (from 0.70.0, `capabilities.hosting.proxyLog`): the proxy's access lines for the app instead,
+	 * one per request (method, path without its query, status, time), as `system` lines of their own numbering.
+	 */
+	"app.logs": defineMethod(
+		z.object({ instanceId: z.string(), since: z.number().int().default(0), tail: z.number().int().min(1).max(2000).default(500), stream: z.enum(["app", "proxy"]).default("app") }),
+		z.object({ lines: z.array(AppLogLine) }),
+	),
 	/** Do the paths an app needs exist in this source? Drives "Not on this branch". */
 	"app.preflight": defineMethod(
 		z.object({ source: z.object({ url: z.string(), sha: z.string() }), apps: z.array(z.object({ name: z.string(), paths: z.array(z.string()) })) }),
@@ -528,6 +535,16 @@ export const hostingMethods = {
 	"app.db.rows": defineMethod(DbTarget.extend({ table: z.string().max(200), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(500).default(50) }), DbRows),
 	/** Read only: a transaction that cannot write, a row cap and a timeout. */
 	"app.db.query": defineMethod(DbTarget.extend({ sql: z.string().min(1).max(20_000), limit: z.number().int().min(1).max(500).default(500) }), DbRows),
+	/**
+	 * Packs a volume (`tar.gz` of its files) and PUTs it to a signed URL: an app moving to another runner takes its saves
+	 * along (from 0.70.0, `capabilities.hosting.volumes`). The app should be stopped first.
+	 */
+	"app.volume.export": defineMethod(z.object({ volume: z.string().regex(/^[a-z0-9_.-]{1,128}$/), url: z.string().url().max(8000) }), z.object({ ok: z.literal(true), bytes: z.number().int() })),
+	/**
+	 * Fills a volume from a `tar.gz` at a signed URL (what `app.volume.export` wrote, or a daily reset's seed). `replace`
+	 * empties it first. Before the app starts.
+	 */
+	"app.volume.import": defineMethod(z.object({ volume: z.string().regex(/^[a-z0-9_.-]{1,128}$/), url: z.string().url().max(8000), replace: z.boolean().default(true) }), z.object({ ok: z.literal(true), bytes: z.number().int() })),
 	/** Adds or replaces the route of a published port (from runner 0.39.0). */
 	"preview.publish": defineMethod(PublishedRoute, Ok),
 	"preview.unpublish": defineMethod(z.object({ id: z.string() }), Ok),

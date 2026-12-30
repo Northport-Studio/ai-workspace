@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { inlineEditKey } from "./keys.ts";
 
 	interface Props {
@@ -17,10 +18,12 @@
 		oncancel?: () => void;
 		/** The design system's state sheets: draw one state without the pointer. */
 		show?: "hover" | "focus" | "editing" | "saving" | "error";
+		/** Opens the edit each time it goes up, e.g. from the F2 "rename" command. 0 opens nothing. */
+		requested?: number;
 		class?: string;
 	}
 
-	let { value, placeholder = "", multiline = false, validate, disabled = false, label, oncommit, oncancel, show, class: klass = "" }: Props = $props();
+	let { value, placeholder = "", multiline = false, validate, disabled = false, label, oncommit, oncancel, show, requested = 0, class: klass = "" }: Props = $props();
 
 	const uid = $props.id();
 	// ui-state: whether the text is open as an input.
@@ -43,6 +46,14 @@
 		error = null;
 		editing = true;
 	}
+
+	// ui-state: the last `requested` count acted on, so a re-render does not reopen the edit.
+	let served = untrack(() => requested);
+	$effect(() => {
+		if (requested <= served) return;
+		served = requested;
+		untrack(start);
+	});
 
 	function close() {
 		editing = false;

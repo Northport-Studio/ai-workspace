@@ -44,6 +44,7 @@ export * from "./mod-reauth.ts";
 export * from "./migration.ts";
 export * from "./run-move.ts";
 export * from "./alias.ts";
+export * from "./org-home.ts";
 export * from "./project.ts";
 export * from "./project-template.ts";
 export * from "./run-settings.ts";

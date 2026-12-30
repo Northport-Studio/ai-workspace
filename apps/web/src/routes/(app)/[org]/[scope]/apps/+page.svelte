@@ -3,11 +3,18 @@
 	 * Hosted apps (A68, A69): `/[org]/[scope]/apps` lists the scope's hosted apps (one project's, or with `all`
 	 * every project's), the org's runners as tiles, and the Deploy panel beside the list (`?deploy=1` opens it).
 	 * The page makes the systems (`#lib/apps/hosted.svelte.ts`, `deploy.svelte.ts`) and hands their fields to the views.
+	 * A72: a selected app opens its panel (Restart, Start, Move, logs: `#lib/apps/app-logs.svelte.ts`) when Deploy is
+	 * closed; Move opens a dialog; the page provides the app commands to ⌘K while it is open.
 	 */
+	import { onDestroy } from "svelte";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
 	import { Button, EmptyState, PageShell } from "@yard/shared/ui";
+	import AppPanel from "#lib/apps/AppPanel.svelte";
 	import AppsList from "#lib/apps/AppsList.svelte";
+	import MoveDialog from "#lib/apps/MoveDialog.svelte";
+	import { AppLogsState } from "#lib/apps/app-logs.svelte.ts";
+	import { commands } from "#lib/commands/registry.svelte.ts";
 	import DeployPanel from "#lib/apps/DeployPanel.svelte";
 	import RunnerTiles from "#lib/apps/RunnerTiles.svelte";
 	import { DeployState, STOP_AFTER_DAYS } from "#lib/apps/deploy.svelte.ts";
@@ -30,6 +37,9 @@
 		ondeployed: (app) => hosted.put(app),
 	});
 
+	const logs = new AppLogsState();
+	const panelApp = $derived(deploy.open ? null : hosted.selectedApp);
+
 	const ready = $derived(scopes.loaded && project !== undefined);
 	const hostingRunners = $derived(hosted.runners.filter((r) => r.hosting));
 
@@ -41,6 +51,42 @@
 		void project;
 		void hosted.load();
 	});
+	$effect(() => logs.open(panelApp?.id ?? null));
+	// After a restart, start or move the app changes: read its log again so new lines show at once.
+	$effect(() => {
+		void panelApp?.status;
+		void panelApp?.runsOn?.id;
+		void logs.refresh();
+	});
+	onDestroy(() => logs.destroy());
+
+	// ⌘K: Deploy demo in a project, and the selected app's actions, while this page is open.
+	$effect(() => {
+		if (!project) return;
+		return commands.provide("apps.deploy", () => deploy.start());
+	});
+	$effect(() => {
+		const app = panelApp;
+		if (!app) return;
+		const offs = [
+			commands.provide("apps.restart", () => void hosted.restart(app)),
+			commands.provide("apps.logs", () => logs.setView("app")),
+			commands.provide("apps.move", () => hosted.openMove(app)),
+		];
+		return () => offs.forEach((off) => off());
+	});
+
+	function download() {
+		const app = panelApp;
+		if (!app) return;
+		const url = URL.createObjectURL(new Blob([logs.text()], { type: "text/plain" }));
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = `${app.name}-${logs.view}.log`;
+		a.click();
+		URL.revokeObjectURL(url);
+	}
+
 	// `?deploy=1` opens the panel once the runners are known.
 	$effect(() => {
 		if (hosted.loaded && page.url.searchParams.get("deploy") === "1" && !deploy.open && project) deploy.start();
@@ -59,7 +105,7 @@
 	}
 </script>
 
-<div class="apps-page" class:with-panel={deploy.open} data-apps-page>
+<div class="apps-page" class:with-panel={deploy.open || panelApp} data-apps-page>
 	<PageShell title="Hosted apps">
 		{#snippet actions()}
 			<span class="p-c3">demos and previews, served by your own runners</span>
@@ -129,8 +175,36 @@
 			onsubmit={() => void deploy.submit()}
 			onclose={closeDeploy}
 		/>
+	{:else if panelApp}
+		<AppPanel
+			app={panelApp}
+			busy={hosted.busy === panelApp.id}
+			view={logs.view}
+			lines={logs.shown}
+			deploys={logs.deploys}
+			online={logs.online}
+			loading={logs.loading}
+			error={logs.error}
+			follow={logs.follow}
+			query={logs.query}
+			canMove={hostingRunners.some((r) => r.id !== panelApp.runsOn?.id)}
+			onview={(v) => logs.setView(v)}
+			onfollow={(on) => logs.setFollow(on)}
+			onquery={(q) => logs.setQuery(q)}
+			ondownload={download}
+			onrestart={() => void hosted.restart(panelApp)}
+			onwake={() => void hosted.wake(panelApp)}
+			onstop={() => void hosted.stop(panelApp)}
+			onredeploy={() => deploy.start(panelApp)}
+			onmove={() => hosted.openMove(panelApp)}
+			onclose={() => hosted.select(null)}
+		/>
 	{/if}
 </div>
+
+{#if hosted.moving}
+	<MoveDialog app={hosted.moving} runners={hosted.moveTargets} value={hosted.moveTo} busy={hosted.busy === hosted.moving.id} onpick={(id) => hosted.pickMove(id)} onmove={() => void hosted.move()} onclose={() => hosted.closeMove()} />
+{/if}
 
 <style>
 	.apps-page {

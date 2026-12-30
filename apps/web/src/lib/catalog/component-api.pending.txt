@@ -4,6 +4,4 @@
 AppShell        F36
 Backlinks       F48
 Dialog          =Modal
-DropTarget      F49
 HoverPreview    F48
-UndoToast       F49

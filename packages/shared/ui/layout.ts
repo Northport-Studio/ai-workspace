@@ -7,5 +7,6 @@ export { default as RightPanel, type RightPanelTab } from "./layout/RightPanel.s
 export { default as Inspector, type InspectorSection } from "./layout/Inspector.svelte";
 export { default as KeyValue, type KeyValueRow } from "./layout/KeyValue.svelte";
 export { default as PhoneShell, type PhoneTab } from "./layout/PhoneShell.svelte";
+export { default as BottomSheet } from "./layout/BottomSheet.svelte";
 export { default as PageShell } from "./layout/PageShell.svelte";
 export { resizeKey, cyclePane, splitSizes, type ResizeOrientation, type ResizeRange, type ResizeAction } from "./layout/keys.ts";

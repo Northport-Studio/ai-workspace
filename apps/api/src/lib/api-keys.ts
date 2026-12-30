@@ -109,6 +109,8 @@ const NEVER: Rule[] = [
 	{ method: "PATCH", path: "/v1/auth" },
 	{ method: "DELETE", path: "/v1/auth" },
 	{ path: "/v1/auth/passkeys" },
+	// A password app's password opens it for the browser that gave it, never for a key.
+	{ method: "POST", path: "/v1/hosted/apps/unlock" },
 	{ path: "/v1/auth/2fa" },
 	{ path: "/v1/auth/password" },
 	{ path: "/v1/agent-accounts/*/login" },

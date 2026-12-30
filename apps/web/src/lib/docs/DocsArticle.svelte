@@ -1,28 +1,40 @@
 <script lang="ts">
-	import { SITE } from "#lib/marketing/content.ts";
-	import { copyText } from "#lib/format/nav.ts";
-	import Seo from "#lib/marketing/Seo.svelte";
+	/* A docs page in Pane's docs layout: the article (`.p-site-article`: crumbs, title, lede, meta, body, pager) and
+	   "On this page" beside it (`.p-site-toc`, with "Linked to this page" and "Was this helpful?"). Both are cells of the
+	   layout's `.p-site-docs` grid. */
+	import { getContext, type Snippet } from "svelte";
+	import { page as route } from "$app/state";
 	import { Icon } from "@yard/shared/ui";
-	import type { Snippet } from "svelte";
+	import { copyText } from "#lib/format/nav.ts";
+	import { SITE } from "#lib/marketing/content.ts";
+	import Seo from "#lib/marketing/Seo.svelte";
+	import type { Backlink } from "./backlinks.ts";
 	import DemoHost from "./DemoHost.svelte";
+	import DocsFeedback from "./DocsFeedback.svelte";
+	import { docEditHref, docHref, docPlace, updatedDate, type DocHeading, type DocLink, type DocPage } from "./docs.ts";
+	import { DOCS_CHROME, type DocsChrome } from "./feedback.svelte.ts";
 	import "./prose.css";
-	import { docHref, docPlace, updatedDate, type DocHeading, type DocLink, type DocPage } from "./docs.ts";
+	import { askHref } from "./search.svelte.ts";
 
 	interface Props {
 		page: DocPage;
 		prev?: DocLink;
 		next?: DocLink;
+		/** The pages that link here. */
+		backlinks?: Backlink[];
 		/** "On this page" in place of the page's own headings, for a page with generated content (the API reference). */
 		headings?: DocHeading[];
 		/** Generated content after the page's own text. */
 		after?: Snippet;
 	}
 
-	let { page, prev, next, headings: given, after }: Props = $props();
+	let { page, prev, next, backlinks = [], headings: given, after }: Props = $props();
 
+	const chrome = getContext<DocsChrome | undefined>(DOCS_CHROME);
 	const headings = $derived(given ?? page.headings);
+	const signInHref = $derived(`/signin?next=${encodeURIComponent(route.url.pathname)}`);
 
-	/** The heading being read: the last one scrolled past the sticky header. "On this page" marks it with an olive line. */
+	/** The heading being read: the last one scrolled past the bar. "On this page" marks it. */
 	let reading = $state(0); // ui-state: the heading scrolled to
 	$effect(() => {
 		const ids = headings.map((heading) => heading.id);
@@ -40,6 +52,8 @@
 	});
 
 	const path = $derived(docHref(page.slug));
+	const editHref = $derived(docEditHref(page.slug));
+	const ask = $derived(askHref(`About the docs page “${page.title}” (${SITE.url}${path}): `, chrome?.signedIn ?? false));
 	const schema = $derived([
 		{
 			"@context": "https://schema.org",
@@ -52,10 +66,19 @@
 		},
 	]);
 
-	/** "Copy" on a code block: its text goes on the clipboard, and the button says so for a moment. */
-	async function copy(event: MouseEvent) {
-		const button = (event.target as Element | null)?.closest<HTMLButtonElement>("[data-copy]");
-		const code = button?.closest(".code-block")?.querySelector("pre")?.innerText;
+	/** "Copy" on a code block puts the text of the tab showing on the clipboard; a tab button shows its tab. */
+	async function click(event: MouseEvent) {
+		const target = event.target as Element | null;
+		const tab = target?.closest<HTMLButtonElement>("[data-code-tab]");
+		if (tab) {
+			const block = tab.closest("[data-code-tabs]");
+			const n = tab.dataset.codeTab;
+			block?.querySelectorAll<HTMLButtonElement>("[data-code-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b === tab)));
+			block?.querySelectorAll<HTMLElement>("[data-code-pane]").forEach((pane) => (pane.hidden = pane.dataset.codePane !== n));
+			return;
+		}
+		const button = target?.closest<HTMLButtonElement>("[data-copy]");
+		const code = button?.closest(".p-site-code")?.querySelector<HTMLElement>("pre:not([hidden])")?.innerText;
 		if (!button || code === undefined) return;
 		button.textContent = (await copyText(code)) ? "Copied" : "Select the text to copy it";
 		setTimeout(() => (button.textContent = "Copy"), 1600);
@@ -64,12 +87,44 @@
 
 <Seo title={page.slug === "index" ? "Yard docs" : `${page.title}, Yard docs`} description={page.description} {path} {schema} />
 
-<div class="flex gap-12">
-	<div class="min-w-0 max-w-[72ch] flex-1">
-	<!-- Under 1200px "On this page" is a disclosure above the article instead of a column beside it. -->
+{#snippet feedback()}
+	{#if chrome}
+		<DocsFeedback answer={chrome.feedback.answer} status={chrome.feedback.status} {signInHref} onanswer={(answer) => chrome.feedback.send(answer, chrome.signedIn)} />
+	{/if}
+{/snippet}
+
+{#snippet linked()}
+	{#if backlinks.length}
+		<span class="p-c3">Linked to this page</span>
+		<ul class="docs-backlinks" data-docs-backlinks>
+			{#each backlinks as link (link.slug)}
+				<li><a href={docHref(link.slug)}><Icon name="file-text" size={14} class="p-i" />{link.title}</a></li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
+
+<!-- The HTML comes from docs/public at build time, rendered without raw HTML (docs.ts). -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<article class="p-site-article" onclick={click}>
+	<nav aria-label="Breadcrumb" class="p-crumbs">
+		{#if page.slug === "index"}<span aria-current="page">Docs</span>{:else}<a href="/docs">Docs</a><Icon name="chevron-right" size={12} class="p-i" /><span>{docPlace(page)}</span><Icon name="chevron-right" size={12} class="p-i" /><span aria-current="page">{page.title}</span>{/if}
+	</nav>
+	<h1>{page.title}</h1>
+	<p class="p-site-lede docs-lede">{page.description}</p>
+	<div class="p-site-docmeta" data-docs-meta>
+		<span>Updated {updatedDate(page)} · {page.minutes} min read</span>
+		{#if editHref}
+			<span aria-hidden="true">·</span>
+			<a href={editHref} target="_blank" rel="noopener noreferrer" class="docs-meta-link" data-docs-edit><Icon name="pencil" size={14} class="p-i" />Edit this page</a>
+		{/if}
+		<a href={ask} class="p-btn sm ghost" data-docs-ask><Icon name="bot" size={14} class="p-i" />Ask agent</a>
+	</div>
+
+	<!-- Under 1200px "On this page" is a disclosure above the body instead of a column beside it. -->
 	{#if headings.length >= 2}
-		<details class="toc-inline min-[1200px]:hidden" data-docs-toc-inline>
-			<summary>On this page<Icon name="chevron-down" size={18} class="chevron flex-none" /></summary>
+		<details class="docs-toc-inline" data-docs-toc-inline>
+			<summary>On this page<Icon name="chevron-down" size={16} class="p-i docs-chevron" /></summary>
 			<ul>
 				{#each headings as heading, i (i)}
 					<li class={heading.level === 3 ? "sub" : ""}><a href="#{heading.id}">{heading.text}</a></li>
@@ -77,198 +132,142 @@
 			</ul>
 		</details>
 	{/if}
-	<!-- The HTML comes from docs/public at build time, rendered without raw HTML (docs.ts). -->
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-	<article onclick={copy}>
-		<nav aria-label="Breadcrumb" class="crumb">
-			{#if page.slug === "index"}<span aria-current="page">Docs</span>{:else}<a href="/docs">Docs</a> / {docPlace(page)}{/if}
-		</nav>
-		<h1>{page.title}</h1>
-		<p class="lead">{page.description}</p>
-		<p class="meta">Updated {updatedDate(page)} · {page.minutes} min read</p>
 
-		{#each page.parts as part, i (i)}
-			{#if part.kind === "html"}
-				<div class="prose">{@html part.html}</div>
-			{:else}
-				<DemoHost id={part.id} />
-			{/if}
-		{/each}
-		{@render after?.()}
-
-		{#if prev || next}
-			<nav aria-label="More pages" class="pager">
-				{#each [["Next", next, "next"], ["Previous", prev, "prev"]] as const as [label, link, rel] (rel)}
-					{#if link}
-						<a href={docHref(link.slug)} {rel}><span>{label}</span><b>{link.title}</b><span>{link.description}</span></a>
-					{/if}
-				{/each}
-			</nav>
+	{#each page.parts as part, i (i)}
+		{#if part.kind === "html"}
+			<div class="prose">{@html part.html}</div>
+		{:else}
+			<DemoHost id={part.id} />
 		{/if}
-	</article>
-	</div>
+	{/each}
+	{@render after?.()}
 
-	{#if headings.length >= 2}
-		<aside class="hidden w-[224px] flex-none min-[1200px]:block">
-			<nav aria-label="On this page" class="toc sticky top-24">
-				<h2>On this page</h2>
-				<ul>
-					{#each headings as heading, i (i)}
-						<li class={heading.level === 3 ? "sub" : ""}><a href="#{heading.id}" class:current={i === reading} aria-current={i === reading ? "location" : undefined}>{heading.text}</a></li>
-					{/each}
-				</ul>
-			</nav>
-		</aside>
+	{#if prev || next}
+		<nav aria-label="More pages" class="p-site-pager">
+			{#if prev}<a href={docHref(prev.slug)} rel="prev"><small>Previous</small>{prev.title}</a>{:else}<span></span>{/if}
+			{#if next}<a href={docHref(next.slug)} rel="next" class="next"><small>Next</small>{next.title}</a>{/if}
+		</nav>
 	{/if}
-</div>
+
+	<!-- Below 1200px the toc column is gone: what it ends with comes under the article. -->
+	<div class="docs-article-foot">
+		{@render linked()}
+		{@render feedback()}
+	</div>
+</article>
+
+<aside class="p-site-toc docs-toc" aria-label="On this page">
+	{#if headings.length}
+		<div class="hd">On this page</div>
+		{#each headings as heading, i (i)}
+			<a href="#{heading.id}" class:sub={heading.level === 3} class:is-current={i === reading} aria-current={i === reading ? "location" : undefined}>{heading.text}</a>
+		{/each}
+	{/if}
+	<div class="grp">
+		{@render linked()}
+		{@render feedback()}
+	</div>
+</aside>
 
 <style>
-	article {
-		font-size: 1.125rem;
-		line-height: 1.75rem;
+	.docs-lede {
+		margin-bottom: var(--s4);
 	}
-	.crumb {
-		margin: 0 0 8px;
-		font-size: 0.875rem;
-		line-height: 1.25rem;
-		color: var(--text-muted);
+	.docs-meta-link {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--s1);
+		color: var(--text-2);
 	}
-	.crumb a {
-		color: var(--text-muted);
-		font-weight: 500;
+	.docs-meta-link:hover {
+		color: var(--text);
 	}
-	h1 {
-		margin: 0 0 16px;
-		font-size: 2rem;
-		line-height: 2.5rem;
-		font-weight: 700;
-	}
-	@media (min-width: 640px) {
-		h1 {
-			font-size: 2.5rem;
-			line-height: 3rem;
-		}
-	}
-	.lead {
-		margin: 0 0 8px;
-		font-size: 1.25rem;
-		line-height: 1.875rem;
-		color: var(--text-muted);
-	}
-	.meta {
-		margin: 0 0 32px;
-		font-size: 0.875rem;
-		color: var(--text-muted);
-	}
-	.toc-inline {
-		margin: 0 0 24px;
-		border: 1px solid var(--line);
-		border-radius: var(--radius-panel);
-		padding: 0 16px;
-		font-size: 1rem;
-	}
-	.toc-inline summary {
+	.docs-backlinks {
 		display: flex;
-		min-height: 44px;
+		flex-direction: column;
+		gap: var(--s0);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		align-self: stretch;
+	}
+	/* The toc's own links are a rail; these are plain rows. */
+	.docs-backlinks a {
+		display: flex;
+		align-items: center;
+		gap: var(--s1);
+		padding: var(--s-1) 0;
+		box-shadow: none;
+		color: var(--text-2);
+	}
+	.docs-backlinks a:hover {
+		color: var(--text);
+		box-shadow: none;
+	}
+	.docs-backlinks a :global(.p-i) {
+		flex: none;
+		color: var(--text-3);
+	}
+	.docs-toc-inline {
+		display: none;
+		margin: 0 0 var(--s5);
+		border-radius: var(--r-3);
+		box-shadow: inset 0 0 0 1px var(--line);
+		padding: 0 var(--s3);
+		font-size: var(--text-md);
+	}
+	.docs-toc-inline summary {
+		display: flex;
+		min-height: var(--row-touch);
 		align-items: center;
 		justify-content: space-between;
 		cursor: pointer;
-		font-weight: 700;
+		font-weight: var(--w-medium);
 		list-style: none;
 	}
-	.toc-inline summary::-webkit-details-marker {
+	.docs-toc-inline summary::-webkit-details-marker {
 		display: none;
 	}
-	.toc-inline[open] :global(.chevron) {
-		rotate: 180deg;
+	.docs-toc-inline[open] :global(.docs-chevron) {
+		transform: rotate(180deg);
 	}
-	.toc-inline ul,
-	.toc ul {
-		margin: 0 0 12px;
+	.docs-toc-inline ul {
+		margin: 0 0 var(--s3);
 		padding: 0;
 		list-style: none;
 	}
-	.toc-inline li,
-	.toc li {
+	.docs-toc-inline li {
 		margin: 0;
-		font-size: 1rem;
-		line-height: 1.5rem;
 	}
-	.toc-inline a,
-	.toc a {
+	.docs-toc-inline li.sub {
+		padding-left: var(--s3);
+	}
+	.docs-toc-inline a {
 		display: block;
-		padding: 6px 0;
-		color: var(--text-muted);
-		text-decoration: none;
+		padding: var(--s1) 0;
+		color: var(--text-2);
 	}
-	.toc-inline a:hover,
-	.toc a:hover {
-		color: var(--text);
-	}
-	.toc-inline li.sub,
-	.toc li.sub {
-		padding-left: 14px;
-	}
-	.toc ul {
-		border-left: 1px solid var(--line);
-	}
-	.toc a {
-		margin-left: -1px;
-		border-left: 2px solid transparent;
-		padding-left: 12px;
-	}
-	.toc li.sub {
-		padding-left: 0;
-	}
-	.toc li.sub a {
-		padding-left: 26px;
-	}
-	.toc a.current {
-		border-left-color: var(--accent-text);
-		font-weight: 700;
-		color: var(--text);
-	}
-	.toc h2 {
-		margin: 0 0 6px;
-		font-size: 0.875rem;
-		font-weight: 700;
-	}
-	.toc li {
-		font-size: 0.875rem;
-		line-height: 1.25rem;
-	}
-	:global(.demo) {
-		margin: 8px 0 24px;
-	}
-	.pager {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 12px;
-		margin-top: 48px;
-	}
-	.pager a {
-		display: flex;
+	.docs-article-foot {
+		display: none;
 		flex-direction: column;
-		gap: 2px;
-		border: 1px solid var(--line);
-		border-radius: var(--radius-panel);
-		padding: 16px;
-		font-size: 1rem;
-		line-height: 1.5rem;
-		color: var(--text);
-		text-decoration: none;
+		gap: var(--s3);
+		margin-top: var(--s6);
+		padding-top: var(--s4);
+		box-shadow: inset 0 1px 0 var(--line);
 	}
-	.pager a:hover {
-		background: var(--surface-hover);
-	}
-	.pager a span {
-		color: var(--text-muted);
-	}
-	.pager a span:first-child {
-		font-size: 0.875rem;
+	@media (max-width: 1199px) {
+		.docs-toc {
+			display: none;
+		}
+		.docs-toc-inline {
+			display: block;
+		}
+		.docs-article-foot {
+			display: flex;
+		}
 	}
 	@media (max-width: 639px) {
-		.pager {
+		.p-site-pager {
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}

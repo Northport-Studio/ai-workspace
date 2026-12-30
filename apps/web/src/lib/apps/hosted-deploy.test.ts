@@ -22,6 +22,7 @@ const app = (id: string, over: Partial<HostedApp> = {}): HostedApp => ({
 	stopAfterDays: 7,
 	runsOn: { id: "box", name: "box", online: true },
 	status: "live",
+	error: null,
 	uptime: { days: [], percent: 99.5 },
 	updatedAt: "2026-12-30T10:00:00Z",
 	...over,

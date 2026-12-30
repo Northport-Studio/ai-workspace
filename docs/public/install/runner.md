@@ -110,8 +110,13 @@ Plus what your own builds and browser tests need. Monitors, cron checks and insi
 On any machine (Yard for desktop does the same when you press **Connect
 this computer**):
 
-```sh
-curl -fsSL https://api.useyard.app/install.sh | sh     # Windows: irm https://api.useyard.app/install.ps1 | iex
+```sh tab="macOS and Linux"
+curl -fsSL https://api.useyard.app/install.sh | sh
+yard connect
+```
+
+```sh tab="Windows"
+irm https://api.useyard.app/install.ps1 | iex
 yard connect
 ```
 

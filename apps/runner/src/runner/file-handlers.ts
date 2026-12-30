@@ -147,7 +147,7 @@ export function registerFileHandlers(this: Runner): void {
 	});
 	r.method("git.log", async (p) => {
 		const { root, spec } = await this.rooted(p.root);
-		return { commits: await this.gitOps.log(spec, root, p.limit, p.range) };
+		return { commits: await this.gitOps.log(spec, root, p.limit, p.range, p.path) };
 	});
 	r.method("git.files", async (p) => {
 		// A workspace's or container's own directory is listed as it is on disk: its history repo tracks only the

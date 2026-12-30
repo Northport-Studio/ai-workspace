@@ -417,7 +417,8 @@ export const runnerMethods = {
 	),
 
 	"git.status": defineMethod(z.object({ root: RootRef, base: z.string().optional() }), GitStatus),
-	"git.log": defineMethod(z.object({ root: RootRef, limit: z.number().int().default(50), range: z.string().optional() }), z.object({ commits: z.array(GitCommit) })),
+	/** `path`: only the commits that changed it (a file's or a folder's versions, `files-versions@1`). */
+	"git.log": defineMethod(z.object({ root: RootRef, limit: z.number().int().default(50), range: z.string().optional(), path: z.string().min(1).max(1000).optional() }), z.object({ commits: z.array(GitCommit) })),
 	"git.files": defineMethod(z.object({ root: RootRef }), z.object({ files: z.array(z.string()), truncated: z.boolean() })),
 	/** A file as it is at a ref (`git show <ref>:<path>`), read through the box. Binary or too large comes back without text. */
 	"git.show": defineMethod(z.object({ root: RootRef, ref: z.string().max(300), path: z.string().max(1000) }), z.object({ exists: z.boolean(), text: z.string().nullable(), size: z.number().int(), truncated: z.boolean(), sha: z.string().nullable() })),

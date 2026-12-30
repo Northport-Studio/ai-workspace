@@ -108,3 +108,84 @@ describe("deploying a demo", () => {
 		expect(((await res.json()) as { status: string }).status).toBe("stopped");
 	});
 });
+
+describe("running a bundle on its runner (A72) and opening it (A70)", () => {
+	const yaml = "schema: yard/app@1\nname: remap\nsource:\n  repo: remap\nbuild:\n  kind: service\n  start: bun start\n  ports:\n    - port: 3000\n  env:\n    MODE: demo\n    KEY: '{{secret:KEY}}'\naccess: password\npersistence: keep\n";
+	let appId = "";
+	const calls: { runner: string; method: string; params: Record<string, unknown> }[] = [];
+	const settle = () => new Promise((r) => setTimeout(r, 30));
+
+	beforeAll(async () => {
+		t.deps.links.capabilities = () => ({ ...caps, features: ["objects@1"], hosting: { docker: true, maxApps: 5, volumes: true, proxyLog: true } });
+		await t.deps.db.update(runner).set({ hostingEnabled: true, hostingDomain: "northport.run" }).where(eq(runner.id, laptopId));
+		t.deps.links.call = (async (id: string, method: string, params: Record<string, unknown>) => {
+				calls.push({ runner: id, method, params });
+				if (method === "objects.create") return { kind: "app", path: `.yard/apps/${params.stem as string}.app`, name: `${params.stem as string}.app`, stem: params.stem, title: params.title, madeBy: null, id: null, mtimeMs: 1, broken: false };
+				if (method === "objects.read") return { content: yaml, encoding: "utf8", size: yaml.length, truncated: false, mtimeMs: 5, schema: "yard/app@1" };
+				if (method === "objects.write") return { ok: true, size: 50, mtimeMs: 6 };
+				if (method === "container.sourceArchive") return { sha: "abc123" };
+				if (method === "app.start" || method === "app.restart") return { instanceId: params.instanceId, state: "running", error: null, sourceSha: "abc123" };
+				if (method === "app.logs") return { lines: params.stream === "proxy" ? [{ seq: 1, t: 2, stream: "system", text: "GET / → 200 · 3 ms" }] : [{ seq: 1, t: 1, stream: "run", text: "listening" }] };
+				return { ok: true };
+			}) as never;
+		const res = await ada.post(`/v1/projects/${wsId}/apps`, { runsOn: hostId, subdomain: "tide", access: "password", password: "open sesame", persistence: "keep", title: "Tide" });
+		appId = ((await res.json()) as DeployResult).app.id;
+		await settle();
+	});
+
+	test("a deploy packs the source on the home runner and starts it there, with its saves and a team host", async () => {
+		const start = calls.find((c) => c.method === "app.start")!;
+		expect(start.runner).toBe(hostId);
+		expect(start.params).toMatchObject({ instanceId: `bnd_${appId}`, source: { url: "local:abc123", sha: "abc123" }, hosts: [{ host: "tide.northport.run", visibility: "team" }], env: { MODE: "demo" } });
+		expect((start.params.volumes as { path: string }[]).map((v) => v.path)).toEqual(["/data/saves"]);
+		expect(JSON.stringify(start.params.notices)).toContain("KEY");
+		const [row] = await t.deps.db.select().from(app).where(eq(app.objectId, appId));
+		expect(row).toMatchObject({ status: "live", sourceSha: "abc123" });
+	});
+
+	test("restart, the deploys history and the logs by stream", async () => {
+		expect((await ada.post(`/v1/apps/${appId}/restart`, {})).status).toBe(200);
+		await settle();
+		expect(calls.some((c) => c.method === "app.restart")).toBe(true);
+		const { deploys } = (await (await ada.get(`/v1/apps/${appId}/deploys`)).json()) as { deploys: { kind: string; status: string }[] };
+		expect(deploys.map((d) => d.kind)).toEqual(["restart", "deploy"]);
+		expect(deploys.every((d) => d.status === "live")).toBe(true);
+		const app1 = (await (await ada.get(`/v1/apps/${appId}/logs`)).json()) as { lines: { text: string }[] };
+		expect(app1.lines.map((l) => l.text)).toEqual(["listening"]);
+		const proxy = (await (await ada.get(`/v1/apps/${appId}/logs?stream=proxy`)).json()) as { lines: { text: string }[] };
+		expect(proxy.lines.map((l) => l.text)).toEqual(["GET / → 200 · 3 ms"]);
+	});
+
+	test("the gate says a password is asked; a wrong one is refused, the right one opens only this app", async () => {
+		const gate = (await (await t.request(`/v1/hosted/apps/gate?url=${encodeURIComponent("https://tide.northport.run/x")}`)).json()) as { access: string; title: string };
+		expect(gate).toMatchObject({ access: "password", title: "Tide" });
+		expect((await t.request("/v1/hosted/apps/unlock", { method: "POST", json: { url: "https://tide.northport.run/", password: "nope" } })).status).toBe(403);
+		const ok = await t.request("/v1/hosted/apps/unlock", { method: "POST", json: { url: "https://tide.northport.run/x", password: "open sesame" } });
+		expect(ok.status).toBe(200);
+		const { redirect } = (await ok.json()) as { redirect: string };
+		const ticket = new URL(redirect).searchParams.get("ticket")!;
+		expect(await t.deps.apps.checkTicket(ticket, "tide.northport.run", hostId)).toEqual({ userId: `guest:${appId}` });
+		expect(await t.deps.apps.checkTicket(ticket, "tide.northport.run", laptopId)).toBeNull();
+	});
+
+	test("a member gets a ticket for an org app's address", async () => {
+		const res = await ada.post("/v1/hosted/auth/ticket", { url: "https://tide.northport.run/" });
+		expect(res.status).toBe(200);
+	});
+
+	test("move: saves go through the bucket, then it starts on the other runner", async () => {
+		const signed: string[] = [];
+		t.deps.storage.sign = (async (_w: unknown, method: string, key: string) => {
+			signed.push(`${method} ${key}`);
+			return `https://bucket.test/${key}?${method}`;
+		}) as typeof t.deps.storage.sign;
+		const res = await ada.post(`/v1/apps/${appId}/move`, { runnerId: laptopId });
+		expect(res.status).toBe(200);
+		await settle();
+		const order = calls.filter((c) => ["app.stop", "app.volume.export", "app.volume.import", "app.start"].includes(c.method)).slice(-4).map((c) => `${c.runner === hostId ? "host" : "laptop"} ${c.method}`);
+		expect(order).toEqual(["host app.stop", "host app.volume.export", "laptop app.volume.import", "laptop app.start"]);
+		const [row] = await t.deps.db.select().from(app).where(eq(app.objectId, appId));
+		expect(row?.runsOn).toBe(laptopId);
+		expect(signed.some((s) => s.startsWith("PUT ") && s.includes("/saves/"))).toBe(true);
+	});
+});

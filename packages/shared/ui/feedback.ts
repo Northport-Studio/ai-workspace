@@ -7,6 +7,7 @@ export { default as Alert, type AlertTone } from "./feedback/Alert.svelte";
 export { default as Progress } from "./feedback/Progress.svelte";
 export { default as Toast, type ToastTone } from "./feedback/Toast.svelte";
 export { default as ToastHost, type ToastEntry } from "./feedback/ToastHost.svelte";
+export { default as UndoToast } from "./feedback/UndoToast.svelte";
 export { default as ConfirmDelete } from "./feedback/ConfirmDelete.svelte";
 export { default as SplitButton, type SplitItem } from "./SplitButton.svelte";
 export { default as Toolbar } from "./Toolbar.svelte";

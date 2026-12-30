@@ -4,12 +4,13 @@ slug: install/desktop
 description: Use your own Mac or Windows PC as your Yard computer, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-12-11
+updated: 2026-12-30
 covers:
   - apps/runner/src/cli/connect.ts
   - apps/desktop/src/**
   - apps/web/src/lib/runners/DesktopDownloadsLive.svelte
   - apps/desktop/src-tauri/src/main.rs
+  - packages/shared/src/commands.ts
   - apps/runner/src/desktop/*.ts
   - apps/runner/src/control/*.ts
   - apps/runner/src/deps/*.ts
@@ -165,6 +166,40 @@ background). When Docker is the problem (stopped, missing, WSL or
 virtualization), that card sits right under the error with **Run without
 containers**. The same switch on the command line is `yard runner config set
 mode direct` ([the computer's direct mode](/docs/install/runner)).
+
+## The menu bar {#menu}
+
+The app has a menu bar with **Yard**, **File**, **Edit**, **View**, **Item**,
+**Agent**, **Window** and **Help**. Most of it opens Yard in your browser on the
+right page: **Item → Inbox** opens your inbox, **Help → Docs** these docs, **Help
+→ What's new** the latest changes and **Help → Send feedback** the feedback form.
+A few work in the app itself:
+
+- **Yard → Settings** (⌘,) opens the app's settings.
+- **Agent → Run last project locally** (⌘R) runs the last project on this computer
+  again; with none yet, it opens **Local runs**.
+- **Yard → Quit Yard** (⌘Q) closes the app. Your workspaces stay online.
+
+To open Yard in its own window instead of your browser, turn on **Settings →
+Opening Yard → Open Yard in a window**. It is off by default. **Window → Open Yard
+in a window** opens that window whichever you chose.
+
+### Check the menu yourself {#menu-check}
+
+After a change to the menu, check by hand on a Mac or Windows PC:
+
+1. Start the app and sign in. The menu bar shows the eight menus in the order
+   above; **Help** holds **Send feedback**, **Keyboard shortcuts**, **Docs** and
+   **What's new**.
+2. Press ⌘, (Ctrl+, on Windows): the app shows **Settings**.
+3. Choose **Item → Inbox**: your browser opens on your organization's inbox.
+4. Choose **Help → Docs**: your browser opens these docs.
+5. Press ⌘R: the last project runs here, or **Local runs** opens.
+6. Turn on **Open Yard in a window** and choose **Item → Inbox** again: a
+   window titled **Yard** opens on the inbox instead of the browser. Close it;
+   the app keeps running. Turn the setting off again.
+7. Press ⌘Q: the app closes, and **This computer** in Yard still shows the
+   computer online.
 
 ## Updates
 

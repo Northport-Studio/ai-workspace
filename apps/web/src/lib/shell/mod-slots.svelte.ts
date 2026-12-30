@@ -1,13 +1,20 @@
 /**
- * The shell's ModNavHooks slots (plan F38): what mods add to the frame. `rail.app` is an app button on the rail (after
- * Yard's own); `sidebar.section` is a section of the sidebar (after Saved views). A mod's rows come from `mod.json`'s
- * `nav` (`#lib/workspace/mod-nav.ts`): rows placed `top` go on the rail, the rest in the mod's sidebar section.
- * Whoever knows a project's mods (its session) fills them in; the shell only draws what is there.
+ * The shell's mod slots (plans F38, F47): what mods add to the frame.
+ *
+ * - `rail.app`: an app button on the rail (after Yard's own).
+ * - `sidebar.section`: a section of the sidebar (after Saved views).
+ * - `topbar.action`: a button in the top bar; `statusbar.item`: an item in the status bar; `panel.tab`: a tab of the
+ *   right panel. Each is a mod's view of that slot (`view`, its registry key) or a link (`href`).
+ * - `phone.more`: a row of the phone's More sheet (a nav row marked `phone: true`).
+ *
+ * A mod's rows come from `mod.json`'s `nav` (`#lib/workspace/mod-nav.ts`): rows placed `top` go on the rail, the rest
+ * in the mod's sidebar section, and those marked `phone` in the More sheet too. Whoever knows a project's mods (its
+ * session) fills them in; the shell only draws what is there, each part with `data-slot` for the inspect layer.
  */
 import type { IconName } from "@yard/shared/ui/icons.ts";
 import type { NavRow } from "#lib/workspace/mod-nav.ts";
 
-export type ModSlot = "rail.app" | "sidebar.section";
+export type ModSlot = keyof ModSlotEntries;
 
 export interface ModRailApp {
 	key: string;
@@ -25,36 +32,105 @@ export interface ModSection {
 	rows: { key: string; label: string; icon: IconName; href: string; count?: number; current?: boolean }[];
 }
 
+/** A top bar action, a status bar item or a right panel tab a mod adds. */
+export interface ModItem {
+	key: string;
+	mod: string;
+	label: string;
+	icon: IconName;
+	/** Where it goes when pressed (a link item). */
+	href?: string;
+	/** The mod's view drawn in it (`<mod>/<id>` in the view registry). */
+	view?: string;
+	count?: number;
+}
+
+/** A row of the phone's More sheet. */
+export interface ModPhoneRow {
+	key: string;
+	mod: string;
+	label: string;
+	icon: IconName;
+	href: string;
+	count?: number;
+	current?: boolean;
+}
+
 export interface ModSlotEntries {
 	"rail.app": ModRailApp;
 	"sidebar.section": ModSection;
+	"topbar.action": ModItem;
+	"statusbar.item": ModItem;
+	"panel.tab": ModItem;
+	"phone.more": ModPhoneRow;
 }
 
-/** The mods' entries of both slots, by who gave them (a project's session, a test). */
+export const MOD_SLOTS: readonly ModSlot[] = ["rail.app", "sidebar.section", "topbar.action", "statusbar.item", "panel.tab", "phone.more"];
+
+type Given = { [S in ModSlot]?: ModSlotEntries[S][] };
+
+/** The mods' entries of every slot, by who gave them (a project's session, a test). */
 export class ModSlots {
-	#by = $state.raw<Record<string, { rail: ModRailApp[]; sections: ModSection[] }>>({});
+	#by = $state.raw<Record<string, Given>>({});
+
+	/** Every entry of one slot, in the order their sources gave them. */
+	entries<S extends ModSlot>(slot: S): ModSlotEntries[S][] {
+		return Object.values(this.#by).flatMap((e) => (e[slot] ?? []) as ModSlotEntries[S][]);
+	}
 
 	get railApps(): ModRailApp[] {
-		return Object.values(this.#by).flatMap((e) => e.rail);
+		return this.entries("rail.app");
 	}
 
 	get sections(): ModSection[] {
-		return Object.values(this.#by).flatMap((e) => e.sections);
+		return this.entries("sidebar.section");
 	}
 
-	/** Puts `source`'s entries in, in place of what it gave before. Returns the take-back. */
-	set(source: string, entries: { rail?: ModRailApp[]; sections?: ModSection[] }): () => void {
-		this.#by = { ...this.#by, [source]: { rail: entries.rail ?? [], sections: entries.sections ?? [] } };
+	get phoneRows(): ModPhoneRow[] {
+		return this.entries("phone.more");
+	}
+
+	/** Which mods fill a slot now (for the inspect layer's label and its switch). */
+	modsIn(slot: ModSlot): string[] {
+		return [...new Set(this.entries(slot).map((e) => e.mod))];
+	}
+
+	/**
+	 * Puts `source`'s entries in, in place of what it gave before. Returns the take-back. `rail` and `sections` are
+	 * the first two slots' older names.
+	 */
+	set(source: string, entries: Given & { rail?: ModRailApp[]; sections?: ModSection[] }): () => void {
+		const { rail, sections, ...rest } = entries;
+		const given: Given = { ...rest };
+		if (rail) given["rail.app"] = [...(given["rail.app"] ?? []), ...rail];
+		if (sections) given["sidebar.section"] = [...(given["sidebar.section"] ?? []), ...sections];
+		this.#by = { ...this.#by, [source]: given };
 		return () => {
-			const { [source]: _gone, ...rest } = this.#by;
-			this.#by = rest;
+			const { [source]: _gone, ...left } = this.#by;
+			this.#by = left;
 		};
 	}
 
-	/** A project's mod rows (`navRows`) into the slots: `top` rows on the rail, the rest one sidebar section per mod. */
+	/** Adds entries to one slot for `source`, beside what it gave the other slots. Returns the take-back of these. */
+	add<S extends ModSlot>(source: string, slot: S, items: ModSlotEntries[S][]): () => void {
+		const mine = this.#by[source] ?? {};
+		this.#by = { ...this.#by, [source]: { ...mine, [slot]: [...((mine[slot] ?? []) as ModSlotEntries[S][]), ...items] } };
+		return () => {
+			const now = this.#by[source];
+			if (!now) return;
+			const left = ((now[slot] ?? []) as ModSlotEntries[S][]).filter((e) => !items.includes(e));
+			this.#by = { ...this.#by, [source]: { ...now, [slot]: left } };
+		};
+	}
+
+	/**
+	 * A project's mod rows (`navRows`) into the slots: `top` rows on the rail, the rest one sidebar section per mod,
+	 * and every row marked `phone` in the More sheet as well.
+	 */
 	setRows(source: string, rows: readonly NavRow[]): () => void {
 		const rail: ModRailApp[] = [];
 		const sections = new Map<string, ModSection>();
+		const phone: ModPhoneRow[] = [];
 		for (const row of rows) {
 			if (row.where === "top") rail.push({ key: row.key, mod: row.mod, label: row.label, icon: row.icon, href: row.href, count: row.badge?.count });
 			else {
@@ -62,7 +138,8 @@ export class ModSlots {
 				section.rows.push({ key: row.key, label: row.label, icon: row.icon, href: row.href, count: row.badge?.count, current: row.current });
 				sections.set(row.mod, section);
 			}
+			if (row.phone) phone.push({ key: row.key, mod: row.mod, label: row.label, icon: row.icon, href: row.href, count: row.badge?.count, current: row.current });
 		}
-		return this.set(source, { rail, sections: [...sections.values()] });
+		return this.set(source, { "rail.app": rail, "sidebar.section": [...sections.values()], "phone.more": phone });
 	}
 }

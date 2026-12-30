@@ -4,13 +4,21 @@
  * its address is `<subdomain>.<the org's hosting domain>` (`remap.northport.run`). The list shows the apps, the runners
  * that host them and 14 days of uptime (`app_uptime_bucket`); the Deploy panel makes a demo or deploys one again.
  *
- * A deploy here records what is to run where and says which steps are left: the runner starting the bundle and the
- * edge pointing the address at it is the hosting step (A72), which reads the same rows. An app whose runner is offline
- * or has no hosting waits for it (`waiting`).
+ * A deploy records what is to run where, then has the runner start the bundle (A72, `lib/hosted-apps.ts`): restart,
+ * stop, wake, logs (the app's and the proxy's), the Deploys history and a move to another runner with the saves. An
+ * app whose runner is offline or has no hosting waits for it (`waiting`). `/open-app` asks `gate` what an address
+ * needs, and a password app is opened with `unlock` (A70).
  */
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
 import {
+	AppDeployList,
+	AppGate,
+	AppLogsQuery,
+	AppUnlockRequest,
+	AppUnlockResult,
+	HostedAppLogs,
+	MoveAppRequest,
 	type DeployRequest,
 	DeployRequest as DeployBody,
 	DeployResult,
@@ -29,14 +37,15 @@ import { OBJECTS_FEATURE } from "@yard/shared/protocol";
 import { and, count, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { hashPassword } from "../auth/password.ts";
+import { dummyVerify, hashPassword, verifyPassword } from "../auth/password.ts";
 import { app, appUptimeBucket, object, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { bundleByHost, HostedBundles } from "../lib/hosted-apps.ts";
 import { projectKeys } from "../lib/items/query.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgMember } from "../lib/scope.ts";
 import { requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
-import { requireAuth } from "../middleware/auth.ts";
+import { clientIp, requireAuth } from "../middleware/auth.ts";
 import { liveRunnerWith, runnerCall } from "./objects.ts";
 
 const tags = ["hosted-apps"];
@@ -54,6 +63,15 @@ const get = createRoute({ method: "get", path: "/apps/{id}", tags, summary: "One
 const uptime = createRoute({ method: "get", path: "/apps/{id}/uptime", tags, summary: "An app's uptime by day, the last 14 days", request: { params: idParam }, responses: { 200: jsonRes(UptimeSeries), ...errorResponses } });
 const deploy = createRoute({ method: "post", path: "/apps/{id}/deploy", tags, summary: "Deploy an app again, with its settings changed", request: { params: idParam, body: jsonBody(DeployBody) }, responses: { 200: jsonRes(DeployResult), ...errorResponses } });
 const stop = createRoute({ method: "post", path: "/apps/{id}/stop", tags, summary: "Stop an app (its address answers that it is stopped)", request: { params: idParam }, responses: { 200: jsonRes(HostedApp), ...errorResponses } });
+const restart = createRoute({ method: "post", path: "/apps/{id}/restart", tags, summary: "Start an app again on its runner, from a fresh source", request: { params: idParam }, responses: { 200: jsonRes(HostedApp), ...errorResponses } });
+const wake = createRoute({ method: "post", path: "/apps/{id}/wake", tags, summary: "Start a stopped or sleeping app on its runner", request: { params: idParam }, responses: { 200: jsonRes(HostedApp), ...errorResponses } });
+const move = createRoute({ method: "post", path: "/apps/{id}/move", tags, summary: "Move an app to another runner of the organization, with its saves", request: { params: idParam, body: jsonBody(MoveAppRequest) }, responses: { 200: jsonRes(HostedApp), ...errorResponses } });
+const logs = createRoute({ method: "get", path: "/apps/{id}/logs", tags, summary: "An app's log on its runner: its own lines or the proxy's", request: { params: idParam, query: AppLogsQuery }, responses: { 200: jsonRes(HostedAppLogs), ...errorResponses } });
+const deploys = createRoute({ method: "get", path: "/apps/{id}/deploys", tags, summary: "An app's starts, newest first (the last 50)", request: { params: idParam }, responses: { 200: jsonRes(AppDeployList), ...errorResponses } });
+const gate = createRoute({ method: "get", path: "/hosted/apps/gate", tags, summary: "What opening an app address needs: a sign-in, a password, or nothing", request: { query: z.object({ url: z.string().max(2000) }) }, responses: { 200: jsonRes(AppGate), ...errorResponses } });
+const unlock = createRoute({ method: "post", path: "/hosted/apps/unlock", tags, summary: "Open a password app with its password: a ticket for its address", request: { body: jsonBody(AppUnlockRequest) }, responses: { 200: jsonRes(AppUnlockResult), ...errorResponses } });
+/** Wrong passwords per address and per client before a pause. */
+const UNLOCK_LIMIT = { max: 10, windowMs: 15 * 60_000 };
 const available = createRoute({ method: "get", path: "/hosting/subdomains/{sub}/available", tags, summary: "Whether a subdomain of the org's hosting domain is free", request: { params: z.object({ sub: z.string().max(100) }), query: SubdomainQuery }, responses: { 200: jsonRes(SubdomainAvailability), ...errorResponses } });
 
 type AppRow = typeof app.$inferSelect;
@@ -98,6 +116,14 @@ export function deploySteps(state: "deploying" | "waiting", channel: string | nu
 
 export function registerHostedAppRoutes(v1: App, deps: AppDeps): void {
 	const { db, links } = deps;
+	const bundles = new HostedBundles(deps);
+	bundles.install();
+	deps.hosting.jobs.push(() => bundles.startJobs());
+	/** A deploy goes on without the caller: its end comes as the app's status. */
+	const launch = (row: AppRow, userId: string) =>
+		void bundles.start(row, "deploy", userId).catch(async (err) => {
+			await db.update(app).set({ status: "crashing", error: err instanceof Error ? err.message : String(err) }).where(eq(app.objectId, row.objectId));
+		});
 
 	const orgRunners = (orgId: string) => db.select().from(runner).where(eq(runner.orgId, orgId));
 
@@ -170,6 +196,7 @@ export function registerHostedAppRoutes(v1: App, deps: AppDeps): void {
 				stopAfterDays: r.stopAfterDays,
 				runsOn: on ? { id: on.id, name: on.displayName ?? on.name, online } : null,
 				status,
+				error: status === "crashing" ? r.error : null,
 				uptime: up.get(r.objectId) ?? uptimeDays([]),
 				updatedAt: r.updatedAt.toISOString(),
 			};
@@ -286,6 +313,7 @@ export function registerHostedAppRoutes(v1: App, deps: AppDeps): void {
 				status,
 			})
 			.returning();
+		if (ready) launch(row!, scope.auth.user.id);
 		const [dto] = await dtos([row!], await orgRunners(scope.org.id));
 		return c.json({ app: dto!, steps: deploySteps(status, null) }, 200);
 	});
@@ -311,15 +339,86 @@ export function registerHostedAppRoutes(v1: App, deps: AppDeps): void {
 			.set({ subdomain: body.subdomain, access: body.access, passwordHash, persistence: body.persistence, seedPath: body.persistence === "reset_daily" ? "seed" : null, stopAfterDays: body.stopAfterDays ?? null, runsOn: on.id, status, updatedAt: new Date() })
 			.where(eq(app.objectId, row.objectId))
 			.returning();
+		if (ready) launch(updated!, scope.auth.user.id);
 		const [dto] = await dtos([updated!], await orgRunners(scope.org.id));
 		return c.json({ app: dto!, steps: deploySteps(status, null) }, 200);
 	});
 
 	v1.openapi(stop, async (c) => {
 		const { row, scope } = await appFor(c, c.req.valid("param").id, "edit");
-		const [updated] = await db.update(app).set({ status: "stopped", updatedAt: new Date() }).where(eq(app.objectId, row.objectId)).returning();
-		const [dto] = await dtos([updated!], await orgRunners(scope.org.id));
+		const updated = await bundles.stop(row);
+		const [dto] = await dtos([updated], await orgRunners(scope.org.id));
 		return c.json(dto!, 200);
+	});
+
+	v1.openapi(restart, async (c) => {
+		const { row, scope } = await appFor(c, c.req.valid("param").id, "edit");
+		const updated = await bundles.start(row, "restart", scope.auth.user.id, { restart: true });
+		const [dto] = await dtos([updated], await orgRunners(scope.org.id));
+		return c.json(dto!, 200);
+	});
+
+	v1.openapi(wake, async (c) => {
+		const { row, scope } = await appFor(c, c.req.valid("param").id, "edit");
+		const updated = await bundles.start(row, "wake", scope.auth.user.id);
+		const [dto] = await dtos([updated], await orgRunners(scope.org.id));
+		return c.json(dto!, 200);
+	});
+
+	v1.openapi(move, async (c) => {
+		const { row, scope } = await appFor(c, c.req.valid("param").id, "edit");
+		const { runner: to } = await target(scope.org.id, c.req.valid("json").runnerId);
+		const updated = await bundles.move(row, to, scope.auth.user.id);
+		const [dto] = await dtos([updated], await orgRunners(scope.org.id));
+		return c.json(dto!, 200);
+	});
+
+	v1.openapi(logs, async (c) => {
+		const { row } = await appFor(c, c.req.valid("param").id, "view");
+		const q = c.req.valid("query");
+		return c.json(await bundles.logs(row, q.stream, q.since, q.tail), 200);
+	});
+
+	v1.openapi(deploys, async (c) => {
+		const { row } = await appFor(c, c.req.valid("param").id, "view");
+		return c.json({ deploys: await bundles.deploys(row.objectId) }, 200);
+	});
+
+	/** The address an `/open-app` link is for; an unknown one is a 404, like an app of another org. */
+	const hostOf = (raw: string): URL => {
+		try {
+			const url = new URL(raw);
+			if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("scheme");
+			return url;
+		} catch {
+			throw new RequestError(400, "invalid_url", "Not an app address.");
+		}
+	};
+
+	v1.openapi(gate, async (c) => {
+		const url = hostOf(c.req.valid("query").url);
+		const found = await bundleByHost(db, url.hostname);
+		// Unknown here: a project's own preview, which asks for a sign-in like an `org` app.
+		if (!found) return c.json({ title: "", access: "org" as const, host: url.hostname.toLowerCase() }, 200);
+		// An org app's name is only for its members.
+		return c.json({ title: found.access === "org" ? "" : found.title, access: found.access, host: url.hostname.toLowerCase() }, 200);
+	});
+
+	v1.openapi(unlock, async (c) => {
+		const body = c.req.valid("json");
+		const url = hostOf(body.url);
+		const host = url.hostname.toLowerCase();
+		await deps.limiter.check(`app-unlock:ip:${clientIp(c)}`, UNLOCK_LIMIT);
+		await deps.limiter.check(`app-unlock:host:${host}`, UNLOCK_LIMIT);
+		const found = await bundleByHost(db, host);
+		const ok = found?.access === "password" && found.passwordHash ? await verifyPassword(body.password, found.passwordHash) : (await dummyVerify(body.password), false);
+		if (!ok || !found) {
+			await deps.limiter.record(`app-unlock:ip:${clientIp(c)}`);
+			await deps.limiter.record(`app-unlock:host:${host}`);
+			throw new RequestError(403, "wrong_password", "That password does not open this app.");
+		}
+		const { redirect } = await deps.apps.mintGuestTicket(found.appId, url.toString());
+		return c.json({ redirect }, 200);
 	});
 
 	v1.openapi(available, async (c) => {

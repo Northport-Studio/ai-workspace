@@ -1,0 +1,50 @@
+<script lang="ts">
+	import type { ComponentProps } from "svelte";
+	import { StatusBar, StatusItem } from "@yard/shared/ui";
+	import type { StatusbarItem } from "./panel/slots.svelte.ts";
+	import { SYNC_LABEL, type SyncState } from "./panel/status.svelte.ts";
+	import RunLocation from "./RunLocation.svelte";
+
+	/**
+	 * The shell's status bar (plan F41, Pane's `.p-statusbar`): the scope, whether the app is in sync, where runs go,
+	 * the computers online, the branch (when the page has one) and what is running; on the right the
+	 * `statusbar.item` slot, the shortcuts, and the sidebar's toggle when it is not docked.
+	 */
+	interface Props {
+		scope: string;
+		sync: SyncState;
+		onsync?: () => void;
+		runLocation: ComponentProps<typeof RunLocation>;
+		computers: { online: number; total: number; loaded: boolean };
+		oncomputers: () => void;
+		running: number;
+		branch?: string | null;
+		slotItems?: readonly StatusbarItem[];
+		helpKeys?: string;
+		onhelp: () => void;
+		sidebarDocked: boolean;
+		ontogglesidebar: () => void;
+	}
+
+	let { scope, sync, onsync, runLocation, computers, oncomputers, running, branch = null, slotItems = [], helpKeys, onhelp, sidebarDocked, ontogglesidebar }: Props = $props();
+
+	const syncShown = $derived(SYNC_LABEL[sync]);
+</script>
+
+<StatusBar data-mount="status">
+	<StatusItem icon="layout-dashboard" label={scope} />
+	<StatusItem icon={syncShown.icon} label={syncShown.label} tone={syncShown.tone} data-sync={sync} onpress={sync === "synced" ? undefined : onsync} />
+	<RunLocation {...runLocation} />
+	{#if computers.loaded}
+		<StatusItem icon="server" label={computers.total ? `${computers.online}/${computers.total} computers` : "No computers"} tone={computers.total && !computers.online ? "warn" : undefined} onpress={oncomputers} />
+	{/if}
+	{#if branch}<StatusItem icon="git-branch" label={branch} />{/if}
+	{#if running}<StatusItem icon="loader-circle" label="{running} running" />{/if}
+	{#snippet right()}
+		{#each slotItems as item (item.key)}
+			<StatusItem icon={item.icon} label={item.label} tone={item.tone} onpress={item.onpress} />
+		{/each}
+		<StatusItem icon="circle-help" label={helpKeys ? `Shortcuts ${helpKeys}` : "Shortcuts"} onpress={onhelp} />
+		{#if !sidebarDocked}<StatusItem icon="panel-left" label="Sidebar" onpress={ontogglesidebar} />{/if}
+	{/snippet}
+</StatusBar>

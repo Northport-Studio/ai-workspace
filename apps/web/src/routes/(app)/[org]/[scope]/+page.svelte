@@ -1,16 +1,25 @@
 <script lang="ts">
+	import { page } from "$app/state";
 	import { Count, Icon } from "@yard/shared/ui";
 	import { PLACES } from "#lib/shell/places.ts";
-	import { getShellState } from "#lib/shell/shell.svelte.ts";
+	import { getShellState, hueOf } from "#lib/shell/shell.svelte.ts";
+	import OrgHome from "./OrgHome.svelte";
+	import { OrgHomeState } from "./org-home.svelte.ts";
 
-	// The scope's Home (plan F37): its places, with what each has open.
+	// The scope's Home (plan F37): its places, with what each has open. All projects' Home is the org home (plan O2).
 	const shell = getShellState();
 	const places = $derived(PLACES.filter((p) => p.id !== "home" && !shell?.frame.hiddenRail.includes(p.id)));
+	const orgHome = new OrgHomeState(page.params.org!);
+	$effect(() => {
+		if (page.params.scope === "all") void orgHome.load();
+	});
 </script>
 
-<svelte:head><title>{shell?.currentScope.name ?? "Home"} · Yard</title></svelte:head>
+<svelte:head><title>{page.params.scope === "all" ? (orgHome.home?.org.name ?? "Home") : (shell?.currentScope.name ?? "Home")} · Yard</title></svelte:head>
 
-{#if shell}
+{#if page.params.scope === "all"}
+	<OrgHome org={page.params.org!} home={orgHome.home} loading={orgHome.loading} error={orgHome.error} orderError={orgHome.orderError} hue={hueOf} onretry={() => void orgHome.load()} onmove={(id, before) => void orgHome.move(id, before)} />
+{:else if shell}
 	<div class="p-main-head">
 		<div class="p-main-title">
 			<span class={["p-pdot", shell.currentScope.hue === null ? "all" : `p-hue${shell.currentScope.hue}`]} aria-hidden="true"></span>

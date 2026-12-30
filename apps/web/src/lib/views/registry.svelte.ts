@@ -3,7 +3,7 @@
  * they load (plan 3) and Yard's own features register theirs as built-in mods (plan 5); a slot only asks here.
  * docs/public/mods/views.md.
  */
-import { normalizeComponent, normalizeView, type ComponentDef, type ViewDef, type ViewSlot } from "@yard/shared/view";
+import { deprecatedSlots, fitsSlot, normalizeComponent, normalizeView, SLOT_ALIASES, type ComponentDef, type ViewDef, type ViewSlot } from "@yard/shared/view";
 import { registerCoreActions } from "./core-actions.ts";
 
 export interface RegisteredView {
@@ -46,7 +46,20 @@ export class ViewRegistry {
 		const key = `${mod}/${id ?? view.id ?? view.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 		const entry = { key, mod, view: { ...view, id: key } };
 		this.#views = [...this.#views.filter((v) => v.key !== key), entry];
+		this.#noteRenamed(mod, view.slots);
 		return entry;
+	}
+
+	/** Mods already told that a slot of theirs was renamed (once each). */
+	readonly #noted = new Set<string>();
+
+	/** A view in an old slot name still shows (in the slot's new name); the mod's author is told once, in development. */
+	#noteRenamed(mod: string, slots: readonly ViewSlot[]): void {
+		const old = deprecatedSlots(slots);
+		if (!old.length || this.#noted.has(mod)) return;
+		this.#noted.add(mod);
+		if (!import.meta.env?.DEV) return;
+		console.info(`[mods] ${mod}: slot ${old.map((s) => `"${s}" is now "${SLOT_ALIASES[s]}"`).join(", ")}; the old name keeps working.`);
 	}
 
 	/** Takes every view, component and action of a mod away (it was turned off or removed). */
@@ -102,9 +115,9 @@ export class ViewRegistry {
 		return this.#network.get(mod) ?? [];
 	}
 
-	/** The views that fit a slot, in the order they were registered. */
+	/** The views that fit a slot, in the order they were registered. A renamed slot's old and new names are the same slot. */
 	forSlot(slot: ViewSlot): RegisteredView[] {
-		return this.#views.filter((v) => v.view.slots.includes(slot));
+		return this.#views.filter((v) => fitsSlot(v.view.slots, slot));
 	}
 
 	get views(): readonly RegisteredView[] {

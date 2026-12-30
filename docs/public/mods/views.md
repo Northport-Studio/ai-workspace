@@ -5,7 +5,7 @@ description: Show a list, a chart, stat boxes, a drawing, a laid-out dashboard, 
 section: Reference
 group: Mods
 order: 4
-updated: 2026-12-12
+updated: 2026-12-30
 covers:
   - apps/web/src/lib/chat/AgentReply.svelte
   - scripts/lib/stateless.ts
@@ -50,7 +50,17 @@ body:
 
 ## Slots
 
-A view says which slots it fits with `slot`. The slots are `sidebar.section`, `pane.tab`, `project.tab`, `project.overview.card`, `home.card`, `doc.block`, `chat.card`, `canvas.block`, `entity.hover`, `settings.section` and `everything.view`. On a phone the same slots use the phone layout.
+A view says which slots it fits with `slot`. The slots are:
+
+- `rail.app`: an app on the left rail, with its own page.
+- `sidebar.section`: a section of the sidebar.
+- `topbar.action`: a button in the top bar.
+- `statusbar.item`: a short item in the status bar at the bottom.
+- `panel.tab`: a tab of the right panel.
+- `files.view`: a way to show a folder in Files.
+- `project.tab`, `project.overview.card`, `home.card`, `doc.block`, `chat.card`, `canvas.block`, `entity.hover`, `nav.hover` and `settings.section`.
+
+Two slots were renamed: `pane.tab` is now `panel.tab`, and `everything.view` is now `files.view`. A view that still says the old name is shown in the new slot, and the Mods page notes the old name. On a phone the same slots use the phone layout, and a mod's row marked `phone: true` is listed in the **More** sheet. Turn on Inspect (⌥I) to see which part of the page each slot is and which mod fills it.
 
 ### In a doc {#doc-block}
 

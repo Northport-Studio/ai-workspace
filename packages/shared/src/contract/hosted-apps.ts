@@ -41,6 +41,8 @@ export const HostedApp = z
 		stopAfterDays: z.number().int().nullable(),
 		runsOn: HostedAppRunner.nullable(),
 		status: HostedAppStatus,
+		/** Why it is crashing (the runner's last error); null otherwise. */
+		error: z.string().nullable().default(null),
 		uptime: UptimeSeries,
 		updatedAt: z.string(),
 	})
@@ -119,6 +121,56 @@ export const SubdomainAvailability = z
 export type SubdomainAvailability = z.infer<typeof SubdomainAvailability>;
 
 export const SubdomainQuery = z.object({ org: z.string().min(1).max(100), app: z.string().max(64).optional() }).meta({ id: "SubdomainQuery" });
+
+/** One start of an app (A72, the Deploys log). */
+export const AppDeployEntry = z
+	.object({
+		id: z.string(),
+		kind: z.enum(["deploy", "restart", "wake", "move", "reset"]),
+		status: z.enum(["running", "live", "failed"]),
+		runnerName: z.string().nullable(),
+		sourceSha: z.string().nullable(),
+		error: z.string().nullable(),
+		startedBy: z.string().nullable(),
+		startedAt: z.string(),
+		finishedAt: z.string().nullable(),
+	})
+	.meta({ id: "AppDeployEntry" });
+export type AppDeployEntry = z.infer<typeof AppDeployEntry>;
+
+/** A line of an app's log: from the app (`run`, `build`, `system`) or the proxy (`proxy`). `seq` orders and pages them. */
+export const AppLogEntry = z.object({ seq: z.number().int(), t: z.number(), stream: z.enum(["build", "run", "system", "proxy"]), text: z.string() }).meta({ id: "AppLogEntry" });
+export type AppLogEntry = z.infer<typeof AppLogEntry>;
+
+export const AppLogsQuery = z.object({
+	/** `app`: build, run and system lines; `proxy`: the requests; both from the runner. */
+	stream: z.enum(["app", "proxy"]).default("app"),
+	/** Only lines after this `seq` (Follow). */
+	since: z.coerce.number().int().min(0).default(0),
+	tail: z.coerce.number().int().min(1).max(2000).default(500),
+});
+
+/** `online` false: the runner is away and there are no lines to show now. */
+export const HostedAppLogs = z.object({ lines: z.array(AppLogEntry), online: z.boolean() }).meta({ id: "HostedAppLogs" });
+export type HostedAppLogs = z.infer<typeof HostedAppLogs>;
+
+export const AppDeployList = z.object({ deploys: z.array(AppDeployEntry) }).meta({ id: "AppDeployList" });
+export type AppDeployList = z.infer<typeof AppDeployList>;
+
+/** Moving an app to another runner: with its saves (`keep` persistence), copied through the storage bucket. */
+export const MoveAppRequest = z.object({ runnerId: z.string().min(1) }).meta({ id: "MoveAppRequest" });
+export type MoveAppRequest = z.infer<typeof MoveAppRequest>;
+
+/** What `/open-app` needs to know about an app address before it asks anything (no secrets; public). */
+export const AppGate = z
+	.object({ title: z.string(), access: AppAccess, host: z.string() })
+	.meta({ id: "AppGate" });
+export type AppGate = z.infer<typeof AppGate>;
+
+export const AppUnlockRequest = z.object({ url: z.string().max(2000), password: z.string().min(1).max(200) }).meta({ id: "AppUnlockRequest" });
+export type AppUnlockRequest = z.infer<typeof AppUnlockRequest>;
+export const AppUnlockResult = z.object({ redirect: z.string() }).meta({ id: "AppUnlockResult" });
+export type AppUnlockResult = z.infer<typeof AppUnlockResult>;
 
 /** Names that are never an app's address. */
 export const RESERVED_SUBDOMAINS = new Set(["www", "api", "app", "admin", "mail", "status", "docs", "edge", "yard", "runner", "runners", "login", "auth"]);

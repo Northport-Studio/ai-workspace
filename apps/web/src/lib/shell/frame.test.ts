@@ -133,8 +133,9 @@ describe("shell frame", () => {
 		expect(account.value.shell?.lastScope).toEqual({ o1: "ACME", o2: "all" });
 	});
 
-	test("the shell=pane flag: the address, then this browser, then the account; off by default", () => {
-		expect(shellFlag(null, null, undefined)).toBe(false);
+	test("the shell=pane flag: the address, then this browser, then the account; on by default", () => {
+		expect(shellFlag(null, null, undefined)).toBe(true);
+		expect(shellFlag(null, null, false)).toBe(false);
 		expect(shellFlag(null, null, true)).toBe(true);
 		expect(shellFlag(null, "old", true)).toBe(false);
 		expect(shellFlag("pane", "old", false)).toBe(true);

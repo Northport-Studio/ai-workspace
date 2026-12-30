@@ -3,10 +3,11 @@
  * is live again in the object registry), and the history (diff of a commit, revert or restore as the caller).
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { FolderListing, HistoryDiff, ProjectHistory, TrashList, TrashRestoreResult } from "@yard/shared/contract";
+import type { FileCopies, FileMoveResult, FileVersionContent, FileVersions, FolderListing, HistoryDiff, ProjectHistory, TrashList, TrashRestoreResult } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import { object } from "../db/schema/index.ts";
 import { fakeRunner } from "../testing/fake-runner.ts";
+import { fileCopy } from "./files.ts";
 import { caps, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -15,6 +16,8 @@ let wsId: string;
 let orgId: string;
 let features: string[] = ["objects@1", "trash@1"];
 const calls: { method: string; params: Record<string, unknown> }[] = [];
+/** What the fake runner's disk has, for fs.stat (moves and new folders check it first). */
+const disk = new Set(["shed/plan.md", "shed/notes.md", "shed/taken.md", ".yard/docs/brief.ydoc", "shed/sub"]);
 
 beforeAll(async () => {
 	t = await createTestApp();
@@ -24,6 +27,16 @@ beforeAll(async () => {
 	wsId = await t.addWorkspace(orgId, ada, { slug: "shed", name: "Shed", runnerId });
 	fakeRunner(t, runnerId, (method, params: Record<string, unknown>) => {
 		calls.push({ method, params });
+		if (method === "fs.stat") return { exists: disk.has(params.path as string) };
+		if (method === "fs.move") {
+			disk.delete(params.from as string);
+			disk.add(params.to as string);
+			return { ok: true };
+		}
+		if (method === "fs.list" && String(params.path).endsWith("/.meta/history"))
+			return { entries: [{ path: ".yard/docs/brief.ydoc/.meta/history/2026-12-29T12-00-00.md", name: "2026-12-29T12-00-00.md", dir: false, size: 40, mtimeMs: Date.parse("2026-12-29T12:00:00Z") }], truncated: false };
+		if (method === "git.show") return { exists: true, text: "# Brief, as it was\n", size: 19, truncated: false, sha: params.ref };
+		if (method === "fs.read") return { content: "# Brief, a snapshot\n", encoding: "utf8", size: 20, truncated: false };
 		if (method === "fs.list")
 			return {
 				entries: [
@@ -105,5 +118,82 @@ describe("history", () => {
 		await ada.post(`/v1/projects/${wsId}/history/${"a".repeat(40)}/revert`, { mode: "restore" });
 		expect(calls.map((c) => c.method)).toEqual(["git.revert", "history.restore"]);
 		expect(calls[0]?.params.author).toEqual({ name: "Ada Shed", email: "ada@northport.dev" });
+	});
+});
+
+describe("new folder, rename and move", () => {
+	test("a new folder is refused when the name is taken", async () => {
+		expect((await ada.post(`/v1/projects/${wsId}/files/folder`, { path: "shed/sub" })).status).toBe(409);
+		expect((await ada.post(`/v1/projects/${wsId}/files/folder`, { path: "shed/fresh" })).status).toBe(200);
+		expect((await ada.post(`/v1/projects/${wsId}/files/folder`, { path: "shed/a/b" })).status).toBe(200);
+		expect((await ada.post(`/v1/projects/${wsId}/files/folder`, { path: "shed/ bad" })).status).toBe(400);
+	});
+	test("a move onto a taken name, into itself, or off its bundle suffix is refused; the rest go", async () => {
+		const res = (await (
+			await ada.post(`/v1/projects/${wsId}/files/move`, {
+				moves: [
+					{ from: "shed/notes.md", to: "shed/taken.md" },
+					{ from: "shed/sub", to: "shed/sub/deeper" },
+					{ from: ".yard/docs/brief.ydoc", to: ".yard/docs/brief.md" },
+					{ from: "shed/gone.md", to: "shed/here.md" },
+					{ from: "shed/notes.md", to: "shed/sub/notes.md" },
+				],
+			})
+		).json()) as FileMoveResult;
+		expect(res.failed.map((f) => f.code)).toEqual(["exists", "into_itself", "suffix", "missing"]);
+		expect(res.moved).toEqual([{ from: "shed/notes.md", to: "shed/sub/notes.md" }]);
+	});
+	test("a renamed bundle takes its object along", async () => {
+		const [row] = await t.deps.db.insert(object).values({ orgId, projectId: wsId, kind: "doc", refId: ".yard/docs/brief.ydoc", path: ".yard/docs/brief.ydoc", title: "Brief" }).returning();
+		const res = (await (await ada.post(`/v1/projects/${wsId}/files/move`, { moves: [{ from: ".yard/docs/brief.ydoc", to: ".yard/docs/plan.ydoc" }] })).json()) as FileMoveResult;
+		expect(res.moved).toHaveLength(1);
+		const [after] = await t.deps.db.select().from(object).where(eq(object.id, row!.id));
+		expect(after).toMatchObject({ path: ".yard/docs/plan.ydoc", refId: ".yard/docs/plan.ydoc" });
+		await ada.post(`/v1/projects/${wsId}/files/move`, { moves: [{ from: ".yard/docs/plan.ydoc", to: ".yard/docs/brief.ydoc" }] });
+	});
+});
+
+describe("the inspector", () => {
+	test("versions: a doc's commits on its main file, and its snapshots, newest first", async () => {
+		features = ["objects@1", "trash@1", "files-versions@1"];
+		calls.length = 0;
+		const v = (await (await ada.get(`/v1/projects/${wsId}/files/versions?path=.yard/docs/brief.ydoc`)).json()) as FileVersions;
+		expect(v.file).toBe(".yard/docs/brief.ydoc/index.md");
+		expect(calls.find((c) => c.method === "git.log")?.params).toMatchObject({ path: ".yard/docs/brief.ydoc/index.md" });
+		expect(v.versions.map((x) => x.source)).toEqual(["snapshot", "git"]);
+		expect(v.versions[1]).toMatchObject({ id: "a".repeat(40), run: "run_abc12345" });
+	});
+	test("a runner without files-versions@1 is told to update", async () => {
+		features = ["objects@1", "trash@1"];
+		const res = await ada.get(`/v1/projects/${wsId}/files/versions?path=shed/plan.md`);
+		expect(res.status).toBe(409);
+	});
+	test("one version's text, from a commit or a snapshot of its own bundle only", async () => {
+		const git = (await (await ada.get(`/v1/projects/${wsId}/files/versions/content?path=.yard/docs/brief.ydoc&version=${"a".repeat(40)}`)).json()) as FileVersionContent;
+		expect(git.text).toContain("as it was");
+		const snap = (await (await ada.get(`/v1/projects/${wsId}/files/versions/content?path=.yard/docs/brief.ydoc&version=.yard/docs/brief.ydoc/.meta/history/2026-12-29T12-00-00.md`)).json()) as FileVersionContent;
+		expect(snap.text).toContain("snapshot");
+		expect((await ada.get(`/v1/projects/${wsId}/files/versions/content?path=.yard/docs/brief.ydoc&version=shed/plan.md`)).status).toBe(404);
+		expect((await ada.get(`/v1/projects/${wsId}/files/versions/content?path=.yard/docs/brief.ydoc&version=.yard/docs/brief.ydoc/.meta/history/../../../x`)).status).toBe(404);
+	});
+	test("restoring a version writes the doc's main file", async () => {
+		calls.length = 0;
+		const r = (await (await ada.post(`/v1/projects/${wsId}/files/versions/restore`, { path: ".yard/docs/brief.ydoc", version: "a".repeat(40) })).json()) as { ok: true; file: string };
+		expect(r.file).toBe(".yard/docs/brief.ydoc/index.md");
+		expect(calls.find((c) => c.method === "fs.write")?.params).toMatchObject({ path: ".yard/docs/brief.ydoc/index.md", content: "# Brief, as it was\n" });
+	});
+	test("copies: the home runner holds a full copy", async () => {
+		const c = (await (await ada.get(`/v1/projects/${wsId}/files/copies?path=shed/plan.md`)).json()) as FileCopies;
+		expect(c.copies[0]).toMatchObject({ home: true, state: "full", label: "Full copy" });
+	});
+});
+
+describe("fileCopy", () => {
+	const m = { machineId: "m", name: "Laptop", role: "on_demand" as const, home: false, keep: false, online: true, state: null, pinned: false };
+	test("in the words of the inspector", () => {
+		expect(fileCopy(m).label).toBe("On demand");
+		expect(fileCopy({ ...m, pinned: true }).state).toBe("pinned");
+		expect(fileCopy({ ...m, role: "primary", keep: true, online: false }).label).toBe("Offline · catches up");
+		expect(fileCopy({ ...m, role: "primary", keep: true, state: "catching_up" }).state).toBe("catching_up");
 	});
 });

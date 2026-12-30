@@ -81,14 +81,15 @@ export function readShellPrefs(value: unknown): ShellPrefs {
 
 /**
  * Whether the new shell is on: `?shell=pane` or `?shell=old` in the address decides (and is remembered in this
- * browser), else what this browser remembered, else the account's `prefs.shell.v2`. Off by default until F47.
+ * browser), else what this browser remembered, else the account's `prefs.shell.v2`. On by default since F47: only
+ * `?shell=old`, a browser that remembers it, or an account that turned it off keeps the old chrome.
  */
 export function shellFlag(param: string | null, remembered: string | null, account: boolean | undefined): boolean {
 	if (param === "pane" || param === "v2") return true;
 	if (param === "old" || param === "v1") return false;
 	if (remembered === "pane") return true;
 	if (remembered === "old") return false;
-	return account === true;
+	return account !== false;
 }
 
 /** `shellFlag` against this browser: a `?shell=` given is remembered here, so the next page keeps it. */
@@ -117,6 +118,8 @@ export class ShellFrame {
 	hiddenRail = $state.raw<string[]>([]);
 	rightPanels = $state.raw<Record<string, ShellRightPanel>>({});
 	lastScope = $state.raw<Record<string, string>>({});
+	/** Where new runs go, per project id (`default` for all projects): a runner id or `cloud` (F41). */
+	runLocation = $state.raw<Record<string, string>>({});
 
 	readonly #deps: FrameDeps;
 
@@ -169,6 +172,7 @@ export class ShellFrame {
 		if (p.rail?.hidden) this.hiddenRail = p.rail.hidden;
 		if (p.rightPanel) this.rightPanels = { ...this.rightPanels, ...p.rightPanel };
 		if (p.lastScope) this.lastScope = { ...this.lastScope, ...p.lastScope };
+		if (p.runLocation) this.runLocation = { ...this.runLocation, ...p.runLocation };
 	}
 
 	/** Everything this browser keeps, as `prefs.shell`. */
@@ -182,6 +186,7 @@ export class ShellFrame {
 			rail: { hidden: this.hiddenRail },
 			rightPanel: this.rightPanels,
 			lastScope: this.lastScope,
+			runLocation: this.runLocation,
 		};
 	}
 
@@ -250,5 +255,25 @@ export class ShellFrame {
 		if (this.lastScope[orgId] === scope) return;
 		this.lastScope = { ...this.lastScope, [orgId]: scope };
 		this.#save({ lastScope: this.lastScope });
+	}
+
+	/**
+	 * Where new runs of a project go: a runner id, `cloud`, or null (Yard picks). A project without a choice of its
+	 * own (or set back to `default`) follows the `default` entry.
+	 */
+	runLocationOf(projectId: string | null): string | null {
+		const own = projectId ? this.runLocation[projectId] : undefined;
+		const value = own && own !== "default" ? own : this.runLocation.default;
+		return value && value !== "auto" ? value : null;
+	}
+
+	/**
+	 * `location` null: a project back to the default, the default back to Yard's choice. Stored as a word, not
+	 * removed: the account merges `runLocation` key by key, so a removed key would come back.
+	 */
+	setRunLocation(projectId: string | null, location: string | null): void {
+		const key = projectId ?? "default";
+		this.runLocation = { ...this.runLocation, [key]: location ?? (projectId ? "default" : "auto") };
+		this.#save({ runLocation: this.runLocation });
 	}
 }

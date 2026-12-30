@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount, untrack, type Snippet } from "svelte";
 	import { portal, type Placement } from "../anchor.ts";
+	import { PHONE_BELOW } from "../breakpoints.ts";
+	import BottomSheet from "../layout/BottomSheet.svelte";
 	import type { MenuPoint } from "./context-menu.ts";
 	import { floating } from "./floating.ts";
 	import { isTypeahead, menuMove, typeahead } from "./menu-keys.ts";
@@ -24,10 +26,24 @@
 		wide?: boolean;
 		/** More classes on the `.p-menu` panel (`p-ctx` for a context menu). */
 		class?: string;
+		/** Below 640px the menu is a bottom sheet (`.p-sheet`, F46); `false` keeps it floating there too. */
+		sheet?: boolean;
 		children: Snippet;
 	}
 
-	let { anchor, point, placement = "bottom-start", width, label = "Menu", onclose, data = {}, inline = false, wide = false, class: klass = "", children }: Props = $props();
+	let { anchor, point, placement = "bottom-start", width, label = "Menu", onclose, data = {}, inline = false, wide = false, class: klass = "", sheet = true, children }: Props = $props();
+
+	const PHONE = `(max-width: ${PHONE_BELOW - 1}px)`;
+	// ui-state: the window is a phone's, so the menu rises from the bottom as a sheet
+	let phone = $state(typeof matchMedia === "function" && matchMedia(PHONE).matches);
+	onMount(() => {
+		if (typeof matchMedia !== "function") return;
+		const query = matchMedia(PHONE);
+		const on = () => (phone = query.matches);
+		query.addEventListener("change", on);
+		return () => query.removeEventListener("change", on);
+	});
+	const asSheet = $derived(sheet && phone && !inline);
 
 	// ui-state: the menu panel, to move focus among its items.
 	let panel = $state<HTMLDivElement>();
@@ -99,7 +115,11 @@
 	const style = $derived(width ? `width:${width}px;min-width:0;max-width:calc(100vw - 16px)` : undefined);
 </script>
 
-{#if inline}
+{#if asSheet}
+	<BottomSheet bind:el={panel} {label} role="menu" autofocus={false} onclose={dismiss} onkeydown={keydown} onclick={click} class={["p-sheet-menu", klass]} {...data}>
+		{@render children()}
+	</BottomSheet>
+{:else if inline}
 	<div bind:this={panel} role="menu" aria-label={label} tabindex="-1" onkeydown={keydown} onclick={click} class={["p-menu static", wide && "wide", klass]} {style} {...data}>
 		{@render children()}
 	</div>

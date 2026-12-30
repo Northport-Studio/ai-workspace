@@ -5,6 +5,11 @@
  */
 import type { ModSummary } from "@yard/shared/contract";
 import { parseNeed } from "@yard/shared/mod";
+import { SLOT_ALIASES } from "@yard/shared/view";
+
+const ALIAS: Record<string, string> = SLOT_ALIASES;
+/** A renamed slot's old and new names are the same slot (`pane.tab` is `panel.tab`). */
+const sameSlot = (a: string, b: string): boolean => (ALIAS[a] ?? a) === (ALIAS[b] ?? b);
 
 /** What a slot is called on its label: `home widget · Running`. Kinds are the view slots, plus the project's tab row. */
 export const SLOT_LABEL: Record<string, string> = {
@@ -19,7 +24,13 @@ export const SLOT_LABEL: Record<string, string> = {
 	"canvas.block": "canvas block",
 	"entity.hover": "hover card",
 	"settings.section": "settings section",
-	"everything.view": "Everything view",
+	"everything.view": "Files view",
+	"files.view": "Files view",
+	"panel.tab": "panel tab",
+	"rail.app": "rail app",
+	"statusbar.item": "status item",
+	"topbar.action": "top bar action",
+	"phone.more": "More sheet row",
 };
 export const slotLabel = (kind: string): string => SLOT_LABEL[kind] ?? kind;
 
@@ -112,7 +123,7 @@ export function sourceOf(mod: Pick<ModSummary, "source" | "home" | "copiedFrom">
 export function slotMods(kind: string, filling: string | null, summaries: readonly ModSummary[]): SlotMod[] {
 	const surface = kind === "project.tabs" ? "project.tab" : kind;
 	return summaries
-		.filter((m) => m.id === filling || m.surfaces.includes(surface))
+		.filter((m) => m.id === filling || m.surfaces.some((s) => sameSlot(s, surface)))
 		.map((m) => ({ id: m.id, name: m.name, source: sourceOf(m), on: m.on, filling: m.id === filling }))
 		.sort((a, b) => Number(b.filling) - Number(a.filling) || Number(b.on) - Number(a.on) || a.name.localeCompare(b.name));
 }

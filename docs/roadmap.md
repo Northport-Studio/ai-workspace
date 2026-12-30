@@ -167,6 +167,15 @@ Steps 121 (closed), 122 and 123 (obsolete for boards) and boards kept apart for 
 - **Apps of the workspace, the rest** (the Apps page, [hosting.md](hosting.md#apps-of-the-workspace)): a domain of one customer runner used for apps hosted on another (only the edge proxies today, so the Apps page offers the hosting runner's domains and the edge's); a workspace app follows the base branch only when someone restarts it (no restart on merge); the data browser for a database of the workspace (the routes exist for projects only); live log lines for a workspace app (the page reads `…/logs?since=` every two seconds); a runner's "More domains" for an official runner; a domain a runner had before the list existed is served again until someone removes it there; the journey `e2e/apps-page.test.ts`.
 - **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
 
+### Automations and hosted apps on Pane (A57, A61, A70, A72), the rest
+
+Built: the Automations page (list, inspector, Health tab with checks and heartbeats), run inputs and test runs, buttons and Run/Pause/Move in ⌘K, `GET …/automations/tools` for agents, moving an automation between runners; hosted apps start on their runner when deployed (`app.start` with saves volumes), Restart/Wake/Move with their saves (`app.volume.export/import`, runner 0.70.0), the app's log, its proxy access log and its starts, and `/open-app` with the password form for guests. Still open:
+
+- The agent tools are served by the API only; chat and `yard` do not read them yet.
+- Automation buttons are in ⌘K only while the Automations page is open (a shell-wide registration belongs in `lib/shell`); the sidebar's Automations place is still `built: false` in `places.ts`.
+- New automation and Edit wait for the editor (A58).
+- A bundle app's `{{…}}` secrets in its env are not filled at start, and a `reset_daily` app's saves are emptied but not seeded again.
+
 ### Remote runs, the rest
 
 Projects run checks on another runner of the org (docs/runner.md → Remote runs). Still open:

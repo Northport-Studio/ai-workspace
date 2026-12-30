@@ -1,4 +1,4 @@
-import { OBJECTS_FEATURE, PHOTOS_FEATURE, TRASH_FEATURE } from "@yard/shared/protocol";
+import { FILE_VERSIONS_FEATURE, OBJECTS_FEATURE, PHOTOS_FEATURE, TRASH_FEATURE } from "@yard/shared/protocol";
 import { runInBox } from "../box/driver.ts";
 import { createBundle, writeBundleFile } from "../objects/write.ts";
 import { bundleTree, listBundles, readBundleFile } from "../objects/read.ts";
@@ -10,7 +10,7 @@ import type { Runner } from "../runner.ts";
 import { listTrash, purgeTrash, putInTrash, restoreFromTrash } from "../trash.ts";
 
 /** What `capabilities.features` says this runner has (the API checks before it calls). */
-export const OBJECT_FEATURES = [OBJECTS_FEATURE, PHOTOS_FEATURE, TRASH_FEATURE] as const;
+export const OBJECT_FEATURES = [OBJECTS_FEATURE, PHOTOS_FEATURE, TRASH_FEATURE, FILE_VERSIONS_FEATURE] as const;
 
 /** A tool the box does not have: the shell's "not found" (127), or its words. */
 const missingTool = (code: number, stderr: string) => code === 127 || /not found|no such file/i.test(stderr.slice(0, 500));

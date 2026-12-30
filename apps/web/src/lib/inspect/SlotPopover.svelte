@@ -2,7 +2,8 @@
 	/*
 	 * What is in one slot, opened from its label in Inspect mode: the part's name and the mod it is from, the slot's
 	 * kind, each mod that fills that kind of slot with its switch, what the filling mod needs, a link to the mod, and
-	 * ways to add one: + Add, or Describe a page… for the AI to make the mod. Stateless: `inspect.svelte.ts`.
+	 * ways to add one: + Add, or Describe a page… for the AI to make the mod. Drawn in Pane's popover (`.p-popover`,
+	 * its rows `.p-mi`). Stateless: `inspect.svelte.ts`.
 	 */
 	import { Icon, Tag, Toggle } from "@yard/shared/ui";
 	import type { NeedLine, SlotMod } from "./slots.ts";
@@ -32,61 +33,144 @@
 		onturn: (id: string, on: boolean) => void;
 	}
 	let { title, from, kind, label, mods, needs, loading, error, busy, canEdit, modHref, addHref, describing, ondescribe, onmake, onturn }: Props = $props();
-	const row = "flex min-h-8 items-center gap-2 border-t border-line py-1.5 text-(length:--text-sm)/(--lh)";
 </script>
 
-<div class="flex flex-col text-(length:--text-sm)/(--lh)" data-inspect-popover={kind}>
-	<div class="flex items-center gap-2">
+<div class="slot" data-inspect-popover={kind}>
+	<div class="head">
 		<Icon name="puzzle" size={16} />
-		<b class="min-w-0 truncate text-(length:--text-md)/(--lh)">{title}</b>
-		<span class="ml-auto flex-none text-(--text-2)">from {from}</span>
+		<b class="title">{title}</b>
+		<span class="from">from {from}</span>
 	</div>
-	<p class="m-0 mb-2 mt-1 text-(--text-2)">slot <code class="font-mono">{kind}</code> · {label}</p>
+	<p class="kind">slot <code>{kind}</code> · {label}</p>
 
 	{#if loading && !mods.length}
-		<p class={[row, "text-(--text-2)"]}>Loading the mods…</p>
+		<p class="row quiet">Loading the mods…</p>
 	{:else if error}
-		<p class={[row, "text-danger"]} role="alert">{error}</p>
+		<p class="row bad" role="alert">{error}</p>
 	{:else}
 		{#each mods as mod (mod.id)}
-			<div class={row} data-inspect-mod={mod.id}>
-				<span class={["min-w-0 truncate", mod.filling && "font-semibold"]}>{mod.name}</span>
+			<div class="row" data-inspect-mod={mod.id}>
+				<span class={["name", mod.filling && "filling"]}>{mod.name}</span>
 				<Tag>{mod.source}</Tag>
-				<span class="ml-auto flex-none"><Toggle checked={mod.on} label={`${mod.name} ${mod.on ? "on" : "off"}`} disabled={!canEdit || busy === mod.id} onchange={(on) => onturn(mod.id, on)} /></span>
+				<span class="end"><Toggle checked={mod.on} label={`${mod.name} ${mod.on ? "on" : "off"}`} disabled={!canEdit || busy === mod.id} onchange={(on) => onturn(mod.id, on)} /></span>
 			</div>
 		{/each}
 	{/if}
 
 	{#if needs.length}
-		<div class="mb-1.5 mt-0.5 rounded-(--r-2) bg-(--panel) px-2 py-1.5 leading-normal" data-inspect-needs>
+		<div class="needs" data-inspect-needs>
 			<b>Needs</b>
 			{#each needs as need, i (need.label)}
-				<span class="whitespace-nowrap"><span class={need.ok ? "text-ok" : "text-warn"}>{need.ok ? "✓" : "!"}</span> {need.label}{need.why ? ` ${need.why}` : ""}</span>{i < needs.length - 1 ? " · " : ""}
+				<span class="need"><span class={need.ok ? "ok" : "warn"}>{need.ok ? "✓" : "!"}</span> {need.label}{need.why ? ` ${need.why}` : ""}</span>{i < needs.length - 1 ? " · " : ""}
 			{/each}
 		</div>
 	{/if}
 
 	{#if modHref}
-		<a class={[row, "text-fg no-underline hover:bg-(--hover)"]} href={modHref}><Icon name="file" size={14} />Open the {from} mod</a>
+		<a class="p-mi" href={modHref}><Icon name="file" size={14} class="p-i" />Open the {from} mod</a>
 	{/if}
 	{#if canEdit}
-		<a class={[row, "font-semibold text-fg no-underline hover:bg-(--hover)"]} href={addHref} data-inspect-add>+ Add</a>
+		<a class="p-mi strong" href={addHref} data-inspect-add><Icon name="plus" size={14} class="p-i" />Add</a>
 		{#if describing === null}
-			<button type="button" class={[row, "w-full cursor-pointer border-x-0 border-b-0 bg-transparent text-left text-fg hover:bg-(--hover)"]} onclick={() => ondescribe("")} data-inspect-describe>
-				<Icon name="zap" size={14} />Describe a page…<span class="ml-auto text-(--text-2)">AI makes the mod</span>
+			<button type="button" class="p-mi" onclick={() => ondescribe("")} data-inspect-describe>
+				<Icon name="zap" size={14} class="p-i" />Describe a page…<span class="p-mi-meta">AI makes the mod</span>
 			</button>
 		{:else}
 			<form
-				class={[row, "flex-col items-stretch"]}
+				class="describe"
 				onsubmit={(event) => {
 					event.preventDefault();
 					if (describing?.trim()) onmake(describing.trim());
 				}}
 			>
 				<!-- svelte-ignore a11y_autofocus -->
-				<input class="h-8 rounded-(--r-2) border border-line bg-bg px-2 text-(length:--text-sm)/(--lh) text-fg" placeholder={`A ${label} that…`} value={describing} autofocus oninput={(event) => ondescribe(event.currentTarget.value)} aria-label="Describe what the AI should make" />
-				<span class="text-(--text-2)">Enter opens Make a mod with it. The AI makes a draft you review.</span>
+				<input class="p-input" placeholder={`A ${label} that…`} value={describing} autofocus oninput={(event) => ondescribe(event.currentTarget.value)} aria-label="Describe what the AI should make" />
+				<span class="quiet">Enter opens Make a mod with it. The AI makes a draft you review.</span>
 			</form>
 		{/if}
 	{/if}
 </div>
+
+<style>
+	.slot {
+		display: flex;
+		flex-direction: column;
+		font-size: var(--text-sm);
+		line-height: var(--lh);
+	}
+	.head {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+	}
+	.title {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: var(--text-md);
+	}
+	.from {
+		margin-left: auto;
+		flex: none;
+		color: var(--text-2);
+	}
+	.kind {
+		margin: var(--s1) 0 var(--s2);
+		color: var(--text-2);
+	}
+	.kind code {
+		font-family: var(--font-mono);
+	}
+	.row {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		min-height: 32px;
+		margin: 0;
+		padding: 6px 0;
+		border-top: 1px solid var(--line);
+	}
+	.name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.filling,
+	.strong {
+		font-weight: 600;
+	}
+	.end {
+		margin-left: auto;
+		flex: none;
+	}
+	.quiet {
+		color: var(--text-2);
+	}
+	.bad {
+		color: var(--danger);
+	}
+	.needs {
+		margin: 2px 0 6px;
+		padding: 6px var(--s2);
+		border-radius: var(--r-2);
+		background: var(--panel);
+	}
+	.need {
+		white-space: nowrap;
+	}
+	.ok {
+		color: var(--success);
+	}
+	.warn {
+		color: var(--warning);
+	}
+	.describe {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s1);
+		padding: 6px 0;
+		border-top: 1px solid var(--line);
+	}
+</style>

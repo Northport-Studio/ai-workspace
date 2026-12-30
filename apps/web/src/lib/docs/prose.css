@@ -1,33 +1,10 @@
-/* Long-form text: the docs and the legal pages (18px, a 72ch measure, headings from the type scale). */
-.prose {
-	font-size: 1.125rem;
-	line-height: 1.75rem;
-}
-
-.prose h2 {
-	margin: 48px 0 12px;
-	font-size: 1.5rem;
-	line-height: 2rem;
-	font-weight: 700;
-	scroll-margin-top: 88px;
-}
-
-.prose h3 {
-	margin: 32px 0 8px;
-	font-size: 1.25rem;
-	line-height: 1.75rem;
-	font-weight: 700;
-	scroll-margin-top: 88px;
-}
-
-.prose p {
-	margin: 0 0 16px;
-}
-
-.prose ul,
-.prose ol {
-	margin: 0 0 16px;
-	padding-left: 24px;
+/* The rendered Markdown of a docs page, inside Pane's `.p-site-article` (which sets the type: headings, paragraphs,
+   lists, inline code). This adds what Markdown makes that the article does not style: links, tables, admonitions,
+   rules and the code blocks' parts. */
+.prose a {
+	color: var(--accent-text);
+	text-decoration: underline;
+	text-underline-offset: 3px;
 }
 
 .prose ul {
@@ -38,94 +15,43 @@
 	list-style: decimal;
 }
 
-.prose li {
-	margin-bottom: 8px;
+.prose h2,
+.prose h3 {
+	scroll-margin-top: 84px;
 }
 
-.prose a {
-	color: var(--accent-text);
-	text-decoration: underline;
-	text-underline-offset: 3px;
-}
-
-.prose code {
-	font-family: var(--font-mono);
-	font-size: max(0.875rem, 0.875em);
-}
-
+/* A long path or command breaks on a phone instead of widening the page. */
 .prose :not(pre) > code {
-	border: 1px solid var(--line);
-	border-radius: var(--radius-control);
-	background: var(--bg-subtle);
-	padding: 1px 5px;
-	/* A long path or command breaks on a phone instead of widening the page. */
 	overflow-wrap: anywhere;
 }
 
-.prose .code-block {
-	margin: 0 0 20px;
-	overflow: hidden;
-	border: 1px solid var(--line);
-	border-radius: var(--radius-panel);
-	background: var(--bg-subtle);
+.prose .p-site-code-head > span {
+	font-size: var(--text-sm);
+	color: var(--text-2);
 }
 
-.prose .code-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	border-bottom: 1px solid var(--line);
-	padding: 4px 6px 4px 16px;
-	font-size: 0.875rem;
-	line-height: 1.25rem;
-	color: var(--text-muted);
+.prose .p-site-code-head > .code-copy {
+	margin-left: auto;
 }
 
-.prose .code-head .copy {
-	min-height: 32px;
-	border: 1px solid transparent;
-	border-radius: var(--radius-control);
-	background: transparent;
-	padding: 0 10px;
-	font-size: 0.875rem;
-	font-weight: 500;
-	color: var(--text);
-	cursor: pointer;
+.prose .p-site-code pre:focus-visible {
+	box-shadow: var(--focus-in);
+	outline: none;
 }
 
-.prose .code-head .copy:hover {
-	background: var(--surface-hover);
-}
-
-.prose pre {
-	margin: 0;
-	overflow-x: auto;
-	background: var(--bg);
-	padding: 14px 16px;
-	font-size: 0.875rem;
-	line-height: 1.5rem;
-	color: var(--text);
-}
-
-.prose strong {
-	font-weight: 700;
-}
-
-/* A note is a lichen wash with an olive edge; a warning keeps its yellow. */
+/* A note is an accent wash with an accent edge; a warning is the warning's. */
 .prose blockquote.admonition {
-	margin: 0 0 20px;
-	border: 1px solid var(--line);
-	border-left: 3px solid var(--accent-text);
-	border-radius: var(--radius-panel);
-	background: var(--accent-subtle);
-	padding: 14px 18px;
+	margin: var(--s4) 0;
+	border-radius: var(--r-3);
+	background: var(--accent-soft);
+	box-shadow: inset 3px 0 0 var(--accent);
+	padding: var(--s3) var(--s4);
+	font-size: var(--text-md);
 }
 
 .prose blockquote.admonition.warning {
-	border-color: var(--warn);
-	border-left-color: var(--warn);
-	background: var(--warn-bg);
+	background: var(--warning-soft);
+	box-shadow: inset 3px 0 0 var(--warning);
 }
 
 .prose blockquote.admonition > p:first-child > strong:first-child {
@@ -138,28 +64,33 @@
 
 .prose table {
 	display: block;
-	margin: 0 0 20px;
+	margin: var(--s1) 0 var(--s4);
 	max-width: 100%;
 	overflow-x: auto;
 	border-collapse: collapse;
-	font-size: 1rem;
-	line-height: 1.5rem;
+	font-size: var(--text-md);
 }
 
 .prose th,
-	.prose td {
-	border-bottom: 1px solid var(--line);
-	padding: 10px 16px 10px 0;
+.prose td {
+	box-shadow: inset 0 -1px 0 var(--line);
+	padding: var(--s2) var(--s4) var(--s2) 0;
 	text-align: left;
 	vertical-align: top;
 }
 
 .prose th {
-	font-weight: 700;
+	font-weight: var(--w-medium);
+	color: var(--text-2);
+}
+
+.prose td {
+	color: var(--text-2);
 }
 
 .prose hr {
-	margin: 40px 0;
+	margin: var(--s6) 0;
 	border: 0;
-	border-top: 1px solid var(--line);
+	box-shadow: inset 0 1px 0 var(--line);
+	height: 1px;
 }

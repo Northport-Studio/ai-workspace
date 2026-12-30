@@ -7,6 +7,7 @@ export { default as ObjectChip } from "./objects/ObjectChip.svelte";
 export { default as ProjectTag } from "./objects/ProjectTag.svelte";
 export { default as RunCard } from "./objects/RunCard.svelte";
 export { default as StartWork } from "./objects/StartWork.svelte";
+export { default as ViewRawToggle } from "./objects/ViewRawToggle.svelte";
 /** Yard's mark and word (Logo.svelte), under the design system's name. */
 export { default as YardMark } from "./Logo.svelte";
 export { AGENT_MARKS, agentMarkFor, agentName, byAccount, fallbackColour, type MarkSource } from "./objects/agent-mark.ts";

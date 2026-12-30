@@ -48,17 +48,27 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "palette.items", title: "Go to item", group: "General", menu: "Go", icon: "circle-dot" },
 	{ id: "shortcuts", title: "Keyboard shortcuts", group: "General", keys: ["?"], menu: "Help", icon: "keyboard" },
 	{ id: "file.print", title: "Print", group: "General", menu: "File", icon: "file-text" },
+	{ id: "share", title: "Share", group: "General", menu: "File", icon: "share-2", keywords: "copy link" },
+	{ id: "notifications.open", title: "Notifications", group: "General", menu: "Go", icon: "bell" },
+	{ id: "run.location", title: "Choose where runs go", group: "General", menu: "Run", icon: "server", keywords: "computer machine runner cloud" },
+	{ id: "help.feedback", title: "Send feedback", group: "General", menu: "Help", icon: "megaphone" },
+	{ id: "help.docs", title: "Docs", group: "General", menu: "Help", icon: "book-open" },
+	{ id: "help.whatsNew", title: "What's new", group: "General", menu: "Help", icon: "gift", keywords: "changelog" },
 
-	{ id: "ask", title: "Ask", group: "Objects", keys: ["Mod+J"], menu: "Object", icon: "message-circle-question", keywords: "agent" },
+	// Ask works from a text field too: ⌘J again closes the panel from its own composer (F39).
+	{ id: "ask", title: "Ask", group: "Objects", keys: ["Mod+J", "Mod+Shift+J"], whileTyping: true, menu: "Object", icon: "message-circle-question", keywords: "agent" },
 	{ id: "chat.object", title: "Chat on this object", group: "Objects", keys: ["Mod+."], menu: "Object", icon: "message-square" },
 	{ id: "compose", title: "New in this app", group: "Objects", keys: ["C"], menu: "File", icon: "plus", keywords: "compose create" },
 	{ id: "rename", title: "Rename", group: "Objects", keys: ["F2"], menu: "Edit", icon: "pencil" },
+	{ id: "link.to", title: "Link to…", group: "Objects", keys: ["Mod+L"], menu: "Object", icon: "link", keywords: "relate connect" },
+	{ id: "view.raw", title: "View raw", group: "Objects", keys: ["Mod+Shift+R"], menu: "View", icon: "file-code", keywords: "source file" },
 	// Not inside text fields: a field's own undo stays.
 	{ id: "undo", title: "Undo", group: "Edit", keys: ["Mod+Z"], menu: "Edit", icon: "undo-2" },
 	{ id: "redo", title: "Redo", group: "Edit", keys: ["Mod+Shift+Z"], menu: "Edit", icon: "redo-2" },
 
 	{ id: "sidebar.toggle", title: "Toggle sidebar", group: "View", keys: ["Mod+\\"], menu: "View", icon: "panel-left" },
 	{ id: "panel.toggle", title: "Toggle right panel", group: "View", keys: ["Mod+Alt+B", "Mod+Shift+B"], menu: "View", icon: "panel-right" },
+	{ id: "menubar.toggle", title: "Toggle menu bar", group: "View", menu: "View", icon: "layout-dashboard" },
 	{ id: "bottom.toggle", title: "Toggle bottom panel", group: "View", keys: ["Ctrl+`"], whileTyping: true, menu: "View", icon: "square-terminal", keywords: "terminal output problems" },
 	{ id: "bottom.terminal", title: "Show terminal", group: "View", menu: "View", icon: "terminal" },
 	{ id: "bottom.output", title: "Show output", group: "View", menu: "View", icon: "scroll-text", keywords: "logs" },
@@ -87,6 +97,16 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	go("R", "runs", "Runs", "activity"),
 	go("A", "automations", "Automations", "workflow"),
 	go("S", "settings", "Settings", "settings"),
+
+	// Automations (A57, A61): provided by the automations page; a button's "Run <label>…" is registered there too.
+	{ id: "automations.runNow", title: "Run the selected automation now", group: "Automations", menu: "Run", icon: "play" },
+	{ id: "automations.pause", title: "Pause or resume the selected automation", group: "Automations", menu: "Run", icon: "circle-pause", keywords: "enable disable" },
+	{ id: "automations.move", title: "Move the selected automation to another runner", group: "Automations", menu: "Run", icon: "arrow-right-left", keywords: "runner" },
+	// Hosted apps (A72): provided by the apps page for the selected app.
+	{ id: "apps.deploy", title: "Deploy demo", group: "Apps", menu: "Run", icon: "rocket", keywords: "host preview" },
+	{ id: "apps.restart", title: "Restart the selected app", group: "Apps", menu: "Run", icon: "rotate-cw" },
+	{ id: "apps.logs", title: "Show the selected app's logs", group: "Apps", menu: "View", icon: "terminal", keywords: "proxy requests" },
+	{ id: "apps.move", title: "Move the selected app to another runner", group: "Apps", menu: "Run", icon: "arrow-right-left", keywords: "runner saves" },
 
 	// Desktop only: the browser keeps its own tab and window keys.
 	...Array.from({ length: 9 }, (_, i): CommandSpec => ({ id: `rail.${i + 1}`, title: `Rail app ${i + 1}`, group: "Go to", keys: [`Mod+Digit${i + 1}`], when: "desktop", menu: "Go" })),

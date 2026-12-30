@@ -2,7 +2,10 @@
 // and its API on 127.0.0.1 (apps/runner/src/desktop/). This file only starts it, opens a window on its address, keeps
 // a tray icon (its menu: Open Yard, Open this machine, Pause/Resume runner, Run locally ▸, Playtest ▸, Check for
 // updates, Quit; its icon: the Yard mark with the runner's state), starts with the computer, and installs updates of
-// itself without asking, unless the person turned automatic updates off in the window (Settings).
+// itself without asking, unless the person turned automatic updates off in the window (Settings). The app menu bar
+// (Yard, File, Edit, View, Item, Agent, Window, Help) is the one the window sends (`set_menu`, from
+// packages/shared/src/commands.ts); its clicks go back to the window, which opens the web app in the browser or, when
+// "Open Yard in a window" is on, in a webview window "Yard" (`open_web`).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{
@@ -85,6 +88,128 @@ fn tray_menu(app: &AppHandle, paused: bool, recent: &[Project]) -> tauri::Result
     let sep2 = PredefinedMenuItem::separator(app)?;
     let sep3 = PredefinedMenuItem::separator(app)?;
     Menu::with_items(app, &[&open, &machine, &sep1, &pause, &run, &play, &sep2, &updates, &sep3, &quit])
+}
+
+/// An entry of the app menu bar as the window sends it (`MenuEntry` in packages/shared/src/commands.ts).
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum MenuEntry {
+    Item { id: String, title: String, accel: Option<String> },
+    Native { item: String },
+    Separator,
+}
+
+#[derive(serde::Deserialize)]
+struct MenuGroup {
+    name: String,
+    entries: Vec<MenuEntry>,
+}
+
+/// App menu item ids carry this prefix, so the tray's own ids never mix with them.
+const MENU_PREFIX: &str = "menu:";
+
+fn menu_entry(app: &AppHandle, entry: &MenuEntry) -> tauri::Result<Box<dyn IsMenuItem<Wry>>> {
+    Ok(match entry {
+        MenuEntry::Separator => Box::new(PredefinedMenuItem::separator(app)?),
+        MenuEntry::Item { id, title, accel } => Box::new(MenuItem::with_id(app, format!("{MENU_PREFIX}{id}"), title, true, accel.as_deref())?),
+        MenuEntry::Native { item } => Box::new(match item.as_str() {
+            "undo" => PredefinedMenuItem::undo(app, None)?,
+            "redo" => PredefinedMenuItem::redo(app, None)?,
+            "cut" => PredefinedMenuItem::cut(app, None)?,
+            "copy" => PredefinedMenuItem::copy(app, None)?,
+            "paste" => PredefinedMenuItem::paste(app, None)?,
+            "selectAll" => PredefinedMenuItem::select_all(app, None)?,
+            "minimize" => PredefinedMenuItem::minimize(app, None)?,
+            "zoom" => PredefinedMenuItem::maximize(app, None)?,
+            "fullscreen" => PredefinedMenuItem::fullscreen(app, None)?,
+            "hide" => PredefinedMenuItem::hide(app, None)?,
+            "hideOthers" => PredefinedMenuItem::hide_others(app, None)?,
+            "about" => PredefinedMenuItem::about(app, Some("About Yard"), None)?,
+            _ => PredefinedMenuItem::separator(app)?,
+        }),
+    })
+}
+
+/// The window's menu bar (`menuSetup` in desktop.svelte.ts), set once it starts.
+#[tauri::command]
+fn set_menu(app: AppHandle, groups: Vec<MenuGroup>) -> Result<(), String> {
+    let build = || -> tauri::Result<Menu<Wry>> {
+        let mut subs = Vec::new();
+        for g in &groups {
+            let items = g.entries.iter().map(|e| menu_entry(&app, e)).collect::<tauri::Result<Vec<_>>>()?;
+            let refs: Vec<&dyn IsMenuItem<Wry>> = items.iter().map(|i| i.as_ref()).collect();
+            subs.push(Submenu::with_items(&app, &g.name, true, &refs)?);
+        }
+        let refs: Vec<&dyn IsMenuItem<Wry>> = subs.iter().map(|s| s as &dyn IsMenuItem<Wry>).collect();
+        Menu::with_items(&app, &refs)
+    };
+    let menu = build().map_err(|e| e.to_string())?;
+    app.set_menu(menu).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// The window's own preferences that must outlive its address (the backend's port changes at every start).
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct Prefs {
+    #[serde(default)]
+    web_window: bool,
+}
+
+fn prefs_path(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("prefs.json"))
+}
+
+fn read_prefs(app: &AppHandle) -> Prefs {
+    prefs_path(app).and_then(|p| fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+#[tauri::command]
+fn get_prefs(app: AppHandle) -> Prefs {
+    read_prefs(&app)
+}
+
+/// Settings → "Open Yard in a window". Off by default: the web app opens in the browser (O-Q2).
+#[tauri::command]
+fn set_web_window(app: AppHandle, on: bool) -> Result<(), String> {
+    let path = prefs_path(&app).ok_or("no config folder")?;
+    fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    let mut prefs = read_prefs(&app);
+    prefs.web_window = on;
+    fs::write(path, serde_json::to_string(&prefs).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
+/// Opens the web app: in the browser, or in the "Yard" window when `window` is set. A `command` (a web registry id,
+/// `palette.search`) goes to an open "Yard" window as a `yard-command` event; a new window only loads the address.
+#[tauri::command]
+fn open_web(app: AppHandle, url: String, window: bool, command: Option<String>) -> Result<(), String> {
+    let parsed: tauri::Url = url.parse().map_err(|_| "not an address".to_string())?;
+    if parsed.scheme() != "https" && parsed.scheme() != "http" {
+        return Err("only web addresses open".into());
+    }
+    if !window {
+        #[allow(deprecated)]
+        return app.shell().open(parsed.as_str(), None).map_err(|e| e.to_string());
+    }
+    if let Some(w) = app.get_webview_window("web") {
+        match command {
+            Some(id) => {
+                let id = serde_json::to_string(&id).map_err(|e| e.to_string())?;
+                let _ = w.eval(format!("window.dispatchEvent(new CustomEvent('yard-command', {{ detail: {{ id: {id} }} }}))"));
+            }
+            None => w.navigate(parsed).map_err(|e| e.to_string())?,
+        }
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(&app, "web", WebviewUrl::External(parsed))
+        .title("Yard")
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(400.0, 560.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// The tray icon for a state: the app's icon (the Yard mark, D-54) with a dot in the corner, the sun's yellow while
@@ -207,7 +332,19 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--hidden"]),
         ))
-        .invoke_handler(tauri::generate_handler![set_tray, set_auto_update, update_now, quit])
+        .invoke_handler(tauri::generate_handler![set_tray, set_auto_update, update_now, quit, set_menu, get_prefs, set_web_window, open_web])
+        // The app menu bar: ⌘Q quits here; the window's pages come up first; the rest is the window's (`onMenu`).
+        .on_menu_event(|app, event| {
+            let Some(id) = event.id.as_ref().strip_prefix(MENU_PREFIX) else { return };
+            if id == "yard.quit" {
+                app.exit(0);
+                return;
+            }
+            if id.starts_with("yard.") || id.starts_with("run.") {
+                show(app);
+            }
+            tell_window(app, serde_json::json!({ "kind": "menu", "id": id }));
+        })
         .setup(|app| {
             // `yard desktop` writes where it listens and the window's key here (0600), then serves until the app quits.
             let port_file = app.path().app_cache_dir()?.join("window.json");
@@ -301,9 +438,12 @@ fn main() {
             });
             Ok(())
         })
-        // Closing the window hides it; the tray brings it back.
+        // Closing the window hides it; the tray brings it back. The "Yard" web window closes for real.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() != "main" {
+                    return;
+                }
                 let _ = window.hide();
                 api.prevent_close();
             }

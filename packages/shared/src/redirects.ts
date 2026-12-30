@@ -74,6 +74,9 @@ export const REDIRECT_ROWS = [
 	"dialog-runner",
 	"dialog-account",
 	"ref",
+	"settings-section",
+	"settings-account",
+	"settings-project",
 ] as const;
 export type RedirectRowId = (typeof REDIRECT_ROWS)[number];
 
@@ -211,6 +214,10 @@ export async function resolveRedirect(org: string, pathname: string, search: str
 	if (dialog) return dialog;
 
 	const [first, second] = path;
+	if (first === "settings" && second) {
+		const settings = settingsRedirect(org, second, path.slice(2), params);
+		if (settings) return settings;
+	}
 	if (first === "runners" && !second) return { href: `/${org}/settings/machines`, row: "org-runners", place: "settings" };
 	if (first === "hosters" && !second) return { href: `/${org}/settings/machines${query([["tab", "hosting"]])}`, row: "org-hosters", place: "settings" };
 	if (first === "p" && second && /^[A-Za-z][A-Za-z0-9]{1,5}$/.test(second)) return { href: `/${org}/${second.toUpperCase()}${path.slice(2).length ? `/${encPath(path.slice(2).join("/"))}` : ""}`, row: "org-project", place: "home" };
@@ -223,6 +230,69 @@ export async function resolveRedirect(org: string, pathname: string, search: str
 }
 
 const keyOf = (itemRef: string) => itemRef.slice(0, itemRef.lastIndexOf("-"));
+
+/**
+ * The settings sections whose names changed (plan O §4.3), under `/[org]/settings/<id>`: the org dialog's old ids and
+ * the account dialog's old tabs (one flat list of ids now, so the person's own GitHub and API keys took new names).
+ */
+export const SETTINGS_SECTION_RENAMES: Readonly<Record<string, string>> = {
+	vault: "secrets",
+	repositories: "github",
+	profile: "account",
+	email: "notifications",
+	context: "agent-context",
+};
+
+/** The account dialog's tabs (`?account=<tab>`, `/settings/account?tab=<tab>`) and the section each is now. */
+export const ACCOUNT_TAB_SECTIONS: Readonly<Record<string, string>> = {
+	profile: "account",
+	appearance: "appearance",
+	context: "agent-context",
+	composer: "composer",
+	security: "security",
+	email: "notifications",
+	agents: "agents",
+	accounts: "agents",
+	github: "github-accounts",
+	integrations: "logins",
+	"api-keys": "personal-api-keys",
+};
+
+/** A workspace settings dialog's tabs (`?settings=<tab>`) and the project section each is now. */
+export const PROJECT_TAB_SECTIONS: Readonly<Record<string, string>> = {
+	general: "general",
+	agents: "agents",
+	runner: "access",
+	resources: "resources",
+	processes: "processes",
+	repositories: "repos",
+	access: "members",
+	"field-access": "field-access",
+	projects: "items",
+	actions: "automations",
+};
+
+/** `/[org]/settings/…` addresses that moved within settings; null when the address is a section as it is. */
+function settingsRedirect(org: string, section: string, rest: string[], params: URLSearchParams): Redirect | null {
+	if (rest.length) return null;
+	const kept = (drop: string[]) => query([...params].filter(([k]) => !drop.includes(k)));
+	if (section === "projects") {
+		// A workspace's settings dialog (`dialog-settings`): the project's own settings, under its scope.
+		const key = params.get("project")?.toUpperCase() ?? "";
+		if (!/^[A-Z][A-Z0-9]{1,5}$/.test(key)) return null;
+		const tab = params.get("tab");
+		const to = (tab && PROJECT_TAB_SECTIONS[tab]) || "general";
+		return { href: `/${org}/${key}/settings/${to}${kept(["project", "tab"])}`, row: "settings-project", place: "settings" };
+	}
+	if (section === "account") {
+		const tab = params.get("tab");
+		if (tab === null) return null;
+		const to = ACCOUNT_TAB_SECTIONS[tab] ?? "account";
+		return { href: `/${org}/settings/${to}${kept(["tab"])}`, row: "settings-account", place: "settings" };
+	}
+	const renamed = SETTINGS_SECTION_RENAMES[section];
+	return renamed ? { href: `/${org}/settings/${renamed}${kept([])}`, row: "settings-section", place: "settings" } : null;
+}
 
 async function workspaceRedirect(org: string, workspace: string, rest: string[], params: URLSearchParams, lookups: RedirectLookups): Promise<Redirect | null> {
 	const key = await lookups.projectKey(workspace);

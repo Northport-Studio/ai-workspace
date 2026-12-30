@@ -1,5 +1,5 @@
 import type { IconName, ToastItem } from "@yard/shared/ui";
-import { Countdown } from "./countdown.ts";
+import { Countdown, realClock, type Clock } from "./countdown.ts";
 
 const DEFAULT_MS = 2600;
 const ERROR_MS = 6000;
@@ -21,26 +21,65 @@ export interface ToastAction {
 /** How a toast went: its button was pressed, it was dismissed, or its time ran out. */
 export type ToastEnd = "action" | "dismiss" | "timeout";
 
+/** The most toasts shown at once (plan F44): the rest wait their turn, oldest first. */
+export const TOASTS_SHOWN = 3;
+
 /**
- * The app's queue of toasts. One `<Toaster>` in the root layout renders it. A toast's time stands still while the
- * pointer is over it or focus is inside it, so its button can be reached.
+ * The app's queue of toasts. The root layout's `<Toaster>` renders it, or, while the shell is there, the shell's
+ * Pane `ToastHost` (`host()`: the old one then shows nothing, so a toast is never drawn twice). A toast's time stands
+ * still while the pointer is over it or focus is inside it, so its button can be reached.
  */
-class Toasts {
-	items = $state<ToastItem[]>([]);
+export class Toasts {
+	#all = $state<ToastItem[]>([]);
+	#hosts = $state(0);
 	#seq = 0;
 	#actions = new Map<string, () => void>();
 	#timers = new Map<string, Countdown>();
 	#onend = new Map<string, (how: ToastEnd) => void>();
 	#holds = new Map<string, Set<"pointer" | "focus">>();
+	readonly #clock: Clock;
+
+	constructor(clock: Clock = realClock) {
+		this.#clock = clock;
+	}
+
+	/** What the root layout's `<Toaster>` draws: everything queued, unless the shell's host is drawing them. */
+	get items(): ToastItem[] {
+		return this.#hosts > 0 ? [] : this.#all;
+	}
+
+	/** Every toast queued, oldest first. */
+	get queued(): ToastItem[] {
+		return this.#all;
+	}
+
+	/** The ones on screen: the oldest `TOASTS_SHOWN`; a later one shows when one of them goes. */
+	get shown(): ToastItem[] {
+		return this.#all.slice(0, TOASTS_SHOWN);
+	}
+
+	/** A host that draws `shown` is on the page until the returned function is called. */
+	host(): () => void {
+		this.#hosts += 1;
+		let done = false;
+		return () => {
+			if (done) return;
+			done = true;
+			this.#hosts -= 1;
+		};
+	}
 
 	/** `ms` keeps it up longer than usual, for a toast that asks for a decision; `onend` hears how it went. */
 	show(text: string, tone: "default" | "error" = "default", action?: ToastAction, ms?: number, onend?: (how: ToastEnd) => void): string {
 		const id = `t${++this.#seq}`;
 		const button = action ? { label: action.label, ...(action.icon ? { icon: action.icon } : {}), ...(action.keys ? { keys: action.keys } : {}), ...(action.ariaKeys ? { ariaKeys: action.ariaKeys } : {}) } : undefined;
-		this.items = [...this.items, { id, text, tone, ...(button ? { action: button } : {}) }];
+		this.#all = [...this.#all, { id, text, tone, ...(button ? { action: button } : {}) }];
 		if (action) this.#actions.set(id, action.run);
 		if (onend) this.#onend.set(id, onend);
-		this.#timers.set(id, new Countdown(ms ?? (action ? ACTION_MS : tone === "error" ? ERROR_MS : DEFAULT_MS), () => this.#close(id, "timeout")));
+		const timer = new Countdown(ms ?? (action ? ACTION_MS : tone === "error" ? ERROR_MS : DEFAULT_MS), () => this.#close(id, "timeout"), this.#clock);
+		// Waiting its turn: its time starts when it shows.
+		if (this.#all.length > TOASTS_SHOWN) timer.pause();
+		this.#timers.set(id, timer);
 		return id;
 	}
 
@@ -75,7 +114,9 @@ class Toasts {
 		this.#holds.delete(id);
 		const onend = this.#onend.get(id);
 		this.#onend.delete(id);
-		this.items = this.items.filter((t) => t.id !== id);
+		this.#all = this.#all.filter((t) => t.id !== id);
+		// The next in line shows: its time runs from now.
+		for (const t of this.shown) if (!this.#holds.get(t.id)?.size) this.#timers.get(t.id)?.resume();
 		onend?.(how);
 	}
 }

@@ -34,6 +34,9 @@ export class Hosting {
 	/** Tunnel tickets already used, with when they expire. */
 	private readonly usedTickets = new Map<string, number>();
 	private syncTimer: ReturnType<typeof setTimeout> | null = null;
+	/** Periodic jobs of hosting's own modules (the daily resets of hosted apps), started with `start()`. */
+	readonly jobs: (() => () => void)[] = [];
+	private stops: (() => void)[] = [];
 
 	constructor(private readonly deps: AppDeps) {
 		this.domains = new HostingDomains(deps);
@@ -67,11 +70,14 @@ export class Hosting {
 	/** Rechecks domains on the API's periodic task. */
 	start(): void {
 		this.domains.start();
+		this.stops = this.jobs.map((job) => job());
 	}
 
 	/** The API is stopping: no recheck and no edge sync runs after this. */
 	stop(): void {
 		this.domains.stop();
+		for (const stop of this.stops) stop();
+		this.stops = [];
 		if (this.syncTimer) clearTimeout(this.syncTimer);
 		this.syncTimer = null;
 	}

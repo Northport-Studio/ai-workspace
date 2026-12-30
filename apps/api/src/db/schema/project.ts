@@ -116,6 +116,8 @@ export const project = pgTable(
 		 */
 		key: text("key"),
 		colour: text("colour").$type<ProjectColour>().notNull().default("blue"),
+		/** Its place among the org's project cards (O2, dragged on the org home); ties go by `created_at`. */
+		position: integer("position").notNull().default(0),
 		/** The last item number issued (`KEY-n`); started at the highest task number. */
 		itemSeq: integer("item_seq").notNull().default(0),
 		/** 2 once the runner moved the project's folder to the new layout (DM17). */

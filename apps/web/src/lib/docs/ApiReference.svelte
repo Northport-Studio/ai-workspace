@@ -93,53 +93,53 @@
 </div>
 
 <style>
+	/* An operation is a Pane card: the method a mono word tag, the same neutral look for every method. */
 	.op {
-		margin: 0 0 18px;
-		border: 1px solid var(--line);
-		border-radius: var(--radius-panel);
-		background: var(--surface);
-		padding: 14px 16px 4px;
-		scroll-margin-top: 92px;
+		margin: 0 0 var(--s4);
+		border-radius: var(--r-3);
+		background: var(--raised);
+		box-shadow: var(--shadow-1), 0 0 0 1px var(--line);
+		padding: var(--s3) var(--s4) var(--s1);
+		scroll-margin-top: 84px;
 	}
 	.schema {
-		scroll-margin-top: 92px;
+		scroll-margin-top: 84px;
 	}
 	.api :global(h3.op-head) {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
-		margin: 0 0 8px;
+		gap: var(--s2);
+		margin: 0 0 var(--s2);
 	}
 	.path {
 		overflow-wrap: anywhere;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 	}
-	/* The method is a word tag: the same neutral look for every method, legible in both themes. */
 	.method {
 		flex: none;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-		background: var(--bg-subtle);
-		padding: 1px 8px;
+		border-radius: var(--r-2);
+		background: var(--sunken);
+		box-shadow: inset 0 0 0 1px var(--line-strong);
+		padding: var(--s-1) var(--s2);
 		font-family: var(--font-mono);
-		font-size: 0.875rem;
-		font-weight: 700;
+		font-size: var(--text-sm);
+		font-weight: var(--w-strong);
 		color: var(--text);
 	}
-	.label {
-		margin: 10px 0 4px !important;
-		font-size: 0.875rem !important;
-		font-weight: 700;
-		color: var(--text) !important;
+	.api .label {
+		margin: var(--s3) 0 var(--s0);
+		font-size: var(--text-md);
+		font-weight: var(--w-medium);
+		color: var(--text);
 	}
-	.errors {
-		font-size: 0.875rem !important;
-		color: var(--text-muted) !important;
+	.api .errors {
+		font-size: var(--text-md);
+		color: var(--text-3);
 	}
 	.optional {
-		font-size: 0.875rem;
-		color: var(--text-muted);
+		font-size: var(--text-sm);
+		color: var(--text-3);
 	}
 	.api :global(table td:first-child) {
 		white-space: nowrap;

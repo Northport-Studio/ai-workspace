@@ -1,6 +1,7 @@
 /** The `.flow` schema (A54) and the automation index's API shapes (DM20), from `@yard/shared/contract`. */
 import { z } from "zod";
-import { AutomationKind, FlowBundle, FlowTrigger, HealthStatus } from "../objects/flow.ts";
+import { AutomationKind, FlowBundle, FlowButton, FlowTrigger, HealthStatus } from "../objects/flow.ts";
+import { ActionInput } from "./actions.ts";
 
 export * from "../objects/flow.ts";
 
@@ -30,6 +31,20 @@ export const AutomationSummary = z
 		legacy: z.object({ action: z.string().optional(), flow: z.string().optional(), cron: z.string().optional() }),
 		health: MaybeHealth,
 		nextRunAt: z.string().nullable(),
+		/** What the list and the inspector show without the whole flow (A57). */
+		description: z.string(),
+		/** Not live yet: someone is still editing it ("Draft · off"). */
+		draft: z.boolean(),
+		/** The step strip: each step's id, name and type, in order. */
+		steps: z.array(z.object({ id: z.string(), name: z.string(), type: z.string() })),
+		/** What Run now asks for (A61). */
+		inputs: z.array(ActionInput),
+		/** Its button in ⌘K, on objects and as an agent tool (A61); null when it has none. */
+		button: FlowButton.nullable(),
+		ownerId: z.string().nullable(),
+		/** The runner it is pinned to; null runs on the project's own computer. */
+		runsOn: z.string().nullable(),
+		lastRunAt: z.string().nullable(),
 	})
 	.meta({ id: "AutomationSummary" });
 export type AutomationSummary = z.infer<typeof AutomationSummary>;
@@ -172,3 +187,50 @@ export const ImportAutomationsResult = z
 	.object({ flow: FlowBundle, warnings: z.array(z.string()), automation: AutomationSummary.nullable() })
 	.meta({ id: "ImportAutomationsResult" });
 export type ImportAutomationsResult = z.infer<typeof ImportAutomationsResult>;
+
+// ---------------------------------------------------------------------------
+// Buttons and agent tools (A61), moving to another runner (A57 ⋯ menu)
+// ---------------------------------------------------------------------------
+
+/**
+ * An automation offered as an agent tool (its button has `agentTool`): the tool's name, what it does and its inputs as
+ * a JSON Schema object, so an agent can call it (`POST /v1/automations/{id}/run` with the inputs).
+ */
+export const AutomationTool = z
+	.object({
+		automationId: z.string(),
+		slug: z.string(),
+		name: z.string(),
+		description: z.string(),
+		inputSchema: z.record(z.string(), z.unknown()),
+	})
+	.meta({ id: "AutomationTool" });
+export type AutomationTool = z.infer<typeof AutomationTool>;
+
+export const AutomationToolList = z.object({ tools: z.array(AutomationTool) }).meta({ id: "AutomationToolList" });
+export type AutomationToolList = z.infer<typeof AutomationToolList>;
+
+/** Pin an automation to one of the org's runners, or (null) back to the project's own computer. */
+export const MoveAutomationBody = z.object({ runnerId: z.string().nullable() }).meta({ id: "MoveAutomationBody" });
+export type MoveAutomationBody = z.infer<typeof MoveAutomationBody>;
+
+/** A tool name for an automation: its button's `toolName`, else its slug in snake case. */
+export function automationToolName(a: Pick<AutomationSummary, "slug" | "button">): string {
+	return a.button?.toolName ?? a.slug.replace(/-/g, "_");
+}
+
+/** An automation's inputs as a JSON Schema object (what an agent tool takes). */
+export function inputsJsonSchema(inputs: readonly ActionInput[]): Record<string, unknown> {
+	const properties: Record<string, unknown> = {};
+	for (const i of inputs) {
+		const base: Record<string, unknown> = { description: i.description ?? i.label ?? i.name };
+		if (i.type === "number") base.type = "number";
+		else if (i.type === "bool") base.type = "boolean";
+		else if (i.type === "choice") Object.assign(base, { type: "string", enum: i.options ?? [] });
+		else if (i.type === "files") Object.assign(base, { type: "array", items: { type: "string", description: "A path in the project" } });
+		else base.type = "string";
+		if (i.default !== undefined) base.default = i.default;
+		properties[i.name] = base;
+	}
+	return { type: "object", properties, required: inputs.filter((i) => i.required).map((i) => i.name), additionalProperties: false };
+}

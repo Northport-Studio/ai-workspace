@@ -1,0 +1,201 @@
+<script lang="ts">
+	/*
+	 * Automations (A57, A61, A62): `/[org]/[scope]/automations` lists a project's automations with the selected
+	 * one's inspector beside the list; `?tab=health` shows its health checks and heartbeats. Run now asks for the
+	 * automation's inputs first; each automation's button is a "Run <label>…" command in ⌘K while the page is open.
+	 * The page makes the systems (`#lib/automations/automations.svelte.ts`, `checks.svelte.ts`) and hands their
+	 * fields to the stateless views.
+	 */
+	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
+	import { EmptyState, PageShell, SearchField, Segmented } from "@yard/shared/ui";
+	import AutomationInspector from "#lib/automations/AutomationInspector.svelte";
+	import AutomationsList from "#lib/automations/AutomationsList.svelte";
+	import ChecksView from "#lib/automations/ChecksView.svelte";
+	import HealthSummary from "#lib/automations/HealthSummary.svelte";
+	import HeartbeatsView from "#lib/automations/HeartbeatsView.svelte";
+	import MoveAutomationDialog from "#lib/automations/MoveAutomationDialog.svelte";
+	import RunInputsForm from "#lib/automations/RunInputsForm.svelte";
+	import { AutomationsState, type KindFilter } from "#lib/automations/automations.svelte.ts";
+	import { AutomationHealthState } from "#lib/automations/checks.svelte.ts";
+	import { commands } from "#lib/commands/registry.svelte.ts";
+	import type { Notice } from "#lib/files/folder.svelte.ts";
+	import { filesHref } from "#lib/files/listing.ts";
+	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
+	import { auth } from "#lib/state/auth.svelte.ts";
+	import { getOrgState } from "#lib/state/orgs.svelte.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
+
+	const org = getOrgState();
+	const scope = $derived(page.params.scope ?? "all");
+	const tab = $derived(page.url.searchParams.get("tab") === "health" ? "health" : "list");
+	const notify: Notice = (text, tone = "default") => toasts.show(text, tone);
+
+	const scopes = new ScopeProjects(() => org.org?.id);
+	const project = $derived(scopes.of(scope));
+
+	const autos = new AutomationsState(() => ({ project: project?.id ?? null, org: org.org?.id ?? null }), { notify });
+	const health = new AutomationHealthState(() => project?.id ?? null);
+	const selected = $derived(autos.selectedAutomation);
+	// ui-state: the clock the relative times are read against, ticking once a minute
+	let now = $state(Date.now());
+
+	$effect(() => {
+		if (org.org?.id) void scopes.load();
+	});
+	$effect(() => {
+		if (!scopes.loaded || !project) return;
+		void autos.load();
+		void health.load();
+	});
+	$effect(() => {
+		const t = setInterval(() => (now = Date.now()), 60_000);
+		return () => clearInterval(t);
+	});
+
+	// ⌘K (A61): the selected automation's actions, and every automation's button as "Run <label>…".
+	$effect(() => {
+		const a = selected;
+		if (!a?.indexed) return;
+		const offs = [
+			commands.provide("automations.runNow", () => autos.startRun(a)),
+			commands.provide("automations.pause", () => void autos.setEnabled(a, !a.enabled)),
+			commands.provide("automations.move", () => void autos.openMove(a)),
+		];
+		return () => offs.forEach((off) => off());
+	});
+	$effect(() => {
+		const buttons = autos.buttons;
+		if (!buttons.length) return;
+		return commands.register(
+			buttons.map((a) => ({ id: `automation.button.${a.id}`, title: `Run ${a.button!.label}${a.inputs.length ? "…" : ""}`, group: "Automations", icon: "play" as const, keywords: `${a.title} ${a.slug}`, run: () => autos.startRun(a) })),
+		);
+	});
+
+	const KINDS = $derived<{ value: KindFilter; label: string }[]>([
+		{ value: "all", label: `All ${autos.counts("all")}` },
+		{ value: "workflow", label: `Workflows ${autos.counts("workflow")}` },
+		{ value: "healthcheck", label: `Checks ${autos.counts("healthcheck")}` },
+		{ value: "heartbeat", label: `Heartbeats ${autos.counts("heartbeat")}` },
+	]);
+	const TABS = [
+		{ value: "list", label: "Automations", icon: "workflow" as const },
+		{ value: "health", label: "Health", icon: "activity" as const },
+	];
+
+	function setTab(value: string) {
+		const url = new URL(page.url.href);
+		if (value === "health") url.searchParams.set("tab", "health");
+		else url.searchParams.delete("tab");
+		void goto(`${url.pathname}${url.search}`, { replaceState: true });
+	}
+
+	const ownerName = (id: string | null) => (!id ? null : id === auth.user?.id ? "You" : (org.members.find((m) => m.userId === id)?.name ?? "A former member"));
+	const flowFolder = (path: string) => (page.params.org ? filesHref(page.params.org, scope, path.replace(/\/[^/]*$/, "")) : null);
+</script>
+
+<svelte:head><title>Automations · Yard</title></svelte:head>
+
+<div class="autos-page" class:with-panel={tab === "list" && selected} data-automations-page>
+	<PageShell title="Automations">
+		{#snippet actions()}
+			<Segmented items={TABS} value={tab} onchange={setTab} size="sm" role="tabs" label="View" />
+		{/snippet}
+
+		{#if scopes.error}
+			<EmptyState title="The projects could not be read" icon="triangle-alert">{scopes.error}</EmptyState>
+		{:else if scopes.loaded && project === undefined}
+			<EmptyState title="No such project" icon="folder-open">There is no project “{scope}” in this org, or you cannot open it.</EmptyState>
+		{:else if scopes.loaded && project === null}
+			<EmptyState title="Pick a project" icon="workflow">Automations live in a project's `.yard/automations` folder. Open a project to see its automations.</EmptyState>
+		{:else if tab === "health"}
+			<div class="stack" data-automations-health>
+				<HealthSummary overall={health.overall} message={health.message} checks={health.checks.length} heartbeats={health.heartbeats.length} />
+				{#if health.error}<div class="p-alert danger" role="alert"><div class="p-alert-title">{health.error}</div></div>{/if}
+				<h2 class="p-field-label">Health checks</h2>
+				<ChecksView checks={health.checks} {now} busy={health.busy} onrun={(c) => void health.run(c)} ontoggle={(c, on) => void health.setEnabled(c.id, on)} />
+				<h2 class="p-field-label">Heartbeats</h2>
+				<HeartbeatsView heartbeats={health.heartbeats} {now} busy={health.busy} oncopy={(h) => { if (h.pingUrl) void navigator.clipboard?.writeText(h.pingUrl).then(() => notify("Ping URL copied")); }} ontoggle={(h, on) => void health.setEnabled(h.id, on)} />
+			</div>
+		{:else}
+			<div class="stack">
+				<div class="p-hstack gap-2 bar">
+					<Segmented items={KINDS} value={autos.kind} onchange={(v) => autos.setKind(v as KindFilter)} size="sm" role="radio" label="Kind" />
+					<span class="grow"></span>
+					<div class="search"><SearchField value={autos.query} onchange={(q) => autos.setQuery(q)} placeholder="Search automations" /></div>
+				</div>
+				<AutomationsList
+					automations={autos.shown}
+					selected={autos.selected}
+					loading={autos.loading || !autos.loaded}
+					error={autos.error}
+					busy={autos.busy}
+					filtered={autos.kind !== "all" || autos.query.trim() !== ""}
+					{now}
+					onselect={(id) => autos.select(id)}
+					onrun={(a) => autos.startRun(a)}
+					ontoggle={(a, on) => void autos.setEnabled(a, on)}
+				/>
+			</div>
+		{/if}
+	</PageShell>
+
+	{#if tab === "list" && selected}
+		<AutomationInspector
+			automation={selected}
+			runs={autos.runs}
+			runsLoading={autos.runsLoading}
+			chart={autos.chart}
+			busy={autos.busy === selected.id}
+			ownerName={ownerName(selected.ownerId)}
+			runnerName={autos.runnerName(selected.runsOn)}
+			filesHref={flowFolder(selected.path)}
+			{now}
+			onrun={() => autos.startRun(selected)}
+			ontest={() => autos.startRun(selected, true)}
+			ontoggle={(on) => void autos.setEnabled(selected, on)}
+			onmove={() => void autos.openMove(selected)}
+			onclose={() => autos.select(null)}
+		/>
+	{/if}
+</div>
+
+{#if autos.running}
+	<RunInputsForm automation={autos.running} values={autos.values} test={autos.test} error={autos.formError} busy={autos.busy === autos.running.id} onvalue={(n, v) => autos.setValue(n, v)} ontest={(on) => autos.setTest(on)} onsubmit={() => void autos.submitRun()} onclose={() => autos.closeRun()} />
+{/if}
+{#if autos.moving}
+	<MoveAutomationDialog automation={autos.moving} runners={autos.runners} value={autos.moveTo} busy={autos.busy === autos.moving.id} onpick={(id) => autos.pickMove(id)} onmove={() => void autos.move()} onclose={() => autos.closeMove()} />
+{/if}
+
+<style>
+	.autos-page {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		height: 100%;
+		min-height: 0;
+	}
+	.autos-page.with-panel {
+		grid-template-columns: minmax(0, 1fr) 380px;
+	}
+	/* Pane's `.p-main` names its shell grid area; here it is the first column. */
+	.autos-page > :global(.p-main) {
+		grid-area: auto;
+	}
+	.stack {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.bar {
+		flex-wrap: wrap;
+	}
+	.grow {
+		flex: 1;
+	}
+	.search {
+		width: 260px;
+	}
+	h2 {
+		margin: 4px 0 0;
+	}
+</style>

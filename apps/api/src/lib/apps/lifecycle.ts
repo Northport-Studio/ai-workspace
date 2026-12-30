@@ -4,6 +4,7 @@ import type { ProjectApps } from "@yard/shared/contract";
 import { channels, HOSTED_AUTH_PATH, hostedNames } from "@yard/shared/protocol";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { container, hostedDbCredential, hostedInstance, publicHost, runner } from "../../db/schema/index.ts";
+import { bundleByHost } from "../hosted-apps.ts";
 import { deleteCustomerSecret, requireOpener } from "../vault.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
 import { type AppsOwner, type AppTarget, b64u, type ContainerRow, dbParams, type InstanceRow, type ProjectContext, SESSION_MS, TICKET_MS } from "./lifecycle/helpers.ts";
@@ -229,9 +230,20 @@ export class Apps extends AppsRun {
 		const host = url.hostname.toLowerCase();
 		// A private preview of a port in a box is signed in the same way, by its own module.
 		if (this.deps.previews.owns(host)) return this.deps.previews.mintTicket(userId, rawUrl, onlyContainer);
-		const found = (await this.byHost(host)) ?? (await this.deps.publishedPorts.byHost(host));
+		// A `.app` bundle's address (A70, `lib/hosted-apps.ts`) has no project box: never one for a box asking.
+		const found = (await this.byHost(host)) ?? (await this.deps.publishedPorts.byHost(host)) ?? (onlyContainer ? null : await bundleByHost(this.deps.db, host).then((b) => (b ? { workspaceId: b.workspaceId, ctr: null } : null)));
 		const access = found && (!onlyContainer || found.ctr?.id === onlyContainer) ? await workspaceAccess(this.deps.db, userId, found.workspaceId) : null;
 		if (!found || !access) throw new RequestError(404, "not_found", "There is no app of yours at this address.");
+		return this.signTicket(url, host, userId);
+	}
+
+	/** A ticket for someone who gave a `password` app's password (`guest:<app id>`), who need not be signed in (A70). */
+	async mintGuestTicket(appId: string, rawUrl: string): Promise<{ redirect: string; ticket: string; expiresAt: string }> {
+		const url = new URL(rawUrl);
+		return this.signTicket(url, url.hostname.toLowerCase(), `guest:${appId}`);
+	}
+
+	private signTicket(url: URL, host: string, userId: string): { redirect: string; ticket: string; expiresAt: string } {
 		const exp = Date.now() + TICKET_MS;
 		const body = b64u(Buffer.from(JSON.stringify({ h: host, sub: userId, exp, n: randomBytes(6).toString("base64url") })));
 		const ticket = `${body}.${b64u(createHmac("sha256", this.ticketKey).update(body).digest())}`;
@@ -256,8 +268,11 @@ export class Apps extends AppsRun {
 		if (claims.exp < Date.now() || claims.h !== host.toLowerCase()) return null;
 		// An app's host, or a port of a box published for the team (docs/previews.md, Publishing a port).
 		const app = await this.byHost(claims.h);
-		const found = app ? { runnerId: app.inst.runnerId, workspaceId: app.workspaceId } : await this.deps.publishedPorts.byHost(claims.h);
+		const bundle = app ? null : await bundleByHost(this.deps.db, claims.h);
+		const found = app ? { runnerId: app.inst.runnerId, workspaceId: app.workspaceId } : ((await this.deps.publishedPorts.byHost(claims.h)) ?? bundle);
 		if (!found || found.runnerId !== runnerId) return null;
+		// Whoever gave a password app's password opens that app, and only it.
+		if (claims.sub.startsWith("guest:")) return bundle && bundle.access === "password" && claims.sub === `guest:${bundle.appId}` ? { userId: claims.sub } : null;
 		const access = await workspaceAccess(this.deps.db, claims.sub, found.workspaceId);
 		return access ? { userId: claims.sub } : null;
 	}

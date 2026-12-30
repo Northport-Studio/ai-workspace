@@ -48,6 +48,8 @@ export const ID_PREFIXES = [
 	"pho",
 	// Project templates (plan O, O4); rows the legacy archive (DM43) set aside.
 	"ptp", "lga",
+	// Hosted apps (A72): an app's deploy history.
+	"adp",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

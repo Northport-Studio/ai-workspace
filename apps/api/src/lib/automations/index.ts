@@ -131,8 +131,21 @@ export function automationSummary(r: AutomationRow, health: HealthStatus | null 
 		legacy: legacyOf(r.legacyIds),
 		health,
 		nextRunAt: r.nextRunAt?.toISOString() ?? null,
+		...flowFacts(r.spec),
+		draft: r.draft,
+		button: r.button ?? r.spec.button ?? null,
+		ownerId: r.ownerId,
+		runsOn: r.runsOn,
+		lastRunAt: r.lastRunAt?.toISOString() ?? null,
 	};
 }
+
+/** What a summary shows of the flow itself. */
+const flowFacts = (f: Flow): Pick<AutomationSummary, "description" | "steps" | "inputs"> => ({
+	description: f.description,
+	steps: f.steps.map((s) => ({ id: s.id, name: s.name, type: s.type })),
+	inputs: f.inputs,
+});
 
 /** Heartbeat health from the cron monitors (the old rows keep running until cut-over). */
 async function heartbeatHealth(db: Db, projectId: string): Promise<Map<string, HealthStatus>> {
@@ -161,6 +174,12 @@ export async function listAutomations(db: Db, projectId: string): Promise<Automa
 			legacy: l.flow.legacy ?? {},
 			health: hb.get(l.legacyId) ?? null,
 			nextRunAt: l.nextRunAt?.toISOString() ?? null,
+			...flowFacts(l.flow),
+			draft: false,
+			button: l.flow.button ?? null,
+			ownerId: l.ownerId,
+			runsOn: l.runsOn ?? null,
+			lastRunAt: null,
 		});
 	}
 	return out;

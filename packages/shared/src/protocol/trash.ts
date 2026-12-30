@@ -9,6 +9,8 @@ import { defineMethod } from "./link.ts";
 
 /** What a runner with these methods says in `capabilities.features`. */
 export const TRASH_FEATURE = "trash@1";
+/** `git.log` takes a `path`: a file's versions in the Files inspector and a doc's version history (plan A9, A34). */
+export const FILE_VERSIONS_FEATURE = "files-versions@1";
 /** The most paths one call moves. */
 export const TRASH_BATCH_MAX = 500;
 

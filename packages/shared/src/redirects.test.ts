@@ -130,7 +130,41 @@ describe("redirects (DM40)", () => {
 	});
 	test("ref: ?ref=task:<id> resolves through the alias", () => goes("/north/w/main?ref=task:tsk_1", "/north/ACME/items/ACME-7", "ref"));
 
+	test("settings-section: renamed settings sections", async () => {
+		await goes("/north/settings/vault", "/north/settings/secrets", "settings-section");
+		await goes("/north/settings/repositories?from=email", "/north/settings/github?from=email", "settings-section");
+		await goes("/north/settings/email", "/north/settings/notifications", "settings-section");
+		await goes("/north/settings/profile", "/north/settings/account", "settings-section");
+		await goes("/north/settings/context", "/north/settings/agent-context", "settings-section");
+	});
+	test("settings-account: an account tab is its own section", async () => {
+		await goes("/north/settings/account?tab=security", "/north/settings/security", "settings-account");
+		await goes("/north/settings/account?tab=github", "/north/settings/github-accounts", "settings-account");
+		await goes("/north/settings/account?tab=api-keys", "/north/settings/personal-api-keys", "settings-account");
+		await goes("/north/settings/account?tab=integrations", "/north/settings/logins", "settings-account");
+		await goes("/north/settings/account?tab=nonsense", "/north/settings/account", "settings-account");
+		await stays("/north/settings/account");
+	});
+	test("settings-project: a workspace's settings are its project's, under the scope", async () => {
+		await goes("/north/settings/projects?project=ACME&tab=runner", "/north/ACME/settings/access", "settings-project");
+		await goes("/north/settings/projects?project=ACME&tab=access", "/north/ACME/settings/members", "settings-project");
+		await goes("/north/settings/projects?project=ACME&tab=projects", "/north/ACME/settings/items", "settings-project");
+		await goes("/north/settings/projects?project=ACME&tab=actions", "/north/ACME/settings/automations", "settings-project");
+		await goes("/north/settings/projects?project=acme", "/north/ACME/settings/general", "settings-project");
+		await stays("/north/settings/projects");
+		await stays("/north/settings/projects?project=not-a-key");
+	});
+	test("the dialog rows and the settings rows chain to a section", async () => {
+		const first = await resolveRedirect("north", "/north/w/main", "?settings=repositories", lookups);
+		const url = new URL(first!.href, "https://yard.test");
+		expect((await resolveRedirect("north", url.pathname, url.search, lookups))?.href).toBe("/north/ACME/settings/repos");
+	});
+
 	test("what is not an old address stays", async () => {
+		await stays("/north/settings");
+		await stays("/north/settings/general");
+		await stays("/north/settings/billing");
+		await stays("/north/settings/secrets");
 		await stays("/north");
 		await stays("/north/ACME/items");
 		await stays("/north/settings/members");

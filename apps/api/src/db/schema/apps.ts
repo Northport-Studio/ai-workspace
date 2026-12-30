@@ -213,11 +213,40 @@ export const app = pgTable(
 		runsOn: text("runs_on").references(() => runner.id, { onDelete: "set null" }),
 		buildRunId: text("build_run_id"),
 		status: text("status", { enum: APP_STATUSES }).notNull().default("stopped"),
+		/** Why it is crashing (the runner's last error), shown on the card; null when it is not. */
+		error: text("error"),
+		/** The commit it runs now, from the runner. */
+		sourceSha: text("source_sha"),
+		/** The last daily reset of a `reset_daily` app. */
+		lastResetAt: ts("last_reset_at"),
 		legacyAppConfigId: text("legacy_app_config_id").references((): AnyPgColumn => appConfig.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
 	(t) => [uniqueIndex("app_subdomain_uniq").on(t.subdomain), uniqueIndex("app_legacy_config_uniq").on(t.legacyAppConfigId), index("app_project_idx").on(t.projectId)],
+);
+
+export const APP_DEPLOY_KINDS = ["deploy", "restart", "wake", "move", "reset"] as const;
+export const APP_DEPLOY_STATUSES = ["running", "live", "failed"] as const;
+
+/** One start of an app on a runner (plan A72, the Deploys log): who, where, from which commit, and how it ended. */
+export const appDeploy = pgTable(
+	"app_deploy",
+	{
+		id: id("adp"),
+		appId: text("app_id")
+			.notNull()
+			.references(() => app.objectId, { onDelete: "cascade" }),
+		kind: text("kind", { enum: APP_DEPLOY_KINDS }).notNull().default("deploy"),
+		runnerId: text("runner_id").references(() => runner.id, { onDelete: "set null" }),
+		status: text("status", { enum: APP_DEPLOY_STATUSES }).notNull().default("running"),
+		sourceSha: text("source_sha"),
+		error: text("error"),
+		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+		startedAt: ts("started_at").notNull().defaultNow(),
+		finishedAt: ts("finished_at"),
+	},
+	(t) => [index("app_deploy_app_idx").on(t.appId, t.startedAt)],
 );
 
 /** An app's uptime by the hour (plan A67): seconds it answered and how many checks there were. */

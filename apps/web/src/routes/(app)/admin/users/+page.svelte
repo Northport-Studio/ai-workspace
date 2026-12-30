@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, ChartLegend, ColumnChart, DeltaBadge, EmptyState, Segmented, SettingsHeading, SettingRow, Skeleton, StatTile, Status, Tag, TextField } from "@yard/shared/ui";
+	import { Button, ChartLegend, ColumnChart, EmptyState, Inspector, KeyValue, Segmented, Skeleton, Status, Table, type TableColumn, Tag, TextField } from "@yard/shared/ui";
 	import { admin, type AdminUser } from "#lib/admin/admin.svelte.ts";
+	import AdminDetail from "#lib/admin/AdminDetail.svelte";
 	import InsightCard from "#lib/admin/InsightCard.svelte";
+	import Stat from "#lib/admin/Stat.svelte";
+	import { counts, filterUsers, showingText, USER_FILTERS, userStatus, type UserFilter } from "#lib/admin/tables.ts";
 	import PeriodBar from "#lib/admin/PeriodBar.svelte";
 	import { beforeName, n, pct, periodName, rangeText, ratio, weekLabel } from "#lib/admin/insights.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -34,34 +37,49 @@
 	const canManage = (u: AdminUser) => isOwner || !u.isAdmin || u.id === auth.user?.id;
 
 
+	const COLUMNS: TableColumn[] = [
+		{ key: "name", label: "Person" },
+		{ key: "status", label: "Status", width: "120px" },
+		{ key: "orgs", label: "Organizations", align: "end", width: "120px" },
+		{ key: "sessions", label: "Devices", align: "end", width: "90px" },
+		{ key: "joined", label: "Joined", align: "end", width: "120px" },
+	];
+	const STATUS = { active: { label: "Active", tone: "ok" }, admin: { label: "Admin", tone: "info" }, waiting: { label: "Waiting", tone: "warn" }, disabled: { label: "Disabled", tone: "danger" } } as const;
+	/** The status chip; "Waiting" asks the server for the waiting list (it may be longer than what "All" lists). */
+	let filter = $state<UserFilter>("all"); // ui-state: the status chip
+	function pick(value: string) {
+		filter = value as UserFilter;
+		admin.showUsers(filter === "waiting" ? "waiting" : "all");
+	}
+	const tally = $derived(admin.users && admin.usersView === "all" ? counts(admin.users, USER_FILTERS.map((f) => f.value), userStatus) : null);
+	const chips = $derived(USER_FILTERS.map((f) => ({ value: f.value, label: tally ? `${f.label} ${tally[f.value]}` : f.label })));
+	const rows = $derived(admin.users ? filterUsers(admin.users, filter) : []);
+	let selectedId = $state<string | null>(null); // ui-state: the row the detail shows
+	const selected = $derived(rows.find((u) => u.id === selectedId) ?? null);
+
 	async function toggle(u: AdminUser, body: { isAdmin?: boolean; disabled?: boolean; approved?: true }, done: string) {
 		if (await admin.updateUser(u.id, body)) toasts.show(done);
 		else toasts.show(admin.error ?? "Could not change that", "error");
 	}
 </script>
 
-<SettingsHeading first title="People" description="Who joins, who sticks, and everyone with an account." />
+<p class="p-c2 admin-lede">Who joins, who sticks, and everyone with an account.</p>
 <PeriodBar days={admin.days} compare={admin.compare} range={g ? rangeText(g.range) : undefined} onchange={(d, c) => admin.setPeriod(d, c, admin.loadPeople)} />
 {#if !g}
 	<Skeleton width={240} />
 {:else}
 	{@const w1 = g.ranAgentWeek1}
-	<div class="grid grid-cols-4 gap-2 max-md:grid-cols-2" data-admin-growth>
-		<StatTile label="New accounts" value={n(g.newAccounts.current)}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={g.newAccounts.current} previous={g.newAccounts.previous} /><span>was {n(g.newAccounts.previous)}</span></span>
-		</StatTile>
-		<StatTile label="Weekly active" value={n(g.weeklyActive.current)}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={g.weeklyActive.current} previous={g.weeklyActive.previous} /><span>{pct(ratio(g.weeklyActive.current, g.people))} of everyone</span></span>
-		</StatTile>
-		<StatTile label="Ran an agent in week 1" value={w1.current === null ? "None" : pct(w1.current)}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
-				{#if w1.current !== null && w1.previous !== null}<DeltaBadge kind="points" current={w1.current} previous={w1.previous} />{/if}
-				<span>{w1.current === null ? "Nobody joined in this period" : w1.previous === null ? "nobody joined before" : `was ${pct(w1.previous)}`}</span>
-			</span>
-		</StatTile>
-		<StatTile label="Waiting for access" value={n(g.waiting)}>
-			{#if g.waiting}<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text hover:underline" onclick={() => admin.showUsers("waiting")}>Review</button>{:else}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Nobody waiting</span>{/if}
-		</StatTile>
+	<div class="p-stats" data-admin-growth>
+		<Stat label="New accounts" icon="users" value={n(g.newAccounts.current)} current={g.newAccounts.current} previous={g.newAccounts.previous} note="was {n(g.newAccounts.previous)}" />
+		<Stat label="Weekly active" value={n(g.weeklyActive.current)} current={g.weeklyActive.current} previous={g.weeklyActive.previous} note="{pct(ratio(g.weeklyActive.current, g.people))} of everyone" />
+		{#if w1.current !== null && w1.previous !== null}
+			<Stat label="Ran an agent in week 1" value={pct(w1.current)} kind="points" current={w1.current} previous={w1.previous} note="was {pct(w1.previous)}" />
+		{:else}
+			<Stat label="Ran an agent in week 1" value={w1.current === null ? "None" : pct(w1.current)} note={w1.current === null ? "Nobody joined in this period" : "nobody joined before"} />
+		{/if}
+		<Stat label="Waiting for access" value={n(g.waiting)}>
+			{#if g.waiting}<button type="button" class="p-btn sm ghost" onclick={() => pick("waiting")}>Review</button>{:else}Nobody waiting{/if}
+		</Stat>
 	</div>
 	<div class="grid grid-cols-2 gap-3 max-md:grid-cols-1">
 		<InsightCard title="New accounts per week">
@@ -131,53 +149,83 @@
 	</InsightCard>
 {/if}
 
-<SettingsHeading title="Everyone" description="Everyone with an account. Only the owner makes and removes admins. Disabling someone signs them out and stops them signing in. Waiting: new accounts that asked for early access, until you let them in." />
-<div class="flex flex-wrap items-end gap-[10px]">
-	<Segmented
-		items={[
-			{ value: "all", label: "Everyone" },
-			{ value: "waiting", label: "Waiting" },
-		]}
-		value={admin.usersView}
-		onchange={(v) => admin.showUsers(v as "all" | "waiting")}
-		label="Show"
-	/>
-	<div class="min-w-[200px] flex-1"><TextField size="sm" label="Search" placeholder="Search by name or email" value={admin.query} oninput={search} /></div>
+<h2 class="p-h3 everyone">Everyone</h2>
+<p class="p-c2 admin-lede">Only the owner makes and removes admins. Disabling someone signs them out and stops them signing in. Waiting: new accounts that asked for early access, until you let them in.</p>
+<div class="admin-filters">
+	<div class="admin-search"><TextField size="sm" label="Search" placeholder="Search by name or email" value={admin.query} oninput={search} /></div>
+	<Segmented size="sm" items={chips} value={filter} onchange={pick} label="Status" />
 </div>
 {#if !admin.users}
 	<Skeleton width={240} />
-{:else if admin.users.length === 0}
-	{#if admin.usersView === "waiting" && !admin.query.trim()}
-		<EmptyState title="Nobody is waiting">New accounts show up here while early access is on (System).</EmptyState>
+{:else if rows.length === 0}
+	{#if filter === "waiting" && !admin.query.trim()}
+		<EmptyState size="page" icon="users" title="Nobody is waiting">New accounts show up here while early access is on (System).</EmptyState>
 	{:else}
-		<EmptyState title="Nobody matches">Try part of an email address.</EmptyState>
+		<EmptyState size="page" icon="search" title="Nobody matches">Try part of an email address, or another status.</EmptyState>
 	{/if}
 {:else}
-	<div class="flex flex-col gap-[6px]" data-admin-users>
-		{#each admin.users as u (u.id)}
-			<div data-admin-user={u.email}>
-				<SettingRow variant="list" label={u.name} description="{u.email}, {u.orgs} {u.orgs === 1 ? 'organization' : 'organizations'}, {u.sessions} signed-in {u.sessions === 1 ? 'device' : 'devices'}, joined {relativeTime(u.createdAt)}" busy={admin.busy?.endsWith(u.id) ?? false}>
-					{#snippet lead()}
-						{#if u.isOwner}<Tag>Owner</Tag>{:else if u.isAdmin}<Tag>Admin</Tag>{/if}
-						{#if u.disabled}<Status label="Disabled" tone="danger" />{/if}
-						{#if !u.approved}<Status label="Waiting" tone="warn" />{/if}
+	<div class={["admin-split", { open: !!selected }]}>
+		<div class="p-card admin-table" data-admin-users>
+			<Table columns={COLUMNS} {rows} label="People" selected={selected ? [selected.id] : []} onselect={(id) => (selectedId = selectedId === id ? null : id)}>
+				{#snippet cell(u, c)}
+					{#if c.key === "name"}
+						<span class="admin-cell" data-admin-user={u.email}><span>{u.name}</span><span>{u.email}</span></span>
+					{:else if c.key === "status"}
+						{@const s = STATUS[userStatus(u)]}
+						<Status label={u.isOwner && s.label === "Admin" ? "Owner" : s.label} tone={s.tone} />
+					{:else if c.key === "orgs"}
+						{u.orgs}
+					{:else if c.key === "sessions"}
+						{u.sessions}
+					{:else}
+						<span class="p-c2">{relativeTime(u.createdAt)}</span>
+					{/if}
+				{/snippet}
+			</Table>
+			<div class="admin-table-foot"><span>{showingText(rows.length, rows.length, ["person", "people"])}</span></div>
+		</div>
+		{#if selected}
+			{@const u = selected}
+			<AdminDetail title={u.name} onclose={() => (selectedId = null)} data-admin-user-detail={u.email}>
+				{#snippet meta()}
+					{#if u.isOwner}<Tag>Owner</Tag>{:else if u.isAdmin}<Tag>Admin</Tag>{/if}
+					{#if u.disabled}<Status label="Disabled" tone="danger" />{/if}
+					{#if !u.approved}<Status label="Waiting" tone="warn" />{/if}
+				{/snippet}
+				<Inspector sections={[{ id: "account", title: "Account" }]}>
+					{#snippet section()}
+						<KeyValue
+							rows={[
+								{ key: "Email", value: u.email },
+								{ key: "Organizations", value: String(u.orgs) },
+								{ key: "Signed in on", value: `${u.sessions} ${u.sessions === 1 ? "device" : "devices"}` },
+								{ key: "Joined", value: relativeTime(u.createdAt) },
+								{ key: "Id", value: u.id, mono: true },
+							]}
+						/>
 					{/snippet}
-					{#snippet actions()}
-						{#if !u.approved && !u.disabled}
-							<Button variant="primary" size="sm" disabled={admin.busy !== null} onclick={() => toggle(u, { approved: true }, `${u.name} is in: we emailed them`)}>Approve</Button>
-						{/if}
-						{#if isOwner && !u.isOwner}
-							<Button variant="ghost" size="sm" disabled={admin.busy !== null} onclick={() => toggle(u, { isAdmin: !u.isAdmin }, u.isAdmin ? `${u.name} is no longer an admin` : `${u.name} is an admin`)}>{u.isAdmin ? "Remove admin" : "Make admin"}</Button>
-						{/if}
-						{#if u.sessions > 0 && canManage(u)}
-							<Button variant="ghost" size="sm" disabled={admin.busy !== null} onclick={async () => (await admin.signOut(u.id)) && toasts.show(`${u.name} was signed out everywhere`)}>Sign out</Button>
-						{/if}
-						{#if !u.isOwner && u.id !== auth.user?.id && canManage(u)}
-							<Button variant="ghost" size="sm" class={u.disabled ? "" : "text-danger-text"} disabled={admin.busy !== null} onclick={() => toggle(u, { disabled: !u.disabled }, u.disabled ? `${u.name} can sign in again` : `${u.name} is disabled`)}>{u.disabled ? "Enable" : "Disable"}</Button>
-						{/if}
-					{/snippet}
-				</SettingRow>
-			</div>
-		{/each}
+				</Inspector>
+				{#snippet actions()}
+					{#if !u.approved && !u.disabled}
+						<Button variant="primary" size="sm" disabled={admin.busy !== null} onclick={() => toggle(u, { approved: true }, `${u.name} is in: we emailed them`)}>Approve</Button>
+					{/if}
+					{#if isOwner && !u.isOwner}
+						<Button variant="secondary" size="sm" disabled={admin.busy !== null} onclick={() => toggle(u, { isAdmin: !u.isAdmin }, u.isAdmin ? `${u.name} is no longer an admin` : `${u.name} is an admin`)}>{u.isAdmin ? "Remove admin" : "Make admin"}</Button>
+					{/if}
+					{#if u.sessions > 0 && canManage(u)}
+						<Button variant="secondary" size="sm" disabled={admin.busy !== null} onclick={async () => (await admin.signOut(u.id)) && toasts.show(`${u.name} was signed out everywhere`)}>Sign out</Button>
+					{/if}
+					{#if !u.isOwner && u.id !== auth.user?.id && canManage(u)}
+						<Button variant={u.disabled ? "secondary" : "danger"} size="sm" disabled={admin.busy !== null} onclick={() => toggle(u, { disabled: !u.disabled }, u.disabled ? `${u.name} can sign in again` : `${u.name} is disabled`)}>{u.disabled ? "Enable" : "Disable"}</Button>
+					{/if}
+				{/snippet}
+			</AdminDetail>
+		{/if}
 	</div>
 {/if}
+
+<style>
+	.everyone {
+		margin: var(--s4) 0 0;
+	}
+</style>

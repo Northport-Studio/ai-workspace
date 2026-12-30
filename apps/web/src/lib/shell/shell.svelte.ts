@@ -11,6 +11,7 @@ import { subscribeTopic } from "#lib/realtime/topics.ts";
 import { OrgPins } from "#lib/state/pins.svelte.ts";
 import type { ShellFrame } from "./frame.svelte.ts";
 import { ModSlots } from "./mod-slots.svelte.ts";
+import { PhoneChrome } from "./phone/phone.svelte.ts";
 import { ALL, orgPinRow, placeById, placeOfPath, railPlaces, type OrgPinRow, type Place, type Scope } from "./places.ts";
 
 export interface ShellOrg {
@@ -60,6 +61,8 @@ export class ShellState {
 	readonly frame: ShellFrame;
 	readonly pins: OrgPins;
 	readonly mods = new ModSlots();
+	/** The phone shell's bars (scrolled away, the keyboard up). */
+	readonly phone = new PhoneChrome();
 	/** Set by the `[scope]` layout; null on an org-wide app (Inbox, Chat), which keeps the last one for its links. */
 	scope = $state<Scope | null>(null);
 	projects = $state.raw<Project[]>([]);

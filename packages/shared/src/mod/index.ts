@@ -3,7 +3,7 @@
  * that what the manifest names exists. Pure: the caller parses YAML (Bun on the server and the CLI).
  */
 import { ModManifest, ModSetupFile, ModStepsFile, oauthSecretName, type ModFileChange, type ModFiles, type ModManifest as Manifest, type ModProblem, type ModSetupStep, type ModStep } from "../contract/mod.ts";
-import { checkView, componentRefs, MODULE_PREFIX, moduleRefs, normalizeComponent, ViewError, type ComponentDef, type ViewDef, type ViewNode } from "../view/index.ts";
+import { checkView, componentRefs, fitsSlot, MODULE_PREFIX, moduleRefs, normalizeComponent, ViewError, type ComponentDef, type ViewDef, type ViewNode } from "../view/index.ts";
 
 import { agentNeeds, guardedNeeds, hostAllowed, hostOf, mayRead, networkHosts, parseNeeds, secretNeeds, setupNetworkNeeds, needsAction } from "./needs.ts";
 
@@ -182,9 +182,9 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 		if (!view) problems.push({ path: `mod.json#nav.${i}.hover`, message: `${row.hover} is not one of the mod's views: list it under views` });
 		else if (!view.view.slots.includes("nav.hover")) problems.push({ path: row.hover, message: `a nav row's hover box goes in the nav.hover slot (slot: nav.hover)` });
 	});
-	// A mod's page (its `page` view in `pane.tab`) is what its addresses draw: an empty body would draw an empty page.
+	// A mod's page (its `page` view in `panel.tab`, once `pane.tab`) is what its addresses draw: an empty body would draw an empty page.
 	for (const { path, view } of out.views) {
-		if (view.id === "page" && view.slots.includes("pane.tab") && view.body.length === 0)
+		if (view.id === "page" && fitsSlot(view.slots, "panel.tab") && view.body.length === 0)
 			problems.push({ path, message: `the page draws nothing: put a module in its body (module: { src: "${MODULE_PREFIX}<mod>" }) or elements of your own` });
 	}
 

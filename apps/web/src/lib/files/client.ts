@@ -1,8 +1,9 @@
 /**
- * The Files routes (A6, A12): a project's folder, its trash, its history. One function per route over the typed
- * client, so the systems take a `FilesClient` and the tests hand them a fake.
+ * The Files routes: a project's folder, its trash, its history (A6, A12); New folder, rename and move (A8); the
+ * inspector's copies, versions and thumbnails (A7, A9, A34). One function per route over the typed client, so the
+ * systems take a `FilesClient` and the tests hand them a fake.
  */
-import type { FolderListing, HistoryDiff, ProjectCommit, ProjectHistory, TrashEntry, TrashList, TrashRestoreResult } from "@yard/shared/contract";
+import type { FileCopies, FileMoveResult, FileVersionContent, FileVersions, FolderListing, HistoryDiff, ProjectCommit, ProjectHistory, TrashEntry, TrashList, TrashRestoreResult } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import type { Project } from "@yard/shared/contract";
 
@@ -16,6 +17,13 @@ export interface FilesClient {
 	history(project: string, limit?: number): Promise<ProjectHistory>;
 	diff(project: string, commit: string, path?: string): Promise<HistoryDiff>;
 	revert(project: string, commit: string, mode: "revert" | "restore"): Promise<{ ok: true; sha: string | null }>;
+	mkdir(project: string, path: string): Promise<{ path: string }>;
+	move(project: string, moves: { from: string; to: string }[]): Promise<FileMoveResult>;
+	copies(project: string, path: string): Promise<FileCopies>;
+	versions(project: string, path: string, limit?: number): Promise<FileVersions>;
+	version(project: string, path: string, version: string): Promise<FileVersionContent>;
+	restoreVersion(project: string, path: string, version: string): Promise<{ ok: true; file: string }>;
+	thumb(project: string, path: string, size?: 256 | 1024): Promise<{ content: string; mime: "image/jpeg" }>;
 }
 
 export type { ProjectCommit };
@@ -33,4 +41,11 @@ export const filesApi: FilesClient = {
 	history: (project, limit = 60) => unwrap(api.GET("/v1/projects/{project}/history", { params: { ...at(project), query: { limit } } })),
 	diff: (project, commit, path) => unwrap(api.GET("/v1/projects/{project}/history/{commit}/diff", { params: { path: { project, commit }, query: path ? { path } : {} } })),
 	revert: (project, commit, mode) => unwrap(api.POST("/v1/projects/{project}/history/{commit}/revert", { params: { path: { project, commit } }, body: { mode } })),
+	mkdir: (project, path) => unwrap(api.POST("/v1/projects/{project}/files/folder", { params: at(project), body: { path } })),
+	move: (project, moves) => unwrap(api.POST("/v1/projects/{project}/files/move", { params: at(project), body: { moves } })),
+	copies: (project, path) => unwrap(api.GET("/v1/projects/{project}/files/copies", { params: { ...at(project), query: { path } } })),
+	versions: (project, path, limit = 20) => unwrap(api.GET("/v1/projects/{project}/files/versions", { params: { ...at(project), query: { path, limit } } })),
+	version: (project, path, version) => unwrap(api.GET("/v1/projects/{project}/files/versions/content", { params: { ...at(project), query: { path, version } } })),
+	restoreVersion: (project, path, version) => unwrap(api.POST("/v1/projects/{project}/files/versions/restore", { params: at(project), body: { path, version } })),
+	thumb: (project, path, size = 256) => unwrap(api.GET("/v1/projects/{project}/files/thumb", { params: { ...at(project), query: { path, size: String(size) as "256" | "1024" } } })),
 };

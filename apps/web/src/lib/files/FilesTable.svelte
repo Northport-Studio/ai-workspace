@@ -3,6 +3,7 @@
 	import { BulkBar, EmptyState, Icon, SearchField, Skeleton, Table, type Selection, type TableColumn } from "@yard/shared/ui";
 	import type { IconName } from "@yard/shared/ui/icons.ts";
 	import { isHidden } from "./hidden.ts";
+	import InlineRename from "./InlineRename.svelte";
 	import type { FilesSort, FolderRow } from "./listing.ts";
 
 	/**
@@ -29,6 +30,9 @@
 		ontogglehidden,
 		ontrash,
 		onclear,
+		renaming = null,
+		onrenamecommit = () => {},
+		onrenamecancel = () => {},
 	}: {
 		rows: FolderRow[];
 		selection: Selection;
@@ -51,6 +55,10 @@
 		ontogglehidden: () => void;
 		ontrash: () => void;
 		onclear: () => void;
+		/** The entry being renamed in place (F2, A8). */
+		renaming?: { path: string; error: string | null } | null;
+		onrenamecommit?: (typed: string) => void;
+		onrenamecancel?: () => void;
 	} = $props();
 
 	const columns: TableColumn[] = [
@@ -107,7 +115,9 @@
 	{:else}
 		<Table {columns} {rows} {sort} {selection} {onselectionchange} {onsort} checkable multi label="Files" data-files-table>
 			{#snippet cell(row, column)}
-				{#if column.key === "name"}
+				{#if column.key === "name" && renaming?.path === row.path}
+					<span class="p-tname"><Icon name={iconOf(row)} size="sm" /><InlineRename name={row.name} dir={row.dir} error={renaming.error} {busy} onsubmit={onrenamecommit} oncancel={onrenamecancel} /></span>
+				{:else if column.key === "name"}
 					{@const to = href(row)}
 					{@const [name, ext] = stem(row)}
 					<span class="p-tname" class:meta={isHidden(row.path)}>

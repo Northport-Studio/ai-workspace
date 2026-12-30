@@ -154,9 +154,12 @@ export class GitOps {
 		return { exists: true, text: shown.stdout.includes("\0") ? null : shown.stdout, size: bytes, truncated: false, sha: commit };
 	}
 
-	async log(spec: BoxSpec, dir: string, limit: number, range?: string): Promise<GitCommit[]> {
+	/** `path`: only the commits that touched it, as a literal path (no pathspec magic: `:(…)` and globs are read as names). */
+	async log(spec: BoxSpec, dir: string, limit: number, range?: string, path?: string): Promise<GitCommit[]> {
 		const args = ["log", `-n${Math.min(Math.max(limit, 1), 500)}`, `--format=%H${FIELD}%h${FIELD}%s${FIELD}%an${FIELD}%ae${FIELD}%aI${RECORD}`];
-		if (range) args.push(range, "--");
+		if (range) args.push(range);
+		if (range || path) args.push("--");
+		if (path) args.push(`:(literal)${path}`);
 		const res = await this.git.run(spec, dir, args, { allowFail: true });
 		if (res.code !== 0) return [];
 		return res.stdout

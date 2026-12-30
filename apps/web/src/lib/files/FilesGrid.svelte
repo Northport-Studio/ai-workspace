@@ -1,0 +1,179 @@
+<script lang="ts">
+	import { formatBytes } from "@yard/shared";
+	import { Icon, keyOf, selectionClick, selectionKey, type Selection } from "@yard/shared/ui";
+	import { isHidden } from "./hidden.ts";
+	import InlineRename from "./InlineRename.svelte";
+	import type { FolderRow } from "./listing.ts";
+	import { bundleType, extLabel, iconOf, modifiedText, nameSplit } from "./row-look.ts";
+	import { FILES_DRAG, dragPaths } from "./move-drag.ts";
+
+	/**
+	 * One folder as Pane's thumbnail grid (A7): a tile per entry, an image's thumbnail from the runner's cache
+	 * (`.yard/.runtime/thumbs`), every other entry its icon and ending. Click selects (⌘ adds, ⇧ a range), double-click
+	 * or Enter opens, F2 renames; tiles drag onto a folder tile to move there (A8). Stateless: the rows, the selection,
+	 * the thumbnails and the rename come in; every change goes out.
+	 */
+	let {
+		rows,
+		selection,
+		thumb,
+		renaming = null,
+		busy = false,
+		onselectionchange,
+		onopen,
+		onvisible,
+		onrename,
+		onrenamecommit,
+		onrenamecancel,
+		onmove,
+	}: {
+		rows: FolderRow[];
+		selection: Selection;
+		/** The image's thumbnail as a URL, once there is one. */
+		thumb: (row: FolderRow) => string | null;
+		renaming?: { path: string; error: string | null } | null;
+		busy?: boolean;
+		onselectionchange: (selection: Selection) => void;
+		/** Double-click or Enter: a folder opens in place, a bundle on its object's page, a file in the inspector. */
+		onopen: (row: FolderRow) => void;
+		/** A tile came on screen: its thumbnail can be asked for. */
+		onvisible: (row: FolderRow) => void;
+		onrename: (path: string) => void;
+		onrenamecommit: (typed: string) => void;
+		onrenamecancel: () => void;
+		onmove: (paths: string[], folder: string) => void;
+	} = $props();
+
+	const order = $derived(rows.map((r) => r.id));
+	// ui-state: the folder tile a drag is over.
+	let over = $state<string | null>(null);
+
+	function visible(node: HTMLElement, row: FolderRow) {
+		const seen = new IntersectionObserver((entries) => {
+			if (entries.some((e) => e.isIntersecting)) {
+				onvisible(row);
+				seen.disconnect();
+			}
+		});
+		seen.observe(node);
+		return { destroy: () => seen.disconnect() };
+	}
+
+	function click(event: MouseEvent, row: FolderRow) {
+		onselectionchange(selectionClick(selection, row.id, { shift: event.shiftKey, mod: event.metaKey || event.ctrlKey }, order, true));
+	}
+
+	function open(row: FolderRow) {
+		onopen(row);
+	}
+
+	function keydown(event: KeyboardEvent) {
+		if (renaming) return;
+		const cursor = selection.cursor ? rows.find((r) => r.id === selection.cursor) : undefined;
+		if (event.key === "Enter" && cursor) {
+			event.preventDefault();
+			open(cursor);
+			return;
+		}
+		if (event.key === "F2" && cursor) {
+			event.preventDefault();
+			onrename(cursor.path);
+			return;
+		}
+		// Left and right step through tiles; up and down a row at a time is the table's job.
+		const key = event.key === "ArrowRight" ? "ArrowDown" : event.key === "ArrowLeft" ? "ArrowUp" : event.key;
+		const next = selectionKey(selection, { ...keyOf(event), key }, order, true);
+		if (next) {
+			event.preventDefault();
+			onselectionchange(next);
+		}
+	}
+
+	function dragstart(event: DragEvent, row: FolderRow) {
+		const paths = selection.ids.includes(row.id) ? selection.ids : [row.id];
+		event.dataTransfer?.setData(FILES_DRAG, JSON.stringify(paths));
+		event.dataTransfer?.setData("text/plain", paths.join("\n"));
+		if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+	}
+
+	function drop(event: DragEvent, row: FolderRow) {
+		over = null;
+		const paths = dragPaths(event.dataTransfer);
+		if (!paths.length || !row.dir || row.bundle || paths.includes(row.path)) return;
+		event.preventDefault();
+		onmove(paths, row.path);
+	}
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="p-tiles" role="listbox" aria-multiselectable="true" aria-label="Files" tabindex="0" onkeydown={keydown} data-files-grid>
+	{#each rows as row (row.id)}
+		{@const src = thumb(row)}
+		{@const [name, ext] = nameSplit(row)}
+		{@const picked = selection.ids.includes(row.id)}
+		<!-- svelte-ignore a11y_click_events_have_key_events -->
+		<div
+			class="p-tile"
+			class:is-selected={picked}
+			class:is-hover={over === row.id}
+			class:meta={isHidden(row.path)}
+			role="option"
+			aria-selected={picked}
+			tabindex="-1"
+			draggable={!renaming}
+			title={row.name}
+			use:visible={row}
+			onclick={(e) => click(e, row)}
+			ondblclick={() => open(row)}
+			ondragstart={(e) => dragstart(e, row)}
+			ondragover={(e) => {
+				if (row.dir && !row.bundle && e.dataTransfer?.types.includes(FILES_DRAG)) {
+					e.preventDefault();
+					over = row.id;
+				}
+			}}
+			ondragleave={() => over === row.id && (over = null)}
+			ondrop={(e) => drop(e, row)}
+			data-files-tile={row.path}
+		>
+			<div class="p-tile-thumb">
+				{#if src}
+					<img src={src} alt="" loading="lazy" draggable="false" />
+				{:else if row.bundle && bundleType(row) === "doc"}
+					<span class="p-page"><b></b><i></i><i></i><i></i><i></i></span>
+					<span class="p-bicon" data-type="doc"><Icon name={iconOf(row)} size="sm" /></span>
+				{:else if row.bundle}
+					<Icon name={iconOf(row)} class="p-i" />
+					<span class="p-bicon" data-type={bundleType(row)}><Icon name={iconOf(row)} size="sm" /></span>
+				{:else}
+					<Icon name={iconOf(row)} class={row.dir ? "p-i folder" : "p-i"} />
+				{/if}
+				{#if extLabel(row)}<span class="p-tile-ext">{extLabel(row)}</span>{/if}
+			</div>
+			{#if renaming?.path === row.path}
+				<InlineRename name={row.name} dir={row.dir} error={renaming.error} {busy} onsubmit={onrenamecommit} oncancel={onrenamecancel} />
+			{:else}
+				<span class="p-tile-name">{name}{#if ext}<span class="p-ext">{ext}</span>{/if}</span>
+				<span class="p-tile-meta">{row.kind}{#if !row.dir}<span>·</span>{formatBytes(row.size, "0 B")}{:else if row.mtimeMs > 0}<span>·</span>{modifiedText(row.mtimeMs)}{/if}</span>
+			{/if}
+		</div>
+	{/each}
+</div>
+
+<style>
+	.p-tiles {
+		overflow: auto;
+		flex: 1;
+		min-height: 0;
+	}
+	.p-tile-thumb img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.p-tile.meta .p-tile-name {
+		color: var(--text-3);
+	}
+</style>

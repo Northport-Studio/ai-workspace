@@ -10,9 +10,33 @@ import { z } from "zod";
 import { CanvasShape } from "./canvas.ts";
 import { checkSvg, SvgError } from "./svg.ts";
 
-/** Where a view can be shown. */
-export const VIEW_SLOTS = ["sidebar.section", "pane.tab", "project.tab", "project.overview.card", "home.card", "doc.block", "chat.card", "canvas.block", "entity.hover", "settings.section", "everything.view", "nav.hover"] as const;
+/**
+ * Where a view can be shown. The shell's own slots (F47): `rail.app` (an app on the rail), `statusbar.item`,
+ * `topbar.action`, `panel.tab` (a tab of the right panel) and `files.view` (a view in Files). The older names stay
+ * accepted (`SLOT_ALIASES`) and mean the same slot.
+ */
+export const VIEW_SLOTS = ["sidebar.section", "rail.app", "panel.tab", "statusbar.item", "topbar.action", "files.view", "project.tab", "project.overview.card", "home.card", "doc.block", "chat.card", "canvas.block", "entity.hover", "settings.section", "nav.hover", "pane.tab", "everything.view"] as const;
 export type ViewSlot = (typeof VIEW_SLOTS)[number];
+
+/** Old slot name → the name it has now. A view that still says the old one is shown in the new slot. */
+export const SLOT_ALIASES = { "pane.tab": "panel.tab", "everything.view": "files.view" } as const satisfies Partial<Record<ViewSlot, ViewSlot>>;
+export type DeprecatedSlot = keyof typeof SLOT_ALIASES;
+
+/** The slot a name means now (`pane.tab` → `panel.tab`). */
+export function resolveSlot(slot: ViewSlot): ViewSlot {
+	return (SLOT_ALIASES as Partial<Record<ViewSlot, ViewSlot>>)[slot] ?? slot;
+}
+
+/** Whether a view that lists `slots` fits `slot`, either name of a renamed slot counting as the same. */
+export function fitsSlot(slots: readonly ViewSlot[], slot: ViewSlot): boolean {
+	const want = resolveSlot(slot);
+	return slots.some((s) => resolveSlot(s) === want);
+}
+
+/** The old names among `slots`, for a deprecation note. */
+export function deprecatedSlots(slots: readonly ViewSlot[]): DeprecatedSlot[] {
+	return slots.filter((s): s is DeprecatedSlot => s in SLOT_ALIASES);
+}
 
 /** Every element, by group, as `/design-system` shows them. */
 export const VIEW_ELEMENT_GROUPS = {

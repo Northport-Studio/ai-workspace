@@ -13,16 +13,20 @@ import {
 	AutomationRun,
 	AutomationRunList,
 	AutomationSummary,
+	AutomationToolList,
+	automationToolName,
 	AutomationTriggers,
 	HealthOverview,
 	ImportAutomationsBody,
 	ImportAutomationsResult,
+	inputsJsonSchema,
+	MoveAutomationBody,
 	RunAutomationBody,
 	SetAutomationEnabledBody,
 } from "@yard/shared/contract";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { automation } from "../db/schema/index.ts";
+import { automation, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { writePendingBundles } from "../lib/automations/bundles.ts";
 import { healthOverview } from "../lib/automations/health.ts";
@@ -72,6 +76,22 @@ const triggers = createRoute({ method: "get", path: "/automations/{id}/triggers"
 const getRun = createRoute({ method: "get", path: "/automation-runs/{run}", tags, summary: "One run and its steps", request: runParam, responses: { 200: jsonRes(AutomationRun), ...errorResponses } });
 const stopRun = createRoute({ method: "post", path: "/automation-runs/{run}/stop", tags, summary: "Stop a run: what is left is skipped", request: runParam, responses: { 200: jsonRes(AutomationRun), ...errorResponses } });
 const resumeRun = createRoute({ method: "post", path: "/automation-runs/{run}/resume", tags, summary: "Approve what a waiting run waits for; it goes on from there", request: runParam, responses: { 200: jsonRes(AutomationRun), ...errorResponses } });
+const tools = createRoute({
+	method: "get",
+	path: "/projects/{project}/automations/tools",
+	tags,
+	summary: "The project's automations offered as agent tools (their button's agentTool), with their inputs as JSON Schema",
+	request: projectParam,
+	responses: { 200: jsonRes(AutomationToolList), ...errorResponses },
+});
+const move = createRoute({
+	method: "post",
+	path: "/automations/{id}/move",
+	tags,
+	summary: "Pin an automation to another of the org's runners, or back to the project's own computer",
+	request: { ...idParam, body: jsonBody(MoveAutomationBody) },
+	responses: { 200: jsonRes(AutomationSummary), ...errorResponses },
+});
 const hook = createRoute({
 	method: "post",
 	path: "/hooks/automations/{token}",
@@ -147,6 +167,35 @@ export function registerAutomationRoutes(v1: App, deps: AppDeps): void {
 		const { row } = await automationFor(c, c.req.valid("param").id, "edit");
 		const [saved] = await db.update(automation).set({ enabled: c.req.valid("json").enabled }).where(eq(automation.objectId, row.objectId)).returning();
 		return c.json(automationSummary(await syncTriggers(deps, saved!), saved!.lastHealth), 200);
+	});
+
+	v1.openapi(tools, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project);
+		const list = (await listAutomations(db, scope.workspace.id)).filter((a) => a.indexed && a.enabled && !a.draft && a.button?.agentTool);
+		return c.json(
+			{
+				tools: list.map((a) => ({
+					automationId: a.id,
+					slug: a.slug,
+					name: automationToolName(a),
+					description: a.button?.toolDescription || a.description || a.title,
+					inputSchema: inputsJsonSchema(a.inputs),
+				})),
+			},
+			200,
+		);
+	});
+
+	v1.openapi(move, async (c) => {
+		const { row, scope } = await automationFor(c, c.req.valid("param").id, "edit");
+		const { runnerId } = c.req.valid("json");
+		if (runnerId) {
+			// The runner must be the same org's; another org's is answered as not there.
+			const [r] = await db.select({ id: runner.id }).from(runner).where(and(eq(runner.id, runnerId), eq(runner.orgId, scope.workspace.orgId)));
+			if (!r) throw new RequestError(400, "runner_not_found", "That runner is not one of this organization's.");
+		}
+		const [saved] = await db.update(automation).set({ runsOn: runnerId }).where(eq(automation.objectId, row.objectId)).returning();
+		return c.json(automationSummary(saved!, saved!.lastHealth), 200);
 	});
 
 	v1.openapi(triggers, async (c) => {

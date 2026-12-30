@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount, type Snippet } from "svelte";
 	import { portal, type Placement } from "../anchor.ts";
+	import { PHONE_BELOW } from "../breakpoints.ts";
+	import BottomSheet from "../layout/BottomSheet.svelte";
 	import { focusables, trapTab } from "../dialog-stack.ts";
 	import Icon from "../Icon.svelte";
 	import { floating } from "./floating.ts";
@@ -30,10 +32,24 @@
 		initialFocus?: string;
 		/** Escape or a press outside. */
 		onclose: () => void;
+		/** Below 640px the popover is a bottom sheet (`.p-sheet`, F46); `false` keeps it floating there too. */
+		sheet?: boolean;
 		children: Snippet;
 	}
 
-	let { anchor, placement = "top-start", width = 340, padding = 12, gap, shift, maxHeight, label, title, foot, modal = false, initialFocus, onclose, children }: Props = $props();
+	let { anchor, placement = "top-start", width = 340, padding = 12, gap, shift, maxHeight, label, title, foot, modal = false, initialFocus, onclose, sheet = true, children }: Props = $props();
+
+	const PHONE = `(max-width: ${PHONE_BELOW - 1}px)`;
+	// ui-state: the window is a phone's, so the popover rises from the bottom as a sheet
+	let phone = $state(typeof matchMedia === "function" && matchMedia(PHONE).matches);
+	onMount(() => {
+		if (typeof matchMedia !== "function") return;
+		const query = matchMedia(PHONE);
+		const on = () => (phone = query.matches);
+		query.addEventListener("change", on);
+		return () => query.removeEventListener("change", on);
+	});
+	const asSheet = $derived(sheet && phone);
 
 	// ui-state: the panel, to move focus into it on opening.
 	let panel = $state<HTMLDivElement>();
@@ -57,6 +73,11 @@
 	}
 </script>
 
+{#if asSheet}
+	<BottomSheet bind:el={panel} {label} {title} {foot} autofocus={false} onclose={close} onkeydown={keydown}>
+		<div style="padding:{padding}px 0">{@render children()}</div>
+	</BottomSheet>
+{:else}
 <div
 	bind:this={panel}
 	use:portal
@@ -86,3 +107,4 @@
 	<div style="padding:{padding}px">{@render children()}</div>
 	{#if foot}<div class="p-popover-foot">{@render foot()}</div>{/if}
 </div>
+{/if}

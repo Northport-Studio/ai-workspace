@@ -89,14 +89,65 @@ export class HostedAppsState {
 		this.selected = app.id;
 	}
 
-	async stop(app: HostedApp): Promise<void> {
-		if (this.busy) return;
+	stop(app: HostedApp): Promise<boolean> {
+		return this.#act(app, () => this.#client.stop(app.id), `Stopped ${app.title}`);
+	}
+
+	/** A72: start it again from a fresh source (a crashing app, or new commits). */
+	restart(app: HostedApp): Promise<boolean> {
+		return this.#act(app, () => this.#client.restart(app.id), `Restarting ${app.title}`);
+	}
+
+	/** A72: start a stopped or waiting app on its runner. */
+	wake(app: HostedApp): Promise<boolean> {
+		return this.#act(app, () => this.#client.wake(app.id), `Starting ${app.title}`);
+	}
+
+	// ── Move to another runner (A72) ─────────────────────────────────────
+	/** The app the Move dialog is open for, and the runner picked in it. */
+	moving = $state.raw<HostedApp | null>(null);
+	moveTo = $state<string | null>(null);
+
+	/** Runners the app could move to: hosting on, not the one it runs on. */
+	get moveTargets(): RunnerTile[] {
+		const from = this.moving?.runsOn?.id;
+		return this.runners.filter((r) => r.hosting && r.id !== from);
+	}
+
+	openMove(app: HostedApp): void {
+		this.moving = app;
+		this.moveTo = null;
+		const first = this.moveTargets.find((r) => r.online);
+		this.moveTo = first?.id ?? null;
+	}
+
+	closeMove(): void {
+		this.moving = null;
+		this.moveTo = null;
+	}
+
+	pickMove(id: string): void {
+		this.moveTo = id;
+	}
+
+	async move(): Promise<void> {
+		const app = this.moving;
+		const to = this.runners.find((r) => r.id === this.moveTo);
+		if (!app || !to) return;
+		const ok = await this.#act(app, () => this.#client.move(app.id, to.id), `Moving ${app.title} to ${to.name}`);
+		if (ok) this.closeMove();
+	}
+
+	async #act(app: HostedApp, call: () => Promise<HostedApp>, done: string): Promise<boolean> {
+		if (this.busy) return false;
 		this.busy = app.id;
 		try {
-			this.put(await this.#client.stop(app.id));
-			this.#notify(`Stopped ${app.title}`);
+			this.put(await call());
+			this.#notify(done);
+			return true;
 		} catch (err) {
 			this.#notify(errorText(err), "error");
+			return false;
 		} finally {
 			this.busy = null;
 		}

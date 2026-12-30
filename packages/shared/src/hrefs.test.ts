@@ -27,7 +27,7 @@ describe("hrefs", () => {
 		// Older links to the Runners page still land on the panel.
 		expect(existsSync(join(app, "[org]/runners/+page.ts"))).toBe(true);
 		expect(orgSettingsHref("acme", "billing")).toBe("/acme/settings/billing");
-		expect(page(join(app, "[org]/settings/[[section]]")) || existsSync(join(app, "[org]/[[section]]"))).toBe(true);
+		expect(page(join(app, "[org]/(shell)/settings/[[section]]"))).toBe(true);
 		expect(page(join(routes, APP_HOME_HREF.slice(1)))).toBe(true);
 		expect(page(join(app, ADMIN_RUNNERS_HREF.slice(1)))).toBe(true);
 		for (const dir of ["c/[container]", "conflicts", "canvases/[sheet]"]) expect(existsSync(join(app, "[org]/w/[workspace]", dir))).toBe(true);

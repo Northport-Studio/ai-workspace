@@ -180,7 +180,7 @@
 					{:else if app.page === "workspaces"}
 						<Workspaces desk={s!} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} onfolder={app.shareFolder} onsettings={() => go("settings")} />
 					{:else if app.page === "settings"}
-						<Settings desk={s!} copied={app.copied} switching={app.switching} onmode={app.setMode} onisolation={app.setIsolation} onmore={app.moreAccounts} onaddorgs={app.addOrgs} onremoveorg={app.removeOrg} onserver={app.useServer} onauto={app.setAutoUpdate} onupdate={app.updateNow} oncopy={() => app.copySupport()} oncheck={app.check} />
+						<Settings desk={s!} copied={app.copied} switching={app.switching} onmode={app.setMode} onisolation={app.setIsolation} onmore={app.moreAccounts} onaddorgs={app.addOrgs} onremoveorg={app.removeOrg} onserver={app.useServer} onauto={app.setAutoUpdate} onupdate={app.updateNow} oncopy={() => app.copySupport()} oncheck={app.check} webWindow={app.webWindow} onwebwindow={app.setWebWindow} />
 					{:else if app.page === "logs"}
 						<Logs lines={app.logLines} {follow} copied={app.copied} onfollow={(on: boolean) => (follow = on)} onrefresh={() => void app.loadLogs()} oncopy={() => app.copySupport()} />
 						<TraceLog lines={app.trace} />

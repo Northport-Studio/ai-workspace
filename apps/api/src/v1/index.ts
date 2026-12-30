@@ -22,6 +22,7 @@ import { registerRunRoutes } from "./runs.ts";
 import { registerAliasRoutes } from "./aliases.ts";
 import { registerProjectTemplateRoutes } from "./project-templates.ts";
 import { registerProjectRoutes } from "./projects.ts";
+import { registerOrgHomeRoutes } from "./org-home.ts";
 import { registerAutomationRoutes } from "./automations.ts";
 import { registerObjectSearchRoutes } from "./object-search.ts";
 import { registerLoginRoutes } from "./logins.ts";
@@ -176,6 +177,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerRunRoutes(v1, deps);
 	registerAliasRoutes(v1, deps);
 	registerProjectRoutes(v1, deps);
+	registerOrgHomeRoutes(v1, deps);
 	registerProjectTemplateRoutes(v1, deps);
 	registerAutomationRoutes(v1, deps);
 	registerObjectSearchRoutes(v1, deps);

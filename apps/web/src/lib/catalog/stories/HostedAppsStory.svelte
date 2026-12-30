@@ -27,6 +27,7 @@
 		stopAfterDays: null,
 		runsOn: { id: "eu2", name: "box-eu-2", online: true },
 		status: "live",
+		error: null,
 		uptime: { days: days("uuuuuuuuuuuwuu"), percent: 98.7 },
 		updatedAt: "2026-12-30T10:00:00Z",
 		...over,

@@ -12,6 +12,9 @@
 		count?: number;
 		/** Something new, without a number: a dot on its corner. */
 		dot?: boolean;
+		/** A mod's app: the slot it fills and the mod, as `data-slot`/`data-mod` for the inspect layer. */
+		slot?: string;
+		mod?: string;
 	}
 </script>
 
@@ -45,11 +48,11 @@
 
 {#snippet link(item: RailItem)}
 	{#if item.href}
-		<a class="p-rail-btn" href={item.href} aria-label={item.label} data-tip={item.label} aria-current={item.id === active ? "page" : undefined} onclick={() => onselect?.(item.id)}>
+		<a class="p-rail-btn" href={item.href} aria-label={item.label} data-tip={item.label} data-slot={item.slot} data-mod={item.mod} aria-current={item.id === active ? "page" : undefined} onclick={() => onselect?.(item.id)}>
 			<Icon name={item.icon} class="p-i" />{#if item.count}<span class="p-count">{item.count}</span>{:else if item.dot}<span class="p-status accent"></span>{/if}
 		</a>
 	{:else}
-		<button type="button" class="p-rail-btn" aria-label={item.label} data-tip={item.label} aria-current={item.id === active ? "page" : undefined} onclick={() => onselect?.(item.id)}>
+		<button type="button" class="p-rail-btn" aria-label={item.label} data-tip={item.label} data-slot={item.slot} data-mod={item.mod} aria-current={item.id === active ? "page" : undefined} onclick={() => onselect?.(item.id)}>
 			<Icon name={item.icon} class="p-i" />{#if item.count}<span class="p-count">{item.count}</span>{:else if item.dot}<span class="p-status accent"></span>{/if}
 		</button>
 	{/if}

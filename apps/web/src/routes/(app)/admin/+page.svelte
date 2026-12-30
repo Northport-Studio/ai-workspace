@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { ChartLegend, DeltaBadge, Icon, Segmented, SettingsHeading, Skeleton, Sparkline, StatTile, TrendChart } from "@yard/shared/ui";
+	import { ChartLegend, DeltaBadge, Icon, Segmented, Skeleton, TrendChart } from "@yard/shared/ui";
 	import { admin } from "#lib/admin/admin.svelte.ts";
 	import InsightCard from "#lib/admin/InsightCard.svelte";
+	import Stat from "#lib/admin/Stat.svelte";
 	import PeriodBar from "#lib/admin/PeriodBar.svelte";
 	import { beforeName, bucketLabels, n, periodName, pct, rangeText, ratio, usd } from "#lib/admin/insights.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -40,34 +41,18 @@
 	});
 </script>
 
-<SettingsHeading first title="Overview" description="Across every organization on this instance, against the period before." />
+<p class="p-c2 admin-lede">Across every organization on this instance, against the period before: counts and settings, never the contents of anyone's workspaces.</p>
 <PeriodBar days={admin.days} compare={admin.compare} range={o ? rangeText(o.range) : undefined} onchange={(d, c) => admin.setPeriod(d, c, admin.loadOverview)} />
 {#if !o || !buckets || !failedRate}
 	<Skeleton width={240} />
 {:else}
-	<div class="grid grid-cols-3 gap-2 max-md:grid-cols-2 max-sm:grid-cols-1" data-admin-overview>
-		<StatTile label="Active people" value={n(o.activePeople.current)}>
-			{#snippet trend()}<Sparkline points={o.series.people.current} previous={o.series.people.previous} label="People who ran an agent, per day" format={n} />{/snippet}
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={o.activePeople.current} previous={o.activePeople.previous} /><span>of {n(o.people)} · was {n(o.activePeople.previous)}</span></span>
-		</StatTile>
-		<StatTile label="Agent turns" value={n(o.turns.current)}>
-			{#snippet trend()}<Sparkline points={o.series.turns.current} previous={o.series.turns.previous} label="Agent turns per day" format={n} />{/snippet}
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={o.turns.current} previous={o.turns.previous} /><span>was {n(o.turns.previous)}</span></span>
-		</StatTile>
-		<StatTile label="AI cost" value={usd(o.costUsd.current)}>
-			{#snippet trend()}<Sparkline points={o.series.costUsd.current} previous={o.series.costUsd.previous} label="AI cost per day" format={usd} />{/snippet}
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={o.costUsd.current} previous={o.costUsd.previous} good="neither" /><span>was {usd(o.costUsd.previous)}</span></span>
-		</StatTile>
-		<StatTile label="Cost per turn" value={usd(ratio(o.costUsd.current, o.turns.current))}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={ratio(o.costUsd.current, o.turns.current)} previous={ratio(o.costUsd.previous, o.turns.previous)} good="down" /><span>was {usd(ratio(o.costUsd.previous, o.turns.previous))}</span></span>
-		</StatTile>
-		<StatTile label="Failed turns" value={pct(ratio(o.failedTurns.current, o.turns.current), 1)}>
-			{#snippet trend()}<Sparkline points={failedRate.current} previous={failedRate.previous} label="Share of turns that failed, per day" format={(v) => pct(v, 1)} />{/snippet}
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge kind="points" current={ratio(o.failedTurns.current, o.turns.current)} previous={ratio(o.failedTurns.previous, o.turns.previous)} good="down" /><span>was {pct(ratio(o.failedTurns.previous, o.turns.previous), 1)}</span></span>
-		</StatTile>
-		<StatTile label="New organizations" value={n(o.newOrgs.current)}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge kind="count" current={o.newOrgs.current} previous={o.newOrgs.previous} /><span>was {n(o.newOrgs.previous)} · {n(o.orgs)} in all</span></span>
-		</StatTile>
+	<div class="p-stats admin-stats" data-admin-overview>
+		<Stat label="Active people" icon="users" value={n(o.activePeople.current)} current={o.activePeople.current} previous={o.activePeople.previous} note="of {n(o.people)} · was {n(o.activePeople.previous)}" points={o.series.people.current} />
+		<Stat label="Agent turns" icon="bot" value={n(o.turns.current)} current={o.turns.current} previous={o.turns.previous} note="was {n(o.turns.previous)}" points={o.series.turns.current} />
+		<Stat label="AI cost" icon="cpu" value={usd(o.costUsd.current)} current={o.costUsd.current} previous={o.costUsd.previous} good="neither" note="was {usd(o.costUsd.previous)}" points={o.series.costUsd.current} />
+		<Stat label="Cost per turn" value={usd(ratio(o.costUsd.current, o.turns.current))} current={ratio(o.costUsd.current, o.turns.current)} previous={ratio(o.costUsd.previous, o.turns.previous)} good="down" note="was {usd(ratio(o.costUsd.previous, o.turns.previous))}" />
+		<Stat label="Failed turns" value={pct(ratio(o.failedTurns.current, o.turns.current), 1)} kind="points" current={ratio(o.failedTurns.current, o.turns.current)} previous={ratio(o.failedTurns.previous, o.turns.previous)} good="down" note="was {pct(ratio(o.failedTurns.previous, o.turns.previous), 1)}" points={failedRate.current} />
+		<Stat label="New organizations" icon="building-2" value={n(o.newOrgs.current)} kind="count" current={o.newOrgs.current} previous={o.newOrgs.previous} note="was {n(o.newOrgs.previous)} · {n(o.orgs)} in all" />
 	</div>
 
 	<InsightCard title={`${metricName} per ${o.range.bucket}`}>
@@ -127,3 +112,22 @@
 		</InsightCard>
 	</div>
 {/if}
+
+<style>
+	.admin-lede {
+		margin: 0;
+	}
+	.admin-stats {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	@media (max-width: 900px) {
+		.admin-stats {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@media (max-width: 520px) {
+		.admin-stats {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>

@@ -23,8 +23,11 @@
 		onupdate: () => void;
 		oncopy: () => void;
 		oncheck: () => void;
+		/** "Open Yard in a window": the web app opens in a window of this app instead of the browser. */
+		webWindow?: boolean;
+		onwebwindow?: (on: boolean) => void;
 	}
-	let { desk, copied, switching, onmode, onisolation, onmore, onaddorgs, onremoveorg, onserver, onauto, onupdate, oncopy, oncheck }: Props = $props();
+	let { desk, copied, switching, onmode, onisolation, onmore, onaddorgs, onremoveorg, onserver, onauto, onupdate, oncopy, oncheck, webWindow = false, onwebwindow }: Props = $props();
 
 	const busy = $derived(!!desk.task?.running);
 	const iso = $derived(desk.isolation);
@@ -92,6 +95,13 @@
 
 		<SettingsSection layout="field" title="Server" description="Which Yard this computer works with.">
 			<ServerRow server={desk.server} runnerSetUp={desk.setUp} busy={switching} onuse={onserver} />
+		</SettingsSection>
+
+		<SettingsSection layout="field" title="Opening Yard" description="Open Yard, the menu bar and the tray open the web app in your browser. Or in a window of this app, with its own menu bar." data-web-window={webWindow ? "on" : "off"}>
+			<div class="flex items-center gap-3">
+				<span class="flex-1 text-(length:--text-sm)/(--lh)">{webWindow ? "Yard opens in a window of this app." : "Yard opens in your browser."}</span>
+				<Toggle checked={webWindow} label="Open Yard in a window" disabled={!onwebwindow} onchange={(on: boolean) => onwebwindow?.(on)} />
+			</div>
 		</SettingsSection>
 
 		<SettingsSection layout="field" title="Updates" description={`Yard ${desk.version}. Only versions signed by Yard are installed, never while an agent works.`} data-updates="">

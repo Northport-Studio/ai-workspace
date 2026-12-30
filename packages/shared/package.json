@@ -35,6 +35,7 @@
     "./redirects": "./src/redirects.ts",
     "./markdown": "./src/markdown.ts",
     "./desktop": "./src/desktop.ts",
+    "./commands": "./src/commands.ts",
     "./vault": "./src/vault/index.ts",
     "./s3": "./src/s3/index.ts",
     "./normalize": "./src/normalize/index.ts",
