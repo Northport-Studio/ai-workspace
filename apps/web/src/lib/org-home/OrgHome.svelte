@@ -182,9 +182,11 @@
 								/>
 							{/each}
 							{#if !home.guest}
-								<button type="button" class="p-projcard new" onclick={() => onnew("project")} data-home-new-card>
-									<Icon name="plus" class="p-i" /><span>New project</span><small>Items, docs, files and automations, with repos and a machine</small>
-								</button>
+								<div role="listitem" class="new-slot">
+									<button type="button" class="p-projcard new" onclick={() => onnew("project")} data-home-new-card>
+										<Icon name="plus" class="p-i" /><span>New project</span><small>Items, docs, files and automations, with repos and a machine</small>
+									</button>
+								</div>
 							{/if}
 						</div>
 					</section>
@@ -249,6 +251,10 @@
 	/* Three cards a row while each has room for its counts; fewer in a narrow column (a docked panel, a small window). */
 	.projects {
 		container-type: inline-size;
+	}
+	/* The New project card's list item: the card fills its grid cell. */
+	.new-slot {
+		display: grid;
 	}
 	@container (max-width: 560px) {
 		.projects :global(.p-projgrid) {
