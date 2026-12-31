@@ -51,7 +51,7 @@ export class DocCommentsState {
 	readonly #membersOf: (projectId: string) => Promise<CommentMember[]>;
 
 	constructor(toast: Toast, client: ObjectCommentsClient = apiObjectCommentsClient, members: (projectId: string) => Promise<CommentMember[]> = membersOf) {
-		this.comments = new ObjectComments(client, { toast: (text) => toast(text, "error") });
+		this.comments = new ObjectComments(client, { toast: (text) => toast(text, "error"), notify: (text) => toast(text) });
 		this.changes = new AgentChangesState(toast);
 		this.#membersOf = members;
 	}

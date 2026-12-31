@@ -9,16 +9,18 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
 import { Item, ItemCreate, ItemList, ItemLookup, ItemMove, ItemMoveProject, ItemPatch, ItemQuery } from "@yard/shared/contract";
 import { itemKey, priorityValue } from "@yard/shared/item";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { agent, alias, cycle, item, orgMember, project, workspaceRepo } from "../db/schema/index.ts";
+import { refOfEntityKey, repoIdOf } from "@yard/shared/entity";
+import { agent, alias, cycle, item, itemLabel, label, objectLink, orgMember, project, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireFeatureOn } from "../lib/features.ts";
 import { allocateItemNumber, resolveItem } from "../lib/items/index.ts";
 import { moveItem } from "../lib/items/move.ts";
-import { itemDetail, itemDto, listItems, projectKeys } from "../lib/items/query.ts";
+import { itemDetail, itemDto, itemExtras, listItems, projectKeys } from "../lib/items/query.ts";
 import { createItem, type ItemRow } from "../lib/items/write.ts";
+import { ensureObject, objectRefOfKey } from "../lib/objects.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { publishProject } from "../lib/realtime.ts";
 import { requireOrgMember } from "../lib/scope.ts";
@@ -69,7 +71,20 @@ export function registerItemRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 	const itemFor = (c: Context<AppEnv>, id: string, need: "view" | "edit") => itemAccess(c, db, id, need);
 
-	const dto = async (row: ItemRow) => itemDto(row, (await projectKeys(db, [row.projectId])).get(row.projectId) ?? null);
+	const dto = async (row: ItemRow) => ({ ...itemDto(row, (await projectKeys(db, [row.projectId])).get(row.projectId) ?? null), ...(await itemExtras(db, [row.id])).get(row.id) });
+
+	/** A label set: each label the org's own or the item's project's; another's is not found. */
+	const checkLabels = async (row: ItemRow, labelIds: string[] | undefined): Promise<string[] | undefined> => {
+		if (labelIds === undefined) return undefined;
+		const wanted = [...new Set(labelIds)];
+		if (!wanted.length) return wanted;
+		const found = await db
+			.select({ id: label.id })
+			.from(label)
+			.where(and(eq(label.orgId, row.orgId), inArray(label.id, wanted), or(isNull(label.projectId), eq(label.projectId, row.projectId))));
+		if (found.length !== wanted.length) throw notFound("label_not_found");
+		return wanted;
+	};
 
 	/** Ids a create or patch points at must be in the same org (and project, for a parent or milestone). */
 	const checkRefs = async (row: { orgId: string; projectId: string; id?: string }, body: Partial<ItemCreate>) => {
@@ -111,6 +126,23 @@ export function registerItemRoutes(v1: App, deps: AppDeps): void {
 		const found = await db.select({ id: workspaceRepo.repoId }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, row.projectId), inArray(workspaceRepo.repoId, wanted)));
 		if (found.length !== wanted.length) throw notFound("repo_not_found");
 		return wanted;
+	};
+
+	/**
+	 * What a new item says it was made from: a key of a kind Yard knows, whose object it can link to. A repository (or
+	 * what is in one, at a branch or pull request) must be mounted in the project.
+	 */
+	const checkFrom = async (projectId: string, from: ItemCreate["from"]) => {
+		if (!from) return null;
+		const ref = refOfEntityKey(from.key);
+		const object = ref && (await objectRefOfKey(db, from.key));
+		if (!ref || !object) throw new RequestError(400, "invalid_from", "Say what the item was made from with an entity key, such as a repository at a pull request.");
+		const repoId = repoIdOf(ref);
+		if (repoId) {
+			const [mounted] = await db.select({ id: workspaceRepo.repoId }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, projectId), eq(workspaceRepo.repoId, repoId)));
+			if (!mounted) throw notFound("repo_not_found");
+		}
+		return { ...object, title: from.title?.trim() || null };
 	};
 	const values = (body: Partial<ItemCreate>, repoIds?: string[]) => {
 		const out: Partial<typeof item.$inferInsert> = {};
@@ -156,8 +188,15 @@ export function registerItemRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "edit");
 		const body = c.req.valid("json");
 		await checkRefs({ orgId: scope.org.id, projectId: scope.workspace.id }, body);
+		const from = await checkFrom(scope.workspace.id, body.from);
 		const key = (await projectKeys(db, [scope.workspace.id])).get(scope.workspace.id) ?? null;
-		const { row } = await createItem(deps, { orgId: scope.org.id, projectId: scope.workspace.id }, { ...values(body), title: body.title, createdBy: scope.auth.user.id }, (r) => itemDto(r, key));
+		const { row } = await createItem(deps, { orgId: scope.org.id, projectId: scope.workspace.id }, { ...values(body), title: body.title, ...(body.body?.trim() ? { body: body.body } : {}), createdBy: scope.auth.user.id }, (r) => itemDto(r, key));
+		// Made from a branch, a pull request or a message: the item links to it, "Started from" on its Linked panel.
+		if (from) {
+			const itemObject = await ensureObject(db, { kind: "item", refId: row.id, orgId: scope.org.id, projectId: scope.workspace.id, title: row.title });
+			const to = await ensureObject(db, { kind: from.kind, refId: from.refId, orgId: scope.org.id, projectId: scope.workspace.id, ...(from.title ? { title: from.title } : {}) });
+			await db.insert(objectLink).values({ orgId: scope.org.id, fromObjectId: itemObject, toObjectId: to, relation: "started_from", originObjectId: itemObject, createdBy: scope.auth.user.id }).onConflictDoNothing();
+		}
 		return c.json(itemDto(row, key), 200);
 	});
 
@@ -185,7 +224,14 @@ export function registerItemRoutes(v1: App, deps: AppDeps): void {
 		if (fields.length === 0) return c.json(await dto(row), 200);
 		await checkRefs(row, body);
 		const repoIds = await checkRepos(row, body.repoIds);
-		const [next] = await db.update(item).set(values(body, repoIds)).where(eq(item.id, row.id)).returning();
+		const labelIds = await checkLabels(row, body.labelIds);
+		const [next] = await db.transaction(async (tx) => {
+			if (labelIds) {
+				await tx.delete(itemLabel).where(eq(itemLabel.itemId, row.id));
+				if (labelIds.length) await tx.insert(itemLabel).values(labelIds.map((labelId) => ({ itemId: row.id, labelId })));
+			}
+			return tx.update(item).set({ ...values(body, repoIds), updatedAt: new Date() }).where(eq(item.id, row.id)).returning();
+		});
 		await announce(next!, fields);
 		return c.json(await dto(next!), 200);
 	});

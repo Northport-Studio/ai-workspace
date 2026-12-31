@@ -13,6 +13,7 @@ import { registerInboxSourceRoutes } from "./inbox-sources.ts";
 import { registerInboundMailRoutes } from "./inbound-mail.ts";
 import { registerItemRoutes } from "./items.ts";
 import { registerItemImportRoutes } from "./items-import.ts";
+import { registerLabelRoutes } from "./labels.ts";
 import { registerObjectRoutes } from "./objects.ts";
 import { registerPhotoRoutes } from "./photos.ts";
 import { registerResearchRoutes } from "./research.ts";
@@ -125,9 +126,12 @@ import { registerTestSupportRoutes } from "./test-support.ts";
 import { registerWorkspaceContentRoutes } from "./workspace-content.ts";
 import { registerWorkspaceRoutes } from "./workspaces.ts";
 import { registerStatusPublicRoutes } from "./status-public.ts";
+import { serveProjectAliases } from "./project-aliases.ts";
 
 /** One file per resource, each exporting `register<X>Routes(v1, deps)`. */
 export function installV1Routes(v1: App, deps: AppDeps): void {
+	// Before any route: the `/v1/projects/{ws}/…` twins of the workspace routes the new apps call.
+	serveProjectAliases(v1);
 	registerHealthRoutes(v1, deps.env.PUBLIC_WEB_URL);
 	registerAuthRoutes(v1, deps);
 	registerOrgRoutes(v1, deps);
@@ -225,6 +229,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerInboundMailRoutes(v1, deps);
 	registerItemRoutes(v1, deps);
 	registerItemImportRoutes(v1, deps);
+	registerLabelRoutes(v1, deps);
 	registerObjectRoutes(v1, deps);
 	registerPhotoRoutes(v1, deps);
 	registerResearchRoutes(v1, deps);

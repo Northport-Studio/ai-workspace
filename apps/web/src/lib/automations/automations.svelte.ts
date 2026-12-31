@@ -6,6 +6,7 @@
  * Undo). Made by `routes/(app)/[org]/[scope]/automations/+page.svelte` and handed to `AutomationsList`,
  * `AutomationInspector` and `RunInputsForm`.
  */
+import { formatDuration } from "@yard/shared";
 import type { ActionInput, AutomationDetail, AutomationList, AutomationRun, AutomationRunList, AutomationSummary, FlowBundle } from "@yard/shared/contract";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
@@ -119,13 +120,7 @@ export function medianSeconds(runs: readonly Pick<AutomationRun, "startedAt" | "
 }
 
 /** Plain words for a time in seconds: "42 s", "2 min 10 s", "1 h 5 min". */
-export function durationText(seconds: number): string {
-	const s = Math.round(seconds);
-	if (s < 60) return `${s} s`;
-	if (s < 3600) return `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`;
-	const m = Math.round(s / 60);
-	return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
-}
+export const durationText = (seconds: number): string => formatDuration(seconds * 1000, { units: "spaced", from: "s" });
 
 /** One bar of Pane's `.p-runbars`, oldest first: its height against the slowest, failed (`d`), slow (`w`), running. */
 export interface RunBar {

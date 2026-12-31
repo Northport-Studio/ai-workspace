@@ -4,6 +4,7 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
 import { BlockId, BlockPath, DocId } from "../canvas/model.ts";
+import { MathBlock, MathInline } from "./math.ts";
 
 /**
  * Attachments: a note is an ordered list of blocks, and besides text some of
@@ -153,6 +154,9 @@ import { BlockId, BlockPath, DocId } from "../canvas/model.ts";
  *
  *               The node keeps the fence's lines in its `tables` attribute.
  *               A fence that does not read stays a code block.
+ *
+ * Math (`math.ts`): `$x^2$` in a line is `mathInline`, `$$` lines around TeX
+ * are `mathBlock`. A `$` that is money stays text.
  */
 export const ATTACHMENT_TYPES = ["noteImage", "noteFile", "noteLink"] as const;
 export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
@@ -637,6 +641,8 @@ export const docExtensions = (): Extensions => [
 	Decisions,
 	SchemaBlock,
 	ViewBlockNode,
+	MathInline,
+	MathBlock,
 ];
 
 export const docSchema = getSchema(docExtensions());

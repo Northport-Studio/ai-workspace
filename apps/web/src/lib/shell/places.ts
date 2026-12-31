@@ -83,6 +83,7 @@ export const PLACES: readonly Place[] = [
 			{ id: "automations", label: "Automations", icon: "workflow", query: "?view=automations" },
 			{ id: "assigned", label: "Assigned to me", icon: "user", query: "?view=assigned" },
 			{ id: "snoozed", label: "Snoozed", icon: "alarm-clock", query: "?view=snoozed" },
+			{ id: "sent", label: "Sent", icon: "send", query: "?view=sent" },
 			{ id: "archive", label: "Archive", icon: "archive", query: "?view=archive" },
 		],
 	},

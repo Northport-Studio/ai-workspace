@@ -5,7 +5,7 @@
  * `MessageStream` (`message-stream.svelte.ts`).
  */
 import { getContext, setContext } from "svelte";
-import type { ConversationDto, ConversationMessageDto, InboxItem, MessageFile, ObjectSearchHit, Run } from "@yard/shared/contract";
+import type { ConversationDto, ConversationMessageDto, InboxItem, MessageFile, ObjectSearchHit, RepoPull, Run } from "@yard/shared/contract";
 import { agentName, type AgentAccountChoice } from "@yard/shared/ui";
 import { OBJECT_GROUPS, objectSuggestion } from "./object-links.ts";
 import { ApiRequestError, api, unwrap } from "#lib/api.ts";
@@ -16,8 +16,15 @@ import { subscribeTopic } from "#lib/realtime/topics.ts";
 import type { TriggerChar } from "#lib/composer/triggers.ts";
 import type { ComposerSuggestion } from "#lib/composer/types.ts";
 import { MessageStream } from "./message-stream.svelte.ts";
-import { agentDmKey, agentDmOf, chatSections, flatRows, mergePins, messagePlace, stepRow, threadRoots, type ChatAgent, type ChatAgentDm, type ChatProject, type ChatSection, type ChatStatus } from "./chat-model.ts";
+import { agentDmKey, agentDmOf, chatSections, conversationProject, flatRows, mergePins, messagePlace, stepRow, threadRoots, type ChatAgent, type ChatAgentDm, type ChatProject, type ChatSection, type ChatStatus } from "./chat-model.ts";
 import { loadAgentDms } from "./agent-dm-model.ts";
+import { insertIntoDoc, type InsertIntoDocOpts, type InsertTarget } from "#lib/library/insert-into-doc.svelte.ts";
+import type { DocInsert } from "#lib/prototypes/doc-insert.svelte.ts";
+import type { ToastAction } from "#lib/state/toasts.svelte.ts";
+import { gitItemRequest, pullRepo, pullSource, type PullRepo } from "#lib/project/start-requests.ts";
+import { StartWorkDialog, type StartWorkDialogDeps } from "#lib/project/start-work-dialog.svelte.ts";
+import { httpStartWorkDialog } from "#lib/project/start-work-dialog-api.ts";
+import type { PullRef } from "./message-cards.ts";
 
 export interface ChatDeps {
 	org: () => { id: string; slug: string; name: string } | null;
@@ -26,12 +33,28 @@ export interface ChatDeps {
 	/** The org's people, for New message. */
 	people: () => { id: string; name: string }[];
 	goto: (href: string, options?: { replaceState?: boolean }) => void;
-	notify: (text: string, tone?: "default" | "error") => void;
+	notify: (text: string, tone?: "default" | "error", action?: ToastAction) => void;
 	copy: (text: string) => Promise<void>;
+	/** Insert into a doc's reading and writing; the live docs when left out. */
+	docs?: InsertIntoDocOpts["io"];
+	/** Make item from a pull request card: the project's repositories and their open pull requests; the API when left out. */
+	git?: ChatGit;
+	/** The Make item dialog's making and starting; the API when left out. */
+	startWork?: StartWorkDialogDeps;
 	/** Opens the Ask panel (Ask agent about this). */
 	ask?: () => void;
 	storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
 }
+
+export interface ChatGit {
+	repos(projectId: string): Promise<PullRepo[]>;
+	pulls(projectId: string, repoId: string): Promise<RepoPull[]>;
+}
+
+const HTTP_GIT: ChatGit = {
+	repos: async (ws) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }))).repos.map((m) => m.repo),
+	pulls: async (ws, id) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/pulls", { params: { path: { ws, id } } }))).pulls,
+};
 
 /** What the address opens besides a conversation. */
 export type ChatPlace = { kind: "conversation"; id: string } | { kind: "agent"; accountId: string } | { kind: "agentDm"; chatId: string } | { kind: "threads" } | { kind: "mentions" } | { kind: "none" };
@@ -67,6 +90,14 @@ export class ChatSystem {
 	listLoading = $state(false);
 	/** My presence status (the sidebar's footer). */
 	status = $state<ChatStatus>(null);
+	/** The message going into a doc (Insert into a doc), with its project and card. */
+	inserting = $state.raw<{ messageId: string; target: InsertTarget } | null>(null);
+	/** Insert into a doc for `inserting`: straight into the doc last opened, else the project's docs to pick from. */
+	readonly docInsert: DocInsert;
+	/** The project Make item makes its item in (the pull request card's conversation's). */
+	makeProject = $state<string | null>(null);
+	/** Make item from a pull request card: the one create path (`StartWorkDialog`, `ItemCreate.from`). */
+	readonly startWork: StartWorkDialog;
 	readonly presence: PresenceState;
 	readonly deps: ChatDeps;
 	#off: (() => void)[] = [];
@@ -75,6 +106,27 @@ export class ChatSystem {
 	constructor(deps: ChatDeps) {
 		this.deps = deps;
 		this.presence = new PresenceState({ me: () => deps.me()?.id ?? null });
+		this.docInsert = insertIntoDoc({
+			target: () => this.inserting?.target ?? null,
+			toast: (text, tone, action) => deps.notify(text, tone, action),
+			open: (doc) => {
+				const key = deps.projects().find((p) => p.id === this.inserting?.target.projectId)?.key;
+				if (key) deps.goto(`/${deps.org()?.slug ?? ""}/${key}/docs/${encodeURIComponent(doc.id)}`);
+			},
+			io: deps.docs,
+		});
+		const makeProject = () => this.makeProject;
+		this.startWork = new StartWorkDialog(
+			deps.startWork ??
+				httpStartWorkDialog(makeProject, {
+					toast: (text, tone, action) => deps.notify(text, tone, action),
+					open: (item) => {
+						const key = deps.projects().find((p) => p.id === this.makeProject)?.key ?? "all";
+						deps.goto(`/${deps.org()?.slug ?? ""}/${key}/items/${encodeURIComponent(item.key)}`);
+					},
+				}),
+			makeProject,
+		);
 		const saved = deps.storage?.getItem(STATUS_KEY);
 		this.status = saved === "active" || saved === "focusing" || saved === "away" ? saved : null;
 	}
@@ -571,13 +623,50 @@ export class ChatSystem {
 		this.deps.ask?.();
 	}
 
-	/** Make an item from a message, in the conversation's project. */
+	/** The project a message of `conv` goes into a doc of; null where Insert into a doc is not offered. */
+	docProject(conv: ConversationDto): string | null {
+		return conversationProject(conv);
+	}
+
+	/** Insert into a doc: the message goes at the end of a doc of its project as a message card. */
+	async insertMessage(message: ConversationMessageDto, conv: ConversationDto): Promise<void> {
+		const projectId = this.docProject(conv);
+		if (!projectId) return;
+		const where = conv.kind === "dm" ? conv.name : `#${conv.name}`;
+		const title = `${message.author.name} in ${where.replace(/[[\]()]/g, "")}`;
+		const same = this.inserting?.target.projectId === projectId;
+		this.inserting = { messageId: message.id, target: { projectId, ref: { kind: "conversation-message", target: message.id, title } } };
+		if (!same) this.docInsert.loaded = false;
+		await this.docInsert.start();
+	}
+
+	/**
+	 * Make item from a pull request card: the Make item dialog with the pull request's title, where it is from and the
+	 * repository for its box, in the conversation's project. Says so when the project has no such repository.
+	 */
+	async makeItemFromPull(pull: PullRef, conv: ConversationDto): Promise<void> {
+		const projectId = this.docProject(conv);
+		if (!projectId) return;
+		const git = this.deps.git ?? HTTP_GIT;
+		try {
+			const repo = pullRepo(await git.repos(projectId), pull.repo);
+			if (!repo) return this.deps.notify(`This project has no repository ${pull.repo}: add it to make an item from #${pull.number}.`, "error");
+			const open = await git.pulls(projectId, repo.id).catch((): RepoPull[] => []);
+			this.makeProject = projectId;
+			this.startWork.compose(gitItemRequest(pullSource(pull, repo, open)));
+		} catch (err) {
+			this.deps.notify(errorText(err), "error");
+		}
+	}
+
+	/** Make an item from a message, in the conversation's project; its description quotes the message and links back to it. */
 	async makeItem(message: ConversationMessageDto): Promise<void> {
 		const conv = this.open;
 		if (!conv) return;
 		const where = conv.kind === "dm" ? conv.name : `#${conv.name}`;
+		const task = taskFromMessage(message, where);
 		try {
-			const item = await unwrap(api.POST("/v1/projects/{project}/items", { params: { path: { project: conv.workspaceId } }, body: { title: taskFromMessage(message, where).title } }));
+			const item = await unwrap(api.POST("/v1/projects/{project}/items", { params: { path: { project: conv.workspaceId } }, body: { title: task.title, body: task.body } }));
 			this.deps.notify(`Made ${item.key}`);
 		} catch (err) {
 			this.deps.notify(errorText(err), "error");

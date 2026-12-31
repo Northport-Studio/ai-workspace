@@ -1,7 +1,8 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
-import { chatSections, composerPlaceholder, dayLabel, editLastKey, flatRows, headTitle, pinnedOf, repliesLabel, stepRow, streamLines, threadRoots } from "./chat-model.ts";
+import { pullRefs } from "./message-cards.ts";
+import { chatSections, composerPlaceholder, conversationProject, dayLabel, editLastKey, flatRows, headTitle, pinnedOf, repliesLabel, stepRow, streamLines, threadRoots } from "./chat-model.ts";
 
 const ME = "u-me";
 const conv = (over: Partial<ConversationDto> & { linkedRefs?: string[] }): ConversationDto =>
@@ -116,5 +117,24 @@ describe("stream", () => {
 		editLastKey(key({ key: "ArrowDown" }), "", edit);
 		editLastKey(key(), "", undefined);
 		expect([edited, prevented]).toEqual([1, 1]);
+	});
+});
+
+describe("conversationProject", () => {
+	test("the linked project, else a project channel's own, else none", () => {
+		expect(conversationProject(conv({ linkedRefs: ["project:p2"] }))).toBe("p2");
+		expect(conversationProject(conv({ visibility: "project" }))).toBe("p1");
+		expect(conversationProject(conv({}))).toBeNull();
+	});
+});
+
+describe("pullRefs", () => {
+	test("pull references and GitHub pull links, once each, in order", () => {
+		const body = "See https://github.com/holm/shed-plans/pull/4 and [[pr:shed-plans::12]](#12 Roof) and again https://github.com/holm/shed-plans/pull/4";
+		expect(pullRefs(body).map((p) => [p.key, p.label])).toEqual([
+			["shed-plans#4", null],
+			["shed-plans#12", "#12 Roof"],
+		]);
+		expect(pullRefs("no pulls here")).toEqual([]);
 	});
 });

@@ -16,7 +16,10 @@
 	import { objectGroups, ProjectObjects } from "#lib/files/project-objects.svelte.ts";
 	import { FileProvenance } from "#lib/files/provenance.svelte.ts";
 	import { nameParts, renameHint } from "#lib/files/rename.ts";
-	import { folderSync, syncMachines, syncStatus } from "#lib/files/sync.ts";
+	import { folderSync, keptHere, pinHolds, rowSync, syncMachines, syncStatus } from "#lib/files/sync.ts";
+	import { filesApi } from "#lib/files/client.ts";
+	import { keepLabel, revealLabel, thisMachine } from "#lib/desktop/this-machine.ts";
+	import { errorText } from "#lib/format/nav.ts";
 	import { ProjectCopies } from "#lib/files/sync.svelte.ts";
 	import FileInspector from "#lib/files/FileInspector.svelte";
 	import FilesCanvasView from "#lib/files/FilesCanvasView.svelte";
@@ -50,6 +53,7 @@
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { fileRef, insertIntoDoc } from "#lib/library/insert-into-doc.svelte.ts";
 	import { DropTarget } from "@yard/shared/ui";
 	import ObjectCommentsView from "#lib/comments/ObjectCommentsView.svelte";
 	import { commands } from "#lib/commands/registry.svelte.ts";
@@ -98,7 +102,10 @@
 
 	const shell = getShellState();
 	const starredPaths = $derived(new Set(starredFiles(shell?.pins.pins ?? [], project?.id ?? "", () => "").map((row) => row.id)));
-	const folder = new FolderState(projectId, () => folderPath, { notify, starred: () => starredPaths });
+	// This computer, in the desktop app's window: "Keep on this Mac" and Show in Finder are its (null on the web).
+	const here = thisMachine();
+	const syncOf = (path: string) => rowSync(path, copies.copies, copies.pins, here?.id ?? null);
+	const folder = new FolderState(projectId, () => folderPath, { notify, starred: () => starredPaths, syncOf: (path) => syncOf(path)?.key ?? null });
 	// The top of the project, for the column's folders: read once per project.
 	const root = new FolderState(projectId, () => "", { notify });
 	const trash = new TrashState(projectId, { notify });
@@ -122,6 +129,22 @@
 		if (project) void copies.load(root.all[0]?.path ?? folder.all[0]?.path ?? null);
 	});
 	const sync = $derived(folderSync(copies.copies));
+	/** Keep on this Mac, or let it go: the copies come back with the Keeps. */
+	async function toggleKeep(path: string) {
+		if (!here) return;
+		const on = !keptHere(path, copies.pins, here.id);
+		const refused = await copies.keep(here.id, path, on);
+		notify(refused ?? (on ? `Keeping ${path.split("/").pop()} on this computer` : `${path.split("/").pop()} downloads when opened`), refused ? "error" : "default");
+	}
+	/** Show in Finder: this computer's runner opens its file manager on the entry. */
+	async function reveal(path: string) {
+		if (!project || !here) return;
+		try {
+			await filesApi.reveal(project.id, { machineId: here.id, path });
+		} catch (err) {
+			notify(errorText(err), "error");
+		}
+	}
 	// The column's "Yard objects" and its items to drop files on.
 	const objects = new ProjectObjects(projectId);
 	$effect(() => {
@@ -136,6 +159,13 @@
 		return ids.length === 1 ? (folder.all.find((row) => row.path === ids[0]) ?? peek.rowOf(ids[0]!)) : null;
 	});
 	const inspector = new FileInspectorState(projectId, () => target, { notify });
+	// Insert into a doc: the file in the inspector into one of the project's docs, as a card (a picture as an image).
+	const docTarget = $derived(fileRef(project?.id ?? null, inspector.row, inspector.kind === "image"));
+	const insert = insertIntoDoc({
+		target: () => docTarget,
+		toast: (text, tone, action) => toasts.show(text, tone, action),
+		open: (doc) => void goto(`/${slug}/${project?.key ?? scope}/docs/${encodeURIComponent(doc.id)}`),
+	});
 	// The mods' views for the entry (the `files.view` slot), under the inspector's comments; Feedback's own (core) while it is on.
 	$effect(() => {
 		const on = !shell?.frame.featuresOff.has("feedback");
@@ -438,6 +468,12 @@
 		rawHref={metaFile && inspector.row ? `${href(inspector.row.path)}?edit` : null}
 		storage={inspector.row && inYard(inspector.row.path) ? storageRows(project?.key ?? project?.name ?? "project") : null}
 		onattach={() => inspector.row && bulk.chooseItem([inspector.row.path])}
+		keep={here && inspector.row ? { label: keepLabel(here), on: keptHere(inspector.row.path, copies.pins, here.id), busy: copies.keeping === inspector.row.path } : null}
+		onkeep={() => inspector.row && void toggleKeep(inspector.row.path)}
+		keptOn={inspector.row ? copies.pins.filter((p) => pinHolds(p.path, inspector.row!.path)).map((p) => p.machineId) : []}
+		reveal={here ? revealLabel(here) : null}
+		onreveal={() => inspector.row && void reveal(inspector.row.path)}
+		insert={docTarget ? insert : null}
 		comments={fileObject ? fileThreads : undefined}
 		views={slotContext && viewRegistry.forSlot("files.view").length ? fileViews : undefined}
 	/>
@@ -604,6 +640,7 @@
 						renameHint={renamingHint}
 						{sync}
 						syncText={syncStatus(copies.copies)}
+						here={!!here}
 						onfilter={(value) => folder.setFilter(value)}
 						onsort={(key) => folder.setSort(key)}
 						ontogglehidden={() => folder.toggleHidden()}
@@ -614,6 +651,7 @@
 						rows={folder.rows}
 						selection={folder.selection}
 						{sync}
+						{syncOf}
 						{thumb}
 						renaming={folder.renaming}
 						busy={folder.busy}
@@ -642,6 +680,7 @@
 						expanded={peek.expanded}
 						summary={summaryOf}
 						{sync}
+						{syncOf}
 						repoOf={(row) => (repoBySlug.has(row.path) ? { branch: repoBySlug.get(row.path) ?? null } : null)}
 						hint={folderPath === "" && folder.hidden > 0 ? hint : null}
 						renaming={folder.renaming}

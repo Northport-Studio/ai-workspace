@@ -191,6 +191,71 @@
 	outline-offset: 2px;
 }
 
+/* Math (`math-views.ts`): KaTeX's drawing in the text's colour; selected while editing, its TeX and a live preview. */
+.ProseMirror .doc-math-inline {
+	padding: 0 1px;
+	border-radius: var(--r-1);
+}
+.ProseMirror .doc-math-block {
+	margin: 8px 0;
+	padding: 6px 8px;
+	border-radius: var(--r-2);
+	text-align: center;
+	overflow-x: auto;
+}
+.ProseMirror .doc-math-block .katex-display {
+	margin: 0;
+}
+.ProseMirror .doc-math [data-empty]::before {
+	content: attr(data-empty);
+	color: var(--text-3);
+	font-size: var(--text-sm);
+}
+.ProseMirror .doc-math-error {
+	color: var(--danger-text);
+}
+.ProseMirror .doc-math-editing.doc-math-block {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	text-align: left;
+	background: var(--sunken);
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+.ProseMirror .doc-math-editing.doc-math-inline {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 6px;
+	padding: 1px 4px;
+	background: var(--sunken);
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+.ProseMirror .doc-math-source {
+	min-width: 8ch;
+	padding: 4px 6px;
+	border: 0;
+	border-radius: var(--r-1);
+	background: var(--raised);
+	box-shadow: inset 0 0 0 1px var(--line-strong);
+	color: var(--text);
+	font: var(--text-sm) / 1.5 var(--font-mono);
+	resize: none;
+	field-sizing: content;
+}
+.ProseMirror .doc-math-source:focus {
+	outline: none;
+	box-shadow:
+		inset 0 0 0 1px var(--line-strong),
+		var(--focus);
+}
+.ProseMirror .doc-math-block .doc-math-preview {
+	text-align: center;
+	overflow-x: auto;
+}
+.paper-doc .doc-math-editing.ProseMirror-selectednode {
+	outline: none;
+}
+
 /* A doc's placed blocks: an embed full width, Cards as a dashed frame of cards that wraps three to a row. */
 .paper-doc > .doc-embed {
 	margin: 8px 0;

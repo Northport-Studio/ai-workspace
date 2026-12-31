@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { Icon, Menu, MenuDivider, MenuItem, SearchField } from "@yard/shared/ui";
-	import type { RowKind } from "./filters.ts";
+	import type { RowKind, SyncFilter } from "./filters.ts";
 	import type { FilesSort, FilesSortKey } from "./listing.ts";
-	import type { SyncLook } from "./sync.ts";
-	import { chipsOf, KIND_CHOICES, MODIFIED_CHOICES, searchText, SORT_CHOICES, selectedText, withKind, withModified, withSearch, withStarred } from "./toolbar.ts";
+	import { SYNC_CHOICES, type SyncLook } from "./sync.ts";
+	import { chipsOf, KIND_CHOICES, MODIFIED_CHOICES, searchText, SORT_CHOICES, selectedText, withKind, withModified, withSearch, withStarred, withSync } from "./toolbar.ts";
 
 	/**
-	 * The open folder's toolbar (A6, A14), over the list and the grid alike: the filter field, the Kind chip and
+	 * The open folder's toolbar (A6, A14), over the list and the grid alike: the filter field, the Kind and Sync chips and
 	 * "+ Filter" (Modified, Starred), the sort menu, Hidden files, how many are selected, a rename's hint while one is
 	 * typed, and where the folder is kept ("Synced · 2 machines"). The chips write the words the field reads, so one
 	 * filter holds both. Stateless but for which menu is open.
@@ -22,6 +22,7 @@
 		renameHint = null,
 		sync = null,
 		syncText = null,
+		here = false,
 		onfilter,
 		onsort,
 		ontogglehidden,
@@ -38,6 +39,8 @@
 		renameHint?: string | null;
 		sync?: SyncLook | null;
 		syncText?: string | null;
+		/** The page runs on a machine of its own (the desktop app): the Sync menu's Kept means kept here. */
+		here?: boolean;
 		onfilter: (value: string) => void;
 		/** A column to sort by (the same column again flips it). */
 		onsort: (key: FilesSortKey) => void;
@@ -45,16 +48,20 @@
 	} = $props();
 
 	// ui-state: which of the toolbar's menus is open, and the button it hangs off.
-	let menu = $state<{ name: "kind" | "add" | "sort"; anchor: HTMLElement } | null>(null);
+	let menu = $state<{ name: "kind" | "sync" | "add" | "sort"; anchor: HTMLElement } | null>(null);
 	const chips = $derived(chipsOf(filter));
 	const count = $derived(selectedText(selected, total));
 
-	function openMenu(name: "kind" | "add" | "sort", event: MouseEvent) {
+	function openMenu(name: "kind" | "sync" | "add" | "sort", event: MouseEvent) {
 		menu = menu?.name === name ? null : { name, anchor: event.currentTarget as HTMLElement };
 	}
 	function pickKind(kind: RowKind | null) {
 		menu = null;
 		onfilter(withKind(filter, kind));
+	}
+	function pickSync(value: SyncFilter | null) {
+		menu = null;
+		onfilter(withSync(filter, value));
 	}
 </script>
 
@@ -62,6 +69,9 @@
 	<SearchField value={searchText(filter)} onchange={(text) => onfilter(withSearch(filter, text))} placeholder="Filter this folder" />
 	<button type="button" class="p-filter" aria-haspopup="menu" aria-expanded={menu?.name === "kind"} onclick={(e) => openMenu("kind", e)} data-files-kind={chips.kindOn ?? "any"}>
 		<span class="p-c2">Kind:</span>{chips.kind}<Icon name="chevron-down" size="sm" />
+	</button>
+	<button type="button" class="p-filter" aria-haspopup="menu" aria-expanded={menu?.name === "sync"} onclick={(e) => openMenu("sync", e)} data-files-sync-chip={chips.syncOn ?? "any"}>
+		<span class="p-c2">Sync:</span>{chips.sync}<Icon name="chevron-down" size="sm" />
 	</button>
 	{#if chips.modified}
 		<button type="button" class="p-filter" onclick={() => onfilter(withModified(filter, null))} title="Clear" data-files-modified={chips.modifiedOn}>
@@ -100,6 +110,14 @@
 		<MenuDivider />
 		{#each KIND_CHOICES as c (c.kind)}
 			<MenuItem checked={chips.kindOn === c.kind} onselect={() => pickKind(c.kind)}>{c.label}</MenuItem>
+		{/each}
+	</Menu>
+{:else if menu?.name === "sync"}
+	<Menu anchor={menu.anchor} label="Sync" width={220} onclose={() => (menu = null)} data={{ "data-files-sync-menu": "" }}>
+		<MenuItem checked={chips.syncOn === null} onselect={() => pickSync(null)}>Any state</MenuItem>
+		<MenuDivider />
+		{#each SYNC_CHOICES as c (c.key)}
+			<MenuItem checked={chips.syncOn === c.key} onselect={() => pickSync(c.key)}>{c.key === "kept" && !here ? "Kept on a machine" : c.label}</MenuItem>
 		{/each}
 	</Menu>
 {:else if menu?.name === "add"}

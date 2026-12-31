@@ -3,6 +3,7 @@
 	// and Runs › Running. The demo systems are made here from fakes, as each page makes them from the API.
 	import type { components } from "@yard/shared/client";
 	import type { MachineRow, Project, Run, RunDetail, RunKpis, RunStatus, WorkspaceApps } from "@yard/shared/contract";
+	import { insertIntoDoc } from "#lib/library/insert-into-doc.svelte.ts";
 	import RunDetailView from "#lib/runs/RunDetailView.svelte";
 	import RunningPanel from "#lib/runs/RunningPanel.svelte";
 	import RunsOverviewView from "#lib/runs/RunsOverviewView.svelte";
@@ -17,8 +18,29 @@
 		phone?: boolean;
 		/** The run page's tab (`artifacts` shows Download). */
 		runTab?: "steps" | "log" | "artifacts";
+		/** The run page's "Insert into a doc" with its picker of the project's docs open. */
+		docPicker?: boolean;
 	}
-	let { view = "overview", phone = false, runTab = "steps" }: Props = $props();
+	let { view = "overview", phone = false, runTab = "steps", docPicker = false }: Props = $props();
+
+	// "Insert into a doc" on fake docs: no doc opened last, so it offers the project's docs.
+	const insert = insertIntoDoc({
+		target: () => ({ projectId: "p1", ref: { kind: "object", target: "obj_run1207", title: "FERRY Run #1207: Keep the ferry's own time zone" } }),
+		open: () => {},
+		toast: () => {},
+		io: {
+			docs: async () => [
+				{ id: "doc_1", title: "Ferry release notes" },
+				{ id: "doc_2", title: "Incident log" },
+				{ id: "doc_3", title: "Time zones spec" },
+			],
+			lastDoc: () => null,
+			place: async () => "placed",
+		},
+	});
+	$effect(() => {
+		if (docPicker) void insert.start();
+	});
 
 	const NOW = new Date("2026-12-30T12:00:00Z");
 	const ago = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
@@ -131,7 +153,7 @@
 			onsummarise={() => {}}
 		/>
 	{:else if view === "detail"}
-		<RunDetailView {page} label="FERRY Run #1207" {phone} chatHref="#" projectHref="#" backHref="#" onfix={() => {}} onask={() => {}} />
+		<RunDetailView {page} label="FERRY Run #1207" {phone} chatHref="#" projectHref="#" backHref="#" onfix={() => {}} onask={() => {}} {insert} />
 	{:else}
 		<RunningPanel view={running} {phone} machinesHref="#" onopen={() => {}} onask={() => {}} />
 	{/if}

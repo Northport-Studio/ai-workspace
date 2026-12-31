@@ -16,6 +16,7 @@ import { auth } from "#lib/state/auth.svelte.ts";
 import { TerminalList } from "#lib/terminal/list.svelte.ts";
 import { ItemChanges } from "./changes.svelte.ts";
 import type { ItemContainer, ItemPageDeps, ItemTools } from "./item.svelte.ts";
+import type { ItemLabelsDeps } from "./item-labels.svelte.ts";
 import type { ItemReposDeps, RepoChoice } from "./item-repos.svelte.ts";
 import type { ItemsDeps } from "./items.svelte.ts";
 
@@ -53,6 +54,16 @@ export function httpItemRepos(toast?: Toast): ItemReposDeps {
 			return choice(repo);
 		},
 		save: async (id, repoIds) => (await unwrap(api.PATCH("/v1/items/{id}", { params: { path: { id } }, body: { repoIds } }))) as Item,
+		toast,
+	};
+}
+
+/** An item's labels (`ItemLabels`): the org's and the project's, a new one, and the item's set. */
+export function httpItemLabels(toast?: Toast): ItemLabelsDeps {
+	return {
+		list: async (org, project) => (await unwrap(api.GET("/v1/orgs/{org}/labels", { params: { path: { org }, query: { project } } }))).labels,
+		create: async (org, body) => await unwrap(api.POST("/v1/orgs/{org}/labels", { params: { path: { org } }, body })),
+		save: async (id, labelIds) => (await unwrap(api.PATCH("/v1/items/{id}", { params: { path: { id } }, body: { labelIds } }))) as Item,
 		toast,
 	};
 }

@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import "#lib/testing/runes.ts";
 import type { Block } from "@yard/shared/canvas";
-import { repoSourceRequest, selectionRequest, specBlockRequest } from "./start-requests.ts";
+import { gitItemRequest, pullRepo, pullSource, repoSourceRequest, selectionRequest, specBlockRequest } from "./start-requests.ts";
 
 const block = (fields: Record<string, unknown>) => ({ x: 0, y: 0, w: 200, h: 100, title: "", ...fields }) as unknown as Block;
 const titleOf = (b: Block) => (b as { title?: string }).title ?? "";
@@ -52,5 +52,44 @@ describe("what the canvas asks the Start work dialog for", () => {
 		expect(req.idle).toBe(true);
 		expect(req.text).toBe("feature");
 		expect(req.links?.[1]).toMatchObject({ title: "atlas @ feature" });
+	});
+});
+
+describe("Make item from a branch or pull request", () => {
+	test("a pull request: its title, a description with its commits, the PR as chip and as what the item starts from", () => {
+		const req = gitItemRequest({ repoId: "rpo_1", repo: "acme/atlas", branch: "fix-login", base: "main", pull: { number: 12, title: "Fix the login redirect", url: "https://github.com/acme/atlas/pull/12" }, commits: ["Keep the next param", "Test the redirect"] });
+		expect(req.text).toBe("Fix the login redirect\n\nFrom pull request #12 in acme/atlas (fix-login into main).\n\nCommits:\n- Keep the next param\n- Test the redirect");
+		expect(req.links).toEqual([{ type: "branch", ref: "repo:rpo_1@rpo_1:pr:12", title: "atlas #12", href: "https://github.com/acme/atlas/pull/12" }]);
+		expect(req.from).toEqual({ key: "repo:rpo_1@rpo_1:pr:12", title: "atlas #12" });
+		expect(req).toMatchObject({ repoIds: ["rpo_1"], idle: true, heading: "Make item", planFirst: false });
+	});
+
+	test("a branch with no pull request, and many commits, says how many more", () => {
+		const commits = Array.from({ length: 12 }, (_, i) => `Commit ${i + 1}`);
+		const req = gitItemRequest({ repoId: "rpo_1", repo: "acme/atlas", branch: "feature", base: "main", pull: null, commits });
+		expect(req.text?.split("\n")[0]).toBe("feature");
+		expect(req.text).toContain("From the branch `feature` in acme/atlas, against main.");
+		expect(req.text).toContain("- Commit 10\n- and 2 more");
+		expect(req.from).toEqual({ key: "repo:rpo_1@rpo_1:branch:feature", title: "atlas @ feature" });
+	});
+});
+
+describe("pullRepo and pullSource", () => {
+	const REPOS = [{ id: "rpo_shed", slug: "shed-plans", fullName: "holm/shed-plans", defaultBranch: "main" }];
+	test("finds the repo by slug, full name or id", () => {
+		expect(pullRepo(REPOS, "shed-plans")?.id).toBe("rpo_shed");
+		expect(pullRepo(REPOS, "holm/Shed-Plans")?.id).toBe("rpo_shed");
+		expect(pullRepo(REPOS, "rpo_shed")?.id).toBe("rpo_shed");
+		expect(pullRepo(REPOS, "other")).toBeNull();
+	});
+	test("takes the branch and title from the open pull", () => {
+		const src = pullSource({ number: 12, url: null, label: "#12 Roof" }, REPOS[0]!, [{ number: 12, title: "Roof felt", url: "https://github.com/holm/shed-plans/pull/12", branch: "roof-order", base: "main" }]);
+		expect(src).toEqual({ repoId: "rpo_shed", repo: "holm/shed-plans", branch: "roof-order", base: "main", pull: { number: 12, title: "Roof felt", url: "https://github.com/holm/shed-plans/pull/12" } });
+	});
+	test("falls back to the pull's head ref and the label", () => {
+		const src = pullSource({ number: 3, url: null, label: "#3 Fix gutter" }, REPOS[0]!, []);
+		expect(src.branch).toBe("pull/3/head");
+		expect(src.base).toBe("main");
+		expect(src.pull).toEqual({ number: 3, title: "Fix gutter", url: "https://github.com/holm/shed-plans/pull/3" });
 	});
 });

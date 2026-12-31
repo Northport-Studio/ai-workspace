@@ -23,6 +23,13 @@ describe("filter tokens", () => {
 		expect(f.invalid).toEqual(["status:nope", "colour:red"]);
 	});
 
+	test("label tokens take names or ids, and their negation", () => {
+		const f = itemFilter('label:bug,"needs design" -label:lbl_old', null);
+		expect(f.label.in).toEqual(["bug", "needs design"]);
+		expect(f.label.not).toEqual(["lbl_old"]);
+		expect(f.invalid).toEqual([]);
+	});
+
 	test("empty input", () => {
 		expect(parseFilter("")).toEqual({ tokens: [], text: "" });
 		expect(itemFilter(undefined, null).invalid).toEqual([]);

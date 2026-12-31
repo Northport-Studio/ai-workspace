@@ -8,7 +8,7 @@ export interface Seeded {
 	password: string;
 	/** `yard_session=…` for each seeded person, keyed by first name. */
 	cookies: Record<"alex" | "hannah" | "sam", string>;
-	org: { id: string; slug: string };
+	org: { id: string; slug: string; name: string };
 	inviteUrl: string;
 	/** Tokens for the two seeded org runners; connect a runner with one to bring it online. */
 	runners: { online: { id: string; token: string }; offline: { id: string; token: string } };
@@ -51,7 +51,7 @@ export async function seed(apiUrl: string, origin: string): Promise<Seeded> {
 	};
 
 	const alex = await signUp("alex@northport.dev", "Alex Kim");
-	const org = (await (await call(apiUrl, origin, "/v1/orgs", { json: { name: "Northport" }, cookie: alex })).json()) as { id: string; slug: string };
+	const org = (await (await call(apiUrl, origin, "/v1/orgs", { json: { name: "Northport" }, cookie: alex })).json()) as { id: string; slug: string; name: string };
 	await call(apiUrl, origin, "/v1/orgs", { json: { name: "Halcyon Labs" }, cookie: alex });
 
 	const join = async (email: string, name: string, role: "admin" | "member") => {

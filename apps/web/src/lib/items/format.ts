@@ -155,6 +155,12 @@ export const queryOf = (view: ItemsView, typed: string): string => [view.q, type
 /** `/{org}/{scope}/items/{KEY-n}`. */
 export const itemHref = (org: string, scope: string, key: string, tab?: string | null): string => `/${org}/${scope}/items/${key}${tab ? `?tab=${tab}` : ""}`;
 
+/** A label's stored colour (1–10) as Pane's label token. */
+export const labelColor = (color: number): string => `var(--label-${Math.min(10, Math.max(1, Math.round(color) || 1))})`;
+
+/** "run #1201 · gpu-box": an item's latest run and where it ran; null without one. */
+export const runLabel = (run: ItemSummary["run"]): string | null => (run ? [`run #${run.number}`, run.machine].filter(Boolean).join(" · ") : null);
+
 /** "3m", "2h", "4d", then the date, for a row's updated time. */
 export const shortAgo = (iso: string, now = Date.now()): string => timeAgo(iso, { now, round: Math.round, suffix: "", recent: "now", dateFrom: 14 });
 

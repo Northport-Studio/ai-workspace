@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * The comments on one object (F50, A10): its threads, open ones first, each with where it is ("Lines 12–14",
-	 * "B4"), an answer box, Resolve and Reopen; then a box for a new comment on the whole object. Drawn by the right
+	 * "B4"), an answer box, Resolve and Reopen, reactions, and the ⋯ menu (Copy link, Make item, Mute); then a box for a new comment on the whole object. Drawn by the right
 	 * panel's Comments tab and the Files inspector from an `ObjectComments` the page or shell made; "From Files" asks
 	 * the caller to open the Files picker for the draft under `key`. With `filter`, an Open / Resolved switch heads the
 	 * list (a doc's and a photo's comments); a place picked in the object (a passage, a pin) opens a box for it, its
@@ -45,6 +45,7 @@
 	const mentions = $derived(commentMentions(members, me));
 	const paste = pasteTextRule(COMMENT_BODY_MAX);
 	const newFiles = $derived(comments.filesOf(NEW_THREAD));
+	const offers = $derived(comments.offers);
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" data-object-comments>
@@ -96,7 +97,7 @@
 			{@const place = thread.anchor.kind === "object" ? undefined : (anchorLabel(thread.anchor) ?? undefined)}
 			<div class={["border-b border-(--line) pb-4 last:border-b-0", { "opacity-70": thread.resolved }]} data-thread-id={thread.id}>
 				<CommentThread
-					comments={threadItems(thread, members, me ?? undefined, href)}
+					comments={threadItems(thread, members, me ?? undefined, href, canWrite && offers.react)}
 					{place}
 					onplace={place && onplace ? () => onplace(thread) : undefined}
 					quote={thread.anchor.kind === "text" ? thread.anchor.quote : undefined}
@@ -117,6 +118,11 @@
 					pasteText={paste}
 					onfromfiles={onfromfiles ? () => onfromfiles(thread.id) : undefined}
 					commands={commentCommands({ resolved: thread.resolved, onresolve: (resolved) => void comments.setResolved(thread.id, resolved) })}
+					oncopylink={() => void comments.copyLink(thread.id)}
+					onmakeitem={canWrite && offers.makeItem ? (id) => void comments.makeItem(thread.id, id) : undefined}
+					onmute={offers.mute ? (muted) => void comments.setMuted(thread.id, muted) : undefined}
+					muted={thread.muted ?? false}
+					onreact={canWrite && offers.react ? (id, reaction) => void comments.react(thread.id, id, reaction) : undefined}
 				/>
 				{@render extra?.(thread)}
 			</div>

@@ -57,6 +57,23 @@ export const InboxEntry = z
 	.meta({ id: "InboxEntry" });
 export type InboxEntry = z.infer<typeof InboxEntry>;
 
+/** The run of the item a thread is about (wave 18): "#1192 gpu-box", how far along, and the diff it made. */
+export const InboxRun = z
+	.object({
+		id: z.string(),
+		number: z.number().int(),
+		status: z.string(),
+		machine: z.string().nullable(),
+		/** 0–100 while it runs (from the progress file, else the plan); null otherwise. */
+		progress: z.number().int().min(0).max(100).nullable(),
+		/** "Running tests · 3 of 5" while it runs. */
+		step: z.string().nullable(),
+		additions: z.number().int(),
+		deletions: z.number().int(),
+	})
+	.meta({ id: "InboxRun" });
+export type InboxRun = z.infer<typeof InboxRun>;
+
 export const InboxThread = z
 	.object({
 		id: z.string(),
@@ -80,6 +97,8 @@ export const InboxThread = z
 		createdAt: z.string(),
 		/** Null when the caller has no copy (they see it through the project or org). */
 		entry: InboxEntry.nullable(),
+		/** The latest run of the item it is about, in lists; absent elsewhere. */
+		run: InboxRun.nullable().optional(),
 	})
 	.meta({ id: "InboxThread" });
 export type InboxThread = z.infer<typeof InboxThread>;
@@ -119,7 +138,7 @@ export type InboxThreadDetail = z.infer<typeof InboxThreadDetail>;
 /** `view`: inbox (default: not archived, not snoozed), unread, archived, snoozed, waiting-us, waiting-client, all. */
 export const InboxQuery = z
 	.object({
-		view: z.enum(["inbox", "unread", "archived", "snoozed", "waiting-us", "waiting-client", "all"]).default("inbox"),
+		view: z.enum(["inbox", "unread", "archived", "snoozed", "waiting-us", "waiting-client", "all", "sent"]).default("inbox"),
 		/** Filter tokens: `source:mail`, `project:<id>`, `status:new`, `owner:me`, `folder:<id>`, free text. */
 		q: z.string().max(500).optional(),
 		folder: z.string().optional(),

@@ -1,0 +1,2 @@
+ALTER TABLE "photo" ADD COLUMN "source_machine_id" text;--> statement-breakpoint
+ALTER TABLE "photo" ADD CONSTRAINT "photo_source_machine_id_machine_id_fk" FOREIGN KEY ("source_machine_id") REFERENCES "public"."machine"("id") ON DELETE set null ON UPDATE no action;

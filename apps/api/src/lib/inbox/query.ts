@@ -4,12 +4,12 @@
  * answers 404 like a missing thread, across orgs too.
  */
 import { notFound, type OrgRole } from "@yard/shared";
-import type { InboxEntry, InboxList, InboxMessage, InboxQuery, InboxThread } from "@yard/shared/contract";
+import type { InboxEntry, InboxList, InboxMessage, InboxQuery, InboxRun, InboxThread } from "@yard/shared/contract";
 import { parseFilter } from "@yard/shared/item";
 import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { ApiKeyAuth } from "../api-keys.ts";
 import type { Db } from "../../db/client.ts";
-import { inboxEntry, inboxMessage, inboxThread, project } from "../../db/schema/index.ts";
+import { container, inboxEntry, inboxMessage, inboxThread, item, machine, project, run } from "../../db/schema/index.ts";
 import { findMembership } from "../scope.ts";
 import { roleThroughKey } from "../api-keys.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
@@ -108,7 +108,8 @@ const FIELDS = new Set(["source", "status", "project", "owner", "folder", "is"])
 
 /**
  * The caller's inbox in an org. Views: `inbox` (not archived, not snoozed), `unread`, `archived`, `snoozed`
- * (until a later time or a condition), `waiting-us`, `waiting-client`, `all`. A snooze whose time has passed
+ * (until a later time or a condition), `waiting-us`, `waiting-client`, `all`, `sent` (threads the caller wrote in).
+ * Rows carry the latest run of the item they are about (`threadRuns`). A snooze whose time has passed
  * counts as woken: no job has to clear it first.
  */
 export async function listInbox(db: Db, caller: InboxCaller, orgId: string, query: InboxQuery, now = new Date()): Promise<InboxList> {
@@ -140,6 +141,10 @@ export async function listInbox(db: Db, caller: InboxCaller, orgId: string, quer
 			break;
 		case "all":
 			where.push(or(isNotNull(inboxEntry.userId), shared));
+			break;
+		case "sent":
+			// Threads the caller wrote in (a reply, a forward), that they still see.
+			where.push(or(isNotNull(inboxEntry.userId), shared), sql`exists (select 1 from ${inboxMessage} where ${inboxMessage.threadId} = ${inboxThread.id} and ${inboxMessage.authorId} = ${caller.userId})`);
 			break;
 	}
 	if (query.folder) where.push(eq(inboxEntry.folderId, query.folder));
@@ -173,7 +178,47 @@ export async function listInbox(db: Db, caller: InboxCaller, orgId: string, quer
 		.from(inboxEntry)
 		.innerJoin(inboxThread, eq(inboxThread.id, inboxEntry.threadId))
 		.where(and(eq(inboxThread.orgId, orgId), mine, isNull(inboxEntry.readAt), isNull(inboxEntry.archivedAt), awake));
-	return { threads: page.map((r) => threadDto(r.thread, r.entry)), unread: unread?.n ?? 0, nextCursor: rows.length > query.limit ? encode(page.at(-1)!.thread) : null, invalid };
+	const runs = await threadRuns(db, page.map((r) => r.thread.aboutItemId).filter((id): id is string => !!id));
+	return { threads: page.map((r) => ({ ...threadDto(r.thread, r.entry), run: (r.thread.aboutItemId && runs.get(r.thread.aboutItemId)) || null })), unread: unread?.n ?? 0, nextCursor: rows.length > query.limit ? encode(page.at(-1)!.thread) : null, invalid };
+}
+
+/** How far along: the progress file's steps, else the agent's plan (as the Items list's `progressOf`). */
+function progressOf(c: Pick<typeof container.$inferSelect, "progress" | "plan">): number | null {
+	const steps = c.progress?.phases.flatMap((phase) => phase.steps) ?? [];
+	if (steps.length) return Math.round((100 * steps.filter((s) => s.status === "done").length) / steps.length);
+	if (c.plan.length) return Math.round((100 * c.plan.filter((t) => t.status === "completed").length) / c.plan.length);
+	return null;
+}
+
+/** "Running tests · 3 of 5": what the agent does now, and the plan's step in progress. */
+function stepOf(c: Pick<typeof container.$inferSelect, "progress" | "plan">): string | null {
+	const doing = c.progress?.lastAction?.replace(/\.$/, "") ?? null;
+	const at = c.plan.findIndex((t) => t.status === "in_progress");
+	return [doing, at >= 0 ? `${at + 1} of ${c.plan.length}` : null].filter(Boolean).join(" · ") || null;
+}
+
+/**
+ * The latest run of each item (wave 18), with where it ran, how far its box is along while it runs, and the diff
+ * the box made. Items without a run are left out. The caller already sees the threads, so it sees what they are about.
+ */
+export async function threadRuns(db: Db, itemIds: string[]): Promise<Map<string, InboxRun>> {
+	const out = new Map<string, InboxRun>();
+	if (itemIds.length === 0) return out;
+	const rows = await db
+		.selectDistinctOn([run.itemId], { itemId: run.itemId, id: run.id, number: run.number, status: run.status, machine: machine.name, boxId: container.id, progress: container.progress, plan: container.plan, additions: container.additions, deletions: container.deletions })
+		.from(run)
+		.innerJoin(item, eq(item.id, run.itemId))
+		.leftJoin(machine, eq(machine.id, run.machineId))
+		.leftJoin(container, eq(container.id, item.containerId))
+		.where(inArray(run.itemId, [...new Set(itemIds)]))
+		.orderBy(run.itemId, desc(run.number));
+	for (const r of rows) {
+		if (!r.itemId) continue;
+		const box = r.boxId ? { progress: r.progress, plan: r.plan ?? [], additions: r.additions ?? 0, deletions: r.deletions ?? 0 } : null;
+		const live = r.status === "running" || r.status === "queued";
+		out.set(r.itemId, { id: r.id, number: r.number, status: r.status, machine: r.machine ?? null, progress: box && live ? progressOf(box) : null, step: box && live ? stepOf(box) : null, additions: box?.additions ?? 0, deletions: box?.deletions ?? 0 });
+	}
+	return out;
 }
 
 export async function threadMessages(db: Db, threadId: string): Promise<InboxMessage[]> {

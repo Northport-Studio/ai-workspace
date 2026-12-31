@@ -4,6 +4,7 @@
 	 * Problems, Terminal and Git tabs. The Git tab is a real `WorktreeGit` with its state set by hand (it never starts,
 	 * so nothing is fetched); the terminal is drawn as text, since a shell needs a runner. Nothing is saved.
 	 */
+	import { untrack } from "svelte";
 	import type { CodeSuggestion } from "@yard/shared/contract";
 	import { TerminalFrame } from "@yard/shared/ui";
 	import BottomPanel from "#lib/code/BottomPanel.svelte";
@@ -14,8 +15,11 @@
 	import { WorktreeGit } from "#lib/code/git.svelte.ts";
 	import type { Problem } from "#lib/code/problems.svelte.ts";
 	import { terminalTitle } from "#lib/terminal/worktree.ts";
+	import StartWorkDialogView from "#lib/project/StartWorkDialog.svelte";
+	import { StartWorkDialog } from "#lib/project/start-work-dialog.svelte.ts";
+	import { gitItemRequest } from "#lib/project/start-requests.ts";
 
-	let { kind = "SuggestionBar", panel: startTab = "problems", phone = false, pr = false }: { kind?: string; panel?: string; phone?: boolean; pr?: boolean } = $props();
+	let { kind = "SuggestionBar", panel: startTab = "problems", phone = false, pr = false, makeItemOpen = false }: { kind?: string; panel?: string; phone?: boolean; pr?: boolean; makeItemOpen?: boolean } = $props();
 	let note = $state("nothing yet"); // ui-state: the demo's last action
 	let tab = $state<BottomTab>("problems"); // ui-state: the demo panel's tab
 	let index = $state(0); // ui-state: the demo bar's suggestion
@@ -35,7 +39,19 @@
 		{ id: "editor:src/app.ts:0", severity: "warning", message: "'unused' is declared but its value is never read.", path: "src/app.ts", line: 4, col: 7, source: "editor" },
 	];
 
-	const repo = { slug: "app", repoSlug: "app", base: "main", branch: "launch", mode: "worktree", dirty: 2, pushed: true, unpushed: 0, aheadBase: 3, behindBase: 1, upstreamBehind: 0, operation: null, conflicted: [], pr: null } as never;
+	// Make item: the shared Start work dialog with its API faked (the item is "made" here, nothing is sent).
+	const makeItem = new StartWorkDialog(
+		{
+			create: async (_project, body) => ((note = `made “${body.title}” from ${body.from?.title ?? "nothing"}`), { id: "itm_demo", key: "APP-9", title: body.title } as never),
+			repos: async () => undefined,
+			brief: async () => undefined,
+			start: { accounts: async () => [], start: async () => ({ itemId: "itm_demo", outcome: "queued", containerId: null, queueEntry: null }) as never },
+			toast: (text) => (note = text),
+		},
+		() => "ws_demo",
+	);
+
+	const repo = { repoId: "rpo_demo", fullName: "acme/app", slug: "app", repoSlug: "app", base: "main", branch: "launch", mode: "worktree", dirty: 2, pushed: true, unpushed: 0, aheadBase: 3, behindBase: 1, upstreamBehind: 0, operation: null, conflicted: [], pr: null } as never;
 	const git = $derived.by(() => {
 		const made = new WorktreeGit({ workspaceId: "ws_demo", container: { slug: "launch", title: "Launch" }, repo, toast: (text) => (note = text) });
 		made.status = { branch: "launch", head: "a1b2c3d", dirty: 0, ahead: 0, behind: 0, upstream: "origin/launch", additions: 14, deletions: 5, aheadBase: 3, behindBase: 1, operation: null, conflicted: [], base: "main" } as never;
@@ -61,6 +77,10 @@
 		});
 		made.open.add("src/schedule.ts");
 		return made;
+	});
+	$effect(() => {
+		const request = makeItemOpen ? gitItemRequest(git.source) : null;
+		if (request) untrack(() => makeItem.compose(request));
 	});
 	const title = terminalTitle({ machine: "studio-mac", container: "launch", repo: "app", branch: "launch" });
 </script>
@@ -91,13 +111,14 @@
 							</TerminalFrame>
 						</div>
 					{:else}
-						<GitPanel {git} {phone} onopenfile={(path) => (note = `open ${path}`)} />
+						<GitPanel {git} {phone} onopenfile={(path) => (note = `open ${path}`)} onmakeitem={() => makeItem.compose(gitItemRequest(git.source))} />
 					{/if}
 				{/snippet}
 			</BottomPanel>
 		</div>
 	{/if}
 	<p class="p-sm p-c3">Last action: {note}</p>
+	<StartWorkDialogView dialog={makeItem} />
 </div>
 
 <style>

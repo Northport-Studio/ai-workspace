@@ -7,6 +7,7 @@
 import { escapeHtml } from "@yard/shared";
 import { randomBytes } from "node:crypto";
 import { createMarkdown } from "@yard/shared/markdown";
+import { mathMarkdown } from "@yard/shared/math";
 import { runtimeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner, removePath, statPath } from "../fs/ops.ts";
 import { safeReadCapped, safeWrite } from "../fs/safe.ts";
@@ -14,7 +15,8 @@ import { RpcError } from "../rpc.ts";
 
 const PDF_MAX_BYTES = 64 * 1024 * 1024;
 
-const md = createMarkdown({ linkify: true, images: false });
+// Math (`$…$`, `$$…$$`) as MathML, which Chromium draws itself: the page still loads no stylesheet or font.
+const md = mathMarkdown(createMarkdown({ linkify: true, images: false }), "mathml");
 
 /** Black on white, the reading face, laid out for A4 paper; the same page the web app prints. */
 export const PRINT_CSS = `
@@ -38,6 +40,8 @@ table { border-collapse: collapse; width: 100%; }
 tr { break-inside: avoid; }
 th, td { border: 1px solid rgb(0 0 0 / 0.2); padding: 4px 8px; text-align: left; vertical-align: top; }
 th { background: rgb(0 0 0 / 0.05); }
+math { font-size: 1.1em; }
+.math-block { margin: 0 0 0.75em; text-align: center; overflow-x: auto; break-inside: avoid; }
 `;
 
 /** The page Chromium prints for a doc's exported Markdown. */

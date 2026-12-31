@@ -23,6 +23,8 @@ export const SIZE_DEFAULT = 168;
 export interface PhotoDay {
 	key: string;
 	label: string;
+	/** Where most of the day's photos were taken, from their GPS (`photo.place`); null when none says. */
+	place?: string | null;
 	photos: Photo[];
 }
 
@@ -87,7 +89,16 @@ export function groupByDay(photos: Photo[], sort: PhotoSort, now: Date): PhotoDa
 		if (list) list.push(p);
 		else days.set(key, [p]);
 	}
-	return [...days].map(([key, list]) => ({ key, label: dayLabel(key, now), photos: list }));
+	return [...days].map(([key, list]) => ({ key, label: dayLabel(key, now), place: dayPlace(list), photos: list }));
+}
+
+/** A day's place: the one most of its photos were taken at ("Bergen, Norway"), with "and N more" when there were others. */
+export function dayPlace(photos: readonly Photo[]): string | null {
+	const counts = new Map<string, number>();
+	for (const p of photos) if (p.place) counts.set(p.place, (counts.get(p.place) ?? 0) + 1);
+	if (!counts.size) return null;
+	const [top] = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]!;
+	return counts.size > 1 ? `${top} and ${counts.size - 1} more` : top;
 }
 
 /**

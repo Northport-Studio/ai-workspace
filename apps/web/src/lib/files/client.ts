@@ -20,6 +20,10 @@ export interface FilesClient {
 	mkdir(project: string, path: string): Promise<{ path: string }>;
 	move(project: string, moves: { from: string; to: string }[]): Promise<FileMoveResult>;
 	copies(project: string, path: string): Promise<FileCopies>;
+	/** Keep on this machine (or let it go): the copies after, with the Keeps. */
+	keep(project: string, body: { machineId: string; path: string; keep: boolean }): Promise<FileCopies>;
+	/** Shows a file in the machine's file manager (the desktop app's machine only). */
+	reveal(project: string, body: { machineId: string; path: string }): Promise<{ shown: true }>;
 	versions(project: string, path: string, limit?: number): Promise<FileVersions>;
 	version(project: string, path: string, version: string): Promise<FileVersionContent>;
 	restoreVersion(project: string, path: string, version: string): Promise<{ ok: true; file: string }>;
@@ -51,6 +55,8 @@ export const filesApi: FilesClient = {
 	mkdir: (project, path) => unwrap(api.POST("/v1/projects/{project}/files/folder", { params: at(project), body: { path } })),
 	move: (project, moves) => unwrap(api.POST("/v1/projects/{project}/files/move", { params: at(project), body: { moves } })),
 	copies: (project, path) => unwrap(api.GET("/v1/projects/{project}/files/copies", { params: { ...at(project), query: { path } } })),
+	keep: (project, body) => unwrap(api.PUT("/v1/projects/{project}/files/keep", { params: at(project), body })),
+	reveal: (project, body) => unwrap(api.POST("/v1/projects/{project}/files/reveal", { params: at(project), body })),
 	versions: (project, path, limit = 20) => unwrap(api.GET("/v1/projects/{project}/files/versions", { params: { ...at(project), query: { path, limit } } })),
 	version: (project, path, version) => unwrap(api.GET("/v1/projects/{project}/files/versions/content", { params: { ...at(project), query: { path, version } } })),
 	restoreVersion: (project, path, version) => unwrap(api.POST("/v1/projects/{project}/files/versions/restore", { params: at(project), body: { path, version } })),

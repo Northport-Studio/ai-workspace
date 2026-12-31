@@ -5,9 +5,9 @@
  * (`comment.thread`), so the Changes tab and the canvas update live whoever made it.
  */
 import { projectHref, workspaceHref } from "@yard/shared";
-import { type CommentAttachmentDto, type CommentThread, mentionsIn } from "@yard/shared/contract";
+import { COMMENT_REACTIONS, type CommentAttachmentDto, type CommentReactionId, type CommentThread, mentionsIn } from "@yard/shared/contract";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { comment, commentThread, container, org, orgMember, user, workspace } from "../db/schema/index.ts";
+import { comment, commentReaction, commentThread, commentThreadMute, container, org, orgMember, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { commentWritten } from "./search-index.ts";
 import { notify, settle, subjects } from "./notify.ts";
@@ -24,10 +24,29 @@ export type CommentActor = { userId: string } | { agent: { id: string | null; na
 
 const MAX_MENTIONS = 10;
 
-/** The thread as the API answers it. */
-export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow): Promise<CommentThread> {
+/** The users who muted thread `threadId`: its replies and mentions do not notify them. */
+export async function threadMuters(db: AppDeps["db"], threadId: string): Promise<Set<string>> {
+	return new Set((await db.select({ id: commentThreadMute.userId }).from(commentThreadMute).where(eq(commentThreadMute.threadId, threadId))).map((r) => r.id));
+}
+
+/** The thread as the API answers it: to the reader `me` (their reactions and mute), or to everyone (none: live updates). */
+export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow, me: string | null = null): Promise<CommentThread> {
 	const { db } = deps;
 	const rows = await db.select({ c: comment, author: { id: user.id, name: user.name } }).from(comment).leftJoin(user, eq(user.id, comment.userId)).where(eq(comment.threadId, row.id)).orderBy(asc(comment.createdAt));
+	const ids = rows.map((r) => r.c.id);
+	const given = ids.length ? await db.select({ commentId: commentReaction.commentId, userId: commentReaction.userId, reaction: commentReaction.reaction }).from(commentReaction).where(inArray(commentReaction.commentId, ids)).orderBy(asc(commentReaction.createdAt)) : [];
+	const reactionsOf = (commentId: string) => {
+		const out = new Map<string, { id: CommentReactionId; count: number; mine: boolean }>();
+		for (const g of given) {
+			if (g.commentId !== commentId || !(COMMENT_REACTIONS as readonly string[]).includes(g.reaction)) continue;
+			const r = out.get(g.reaction) ?? { id: g.reaction as CommentReactionId, count: 0, mine: false };
+			r.count++;
+			if (me && g.userId === me) r.mine = true;
+			out.set(g.reaction, r);
+		}
+		return [...out.values()];
+	};
+	const muted = me ? (await db.select({ id: commentThreadMute.userId }).from(commentThreadMute).where(and(eq(commentThreadMute.threadId, row.id), eq(commentThreadMute.userId, me)))).length > 0 : false;
 	const people = [row.resolvedBy, row.sentBy].filter((id): id is string => !!id);
 	const named = people.length ? await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, people)) : [];
 	const person = (id: string | null) => named.find((u) => u.id === id) ?? null;
@@ -49,8 +68,10 @@ export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow): Prom
 			createdAt: c.createdAt.toISOString(),
 			editedAt: c.editedAt?.toISOString() ?? null,
 			deleted: !!c.deletedAt,
+			reactions: c.deletedAt ? [] : reactionsOf(c.id),
 		})),
 		sent: row.sentAt ? { at: row.sentAt.toISOString(), by: person(row.sentBy), agent: row.sentAgent ?? "the agent", chatId: row.sentChatId, messageId: row.sentMessageId } : null,
+		muted,
 	};
 }
 
@@ -95,6 +116,8 @@ export async function tellAboutComment(deps: AppDeps, at: { orgId: string; works
 	const to = new Set(members.filter((m) => mentioned.has(m.email.toLowerCase()) || (mentioned.has(first(m)) && unique(first(m)))).slice(0, MAX_MENTIONS).map((m) => m.id));
 	if (isReply) for (const r of await db.selectDistinct({ id: comment.userId }).from(comment).where(eq(comment.threadId, row.id))) if (r.id) to.add(r.id);
 	if (author.id) to.delete(author.id);
+	// Who muted the thread is not told, whether answered or mentioned in it.
+	if (to.size) for (const id of await threadMuters(db, row.id)) to.delete(id);
 	if (to.size === 0) return;
 	const [ws] = await db.select({ slug: workspace.slug, orgSlug: org.slug }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, row.workspaceId));
 	const [ctr] = row.containerId ? await db.select({ slug: container.slug }).from(container).where(eq(container.id, row.containerId)) : [];

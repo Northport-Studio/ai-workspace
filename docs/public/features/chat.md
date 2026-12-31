@@ -5,7 +5,7 @@ description: Channels for the org and for each project, direct messages, threads
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/routes/(app)/\[org\]/(shell)/chat/**
   - apps/web/src/lib/chat-web/**
@@ -62,7 +62,11 @@ Write in the box at the bottom (**Message #design**) and press Enter. Hover a me
 - **Ask agent about this** hands the message to the **Ask** panel on the right.
 - **Link to an object** ties it to an item, a doc or another object.
 - **Make an item** makes an [item](items.md) from it in the conversation's project.
-- **More**: **Copy link**, **Pin to channel**, **Mark unread**, and on your own messages **Edit** and **Delete**.
+- **More**: **Copy link**, **Pin to channel**, **Mark unread**, **Insert into a doc**, and on your own messages **Edit** and **Delete**.
+
+**Insert into a doc** puts the message as a card at the end of one of the project's docs. It goes into the doc you opened last in that project. If you have not opened one, you pick the doc from a list. It is there only in a conversation that is in a project.
+
+A message that names a pull request (`[[pr:repo::12]]` or a GitHub pull request link) shows a card for it with **Open** and **Make item**. **Make item** opens the new-item dialog filled in from the pull request: its title, its branch and where it goes.
 
 `↑` in an empty box edits your last message. Enter saves an edit, Esc cancels it.
 

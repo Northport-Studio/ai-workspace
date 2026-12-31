@@ -16,9 +16,10 @@ import { OBJECTS_FEATURE, PHOTO_EDIT_FEATURE, PHOTOS_FEATURE, type PhotoEntry } 
 import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { object, photo, photoAlbum } from "../db/schema/index.ts";
+import { machine, object, photo, photoAlbum } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireFeatureOn } from "../lib/features.ts";
+import { placeOf } from "../lib/places.ts";
 import { itemOfKey, linkMadeBy } from "../lib/made-by.ts";
 import { ensureObject } from "../lib/objects.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -56,7 +57,10 @@ export function exifFor(exif: PhotoRow["exif"], guest: boolean): PhotoRow["exif"
 	return rest;
 }
 
-export const photoDto = (row: PhotoRow, userId: string, guest = false): z.infer<typeof Photo> => ({
+export type PhotoSource = NonNullable<z.infer<typeof Photo>["source"]>;
+
+/** `sources`: the machines photos came from, by id (`sourcesOf`). A guest sees neither the machine nor the place. */
+export const photoDto = (row: PhotoRow, userId: string, guest = false, sources?: ReadonlyMap<string, PhotoSource>): z.infer<typeof Photo> => ({
 	id: row.id,
 	projectId: row.projectId,
 	path: row.path,
@@ -68,6 +72,8 @@ export const photoDto = (row: PhotoRow, userId: string, guest = false): z.infer<
 	shotBy: row.shotBy,
 	caption: row.caption,
 	exif: exifFor(row.exif, guest) ?? null,
+	source: !guest && row.sourceMachineId ? (sources?.get(row.sourceMachineId) ?? null) : null,
+	place: guest ? null : placeOf(row.exif?.gps?.lat, row.exif?.gps?.lon),
 	favourite: row.favouriteBy.includes(userId),
 	favourites: row.favouriteBy.length,
 	deleted: row.deletedAt !== null,
@@ -80,6 +86,20 @@ const escapeLike = (text: string) => text.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 
 export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 	const { db, links } = deps;
+
+	/** The machines the rows came from, by id, for `photoDto`. */
+	async function sourcesOf(rows: PhotoRow[]): Promise<Map<string, PhotoSource>> {
+		const ids = [...new Set(rows.map((r) => r.sourceMachineId).filter((x): x is string => !!x))];
+		if (!ids.length) return new Map();
+		const found = await db.select({ id: machine.id, name: machine.name, displayName: machine.displayName, kind: machine.kind }).from(machine).where(inArray(machine.id, ids));
+		return new Map(found.map((m) => [m.id, { id: m.id, name: m.displayName ?? m.name, kind: m.kind ?? "computer" }]));
+	}
+	/** The DTOs of rows, with the machines they came from. */
+	const dtos = async (rows: PhotoRow[], userId: string, guest = false) => {
+		const sources = guest ? undefined : await sourcesOf(rows);
+		return rows.map((r) => photoDto(r, userId, guest, sources));
+	};
+	const dto = async (row: PhotoRow, userId: string, guest = false) => (await dtos([row], userId, guest))[0]!;
 
 	/** The paths of the photos the project's shared albums list: all a guest may see. */
 	async function sharedPaths(projectId: string): Promise<string[]> {
@@ -175,16 +195,23 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 			.orderBy(desc(sql`coalesce(${photo.takenAt}, 'epoch'::timestamptz)`), desc(photo.id))
 			.limit(q.limit + 1);
 		const page = rows.slice(0, q.limit);
-		return c.json({ photos: page.map((r) => photoDto(r, scope.auth.user.id, guest)), nextCursor: rows.length > q.limit ? cursorOf(page[page.length - 1]!) : null }, 200);
+		return c.json({ photos: await dtos(page, scope.auth.user.id, guest), nextCursor: rows.length > q.limit ? cursorOf(page[page.length - 1]!) : null }, 200);
 	});
 
 	v1.openapi(scan, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "edit");
 		const runnerId = liveRunnerWith(links, scope, PHOTOS_FEATURE);
 		const found = await runnerCall(() => links.call(runnerId, "photos.scan", { workspaceId: scope.workspace.id }, { timeoutMs: 10 * 60_000 }));
-		const existing = await db.select({ id: photo.id, path: photo.path, sha256: photo.sha256, deletedAt: photo.deletedAt }).from(photo).where(eq(photo.projectId, scope.workspace.id));
+		const existing = await db.select({ id: photo.id, path: photo.path, sha256: photo.sha256, deletedAt: photo.deletedAt, sourceMachineId: photo.sourceMachineId }).from(photo).where(eq(photo.projectId, scope.workspace.id));
 		const byPath = new Map(existing.map((e) => [e.path, e]));
-		const changed = found.photos.filter((p) => byPath.get(p.path)?.sha256 !== p.sha256);
+		// A row from before 0.74.0 learns its source when the scan sees it again, so it counts as changed once.
+		const changed = found.photos.filter((p) => {
+			const e = byPath.get(p.path);
+			return e?.sha256 !== p.sha256 || (!e.sourceMachineId && !!(p.source ?? runnerId));
+		});
+		// A source the runner names must be a machine Yard knows (a stale id would break the foreign key).
+		const named = [...new Set(changed.map((p) => p.source ?? runnerId))];
+		const knownMachines = new Set(named.length ? (await db.select({ id: machine.id }).from(machine).where(inArray(machine.id, named))).map((m) => m.id) : []);
 		const values = (p: PhotoEntry) => ({
 			orgId: scope.org.id,
 			projectId: scope.workspace.id,
@@ -197,6 +224,7 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 			height: p.height,
 			durationMs: p.durationMs,
 			shotBy: p.shotBy,
+			sourceMachineId: knownMachines.has(p.source ?? runnerId) ? (p.source ?? runnerId) : null,
 		});
 		for (let i = 0; i < changed.length; i += 500) {
 			// A changed file keeps its row (caption, stars, trash); what the file says is read again.
@@ -205,7 +233,7 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 				.values(changed.slice(i, i + 500).map(values))
 				.onConflictDoUpdate({
 					target: [photo.projectId, photo.path],
-					set: { sha256: sql`excluded.sha256`, kind: sql`excluded.kind`, takenAt: sql`excluded.taken_at`, exif: sql`excluded.exif`, width: sql`excluded.width`, height: sql`excluded.height`, durationMs: sql`excluded.duration_ms`, shotBy: sql`coalesce(${photo.shotBy}, excluded.shot_by)`, updatedAt: sql`now()` },
+					set: { sha256: sql`excluded.sha256`, kind: sql`excluded.kind`, takenAt: sql`excluded.taken_at`, exif: sql`excluded.exif`, width: sql`excluded.width`, height: sql`excluded.height`, durationMs: sql`excluded.duration_ms`, shotBy: sql`coalesce(${photo.shotBy}, excluded.shot_by)`, sourceMachineId: sql`coalesce(${photo.sourceMachineId}, excluded.source_machine_id)`, updatedAt: sql`now()` },
 				});
 		}
 		// Files that are gone go to the trash (not when the scan stopped short: the rest was not looked at).
@@ -224,7 +252,7 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(get, async (c) => {
 		const { row, guest, scope } = await photoFor(c, c.req.valid("param").id, "view");
-		return c.json(photoDto(row, scope.auth.user.id, guest), 200);
+		return c.json(await dto(row, scope.auth.user.id, guest), 200);
 	});
 
 	v1.openapi(thumb, async (c) => {
@@ -250,7 +278,7 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 			const fields = { sha256: made.sha256, width: made.width, height: made.height, updatedAt: new Date() };
 			if (saveAs === "replace") {
 				const [updated] = await db.update(photo).set(fields).where(eq(photo.id, row.id)).returning();
-				return c.json(photoDto(updated!, scope.auth.user.id), 200);
+				return c.json(await dto(updated!, scope.auth.user.id), 200);
 			}
 			// The copy is a photo of its own: what the original says about itself (when, who, where) comes along.
 			const [copy] = await db
@@ -258,15 +286,15 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 				.values({ orgId: row.orgId, projectId: row.projectId, path: made.path, kind: "photo", takenAt: row.takenAt, exif: row.exif, durationMs: null, shotBy: row.shotBy, caption: row.caption, ...fields })
 				.onConflictDoUpdate({ target: [photo.projectId, photo.path], set: { ...fields, deletedAt: null, gone: false } })
 				.returning();
-			return c.json(photoDto(copy!, scope.auth.user.id), 200);
+			return c.json(await dto(copy!, scope.auth.user.id), 200);
 		}
 		const set: Partial<typeof photo.$inferInsert> = {};
 		if (body.caption !== undefined) set.caption = body.caption || null;
 		if (body.shotBy !== undefined) set.shotBy = body.shotBy || null;
 		if (body.takenAt !== undefined) set.takenAt = body.takenAt ? new Date(body.takenAt) : null;
-		if (Object.keys(set).length === 0) return c.json(photoDto(row, scope.auth.user.id), 200);
+		if (Object.keys(set).length === 0) return c.json(await dto(row, scope.auth.user.id), 200);
 		const [updated] = await db.update(photo).set(set).where(eq(photo.id, row.id)).returning();
-		return c.json(photoDto(updated!, scope.auth.user.id), 200);
+		return c.json(await dto(updated!, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(favourite, async (c) => {
@@ -279,19 +307,19 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 			.set({ favouriteBy: on ? sql`array_append(array_remove(${photo.favouriteBy}, ${me}), ${me})` : sql`array_remove(${photo.favouriteBy}, ${me})` })
 			.where(eq(photo.id, row.id))
 			.returning();
-		return c.json(photoDto(updated!, me, guest), 200);
+		return c.json(await dto(updated!, me, guest), 200);
 	});
 
 	v1.openapi(remove, async (c) => {
 		const { row, scope } = await photoFor(c, c.req.valid("param").id, "edit");
 		const [updated] = await db.update(photo).set({ deletedAt: row.deletedAt ?? new Date(), gone: false }).where(eq(photo.id, row.id)).returning();
-		return c.json(photoDto(updated!, scope.auth.user.id), 200);
+		return c.json(await dto(updated!, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(restore, async (c) => {
 		const { row, scope } = await photoFor(c, c.req.valid("param").id, "edit");
 		const [updated] = await db.update(photo).set({ deletedAt: null, gone: false }).where(eq(photo.id, row.id)).returning();
-		return c.json(photoDto(updated!, scope.auth.user.id), 200);
+		return c.json(await dto(updated!, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(albums, async (c) => {
@@ -385,7 +413,7 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 				.where(and(...where))
 				.orderBy(desc(sql`coalesce(${photo.takenAt}, 'epoch'::timestamptz)`), desc(photo.id))
 				.limit(500);
-			return c.json({ photos: rows.map((r) => photoDto(r, me, guest)), nextCursor: null }, 200);
+			return c.json({ photos: await dtos(rows, me, guest), nextCursor: null }, 200);
 		}
 		const paths = a?.photoPaths ?? [];
 		if (!paths.length) return c.json({ photos: [], nextCursor: null }, 200);
@@ -395,7 +423,7 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 			.where(and(eq(photo.projectId, projectId), isNull(photo.deletedAt), inArray(photo.path, paths)));
 		const order = new Map(paths.map((p, i) => [p, i]));
 		rows.sort((x, y) => (order.get(x.path) ?? 0) - (order.get(y.path) ?? 0));
-		return c.json({ photos: rows.map((r) => photoDto(r, me, guest)), nextCursor: null }, 200);
+		return c.json({ photos: await dtos(rows, me, guest), nextCursor: null }, 200);
 	});
 
 	v1.openapi(editAlbumPhotos, async (c) => {

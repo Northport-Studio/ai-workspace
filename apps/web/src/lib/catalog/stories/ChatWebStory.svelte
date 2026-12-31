@@ -6,9 +6,19 @@
 	import ThreadPanel from "#lib/chat-web/ThreadPanel.svelte";
 	import { demoAgentDm, demoChannelSearch, demoChat } from "../chat-web-demo.svelte.ts";
 
-	let { view = "dm", phone = false, working = false, search = "" }: { view?: "list" | "channel" | "thread" | "dm"; phone?: boolean; working?: boolean; search?: string } = $props();
+	import { untrack } from "svelte";
+	import { pullRefs } from "#lib/chat-web/message-cards.ts";
 
-	const demo = $derived(demoChat());
+	let { view = "dm", phone = false, working = false, search = "", action = "none" }: { view?: "list" | "channel" | "thread" | "dm"; phone?: boolean; working?: boolean; search?: string; action?: "none" | "insert" | "makeItem" } = $props();
+
+	const demo = $derived(demoChat({ pull: action !== "none" }));
+	// A message's ⋯ Insert into a doc (the project's docs to pick from), or a pull request card's Make item, done once shown.
+	$effect(() => {
+		const { chat, stream } = demo;
+		const last = stream.messages.at(-1);
+		if (action === "insert") untrack(() => void chat.insertMessage(stream.messages[3]!, stream.conversation));
+		else if (action === "makeItem" && last) untrack(() => void chat.makeItemFromPull(pullRefs(last.body)[0]!, stream.conversation));
+	});
 	const dm = $derived(demoAgentDm(working));
 	const back = () => {};
 	const channelSearch = $derived(search ? demoChannelSearch(search) : undefined);

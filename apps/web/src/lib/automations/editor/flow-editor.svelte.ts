@@ -5,6 +5,7 @@
  * naming the version it was opened at). The Files view lists the bundle's files once it is indexed. Made by the
  * `automations/new` and `automations/[automation]/edit` pages and handed to `FlowEditor`.
  */
+import { formatDuration } from "@yard/shared";
 import { FLOW_SCHEMA, FlowBundle, flowNameOf, type ActionInput, type AutomationDetail, type AutomationRun, type FlowBundleStep, type FlowTrigger, type SaveFlowResult } from "@yard/shared/contract";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
@@ -250,7 +251,7 @@ export function stepResults(run: Pick<AutomationRun, "status" | "steps" | "waiti
 	if (!run) return {};
 	const out: Record<string, StepResult> = {};
 	for (const s of run.steps) {
-		const took = s.durationMs === null ? "" : s.durationMs < 1000 ? `${Math.round(s.durationMs)} ms` : elapsedOf(s.durationMs);
+		const took = formatDuration(s.durationMs, { units: "spaced", from: "ms", empty: "" });
 		if (s.status === "passed") out[s.id] = s.health === "degraded" ? { tone: "warn", text: took || "degraded", note: "Passed, but slow or degraded" } : { tone: "ok", text: took || "passed", note: null };
 		else if (s.status === "skipped") out[s.id] = { tone: "skip", text: "skipped", note: s.skipReason ? (SKIP_WORDS[s.skipReason] ?? s.skipReason) : null };
 		else if (s.status === "timeout") out[s.id] = { tone: "warn", text: took ? `timed out · ${took}` : "timed out", note: s.error };
@@ -262,14 +263,6 @@ export function stepResults(run: Pick<AutomationRun, "status" | "steps" | "waiti
 	}
 	return out;
 }
-const elapsedOf = (ms: number) => {
-	const s = ms / 1000;
-	if (s < 10) return `${s.toFixed(1)} s`;
-	if (s < 60) return `${Math.round(s)} s`;
-	const m = Math.floor(s / 60);
-	const rest = Math.round(s % 60);
-	return rest ? `${m} min ${String(rest).padStart(2, "0")} s` : `${m} min`;
-};
 
 /** A file of the bundle as the Files view lists it. */
 export interface FlowFile {

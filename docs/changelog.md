@@ -34,6 +34,17 @@ are just Yard, and the ones a team may not want can be switched off.
 - Tickets are Items everywhere: in the app, commands, palette, CLI help, agent prompts and docs. An old `T-42`
   reference still opens the item it became.
 
+### Cleanup
+
+- **Runner.** The unused `container.switchToWorktree` link method and the git helper behind it are gone; nothing
+  called them since the shell moved to Pane.
+- **API.** The project paths have `/v1/projects/{ws}/…` twins (archive, logo, repos, GitHub peek, files, git, code,
+  chats), the same routes under the new name. The rest stay under `/v1/workspaces/{ws}/…` until DM44 ends the
+  alias: their API-key rules match that path, or they are raw file routes outside the OpenAPI spec.
+- **Shared UI.** `@yard/shared/ui/container/` is now `@yard/shared/ui/work/`.
+- Durations and file sizes read the same everywhere: the copies of the two helpers are now `formatDuration` and
+  `formatBytes` from `@yard/shared`. Incident durations in a postmortem read `1 h 30 min`, as on the status page.
+
 ## 0.73.0: Yard on Pane (2026-12-30)
 
 Yard is rebuilt on the Pane design system. Every page was redrawn, the data moved to a new model, and many features

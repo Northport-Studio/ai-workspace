@@ -38,6 +38,12 @@ describe("find a setting", () => {
 		expect(searchSettings(ORG_PAGE_SECTIONS, "dark").map((s) => s.id)).toEqual(["appearance"]);
 		expect(searchSettings(ORG_PAGE_SECTIONS, "vault")[0]?.id).toBe("secrets");
 	});
+	test("hiding a feature for yourself is You → Features, beside the org's Features", () => {
+		const found = searchSettings(ORG_PAGE_SECTIONS, "hide for me").map((s) => `${s.level}:${s.id}`);
+		expect(found[0]).toBe("you:my-features");
+		expect(searchSettings(ORG_PAGE_SECTIONS, "calendar").map((s) => s.id)).toEqual(expect.arrayContaining(["my-features", "features"]));
+		expect(searchSettings(ORG_PAGE_SECTIONS, "calendar").map((s) => s.id)).not.toContain("appearance");
+	});
 	test("every word must match; case and accents do not count", () => {
 		expect(searchSettings(ORG_PAGE_SECTIONS, "Thème").length).toBeGreaterThan(0);
 		expect(searchSettings(ORG_PAGE_SECTIONS, "api keys").map((s) => s.id)).toEqual(["personal-api-keys", "api-keys"]);

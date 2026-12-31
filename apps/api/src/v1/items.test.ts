@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Item, ItemList, ItemLookup } from "@yard/shared/contract";
+import { entityKey } from "@yard/shared/entity";
+import { and, eq } from "drizzle-orm";
+import { item, object, objectLink, repo, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -87,5 +90,28 @@ describe("items read/write (W2)", () => {
 		const back = (await (await member.post(`/v1/items/${item.id}/restore`)).json()) as Item;
 		expect(back.deletedAt).toBeNull();
 		expect(back.key).toBe("API-2");
+	});
+
+	test("Make item from a branch or pull request: the description is kept and the item links to where it started", async () => {
+		const db = t.deps.db;
+		const [rp] = await db.insert(repo).values({ orgId, slug: "site", fullName: "studio/site", cloneUrl: "https://github.com/studio/site.git" }).returning();
+		await db.insert(workspaceRepo).values({ workspaceId: web, repoId: rp!.id, status: "ready" });
+		const from = { key: entityKey({ kind: "repo", id: rp!.id, repo: { repoId: rp!.id, ref: { type: "pr", name: "fix-login", number: 12 } } }), title: "site #12" };
+		const made = await make(member, web, { title: "Fix the login redirect", body: "From PR #12.\n\n- keep the next param", from });
+		const [row] = await db.select({ body: item.body }).from(item).where(eq(item.id, made.id));
+		expect(row!.body).toBe("From PR #12.\n\n- keep the next param");
+		const links = await db
+			.select({ relation: objectLink.relation, kind: object.kind, refId: object.refId, title: object.title })
+			.from(objectLink)
+			.innerJoin(object, eq(object.id, objectLink.toObjectId))
+			.where(eq(objectLink.fromObjectId, (await db.select({ id: object.id }).from(object).where(and(eq(object.kind, "item"), eq(object.refId, made.id))))[0]!.id));
+		expect(links).toEqual([{ relation: "started_from", kind: "repo", refId: from.key.slice("repo:".length), title: "site #12" }]);
+
+		// A repository the project does not have, or a key of no kind, is refused; nothing is made.
+		const [other] = await db.insert(repo).values({ orgId, slug: "elsewhere", fullName: "studio/elsewhere", cloneUrl: "https://github.com/studio/elsewhere.git" }).returning();
+		expect((await member.post(`/v1/projects/${web}/items`, { title: "Nope", from: { key: entityKey({ kind: "repo", id: other!.id, repo: { repoId: other!.id, ref: { type: "branch", name: "main" } } }) } })).status).toBe(404);
+		expect((await member.post(`/v1/projects/${web}/items`, { title: "Nope", from: { key: "nothing-here" } })).status).toBe(400);
+		const list = (await (await member.get(`/v1/projects/${web}/items?q=Nope`)).json()) as ItemList;
+		expect(list.items).toEqual([]);
 	});
 });

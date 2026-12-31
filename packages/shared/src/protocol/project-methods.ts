@@ -81,15 +81,6 @@ export const projectMethods = {
 		z.object({ repos: z.array(z.object({ slug: z.string(), branch: z.string().nullable() })) }),
 	),
 	/**
-	 * A project's direct checkout of `repo` becomes a worktree on `branch` (`ctr/<slug>`) with the commits it made; the
-	 * clone goes back to the workspace branch (`base`, `origin/<branch>`) and is let go. `checkout_dirty` while the
-	 * clone has uncommitted changes.
-	 */
-	"container.switchToWorktree": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), branch: z.string(), base: z.string() }),
-		z.object({ branch: z.string().nullable(), warning: z.string().nullable() }),
-	),
-	/**
 	 * The checkouts git knows of inside a container's directory, made by Yard or not (an agent's own
 	 * `git worktree add`). One of a repository Yard keeps elsewhere is moved to `<slug>/<repo>` when that is free.
 	 * `dir` is the checkout's path inside the container's directory: deeper ones (`atlas/wt-fix`) are answered too,

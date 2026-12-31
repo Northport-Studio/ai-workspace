@@ -58,6 +58,8 @@ export const ID_PREFIXES = [
 	"res", "rex", "rus",
 	// The model change's rollout record (DM44): an org going live, a rollback, a cleanup step.
 	"mge",
+	// Item labels (wave 18): an org's or a project's label set.
+	"lbl",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

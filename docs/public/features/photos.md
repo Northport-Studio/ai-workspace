@@ -5,7 +5,7 @@ description: The Photos app shows every image and video in a project's folder by
 section: How-to
 group: Work together
 order: 20
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/routes/(app)/*/*/photos/**
   - apps/web/src/lib/photos/**
@@ -43,7 +43,9 @@ Open a photo to see it large; the address (`?photo=…`) links to it. `←` and 
 
 The side panel has three tabs:
 
-- **Info**: the file, its size, when it was taken, the camera, lens and settings.
+- **Info**: the file, its size, when it was taken, the camera, lens and settings, **Place** (the nearest town to where it was taken, from the photo's GPS) and **From** (the machine it first came from, such as your phone).
+
+A tile's caption names the machine a photo came from, and a day's heading names where most of its photos were taken ("Bergen, Norway and 1 more"). The place is looked up on Yard's server from a built-in list of towns, so no location leaves Yard; a photo with no GPS, or taken far from any town on the list, shows no place. Guests on a shared album see neither.
 - **Comments**: the photo's threads. While this tab is open, click anywhere on the photo to pin a comment to that spot; pins are numbered in the order they were made. Type `@` to ask an agent. These are the same comments the file has in [Files](files.md); see [comments](comments.md).
 - **History**: the file's earlier versions.
 

@@ -562,7 +562,7 @@ export const FeatureState = z
 		org: z.boolean(),
 		/** The project's own switch; null when it follows the org, or when no project was asked about. */
 		project: z.boolean().nullable(),
-		/** The caller's own switch (You › Appearance, "Hide for me"): false hides it for them alone; null without one. */
+		/** The caller's own switch (You › Features, "Hide for me"): false hides it for them alone; null without one. */
 		user: z.boolean().nullable(),
 	})
 	.meta({ id: "FeatureState" });

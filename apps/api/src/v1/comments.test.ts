@@ -118,6 +118,51 @@ describe("comments", () => {
 	});
 });
 
+describe("reactions and mute", () => {
+	type Reacted = Thread & { muted: boolean; comments: (Thread["comments"][number] & { reactions: { id: string; count: number; mine: boolean }[] })[] };
+	const react = (who: TestUser, commentId: string, reaction: string) => json<Reacted>(who.post(`/v1/comments/${commentId}/reactions`, { reaction }));
+	const mute = (who: TestUser, threadId: string, muted: boolean) => who.put(`/v1/comment-threads/${threadId}/mute`, { muted });
+
+	test("a reaction toggles the reader's own; counts are everyone's, `mine` is the reader's", async () => {
+		const published: { name: string; payload: Reacted }[] = [];
+		t.deps.broker.subscribe(`ws:${wsId}`, { send: (text) => published.push(JSON.parse(text)) });
+		const thread = await json<Reacted>(start(alex, { anchor: { kind: "block", blockId: "blk_react" }, body: "Ship it?" }));
+		const first = thread.comments[0]!.id;
+		expect(thread.comments[0]!.reactions).toEqual([]);
+		expect((await react(alex, first, "thumbs-up")).comments[0]!.reactions).toEqual([{ id: "thumbs-up", count: 1, mine: true }]);
+		expect((await react(hannah, first, "thumbs-up")).comments[0]!.reactions).toEqual([{ id: "thumbs-up", count: 2, mine: true }]);
+		// Everyone looking sees the count; whose it is stays the reader's.
+		expect(published.at(-1)?.payload.comments[0]!.reactions).toEqual([{ id: "thumbs-up", count: 2, mine: false }]);
+		expect((await react(alex, first, "thumbs-up")).comments[0]!.reactions).toEqual([{ id: "thumbs-up", count: 1, mine: false }]);
+		const listed = (await threads(hannah)).find((x) => x.id === thread.id) as Reacted;
+		expect(listed.comments[0]!.reactions).toEqual([{ id: "thumbs-up", count: 1, mine: true }]);
+		// Only the reactions offered; a viewer does not react, a stranger does not see the comment.
+		expect((await alex.post(`/v1/comments/${first}/reactions`, { reaction: "party" })).status).toBe(400);
+		expect((await sam.post(`/v1/comments/${first}/reactions`, { reaction: "heart" })).status).toBe(403);
+		expect((await mallory.post(`/v1/comments/${first}/reactions`, { reaction: "heart" })).status).toBe(404);
+	});
+
+	test("a muted thread's replies and mentions do not notify the one who muted it; unmuting brings them back", async () => {
+		const thread = await json<Reacted>(start(hannah, { anchor: { kind: "block", blockId: "blk_mute" }, body: "Who owns the launch email?" }));
+		await reply(alex, thread.id, { body: "I do." });
+		const muted = await json<Reacted>(mute(hannah, thread.id, true));
+		expect(muted.muted).toBe(true);
+		expect(((await threads(hannah)).find((x) => x.id === thread.id) as Reacted).muted).toBe(true);
+		expect(((await threads(alex)).find((x) => x.id === thread.id) as Reacted).muted).toBe(false);
+
+		const before = (await notes(hannah)).length;
+		await reply(alex, thread.id, { body: "@hannah draft is in the doc" });
+		expect((await notes(hannah)).length).toBe(before);
+
+		expect((await json<Reacted>(mute(hannah, thread.id, false))).muted).toBe(false);
+		await reply(alex, thread.id, { body: "Sent." });
+		expect((await notes(hannah)).length).toBe(before + 1);
+		// A viewer mutes for themselves; a stranger gets 404.
+		expect((await mute(sam, thread.id, true)).status).toBe(200);
+		expect((await mute(mallory, thread.id, true)).status).toBe(404);
+	});
+});
+
 describe("comments on any object (DM16)", () => {
 	type ObjThread = Thread & { objectId: string | null; anchor: { kind: string } };
 	let orgId: string;

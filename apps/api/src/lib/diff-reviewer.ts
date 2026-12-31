@@ -237,8 +237,9 @@ export class DiffReviewer {
 				resolved: false,
 				resolvedBy: null,
 				createdAt: thread!.createdAt.toISOString(),
-				comments: [{ id: row!.id, author: { id: review.agentId, name: review.agent }, body: row!.body, attachments: [], createdAt: row!.createdAt.toISOString(), editedAt: null, deleted: false }],
+				comments: [{ id: row!.id, author: { id: review.agentId, name: review.agent }, body: row!.body, attachments: [], createdAt: row!.createdAt.toISOString(), editedAt: null, deleted: false, reactions: [] }],
 				sent: null,
+				muted: false,
 			};
 			this.deps.broker.publish(`ws:${ctr.workspaceId}`, "comment.thread", dto);
 			posted++;

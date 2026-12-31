@@ -7,7 +7,7 @@ import { bellItem } from "#lib/shell/notify/inbox-bell.svelte.ts";
 import type { InboxClient } from "./inbox-client.ts";
 import { belongs, InboxSystem, placeThread } from "./inbox.svelte.ts";
 import { sharedRefs } from "#lib/chat-web/message-cards.ts";
-import { agentOf, badgeOf, inboxKey, inboxQuery, positionText, sortThreads, stepThread, viaOf } from "./inbox-model.ts";
+import { agentOf, badgeOf, INBOX_VIEWS, inboxKey, inboxQuery, linkChips, positionText, rowRun, sortThreads, stepThread, viaOf } from "./inbox-model.ts";
 import { draftOf, draftProblem, emptyDraft, RulesSystem, ruleOf, thenText, whenText } from "./rules.svelte.ts";
 import { sourceAddress } from "./sources.svelte.ts";
 
@@ -70,6 +70,18 @@ describe("inbox list", () => {
 		expect(agentOf(thread(), [{ provider: "gemini" }])).toBe("gemini");
 		expect(agentOf(thread({ source: "mail" }), [])).toBeNull();
 		expect(viaOf(thread({ source: "mention", sourceRef: "/acme/chat/#harbor" }))).toBe("in #harbor");
+	});
+	test("a run entry shows its number, machine and diff; progress and step only while it runs (w18 F2)", () => {
+		const run = { id: "run_9", number: 1192, status: "running", machine: "gpu-box", progress: 60, step: "Running tests · 3 of 5", additions: 120, deletions: 14 };
+		const t = thread({ run, links: ["run:run_9", "item:itm_abc", "doc:doc_x"] });
+		expect(rowRun(t, "acme", "WEB")).toEqual({ number: 1192, machine: "gpu-box", href: "/acme/WEB/runs/run_9", additions: 120, deletions: 14, step: "Running tests · 3 of 5", progress: 60 });
+		expect(rowRun({ run: { ...run, status: "succeeded" } }, "acme", null)).toMatchObject({ href: "/acme/all/runs/run_9", step: null, progress: null, additions: 120 });
+		expect(rowRun(thread(), "acme", null)).toBeNull();
+		expect(linkChips(t).map((c) => c.key)).toEqual(["item:itm_abc", "doc:doc_x"]);
+	});
+	test("the Sent view lists what one wrote, so live events never add to it", () => {
+		expect(belongs("sent", thread(), new Date("2026-12-30T10:00:00Z"))).toBe(false);
+		expect(INBOX_VIEWS.some((v) => v.view === "sent")).toBe(true);
 	});
 });
 

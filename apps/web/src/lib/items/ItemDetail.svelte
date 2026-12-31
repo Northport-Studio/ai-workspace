@@ -18,6 +18,7 @@
 	import ItemRawView from "./ItemRaw.svelte";
 	import ItemScreens from "./ItemScreens.svelte";
 	import ItemView from "./ItemView.svelte";
+	import StartWorkDialog from "#lib/project/StartWorkDialog.svelte";
 	import type { ItemDetailState } from "./item-detail.svelte.ts";
 
 	interface Props {
@@ -53,6 +54,7 @@
 <ItemView
 	page={item}
 	repos={detail.repos}
+	labels={detail.labels}
 	start={detail.start}
 	{split}
 	{fullHref}
@@ -79,6 +81,7 @@
 	outputs={detail.outputs}
 	tests={detail.tests}
 	onfollowup={(title, body) => void detail.followUps.fromReport(title, body)}
+	onmakeitem={item.deleted ? undefined : (git) => detail.makeItemFrom(git)}
 >
 	{#snippet conversation()}
 		<ItemConversationView
@@ -133,3 +136,6 @@
 		{/if}
 	{/snippet}
 </ItemView>
+
+<!-- Make item from the Changes tab's branch or pull request: the one create path (`StartWorkDialog`, `ItemCreate.from`). -->
+<StartWorkDialog dialog={detail.makeItem} />

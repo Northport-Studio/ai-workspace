@@ -3,6 +3,7 @@
  * steps and their kind), a draft's change as a line diff, and a run's log as text. No state and no API: the page's
  * system (`mod-page.svelte.ts`) and the tab components use them, and the tests call them directly.
  */
+import { formatDuration } from "@yard/shared";
 import type { ModDetail, ModFileChange, ModFix, ModRunEntry } from "@yard/shared/contract";
 import { lineDiff, splitLines } from "@yard/shared/merge";
 
@@ -234,7 +235,7 @@ export function diffRows(change: Pick<ModFileChange, "before" | "after">, contex
 /** A run's result cell: `401`, `0.4 s`, `waiting`. */
 export function runResult(run: Pick<ModRunEntry, "status" | "error" | "ms">): string {
 	if (run.status === "waiting") return "waiting";
-	if (run.status === "done") return run.ms >= 1000 ? `${(run.ms / 1000).toFixed(1)} s` : `${run.ms} ms`;
+	if (run.status === "done") return formatDuration(run.ms, { units: "spaced", from: "ms" });
 	const code = /\b([45]\d\d)\b/.exec(run.error ?? "")?.[1];
 	return code ?? "failed";
 }

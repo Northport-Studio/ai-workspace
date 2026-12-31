@@ -8,6 +8,7 @@
 	import { Alert, Badge, Button, ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem, Meter, Select, Skeleton, StatusDot, Switch } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { wakeable } from "#lib/machines/wake.ts";
 	import AddMachineDialog from "./AddMachineDialog.svelte";
 	import KeepProjectsDialog from "./KeepProjectsDialog.svelte";
 	import MachineDetail from "./MachineDetail.svelte";
@@ -101,7 +102,7 @@
 											<Select size="sm" label={`What ${m.name} keeps`} hideLabel value={m.mode} options={MODE_OPTIONS} disabled={!m.canManage || system.busy === `mode:${m.id}`} onchange={(v) => system.setMode(m, v)} />
 										{/if}
 									</td>
-									<td class="mc-status" data-machine-status={m.status}><span class="mc-st"><StatusDot tone={st.tone} label={st.label} /><span class="p-c3 p-sm">{statusText(m)}</span></span></td>
+									<td class="mc-status" data-machine-status={m.status}><span class="mc-st"><StatusDot tone={st.tone} label={st.label} /><span class="p-c3 p-sm">{statusText(m)}</span>{#if wakeable(m) && m.canManage}<Button size="sm" variant="ghost" icon="alarm-clock" loading={system.busy === `wake:${m.id}`} onclick={() => void system.wake(m)} data-machine-wake={m.name}>Wake</Button>{/if}</span></td>
 									<td class="mc-menu">
 										<span data-machine-menu={m.name}><IconButton label={`Options for ${m.name}`} variant="bare" haspopup="menu" expanded={menu?.machine.id === m.id} onclick={(e) => (menu = { machine: m, anchor: e.currentTarget as HTMLElement })}><Icon name="ellipsis" /></IconButton></span>
 									</td>

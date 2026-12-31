@@ -1,9 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
-import { CommentThread, EditCommentBody, OBJECT_ANCHOR_KINDS, Ok, ReplyBody, StartObjectThreadBody, StartThreadBody } from "@yard/shared/contract";
+import { CommentReactBody, CommentThread, CommentThreadMuteBody, EditCommentBody, OBJECT_ANCHOR_KINDS, Ok, ReplyBody, StartObjectThreadBody, StartThreadBody } from "@yard/shared/contract";
 import { and, desc, eq, isNull, notInArray, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { comment, commentThread, container, object, user } from "../db/schema/index.ts";
+import { comment, commentReaction, commentThread, commentThreadMute, container, object, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { addComment, announceThread, announceThreadDeleted, objectOfThread, setThreadResolved, tellAboutComment, threadDto, type ThreadRow } from "../lib/comments.ts";
 import { visibleKeys } from "../lib/links.ts";
@@ -27,6 +27,8 @@ const edit = createRoute({ method: "patch", path: "/comments/{id}", tags, summar
 const objectList = createRoute({ method: "get", path: "/objects/{id}/comments", tags, summary: "Comment threads on an object (an item, a doc, a prototype, a file, a run, a message)", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ threads: z.array(CommentThread), objectId: z.string().optional().openapi({ description: "The object's id (the one asked, or the object of the item asked)" }), projectId: z.string().nullable().optional().openapi({ description: "The project the object is of: where its comments' uploads go" }) })), ...errorResponses } });
 const objectStart = createRoute({ method: "post", path: "/objects/{id}/comments", tags, summary: "Start a comment thread on an object, or a place in it (a region, a frame, lines, a moment)", request: { params: IdParam, body: jsonBody(StartObjectThreadBody) }, responses: { 200: Thread, ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/comments/{id}", tags, summary: "Delete your comment (workspace owners: any comment)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const react = createRoute({ method: "post", path: "/comments/{id}/reactions", tags, summary: "Give a reaction to a comment, or take yours back", request: { params: IdParam, body: jsonBody(CommentReactBody) }, responses: { 200: Thread, ...errorResponses } });
+const mute = createRoute({ method: "put", path: "/comment-threads/{id}/mute", tags, summary: "Mute a thread for yourself (its replies and mentions stop notifying you), or unmute it", request: { params: IdParam, body: jsonBody(CommentThreadMuteBody) }, responses: { 200: Thread, ...errorResponses } });
 
 
 /**
@@ -39,7 +41,8 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 
 	const { broker } = deps;
-	const toDto = (row: ThreadRow) => threadDto(deps, row);
+	/** The thread as reader `me` sees it (their reactions and mute). */
+	const dtoFor = (me: string) => (row: ThreadRow) => threadDto(deps, row, me);
 
 	/**
 	 * The thread, and the caller's standing in its workspace (404 when they have none). A project's thread is
@@ -58,8 +61,11 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		return { row, scope };
 	};
 
-	/** Tells everyone looking at the workspace, and returns the thread as it is now. */
-	const announce = (row: ThreadRow) => announceThread(deps, row);
+	/** Tells everyone looking at the workspace, and returns the thread as it is now, as reader `me` sees it. */
+	const announce = async (row: ThreadRow, me: string) => {
+		await announceThread(deps, row);
+		return threadDto(deps, row, me);
+	};
 
 	/** Notifies people `@`-mentioned in `body` and, for a reply, the others in the thread. */
 	const tell = async (scope: WorkspaceScope, row: ThreadRow, authorId: string, body: string, isReply: boolean) => {
@@ -79,7 +85,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 				.where(and(eq(commentThread.workspaceId, scope.workspace.id), sql`(${commentThread.anchor}->>'kind' = 'entity' and ${commentThread.anchor}->>'ref' = ${ref}) or (${commentThread.anchor}->>'kind' = 'text' and 'doc:' || (${commentThread.anchor}->>'docId') = ${ref})`))
 				.orderBy(desc(commentThread.createdAt))
 				.limit(500);
-			return c.json({ threads: await Promise.all(onRef.map(toDto)) }, 200);
+			return c.json({ threads: await Promise.all(onRef.map(dtoFor(scope.auth.user.id))) }, 200);
 		}
 		let containerId: string | null = null;
 		if (slug) {
@@ -100,7 +106,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 			)
 			.orderBy(desc(commentThread.createdAt))
 			.limit(500);
-		return c.json({ threads: await Promise.all(rows.map(toDto)) }, 200);
+		return c.json({ threads: await Promise.all(rows.map(dtoFor(scope.auth.user.id))) }, 200);
 	});
 
 	/**
@@ -118,9 +124,9 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 	};
 
 	v1.openapi(objectList, async (c) => {
-		const { row } = await objectFor(c, c.req.valid("param").id, "view");
+		const { row, scope } = await objectFor(c, c.req.valid("param").id, "view");
 		const rows = await db.select().from(commentThread).where(eq(commentThread.objectId, row.id)).orderBy(desc(commentThread.createdAt)).limit(500);
-		return c.json({ threads: await Promise.all(rows.map(toDto)), objectId: row.id, projectId: row.projectId }, 200);
+		return c.json({ threads: await Promise.all(rows.map(dtoFor(scope.auth.user.id))), objectId: row.id, projectId: row.projectId }, 200);
 	});
 
 	v1.openapi(objectStart, async (c) => {
@@ -131,7 +137,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		const [first] = await db.insert(comment).values({ threadId: row!.id, userId: scope.auth.user.id, body: body.body, attachments: body.attachments }).returning({ id: comment.id });
 		await commentWritten(db, { thread: row!, commentId: first!.id, body: body.body, userId: scope.auth.user.id });
 		await tell(scope, row!, scope.auth.user.id, body.body, false);
-		return c.json(await announce(row!), 200);
+		return c.json(await announce(row!, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(start, async (c) => {
@@ -152,7 +158,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		const [first] = await db.insert(comment).values({ threadId: row!.id, userId: scope.auth.user.id, body: body.body, attachments: body.attachments }).returning({ id: comment.id });
 		await commentWritten(db, { thread: row!, commentId: first!.id, body: body.body, userId: scope.auth.user.id });
 		await tell(scope, row!, scope.auth.user.id, body.body, false);
-		return c.json(await announce(row!), 200);
+		return c.json(await announce(row!, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(reply, async (c) => {
@@ -162,13 +168,15 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		// Answering a resolved thread opens it again.
 		const next = await addComment(deps, row, { userId: scope.auth.user.id }, body, attachments);
 		await tell(scope, next, scope.auth.user.id, body, true);
-		return c.json(await announce(next), 200);
+		return c.json(await announce(next, scope.auth.user.id), 200);
 	});
 
 	for (const [route, resolved] of [[resolve, true], [reopen, false]] as const) {
 		v1.openapi(route, async (c) => {
 			const { row, scope } = await threadFor(c, c.req.valid("param").id, "edit");
-			return c.json(await setThreadResolved(deps, row, resolved, { userId: scope.auth.user.id }), 200);
+			await setThreadResolved(deps, row, resolved, { userId: scope.auth.user.id });
+			const [next] = await db.select().from(commentThread).where(eq(commentThread.id, row.id));
+			return c.json(await threadDto(deps, next ?? row, scope.auth.user.id), 200);
 		});
 	}
 
@@ -185,7 +193,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		if (!mine || !canEditWorkspace(scope.role)) throw new RequestError(403, "forbidden", "Only its author can change a comment.");
 		await db.update(comment).set({ body: c.req.valid("json").body, editedAt: new Date() }).where(eq(comment.id, found.c.id));
 		await commentWritten(db, { thread: found.t, commentId: found.c.id, body: c.req.valid("json").body, userId: scope.auth.user.id });
-		return c.json(await announce(found.t), 200);
+		return c.json(await announce(found.t, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(remove, async (c) => {
@@ -198,7 +206,32 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		if (left.length === 0) {
 			await db.delete(commentThread).where(eq(commentThread.id, found.t.id));
 			announceThreadDeleted({ broker }, found.t);
-		} else await announce(found.t);
+		} else await announceThread(deps, found.t);
 		return c.json({ ok: true as const }, 200);
+	});
+
+	/** Reacting is writing: people who can edit the workspace (or the thread's project) do it. */
+	v1.openapi(react, async (c) => {
+		requireAuth(c);
+		const [found] = await db.select({ id: comment.id, threadId: comment.threadId, deletedAt: comment.deletedAt }).from(comment).where(eq(comment.id, c.req.valid("param").id));
+		if (!found || found.deletedAt) throw notFound("not_found");
+		const { row, scope } = await threadFor(c, found.threadId, "edit");
+		const me = scope.auth.user.id;
+		const { reaction } = c.req.valid("json");
+		await deps.limiter.hit(`comment-react:${me}`, { max: 300, windowMs: 10 * 60_000 });
+		const mine = and(eq(commentReaction.commentId, found.id), eq(commentReaction.userId, me), eq(commentReaction.reaction, reaction));
+		const [had] = await db.select({ id: commentReaction.commentId }).from(commentReaction).where(mine);
+		if (had) await db.delete(commentReaction).where(mine);
+		else await db.insert(commentReaction).values({ commentId: found.id, userId: me, reaction }).onConflictDoNothing();
+		return c.json(await announce(row, me), 200);
+	});
+
+	/** Muting is the reader's own: anyone who can read the thread mutes it for themselves. */
+	v1.openapi(mute, async (c) => {
+		const { row, scope } = await threadFor(c, c.req.valid("param").id, "view");
+		const me = scope.auth.user.id;
+		if (c.req.valid("json").muted) await db.insert(commentThreadMute).values({ threadId: row.id, userId: me }).onConflictDoNothing();
+		else await db.delete(commentThreadMute).where(and(eq(commentThreadMute.threadId, row.id), eq(commentThreadMute.userId, me)));
+		return c.json(await threadDto(deps, row, me), 200);
 	});
 }

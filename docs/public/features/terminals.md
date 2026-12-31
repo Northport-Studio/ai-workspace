@@ -9,7 +9,7 @@ updated: 2026-12-30
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/shell/bottom/**
-  - packages/shared/ui/container/TerminalFrame.svelte
+  - packages/shared/ui/work/TerminalFrame.svelte
   - apps/api/src/ws/terminal.ts
   - apps/runner/src/direct/**
   - apps/runner/src/cli/direct.ts

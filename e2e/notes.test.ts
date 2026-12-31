@@ -208,7 +208,7 @@ describe("a note is a list of blocks", () => {
 			expect(await menu(alex).getByRole("menuitem").allInnerTexts()).toEqual([expect.stringContaining("Turn into"), "Attach image or file below…", "Duplicate", "Move up", "Move down", "Delete"]);
 			expect(await menu(alex).getByRole("menuitem", { name: "Move up" }).isDisabled()).toBe(true);
 			await menu(alex).getByRole("menuitem", { name: /^Turn into/ }).click();
-			expect(await menu(alex).getByRole("menuitemradio").allInnerTexts()).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Callout", "Code", "Table"].map((label) => expect.stringContaining(label)));
+			expect(await menu(alex).getByRole("menuitemradio").allInnerTexts()).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Callout", "Code", "Math", "Table"].map((label) => expect.stringContaining(label)));
 			expect(await menu(alex).getByRole("menuitemradio", { name: "Text" }).getAttribute("aria-checked")).toBe("true");
 			await menu(alex).getByRole("menuitemradio", { name: "Heading 1" }).click();
 			for (const page of both()) await until("the paragraph is a heading", () => outline(page), (o) => o[0] === "h1:Teams with big libraries");
@@ -449,7 +449,7 @@ describe("a note is a list of blocks", () => {
 			await alex.keyboard.type("/");
 			const slash = alex.locator("[data-slash-menu]");
 			await slash.waitFor({ timeout: 5000 });
-			expect((await slash.getByRole("option").allInnerTexts()).map((text) => text.split("\n").pop()!.trim())).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Callout", "Code", "Table", "Divider", "Schema", "Image or file"]);
+			expect((await slash.getByRole("option").allInnerTexts()).map((text) => text.split("\n").map((line) => line.trim()).filter(Boolean)[1])).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Callout", "Code", "Math", "Table", "Inline math", "Divider", "Schema", "Image or file"]);
 			await alex.keyboard.type("num");
 			await until("only the numbered list is left", () => slash.getByRole("option").count(), (n) => n === 1);
 			await alex.keyboard.press("Enter");

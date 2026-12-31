@@ -5,9 +5,20 @@
 	import HistoryView from "#lib/files/HistoryView.svelte";
 	import TrashView from "#lib/files/TrashView.svelte";
 	import { visibleEntries } from "#lib/files/hidden.ts";
-	import { crumbsOf, sortRows, toRow } from "#lib/files/listing.ts";
+	import { crumbsOf, filterRows, sortRows, toRow } from "#lib/files/listing.ts";
+	import FilesToolbar from "#lib/files/FilesToolbar.svelte";
+	import { folderSync, rowSync } from "#lib/files/sync.ts";
+	import type { FileCopy, FilePin } from "@yard/shared/contract";
 
-	let { kind = "FilesTable", hidden = false, state = "filled", typed = false, phone = false }: { kind?: string; hidden?: boolean; state?: string; typed?: boolean; phone?: boolean } = $props();
+	let {
+		kind = "FilesTable",
+		hidden = false,
+		state = "filled",
+		typed = false,
+		phone = false,
+		sync = false,
+		syncState = "any",
+	}: { kind?: string; hidden?: boolean; state?: string; typed?: boolean; phone?: boolean; sync?: boolean; syncState?: string } = $props();
 
 	const now = Date.parse("2026-12-30T12:00:00Z");
 	const ago = (min: number) => now - min * 60_000;
@@ -66,6 +77,19 @@
 		{ name: "src", href: "#src", active: true },
 		{ name: ".yard", href: "#.yard", active: false, hidden: true },
 	];
+	/** The Sync column and filter (`sync` on): this Mac keeps assets/ and the plan; the rest is synced or on demand. */
+	const COPIES: FileCopy[] = [
+		{ machineId: "m1", name: "Henrik's Mac Studio", role: "primary", home: true, online: true, state: "full", label: "Full copy" },
+		{ machineId: "m3", name: "Henrik's MacBook Air", role: "on_demand", home: false, online: true, state: "on_demand", label: "On demand" },
+	];
+	const PINS: FilePin[] = [
+		{ machineId: "m3", path: "assets" },
+		{ machineId: "m3", path: "launch-plan.ydoc" },
+	];
+	const SYNCED = folderSync(COPIES);
+	const syncFilter = $derived(syncState === "any" ? "" : `sync:${syncState}`);
+	const syncOf = (path: string) => (path === "logo.png" ? { key: "ondemand" as const, where: "cloud" as const, icon: "cloud" as const, label: "On demand" } : rowSync(path, COPIES, PINS, "m3"));
+	const syncRows = $derived(filterRows(rows, syncFilter, new Set(), now, (p) => syncOf(p)?.key ?? null));
 	const loading = $derived(state === "loading");
 	const isEmpty = $derived(state === "empty");
 </script>
@@ -116,6 +140,9 @@
 			onconfirm={noop}
 			oncancel={noop}
 		/>
+	{:else if sync}
+		<FilesToolbar filter={syncFilter} sort={{ key: "name", dir: "asc" }} showHidden={false} hidden={3} selected={0} total={syncRows.length} sync={SYNCED} syncText="Synced · 2 machines" here onfilter={noop} onsort={noop} ontogglehidden={noop} />
+		<FilesTable rows={syncRows.map((r) => ({ ...r, depth: 0 }))} {selection} sort={{ key: "name", dir: "asc" }} filter={syncFilter} showHidden={false} loading={false} busy={false} error={null} empty={false} href={(r) => `#${r.path}`} {syncOf} onselectionchange={noop} onsort={noop} ontogglehidden={noop} ontrash={noop} onclear={noop} />
 	{:else}
 		<FilesTable rows={isEmpty ? [] : rows.map((r) => ({ ...r, depth: 0 }))} {selection} sort={{ key: "name", dir: "asc" }} filter="" showHidden={hidden} {loading} busy={false} error={null} empty={isEmpty} href={(r) => `#${r.path}`} onselectionchange={noop} onsort={noop} ontogglehidden={noop} ontrash={noop} onclear={noop} />
 	{/if}

@@ -3,6 +3,7 @@
  * engine's sandbox, `test: true`). The banner shows which step it is on, how long it has run, where it runs, its
  * pass and warn counts, and Stop. Made by the Automations page and the flow editor's page; handed to `TestRunBanner`.
  */
+import { formatDuration } from "@yard/shared";
 import type { AutomationRun, AutomationStepOutcome } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -44,12 +45,8 @@ export interface TestRunView {
 const WARN: ReadonlySet<AutomationStepOutcome["status"]> = new Set(["timeout", "skipped"]);
 const FAIL: ReadonlySet<AutomationStepOutcome["status"]> = new Set(["failed", "error"]);
 
-export function elapsedText(ms: number): string {
-	const s = Math.max(0, Math.round(ms / 1000));
-	if (s < 60) return `${s} s`;
-	const m = Math.round(s / 60);
-	return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
-}
+/** `40 s`, then whole minutes: `12 min`, `1 h 5 min`. */
+export const elapsedText = (ms: number): string => formatDuration(Math.max(0, ms), { units: "spaced", from: ms < 59_500 ? "s" : "min" });
 
 export function testRunView(run: AutomationRun, steps: readonly { id: string; name: string }[], now: number): TestRunView {
 	const live = LIVE.has(run.status);

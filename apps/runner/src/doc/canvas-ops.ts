@@ -1,6 +1,6 @@
 import { addBlock, Block, type BlockOf, blocksMap, boxOf, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, fileBlocks, folderCounts, getBlock, hasNoteText, heightOf, isMonitorBlock, keepsDocs, manifestView, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveOutOfContext, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, parseManifest, placeInDoc, PROTOTYPE_MANIFEST, PROTOTYPE_MANIFEST_MAX_BYTES, PrototypeScreen, readBlocks, readDocs, readSettings, roundArrived, specSummary, spotBeside, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
-import { mimeFor } from "@yard/shared";
+import { formatBytes, mimeFor } from "@yard/shared";
 import { safeList, safeRead, safeReadFrom, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
 import { log } from "../log.ts";
 import { CANVAS_REQUEST_DIR, CanvasRequest, type CanvasResult, RequestName } from "./canvas-requests.ts";
@@ -11,8 +11,6 @@ import { docFiles } from "./docs-files.ts";
 const MIN_GAP = 20;
 /** The largest file `yard-canvas spec` copies into a block, in characters. Separate from the prototype manifest's limit. */
 const SPEC_MAX_CHARS = 400_000;
-/** A size in bytes as people read it: `4.3 MB`, `512 KB`. */
-const sizeLabel = (bytes: number) => (bytes >= 1024 * 1024 ? `${Number((bytes / 1024 / 1024).toFixed(1))} MB` : `${Math.ceil(bytes / 1024)} KB`);
 
 /** What an agent asks of a canvas from inside its box (`yard-canvas …`), and prototype blocks following their manifests. */
 export class CanvasRequests {
@@ -158,7 +156,7 @@ export class CanvasRequests {
 		// Measured before it is parsed: a manifest too large for the block is refused whatever it holds.
 		const bytes = Buffer.byteLength(text, "utf8");
 		if (bytes > PROTOTYPE_MANIFEST_MAX_BYTES)
-			return { ok: false, error: `${req.dir}/${PROTOTYPE_MANIFEST} is ${sizeLabel(bytes)}, over the ${sizeLabel(PROTOTYPE_MANIFEST_MAX_BYTES)} limit: shorten the change logs of earlier rounds (why, note, areas) or drop rounds nobody looks at any more` };
+			return { ok: false, error: `${req.dir}/${PROTOTYPE_MANIFEST} is ${formatBytes(bytes)}, over the ${formatBytes(PROTOTYPE_MANIFEST_MAX_BYTES)} limit: shorten the change logs of earlier rounds (why, note, areas) or drop rounds nobody looks at any more` };
 		const parsed = parseManifest(text);
 		if (!parsed.ok) return { ok: false, error: parsed.error };
 		const view = manifestView(parsed.manifest, req.dir);

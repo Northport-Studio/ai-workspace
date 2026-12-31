@@ -2,6 +2,7 @@
 	/* One machine (O20): its state, disk, what it keeps and the keep list, its run settings (hosting, agents at once, direct address, token), and Remove. Stateless. */
 	import { Alert, Badge, Button, ConfirmDialog, Meter, Select, StatusDot } from "@yard/shared/ui";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { wakeable } from "#lib/machines/wake.ts";
 	import HostingDialog from "./HostingDialog.svelte";
 	import MachineRunSettings from "./MachineRunSettings.svelte";
 	import RotatedTokenDialog from "./RotatedTokenDialog.svelte";
@@ -26,6 +27,7 @@
 		<h2 id="md-title">{machine.name}</h2>
 		{#if machine.primary}<Badge tone="accent">Primary</Badge>{/if}
 		<StatusDot tone={st.tone} label={st.label} /><span class="p-c3">{st.label}</span>
+		{#if wakeable(machine) && machine.canManage}<Button size="sm" icon="alarm-clock" loading={system.busy === `wake:${machine.id}`} onclick={() => void system.wake(machine)} data-machine-wake={machine.name}>Wake</Button>{/if}
 	</div>
 	<div class="p-setgroup-body">
 		<div class="p-setting">

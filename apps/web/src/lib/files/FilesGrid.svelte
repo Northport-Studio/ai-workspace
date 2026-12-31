@@ -28,10 +28,13 @@
 		onrenamecancel,
 		onmove,
 		sync = null,
+		syncOf = null,
 	}: {
 		rows: FolderRow[];
 		/** Where the open folder is kept: on each tile's meta line (`sync.ts`). */
 		sync?: SyncLook | null;
+		/** One tile's own state, where a Keep makes it differ from the folder's (`sync.ts` rowSync). */
+		syncOf?: ((path: string) => SyncLook | null) | null;
 		selection: Selection;
 		/** The image's thumbnail as a URL, once there is one. */
 		thumb: (row: FolderRow) => string | null;
@@ -179,7 +182,7 @@
 				<InlineRename name={row.name} dir={row.dir} error={renaming.error} {busy} onsubmit={onrenamecommit} oncancel={onrenamecancel} />
 			{:else}
 				<span class="p-tile-name">{name}{#if ext}<span class="p-ext">{ext}</span>{/if}</span>
-				<span class="p-tile-meta">{#if sync}<span class="p-where {sync.where}" title={sync.label} data-files-tile-sync={sync.where}><Icon name={sync.icon} size="sm" />{sync.where === "local" ? "" : sync.label}</span>{/if}{row.kind}{#if !row.dir}<span>·</span>{formatBytes(row.size, "0 B")}{:else if row.mtimeMs > 0}<span>·</span>{modifiedText(row.mtimeMs)}{/if}</span>
+				<span class="p-tile-meta">{#if (syncOf ?? (() => sync))(row.path)}{@const look = (syncOf ?? (() => sync))(row.path)!}<span class="p-where {look.where}" title={look.label} data-files-tile-sync={look.key}><Icon name={look.icon} size="sm" />{look.key === "synced" ? "" : look.label}</span>{/if}{row.kind}{#if !row.dir}<span>·</span>{formatBytes(row.size, "0 B")}{:else if row.mtimeMs > 0}<span>·</span>{modifiedText(row.mtimeMs)}{/if}</span>
 			{/if}
 		</div>
 	{/each}

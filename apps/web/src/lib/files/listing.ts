@@ -4,7 +4,7 @@
  */
 import { BUNDLE_KINDS, kindOfBundleName } from "@yard/shared/objects";
 import type { FolderEntry } from "@yard/shared/contract";
-import { datePasses, parseFileFilter, type RowKind } from "./filters.ts";
+import { datePasses, parseFileFilter, type RowKind, type SyncFilter } from "./filters.ts";
 
 /**
  * A folder, or one of the places beside it: `~history`, `~trash`, `~conflicts` (the open conflicts, A23), and the
@@ -127,19 +127,21 @@ function kindMatches(row: FolderRow, kind: RowKind): boolean {
 
 /**
  * The rows the filter bar keeps (A14, `parseFileFilter`): `kind:` and `modified:` narrow them, `is:starred` keeps the
- * starred paths, and the words left must all be in the name, in any order, case ignored. Tags name no folder entry,
- * so `tag:` keeps nothing until the folder knows its tags.
+ * starred paths, `sync:` the rows `syncOf` gives that state (none while it knows nothing), and the words left must all
+ * be in the name, in any order, case ignored. Tags name no folder entry, so `tag:` keeps nothing until the folder knows
+ * its tags.
  */
-export function filterRows(rows: readonly FolderRow[], typed: string, starred: ReadonlySet<string> = new Set(), now = Date.now()): FolderRow[] {
+export function filterRows(rows: readonly FolderRow[], typed: string, starred: ReadonlySet<string> = new Set(), now = Date.now(), syncOf: (path: string) => SyncFilter | null = () => null): FolderRow[] {
 	const filter = parseFileFilter(typed);
 	const words = filter.text.toLowerCase().split(/\s+/).filter(Boolean);
-	if (!words.length && !filter.kinds.length && filter.modified === "any" && !filter.starred && !filter.tags.length) return [...rows];
+	if (!words.length && !filter.kinds.length && filter.modified === "any" && !filter.starred && !filter.tags.length && !filter.sync) return [...rows];
 	return rows.filter(
 		(row) =>
 			!filter.tags.length &&
 			(!filter.kinds.length || filter.kinds.some((kind) => kindMatches(row, kind))) &&
 			datePasses(new Date(row.mtimeMs).toISOString(), filter.modified, now) &&
 			(!filter.starred || starred.has(row.path)) &&
+			(!filter.sync || syncOf(row.path) === filter.sync) &&
 			words.every((word) => row.name.toLowerCase().includes(word)),
 	);
 }

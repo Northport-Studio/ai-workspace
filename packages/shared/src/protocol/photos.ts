@@ -28,6 +28,8 @@ export const PhotoEntry = z
 		height: z.number().int().nullable(),
 		durationMs: z.number().int().nullable(),
 		shotBy: z.string().nullable(),
+		/** The machine that first wrote the file (its sync history), else the runner that scanned it. Since 0.74.0. */
+		source: z.string().max(64).nullable().optional(),
 		exif: z
 			.object({
 				make: z.string().optional(),

@@ -12,9 +12,14 @@ export default [
 		note: "one folder of a project: plain folders first, bundles open as their object; Hidden files (⇧⌘.) shows dotfiles and .yard",
 		render: FilesViewsStory,
 		frame: { width: 800 },
-		argTypes: { hidden: { control: "boolean", label: "Hidden files" }, state: states },
-		args: { kind: "FilesTable", hidden: false, state: "filled" },
-		presets: { Folder: {}, "Hidden shown": { hidden: true }, Loading: { state: "loading" }, Empty: { state: "empty" } },
+		argTypes: {
+			hidden: { control: "boolean", label: "Hidden files" },
+			state: states,
+			sync: { control: "boolean", label: "Sync column and filter" },
+			syncState: { control: "select", label: "Sync filter", options: ["any", "kept", "synced", "ondemand"] },
+		},
+		args: { kind: "FilesTable", hidden: false, state: "filled", sync: false, syncState: "any" },
+		presets: { Folder: {}, "Hidden shown": { hidden: true }, Loading: { state: "loading" }, Empty: { state: "empty" }, "Sync column": { sync: true }, "Sync: Kept": { sync: true, syncState: "kept" } },
 	}),
 	defineStory({
 		component: "FilesPage",

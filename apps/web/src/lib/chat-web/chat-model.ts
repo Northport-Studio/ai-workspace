@@ -241,6 +241,11 @@ export function linkedRefs(c: ConversationDto & { linkedRefs?: string[] }): { re
 	return (c.linkedRefs ?? []).map((ref) => ({ ref, type: ref.slice(0, ref.indexOf(":")), id: ref.slice(ref.indexOf(":") + 1) }));
 }
 
+/** The project a conversation is in: the project it links, else its own for a project channel. Null for a DM or an org channel. */
+export function conversationProject(c: ConversationDto & { linkedRefs?: string[] }): string | null {
+	return linkedRefs(c).find((r) => r.type === "project")?.id ?? (c.kind === "project" || c.visibility === "project" || c.visibility === "client_shared" ? c.workspaceId : null);
+}
+
 /** The thread roots of loaded pages, newest reply activity first (the Threads list). */
 export function threadRoots(pages: readonly { conversation: ConversationDto; messages: readonly ConversationMessageDto[] }[], me: string): { conversation: ConversationDto; message: ConversationMessageDto }[] {
 	return pages

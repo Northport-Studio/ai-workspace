@@ -13,6 +13,7 @@ import { isLowSpace, MACHINE_KEEP_DAYS, MACHINE_WARN_GB, type MachineStorageMode
 import { api, unwrap } from "#lib/api.ts";
 import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { wakeMachine } from "#lib/machines/wake.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import type { OrgState } from "#lib/state/orgs.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -263,6 +264,16 @@ export class MachinesSystem {
 
 	setMode = (m: MachineRow, mode: string) =>
 		void this.#run(`mode:${m.id}`, () => unwrap(api.PATCH("/v1/runners/{id}/storage", { params: { path: { id: m.id } }, body: { org: this.orgId, mode: mode as MachineStorageMode } })), `${m.name} now keeps: ${MODE_LABEL[mode as MachineStorageMode].toLowerCase()}`);
+
+	/** Wake on LAN, sent by another machine on its network (`#lib/machines/wake.ts`); the toast says which, or why not. */
+	wake = async (m: MachineRow) => {
+		this.busy = `wake:${m.id}`;
+		try {
+			await wakeMachine(m.id, this.orgId);
+		} finally {
+			this.busy = null;
+		}
+	};
 
 	setPolicy = (patch: Partial<MachinePolicy>) => void this.#run("policy", () => unwrap(api.PATCH("/v1/orgs/{org}/machine-policy", { params: { path: { org: this.orgId } }, body: patch })));
 

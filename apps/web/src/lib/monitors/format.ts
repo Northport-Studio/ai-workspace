@@ -2,6 +2,7 @@
  * How monitors read: status words with their tone, schedules, durations. Plain functions, shared by the Monitors
  * view, the flow editor and the canvas blocks.
  */
+import { formatDuration } from "@yard/shared";
 import type { CronMonitor, CronMonitorStatus, FlowListItem, FlowRunStatus, MonitorHealth, StepStatus } from "@yard/shared/contract";
 import type { StatusTone } from "@yard/shared/ui";
 
@@ -107,15 +108,7 @@ export const SCHEDULES: { value: string; label: string }[] = [
 ];
 
 /** 212 → "212 ms", 1104 → "1.1 s", 252000 → "4 min 12 s". */
-export function durationText(ms: number | null | undefined): string {
-	if (ms === null || ms === undefined) return "None";
-	if (ms < 1000) return `${Math.round(ms)} ms`;
-	if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
-	const minutes = Math.floor(ms / 60_000);
-	const seconds = Math.round((ms % 60_000) / 1000);
-	if (minutes < 60) return seconds ? `${minutes} min ${seconds} s` : `${minutes} min`;
-	return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-}
+export const durationText = (ms: number | null | undefined): string => formatDuration(ms, { units: "spaced", from: "ms", empty: "None" });
 
 /** A step's request line as the step list and the block draw it: the path without the host when it is templated. */
 export function stepTarget(url: string): string {

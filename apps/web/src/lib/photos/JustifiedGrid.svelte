@@ -130,7 +130,7 @@
 			</div>
 		{/if}
 		{#if !phone}
-			<div class="p-photo-cap"><span>{name(photo)}</span>{#if photo.favourite}<Icon name="heart" class="p-i fav" />{/if}</div>
+			<div class="p-photo-cap"><span>{name(photo)}</span>{#if photo.source}<span class="from" title="From {photo.source.name}" data-photo-source={photo.source.id}><Icon name={photo.source.kind === "phone" ? "smartphone" : photo.source.kind === "box" ? "server" : "laptop"} class="p-i sm" />{photo.source.name}</span>{/if}{#if photo.favourite}<Icon name="heart" class="p-i fav" />{/if}</div>
 		{/if}
 		{#if length || photo.kind === "mockup"}
 			<span class="p-photo-tag"><span class="p-badge">{#if length}<Icon name="play" class="p-i sm" />{length}{:else}Mockup{/if}</span></span>
@@ -142,7 +142,7 @@
 <div class={["p-jgrid", { phone }]} bind:clientWidth={width} data-photos-grid>
 	{#each days as day (day.key)}
 		<div class="p-jgrid-head" data-photos-day={day.key}>
-			<span>{day.label}</span><span class="p-c3">{day.photos.length}</span>
+			<span>{day.label}</span>{#if day.place}<span class="p-c2 place" data-photos-day-place><Icon name="map-pin" class="p-i sm" />{day.place}</span>{/if}<span class="p-c3">{day.photos.length}</span>
 			<label class="p-check">
 				<input type="checkbox" checked={allOf(day)} onchange={() => onselectday(day)} /><span class="p-box"></span>Select all
 			</label>
@@ -177,6 +177,22 @@
 	}
 	.p-photo:global(.is-selected) > img {
 		transform: scale(0.9);
+	}
+	.from,
+	.place {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		flex: none;
+		max-width: 50%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		opacity: 0.85;
+	}
+	.place {
+		max-width: none;
+		opacity: 1;
 	}
 	.p-photo :global(.fav) {
 		color: var(--danger);

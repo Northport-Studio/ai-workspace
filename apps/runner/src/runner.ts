@@ -75,6 +75,7 @@ import { LIVE_DOC_FEATURES, registerLiveDocHandlers } from "./doc/live-handlers.
 import { registerRunMoveHandlers } from "./runner/run-move-handlers.ts";
 import type { MetaWriter } from "./meta/writer.ts";
 import { registerSyncHandlers } from "./runner/sync-handlers.ts";
+import { machineCapabilities, registerMachineHandlers } from "./runner/machine-handlers.ts";
 import type { PeerSync } from "./sync/peer/index.ts";
 import { createConflictStore, createDocStore, createPeerSync, createSyncEngine } from "./runner/stores.ts";
 import { registerWorkspaceHandlers } from "./runner/workspace-handlers.ts";
@@ -389,6 +390,7 @@ export class Runner {
 		registerLiveDocHandlers.call(this);
 		registerRunMoveHandlers.call(this);
 		registerSyncHandlers.call(this);
+		registerMachineHandlers.call(this);
 		registerContainerHandlers.call(this);
 		registerAgentHandlers.call(this);
 		registerCodeHandlers.call(this);
@@ -713,7 +715,8 @@ export class Runner {
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
 		this.lastCapabilities = found;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, runMove: true, features: [...OBJECT_FEATURES, ...AUTOMATION_FEATURES, ...LIVE_DOC_FEATURES, ...CODE_FEATURES], quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
+		const machine = machineCapabilities(this.config.desktop === true);
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, runMove: true, wake: machine.wake, desktop: machine.desktop, features: [...OBJECT_FEATURES, ...AUTOMATION_FEATURES, ...LIVE_DOC_FEATURES, ...CODE_FEATURES, ...machine.features], quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
 	}
 
 	/** What this computer has, as it last told Yard: for the desktop app's status page. Null before it first connected. */

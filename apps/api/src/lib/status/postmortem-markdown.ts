@@ -1,3 +1,4 @@
+import { formatDuration } from "@yard/shared/status";
 import type { PostmortemActionItem } from "../../db/schema/status.ts";
 import type { TimelineEvent } from "./timeline.ts";
 
@@ -22,16 +23,6 @@ export interface PostmortemMarkdownInput {
 
 /** One line: a newline in a title could otherwise inject a heading of its own. */
 const singleLine = (text: string) => text.replace(/\r?\n/g, " ").trim();
-
-export function formatDuration(startedAt: string, resolvedAt: string | null): string {
-	if (!resolvedAt) return "Ongoing";
-	const ms = new Date(resolvedAt).getTime() - new Date(startedAt).getTime();
-	if (ms < 0) return "Ongoing";
-	const minutes = Math.round(ms / 60_000);
-	if (minutes < 60) return `${minutes}m`;
-	const hours = Math.floor(minutes / 60);
-	return minutes % 60 > 0 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
-}
 
 function section(heading: string, body: string | null | undefined): string | null {
 	const trimmed = body?.trim();

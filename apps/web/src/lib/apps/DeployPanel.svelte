@@ -4,6 +4,7 @@
 	it, saves, stop when idle; then the steps of the deploy. Stateless: the page passes `DeployState`'s fields.
 -->
 <script lang="ts">
+	import { formatDuration } from "@yard/shared";
 	import type { DeployStep, HostedApp, RepoBranch, RunnerTile, SubdomainAvailability } from "@yard/shared/contract";
 	import { Button, Icon, Menu, MenuItem, Segmented, Switch } from "@yard/shared/ui";
 	import type { Access, Persistence } from "./deploy.svelte.ts";
@@ -78,7 +79,7 @@
 		{ value: "password", label: "Password" },
 	];
 	const stepIcon = { done: "circle-check", running: "loader-circle", failed: "circle-x", waiting: "circle-pause", pending: "circle-dashed" } as const;
-	const seconds = (ms: number | null) => (ms === null ? "" : ms < 1000 ? `${ms} ms` : `${Math.round(ms / 1000)} s`);
+	const seconds = (ms: number | null) => formatDuration(ms, { units: "spaced", from: "ms", empty: "" });
 	const taken = $derived(p.availability && p.availability.subdomain === p.subdomain && !p.availability.available ? p.availability : null);
 	const free = $derived(p.availability && p.availability.subdomain === p.subdomain && p.availability.available);
 	const running = $derived(p.busy || p.steps.some((s) => s.state === "running"));

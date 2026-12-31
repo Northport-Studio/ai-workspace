@@ -1,3 +1,4 @@
+import { formatDuration } from "@yard/shared";
 import type { ActionOutputFile, ActionStepEvent } from "@yard/shared/contract";
 import type { MethodResult, runnerMethods } from "@yard/shared/protocol";
 import type { z } from "zod";
@@ -621,8 +622,4 @@ function safeRegex(source: string): RegExp | null {
 	}
 }
 
-export function fmtDuration(ms: number): string {
-	if (ms >= 3_600_000 && ms % 3_600_000 === 0) return `${ms / 3_600_000} h`;
-	if (ms >= 60_000) return `${Math.round(ms / 60_000)} min`;
-	return `${Math.round(ms / 1000)} s`;
-}
+const fmtDuration = (ms: number): string => formatDuration(ms, { units: "spaced", from: "s" });

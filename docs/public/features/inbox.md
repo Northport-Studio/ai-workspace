@@ -5,7 +5,7 @@ description: One Inbox for what wants you, in threads: mentions, review requests
 section: How-to
 group: Work together
 order: 14
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/routes/(app)/\[org\]/(shell)/inbox/**
   - apps/web/src/lib/inbox/**
@@ -35,6 +35,7 @@ The sidebar lists the views:
 | **Automations** | What an [automation](automations.md) sent you |
 | **Assigned to me** | Threads you own |
 | **Snoozed** | Threads waiting until later |
+| **Sent** | Threads you wrote in, newest first |
 | **Archive** | Threads you archived |
 
 Your folders follow the views. Over the list, **All**, **Unread** and **From
@@ -45,6 +46,13 @@ to people (it opens the conversation in Chat).
 The list is in day groups, newest first. A row's badge says what it wants:
 **Needs you** (approve a change or a proposal), **Question**, **Failed** or
 **Review**.
+
+A thread about an item that has run also shows:
+
+- the run's number, which opens the run;
+- the machine it ran on;
+- the lines its box added and removed;
+- while the run is going, the step it is on and a progress bar.
 
 ## A thread
 

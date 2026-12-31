@@ -209,6 +209,63 @@ describe("the Docs app", () => {
 		}),
 		90_000,
 	);
+
+	test(
+		"math: / makes a block whose TeX is drawn as it is typed, $…$ typed in a line is math while prices stay text, and both are TeX in the file",
+		journey("docs-math", both, async () => {
+			await alex.goto(docUrl, { waitUntil: "domcontentloaded" });
+			await caretToEnd(alex, editorOf(alex).locator("p", { hasText: "Written in the file." }));
+			await alex.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+			await alex.keyboard.press("Enter");
+			await alex.keyboard.type("/math");
+			const menu = alex.locator("[data-slash-menu]");
+			await menu.locator("[data-slash-option='math-inline']").waitFor(T);
+			await menu.locator("[data-slash-option='math']").click();
+			// The block opens as its TeX, with the drawing under it, live.
+			const source = editorOf(alex).locator(".doc-math-block textarea.doc-math-source");
+			await source.waitFor(T);
+			await until("the field has the caret", () => source.evaluate((field) => field === document.activeElement), Boolean, 10_000);
+			await alex.keyboard.type("\\int_0^1 x^2\\,dx");
+			await editorOf(alex).locator(".doc-math-block .doc-math-preview .katex").waitFor(T);
+			await keepShot(alex, "docs-math-editing");
+			await alex.keyboard.press("Control+Enter");
+			await source.waitFor({ state: "detached", ...T });
+			await editorOf(alex).locator(".doc-math-block .doc-math-out .katex-display").waitFor(T);
+			// The caret is on a line after the block: `$x^2$` and a space is math there, `$5 and $10` stays text.
+			await alex.keyboard.type("Costs $5 and $10, or $x^2$ each.");
+			await editorOf(alex).locator(".doc-math-inline .katex").waitFor(T);
+			expect(await editorOf(alex).locator(".doc-math-inline").count()).toBe(1);
+			await until("the text keeps the prices", () => editorOf(alex).innerText(), (text) => text.includes("Costs $5 and $10, or"), 10_000);
+			await keepShot(alex, "docs-math");
+			await until(
+				"the math is TeX in the file",
+				() => bundles().find((b) => b.text.includes("Written in the file."))?.text ?? "",
+				// The math later in the line could close a price's `$`, so those are written `\$`.
+				(text) => text.includes("$$\n\\int_0^1 x^2\\,dx\n$$") && text.includes("Costs \\$5 and \\$10, or $x^2$ each."),
+				30_000,
+			);
+			await hannah.goto(docUrl, { waitUntil: "domcontentloaded" });
+			await editorOf(hannah).locator(".doc-math-block .katex-display").waitFor(T);
+			await editorOf(hannah).locator(".doc-math-inline .katex").waitFor(T);
+
+			// The reading view (a phone) draws the math; a tap on it does not open its TeX.
+			const phone = await (await e2e.context("alex", undefined, { docs: true })).newPage();
+			try {
+				await phone.setViewportSize({ width: 390, height: 844 });
+				await phone.goto(docUrl, { waitUntil: "domcontentloaded" });
+				const drawn = phone.locator("[data-doc-page] .doc-math-block .katex-display");
+				await drawn.waitFor(T);
+				await drawn.scrollIntoViewIfNeeded();
+				await drawn.click();
+				await phone.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+				expect(await phone.locator("[data-doc-page] .doc-math-source").count()).toBe(0);
+				await keepShot(phone, "docs-math-read");
+			} finally {
+				await phone.close();
+			}
+		}),
+		60_000,
+	);
 });
 
 test("the docs logged no errors", () => {

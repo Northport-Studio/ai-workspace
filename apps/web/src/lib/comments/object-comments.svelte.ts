@@ -6,7 +6,7 @@
  * (`CommentAttachments`: uploads with progress, files from Files, docs). The right panel's Comments tab and the Files
  * inspector both draw one of these.
  */
-import type { CommentAnchor, CommentAttachmentDto, CommentThread } from "@yard/shared/contract";
+import { COMMENT_REACTIONS, type CommentAnchor, type CommentAttachmentDto, type CommentReactionId, type CommentThread } from "@yard/shared/contract";
 import type { WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -27,6 +27,12 @@ export interface ObjectCommentsClient {
 	reply(threadId: string, body: { body: string; attachments: CommentAttachmentDto[] }): Promise<CommentThread>;
 	resolve(threadId: string, resolved: boolean): Promise<CommentThread>;
 	remove(commentId: string): Promise<void>;
+	/** Gives the reader's reaction to a comment, or takes it back. */
+	react?(commentId: string, reaction: CommentReactionId): Promise<CommentThread>;
+	/** Mutes the thread for the reader, or unmutes it. */
+	mute?(threadId: string, muted: boolean): Promise<CommentThread>;
+	/** Makes an item in project `projectId`; answers with its key ("ENG-12"). */
+	makeItem?(projectId: string, item: { title: string; body: string }): Promise<{ key: string }>;
 	/** Live changes on a project's channel; returns how to stop. */
 	subscribe?(projectId: string, on: (payload: CommentThread | { id: string; deleted: true }) => void): () => void;
 }
@@ -42,6 +48,12 @@ export const apiObjectCommentsClient: ObjectCommentsClient = {
 	remove: async (id) => {
 		await unwrap(api.DELETE("/v1/comments/{id}", { params: { path: { id } } }));
 	},
+	react: async (id, reaction) => (await unwrap(api.POST("/v1/comments/{id}/reactions", { params: { path: { id } }, body: { reaction } }))) as CommentThread,
+	mute: async (id, muted) => (await unwrap(api.PUT("/v1/comment-threads/{id}/mute", { params: { path: { id } }, body: { muted } }))) as CommentThread,
+	makeItem: async (project, { title, body }) => {
+		const item = await unwrap(api.POST("/v1/projects/{project}/items", { params: { path: { project } }, body: { title, body } }));
+		return { key: item.key };
+	},
 	subscribe: (projectId, on) =>
 		hub.subscribe(`ws:${projectId}`, (event) => {
 			if (event.name === "comment.thread") on(event.payload as CommentThread | { id: string; deleted: true });
@@ -50,6 +62,29 @@ export const apiObjectCommentsClient: ObjectCommentsClient = {
 
 /** The key of the draft of a thread being started on the object as a whole. */
 export const NEW_THREAD = "new";
+
+export interface ObjectCommentsOptions extends Pick<CommentAttachmentsOptions, "toast"> {
+	/** Says what was done ("Made ENG-12", "Link copied"). */
+	notify?: (text: string) => void;
+	/** Puts text on the clipboard; the browser's by default. */
+	copy?: (text: string) => Promise<void>;
+	/** The link to a thread; by default this page with `?comment=<thread>`. */
+	linkOf?: (threadId: string) => string | null;
+}
+
+/** An item's title from a comment: its first line that says something, at most 200 characters. */
+export function itemTitle(body: string): string {
+	const line = body.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+	return (line.length > 200 ? `${line.slice(0, 199)}…` : line) || "From a comment";
+}
+
+/** This page, with `?comment=<thread>` (the query a comment notification opens a thread with). */
+function threadLink(threadId: string): string | null {
+	if (typeof location === "undefined") return null;
+	const url = new URL(location.href);
+	url.searchParams.set("comment", threadId);
+	return url.toString();
+}
 
 export class ObjectComments {
 	/** The object asked for (an object id, or an item's id). */
@@ -78,12 +113,68 @@ export class ObjectComments {
 
 	readonly #client: ObjectCommentsClient;
 	readonly #attach: Pick<CommentAttachmentsOptions, "toast">;
+	readonly #options: ObjectCommentsOptions;
 	readonly #files = new Map<string, CommentAttachments>();
 	#off: (() => void) | null = null;
 
-	constructor(client: ObjectCommentsClient = apiObjectCommentsClient, attach: Pick<CommentAttachmentsOptions, "toast"> = { toast: () => {} }) {
+	constructor(client: ObjectCommentsClient = apiObjectCommentsClient, options: ObjectCommentsOptions = { toast: () => {} }) {
 		this.#client = client;
-		this.#attach = attach;
+		this.#attach = { toast: options.toast };
+		this.#options = options;
+	}
+
+	/** What the threads offer besides answering: reactions, Mute, Make item (the client can), Copy link (always). */
+	get offers(): { react: boolean; mute: boolean; makeItem: boolean } {
+		return { react: !!this.#client.react, mute: !!this.#client.mute, makeItem: !!this.#client.makeItem && !!this.projectId };
+	}
+
+	/** Gives the reader's `reaction` to comment `commentId` in thread `threadId`, or takes it back. */
+	react(threadId: string, commentId: string, reaction: string): Promise<boolean> {
+		const client = this.#client;
+		if (!client.react || !(COMMENT_REACTIONS as readonly string[]).includes(reaction)) return Promise.resolve(false);
+		return this.#run(`react:${threadId}`, async () => this.#put(await client.react!(commentId, reaction as CommentReactionId)));
+	}
+
+	/** Mutes thread `threadId` for the reader (its replies and mentions stop notifying them), or unmutes it. */
+	setMuted(threadId: string, muted: boolean): Promise<boolean> {
+		const client = this.#client;
+		if (!client.mute) return Promise.resolve(false);
+		return this.#run(`mute:${threadId}`, async () => {
+			this.#put(await client.mute!(threadId, muted));
+			this.#options.notify?.(muted ? "Thread muted" : "Thread unmuted");
+		});
+	}
+
+	/**
+	 * Makes an item in the object's project from a comment (`commentId`) or the thread's first one (null): its first
+	 * line is the title, its words and a link back to the thread the description. Tells the new key.
+	 */
+	makeItem(threadId: string, commentId: string | null): Promise<boolean> {
+		const client = this.#client;
+		const thread = this.threads.find((t) => t.id === threadId);
+		const from = thread?.comments.find((c) => !c.deleted && (commentId ? c.id === commentId : true));
+		const project = this.projectId ?? thread?.workspaceId ?? null;
+		if (!client.makeItem || !from || !project) return Promise.resolve(false);
+		return this.#run(`item:${threadId}`, async () => {
+			const link = this.#options.linkOf?.(threadId) ?? threadLink(threadId);
+			const body = [from.body.trim(), link ? `From [a comment by ${from.author?.name ?? "someone"}](${link})` : ""].filter(Boolean).join("\n\n");
+			const { key } = await client.makeItem!(project, { title: itemTitle(from.body), body });
+			this.#options.notify?.(`Made ${key}`);
+		});
+	}
+
+	/** Copies the link to thread `threadId`: the page it is on, with `?comment=` to open it. */
+	async copyLink(threadId: string): Promise<boolean> {
+		const link = this.#options.linkOf?.(threadId) ?? threadLink(threadId);
+		if (!link) return false;
+		try {
+			await (this.#options.copy ?? ((text: string) => navigator.clipboard.writeText(text)))(link);
+			this.#options.notify?.("Link copied");
+			return true;
+		} catch {
+			this.#options.toast("Could not copy the link.");
+			return false;
+		}
 	}
 
 	readonly open = $derived(this.threads.filter((t) => !t.resolved));
@@ -155,7 +246,7 @@ export class ObjectComments {
 		if (this.#off || !this.projectId || !this.#client.subscribe) return;
 		this.#off = this.#client.subscribe(this.projectId, (payload) => {
 			if ("deleted" in payload) this.threads = this.threads.filter((t) => t.id !== payload.id);
-			else if (payload.objectId && payload.objectId === this.objectId) this.#put(payload);
+			else if (payload.objectId && payload.objectId === this.objectId) this.#put(this.#asMine(payload));
 		});
 	}
 
@@ -168,6 +259,21 @@ export class ObjectComments {
 		this.#stop();
 		for (const files of this.#files.values()) files.clear();
 		this.#files.clear();
+	}
+
+	/**
+	 * A live update goes to everyone, so it says nothing of the reader (`mine`, `muted` are false): keep what the
+	 * reader's own answers said.
+	 */
+	#asMine(live: CommentThread): CommentThread {
+		const had = this.threads.find((t) => t.id === live.id);
+		if (!had) return live;
+		const mineOf = new Map(had.comments.map((c) => [c.id, new Set((c.reactions ?? []).filter((r) => r.mine).map((r) => r.id))]));
+		return {
+			...live,
+			muted: had.muted ?? false,
+			comments: live.comments.map((c) => ({ ...c, reactions: (c.reactions ?? []).map((r) => ({ ...r, mine: !!mineOf.get(c.id)?.has(r.id) })) })),
+		};
 	}
 
 	#put(thread: CommentThread): void {

@@ -21,9 +21,9 @@ const stories: Story[] = [
 		section,
 		note: "the Code app's bottom panel (A20–A22): Problems from the editor and the project's test runs with the agent's run fixing them; the worktree's terminal on its machine; Git comparing the branch with main, Push and Open PR",
 		render: CodeAppStory,
-		argTypes: { panel: { control: "select", options: ["problems", "terminal", "git"], label: "Tab" }, pr: { control: "boolean", label: "PR open" }, phone: { control: "boolean", label: "Phone" } },
-		args: { kind: "CodeBottomPanel", panel: "problems", pr: false, phone: false },
-		presets: { Problems: {}, Terminal: { panel: "terminal" }, "Git compare": { panel: "git" }, "Git with PR": { panel: "git", pr: true } },
+		argTypes: { panel: { control: "select", options: ["problems", "terminal", "git"], label: "Tab" }, pr: { control: "boolean", label: "PR open" }, makeItemOpen: { control: "boolean", label: "Make item open" }, phone: { control: "boolean", label: "Phone" } },
+		args: { kind: "CodeBottomPanel", panel: "problems", pr: false, makeItemOpen: false, phone: false },
+		presets: { Problems: {}, Terminal: { panel: "terminal" }, "Git compare": { panel: "git" }, "Git with PR": { panel: "git", pr: true }, "Make item from the PR": { panel: "git", pr: true, makeItemOpen: true } },
 	}),
 ];
 

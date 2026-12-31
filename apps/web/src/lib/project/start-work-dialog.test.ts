@@ -64,6 +64,24 @@ describe("the Start work dialog", () => {
 		expect(f.toasts).toEqual(["NORTH-7 is made"]);
 	});
 
+	test("Make item from a pull request: the words under the title are its description, and it links to the PR", async () => {
+		const f = fakes();
+		const dialog = new StartWorkDialog(f.deps, () => "ws_1");
+		const from = { key: "repo:rpo_1@rpo_1:pr:12", title: "site #12" };
+		dialog.compose({ text: "Fix the login redirect\n\nFrom PR #12.", links: [{ type: "branch", ref: from.key, title: from.title }], repoIds: ["rpo_1"], planFirst: false, idle: true, heading: "Make item", from });
+		expect(dialog.heading).toBe("Make item");
+		expect(await dialog.send()).toBe(true);
+		expect(f.calls).toEqual([
+			["create", "ws_1", { title: "Fix the login redirect", body: "From PR #12.", from }],
+			["repos", "itm_1", ["rpo_1"]],
+			// The chip still goes in its conversation; the words do not, they are the description.
+			["brief", "itm_1", null, { text: "", files: [], links: [{ type: "branch", ref: from.key, title: "site #12", href: null }] }],
+		]);
+		// The next request without `from` makes plain items again.
+		dialog.compose({ text: "Plain", planFirst: true, idle: true });
+		expect(dialog.from).toBe(null);
+	});
+
 	test("with no words there is no title, and the dialog stays open with the error", async () => {
 		const f = fakes();
 		const dialog = new StartWorkDialog(f.deps, () => "ws_1");

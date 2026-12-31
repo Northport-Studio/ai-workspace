@@ -18,7 +18,11 @@ import { appComposer } from "#lib/composer/composer-app.ts";
 import { ComposerState } from "#lib/composer/composer.svelte.ts";
 import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
 import { scopeOf } from "#lib/files/scope.ts";
+import type { WorktreeGit } from "#lib/code/git.svelte.ts";
 import { StartWorkState } from "#lib/patterns/start-work.svelte.ts";
+import { gitItemRequest } from "#lib/project/start-requests.ts";
+import { StartWorkDialog } from "#lib/project/start-work-dialog.svelte.ts";
+import { httpStartWorkDialog } from "#lib/project/start-work-dialog-api.ts";
 import { httpStartWork } from "#lib/patterns/start-work-api.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -28,8 +32,9 @@ import { httpItemConversation, ItemAgentSide } from "./conversation-api.svelte.t
 import { ItemFollowUps } from "./follow-up.svelte.ts";
 import { itemHref } from "./format.ts";
 import type { ItemPageState } from "./item.svelte.ts";
+import { ItemLabels } from "./item-labels.svelte.ts";
 import { ItemRepos } from "./item-repos.svelte.ts";
-import { httpItemRepos } from "./items-api.ts";
+import { httpItemLabels, httpItemRepos } from "./items-api.ts";
 import { ItemOutputsView, latestTests } from "./outputs.svelte.ts";
 import { httpOutputs } from "./outputs-api.ts";
 import { ItemPlan } from "./plan.svelte.ts";
@@ -56,6 +61,7 @@ const toast = (text: string, tone: "default" | "error" = "default") => void toas
 export class ItemDetailState {
 	readonly start = new StartWorkState(httpStartWork);
 	readonly repos: ItemRepos;
+	readonly labels: ItemLabels;
 	readonly agentSide = new ItemAgentSide(() => (auth.user ? { id: auth.user.id, name: auth.user.name } : null));
 	readonly conv: ItemConversation;
 	readonly composer: ComposerState;
@@ -65,8 +71,15 @@ export class ItemDetailState {
 	readonly pr: ItemPr;
 	readonly raw: ItemRaw;
 	readonly canvas: ReturnType<typeof canvasPage>;
+	/** Make item from the Changes tab's branch or its pull request: the one create path (`StartWorkDialog`, `ItemCreate.from`). */
+	readonly makeItem: StartWorkDialog;
 	/** The prototype whose Implement is starting. */
 	implementing = $state<string | null>(null);
+
+	/** Make item from a repository's branch on the Changes tab, or its pull request once there is one. */
+	makeItemFrom(git: WorktreeGit): void {
+		this.makeItem.compose(gitItemRequest(git.source));
+	}
 
 	get workspace(): string | null {
 		return this.item.container?.workspaceId ?? null;
@@ -126,6 +139,7 @@ export class ItemDetailState {
 	) {
 		const ontab = input.ontab;
 		this.repos = new ItemRepos(httpItemRepos(toast), () => item.item, (next) => item.take(next));
+		this.labels = new ItemLabels(httpItemLabels(toast), () => item.item, (next) => item.take(next));
 		this.conv = new ItemConversation(httpItemConversation(), () => this.agentSide.chat(), () => this.agentLabel);
 		this.composer = new ComposerState(
 			appComposer({
@@ -171,6 +185,14 @@ export class ItemDetailState {
 				onclosed: () => toast(`Closed the work of ${item.key}`),
 			},
 			(k) => itemHref(input.org(), input.scope(), k),
+		);
+		const projectId = () => item.item?.projectId ?? null;
+		this.makeItem = new StartWorkDialog(
+			httpStartWorkDialog(projectId, {
+				toast: (text, tone, action) => void toasts.show(text, tone, action),
+				open: (made) => void goto(itemHref(input.org(), input.scope(), made.key)),
+			}),
+			projectId,
 		);
 		// W19: Raw (⌥R) reads the item's bundle.
 		this.raw = new ItemRaw(

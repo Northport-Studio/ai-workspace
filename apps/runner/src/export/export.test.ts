@@ -64,6 +64,14 @@ describe("export to Word", () => {
 		expect(links).toEqual(["https://example.com/a?b=1&c=2"]);
 	});
 
+	test("math is written as its TeX in the code face; a price stays text", () => {
+		const { body } = markdownToWordBody(docMarkdown("M", "Euler: $e^{i\\pi}+1=0$ for $5 and $10.\n\n$$\n\\int_0^1 x\\,dx\n$$"));
+		expect(body).toContain(`<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/></w:rPr><w:t xml:space="preserve">e^{i\\pi}+1=0</w:t>`);
+		expect(body).toContain("for $5 and $10.");
+		expect(body).toContain("\\int_0^1 x\\,dx");
+		expect(body).not.toContain("$$");
+	});
+
 	test("the same doc makes the same bytes, and the file is a zip whose parts are well-formed XML", async () => {
 		const a = markdownToDocx(docMarkdown("Q3 plan", PAGE), "Q3 plan");
 		const b = markdownToDocx(docMarkdown("Q3 plan", PAGE), "Q3 plan");
@@ -94,6 +102,16 @@ describe("export to PDF", () => {
 		expect(page).not.toContain("<script>");
 		expect(page).not.toContain("<img");
 		expect(chromiumArgv("/h/p.html", "/h/p.pdf", "/h/prof")).toContain("--print-to-pdf=/h/p.pdf");
+	});
+
+	test("math is drawn as MathML, which needs no stylesheet or font; a price and \\$ stay text", () => {
+		const page = printPage("# T\n\nArea $\\pi r^2$, costs $5 and $10, or \\$3.\n\n$$\nx^2\n$$\n", "T");
+		expect(page).toContain(`<span class="math math-inline"><span class="katex"><math`);
+		expect(page).toContain(`<div class="math math-block"><span class="katex"><math`);
+		expect(page).toContain(`display="block"`);
+		expect(page).toContain("costs $5 and $10, or $3.");
+		expect(page).not.toContain("katex-html");
+		expect(page).not.toMatch(/<link|@font-face|src=/);
 	});
 
 	test("a missing Chromium is tool_missing, and the temporary files go", async () => {

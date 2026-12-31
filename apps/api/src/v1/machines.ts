@@ -11,11 +11,11 @@
  */
 import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin, randomToken, RequestError, sha256Hex } from "@yard/shared";
-import { CreateMachineCodeBody, isLowSpace, MachineCode, MachineList, MachinePolicy, type MachineRow, type MachineStorageMode, PatchMachinePolicyBody, PatchMachineStorageBody, PutMachineKeepBody, RedeemedMachine, RedeemMachineCodeBody } from "@yard/shared/contract";
-import type { StoragePolicyParams } from "@yard/shared/protocol";
+import { CreateMachineCodeBody, isLowSpace, MachineCode, MachineList, MachinePolicy, type MachineRow, type MachineStorageMode, PatchMachinePolicyBody, PatchMachineStorageBody, PutMachineKeepBody, RedeemedMachine, RedeemMachineCodeBody, WakeMachineBody, WakeMachineResult } from "@yard/shared/contract";
+import { MACHINE_WAKE_FEATURE, type StoragePolicyParams } from "@yard/shared/protocol";
 import { and, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { machine, machineCode, machineOrg, machineProject, org, orgMember, project, user } from "../db/schema/index.ts";
+import { machine, machineCode, machineOrg, machinePin, machineProject, org, orgMember, project, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
 import { billingProvider } from "../lib/billing/provider.ts";
@@ -45,6 +45,7 @@ const storage = createRoute({ method: "patch", path: "/runners/{id}/storage", ta
 const keep = createRoute({ method: "put", path: "/runners/{id}/keep", tags, summary: "The projects a machine always keeps, whatever its mode", request: { params: IdParam, body: jsonBody(PutMachineKeepBody) }, responses: { 200: jsonRes(MachineList), ...errorResponses } });
 const policy = createRoute({ method: "patch", path: "/orgs/{org}/machine-policy", tags, summary: "When a primary fills up, when to warn, how long on-demand copies stay (org admins)", request: { params: OrgParam, body: jsonBody(PatchMachinePolicyBody) }, responses: { 200: jsonRes(MachinePolicy), ...errorResponses } });
 const code = createRoute({ method: "post", path: "/orgs/{org}/machine-codes", tags, summary: "A one-time code that adds a machine (15 minutes, once); an org machine for admins, a personal one otherwise", request: { params: OrgParam, body: jsonBody(CreateMachineCodeBody) }, responses: { 200: jsonRes(MachineCode), ...errorResponses } });
+const wake = createRoute({ method: "post", path: "/runners/{id}/wake", tags, summary: "Wake a sleeping machine with Wake-on-LAN, sent by another online machine on its network (its owner, or org admins for an org machine)", request: { params: IdParam, body: jsonBody(WakeMachineBody) }, responses: { 200: jsonRes(WakeMachineResult), ...errorResponses } });
 const redeem = createRoute({ method: "post", path: "/machine-codes/redeem", tags, summary: "Add a machine with a one-time code (no sign-in; rate-limited)", request: { body: jsonBody(RedeemMachineCodeBody) }, responses: { 200: jsonRes(RedeemedMachine), ...errorResponses } });
 
 const policyOf = (o: OrgDb): MachinePolicy => ({
@@ -58,11 +59,30 @@ type MachineOrgRow = typeof machineOrg.$inferSelect;
 export const modeOf = (mo: Pick<MachineOrgRow, "role" | "copyMode"> | undefined): MachineStorageMode => (!mo ? "full" : mo.role === "primary" ? mo.copyMode : mo.role);
 export const roleOf = (mode: MachineStorageMode): Pick<MachineOrgRow, "role" | "copyMode"> => (mode === "full" || mode === "newest" ? { role: "primary", copyMode: mode } : { role: mode, copyMode: "full" });
 
-/** The policy a runner applies to one project. */
-export function storagePolicy(mode: MachineStorageMode, opts: { kept: boolean; freeBytes: number | null; warnGb: number; keepDays: number; openedAt: Date | null }): StoragePolicyParams {
-	if (opts.kept) return { mode: "full", keep: [] };
+/** The policy a runner applies to one project. `pins`: the paths kept on this machine ("Keep on this Mac"), never evicted. */
+export function storagePolicy(mode: MachineStorageMode, opts: { kept: boolean; freeBytes: number | null; warnGb: number; keepDays: number; openedAt: Date | null; pins?: string[] }): StoragePolicyParams {
+	const keep = (opts.pins ?? []).slice(0, 500);
+	if (opts.kept) return { mode: "full", keep };
 	const budget = opts.freeBytes == null ? undefined : Math.max(0, opts.freeBytes - opts.warnGb * 1024 ** 3);
-	return { mode, keep: [], ...(mode === "newest" && budget != null ? { budgetBytes: budget } : {}), ...(mode === "on_demand" ? { keepDays: opts.keepDays, ...(opts.openedAt ? { openedAt: opts.openedAt.getTime() } : {}) } : {}) };
+	return { mode, keep, ...(mode === "newest" && budget != null ? { budgetBytes: budget } : {}), ...(mode === "on_demand" ? { keepDays: opts.keepDays, ...(opts.openedAt ? { openedAt: opts.openedAt.getTime() } : {}) } : {}) };
+}
+
+type WakeTarget = Pick<MachineDb, "id" | "kind" | "capabilities">;
+type Waker = Pick<MachineDb, "id" | "name" | "displayName" | "kind" | "capabilities">;
+
+/**
+ * How a sleeping machine gets woken: by another online machine on the same network (same broadcast address) that can
+ * send the Wake-on-LAN packet. Each refusal says why, as a 409 the web shows as it is.
+ */
+export function wakePlan(target: WakeTarget, machines: Waker[], isOnline: (id: string) => boolean): { via: Waker; mac: string; broadcast: string } {
+	if (target.kind === "phone") throw new RequestError(409, "cannot_wake_phone", "A phone can't be woken from here. Open Yard on the phone instead.");
+	if (target.kind === "box") throw new RequestError(409, "cannot_wake_box", "A box has no power switch to wake; it starts on its own when a run needs it.");
+	if (isOnline(target.id)) throw new RequestError(409, "already_online", "This machine is already awake.");
+	const info = target.capabilities?.wake;
+	if (!info) throw new RequestError(409, "no_wake_address", "This machine never said how to wake it. Update its runner to 0.74.0 or later and turn on Wake-on-LAN in its network settings, or wake it by hand.");
+	const via = machines.find((w) => w.id !== target.id && w.kind !== "phone" && isOnline(w.id) && w.capabilities?.wake?.broadcast === info.broadcast && (w.capabilities.features ?? []).includes(MACHINE_WAKE_FEATURE));
+	if (!via) throw new RequestError(409, "no_waker", "No other machine is online on its network to send the wake signal. Wake it by hand, or keep one machine on that network awake.");
+	return { via, mac: info.mac, broadcast: info.broadcast };
 }
 
 export function registerMachineRoutes(v1: App, deps: AppDeps): void {
@@ -150,8 +170,9 @@ export function registerMachineRoutes(v1: App, deps: AppDeps): void {
 			.leftJoin(machineProject, and(eq(machineProject.projectId, project.id), eq(machineProject.machineId, m.id)))
 			.where(and(eq(project.orgId, o.id), isNull(project.archivedAt), or(isNull(project.runnerId), ne(project.runnerId, m.id))))
 			.limit(200);
+		const pins = projects.length ? await db.select({ projectId: machinePin.projectId, path: machinePin.path }).from(machinePin).where(and(eq(machinePin.machineId, m.id), inArray(machinePin.projectId, projects.map((p) => p.id)))) : [];
 		for (const p of projects) {
-			const params = storagePolicy(mode, { kept: !!p.keep, freeBytes: m.diskFreeBytes, warnGb: o.storageWarnGb, keepDays: o.onDemandKeepDays, openedAt: p.openedAt });
+			const params = storagePolicy(mode, { kept: !!p.keep, freeBytes: m.diskFreeBytes, warnGb: o.storageWarnGb, keepDays: o.onDemandKeepDays, openedAt: p.openedAt, pins: pins.filter((x) => x.projectId === p.id).map((x) => x.path) });
 			const method = params.mode === "full" || params.mode === "newest" ? "sync.pull" : "sync.evict";
 			const call = method === "sync.pull" ? links.call(m.id, "sync.pull", { workspaceId: p.id, policy: params, opened: false }, { timeoutMs: 120_000 }) : links.call(m.id, "sync.evict", { workspaceId: p.id, policy: params }, { timeoutMs: 120_000 });
 			void Promise.resolve(call).catch((err: unknown) => console.warn(JSON.stringify({ tag: "machine_storage_apply_failed", runnerId: m.id, workspaceId: p.id, method, error: String(err instanceof Error ? err.message : err) })));
@@ -266,6 +287,24 @@ export function registerMachineRoutes(v1: App, deps: AppDeps): void {
 		const [mo] = await db.select().from(machineOrg).where(and(eq(machineOrg.machineId, m.id), eq(machineOrg.orgId, scope.org.id)));
 		await applyStorage(m, scope.org, modeOf(mo));
 		return c.json(await listOf(scope), 200);
+	});
+
+	v1.openapi(wake, async (c) => {
+		const body = c.req.valid("json");
+		const scope = await requireOrgMember(c, body.org);
+		const all = await machinesOf(scope.org.id);
+		const m = all.find((r) => r.id === c.req.valid("param").id);
+		if (!m) throw new RequestError(404, "runner_not_found");
+		if (!canManage(m, scope)) throw new RequestError(403, "forbidden", m.scope === "org" ? "Only org admins can wake an org machine." : "Only its owner can wake a personal machine.");
+		const plan = wakePlan(m, all, (id) => links.isOnline(id));
+		try {
+			await links.call(plan.via.id, "machine.wake", { mac: plan.mac, broadcast: plan.broadcast }, { timeoutMs: 10_000 });
+		} catch (err) {
+			throw new RequestError(502, "wake_failed", `${plan.via.displayName ?? plan.via.name} could not send the wake signal: ${err instanceof Error ? err.message : String(err)}`);
+		}
+		await audit(deps, c, { actorId: scope.auth.user.id, action: "machine.wake", targetKind: "runner", targetId: m.id, payload: { org: scope.org.id, via: plan.via.id } });
+		const name = plan.via.displayName ?? plan.via.name;
+		return c.json({ via: { id: plan.via.id, name }, message: `Sent the wake signal through ${name}. It shows as online once it is up, usually within a minute.` }, 200);
 	});
 
 	v1.openapi(policy, async (c) => {

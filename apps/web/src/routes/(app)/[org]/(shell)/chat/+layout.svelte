@@ -30,7 +30,7 @@
 			projects: () => (shell?.projects ?? []).map((p) => ({ id: p.id, key: p.key ?? null, name: p.name, hue: hueOf(p.colour) })),
 			people: () => orgs.members.map((m) => ({ id: m.userId, name: m.name })),
 			goto: (href, options) => void goto(href, { replaceState: options?.replaceState }),
-			notify: (text, tone) => void toasts.show(text, tone),
+			notify: (text, tone, action) => void toasts.show(text, tone, action),
 			copy: (text) =>
 				writeText(text).catch((err: unknown) => {
 					toasts.show("Could not copy to the clipboard", "error");

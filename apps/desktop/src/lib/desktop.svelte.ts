@@ -248,7 +248,7 @@ export class Desktop {
 				return;
 			case "command":
 				// Only the "Yard" window runs web commands; in the browser the web app opens and the person goes on there.
-				if (this.webWindow) void invoke()?.("open_web", { url: action.fallback, window: true, command: action.id }).catch(() => {});
+				if (this.webWindow) void invoke()?.("open_web", { url: action.fallback, window: true, command: action.id, machine: this.machine }).catch(() => {});
 				else this.openWeb(action.fallback, false);
 		}
 	}
@@ -256,8 +256,13 @@ export class Desktop {
 	/** A web address: in the "Yard" window when asked for, else the browser. */
 	openWeb(url: string, inWindow: boolean): void {
 		const call = invoke();
-		if (call) void call("open_web", { url, window: inWindow, command: null }).catch(() => window.open(url, "_blank"));
+		if (call) void call("open_web", { url, window: inWindow, command: null, machine: this.machine }).catch(() => window.open(url, "_blank"));
 		else window.open(url, "_blank");
+	}
+
+	/** This computer's runner, for the "Yard" window's "Keep on this Mac" and Reveal; null before it has one. */
+	get machine(): string | null {
+		return this.state?.runner?.runnerId ?? null;
 	}
 
 	/** The project last run from here: ⌘R runs it again. */

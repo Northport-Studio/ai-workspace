@@ -31,6 +31,8 @@
 	import { CommentsState } from "#lib/comments/comments.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { projectContext } from "#lib/project/project-context.svelte.ts";
+	import StartWorkDialog from "#lib/project/StartWorkDialog.svelte";
+	import { gitItemRequest } from "#lib/project/start-requests.ts";
 	import { filesHref } from "#lib/files/listing.ts";
 	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import { RunPage } from "#lib/runs/run.svelte.ts";
@@ -508,7 +510,7 @@
 										{/if}
 									</div>
 								{:else if tab === "git" && git}
-									<GitPanel {git} readOnly={locked} {phone} onopenfile={(path) => bench.open(path)} />
+									<GitPanel {git} readOnly={locked} {phone} onopenfile={(path) => bench.open(path)} onmakeitem={session ? () => session.startWork.compose(gitItemRequest(git.source)) : undefined} />
 								{/if}
 							{/snippet}
 						</BottomPanel>
@@ -540,6 +542,11 @@
 			<MenuItem icon="folder-tree" onselect={() => void goto(files.fileHref(option.root, path))}>Show in Files</MenuItem>
 		{/if}
 	</Menu>
+{/if}
+
+{#if session}
+	<!-- Make item from the branch or its pull request: the one create path (`StartWorkDialog`, `ItemCreate.from`). -->
+	<StartWorkDialog dialog={session.startWork} />
 {/if}
 
 {#if worktreeActions.open}

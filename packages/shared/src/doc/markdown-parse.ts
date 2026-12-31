@@ -275,6 +275,8 @@ const parser = new MarkdownParser(docSchema, md, {
 	schema_block: { node: "schemaBlock", getAttrs: (tok) => tok.meta },
 	view_block: { node: "viewBlock", getAttrs: (tok) => tok.meta },
 	mention: { node: "mention", getAttrs: (tok) => tok.meta },
+	math_inline: { node: "mathInline", getAttrs: (tok) => ({ latex: tok.content }) },
+	math_block: { node: "mathBlock", getAttrs: (tok) => ({ latex: tok.content }) },
 	hardbreak: { node: "hardBreak" },
 	em: { mark: "italic" },
 	strong: { mark: "bold" },
@@ -309,7 +311,7 @@ function liftTaskLists(node: Json): Json {
 const strip = (node: Json): Json => {
 	const out: Json = { ...node };
 	// A mention is never bold or a link: the collaborative document keeps marks on text only, so one written here would be gone there.
-	if (out.type === "mention") delete out.marks;
+	if (out.type === "mention" || out.type === "mathInline") delete out.marks;
 	if (out.content === undefined) delete out.content;
 	else out.content = out.content.map(strip);
 	return out;

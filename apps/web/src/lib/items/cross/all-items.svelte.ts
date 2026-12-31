@@ -203,6 +203,7 @@ export const FILTER_MENU: readonly { field: string; label: string; example: stri
 	{ field: "agent", label: "Agent", example: "agent:" },
 	{ field: "milestone", label: "Cycle", example: "milestone:" },
 	{ field: "priority", label: "Priority", example: "priority:" },
+	{ field: "label", label: "Label", example: "label:" },
 	{ field: "parent", label: "Relation", example: "parent:" },
 ];
 

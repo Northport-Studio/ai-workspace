@@ -2,13 +2,16 @@
  * A doc as a Word file (plan A33), made here in TypeScript: the box has no pandoc or LibreOffice, and nothing in the
  * lockfile writes `.docx`. The Markdown is read with markdown-it (the repo's one renderer, raw HTML off) and written
  * as WordprocessingML: headings, paragraphs, bold, italic, strikethrough, code, links, lists, quotes, code blocks,
- * rules and tables. Pictures become their alt text. The parts are packed in a zip without compression, with fixed
+ * rules, tables and math (its TeX). Pictures become their alt text. The parts are packed in a zip without compression, with fixed
  * timestamps, so the same doc always makes the same file.
  */
 import { createMarkdown } from "@yard/shared/markdown";
+import { mathPlugin } from "@yard/shared/math";
 import { crc32 } from "node:zlib";
 
+// Math (`$…$`, `$$…$$`) is written as its TeX in the code face: Word's own equations are a format of their own.
 const md = createMarkdown({ linkify: true });
+mathPlugin(md);
 type Token = ReturnType<typeof md.parse>[number];
 
 const XML_HEAD = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n`;
@@ -63,6 +66,7 @@ class Writer {
 					out += run(t.content, st);
 					break;
 				case "code_inline":
+				case "math_inline":
 					out += run(t.content, { ...st, code: true });
 					break;
 				case "softbreak":
@@ -204,6 +208,7 @@ export function markdownToWordBody(markdown: string): { body: string; links: str
 			}
 			case "fence":
 			case "code_block":
+			case "math_block":
 				for (const line of t.content.replace(/\n$/, "").split("\n")) w.paragraph(run(line || " ", { code: true }), { style: "Code" });
 				first = false;
 				break;

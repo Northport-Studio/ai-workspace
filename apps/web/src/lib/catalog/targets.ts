@@ -278,6 +278,7 @@ const PAGES: [id: string, path: string, waitFor: string][] = [
 	["account-connections", "/:org/settings/agents", "[data-page='settings'][data-section='agents'] :is([data-agent-account], [data-agent-group])"],
 	["account-github", "/:org/settings/github-accounts", "[data-page='settings'][data-section='github-accounts'] .p-setgroup"],
 	["account-appearance", "/:org/settings/appearance", "[data-page='settings'][data-section='appearance'] input[type='radio']"],
+	["account-features", "/:org/settings/my-features", "[data-page='settings'][data-section='my-features'] [data-hide-feature]"],
 	// What the old workspace pages (`/:org/w/:workspace/…`, now redirects) showed, at the places they moved to. Home,
 	// the canvas, Everything, Projects, Apps, Runners and the spec tab are the project's home, `a-canvas`, `w-items`,
 	// `a-apps`, `settings-machines` and the item page (wave 10) already.

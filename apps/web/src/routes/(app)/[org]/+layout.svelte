@@ -25,7 +25,7 @@
 	import { featureSwitches, loadFeatures, offOf } from "#lib/features/switches.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import { chromeEntries, viewOfTab } from "#lib/shell/mod-slots.svelte.ts";
-	import { navRows } from "#lib/workspace/mod-nav.ts";
+	import { countBadges, navRows } from "#lib/workspace/mod-nav.ts";
 	import { AutomationButtons } from "#lib/commands/automation-buttons.svelte.ts";
 	import { itemActionCommands } from "#lib/commands/item-actions.ts";
 	import { provideShellCommands } from "#lib/commands/shell-commands.ts";
@@ -199,7 +199,8 @@
 		const project = shell.project;
 		const mods = projectMods?.mods;
 		if (!project || !mods) return;
-		const rows = project.key ? navRows(mods, `/${slug}/${project.key}`, null) : [];
+		// A row whose mod.json asks for a badge reads the sidebar's count of its mod (Studio: new Worth showing and review).
+		const rows = project.key ? navRows(mods, `/${slug}/${project.key}`, null, countBadges(mods, (app) => shell.count(app))) : [];
 		return untrack(() => shell.mods.setRows("project-mods", rows, mods));
 	});
 	// The project's automation buttons as "Run <label>" in ⌘K on every page (A61).

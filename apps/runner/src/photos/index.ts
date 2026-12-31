@@ -61,6 +61,15 @@ function readCache(home: string): Map<string, Cached> {
 	}
 }
 
+/**
+ * The machine a photo came from: the first key of its version vector (the machine that wrote the file first, as
+ * `bumpVector` keeps keys in the order they were added), else this machine when the file never travelled.
+ */
+export function photoSource(vv: Record<string, number> | undefined, self: string | null): string | null {
+	const first = vv ? Object.keys(vv)[0] : undefined;
+	return (first ?? self)?.slice(0, 64) ?? null;
+}
+
 export async function scanPhotos(home: string, owner: Owner, deps: ScanDeps): Promise<{ photos: PhotoEntry[]; truncated: boolean; tools: { exiftool: boolean } }> {
 	const listed = listFiles(home, { skip: SKIP, cap: PHOTO_SCAN_MAX * 10 });
 	const cache = readCache(home);

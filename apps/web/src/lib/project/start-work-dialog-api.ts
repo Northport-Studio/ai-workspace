@@ -12,7 +12,8 @@ export function httpStartWorkDialog(project: () => string | null, rest: Pick<Sta
 	const items = httpItemWork(new StartWorkState(httpStartWork));
 	return {
 		...rest,
-		create: items.create,
+		// The title, and for Make item the description and what it was made from (`ItemCreate.body`, `.from`).
+		create: async (project, body) => (await unwrap(api.POST("/v1/projects/{project}/items", { params: { path: { project } }, body }))) as ItemSummary,
 		brief: items.brief,
 		repos: async (id, repoIds) => (await unwrap(api.PATCH("/v1/items/{id}", { params: { path: { id } }, body: { repoIds } }))) as ItemSummary,
 		start: httpStartWork,

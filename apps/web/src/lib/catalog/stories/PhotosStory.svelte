@@ -49,6 +49,8 @@
 		favourites: i === 2 ? 2 : 0,
 		deleted: false,
 		addedAt: DAYS[0]!,
+		source: i % 3 ? { id: "iph", name: "ana-iphone", kind: "phone" as const } : { id: "mbp", name: "lee-mbp", kind: "computer" as const },
+		place: i < 6 ? "Bergen, Norway" : i < 11 ? (i === 8 ? "Voss, Norway" : "Bergen, Norway") : null,
 	}));
 	const ALBUMS: Album[] = [
 		{ id: "alb_site", projectId: "prj_shed", title: "Site visit", path: ".yard/photos/albums/site.yalbum", coverPhotoId: null, smartQuery: null, sharedGroupId: null, count: 6, deleted: false, updatedAt: DAYS[0]! },

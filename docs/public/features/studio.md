@@ -5,16 +5,19 @@ description: Turn what your agents build into videos, clips and posts. Agents fl
 section: How-to
 group: Work together
 order: 19
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - mods/studio/**
+  - apps/api/src/lib/counts.ts
   - apps/web/src/lib/studio/**
 ---
 
 The **Studio** is where you make content about what your projects build:
 devlogs, shorts, trailers and posts. It is a [mod by Yard](../mods/by-yard.md).
 Open it from **Studio** on the rail. The number beside it counts what agents
-have flagged as worth showing that you haven't looked at yet. What it holds
+have flagged as worth showing that you haven't looked at yet, and the videos
+that need review because their footage changed. It counts the projects you
+can open in the scope you are in, and moves as soon as either changes. What it holds
 lives in `studio/`, not in one project, so videos, footage and the brief stay
 when projects come and go.
 

@@ -5,12 +5,14 @@
 	 * swaps the text for a box: Enter saves, Esc leaves it.
 	 */
 	import type { ConversationMessageDto } from "@yard/shared/contract";
-	import { AttachmentCard, Avatar, Badge, Button, MessageHoverBar, Popover, QUICK_REACTIONS, ReactionBar, SharedCard, ThreadSummary } from "@yard/shared/ui";
+	import { AttachmentCard, Avatar, Badge, Button, Icon, MessageHoverBar, Popover, QUICK_REACTIONS, ReactionBar, SharedCard, ThreadSummary } from "@yard/shared/ui";
 	import AgentReply from "#lib/chat/AgentReply.svelte";
 	import { messageFileName } from "#lib/messages/messages.svelte.ts";
 	import { clock } from "./chat-model.ts";
 	import ChatRunCard from "./ChatRunCard.svelte";
-	import { agentChoices, runRefs, sharedRefs, type MessageCards } from "./message-cards.ts";
+	import DocPicker from "#lib/library/DocPicker.svelte";
+	import type { DocInsert } from "#lib/prototypes/doc-insert.svelte.ts";
+	import { agentChoices, pullRefs, runRefs, sharedRefs, type MessageCards } from "./message-cards.ts";
 
 	interface Props {
 		message: ConversationMessageDto;
@@ -43,11 +45,16 @@
 		found?: boolean;
 		/** Run cards, Shared from Inbox and an agent's choice buttons; without it the text shows alone. */
 		cards?: MessageCards;
+		/** Insert into a doc (⋯): left out where the conversation is in no project. */
+		ondoc?: () => void;
+		/** The project's docs to pick from, hung from this line, while this message is going into a doc. */
+		docPick?: DocInsert | null;
 	}
 
-	let { cards, found = false, message, cont = false, mine, root = false, threadOpen = false, threadHref, editing = false, fileSrc, attachmentKind, onreact, onreply, onask, onlink, onitem, oncopy, onpin, onunread, onedit, ondelete, oneditstart, onopenfile }: Props = $props();
+	let { cards, ondoc, docPick = null, found = false, message, cont = false, mine, root = false, threadOpen = false, threadHref, editing = false, fileSrc, attachmentKind, onreact, onreply, onask, onlink, onitem, oncopy, onpin, onunread, onedit, ondelete, oneditstart, onopenfile }: Props = $props();
 
 	let reactAt = $state<HTMLElement | null>(null); // ui-state: the Add reaction picker's anchor
+	let line = $state<HTMLElement | null>(null); // ui-state: the line, which the docs picker hangs from
 	let draft = $state(""); // ui-state: the edit box's text while editing
 	const deleted = $derived(!!message.deletedAt);
 	// What the line carries besides its text: shared Inbox threads, runs, an agent's question as buttons.
@@ -55,6 +62,7 @@
 	const choices = $derived(cards && message.byAgent ? agentChoices(shared.text) : null);
 	const shown = $derived(choices?.text ?? shared.text);
 	const runs = $derived(cards ? runRefs(message.body) : []);
+	const pulls = $derived(cards ? pullRefs(message.body) : []);
 	let chosen = $state<string | null>(null); // ui-state: the choice just sent (the buttons stop)
 
 	async function choose(option: string) {
@@ -91,7 +99,7 @@
 	};
 </script>
 
-<div class="p-msg line" class:cont class:found id="m-{message.id}" data-message={message.id}>
+<div class="p-msg line" class:cont class:found id="m-{message.id}" data-message={message.id} bind:this={line}>
 	<Avatar name={message.author.name} seed={message.author.id} src={message.author.image} square={message.byAgent} size={28} />
 	<div class="p-msg-body">
 		{#if !cont}
@@ -123,6 +131,18 @@
 					{@const run = cards.run(id)}
 					<ChatRunCard {run} href={run ? cards.runHref(run) : null} playtestHref={run ? cards.playtestHref(run) : null} />
 				{/each}
+				{#each pulls as pull (pull.key)}
+					<div class="p-embed" data-pull-card={pull.key}>
+						<div class="p-embed-head"><Icon name="git-pull-request" class="p-i" />Pull request · {pull.repo}</div>
+						<div class="p-embed-title">
+							<span class="p-ell">#{pull.number}{pull.label ? ` ${pull.label.replace(/^#\d+\s*/, "")}` : ""}</span>
+							<span class="p-right">
+								{#if pull.url}<Button size="sm" variant="ghost" icon="external-link" href={pull.url} external>Open</Button>{/if}
+								{#if cards.makeItem}<Button size="sm" variant="ghost" icon="plus" title="Make an item from PR #{pull.number}" onclick={() => cards.makeItem?.(pull)} data-pull-make-item>Make item</Button>{/if}
+							</span>
+						</div>
+					</div>
+				{/each}
 				{#if choices}
 					<div class="p-hstack choices" role="group" aria-label={choices.question}>
 						{#each choices.options as option, i (option)}
@@ -147,9 +167,13 @@
 		{/if}
 	</div>
 	{#if !deleted && !editing}
-		<MessageHoverBar {onreact} onreply={root ? undefined : onreply} {onask} {onlink} {onitem} {oncopy} {onpin} pinned={!!message.pinnedAt} {onunread} onedit={mine && !message.byAgent ? startEdit : undefined} ondelete={mine ? ondelete : undefined} />
+		<MessageHoverBar {onreact} onreply={root ? undefined : onreply} {onask} {onlink} {onitem} {oncopy} {onpin} pinned={!!message.pinnedAt} {onunread} {ondoc} onedit={mine && !message.byAgent ? startEdit : undefined} ondelete={mine ? ondelete : undefined} />
 	{/if}
 </div>
+
+{#if docPick?.picking && line}
+	<DocPicker insert={docPick} anchor={line} placement="bottom-end" />
+{/if}
 
 {#if reactAt}
 	<Popover anchor={reactAt} placement="top-start" width={240} padding={8} label="Add reaction" onclose={() => (reactAt = null)}>

@@ -10,6 +10,7 @@
 	import { plural } from "@yard/shared";
 	import { Alert, Button, CommitPicker, DiffThread, DiffView, EmptyState, Icon, IconButton, Menu, Segmented, Skeleton, Spinner, type DiffMode } from "@yard/shared/ui";
 	import ConflictEditor from "#lib/code/ConflictEditor.svelte";
+	import type { WorktreeGit } from "#lib/code/git.svelte.ts";
 	import ConflictView from "#lib/conflicts/ConflictView.svelte";
 	import type { CommentThread } from "#lib/comments/comments.svelte.ts";
 	import { untrack } from "svelte";
@@ -22,9 +23,11 @@
 		phone?: boolean;
 		/** `?conflict=<id>` (Items › Conflicts): open that conflict once it is in the list. */
 		focusConflict?: string | null;
+		/** Make item: a new item from this repository's branch, or its pull request once there is one (`gitItemRequest`). */
+		onmakeitem?: (git: WorktreeGit) => void;
 	}
 
-	let { changes, canEdit = true, phone = false, focusConflict = null }: Props = $props();
+	let { changes, canEdit = true, phone = false, focusConflict = null, onmakeitem }: Props = $props();
 
 	let focused: string | null = null;
 	$effect(() => {
@@ -82,6 +85,9 @@
 			{/if}
 			{#if review && canEdit && changes.toSend.length}
 				<Button size="sm" variant="secondary" icon="message-square" loading={review.sending?.startsWith("all:") ?? false} onclick={() => void changes.sendAll()} data-changes-send-all>Send {plural(changes.toSend.length, "comment")} to {review.agent}</Button>
+			{/if}
+			{#if onmakeitem && git}
+				<Button size="sm" variant="ghost" icon="plus" disabled={!git.status} title={git.pr ? `Make an item from PR #${git.pr.number}` : "Make an item from this branch"} onclick={() => onmakeitem(git)} data-changes-make-item>Make item</Button>
 			{/if}
 			{#if !phone}<Segmented items={[{ value: "unified", label: "Unified" }, { value: "split", label: "Split" }]} value={changes.mode} onchange={(v) => changes.setMode(v as DiffMode)} size="sm" label="Diff layout" />{/if}
 		</div>

@@ -6,7 +6,7 @@ import { tallySteps, type ProgressStepStatus, type StepTally } from "@yard/share
 import { isTestCommand, testRunLabel, testRunsCaption, testRunsFailing, unwrapCommand } from "@yard/shared/tests";
 import type { components } from "@yard/shared/client";
 import { openCriteriaCount, shipState, type ContainerShip, type ContainerStatusCriteria } from "@yard/shared/ui/app/container-status.ts";
-import { progressText } from "@yard/shared/ui/container/plan-bar.ts";
+import { progressText } from "@yard/shared/ui/work/plan-bar.ts";
 import { stepText, workingLine } from "./working-steps.ts";
 
 type ContainerDto = components["schemas"]["Container"];

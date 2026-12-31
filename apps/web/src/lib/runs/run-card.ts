@@ -4,7 +4,7 @@
  * fetch, with `+x −y` for edits), the tests it ran, its subagents, and whether there is a diff to approve. Every
  * shape a message ever kept goes through `normalizeChatMeta` first; rows it cannot read are skipped, not thrown.
  */
-import { plural } from "@yard/shared";
+import { formatDuration, plural } from "@yard/shared";
 import type { ChatActivity } from "@yard/shared/contract";
 import { editTotals, toolStep, type ToolStep } from "@yard/shared/chat";
 import { normalizeChatMeta } from "@yard/shared/normalize";
@@ -99,7 +99,7 @@ export function testsOf(activity: readonly ChatActivity[]): RunCardTests | null 
 	return null;
 }
 
-const seconds = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);
+const seconds = (ms: number) => formatDuration(Math.max(1000, ms), { units: "spaced", from: "s" });
 
 function subagentOf(x: unknown, live: boolean): RunCardSubagent | null {
 	if (!isRecord(x) || typeof x.id !== "string") return null;

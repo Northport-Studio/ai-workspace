@@ -1,12 +1,12 @@
 <script lang="ts">
 	/*
 	 * A diff's rows on Pane's diff classes (`.p-diff-hunk`, `.p-dl`; A16): the same props as the older
-	 * `container/DiffLines`, so a caller switches by changing its import. Hunk bands read "Lines 41 to 47"; a line can
+	 * `work/DiffLines`, so a caller switches by changing its import. Hunk bands read "Lines 41 to 47"; a line can
 	 * take a comment `+`, a band a "Revert this change", and `below` hangs threads under a row.
 	 */
 	import type { Snippet } from "svelte";
 	import Icon from "../Icon.svelte";
-	import type { DiffLine } from "../container/DiffLines.svelte";
+	import type { DiffLine } from "../work/DiffLines.svelte";
 
 	interface Props {
 		lines: DiffLine[];

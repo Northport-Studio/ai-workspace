@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { gitTarget, scopeOf, stepFile } from "./changes.svelte.ts";
-import { COLUMN_MOVES, itemHref, queryOf, shortAgo, statusAfterMove, STATUS_ORDER, viewOf } from "./format.ts";
+import { COLUMN_MOVES, itemHref, labelColor, queryOf, runLabel, shortAgo, statusAfterMove, STATUS_ORDER, viewOf } from "./format.ts";
 import { ITEM_TABS, overflowTabs, shownTabs, tabOf, tabValue } from "./tabs.ts";
 
 describe("item status", () => {
@@ -11,6 +11,19 @@ describe("item status", () => {
 	test("back to automatic keeps what the item showed", () => {
 		expect(statusAfterMove(null, "agents_working")).toBe("agents_working");
 		expect(statusAfterMove("dropped", "planned")).toBe("done");
+	});
+});
+
+describe("labels and runs (w18 F2)", () => {
+	test("a label's colour is one of the ten label tokens", () => {
+		expect(labelColor(3)).toBe("var(--label-3)");
+		expect(labelColor(0)).toBe("var(--label-1)");
+		expect(labelColor(42)).toBe("var(--label-10)");
+	});
+	test("an item's run reads as its number and machine", () => {
+		expect(runLabel({ id: "run_1", number: 1192, status: "running", machine: "gpu-box" })).toBe("run #1192 · gpu-box");
+		expect(runLabel({ id: "run_1", number: 7, status: "queued", machine: null })).toBe("run #7");
+		expect(runLabel(null)).toBeNull();
 	});
 });
 

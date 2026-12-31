@@ -152,32 +152,6 @@ export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" |
 	return out;
 }
 
-/**
- * A project's direct checkout becomes a worktree: its commits go on `branch` (`ctr/<slug>`), the clone goes back to
- * the workspace branch (`base`, `origin/<branch>`) and is let go (`GitOps.releaseToBranch`), and the link at
- * `<slug>/<repo>` is replaced by a worktree on `branch`, as any worktree project gets. Safe to call again after a
- * partial failure: a checkout that is a worktree already is only completed. Answers the LFS warning, if any.
- */
-export async function switchToWorktree(deps: Pick<ContainerDeps, "boxes" | "gitOps" | "owner">, account: WorkspaceAccount, input: { slug: string; repo: string; branch: string; base: string }): Promise<{ branch: string | null; warning: string | null }> {
-	assertSlug(input.slug);
-	if (!isValidRepoSlug(input.repo)) throw new RpcError("invalid_repo", "invalid repo");
-	const branch = assertBranch(input.branch);
-	const workspaceBranch = input.base.replace(/^origin\//, "");
-	const primary = repoDir(account, cloneOf(input.repo));
-	if (!existsSync(join(primary, ".git"))) throw new RpcError("repo_not_cloned", `${input.repo} is not cloned in this workspace yet.`);
-	const target = worktreeDir(account, input.slug, input.repo);
-	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug));
-	if (isLink(target)) {
-		await deps.gitOps.releaseToBranch(spec, primary, input.slug, branch, workspaceBranch);
-		rmSync(target, { force: true });
-	} else if (existsSync(target) && !existsSync(join(target, ".git"))) {
-		throw new RpcError("checkout_in_the_way", `${input.repo} in this project is a folder already: it cannot become a worktree.`);
-	}
-	const warning = await deps.gitOps.addWorktree(spec, primary, target, branch, input.base);
-	await withDependencies(deps, spec, account, primary, input.repo, target);
-	return { branch: (await deps.gitOps.status(spec, target)).branch, warning };
-}
-
 /** Renames a worktree's branch for the name an AI suggested, while it is not pushed (`GitOps.renameBranch`). */
 export async function renameWorktreeBranch(deps: Pick<ContainerDeps, "boxes" | "gitOps">, account: WorkspaceAccount, input: { slug: string; repo: string; from: string; to: string }): Promise<{ renamed: boolean; reason?: string }> {
 	assertSlug(input.slug);

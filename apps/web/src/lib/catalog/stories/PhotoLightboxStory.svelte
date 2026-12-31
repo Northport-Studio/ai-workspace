@@ -46,6 +46,8 @@
 		favourites: i === 0 ? 2 : 0,
 		deleted: false,
 		addedAt: "2026-12-29T12:00:00Z",
+		source: { id: "mbp", name: "ana-iphone", kind: "phone" },
+		place: "Bergen, Norway",
 	}));
 	const never = <T,>(): Promise<T> => new Promise<T>(() => {});
 	const client: PhotosClient = {

@@ -1,4 +1,4 @@
-import { index, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
 import type { CommentAnchor, CommentAttachmentDto } from "@yard/shared/contract";
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
@@ -61,4 +61,35 @@ export const comment = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [index("comment_thread_idx").on(t.threadId)],
+);
+
+/** One person's reaction to a comment (`thumbs-up`, `eye`, …). */
+export const commentReaction = pgTable(
+	"comment_reaction",
+	{
+		commentId: text("comment_id")
+			.notNull()
+			.references(() => comment.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		reaction: text("reaction").notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.commentId, t.userId, t.reaction] })],
+);
+
+/** A person muted a comment thread: replies in it no longer reach their inbox. */
+export const commentThreadMute = pgTable(
+	"comment_thread_mute",
+	{
+		threadId: text("thread_id")
+			.notNull()
+			.references(() => commentThread.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.threadId, t.userId] })],
 );

@@ -86,4 +86,17 @@ describe("formatDuration", () => {
 		expect(formatDuration((51 * 60 + 5) * 60_000, { units: "spaced" })).toBe("2 d 3 h");
 		expect(formatDuration(undefined, { empty: "Ongoing" })).toBe("Ongoing");
 	});
+
+	test("from seconds or milliseconds, spaced", () => {
+		const s = { units: "spaced", from: "s" } as const;
+		expect(formatDuration(1000, s)).toBe("1 s");
+		expect(formatDuration(130_000, s)).toBe("2 min 10 s");
+		expect(formatDuration(3_600_000, s)).toBe("1 h");
+		expect(formatDuration(3_900_000, s)).toBe("1 h 5 min");
+		const ms = { units: "spaced", from: "ms" } as const;
+		expect(formatDuration(212, ms)).toBe("212 ms");
+		expect(formatDuration(1104, ms)).toBe("1.1 s");
+		expect(formatDuration(42_400, ms)).toBe("42 s");
+		expect(formatDuration(252_000, ms)).toBe("4 min 12 s");
+	});
 });

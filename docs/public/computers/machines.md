@@ -5,7 +5,7 @@ description: Settings → Machines lists every computer, server and phone of you
 section: How-to
 group: Connect and configure
 order: 2
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/api/src/v1/machines.ts
   - apps/api/src/lib/sync-peers.ts
@@ -32,6 +32,10 @@ Each row shows:
 
 A phone shows **Upload source** instead: it uploads what it makes and keeps no
 copies.
+
+An offline computer you manage shows **Wake** beside its status, here and on
+its own page; a project whose machine is offline offers it too. See
+[Wake a sleeping computer](#wake).
 
 The line above the list says how many machines keep a copy of every project.
 If none does, it says "None keeps a copy yet: set one to Full copy". Set at
@@ -83,6 +87,25 @@ Open a machine to see:
     shown, run on the machine.
 - **Remove…**: "It stops running work and keeping copies for the organization.
   The files already on it stay on it."
+
+## Wake a sleeping computer {#wake}
+
+**Wake** sends a Wake-on-LAN signal to an offline computer. Yard cannot reach a
+sleeping machine itself, so another of your machines that is online on the
+same network sends it; the message says which ("Sent a wake signal through
+lee-mbp"). The computer must have Wake-on-LAN turned on in its settings, and
+it must have run Yard 0.74.0 or later while it was awake, so Yard knows its
+network address.
+
+Yard says why when it cannot wake one:
+
+- a phone cannot be woken;
+- a box (a remote machine) starts on its own when a run needs it;
+- it is already online;
+- Yard has no network address for it yet: start Yard on it once;
+- no other machine of yours is online on its network.
+
+Personal computers are woken by their owner; the organization's by its admins.
 
 ## When a disk fills {#disk-fills}
 

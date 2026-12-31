@@ -10,6 +10,8 @@
 	import { KIND_LABEL } from "./kpis.ts";
 	import { formatBytes } from "@yard/shared";
 	import type { RunPage, RunTab } from "./run.svelte.ts";
+	import InsertIntoDoc from "#lib/library/InsertIntoDoc.svelte";
+	import type { DocInsert } from "#lib/prototypes/doc-insert.svelte.ts";
 
 	interface Props {
 		page: RunPage;
@@ -24,9 +26,11 @@
 		/** Puts a question about the run in Ask; the person sends it. */
 		onask?: () => void;
 		comments?: Snippet;
+		/** "Insert into a doc": the run as a card in one of its project's docs; null for a run with no project. */
+		insert?: DocInsert | null;
 	}
 
-	let { page, label, phone = false, chatHref = null, projectHref = null, backHref, onfix, onask, comments }: Props = $props();
+	let { page, label, phone = false, chatHref = null, projectHref = null, backHref, onfix, onask, comments, insert = null }: Props = $props();
 
 	const d = $derived(page.detail);
 	const r = $derived(d?.run ?? null);
@@ -57,6 +61,7 @@
 				{#if chatHref}<Button variant="secondary" size="sm" icon="message-circle" href={chatHref}>Open chat</Button>{/if}
 				{#if projectHref}<Button variant="ghost" size="sm" icon="folder" href={projectHref}>Project</Button>{/if}
 				{#if onask}<Button variant="ghost" size="sm" icon="bot" onclick={onask}>Ask about this</Button>{/if}
+				{#if insert}<InsertIntoDoc {insert} />{/if}
 			</div>
 		</header>
 

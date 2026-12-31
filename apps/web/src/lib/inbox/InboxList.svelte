@@ -2,7 +2,7 @@
 	import { BulkBar, Button, Checkbox, EmptyState, GroupHead, Icon, IconButton, InboxRow, Menu, MenuItem, Segmented, Spinner, TextField, type InboxRowAct } from "@yard/shared/ui";
 	import { setItemDrag } from "@yard/shared/ui/dnd/item.ts";
 	import type { InboxThread } from "@yard/shared/contract";
-	import { agentOf, badgeOf, dayGroups, fromOf, linkChip, openOffers, rowTime, SHOW_ITEMS, SORT_ITEMS, SOURCE_ICON, unread, viaOf, viewById, type DayGroup, type InboxShow, type InboxSort } from "./inbox-model.ts";
+	import { agentOf, badgeOf, dayGroups, fromOf, linkChips, openOffers, rowRun, rowTime, SHOW_ITEMS, SORT_ITEMS, SOURCE_ICON, unread, viaOf, viewById, type DayGroup, type InboxShow, type InboxSort } from "./inbox-model.ts";
 	import type { InboxSystem } from "./inbox.svelte.ts";
 
 	/**
@@ -142,10 +142,8 @@
 					time={rowTime(t.lastActivityAt, inbox.now)}
 					subject={t.subject}
 					preview={t.preview}
-					chips={t.links.slice(0, 2).map((l) => {
-						const c = linkChip(l);
-						return { type: c.type, title: c.label };
-					})}
+					chips={linkChips(t).map((c) => ({ type: c.type, title: c.label }))}
+					run={rowRun(t, inbox.deps.org()?.slug ?? "", project?.key ?? null)}
 					acts={acts(t)}
 					unread={unread(t)}
 					selected={inbox.currentId === t.id}

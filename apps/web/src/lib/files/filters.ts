@@ -63,19 +63,24 @@ export interface FileFilter {
 	modified: DateFilter;
 	tags: string[];
 	starred: boolean;
+	/** `sync:kept|synced|catching|ondemand|offline`: the row's state in the Sync column; null for any. */
+	sync: SyncFilter | null;
 	/** The words left over, matched against names. */
 	text: string;
 }
 
 const ROW_KINDS: readonly RowKind[] = ["doc", "prototype", "sheet", "repo", "research", "upload", "project", "chat", "monitor", "task", "folder", "chart", "entity"];
 const DATE_FILTERS: readonly DateFilter[] = ["any", "today", "week", "month"];
+/** The Sync column's states, as `sync:` words (`files/sync.ts` SyncKey). */
+export type SyncFilter = "kept" | "synced" | "catching" | "ondemand" | "offline";
+const SYNC_FILTERS: readonly SyncFilter[] = ["kept", "synced", "catching", "ondemand", "offline"];
 
 /**
- * A Files filter typed in the bar (A14): `kind:`, `modified:today|week|month`, `tag:`, `is:starred`, and free text. A
+ * A Files filter typed in the bar (A14): `kind:`, `modified:today|week|month`, `tag:`, `is:starred`, `sync:`, and free text. A
  * token it does not know (`kind:nope`, `size:big`) stays as text, so nothing typed is silently dropped.
  */
 export function parseFileFilter(input: string): FileFilter {
-	const filter: FileFilter = { kinds: [], modified: "any", tags: [], starred: false, text: "" };
+	const filter: FileFilter = { kinds: [], modified: "any", tags: [], starred: false, sync: null, text: "" };
 	const words: string[] = [];
 	for (const token of input.trim().split(/\s+/).filter(Boolean)) {
 		const colon = token.indexOf(":");
@@ -88,6 +93,7 @@ export function parseFileFilter(input: string): FileFilter {
 		else if (key === "tag" && value) {
 			if (!filter.tags.includes(value)) filter.tags.push(value);
 		} else if (key === "is" && value.toLowerCase() === "starred") filter.starred = true;
+		else if (key === "sync" && SYNC_FILTERS.includes(value.toLowerCase() as SyncFilter)) filter.sync = value.toLowerCase() as SyncFilter;
 		else words.push(token);
 	}
 	filter.text = words.join(" ");

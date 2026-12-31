@@ -26,6 +26,7 @@ import { syncEvents, syncMethods } from "./sync.ts";
 import { metaMethods } from "./meta.ts";
 import { objectMethods } from "./objects.ts";
 import { photoMethods } from "./photos.ts";
+import { machineLocalMethods } from "./machine-local.ts";
 import { trashMethods } from "./trash.ts";
 import { LiveDocRef, liveDocMethods } from "./live-docs.ts";
 import { runMoveMethods } from "./run-move.ts";
@@ -61,6 +62,8 @@ export const runnerMethods = {
 	...objectMethods,
 	/** The photo indexer (plan A38, `photos.ts`). */
 	...photoMethods,
+	/** Wake-on-LAN and Reveal on the machine itself (`machine-local.ts`). */
+	...machineLocalMethods,
 	/** A project's trash (plan A12, `trash.ts`). */
 	...trashMethods,
 	/** Live docs and canvases (plan A26, A30, A33, A74, `live-docs.ts`). */

@@ -22,10 +22,10 @@ import { ROLLBACK_KINDS } from "./rollout.ts";
 export const SOAK_DAYS = 30;
 const DAY_MS = 24 * 60 * 60_000;
 /**
- * The first runner release whose `yard` CLI calls only `/v1/projects` and the v2 paths. 0.73.0 is current and still
- * uses the alias; when the release that drops it ships, this is set to its version.
+ * The first runner release whose `yard` CLI calls only `/v1/projects` and the v2 paths. 0.74.0 is current and still
+ * uses the alias, so this is the next release; when the release that drops it ships, this is set to its version.
  */
-export const CLEANUP_MIN_CLI_VERSION = "0.74.0";
+export const CLEANUP_MIN_CLI_VERSION = "0.75.0";
 
 export interface SoakGate {
 	since: Date | null;

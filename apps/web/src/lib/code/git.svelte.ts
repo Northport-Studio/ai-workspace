@@ -34,6 +34,18 @@ export interface FileDiff {
 export type GitAction = "finish" | "commit" | "push" | "resolve" | "pr" | "merge" | "none";
 type Mergeable = NonNullable<components["schemas"]["PullRequestState"]["mergeable"]>;
 
+/** A branch or pull request to make an item from (`gitItemRequest`). */
+export interface GitItemSource {
+	repoId: string;
+	/** `owner/name`. */
+	repo: string;
+	branch: string;
+	base: string;
+	pull: { number: number; title: string; url: string } | null;
+	/** The first lines of its commits, newest first. */
+	commits: string[];
+}
+
 export interface WorktreeOptions {
 	workspaceId: string;
 	container: { slug: string; title: string };
@@ -172,6 +184,19 @@ export class WorktreeGit {
 
 	get base(): string {
 		return this.options.repo.base;
+	}
+
+	/** What Make item starts from: the repository at this branch, or its pull request once there is one, and its commits. */
+	get source(): GitItemSource {
+		const repo = this.options.repo;
+		return {
+			repoId: repo.repoId,
+			repo: repo.fullName || repo.slug,
+			branch: this.status?.branch ?? repo.branch,
+			base: this.baseLabel,
+			pull: this.pr ? { number: this.pr.number, title: this.pr.title, url: this.pr.url } : null,
+			commits: this.commits.map((commit) => commit.message.split("\n")[0]!),
+		};
 	}
 
 	start(): () => void {

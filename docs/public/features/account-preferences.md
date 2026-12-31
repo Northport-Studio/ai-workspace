@@ -5,12 +5,13 @@ description: The steps a new account is shown once, and the You settings for how
 section: How-to
 group: Connect and configure
 order: 25
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/routes/(app)/onboarding/**
   - apps/web/src/lib/onboarding/**
   - apps/web/src/lib/settings/registry.ts
   - apps/web/src/lib/settings/sections/appearance/**
+  - apps/web/src/lib/settings/sections/my-features/**
   - apps/web/src/lib/settings/sections/agent-context/**
   - apps/web/src/lib/settings/sections/composer/**
   - apps/web/src/lib/state/appearance.svelte.ts
@@ -68,6 +69,17 @@ are the same on every device and browser you sign in on.
   Code stays in the mono font.
 - **Reduce motion**: no transitions or animations, whatever your system
   says.
+
+## Features you hide for yourself {#hide-for-me}
+
+**Settings**, **Features** under **You**. **Hide for me** lists this org's
+features (calendar, insights, feedback, preview and the others) with a
+switch each. Turning one on hides that feature from you alone, in this
+org: nobody else's view changes and nothing it holds is removed. A feature
+the org or project has switched off for everyone shows as already off, and
+its switch cannot be used; an admin turns it back on under the org's
+**Features**. The same page links to **Mods**, for the mods you switched on
+or off for yourself.
 
 ## What the agent reads when nothing is selected {#default-context}
 

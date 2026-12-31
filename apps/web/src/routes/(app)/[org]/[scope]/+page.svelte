@@ -5,6 +5,7 @@
 	import type { ProjectHomeWorktree } from "@yard/shared/contract";
 	import { Count, Icon } from "@yard/shared/ui";
 	import { commands } from "#lib/commands/registry.svelte.ts";
+	import { wakeMachine } from "#lib/machines/wake.ts";
 
 	import PlaytestSheet from "#lib/project-home/PlaytestSheet.svelte";
 	import ProjectHome from "#lib/project-home/ProjectHome.svelte";
@@ -165,6 +166,16 @@
 		const offs = [commands.provide("run.local", () => runKey("local")), commands.provide("run.box", () => runKey("box"))];
 		return () => offs.forEach((off) => off());
 	});
+
+	// "Machine offline"'s Wake: another machine on its network sends Wake-on-LAN; the toast says which, or why not.
+	let waking = $state(false); // ui-state: the Wake button's call is out
+	async function wakeHome() {
+		const machine = home?.home?.machine;
+		if (!machine || !orgId || waking) return;
+		waking = true;
+		if (await wakeMachine(machine.id, orgId)) void home?.load();
+		waking = false;
+	}
 </script>
 
 <svelte:head><title>{page.params.scope === "all" ? (orgHome.home?.org.name ?? "Home") : (shell?.currentScope.name ?? "Home")} · Yard</title></svelte:head>
@@ -235,6 +246,8 @@
 		onbranch={(repo) => void goto(`${links.newItem}&repo=${encodeURIComponent(repo)}`)}
 		onduplicate={() => home?.home && openDuplicate({ id: home.home.project.id, name: home.home.project.name, key: home.home.project.key })}
 		oncomments={panel ? () => panel.show("comments") : undefined}
+		onwake={home.home?.machine && orgId ? () => void wakeHome() : undefined}
+		{waking}
 		posters={home.posters}
 	>
 		{#snippet startwork(i)}

@@ -5,9 +5,9 @@
  */
 import type { Item, ItemDetail, ItemGroup, ItemList, ItemOutputs, ItemQuery, ItemSummary } from "@yard/shared/contract";
 import { decodeCursor, encodeCursor, ITEM_GROUPS, itemFilter, itemKey, ITEM_PRIORITIES, priorityName, priorityValue } from "@yard/shared/item";
-import { type AnyColumn, and, asc, desc, eq, ilike, inArray, isNotNull, isNull, notInArray, or, type SQL, sql } from "drizzle-orm";
+import { aliasedTable, type AnyColumn, and, asc, desc, eq, ilike, inArray, isNotNull, isNull, notInArray, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
-import { alias, item, itemRepo, object, objectLink, project, repo, user } from "../../db/schema/index.ts";
+import { alias, item, itemLabel, itemRelation, itemRepo, label, machine, object, objectLink, project, repo, run, user } from "../../db/schema/index.ts";
 import type { ItemRow } from "./write.ts";
 
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
@@ -65,6 +65,50 @@ export async function projectKeys(db: Db, ids: string[]): Promise<Map<string, st
 	return new Map(rows.map((r) => [r.id, r.key]));
 }
 
+type ItemExtras = Pick<ItemSummary, "labels" | "blockedBy" | "run">;
+
+/**
+ * What a row shows beside its fields (wave 18): its labels, the open items blocking it (`blocks` relations whose
+ * blocker is neither done nor in the trash), and its latest run with the machine's name. One query each, for a page.
+ */
+export async function itemExtras(db: Db, ids: string[]): Promise<Map<string, Required<ItemExtras>>> {
+	const out = new Map<string, Required<ItemExtras>>(ids.map((id) => [id, { labels: [], blockedBy: [], run: null }]));
+	if (ids.length === 0) return out;
+	const labels = await db
+		.select({ itemId: itemLabel.itemId, id: label.id, name: label.name, color: label.color })
+		.from(itemLabel)
+		.innerJoin(label, eq(label.id, itemLabel.labelId))
+		.where(inArray(itemLabel.itemId, ids))
+		.orderBy(asc(sql`lower(${label.name})`));
+	for (const l of labels) out.get(l.itemId)?.labels.push({ id: l.id, name: l.name, color: l.color });
+	const blocker = aliasedTable(item, "blocker");
+	const blocks = await db
+		.select({ itemId: itemRelation.toItemId, id: blocker.id, projectId: blocker.projectId, number: blocker.number })
+		.from(itemRelation)
+		.innerJoin(blocker, eq(blocker.id, itemRelation.fromItemId))
+		.where(and(inArray(itemRelation.toItemId, ids), eq(itemRelation.kind, "blocks"), isNull(blocker.deletedAt), sql`${blocker.derivedStatus} not in ('done', 'dropped')`))
+		.orderBy(asc(blocker.number));
+	const keys = await projectKeys(db, blocks.map((b) => b.projectId));
+	for (const b of blocks) out.get(b.itemId)?.blockedBy.push({ id: b.id, key: itemKey(keys.get(b.projectId) ?? null, b.number) });
+	const runs = await db
+		.selectDistinctOn([run.itemId], { itemId: run.itemId, id: run.id, number: run.number, status: run.status, machine: machine.name })
+		.from(run)
+		.leftJoin(machine, eq(machine.id, run.machineId))
+		.where(inArray(run.itemId, ids))
+		.orderBy(run.itemId, desc(run.number));
+	for (const r of runs) {
+		const e = r.itemId ? out.get(r.itemId) : undefined;
+		if (e) e.run = { id: r.id, number: r.number, status: r.status, machine: r.machine ?? null };
+	}
+	return out;
+}
+
+/** Summaries with their extras. */
+export async function itemSummaries(db: Db, rows: ItemRow[], keys: Map<string, string | null>): Promise<ItemSummary[]> {
+	const extras = await itemExtras(db, rows.map((r) => r.id));
+	return rows.map((r) => ({ ...itemSummary(r, keys.get(r.projectId) ?? null), ...extras.get(r.id) }));
+}
+
 /** The item's page: the row, its live children, and the old keys that still open it. */
 export async function itemDetail(db: Db, row: ItemRow): Promise<ItemDetail> {
 	const keys = await projectKeys(db, [row.projectId]);
@@ -73,7 +117,8 @@ export async function itemDetail(db: Db, row: ItemRow): Promise<ItemDetail> {
 	const olds = await db.select({ kind: alias.kind, scopeId: alias.scopeId, oldValue: alias.oldValue }).from(alias).where(and(eq(alias.orgId, row.orgId), eq(alias.targetKind, "item"), eq(alias.targetId, row.id)));
 	const scopeKeys = await projectKeys(db, olds.map((a) => a.scopeId).filter((s): s is string => !!s));
 	const aliases = olds.flatMap((a) => (a.kind === "item_number" && a.scopeId ? [itemKey(scopeKeys.get(a.scopeId) ?? null, Number(a.oldValue))] : a.kind === "task_number" ? [`T-${a.oldValue}`] : []));
-	return { item: itemDto(row, keys.get(row.projectId) ?? null), children: children.map((c) => itemSummary(c, childKeys.get(c.projectId) ?? null)), outputs: await itemOutputs(db, row), aliases };
+	const extras = await itemExtras(db, [row.id]);
+	return { item: { ...itemDto(row, keys.get(row.projectId) ?? null), ...extras.get(row.id) }, children: await itemSummaries(db, children, childKeys), outputs: await itemOutputs(db, row), aliases };
 }
 
 /**
@@ -121,6 +166,10 @@ const inOrNot = <T>(col: SQL | Parameters<typeof eq>[0], slot: { in: T[]; not: T
 	return parts.length ? and(...parts) : undefined;
 };
 
+/** `label:Bug,lbl_…`: one of its labels has that id or that name, case ignored. */
+const hasLabel = (values: string[]) =>
+	sql`select 1 from ${itemLabel} join ${label} on ${label.id} = ${itemLabel.labelId} where ${itemLabel.itemId} = ${item.id} and (${inArray(label.id, values)} or ${inArray(sql`lower(${label.name})`, values.map((v) => v.toLowerCase()))})`;
+
 export interface ItemListScope {
 	orgId: string;
 	/** The projects the caller may open (all of them, or the one asked for). */
@@ -159,6 +208,8 @@ export async function listItems(db: Db, scope: ItemListScope, query: ItemQuery):
 		inOrNot(item.projectId, { in: projectIds(f.project.in), not: projectIds(f.project.not) }),
 		inOrNot(item.parentId, f.parent, isNone),
 		inOrNot(item.milestoneId, f.milestone, isNone),
+		f.label.in.length ? sql`exists (${hasLabel(f.label.in)})` : undefined,
+		f.label.not.length ? sql`not exists (${hasLabel(f.label.not)})` : undefined,
 		f.due.length
 			? or(
 					...f.due.map((d) =>
@@ -179,7 +230,7 @@ export async function listItems(db: Db, scope: ItemListScope, query: ItemQuery):
 	const shown = rows.slice(0, limit);
 	const keys = new Map(scope.projects.map((p) => [p.id, p.key]));
 	const last = shown.at(-1);
-	return { items: shown.map((r) => itemSummary(r, keys.get(r.projectId) ?? null)), groups, total, nextCursor: more && last ? encodeCursor(sort.of(last), last.id) : null, invalid: f.invalid };
+	return { items: await itemSummaries(db, shown, keys), groups, total, nextCursor: more && last ? encodeCursor(sort.of(last), last.id) : null, invalid: f.invalid };
 }
 
 async function groupCounts(db: Db, scope: ItemListScope, by: NonNullable<ItemQuery["group"]>, where: SQL | undefined): Promise<ItemGroup[]> {

@@ -11,6 +11,9 @@ import {
 	FileCopies,
 	type FileCopy,
 	FileDetachRequest,
+	FileKeepRequest,
+	FileRevealRequest,
+	FileRevealResult,
 	FileMoveRequest,
 	FileMoveResult,
 	FileObject,
@@ -37,8 +40,8 @@ import {
 	TrashPutResult,
 	TrashRestoreResult,
 } from "@yard/shared/contract";
-import { FILE_VERSIONS_FEATURE, type FsEntry, PHOTOS_FEATURE, TRASH_FEATURE, type TrashedEntry } from "@yard/shared/protocol";
-import { RequestError } from "@yard/shared";
+import { FILE_VERSIONS_FEATURE, FILES_REVEAL_FEATURE, type FsEntry, PHOTOS_FEATURE, TRASH_FEATURE, type TrashedEntry } from "@yard/shared/protocol";
+import { isOrgAdmin, RequestError } from "@yard/shared";
 import { and, eq, inArray, like, or, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { item, machine, machineOrg, machinePin, machineProject, object, objectLink, syncPeerState } from "../db/schema/index.ts";
@@ -47,6 +50,7 @@ import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 import { liveRunnerWith, runnerCall } from "./objects.ts";
+import { modeOf, storagePolicy } from "./machines.ts";
 import { ensureObject, objectOfKey } from "../lib/objects.ts";
 
 const tags = ["files"];
@@ -64,6 +68,8 @@ const purge = createRoute({ method: "post", path: "/projects/{project}/files/tra
 const mkdir = createRoute({ method: "post", path: "/projects/{project}/files/folder", tags, summary: "Make a folder (refused when the name is taken)", request: { params: projectParam, body: jsonBody(FolderCreate) }, responses: { 200: jsonRes(FolderCreated), ...errorResponses } });
 const move = createRoute({ method: "post", path: "/projects/{project}/files/move", tags, summary: "Rename or move files and folders; a name already taken is refused, never replaced", request: { params: projectParam, body: jsonBody(FileMoveRequest) }, responses: { 200: jsonRes(FileMoveResult), ...errorResponses } });
 const copies = createRoute({ method: "get", path: "/projects/{project}/files/copies", tags, summary: "Which machines have a copy of a file, and how", request: { params: projectParam, query: FilePathQuery }, responses: { 200: jsonRes(FileCopies), ...errorResponses } });
+const keepRoute = createRoute({ method: "put", path: "/projects/{project}/files/keep", tags, summary: "Keep a file or folder downloaded on one machine (Keep on this Mac), or let it go back to the machine's mode", request: { params: projectParam, body: jsonBody(FileKeepRequest) }, responses: { 200: jsonRes(FileCopies), ...errorResponses } });
+const revealRoute = createRoute({ method: "post", path: "/projects/{project}/files/reveal", tags, summary: "Show a file in the file manager of the caller's computer (desktop app only)", request: { params: projectParam, body: jsonBody(FileRevealRequest) }, responses: { 200: jsonRes(FileRevealResult), ...errorResponses } });
 const versions = createRoute({ method: "get", path: "/projects/{project}/files/versions", tags, summary: "A file's versions: the commits that changed it, and a doc's snapshots in .meta/history/", request: { params: projectParam, query: FileVersionsQuery }, responses: { 200: jsonRes(FileVersions), ...errorResponses } });
 const version = createRoute({ method: "get", path: "/projects/{project}/files/versions/content", tags, summary: "The text of one version of a file", request: { params: projectParam, query: FileVersionQuery }, responses: { 200: jsonRes(FileVersionContent), ...errorResponses } });
 const restoreVersion = createRoute({ method: "post", path: "/projects/{project}/files/versions/restore", tags, summary: "Put a file back as it was at one of its versions", request: { params: projectParam, body: jsonBody(FileVersionRestore) }, responses: { 200: jsonRes(FileVersionRestored), ...errorResponses } });
@@ -226,8 +232,65 @@ export function registerFileRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(copies, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
-		const { path } = c.req.valid("query");
+		return c.json(await copiesOf(scope.workspace, c.req.valid("query").path), 200);
+	});
+
+	/**
+	 * A machine the caller may keep files on or reveal files on, for this project: their own personal machine, or (for
+	 * Keep) an org machine of the project's org when they are an org admin. Anything else is a 404, as is a machine of
+	 * another org: whether it exists is not theirs to learn.
+	 */
+	async function ownMachine(scope: Awaited<ReturnType<typeof requireWorkspace>>, machineId: string, orgMachines: boolean): Promise<typeof machine.$inferSelect> {
+		const [m] = await db.select().from(machine).where(eq(machine.id, machineId));
+		const mine = m?.scope === "personal" && m.ownerId === scope.auth.user.id;
+		const orgs = m?.scope === "org" && m.orgId === scope.org.id;
+		if (!m || (!mine && !orgs)) throw new RequestError(404, "runner_not_found");
+		if (!mine && !(orgMachines && isOrgAdmin(scope.orgRole))) throw new RequestError(403, "forbidden", orgMachines ? "Only org admins can keep files on an org machine." : "Only its owner can show files on a machine.");
+		if (m.kind === "phone") throw new RequestError(409, "phone_upload_only", "A phone only uploads; it never keeps copies.");
+		return m;
+	}
+
+	v1.openapi(keepRoute, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
+		const body = c.req.valid("json");
 		const ws = scope.workspace;
+		const m = await ownMachine(scope, body.machineId, true);
+		const path = body.path.replace(/\/+$/, "");
+		if (body.keep) {
+			const count = await db.select({ id: machinePin.id }).from(machinePin).where(and(eq(machinePin.machineId, m.id), eq(machinePin.projectId, ws.id)));
+			if (count.length >= 500) throw new RequestError(409, "too_many_pins", "This machine already keeps 500 paths of this project. Keep a folder instead of its files.");
+			// The machine joins the project's copies (as on demand until its mode says more), so its pin shows.
+			await db.insert(machineProject).values({ machineId: m.id, projectId: ws.id, keep: false }).onConflictDoNothing();
+			await db.insert(machinePin).values({ machineId: m.id, projectId: ws.id, path, createdBy: scope.auth.user.id }).onConflictDoNothing();
+		} else {
+			await db.delete(machinePin).where(and(eq(machinePin.machineId, m.id), eq(machinePin.projectId, ws.id), eq(machinePin.path, path)));
+		}
+		// The machine fetches what it now keeps, or lets go of what its mode no longer wants. Best effort: an offline
+		// machine catches up when it next syncs. Never on the project's home, which holds every file anyway.
+		if (m.id !== ws.runnerId && links.isOnline(m.id)) {
+			const [mo] = await db.select().from(machineOrg).where(and(eq(machineOrg.machineId, m.id), eq(machineOrg.orgId, ws.orgId)));
+			const [mp] = await db.select().from(machineProject).where(and(eq(machineProject.machineId, m.id), eq(machineProject.projectId, ws.id)));
+			const pins = await db.select({ path: machinePin.path }).from(machinePin).where(and(eq(machinePin.machineId, m.id), eq(machinePin.projectId, ws.id)));
+			const policy = storagePolicy(modeOf(mo), { kept: !!mp?.keep, freeBytes: m.diskFreeBytes, warnGb: scope.org.storageWarnGb, keepDays: scope.org.onDemandKeepDays, openedAt: mp?.openedAt ?? null, pins: pins.map((p) => p.path) });
+			const pull = body.keep || policy.mode === "full" || policy.mode === "newest";
+			const call = pull ? links.call(m.id, "sync.pull", { workspaceId: ws.id, policy, opened: false }, { timeoutMs: 120_000 }) : links.call(m.id, "sync.evict", { workspaceId: ws.id, policy }, { timeoutMs: 120_000 });
+			void Promise.resolve(call).catch((err: unknown) => console.warn(JSON.stringify({ tag: "file_keep_apply_failed", runnerId: m.id, workspaceId: ws.id, error: String(err instanceof Error ? err.message : err) })));
+		}
+		return c.json(await copiesOf(ws, path), 200);
+	});
+
+	v1.openapi(revealRoute, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
+		const body = c.req.valid("json");
+		const m = await ownMachine(scope, body.machineId, false);
+		if (!links.isOnline(m.id)) throw new RequestError(409, "runner_offline", `${m.displayName ?? m.name} is offline, so it can't show the file.`);
+		const caps = links.capabilities(m.id);
+		if (!caps?.desktop || !(caps.features ?? []).includes(FILES_REVEAL_FEATURE)) throw new RequestError(409, "not_desktop", "Reveal works in the Yard desktop app on the computer that has the file. Update the app to 0.74.0 or later.");
+		return c.json(await runnerCall(() => links.call(m.id, "files.reveal", { workspaceId: scope.workspace.id, path: body.path }, { timeoutMs: 15_000 })), 200);
+	});
+
+	/** Which machines have a copy of `path`, and every pin of the project. */
+	async function copiesOf(ws: Awaited<ReturnType<typeof requireWorkspace>>["workspace"], path: string): Promise<FileCopies> {
 		const kept = await db
 			.select({ id: machine.id, name: machine.name, keep: machineProject.keep, role: machineOrg.role, state: syncPeerState.state })
 			.from(machineProject)
@@ -242,8 +305,8 @@ export function registerFileRoutes(v1: App, deps: AppDeps): void {
 		const out: FileCopy[] = rows.map((r) => fileCopy({ machineId: r.id, name: r.name, role: r.role ?? "primary", home: r.id === ws.runnerId, keep: r.keep, online: links.isOnline(r.id), state: r.state ?? null, pinned: pinned(r.id) }));
 		// The home first, then full copies, then the rest; names break ties.
 		out.sort((a, b) => Number(b.home) - Number(a.home) || Number(b.role === "primary") - Number(a.role === "primary") || a.name.localeCompare(b.name));
-		return c.json({ path, copies: out }, 200);
-	});
+		return { path, copies: out, pins };
+	}
 
 	/** The object a path of the project is: a bundle's own, or the file's (made if new). */
 	async function fileObjectOf(projectId: string, path: string): Promise<{ id: string; kind: string }> {

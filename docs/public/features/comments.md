@@ -5,7 +5,7 @@ description: Comment on any item, doc, file, run, prototype or photo, or on a pl
 section: How-to
 group: Plan in docs
 order: 13
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -51,6 +51,16 @@ A comment or an answer can carry attachments. Press **Upload** for a file from t
 
 When a thread is settled, press **Resolve**. It moves to **Resolved**, marked with who resolved it, and its mentions and replies stop asking for anyone in the Inbox. **Reopen** brings it back. Answering a resolved thread reopens it too.
 
+## Reactions, muting, items and links {#thread-actions}
+
+Under each comment, press a reaction (thumbs up, heart, done, looking) to add yours; press it again to take it back. The number is how many people gave it, and yours is highlighted.
+
+The **⋯** menu at the top of a thread has:
+
+- **Copy link to thread** puts a link on the clipboard that opens this thread.
+- **Make item** makes an item in the project from the thread's first comment. **Make item** under a comment makes one from that comment. The first line becomes the title, and the description has the comment's words and a link back to the thread. A message says the new item's key.
+- **Mute thread** stops notifications from the thread for you: answers and `@` mentions in it no longer reach your Inbox or email. **Unmute thread** turns them back on. Muting only affects you.
+
 ## Editing and deleting
 
 **Edit** and **Delete** sit next to your own comments. When the last comment of a thread is deleted, the thread goes too. Project owners can delete anyone's comment.
@@ -59,8 +69,8 @@ When a thread is settled, press **Resolve**. It moves to **Resolved**, marked wi
 
 | Role | Can do |
 | --- | --- |
-| Owner and Editor | Read, start and answer threads, resolve and reopen. |
-| Viewer | Read every thread. |
+| Owner and Editor | Read, start and answer threads, react, make items, resolve and reopen. |
+| Viewer | Read every thread, and mute or copy links to them. |
 | Not in the project | Nothing: threads are not visible. |
 
 Roles are explained in [sharing and roles](sharing-and-roles.md). New comments, answers and resolved threads appear for everyone who has the object open, without reloading.

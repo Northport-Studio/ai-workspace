@@ -5,9 +5,11 @@ description: The Code app opens a project's home, its worktrees and its referenc
 section: How-to
 group: Run a project
 order: 28
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/routes/(app)/*/*/code/**
+  - apps/web/src/lib/project/start-requests.ts
+  - apps/api/src/v1/items.ts
   - apps/web/src/lib/code/**
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/conflicts/**
@@ -53,6 +55,10 @@ The panel under the editor has three tabs. Open it with the terminal button in t
 - **Problems** lists the errors and warnings in the open files and the failures of the project's last test runs. Press a row to open the file at that line, or `F8` to go to the next one. While an agent is fixing some of them, the row says so, with **Open run**.
 - **Terminal** is a shell on the project's machine, started in the worktree on screen. Its title says where it is: the machine, the folder and the branch. Add more with **New terminal**. See [terminals](terminals.md).
 - **Git** shows the worktree's branch and how far it is from its base, and every uncommitted change as a diff. **Compare with main** shows the whole branch instead. **Push** sends the commits (it waits until everything is committed), and **Open PR** opens a pull request, or the pull request once there is one. **Open in editor** on a file opens it in a tab.
+
+### Make an item from a branch or pull request {#make-item}
+
+**Make item** in the Git tab starts an item from the worktree's branch, or from its pull request once there is one. The new-item dialog opens with the title and description filled in: the pull request's title or the branch name, where it goes, and its latest commits. Change them if you need to, then make the item. Its **Linked** panel lists the pull request or branch under **Started from**.
 
 ## Conflicts
 

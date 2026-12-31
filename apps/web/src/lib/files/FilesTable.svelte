@@ -35,6 +35,7 @@
 		expanded = new Set(),
 		summary = () => null,
 		sync = null,
+		syncOf = null,
 		repoOf = () => null,
 		hint = null,
 		onselectionchange,
@@ -67,6 +68,8 @@
 		summary?: (row: FolderRow) => string | null;
 		/** Where the open folder is kept: the same for each of its entries (`sync.ts`). */
 		sync?: SyncLook | null;
+		/** One row's own state, where a Keep makes it differ from the folder's (`sync.ts` rowSync); `sync` for each when not given. */
+		syncOf?: ((path: string) => SyncLook | null) | null;
 		/** The repository a folder holds, if any. */
 		repoOf?: (row: FolderRow) => RepoMark | null;
 		/** The foot under the rows while `.yard` is hidden: its apps' links. */
@@ -163,8 +166,9 @@
 					{row.dir ? "—" : formatBytes(row.size, "0 B")}
 				{:else if column.key === "modified"}
 					{modifiedText(row.mtimeMs)}
-				{:else if sync}
-					<span class="p-where {sync.where}" data-files-row-sync={sync.where}><Icon name={sync.icon} size="sm" />{sync.label}</span>
+				{:else if (syncOf ?? (() => sync))(row.path)}
+					{@const look = (syncOf ?? (() => sync))(row.path)!}
+					<span class="p-where {look.where}" title={look.label} data-files-row-sync={look.key}><Icon name={look.icon} size="sm" />{look.label}</span>
 				{:else}
 					<span class="p-c3">—</span>
 				{/if}

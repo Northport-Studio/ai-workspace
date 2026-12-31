@@ -26,6 +26,7 @@
 	import { commands } from "#lib/commands/registry.svelte.ts";
 	import DeployPanel from "#lib/apps/DeployPanel.svelte";
 	import RunnerTiles from "#lib/apps/RunnerTiles.svelte";
+	import { wakeMachine } from "#lib/machines/wake.ts";
 	import { DeployState, STOP_AFTER_DAYS } from "#lib/apps/deploy.svelte.ts";
 	import { HostedAppsState } from "#lib/apps/hosted.svelte.ts";
 	import type { Notice } from "#lib/files/folder.svelte.ts";
@@ -190,7 +191,7 @@
 			<EmptyState title="No such project" icon="folder-open">There is no project “{scope}” in this org, or you cannot open it.</EmptyState>
 		{:else}
 			<div class="stack">
-				<RunnerTiles runners={hosted.runners} selected={hosted.runnerFilter} counts={(id) => hosted.counts(id)} onpick={(id) => hosted.filterRunner(id)} />
+				<RunnerTiles runners={hosted.runners} selected={hosted.runnerFilter} counts={(id) => hosted.counts(id)} onpick={(id) => hosted.filterRunner(id)} onwake={(r) => org.org && void wakeMachine(r.id, org.org.id)} />
 				<AppsList
 					apps={hosted.shown}
 					selected={hosted.selected}

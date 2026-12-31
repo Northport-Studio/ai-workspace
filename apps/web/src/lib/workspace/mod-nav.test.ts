@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { ActiveMod, ModNavRow } from "@yard/shared/contract";
-import { atPage, badgeText, modulesUsed, navKey, navRows, placeRows, viewKey, withPlacement } from "./mod-nav.ts";
+import { atPage, badgeText, countBadges, modulesUsed, navKey, navRows, placeRows, viewKey, withPlacement } from "./mod-nav.ts";
 
 const row = (fields: Record<string, unknown>) => ModNavRow.parse({ label: "Row", page: "/row", ...fields });
 const mod = (id: string, nav: ModNavRow[], extra: Record<string, unknown> = {}) => ActiveMod.parse({ id, name: id, version: "1.0.0", needs: [], kinds: [], actions: [], views: [], elements: [], nav, ...extra });
@@ -35,6 +35,15 @@ describe("navRows", () => {
 		expect(badgeText(one!.badge)).toBe("2");
 		expect(badgeText({ count: 0, note: "healthy" })).toBe("healthy");
 		expect(badgeText(undefined)).toBeUndefined();
+	});
+
+	test("a row that asks for a badge gets its mod's count from the sidebar's counts", () => {
+		const mods = [mod("studio", [row({ id: "studio", badge: { kind: "showcase", where: "Status.state:new" } })]), mod("plain", [row({ id: "plain" })]), mod("quiet", [row({ id: "quiet", badge: { kind: "x" } })])];
+		const counts: Record<string, number> = { studio: 3, plain: 5, quiet: 0 };
+		const badges = countBadges(mods, (app) => counts[app] ?? 0);
+		expect(badges).toEqual({ [navKey("studio", "studio")]: { count: 3 } });
+		const rows = navRows(mods, "", null, badges);
+		expect(rows.map((r) => badgeText(r.badge))).toEqual(["3", undefined, undefined]);
 	});
 });
 

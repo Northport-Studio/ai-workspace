@@ -5,11 +5,12 @@ description: Every piece of work in a project is an item with a key (AL-12). Lis
 section: How-to
 group: Run a project
 order: 26
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/routes/(app)/*/*/items/**
   - apps/web/src/lib/items/**
   - apps/api/src/v1/items.ts
+  - apps/api/src/v1/labels.ts
   - apps/api/src/v1/item-work.ts
 ---
 
@@ -29,6 +30,20 @@ The sidebar has the views: **All items**, **My items**, **Active** and **Backlog
 
 **New item** adds a row at the top of the list: type a title and press Enter.
 
+A row also shows:
+
+- its **labels**, as coloured tags;
+- **Blocked by AL-9** when another open item blocks it;
+- its latest run and where that ran, for example `run #1192 · gpu-box`.
+
+## Labels
+
+Labels sort items across projects. An **org label** is offered in every project. A **project label** is offered only in its own project.
+
+On an item's page, click **Label** to pick labels from the menu. **New label…** makes a label, for this project or for every project, and puts it on the item. Filter on labels with `label:bug`, or leave them out with `-label:bug`.
+
+Anyone in the org can see the labels. To make or change a project label you must be able to edit that project. To make or change an org label you must be an org editor.
+
 ## Plan it
 
 The box above the list says *Describe the work, and an agent plans it for you to approve*. Write what you want and click **Plan it**: an item is made, an agent writes its plan, and the item waits on you on its **Plan** tab.
@@ -41,7 +56,7 @@ An item's page (`/<org>/AL/items/AL-12`) has its title, status, priority and who
 | --- | --- |
 | **Conversation** | The chat with the agent on the item: what it did, its questions, your replies. |
 | **Plan** | The plan the agent wrote and its done criteria. **Approve plan and run** lets the agent build it; **Request changes** sends a note and the agent plans again. |
-| **Changes** | The files the work changed, as a diff. |
+| **Changes** | The files the work changed, as a diff. **Make item** starts a new item from the branch, or from its pull request once there is one. |
 | **Outputs**, **Preview** | What the work made, and the app it runs when there is one. |
 | **Terminals**, **Runs** | The item's terminals, and every run of its agent and its tests. |
 | **Canvas**, **More** | The item's canvas, and under **More** its **Context**, **Files**, **Screens**, **Children** (sub-items), **Crew** and **Mods**. |

@@ -13,7 +13,7 @@ covers:
   - apps/api/src/v1/tests.ts
   - apps/runner/src/tests/*.ts
   - packages/shared/src/tests/*.ts
-  - packages/shared/ui/container/CriterionNote.svelte
+  - packages/shared/ui/work/CriterionNote.svelte
   - apps/web/src/lib/editor/criteria-notes.ts
   - apps/web/src/lib/code/baseline-line.ts
   - apps/web/src/lib/canvas/repo-block-menu.ts

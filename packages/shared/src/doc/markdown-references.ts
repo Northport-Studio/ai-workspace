@@ -4,6 +4,7 @@
  */
 import { isReferenceKind, isReferenceTarget, type Reference } from "./schema.ts";
 import { createMarkdown } from "../markdown.ts";
+import { mathPlugin } from "./math.ts";
 
 // CommonMark plus what GFM adds that the schema can hold: strikethrough, pipe tables and bare web addresses as links.
 // Images inside a sentence or from the web have no node in the schema: they stay as literal text instead of failing the parse.
@@ -12,6 +13,8 @@ export const md = createMarkdown({ preset: "commonmark", linkify: true, images: 
 md.linkify.set({ fuzzyLink: false, fuzzyEmail: false, fuzzyIP: false });
 // Links are found in text that is already read (the core rule). The inline rule reads the raw source and would take a backslash that escapes the next character into the address.
 md.inline.ruler.disable("linkify");
+// `$…$` and `$$…$$`: math (`math.ts`).
+mathPlugin(md);
 /** Reads the one image an own-line `![title](path)` is; the main parser leaves images alone. */
 export const imageMd = createMarkdown({ preset: "commonmark" });
 

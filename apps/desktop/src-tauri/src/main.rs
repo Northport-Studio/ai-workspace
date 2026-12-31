@@ -181,8 +181,10 @@ fn set_web_window(app: AppHandle, on: bool) -> Result<(), String> {
 
 /// Opens the web app: in the browser, or in the "Yard" window when `window` is set. A `command` (a web registry id,
 /// `palette.search`) goes to an open "Yard" window as a `yard-command` event; a new window only loads the address.
+/// `machine` is this computer's runner: the window's pages read it as `window.__YARD_DESKTOP__`, for "Keep on this
+/// Mac" and Reveal in Files.
 #[tauri::command]
-fn open_web(app: AppHandle, url: String, window: bool, command: Option<String>) -> Result<(), String> {
+fn open_web(app: AppHandle, url: String, window: bool, command: Option<String>, machine: Option<String>) -> Result<(), String> {
     let parsed: tauri::Url = url.parse().map_err(|_| "not an address".to_string())?;
     if parsed.scheme() != "https" && parsed.scheme() != "http" {
         return Err("only web addresses open".into());
@@ -203,7 +205,9 @@ fn open_web(app: AppHandle, url: String, window: bool, command: Option<String>) 
         let _ = w.set_focus();
         return Ok(());
     }
+    let desktop = serde_json::json!({ "machineId": machine, "os": std::env::consts::OS });
     WebviewWindowBuilder::new(&app, "web", WebviewUrl::External(parsed))
+        .initialization_script(&format!("window.__YARD_DESKTOP__ = Object.freeze({desktop});"))
         .title("Yard")
         .inner_size(1280.0, 820.0)
         .min_inner_size(400.0, 560.0)

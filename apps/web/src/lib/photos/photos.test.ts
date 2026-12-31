@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Album, Photo } from "@yard/shared/contract";
 import type { PhotosClient } from "./photos-client.ts";
-import { aspectOf, durationText, groupByDay, justify, placeFromParams, placeQuery, PhotosState, type PhotosPlace } from "./photos.svelte.ts";
+import { aspectOf, dayPlace, durationText, groupByDay, justify, placeFromParams, placeQuery, PhotosState, type PhotosPlace } from "./photos.svelte.ts";
 
 const photo = (id: string, over: Partial<Photo> = {}): Photo => ({
 	id,
@@ -20,6 +20,8 @@ const photo = (id: string, over: Partial<Photo> = {}): Photo => ({
 	favourites: 0,
 	deleted: false,
 	addedAt: "2026-12-14T12:00:00Z",
+	source: null,
+	place: null,
 	...over,
 });
 
@@ -57,6 +59,14 @@ describe("photos helpers", () => {
 		const now = new Date("2026-12-15T09:00:00");
 		const days = groupByDay([photo("a", { takenAt: "2026-12-13T10:00:00" }), photo("b", { takenAt: "2026-12-15T08:00:00" }), photo("c", { takenAt: "2026-12-14T08:00:00" })], "taken", now);
 		expect(days.map((d) => d.label)).toEqual(["Today", "Yesterday", "Sunday 13 December"]);
+	});
+
+	test("a day's place is the one most of its photos say, with how many others", () => {
+		const at = (id: string, place: string | null) => photo(id, { takenAt: "2026-12-15T08:00:00", place });
+		expect(dayPlace([at("a", "Bergen, Norway"), at("b", "Bergen, Norway"), at("c", "Voss, Norway"), at("d", null)])).toBe("Bergen, Norway and 1 more");
+		expect(dayPlace([at("a", "Oslo, Norway")])).toBe("Oslo, Norway");
+		expect(dayPlace([at("a", null)])).toBeNull();
+		expect(groupByDay([at("a", "Oslo, Norway")], "taken", new Date("2026-12-15T09:00:00"))[0]!.place).toBe("Oslo, Norway");
 	});
 
 	test("justified rows fill the width but the last keeps its height", () => {

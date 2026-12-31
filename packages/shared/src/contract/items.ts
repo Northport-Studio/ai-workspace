@@ -21,6 +21,31 @@ export type ItemStoredStatus = z.infer<typeof ItemStoredStatus>;
 /** `SHED-41`. */
 export const ItemKey = z.string().regex(/^[A-Za-z][A-Za-z0-9]{1,5}-\d{1,9}$/).meta({ id: "ItemKey" });
 
+/** An org's or a project's label (wave 18); `color` picks `--label-1…10`. */
+export const Label = z
+	.object({
+		id: z.string(),
+		/** Null: the whole org's; else only that project's items may carry it. */
+		projectId: z.string().nullable(),
+		name: z.string(),
+		color: z.number().int().min(1).max(10),
+	})
+	.meta({ id: "Label" });
+export type Label = z.infer<typeof Label>;
+const LabelName = z.string().trim().min(1).max(40);
+export const LabelCreate = z.object({ name: LabelName, color: z.number().int().min(1).max(10).optional(), projectId: z.string().nullable().optional() }).meta({ id: "LabelCreate" });
+export type LabelCreate = z.infer<typeof LabelCreate>;
+export const LabelPatch = z.object({ name: LabelName.optional(), color: z.number().int().min(1).max(10).optional() }).meta({ id: "LabelPatch" });
+export type LabelPatch = z.infer<typeof LabelPatch>;
+export const LabelList = z.object({ labels: z.array(Label) }).meta({ id: "LabelList" });
+export type LabelList = z.infer<typeof LabelList>;
+
+/** The item's latest run on the run index: "run #1201 · gpu-box". */
+export const ItemRunRef = z
+	.object({ id: z.string(), number: z.number().int(), status: z.string(), machine: z.string().nullable() })
+	.meta({ id: "ItemRunRef" });
+export type ItemRunRef = z.infer<typeof ItemRunRef>;
+
 /** One row of a list. */
 export const ItemSummary = z
 	.object({
@@ -45,6 +70,12 @@ export const ItemSummary = z
 		dueOn: z.string().nullable(),
 		/** Its box (the old container) once work started: the list's rows read the agent's step, progress and diff from it. */
 		containerId: z.string().nullable().optional(),
+		/** Its labels, by name. */
+		labels: z.array(Label.pick({ id: true, name: true, color: true })).optional(),
+		/** Open items that block it (`blocks` relations whose blocker is not done): merging waits on them. */
+		blockedBy: z.array(z.object({ id: z.string(), key: z.string() })).optional(),
+		/** Its latest run, and where it ran. */
+		run: ItemRunRef.nullable().optional(),
 		/** Set while the item is in the trash. */
 		deletedAt: z.string().nullable(),
 		createdAt: z.string(),
@@ -156,6 +187,13 @@ export const ItemCreate = z
 		assigneeAgentId: z.string().nullable().optional(),
 		milestoneId: z.string().nullable().optional(),
 		dueOn: DueOn.nullable().optional(),
+		/** Its description (markdown): what the work is. The agent reads it as the instructions when work starts. */
+		body: z.string().max(100_000).optional(),
+		/**
+		 * What it was made from, linked `started_from` (the Linked panel's "Started from"): an entity key, such as a
+		 * repository at a branch or pull request (`repo:<id>@<id>:pr:12`) or a chat message. `title` names it there.
+		 */
+		from: z.object({ key: z.string().min(3).max(500), title: z.string().max(300).optional() }).optional(),
 	})
 	.meta({ id: "ItemCreate" });
 export type ItemCreate = z.infer<typeof ItemCreate>;
@@ -172,6 +210,8 @@ export const ItemPatch = z
 		dueOn: DueOn.nullable().optional(),
 		/** The repositories its box works in (each mounted in the project); kept once its box is made. */
 		repoIds: z.array(z.string().max(64)).max(20).optional(),
+		/** Its whole label set: the org's labels or its project's. */
+		labelIds: z.array(z.string().max(64)).max(20).optional(),
 	})
 	.meta({ id: "ItemPatch" });
 export type ItemPatch = z.infer<typeof ItemPatch>;

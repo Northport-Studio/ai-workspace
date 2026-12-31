@@ -16,9 +16,11 @@
 		phone?: boolean;
 		/** A file's name was pressed: the editor opens it. */
 		onopenfile?: (path: string) => void;
+		/** Make item from this branch, or its pull request once there is one (the Start work dialog, `gitItemRequest`). */
+		onmakeitem?: () => void;
 	}
 
-	let { git, readOnly = false, phone = false, onopenfile }: Props = $props();
+	let { git, readOnly = false, phone = false, onopenfile, onmakeitem }: Props = $props();
 	const statusOf = (file: GitFileChange): DiffFileStatus => (file.status === "U" ? "A" : file.status);
 	const compare = $derived(git.selected !== "uncommitted");
 	const pr = $derived(git.pr);
@@ -37,6 +39,9 @@
 		{/if}
 		<Segmented items={options} value={compare ? "all" : "uncommitted"} size="sm" role="radio" label="What the diff shows" onchange={(value: string) => git.select(value)} />
 		<span class="grow"></span>
+		{#if onmakeitem}
+			<Button size="sm" variant="ghost" disabled={!git.status} title={pr ? `Make an item from PR #${pr.number}` : "Make an item from this branch"} onclick={onmakeitem} data-git-make-item><Icon name="plus" size={14} />Make item</Button>
+		{/if}
 		{#if !readOnly}
 			<Button size="sm" variant="secondary" loading={git.busy === "push"} disabled={!!git.busy || git.dirty > 0} onclick={() => void git.push()}><Icon name="upload" size={14} />Push{#if git.unpushed}&nbsp;{git.unpushed}{/if}</Button>
 			{#if pr}

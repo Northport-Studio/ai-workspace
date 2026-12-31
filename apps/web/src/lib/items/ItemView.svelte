@@ -15,6 +15,7 @@
 	import { agentSettingsHrefs, menuChoices, type StartWorkState } from "#lib/patterns/start-work.svelte.ts";
 	import SetupFailureDetails from "#lib/project/SetupFailureDetails.svelte";
 	import type { TerminalList } from "#lib/terminal/list.svelte.ts";
+	import type { WorktreeGit } from "#lib/code/git.svelte.ts";
 	import ChangesTab from "./ChangesTab.svelte";
 	import ItemReposPicker from "./ItemReposPicker.svelte";
 	import ItemStatusIcon from "./ItemStatusIcon.svelte";
@@ -26,7 +27,9 @@
 	import { readOnlyPlan, type PlanView } from "./plan.svelte.ts";
 	import PreviewTab from "./PreviewTab.svelte";
 	import TerminalsTab from "./TerminalsTab.svelte";
-	import { agentBadge, PRIORITY_MARKS, reasonLabel, shortAgo, STATUS_MARKS } from "./format.ts";
+	import { agentBadge, PRIORITY_MARKS, reasonLabel, runLabel, shortAgo, STATUS_MARKS } from "./format.ts";
+	import ItemLabelsPicker from "./ItemLabelsPicker.svelte";
+	import type { ItemLabels } from "./item-labels.svelte.ts";
 	import type { ItemRepos } from "./item-repos.svelte.ts";
 	import type { ItemPageState } from "./item.svelte.ts";
 	import { overflowTabs, shownTabs, TAB_LABELS, tabValue, type MoreTab as MoreTabId } from "./tabs.ts";
@@ -37,6 +40,8 @@
 		start?: StartWorkState | null;
 		/** The repositories its box checks out (`ItemRepos`), made by the page; null leaves them out of the head. */
 		repos?: ItemRepos | null;
+		/** Its labels (`ItemLabels`), made by the page; null leaves them out of the head. */
+		labels?: ItemLabels | null;
 		/** The head's repositories picker drawn open (the catalog). */
 		reposOpen?: boolean;
 		/** In the list's split detail: a compact head with Open full page and Close. */
@@ -68,6 +73,8 @@
 		outputs?: ItemOutputsView | null;
 		tests?: RunCardTests | null;
 		onfollowup?: (title: string, detail: string) => void;
+		/** Make item on the Changes tab: a new item from the repository's branch, or its pull request. */
+		onmakeitem?: (git: WorktreeGit) => void;
 		ontab: (value: string | null) => void;
 		onstart?: () => void;
 		oncopy?: () => void;
@@ -87,7 +94,7 @@
 		onstopagent?: () => void;
 	}
 
-	let { page, start = null, repos = null, reposOpen = false, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false, onlink, editorHref = null, projects = [], onmoveproject, onstopagent }: Props = $props();
+	let { page, start = null, repos = null, labels = null, reposOpen = false, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, onmakeitem, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false, onlink, editorHref = null, projects = [], onmoveproject, onstopagent }: Props = $props();
 	let startSheet = $state(false); // ui-state: the phone's Start work sheet is open
 	const planView = $derived(plan ?? readOnlyPlan(page.container));
 
@@ -216,7 +223,10 @@
 					<span class="p-c3">· {reasonLabel(item.statusReason)}{item.statusOverride ? " · set by hand" : ""}</span>
 					{#if agent}<Badge tone={agent.tone} icon={agent.pulse ? "loader-circle" : "bot"}>{agent.label}</Badge>{/if}
 					{#if priority?.icon}<Badge tone={priority.tone === "danger" ? "danger" : priority.tone === "warning" ? "warning" : "neutral"} icon={priority.icon}>{priority.label}</Badge>{/if}
+					{#if item.blockedBy?.length}<span class="wk-blocked" title={`Merge waits on ${item.blockedBy.map((b) => b.key).join(", ")}`} data-item-blocked><Icon name="circle-slash" size={12} />Blocked by {item.blockedBy.map((b) => b.key).join(", ")}</span>{/if}
+					{#if labels}<ItemLabelsPicker {labels} />{/if}
 					<span class="grow"></span>
+					{#if item.run}<span class="p-c3 p-sm p-num" data-item-run>{runLabel(item.run)}</span>{/if}
 					{#if repos && !page.deleted}<ItemReposPicker {repos} org={shellState?.org?.id ?? ""} open={reposOpen} />{/if}
 					{#if !page.deleted}
 						{#if start && !page.closed && !working && phone}
@@ -316,7 +326,7 @@
 			{:else if page.tab === "plan"}
 				<PlanTab plan={planView} {onanswer} />
 			{:else if page.tab === "changes"}
-				{#if page.changes}<ChangesTab changes={page.changes} canEdit={!page.deleted} {phone} focusConflict={appPage.url.searchParams.get("conflict")} />{:else}<EmptyState title="No worktree" icon="git-compare">This item has no box with a repository, so there are no changes to show.</EmptyState>{/if}
+				{#if page.changes}<ChangesTab changes={page.changes} canEdit={!page.deleted} {phone} {onmakeitem} focusConflict={appPage.url.searchParams.get("conflict")} />{:else}<EmptyState title="No worktree" icon="git-compare">This item has no box with a repository, so there are no changes to show.</EmptyState>{/if}
 			{:else if page.tab === "outputs"}
 				<OutputsTab outputs={page.detail?.outputs ?? null} {fileHref} view={outputs} {tests} canEdit={!page.deleted} {onfollowup} />
 			{:else if page.tab === "preview" && !previewOn}

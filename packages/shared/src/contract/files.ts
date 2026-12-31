@@ -198,8 +198,32 @@ export const FileCopy = z
 	})
 	.meta({ id: "FileCopy" });
 export type FileCopy = z.infer<typeof FileCopy>;
-export const FileCopies = z.object({ path: z.string(), copies: z.array(FileCopy) }).meta({ id: "FileCopies" });
+/** A path kept downloaded on one machine ("Keep on this Mac"): a file, or a folder and everything in it. */
+export const FilePin = z.object({ machineId: z.string(), path: z.string() }).meta({ id: "FilePin" });
+export type FilePin = z.infer<typeof FilePin>;
+export const FileCopies = z
+	.object({
+		path: z.string(),
+		copies: z.array(FileCopy),
+		/** Every pin of the project, on every machine (since 0.74.0): Files marks a row kept on this machine. */
+		pins: z.array(FilePin).default([]),
+	})
+	.meta({ id: "FileCopies" });
 export type FileCopies = z.infer<typeof FileCopies>;
+
+/** Keep a path on a machine (`keep: true`), or let it go back to the machine's mode. The caller manages the machine. */
+export const FileKeepRequest = z
+	.object({ machineId: z.string().min(1).max(64), path: FolderPath.refine((p) => p !== "", "a path"), keep: z.boolean() })
+	.meta({ id: "FileKeepRequest" });
+export type FileKeepRequest = z.infer<typeof FileKeepRequest>;
+
+/** Show a file in the file manager of a machine running the desktop app (its owner only). */
+export const FileRevealRequest = z
+	.object({ machineId: z.string().min(1).max(64), path: FolderPath.refine((p) => p !== "", "a path") })
+	.meta({ id: "FileRevealRequest" });
+export type FileRevealRequest = z.infer<typeof FileRevealRequest>;
+export const FileRevealResult = z.object({ shown: z.literal(true) }).meta({ id: "FileRevealResult" });
+export type FileRevealResult = z.infer<typeof FileRevealResult>;
 
 export const FileVersionsQuery = z
 	.object({ path: FolderPath.refine((p) => p !== "", "a path"), limit: z.coerce.number().int().min(1).max(200).default(20) })

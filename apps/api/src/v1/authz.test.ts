@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, run, object, automation, automationRun, loginVaultEntry, photo, projectTemplate, research, researchExample, integration, app as hostedApp } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, label, run, object, automation, automationRun, loginVaultEntry, photo, projectTemplate, research, researchExample, integration, app as hostedApp } from "../db/schema/index.ts";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowBundle, FlowStep } from "@yard/shared/contract";
@@ -17,6 +17,7 @@ import { createTestApp, type TestApp, type TestUser } from "../testing/harness.t
 import { createEntity } from "../lib/entities/store.ts";
 import { FEATURE_DEFS, FEATURES, type FeatureKey } from "@yard/shared/mod";
 import { featureOfApiRoute } from "../lib/features.ts";
+import { projectAliasOf } from "./project-aliases.ts";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
 type Policy =
@@ -325,6 +326,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}/machines": { policy: "org.member" },
 	"PATCH /v1/runners/{id}/storage": { policy: "org.admin", body: { org: "", mode: "full" } },
 	"PUT /v1/runners/{id}/keep": { policy: "org.admin", body: { org: "", projectIds: [] } },
+	// Wake-on-LAN: the runner never said how to wake it, so an admin gets past the gate to a 409 no_wake_address.
+	"POST /v1/runners/{id}/wake": { policy: "org.admin", body: { org: "" } },
 	"PATCH /v1/orgs/{org}/machine-policy": { policy: "org.admin", body: { warnGb: 50 } },
 	// Org members (not org viewers or guests): an admin's code adds an org machine, a member's a personal one.
 	"POST /v1/orgs/{org}/machine-codes": { policy: "org.member", body: { name: "authz-box" } },
@@ -803,6 +806,9 @@ const ROUTES: Record<string, Route> = {
 	// Only the author changes a comment and only the author or a workspace owner deletes it (comments.test.ts): here only strangers are checked.
 	"PATCH /v1/comments/{id}": { policy: "ws.view", body: { body: "Edited" }, skipAllowed: true },
 	"DELETE /v1/comments/{id}": { policy: "ws.view", skipAllowed: true },
+	"POST /v1/comments/{id}/reactions": { policy: "ws.edit", body: { reaction: "thumbs-up" } },
+	// Muting is the reader's own: anyone who reads the thread mutes it for themselves.
+	"PUT /v1/comment-threads/{id}/mute": { policy: "ws.view", body: { muted: true } },
 	"GET /v1/workspaces/{ws}/sheets": { policy: "ws.view" },
 	// The sample sheet (a document of docs kept apart) is open to the whole workspace: renaming it takes edit rights; its access and members, and deleting, take an owner (or the creator).
 	"PATCH /v1/sheets/{id}": { policy: "ws.edit", body: { name: "Dev" } },
@@ -1110,6 +1116,11 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/projects/{project}/items/import": { policy: "ws.edit", body: { text: "title\nAuthz imported" } },
 	"GET /v1/orgs/{org}/items/{ref}": { policy: "ws.view" },
 	"PATCH /v1/items/{id}": { policy: "ws.edit", body: { priority: "high" } },
+	// Labels (w18 F2): anyone in the org reads them; a project's label is changed by those who edit the project.
+	"GET /v1/orgs/{org}/labels": { policy: "org.member" },
+	"POST /v1/orgs/{org}/labels": { policy: "ws.edit", body: { name: "Authz label", projectId: "set in beforeAll" } },
+	"PATCH /v1/labels/{id}": { policy: "ws.edit", body: { color: 3 } },
+	"DELETE /v1/labels/{id}": { policy: "ws.edit" },
 	"POST /v1/items/{id}/move-project": { policy: "ws.edit" },
 	"DELETE /v1/items/{id}": { policy: "ws.edit" },
 	"POST /v1/items/{id}/restore": { policy: "ws.edit" },
@@ -1154,6 +1165,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/projects/{project}/files/folder": { policy: "ws.edit", body: { path: "shed/new" } },
 	"POST /v1/projects/{project}/files/move": { policy: "ws.edit", body: { moves: [{ from: "shed/old.md", to: "shed/new.md" }] } },
 	"GET /v1/projects/{project}/files/copies": { policy: "ws.view", query: "path=shed/old.md" },
+	// Keep on this Mac and Reveal: on the member's own computer (its machine id is filled in below); anyone else's is a 404. Reveal ends at 409 runner_offline.
+	"PUT /v1/projects/{project}/files/keep": { policy: "mine", body: { machineId: "", path: "shed", keep: true } },
+	"POST /v1/projects/{project}/files/reveal": { policy: "mine", body: { machineId: "", path: "shed/old.md" } },
 	"GET /v1/projects/{project}/files/versions": { policy: "ws.view", query: "path=shed/old.md" },
 	"GET /v1/projects/{project}/files/versions/content": { policy: "ws.view", query: "path=shed/old.md&version=0123456789abcdef0123456789abcdef01234567" },
 	"POST /v1/projects/{project}/files/versions/restore": { policy: "ws.edit", body: { path: "shed/old.md", version: "0123456789abcdef0123456789abcdef01234567" } },
@@ -1260,6 +1274,13 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/vault/logins/{id}": { policy: "org.admin" },
 };
 
+// A `/v1/projects/{ws}/…` alias (v1/project-aliases.ts) is the same route: it shares the row of the one it aliases.
+for (const [key, route] of Object.entries(ROUTES)) {
+	const [method, path] = key.split(" ") as [string, string];
+	const alias = projectAliasOf(path);
+	if (alias) ROUTES[`${method} ${alias}`] = route;
+}
+
 /** Not in the document and not behind a session: each authenticates its caller another way. */
 const SELF_AUTHENTICATING = [
 	"GET /v1/github/app/installed", // single-use signed state
@@ -1271,7 +1292,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found", "view_not_found", "pin_not_found", "thread_not_found", "offer_not_found", "folder_not_found", "item_not_found", "object_not_found", "relation_not_found", "queue_entry_not_found", "project_not_found", "photo_not_found", "album_not_found", "automation_not_found", "login_not_found", "research_not_found", "example_not_found"]);
+const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found", "view_not_found", "pin_not_found", "thread_not_found", "offer_not_found", "folder_not_found", "item_not_found", "object_not_found", "relation_not_found", "queue_entry_not_found", "project_not_found", "photo_not_found", "album_not_found", "automation_not_found", "login_not_found", "research_not_found", "example_not_found", "label_not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -1480,6 +1501,8 @@ beforeAll(async () => {
 	ids.account = account.id;
 	ids["id@items"] = await add(item, { orgId, projectId: ws, number: 900, title: "Authz item" });
 	ids.ref = ids["id@items"];
+	ids["id@labels"] = await add(label, { orgId, projectId: ws, name: "Authz fixture", createdBy: owner.id });
+	(ROUTES["POST /v1/orgs/{org}/labels"]!.body as { projectId: string }).projectId = ws;
 	const other = await add(item, { orgId, projectId: ws, number: 901, title: "Authz other item" });
 	const waiting = await add(item, { orgId, projectId: ws, number: 902, title: "Authz waiting item" });
 	ROUTES["POST /v1/items/{id}/relations"]!.body = { to: other, kind: "relates" };
@@ -1514,6 +1537,8 @@ beforeAll(async () => {
 	(ROUTES["POST /v1/orgs/{org}/built-integrations"]!.body as { project: string }).project = ws;
 	(ROUTES["PATCH /v1/runners/{id}/storage"]!.body as { org: string }).org = ids.org!;
 	(ROUTES["PUT /v1/runners/{id}/keep"]!.body as { org: string }).org = ids.org!;
+	(ROUTES["POST /v1/runners/{id}/wake"]!.body as { org: string }).org = ids.org!;
+	for (const key of ["PUT /v1/projects/{project}/files/keep", "POST /v1/projects/{project}/files/reveal"]) (ROUTES[key]!.body as { machineId: string }).machineId = ids["id@me-runners"]!;
 	// Some sixty rows and calls: a few seconds, more when every core runs a test file.
 }, 30_000);
 afterAll(() => t.close());

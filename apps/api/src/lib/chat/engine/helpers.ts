@@ -1,4 +1,4 @@
-import { memoryKillText } from "@yard/shared";
+import { formatDuration, memoryKillText } from "@yard/shared";
 import { keepsDocs, DEFAULT_FILING_RULES, docSlugs, folderCounts, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
 import type { ChatQuestion } from "@yard/shared/chat";
 import type { AgentChoice, AgentLimitWindow, AgentTodo, BackgroundProcess, ChatBackgroundProcess, ChatActivity, ChatLoadNotice, ChatMemoryNotice, ChatSubagent, ChatSummary, ChatContextDoc, ChatContextLink, ContextEntity, ChatFromChat, ChatPlace, ChatScopeKind, PrototypePrefs, QueueReason } from "@yard/shared/contract";
@@ -110,14 +110,8 @@ export const isCliShell = (p: { id: string }) => p.id.includes(":task:");
 /** The list without the CLI shells of turns that are gone: only the live turn (if any) still has its CLI to end them. */
 export const withoutStaleShells = <T extends { id: string; turnId: string }>(list: T[], liveTurnId: string | null) => list.filter((p) => !isCliShell(p) || p.turnId === liveTurnId);
 
-/** "3 s", "12 min", "2 h 5 min". */
-export function durationText(ms: number): string {
-	const s = Math.max(0, Math.round(ms / 1000));
-	if (s < 60) return `${s} s`;
-	const m = Math.floor(s / 60);
-	if (m < 60) return `${m} min`;
-	return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
-}
+/** "3 s", then whole minutes: "12 min", "2 h 5 min". */
+export const durationText = (ms: number): string => formatDuration(Math.max(0, ms), { units: "spaced", from: ms < 59_500 ? "s" : "min" });
 
 const clock = (iso: string) => `${iso.slice(11, 16)} UTC`;
 export const commandText = (command: string) => `\`${command.length > 120 ? `${command.slice(0, 119)}…` : command}\``;

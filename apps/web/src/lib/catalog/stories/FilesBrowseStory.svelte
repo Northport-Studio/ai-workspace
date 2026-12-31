@@ -13,6 +13,8 @@
 	import { ViewRenderer, type ViewHost } from "@yard/shared/ui";
 	import { normalizeView } from "@yard/shared/view";
 	import FEEDBACK_FILE_VIEW from "#lib/feedback/views/file.json";
+	import { fileRef, insertIntoDoc } from "#lib/library/insert-into-doc.svelte.ts";
+	import { untrack } from "svelte";
 
 	/* Fixtures for the Files views (A7, A8, A9, A34): one folder of a project, its images' thumbnails, a doc's versions. */
 	let { kind = "FilesGrid", renaming = false, state = "doc" }: { kind?: string; renaming?: boolean; state?: string } = $props();
@@ -93,7 +95,22 @@
 
 	const doc = rows.find((r) => r.path === "shed/launch-plan.ydoc")!;
 	const image = rows.find((r) => r.path === "shed/hero.png")!;
-	const insRow = $derived(state === "none" ? null : state === "image" ? image : doc);
+	const insRow = $derived(state === "none" ? null : state === "image" || state === "insert" ? image : doc);
+	// Insert into a doc (F3): the picture as an `image` card, the project's docs to pick from (no doc opened last).
+	const DOCS = [
+		{ id: "doc_build", title: "Build log" },
+		{ id: "doc_roof", title: "Roof plan" },
+		{ id: "doc_shop", title: "Shopping list" },
+	];
+	const insert = insertIntoDoc({
+		target: () => fileRef("p1", image, true),
+		open: noop,
+		toast: noop,
+		io: { docs: async () => DOCS, lastDoc: () => null, place: async () => "placed" },
+	});
+	$effect(() => {
+		if (state === "insert") untrack(() => void insert.start());
+	});
 	// The `files.view` slot (W10): the Feedback mod's file view, on stand-in feedback, as Files' SlotHost draws it.
 	const fileView = normalizeView(FEEDBACK_FILE_VIEW);
 	const feedback = (id: string, title: string, state: string, tags: string[]) => ({ id: `feedback:${id}`, kind: "feedback", components: { Title: { data: { text: title } }, Status: { data: { state } }, Tags: { data: { tags } } } });
@@ -164,6 +181,12 @@
 				oncancel={noop}
 				onclose={noop}
 				views={state === "mod view" ? modViews : undefined}
+				keep={state === "desktop" ? { label: "Keep on this Mac", on: true, busy: false } : null}
+				onkeep={noop}
+				keptOn={state === "desktop" ? ["m3"] : []}
+				reveal={state === "desktop" ? "Show in Finder" : null}
+				insert={state === "insert" ? insert : null}
+				onreveal={noop}
 			/>
 		</div>
 	{:else if kind === "DocHistory"}

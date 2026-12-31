@@ -6,6 +6,7 @@ import { schemaFence, schemaOf } from "./schema-block.ts";
 import { viewBlockFence, viewBlockOf } from "./view-block.ts";
 import { questionOf, readQuestion, writeQuestion } from "./question.ts";
 import { CARD, encodePath, encodeUrl, md, writeReference } from "./markdown-references.ts";
+import { blockMathSource, dollarEscapes, hrefs, inlineMathSource, mathLookahead } from "./math.ts";
 
 /** How many lists of one family stand directly before the child at `index`. */
 function listsBefore(parent: PmNode, index: number, family: (name: string) => boolean): number {
@@ -137,20 +138,35 @@ function isBareLink(state: MarkdownSerializerState, href: unknown, parent: PmNod
  * link off, or it is part of something refused) gets one backslash, which
  * keeps it from being read as a bare link: `https:\//example.com`.
  */
-function writeText(state: MarkdownSerializerState, node: PmNode): void {
+function writeText(state: MarkdownSerializerState, node: PmNode, parent: PmNode, index: number): void {
 	const text = node.text ?? "";
 	const found = node.marks.some((mark) => mark.type.name === "link") ? null : md.linkify.match(text);
-	let from = 0;
+	const escapes = new Set<number>();
 	for (const match of found ?? []) {
 		const mark = match.schema === "mailto:" ? ":" : "/";
 		const at = text.indexOf(mark, match.index);
-		if (at < from || at >= match.lastIndex) continue;
+		if (at >= match.index && at < match.lastIndex) escapes.add(at);
+	}
+	// Code is literal; elsewhere a `$` that could be read as math is escaped (`math.ts`).
+	const code = node.marks.some((mark) => mark.type.name === "code");
+	if (!code) for (const at of dollarEscapes(text, hrefs(node) + mathLookahead(parent, index, lookaheadOf))) escapes.add(at);
+	let from = 0;
+	// A digit right after inline math would keep its closing dollar from closing: it is written as a character reference.
+	if (!code && index > 0 && parent.child(index - 1).type.name === "mathInline" && /^\d/.test(text)) {
+		state.write(`&#${text.charCodeAt(0)};`);
+		from = 1;
+	}
+	for (const at of [...escapes].sort((a, b) => a - b)) {
+		if (at < from) continue;
 		state.text(text.slice(from, at));
 		state.write("\\");
 		from = at;
 	}
 	state.text(text.slice(from));
 }
+
+/** The Markdown a leaf in a line is written as, for `mathLookahead`: only references write anything with a `$` in it. */
+const lookaheadOf = (node: PmNode): string => (node.type.name === "mention" ? (writeReference(node.attrs) ?? "") : "");
 
 /** Set between a link's opening and its closing. */
 let bareLink = false;
@@ -261,6 +277,12 @@ const serializer = new MarkdownSerializer(
 			const block = viewBlockOf(node.attrs);
 			// A block someone tampered with is kept, as a code block of its label.
 			state.write(block ? viewBlockFence(block) : textFence(String(node.attrs.label || node.attrs.view || node.attrs.entity || "")));
+			state.closeBlock(node);
+		},
+		mathInline: (state, node) => state.write(inlineMathSource(String(node.attrs.latex ?? ""))),
+		mathBlock: (state, node) => {
+			// Line by line, so a block inside a list or a quote keeps its indent.
+			state.text(blockMathSource(String(node.attrs.latex ?? "")), false);
 			state.closeBlock(node);
 		},
 		hardBreak: (state: MarkdownSerializerState, node, parent, index) => {

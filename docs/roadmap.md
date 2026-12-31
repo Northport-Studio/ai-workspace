@@ -31,6 +31,24 @@ removed. See [changelog.md](changelog.md) → 0.73.0. Still open:
 - **Dialogs (O58).** The dialogs left over from the classic view are replaced by pages and menus one by one; remove
   the rest.
 
+### Files, Photos and Machines follow-ups (runner 0.74.0), the rest
+
+Done: Files' **Sync: any** chip and `sync:` words; **Keep on this Mac** (`machine_pin`, `PUT …/files/keep`, the
+runner pulls or evicts at once) and **Show in Finder** (`POST …/files/reveal`, `files.reveal`, desktop app only);
+Photos' source machine (`photo.source_machine_id`, from the sync version vector) and place (`apps/api/src/lib/places.ts`,
+offline, the nearest of ~330 towns within 60 km); **Wake** (`POST /v1/runners/{id}/wake`, Wake-on-LAN sent by
+another online machine on the same broadcast, with a refusal in words). Still open:
+
+- **Keep from the web for another machine.** The web app shows every machine's Keeps but sets them only in the
+  desktop app's window, which knows its machine; a per-machine Keep list on Settings → Machines → one machine would
+  cover the rest.
+- **Places finer than a town.** The bundled list names the nearest larger town; a village or a park needs a bigger
+  offline table (GeoNames cities1000, ~2 MB), which would go to the API's data, not the web bundle.
+- **Wake across networks.** Wake needs another of the caller's machines on the sleeping one's broadcast address;
+  waking through a router (directed broadcast, or a box on the same LAN) is not tried.
+- **The desktop shell.** `open_web` sets `window.__YARD_DESKTOP__` only on a new "Yard" window; a window already open
+  learns its machine on the next start.
+
 ### Split panes, the rest
 
 - Every screen is a tab now, and a plain link to one (a sidebar place, a view link) drops into a pane. Still out: an

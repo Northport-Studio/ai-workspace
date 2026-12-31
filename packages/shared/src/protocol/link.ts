@@ -85,6 +85,18 @@ export type LinkDevice = z.infer<typeof LinkDevice>;
 /** What the runner signs with its device key to answer a challenge. */
 export const deviceProofMessage = (nonce: string): string => `yard-runner-device:v1:${nonce}`;
 
+/** `aa:bb:cc:dd:ee:ff`, lower case. */
+export const MacAddress = z.string().regex(/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/);
+export const Ipv4 = z.string().regex(/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/);
+
+/**
+ * How a machine can be woken, as it reports itself (`RunnerCapabilities.wake`, `machine-local.ts`): the hardware
+ * address of its main interface and that network's broadcast address. Machines with the same broadcast are on one
+ * network, so one of them can send the packet.
+ */
+export const WakeInfo = z.object({ mac: MacAddress, broadcast: Ipv4 });
+export type WakeInfo = z.infer<typeof WakeInfo>;
+
 export const RunnerCapabilities = z.object({
 	os: z.string(),
 	arch: z.string(),
@@ -154,6 +166,10 @@ export const RunnerCapabilities = z.object({
 	remoteRuns: z.boolean().optional(),
 	/** Checkpoints and resumes live runs (`run.checkpoint` / `run.restore`, DM34). Absent: Move is disabled ("Update <machine> to move runs"). */
 	runMove: z.boolean().optional(),
+	/** How another machine on its network wakes it (Wake-on-LAN). Null: no interface to wake it by. Since 0.74.0. */
+	wake: WakeInfo.nullable().optional(),
+	/** Set up by the desktop app: a person sits at it, so Reveal can show its files. Since 0.74.0. */
+	desktop: z.boolean().optional(),
 	/** Versioned features (`objects@1`, `photos@1`): the API answers `runner_outdated` for a route whose feature is missing. */
 	features: z.array(z.string().max(40)).max(64).optional(),
 });

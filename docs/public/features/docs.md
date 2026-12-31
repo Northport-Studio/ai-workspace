@@ -29,6 +29,28 @@ agent makes a prototype from the doc). Both run as an item. The ⋯ menu has
 **Rename**, **Share**, **Version history**, **Show in Files**, **View raw** (⌥R), Export (**Export as Markdown**,
 **Export as PDF**) and **Move to Trash…**.
 
+## Math {#math}
+
+Write TeX between dollar signs and the doc draws it. `$e^{i\pi} + 1 = 0$`
+sits in a line of text. A block goes on lines of its own: `$$`, the TeX, then
+`$$`. You can also type `/math` and pick **Math** (a block) or **Inline math**,
+or pick **Turn into → Math** in a block's menu. As you type, `$x^2$` followed by
+a space becomes math, and `$$` plus a space on an empty line starts a block.
+
+Click math to edit its TeX. The drawing updates below the field as you type.
+**Esc** or a click elsewhere keeps the change; **Enter** does the same for
+inline math and **⌘Enter** for a block. Empty inline math is removed. TeX with
+a mistake is drawn as its source, with the error shown on hover. In read mode,
+and on a phone, you see only the drawing.
+
+A dollar sign that is money stays text. `$5 and $10`, `$5-$10` and
+`costs $3` are not math: an opening `$` has no space after it, and a closing
+`$` has no space before it and no digit after it. Write `\$` for a dollar sign
+anywhere. The doc's Markdown keeps math as `$…$` and `$$…$$`, so agents read
+and edit it as TeX. A price is written `\$5` in the file only when math later
+in the same line could otherwise be read as closing it. Export as Markdown keeps the TeX, Export as PDF draws it,
+and Export as Word writes the TeX in a code font.
+
 ## Comments {#comments}
 
 A doc's comments sit in the right column. Select text and pick **Comment** to

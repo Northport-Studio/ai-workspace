@@ -25,17 +25,19 @@
 		onedit?: () => void;
 		ondelete?: () => void;
 		onunread?: () => void;
+		/** Insert into a doc: the message goes into one of the project's docs as a card. */
+		ondoc?: () => void;
 		/** Drawn in place (the design system's sheets): the bar shows without hovering its line. */
 		inline?: boolean;
 	}
 
-	let { onreact, onreply, onask, onlink, onitem, oncopy, onpin, pinned = false, onedit, ondelete, onunread, inline = false }: Props = $props();
+	let { onreact, onreply, onask, onlink, onitem, oncopy, onpin, pinned = false, onedit, ondelete, onunread, ondoc, inline = false }: Props = $props();
 
 	// ui-state: the quick reactions popover hangs off the React button while it is open
 	let reactAt = $state<HTMLElement | null>(null);
 	// ui-state: the ⋯ menu hangs off its button while it is open
 	let moreAt = $state<HTMLElement | null>(null);
-	const more = $derived(!!(oncopy || onpin || onedit || ondelete || onunread));
+	const more = $derived(!!(oncopy || onpin || onedit || ondelete || onunread || ondoc));
 	const run = (fn: (() => void) | undefined) => () => {
 		moreAt = null;
 		fn?.();
@@ -74,6 +76,7 @@
 		{#if oncopy}<MenuItem icon="link" onselect={run(oncopy)}>Copy link</MenuItem>{/if}
 		{#if onpin}<MenuItem icon="pin" onselect={run(onpin)}>{pinned ? "Unpin" : "Pin to channel"}</MenuItem>{/if}
 		{#if onunread}<MenuItem icon="mail-open" onselect={run(onunread)}>Mark unread</MenuItem>{/if}
+		{#if ondoc}<MenuItem icon="file-plus" onselect={run(ondoc)}>Insert into a doc</MenuItem>{/if}
 		{#if onedit || ondelete}<MenuDivider />{/if}
 		{#if onedit}<MenuItem icon="pencil" onselect={run(onedit)}>Edit</MenuItem>{/if}
 		{#if ondelete}<MenuItem icon="trash-2" tone="danger" onselect={run(ondelete)}>Delete</MenuItem>{/if}

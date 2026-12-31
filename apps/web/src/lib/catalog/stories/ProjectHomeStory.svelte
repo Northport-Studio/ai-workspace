@@ -33,6 +33,7 @@
 		ontree={noop}
 		onbranch={noop}
 		oncomments={noop}
+		onwake={noop}
 		posters={POSTERS}
 	>
 		{#snippet startwork()}

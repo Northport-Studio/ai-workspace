@@ -6,7 +6,9 @@ import { bundleTree, listBundles, readBundleFile } from "../objects/read.ts";
 import { renameBundle, restoreBundle, trashBundle } from "../objects/rename.ts";
 import { editPhoto } from "../photos/edit.ts";
 import { exiftoolArgv, exiftoolStdin, parseExiftool } from "../photos/exif.ts";
-import { scanPhotos } from "../photos/index.ts";
+import { photoSource, scanPhotos } from "../photos/index.ts";
+import { paths } from "../config.ts";
+import { loadPeerState } from "../sync/peer/scan.ts";
 import { thumbnail } from "../photos/thumbs.ts";
 import type { Runner } from "../runner.ts";
 import { listTrash, purgeTrash, putInTrash, restoreFromTrash } from "../trash.ts";
@@ -76,9 +78,9 @@ export function registerObjectHandlers(this: Runner): void {
 			release();
 		}
 	};
-	r.method("photos.scan", (p) => {
+	r.method("photos.scan", async (p) => {
 		const account = this.account(p.workspaceId);
-		return inBox(p.workspaceId, (run) =>
+		const found = await inBox(p.workspaceId, (run) =>
 			scanPhotos(account.home, this.owner(account), {
 				exif: async (paths) => {
 					const res = await run(exiftoolArgv(), exiftoolStdin(paths));
@@ -87,6 +89,10 @@ export function registerObjectHandlers(this: Runner): void {
 				},
 			}),
 		);
+		// Which machine each photo came from (since 0.74.0): the first writer in its sync history, else this one.
+		const peer = loadPeerState(paths(this.config).state, p.workspaceId).entries;
+		const self = this.link?.runnerId ?? null;
+		return { ...found, photos: found.photos.map((photo) => ({ ...photo, source: photoSource(peer[photo.path]?.vv, self) })) };
 	});
 	r.method("photos.thumb", (p) => {
 		const account = this.account(p.workspaceId);

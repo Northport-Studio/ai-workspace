@@ -435,7 +435,7 @@ describe("the old workspace tabs, as project sections", () => {
 			const orgRows = alex.locator("[data-features-section='org']");
 			const row = orgRows.locator("[data-feature='calendar']");
 			await row.waitFor({ timeout: 20_000 });
-			expect(await orgRows.locator("[data-feature]").evaluateAll((els) => els.map((e) => e.getAttribute("data-feature")))).toEqual(["calendar", "insights", "feedback", "preview"]);
+			expect(await orgRows.locator("[data-feature]").evaluateAll((els) => els.map((e) => e.getAttribute("data-feature")))).toEqual(["calendar", "insights", "feedback", "preview", "research"]);
 			// The composer, sidebar, messages and checklist are always on: not switches.
 			expect(await orgRows.locator("[data-feature='composer'], [data-feature='checklist']").count()).toBe(0);
 			await row.getByRole("switch").click();

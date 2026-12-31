@@ -4,7 +4,7 @@ import { posix } from "node:path";
 import { runInBox } from "../box/driver.ts";
 import { listBoxPorts } from "../box/port-proxy.ts";
 import { orgRoot } from "../config.ts";
-import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, removeContainer, removeStrayWorktree, renameWorktreeBranch, reopenContainer, restoreWorktrees, scanWorktrees, switchToWorktree, syncAttachments } from "../container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, removeContainer, removeStrayWorktree, renameWorktreeBranch, reopenContainer, restoreWorktrees, scanWorktrees, syncAttachments } from "../container/lifecycle.ts";
 import { assertChildOfRoot, assertUnderRoot } from "../fs/jail.ts";
 import { safeWrite } from "../fs/safe.ts";
 import { ensureDir } from "../fs/ops.ts";
@@ -99,7 +99,6 @@ export function registerContainerHandlers(this: Runner): void {
 		return { ok: true as const };
 	});
 	r.method("container.attachRepos", async (p) => ({ repos: await attachRepos(this.containerDeps(), this.account(p.workspaceId), p) }));
-	r.method("container.switchToWorktree", (p) => switchToWorktree(this.containerDeps(), this.account(p.workspaceId), p));
 	r.method("container.remove", async (p) => {
 		const account = this.account(p.workspaceId);
 		await this.sync.sync(account).catch(() => {});

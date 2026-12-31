@@ -4,6 +4,7 @@
  * waiting for an approval), Run again, Share in the project's channel and Pause schedule. Made by the run page and
  * handed to the stateless `RunDetail`; it fits a phone.
  */
+import { formatDuration } from "@yard/shared";
 import type { AutomationRun, AutomationStepOutcome, AutomationSummary } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -70,10 +71,7 @@ export interface RunStepRow {
 	degraded: boolean;
 }
 
-export function tookText(ms: number | null): string {
-	if (ms === null) return "";
-	return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
-}
+export const tookText = (ms: number | null): string => formatDuration(ms, { units: "spaced", from: "ms", empty: "" });
 
 /** The run's steps in the flow's order: those that ran with their outcome, the next one live, the rest pending. Pure. */
 export function runStepRows(run: AutomationRun, flow: readonly { id: string; name: string; type: string }[]): RunStepRow[] {

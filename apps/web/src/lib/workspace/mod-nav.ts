@@ -89,6 +89,22 @@ export function navRows(mods: readonly ActiveMod[], base: string, path: string |
 	return rows.sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
 }
 
+/**
+ * The badges of the rows whose `mod.json` asks for one (`badge`), from the sidebar's counts (`/counts`, keyed by the
+ * mod's id: Studio's is new Worth showing and videos to review). A row the counts know nothing of says nothing.
+ */
+export function countBadges(mods: readonly ActiveMod[], count: (app: string) => number): Record<string, NavBadge> {
+	const out: Record<string, NavBadge> = {};
+	for (const mod of mods) {
+		for (const row of mod.nav ?? []) {
+			if (!row.badge) continue;
+			const n = count(mod.id);
+			if (n > 0) out[navKey(mod.id, row.id)] = { count: n, ...(row.badge.tone ? { tone: row.badge.tone } : {}) };
+		}
+	}
+	return out;
+}
+
 /** Where the person moved mods' rows (`sidebar.placement` in their preferences), by key. */
 export type NavPlacement = Readonly<Record<string, ModNavRow["where"]>>;
 

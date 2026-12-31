@@ -28,7 +28,7 @@ export class PanelComments {
 	#membersFor: string | null = null;
 
 	constructor(client: ObjectCommentsClient = apiObjectCommentsClient, membersOf: MembersOf = apiMembersOf) {
-		this.system = new ObjectComments(client, { toast: (text) => toasts.show(text, "error") });
+		this.system = new ObjectComments(client, { toast: (text) => toasts.show(text, "error"), notify: (text) => toasts.show(text) });
 		this.#membersOf = membersOf;
 	}
 

@@ -1268,6 +1268,20 @@
       "when": 1798731276871,
       "tag": "0180_living_iron_lad",
       "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "7",
+      "when": 1798732873402,
+      "tag": "0181_exotic_sentinel",
+      "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "7",
+      "when": 1798732943792,
+      "tag": "0182_wealthy_crusher_hogan",
+      "breakpoints": true
     }
   ]
 }

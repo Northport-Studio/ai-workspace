@@ -13,7 +13,7 @@ covers:
   - apps/web/src/lib/items/pr.svelte.ts
   - apps/web/src/lib/container/done-bar.ts
   - packages/shared/ui/objects/StartWork.svelte
-  - packages/shared/ui/container/NextStepBar.svelte
+  - packages/shared/ui/work/NextStepBar.svelte
   - apps/web/src/lib/docs/demos/spec-flow.svelte.ts
 ---
 

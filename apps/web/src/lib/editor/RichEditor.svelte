@@ -13,6 +13,7 @@
 	import { cx, Icon, portal } from "@yard/shared/ui";
 	import { attachmentViews, linkClicks, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
 	import { schemaViews } from "./schema-views.svelte.ts";
+	import { mathViews } from "./math-views.ts";
 	import { viewBlockViews } from "./view-blocks.svelte.ts";
 	import { BlockDnd } from "./block-dnd.svelte.ts";
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
@@ -298,6 +299,7 @@
 						TableKeys,
 						attachmentViews(() => files, compact),
 						schemaViews(),
+						mathViews(),
 						viewBlockViews(),
 						linkClicks(() => files),
 						githubLinkViews(() => files),

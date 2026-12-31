@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
+import { machine } from "./machine.ts";
 import { object } from "./object.ts";
 import { org } from "./org.ts";
 import { project } from "./project.ts";
@@ -48,6 +49,11 @@ export const photo = pgTable(
 		durationMs: integer("duration_ms"),
 		/** Who shot it, when the file says (EXIF Artist) or a person set it. */
 		shotBy: text("shot_by"),
+		/**
+		 * The machine the file came from: the first to write it, as the scanning runner's sync history says (else the
+		 * runner that scanned it). Null for rows from before, until a scan sees the file again, and when not known.
+		 */
+		sourceMachineId: text("source_machine_id").references(() => machine.id, { onDelete: "set null" }),
 		caption: text("caption"),
 		/** People who starred it. */
 		favouriteBy: text("favourite_by")

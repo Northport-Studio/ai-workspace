@@ -66,13 +66,16 @@
 		oncomments?: () => void;
 		/** "Duplicate project…" in the head's ⋯ menu (editors). */
 		onduplicate?: () => void;
+		/** "Machine offline"'s Wake: Wake-on-LAN through another machine on its network. */
+		onwake?: () => void;
+		waking?: boolean;
 		/** Start work on an item nobody has taken yet (the page's `StartWork` split button). */
 		startwork?: Snippet<[ProjectHomeItem]>;
 		/** The `project.overview.card` slot: cards mods add, after the project's own. */
 		cards?: Snippet;
 	}
 
-	let { org, projectKey, name, hue, home, loading, error, running, busy, runError, posters = {}, onretry, onrun, onstop, onask, onplaytest, ontree, onbranch, oncomments, onduplicate, startwork, cards }: Props = $props();
+	let { org, projectKey, name, hue, home, loading, error, running, busy, runError, posters = {}, onretry, onrun, onstop, onask, onplaytest, ontree, onbranch, oncomments, onduplicate, onwake, waking = false, startwork, cards }: Props = $props();
 
 	let moreAt = $state<HTMLElement | null>(null); // ui-state: the head's ⋯ menu is open under this button
 	let filterAt = $state<HTMLElement | null>(null); // ui-state: the Activity filter menu is open under this button
@@ -168,7 +171,7 @@
 				<Alert tone="warning" title="Machine offline" data-machine-offline>
 					{home.machine.name} is offline, so agents and runs here wait for it.
 					{#snippet action()}
-						<Button size="sm" icon="laptop" disabled title="Wake it from Yard for desktop on that machine">Wake</Button>
+						{#if home.machine?.kind === "computer"}<Button size="sm" icon="alarm-clock" disabled={!onwake} loading={waking} title="Wake-on-LAN, sent by another of your machines on its network" onclick={onwake} data-machine-wake>Wake</Button>{/if}
 						<Button size="sm" icon="server" disabled={!!boxItem?.disabled} title={boxItem?.reason ?? undefined} onclick={() => onrun("box")}>{boxItem?.label ?? "Run on box"}</Button>
 					{/snippet}
 				</Alert>

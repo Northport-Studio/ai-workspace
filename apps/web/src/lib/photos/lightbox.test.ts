@@ -9,7 +9,7 @@ import { PhotosState } from "./photos.svelte.ts";
 
 const thread = (id: string, x: number, y: number, createdAt: string, resolved = false) => ({ id, anchor: { kind: "region", x, y, w: 0, h: 0 }, createdAt, resolved }) as unknown as CommentThread;
 
-const photo = (i: number): Photo => ({ id: `p${i}`, projectId: "prj", path: `site/${i}.jpg`, kind: "photo", takenAt: null, width: 400, height: 300, durationMs: null, shotBy: null, caption: null, exif: null, favourite: false, favourites: 0, deleted: false, addedAt: "2026-12-30T00:00:00Z" });
+const photo = (i: number): Photo => ({ id: `p${i}`, projectId: "prj", path: `site/${i}.jpg`, kind: "photo", takenAt: null, width: 400, height: 300, durationMs: null, shotBy: null, caption: null, exif: null, favourite: false, favourites: 0, deleted: false, addedAt: "2026-12-30T00:00:00Z", source: null, place: null });
 
 describe("lightbox helpers", () => {
 	test("pins are numbered in the order they were made", () => {

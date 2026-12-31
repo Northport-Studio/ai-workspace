@@ -115,7 +115,7 @@ describe("timeline and postmortem export", () => {
 			timeline: [{ at: "2026-01-01T00:00:00.000Z", source: "incident_update", title: "Investigating", detail: null, monitorKey: null }],
 		});
 		expect(md).toStartWith("# API down # injected\n");
-		expect(md).toContain("Duration: 1h 30m");
+		expect(md).toContain("Duration: 1 h 30 min");
 		expect(md).toContain("## Summary\n\nCheckout failed.");
 		expect(md).not.toContain("## Root cause");
 		expect(md).toContain("- [ ] Add a smoke test (owner: alice) (due 2026-01-10)");

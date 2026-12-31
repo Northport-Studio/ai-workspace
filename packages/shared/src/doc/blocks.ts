@@ -318,7 +318,7 @@ export function deleteBlock(doc: PmNode, pos: number): BlockChange | null {
 // ── Kinds ─────────────────────────────────────────────────────────────────
 
 /** What "Turn into" offers. */
-export const TEXT_KINDS = ["paragraph", "heading1", "heading2", "heading3", "bulletList", "orderedList", "taskList", "blockquote", "callout", "codeBlock", "table"] as const;
+export const TEXT_KINDS = ["paragraph", "heading1", "heading2", "heading3", "bulletList", "orderedList", "taskList", "blockquote", "callout", "codeBlock", "math", "table"] as const;
 export type TextKind = (typeof TEXT_KINDS)[number];
 
 export const KIND_LABEL: Record<TextKind, string> = {
@@ -332,6 +332,7 @@ export const KIND_LABEL: Record<TextKind, string> = {
 	blockquote: "Quote",
 	callout: "Callout",
 	codeBlock: "Code",
+	math: "Math",
 	table: "Table",
 };
 
@@ -347,6 +348,7 @@ export const KIND_GLYPH: Record<TextKind, string> = {
 	blockquote: "❝",
 	callout: "!",
 	codeBlock: "</>",
+	math: "∑",
 	table: "▦",
 };
 
@@ -364,6 +366,8 @@ export function kindOf(doc: PmNode, pos: number): TextKind | null {
 		case "callout":
 		case "codeBlock":
 			return node.type.name;
+		case "mathBlock":
+			return "math";
 		case "heading":
 			return `heading${Math.min(3, Math.max(1, Number(node.attrs.level) || 1))}` as TextKind;
 		default:
@@ -386,9 +390,20 @@ function inlineOf(piece: PmNode): Fragment {
 	return Fragment.from(out);
 }
 
+/** A math block's TeX as a code block, to be turned into text: its lines stay lines. */
+function mathAsCode(math: PmNode): PmNode {
+	const latex = String(math.attrs.latex ?? "");
+	return math.type.schema.nodes.codeBlock!.create(null, latex ? math.type.schema.text(latex) : null);
+}
+
 function textAs(piece: PmNode, kind: TextKind): PmNode {
 	const nodes = piece.type.schema.nodes as Record<string, NodeType>;
 	const schema = piece.type.schema;
+	if (kind === "math") {
+		// The text becomes the TeX: a line of `x^2` turns into the formula.
+		const latex = piece.textBetween(0, piece.content.size, "\n", (leaf) => (leaf.type.name === "hardBreak" ? "\n" : leaf.type.name === "mathInline" ? String(leaf.attrs.latex ?? "") : leaf.type.name === "mention" ? referenceLabel(leaf.attrs) : ""));
+		return nodes.mathBlock!.create({ latex });
+	}
 	if (kind === "codeBlock") {
 		// Code holds text only: a mention stays as its label.
 		const text = piece.textBetween(0, piece.content.size, "\n", (leaf) => (leaf.type.name === "hardBreak" ? "\n" : leaf.type.name === "mention" ? referenceLabel(leaf.attrs) : ""));
@@ -452,7 +467,7 @@ export function turnInto(doc: PmNode, pos: number, kind: TextKind): BlockChange 
 		} else {
 			const wrapper = block.node.type.name === "blockquote" || block.node.type.name === "callout";
 			const pieces = block.depth > 0 || wrapper ? children(block.node) : [block.node];
-			next = merged(pieces.map((piece) => (piece.isTextblock ? textAs(piece, kind) : piece)));
+			next = merged(pieces.map((piece) => (piece.isTextblock ? textAs(piece, kind) : piece.type.name === "mathBlock" ? textAs(mathAsCode(piece), kind) : piece)));
 		}
 		const tr = new Transform(doc);
 		const at = replaceBlock(tr, pos, next);

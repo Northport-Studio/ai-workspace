@@ -34,6 +34,10 @@ export const Photo = z
 		shotBy: z.string().nullable(),
 		caption: z.string().nullable(),
 		exif: PhotoExif.nullable(),
+		/** The machine the file came from (since 0.74.0): the first to have it. Null when not known, and for guests. */
+		source: z.object({ id: z.string(), name: z.string(), kind: z.enum(["computer", "box", "phone"]) }).nullable().default(null),
+		/** Where it was taken, from its GPS: the nearest town ("Bergen, Norway"), worked out offline. Null for guests. */
+		place: z.string().nullable().default(null),
 		/** The caller starred it. */
 		favourite: z.boolean(),
 		favourites: z.number().int(),

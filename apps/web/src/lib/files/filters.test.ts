@@ -49,14 +49,14 @@ describe("Everything's filters", () => {
 
 describe("the Files filter bar (A14)", () => {
 	test("reads kind, modified, tag, is:starred and free text", () => {
-		expect(parseFileFilter("kind:doc modified:week tag:draft is:starred plan notes")).toEqual({ kinds: ["doc"], modified: "week", tags: ["draft"], starred: true, text: "plan notes" });
+		expect(parseFileFilter("kind:doc modified:week tag:draft is:starred sync:kept plan notes")).toEqual({ kinds: ["doc"], modified: "week", tags: ["draft"], starred: true, sync: "kept", text: "plan notes" });
 	});
 
 	test("an empty bar asks for nothing", () => {
-		expect(parseFileFilter("   ")).toEqual({ kinds: [], modified: "any", tags: [], starred: false, text: "" });
+		expect(parseFileFilter("   ")).toEqual({ kinds: [], modified: "any", tags: [], starred: false, sync: null, text: "" });
 	});
 
 	test("unknown tokens stay as text, repeats count once, case is ignored in keys and values", () => {
-		expect(parseFileFilter("KIND:Folder kind:folder kind:nope size:big Modified:TODAY tag: is:open")).toEqual({ kinds: ["folder"], modified: "today", tags: [], starred: false, text: "kind:nope size:big tag: is:open" });
+		expect(parseFileFilter("KIND:Folder kind:folder kind:nope size:big Modified:TODAY tag: is:open")).toEqual({ kinds: ["folder"], modified: "today", tags: [], starred: false, sync: null, text: "kind:nope size:big tag: is:open" });
 	});
 });

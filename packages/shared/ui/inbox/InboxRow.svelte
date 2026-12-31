@@ -9,6 +9,18 @@
 		title?: string;
 		href?: string;
 	}
+	/** The run of the item the thread is about: "#1192 gpu-box", its diff, and while it runs its step and progress. */
+	export interface InboxRowRun {
+		number: number;
+		machine: string | null;
+		href?: string;
+		additions: number;
+		deletions: number;
+		/** "Running tests · 3 of 5"; null when it is not running. */
+		step: string | null;
+		/** 0–100; null when not known. */
+		progress: number | null;
+	}
 	export interface InboxRowAct {
 		id: string;
 		label: string;
@@ -49,6 +61,7 @@
 		subject: string;
 		preview?: string | null;
 		chips?: readonly InboxRowChip[];
+		run?: InboxRowRun | null;
 		acts?: readonly InboxRowAct[];
 		unread?: boolean;
 		/** The open thread. */
@@ -64,7 +77,7 @@
 		ondragstart?: (event: DragEvent) => void;
 	}
 
-	let { id, from, kind, agent = "claude", icon = "bell", tone = "neutral", badge = null, via = null, project = null, time, subject, preview = null, chips = [], acts = [], unread = false, selected = false, checked = false, focused = false, onopen, oncheck, onact, ondragstart }: Props = $props();
+	let { id, from, kind, agent = "claude", icon = "bell", tone = "neutral", badge = null, via = null, project = null, time, subject, preview = null, chips = [], run = null, acts = [], unread = false, selected = false, checked = false, focused = false, onopen, oncheck, onact, ondragstart }: Props = $props();
 
 	function key(e: KeyboardEvent) {
 		if (e.target !== e.currentTarget) return;
@@ -111,9 +124,19 @@
 		</div>
 		<div class="p-row-line"><span class="p-row-title">{subject}</span></div>
 		{#if preview}<div class="p-row-line"><span class="p-row-snip p-c3">{preview}</span></div>{/if}
-		{#if chips.length}
+		{#if chips.length || run}
 			<div class="p-row-line">
 				{#each chips as c, i (i)}<ObjectChip type={c.type} id={c.id} title={c.title} href={c.href} />{/each}
+				{#if run}
+					<ObjectChip type="run" id="#{run.number}" title={run.machine ?? undefined} href={run.href} />
+					{#if run.additions + run.deletions > 0}<span class="p-diffstat"><span class="add">+{run.additions}</span><span class="del">−{run.deletions}</span></span>{/if}
+				{/if}
+			</div>
+		{/if}
+		{#if run?.step || run?.progress != null}
+			<div class="p-livestep">
+				<span class="p-livestep-text">{[run.step, run.machine].filter(Boolean).join(" · ")}</span>
+				{#if run.progress != null}<span class="p-progress" role="progressbar" aria-valuenow={run.progress} aria-valuemin={0} aria-valuemax={100} aria-label="Run #{run.number}"><span style="--v:{run.progress}%"></span></span>{/if}
 			</div>
 		{/if}
 		{#if acts.length}

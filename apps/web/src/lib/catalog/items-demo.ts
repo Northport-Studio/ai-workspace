@@ -28,8 +28,32 @@ const ROWS: [title: string, status: ItemStatus, reason: ItemSummary["statusReaso
 	["Upgrade to Postgres 17", "done", "marked_done", null, "none", 60 * 24 * 9],
 ];
 
+/** The org's and the project's labels (w18 F2). */
+export const DEMO_LABELS = [
+	{ id: "lbl_bug", projectId: "p-demo", name: "bug", color: 1 },
+	{ id: "lbl_billing", projectId: "p-demo", name: "billing", color: 4 },
+	{ id: "lbl_ux", projectId: null, name: "ux", color: 6 },
+	{ id: "lbl_perf", projectId: null, name: "perf", color: 8 },
+];
+const tag = (...ids: string[]) => ids.map((id) => DEMO_LABELS.find((l) => l.id === id)!).map(({ id, name, color }) => ({ id, name, color }));
+
+/** Labels, blockers and the latest run, by row. */
+const EXTRAS: Record<number, Pick<ItemSummary, "labels" | "blockedBy" | "run">> = {
+	0: { labels: tag("lbl_billing", "lbl_ux") },
+	1: { labels: tag("lbl_billing"), run: { id: "run_demo_1", number: 1188, status: "running", machine: "mac-mini" } },
+	2: { labels: tag("lbl_ux"), run: { id: "run_demo_2", number: 1192, status: "running", machine: "gpu-box" } },
+	3: { labels: tag("lbl_bug"), run: { id: "run_demo_3", number: 1190, status: "running", machine: "gpu-box" } },
+	5: { labels: tag("lbl_ux", "lbl_billing"), blockedBy: [{ id: "demo-8", key: "NORTH-127" }] },
+	6: { labels: tag("lbl_perf"), blockedBy: [{ id: "demo-5", key: "NORTH-124" }, { id: "demo-8", key: "NORTH-127" }] },
+	8: { labels: tag("lbl_bug"), run: { id: "run_demo_4", number: 1171, status: "succeeded", machine: "gpu-box" } },
+};
+
 export function demoItems(): ItemSummary[] {
 	return ROWS.map(([title, status, statusReason, agentState, priority, min], i) => ({
+		labels: [],
+		blockedBy: [],
+		run: null,
+		...EXTRAS[i],
 		id: `demo-${i + 1}`,
 		key: `NORTH-${120 + i}`,
 		projectId: "p-demo",
@@ -96,6 +120,7 @@ const CONTAINER = {
 	title: "Bulk select in the users table",
 	workspaceId: "w-demo",
 	status: "running",
+	agent: { provider: "claude", model: null, effort: null },
 	closedAt: null,
 	mergeQueue: null,
 	readyToMergeAt: null,

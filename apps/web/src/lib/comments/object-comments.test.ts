@@ -4,7 +4,7 @@ import "#lib/testing/runes.ts";
 import type { CommentAnchor, CommentThread } from "@yard/shared/contract";
 import type { ObjectCommentsClient } from "./object-comments.svelte.ts";
 
-const { ObjectComments, NEW_THREAD } = await import("./object-comments.svelte.ts");
+const { ObjectComments, NEW_THREAD, itemTitle } = await import("./object-comments.svelte.ts");
 const { cellAnchor, lineAnchor } = await import("./anchors.ts");
 
 let seq = 0;
@@ -143,5 +143,77 @@ describe("comments on an object", () => {
 		expect(await comments.start()).toBe(false);
 		expect(comments.error).toContain("only read");
 		expect(comments.drafts[NEW_THREAD]).toBe("Hello");
+	});
+});
+
+describe("a thread's reactions, Mute, Make item and Copy link", () => {
+	function setup() {
+		const first = thread("obj_file", { kind: "object" }, "Logo is blurry on retina\nSee the 2x export");
+		const api = fake([first]);
+		const said: string[] = [];
+		const copied: string[] = [];
+		api.client.react = async (id, reaction) => {
+			api.calls.push(`react ${id} ${reaction}`);
+			return { ...first, comments: first.comments.map((c) => (c.id === id ? { ...c, reactions: [{ id: reaction, count: 2, mine: true }] } : c)) };
+		};
+		api.client.mute = async (id, muted) => (api.calls.push(`mute ${id} ${muted}`), { ...first, muted });
+		api.client.makeItem = async (project, item) => (api.calls.push(`item ${project} ${item.title}`, `body ${item.body}`), { key: "ENG-7" });
+		const comments = new ObjectComments(api.client, { toast: (t) => said.push(`error: ${t}`), notify: (t) => said.push(t), copy: async (t) => void copied.push(t), linkOf: (id) => `https://yard.test/p?comment=${id}` });
+		return { api, comments, first, said, copied };
+	}
+
+	test("a reaction toggles through the API; a live update keeps whose it is", async () => {
+		const { api, comments, first } = setup();
+		await comments.load("obj_file");
+		expect(comments.offers).toEqual({ react: true, mute: true, makeItem: true });
+		const cmt = first.comments[0]!.id;
+		expect(await comments.react(first.id, cmt, "thumbs-up")).toBe(true);
+		expect(api.calls).toContain(`react ${cmt} thumbs-up`);
+		expect(comments.threads[0]!.comments[0]!.reactions).toEqual([{ id: "thumbs-up", count: 2, mine: true }]);
+		// Someone else adds theirs: the live update says `mine: false` for everyone; the reader's stays.
+		api.push({ ...first, comments: [{ ...first.comments[0]!, reactions: [{ id: "thumbs-up", count: 3, mine: false }] }] });
+		expect(comments.threads[0]!.comments[0]!.reactions).toEqual([{ id: "thumbs-up", count: 3, mine: true }]);
+		// Not a reaction the API takes: nothing is asked.
+		expect(await comments.react(first.id, cmt, "party")).toBe(false);
+	});
+
+	test("Mute: the thread says so, and a live update does not unmute it", async () => {
+		const { api, comments, first, said } = setup();
+		await comments.load("obj_file");
+		expect(await comments.setMuted(first.id, true)).toBe(true);
+		expect(api.calls).toContain(`mute ${first.id} true`);
+		expect(comments.threads[0]!.muted).toBe(true);
+		api.push({ ...first, muted: false });
+		expect(comments.threads[0]!.muted).toBe(true);
+		expect(said).toContain("Thread muted");
+	});
+
+	test("Make item: an item in the thread's project, titled from the comment's first line; the key is told", async () => {
+		const { api, comments, first, said } = setup();
+		await comments.load("obj_file");
+		expect(await comments.makeItem(first.id, first.comments[0]!.id)).toBe(true);
+		expect(api.calls).toContain("item prj_1 Logo is blurry on retina");
+		expect(api.calls).toContain(`body Logo is blurry on retina\nSee the 2x export\n\nFrom [a comment by Ada](https://yard.test/p?comment=${first.id})`);
+		expect(said).toContain("Made ENG-7");
+		// The thread's ⋯ menu: from its first comment.
+		expect(await comments.makeItem(first.id, null)).toBe(true);
+		expect(itemTitle("\n\n  ")).toBe("From a comment");
+		expect(itemTitle("x".repeat(300))).toHaveLength(200);
+	});
+
+	test("Copy link: the thread's link goes on the clipboard", async () => {
+		const { comments, first, said, copied } = setup();
+		await comments.load("obj_file");
+		expect(await comments.copyLink(first.id)).toBe(true);
+		expect(copied).toEqual([`https://yard.test/p?comment=${first.id}`]);
+		expect(said).toContain("Link copied");
+	});
+
+	test("a client without them offers none", async () => {
+		const api = fake([thread("obj_file", { kind: "object" }, "Hi")]);
+		const comments = new ObjectComments(api.client);
+		await comments.load("obj_file");
+		expect(comments.offers).toEqual({ react: false, mute: false, makeItem: false });
+		expect(await comments.setMuted(comments.threads[0]!.id, true)).toBe(false);
 	});
 });

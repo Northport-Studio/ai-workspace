@@ -75,8 +75,16 @@ export function demoChannelSearch(q: string): ChannelSearch {
 	return search;
 }
 
-/** Chat with the list, a channel and a thread, as Chat at 390 shows them. */
-export function demoChat(): { chat: ChatSystem; stream: MessageStream; thread: MessageStream } {
+/** The agent's reply that names a pull request: a card with Make item. */
+const PULL_MESSAGE = msg(5, { id: "a-1", name: "Claude", image: null }, "I opened [[pr:shed-plans::12]](#12 Roof felt and battens order) with the felt, the battens and the clout nails for the 10° roof.", { byAgent: true, agent: { label: "Claude · Mira's Max", provider: "claude", read: ["Roof plan"] } });
+const DEMO_DOCS = [
+	{ id: "doc_build", title: "Build log" },
+	{ id: "doc_roof", title: "Roof plan" },
+	{ id: "doc_shop", title: "Shopping list" },
+];
+
+/** Chat with the list, a channel and a thread, as Chat at 390 shows them. `pull` adds a message naming a pull request. */
+export function demoChat(opts: { pull?: boolean } = {}): { chat: ChatSystem; stream: MessageStream; thread: MessageStream } {
 	const chat = new ChatSystem({
 		org: () => ({ id: "o1", slug: "holm", name: "Holm & Co" }),
 		me: () => ME,
@@ -86,6 +94,18 @@ export function demoChat(): { chat: ChatSystem; stream: MessageStream; thread: M
 		notify: noop,
 		copy: async () => {},
 		storage: null,
+		// Insert into a doc and Make item on stand-ins: the project's docs, its repository and the item are faked.
+		docs: { docs: async () => DEMO_DOCS, lastDoc: () => null, place: async () => "placed" },
+		git: {
+			repos: async () => [{ id: "rpo_shed", slug: "shed-plans", fullName: "holm/shed-plans", defaultBranch: "main" }],
+			pulls: async () => [{ number: 12, title: "Roof felt and battens order", url: "https://github.com/holm/shed-plans/pull/12", branch: "roof-order", base: "main", author: "claude", draft: false, fork: false, mergeable: "mergeable", checks: "success", updatedAt: "2026-12-30T10:00:00Z" }],
+		},
+		startWork: {
+			create: async (_project, body) => ({ id: "itm_demo", key: "SHED-9", title: body.title }) as never,
+			repos: async () => undefined,
+			brief: async () => undefined,
+			start: { accounts: async () => [], start: async () => ({ itemId: "itm_demo", outcome: "queued", containerId: null, queueEntry: null }) as never },
+		},
 	});
 	chat.conversations = CONVERSATIONS;
 	chat.agents = [{ accountId: "acc-1", provider: "claude", label: "Claude · Mira's Max" }];
@@ -96,7 +116,7 @@ export function demoChat(): { chat: ChatSystem; stream: MessageStream; thread: M
 	chat.loaded = true;
 	chat.place = { kind: "conversation", id: "c-shed" };
 	const stream = new MessageStream(chat, CONVERSATIONS[0]!);
-	stream.messages = CHANNEL;
+	stream.messages = opts.pull ? [...CHANNEL, PULL_MESSAGE] : CHANNEL;
 	stream.loaded = true;
 	const thread = new MessageStream(chat, CONVERSATIONS[0]!, "m2");
 	thread.messages = THREAD;

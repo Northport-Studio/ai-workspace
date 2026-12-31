@@ -88,6 +88,22 @@ export const CommentAnchor = z.discriminatedUnion("kind", [
 export const OBJECT_ANCHOR_KINDS = ["object", "region", "frame", "line", "time", "cell"] as const;
 export type CommentAnchor = z.infer<typeof CommentAnchor>;
 
+/** The reactions a comment may take (`thumbs-up`, …): what `POST /v1/comments/{id}/reactions` toggles. */
+export const COMMENT_REACTIONS = ["thumbs-up", "heart", "check", "eyes"] as const;
+export const CommentReactionId = z.enum(COMMENT_REACTIONS);
+export type CommentReactionId = z.infer<typeof CommentReactionId>;
+
+/**
+ * One reaction on a comment: how many gave it, and whether the reader did. Live updates (`comment.thread`) go to
+ * everyone, so there `mine` is false; the reader's own answer says it.
+ */
+export const CommentReactionDto = z.object({ id: CommentReactionId, count: z.number().int(), mine: z.boolean() }).meta({ id: "CommentReaction" });
+export type CommentReactionDto = z.infer<typeof CommentReactionDto>;
+
+export const CommentReactBody = z.object({ reaction: CommentReactionId }).meta({ id: "CommentReactBody" });
+/** Mute a thread for yourself: its replies and mentions no longer notify you. */
+export const CommentThreadMuteBody = z.object({ muted: z.boolean() }).meta({ id: "CommentThreadMuteBody" });
+
 export const CommentDto = z
 	.object({
 		id: z.string(),
@@ -98,6 +114,8 @@ export const CommentDto = z
 		deleted: z.boolean(),
 		/** Files, docs and blocks it attaches, as a prototype's comments do. */
 		attachments: z.array(CommentAttachmentDto).default([]),
+		/** Its reactions, the ones someone gave (none: none given, or a writer that does not say). */
+		reactions: z.array(CommentReactionDto).optional(),
 	})
 	.meta({ id: "Comment" });
 export type CommentDto = z.infer<typeof CommentDto>;
@@ -133,6 +151,8 @@ export const CommentThread = z
 		comments: z.array(CommentDto),
 		/** Last sent to the project's agent; null when it never was. */
 		sent: CommentThreadSent.nullable(),
+		/** The reader muted it (false in live updates, which go to everyone; none: not muted). */
+		muted: z.boolean().optional(),
 	})
 	.meta({ id: "CommentThread" });
 export type CommentThread = z.infer<typeof CommentThread>;

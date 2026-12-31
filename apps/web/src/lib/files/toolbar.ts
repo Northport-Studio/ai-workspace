@@ -1,9 +1,9 @@
 /**
- * The Files toolbar's chips (A6, A14): "Kind: any", "Modified: any" and "Starred" write the same `kind:`,
- * `modified:` and `is:starred` words the filter field reads (`parseFileFilter`), so a chip and a typed filter are one
+ * The Files toolbar's chips (A6, A14): "Kind: any", "Modified: any", "Starred" and "Sync: any" write the same `kind:`,
+ * `modified:`, `is:starred` and `sync:` words the filter field reads (`parseFileFilter`), so a chip and a typed filter are one
  * filter. Pure.
  */
-import { type DateFilter, parseFileFilter, type RowKind } from "./filters.ts";
+import { type DateFilter, parseFileFilter, type RowKind, type SyncFilter } from "./filters.ts";
 import type { FilesSortKey } from "./listing.ts";
 
 /** The kinds a folder's entries can be, in the chip's menu. */
@@ -44,13 +44,18 @@ export function withStarred(typed: string, on: boolean): string {
 	return [...kept, ...(on ? ["is:starred"] : [])].join(" ");
 }
 
-/** What the chips show of a filter: "Kind: Docs", "Modified: This week", "Starred". */
-export function chipsOf(typed: string): { kind: string; modified: string | null; starred: boolean; kindOn: RowKind | null; modifiedOn: DateFilter } {
+export const withSync = (typed: string, value: SyncFilter | null): string => withToken(typed, "sync", value);
+
+/** The Sync chip's words: "Kept" for the menu's longer "Kept on this machine". */
+const SYNC_CHIP: Record<SyncFilter, string> = { kept: "Kept", synced: "Synced", catching: "Catching up", ondemand: "On demand", offline: "Offline" };
+
+/** What the chips show of a filter: "Kind: Docs", "Modified: This week", "Starred", "Sync: Kept". */
+export function chipsOf(typed: string): { kind: string; modified: string | null; starred: boolean; kindOn: RowKind | null; modifiedOn: DateFilter; sync: string; syncOn: SyncFilter | null } {
 	const filter = parseFileFilter(typed);
 	const kindOn = filter.kinds.length === 1 ? filter.kinds[0]! : null;
 	const kind = filter.kinds.length === 0 ? "any" : kindOn ? (KIND_CHOICES.find((c) => c.kind === kindOn)?.label ?? kindOn) : `${filter.kinds.length} kinds`;
 	const modified = filter.modified === "any" ? null : (MODIFIED_CHOICES.find((c) => c.value === filter.modified)?.label ?? null);
-	return { kind, modified, starred: filter.starred, kindOn, modifiedOn: filter.modified };
+	return { kind, modified, starred: filter.starred, kindOn, modifiedOn: filter.modified, sync: filter.sync ? SYNC_CHIP[filter.sync] : "any", syncOn: filter.sync };
 }
 
 /** The words left for the search field once the chips have taken theirs. */
@@ -58,7 +63,7 @@ export const searchText = (typed: string): string => parseFileFilter(typed).text
 
 /** The field's words with the chips' words kept. */
 export function withSearch(typed: string, text: string): string {
-	const chips = tokens(typed).filter((token) => ["kind", "modified"].includes(keyOf(token)) || token.toLowerCase() === "is:starred");
+	const chips = tokens(typed).filter((token) => ["kind", "modified", "sync"].includes(keyOf(token)) || token.toLowerCase() === "is:starred");
 	return [...tokens(text), ...chips].join(" ");
 }
 

@@ -2,12 +2,45 @@
  * The cards a chat message carries besides its text (round-3 chat): a run it names (`[[run:<id>]](Run #318)`, drawn
  * as a run or test-run card with Playtest), an Inbox thread shared into chat (`[[inbox:<thread>]](title)` with the
  * summary quoted under it, drawn as "Shared from Inbox"), and an agent's first choice question, drawn as buttons under
- * its reply ("Yes, open a branch" / "Not now").
+ * its reply ("Yes, open a branch" / "Not now"). A pull request it names is a card with Make item (`gitItemRequest`).
  */
+import { parseGithubUrl } from "@yard/shared";
 import { parseChatQuestions, stripChatQuestions } from "@yard/shared/chat";
 import type { Run } from "@yard/shared/contract";
+import { referencesOfMarkdown } from "@yard/shared/entity";
 
 const RUN_REF = /\[\[run:([^\]\s]+)\]\]\([^)]*\)/g;
+const PULL_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g;
+
+/** A pull request a message names: `[[pr:<repo>::445]](label)` or its GitHub address. `repo` is the repository's id or name. */
+export interface PullRef {
+	key: string;
+	repo: string;
+	number: number;
+	url: string | null;
+	label: string | null;
+}
+
+/** The pull requests a message names, once each, in order (a card each, with Make item). */
+export function pullRefs(body: string): PullRef[] {
+	const found: { at: number; pull: PullRef }[] = [];
+	for (const ref of referencesOfMarkdown(body)) {
+		const number = ref.kind === "repo-pr" && ref.repo?.ref?.type === "pr" ? ref.repo.ref.number : undefined;
+		if (number === undefined || !ref.repo) continue;
+		found.push({ at: body.indexOf(`::${number}`), pull: { key: `${ref.repo.repoId.toLowerCase()}#${number}`, repo: ref.repo.repoId, number, url: null, label: ref.label ?? null } });
+	}
+	for (const match of body.matchAll(PULL_URL)) {
+		const ref = parseGithubUrl(match[0]);
+		if (ref?.kind !== "pull") continue;
+		const repo = ref.fullName.split("/")[1]!;
+		found.push({ at: match.index ?? 0, pull: { key: `${repo.toLowerCase()}#${ref.number}`, repo, number: ref.number, url: match[0], label: null } });
+	}
+	const seen = new Set<string>();
+	return found
+		.sort((a, b) => a.at - b.at)
+		.map((f) => f.pull)
+		.filter((p) => !seen.has(p.key) && !!seen.add(p.key));
+}
 const SHARED_REF = /^\[\[inbox:([^\]\s]+)\]\]\(([^)]*)\)[ \t]*(?:·[ \t]*(.*))?$/;
 
 const ANY_REF = /\[\[([a-z][\w-]*):([^\]\s]+)\]\]\(([^)]*)\)/g;
@@ -77,6 +110,8 @@ export interface MessageCards {
 	playtestHref: (run: Run) => string | null;
 	inboxHref: (thread: string) => string;
 	choose: (option: string) => Promise<boolean>;
+	/** Make item from a pull request card; left out where the conversation is in no project. */
+	makeItem?: (pull: PullRef) => void;
 }
 
 /** What a run card says: "Run #318" or "Test run", "3m 12s · 1 failed", and whether it is a build to playtest. */

@@ -35,7 +35,7 @@
 	 */
 	import Icon from "../Icon.svelte";
 	import { cx } from "../cx.ts";
-	import { rovingKeydown } from "../container/roving.ts";
+	import { rovingKeydown } from "../work/roving.ts";
 
 	interface Props {
 		nodes: FileTreeNode[];

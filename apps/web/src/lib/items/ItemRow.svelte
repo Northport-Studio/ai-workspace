@@ -12,9 +12,9 @@
 	 */
 	import type { Snippet } from "svelte";
 	import type { ItemSummary } from "@yard/shared/contract";
-	import { AgentMark, agentMarkFor, agentName, Avatar, Badge, Button, Icon, Progress, setItemDrag } from "@yard/shared/ui";
+	import { AgentMark, agentMarkFor, agentName, Avatar, Badge, Button, Icon, LabelTag, Progress, setItemDrag } from "@yard/shared/ui";
 	import ItemStatusIcon from "./ItemStatusIcon.svelte";
-	import { agentBadge, itemEntity, PRIORITY_MARKS, shortAgo } from "./format.ts";
+	import { agentBadge, itemEntity, labelColor, PRIORITY_MARKS, runLabel, shortAgo } from "./format.ts";
 	import type { RowWork } from "./row-work.ts";
 	import type { ItemTab } from "./tabs.ts";
 
@@ -46,6 +46,8 @@
 	const mark = $derived(work?.provider ? agentMarkFor(work.provider) : null);
 	/** Two lines while there is something to say under the title; queued and planned rows are one. */
 	const multi = $derived(!!work?.step || work?.progress != null);
+	/** "run #1201 · gpu-box": its latest run and where it ran. */
+	const run = $derived(runLabel(item.run));
 	const startable = $derived(!agent && item.status !== "done" && item.status !== "agents_working" && !item.deletedAt);
 
 	function dragstart(event: DragEvent) {
@@ -86,11 +88,18 @@
 			{#if mark || assignee}<ItemStatusIcon status={item.status} />{/if}
 			<span class="key p-mono p-c3">{item.key}</span>
 			<span class="title p-ell" class:gone={!!item.deletedAt}>{item.title}</span>
-			{#if !multi && work?.note}<span class="note p-c3" data-item-row-note>{work.note}</span>{/if}
+			{#if item.blockedBy?.length}
+				{@const keys = item.blockedBy.map((b) => b.key).join(", ")}
+				<span class="wk-blocked" title={`Merge waits on ${keys}`} data-item-row-blocked><Icon name="circle-slash" size={12} />{item.blockedBy[0]!.key}{#if item.blockedBy.length > 1}<span class="p-c3">+{item.blockedBy.length - 1}</span>{/if}</span>
+			{/if}
+			{#each item.labels ?? [] as l (l.id)}<LabelTag color={labelColor(l.color)} class="label">{l.name}</LabelTag>{/each}
+			{#if !multi && work?.note}<span class="note p-c3" data-item-row-note>{work.note}</span>
+			{:else if !multi && run}<span class="note p-c3" data-item-row-run>{run}</span>{/if}
 		</span>
 		{#if multi}
 			<span class="p-row-line step p-c3" data-item-row-step>
 				{#if work?.step}<span class="p-ell">{work.step}</span>{/if}
+				{#if run}<span class="run p-num" data-item-row-run>{run}</span>{/if}
 				{#if work?.progress != null}<Progress value={work.progress} label={`${item.key} progress`} class="bar" />{/if}
 				<span class="when p-num" title={item.updatedAt}>{shortAgo(item.updatedAt, now)}</span>
 			</span>
@@ -162,6 +171,18 @@
 	}
 	.step {
 		font-size: var(--text-sm);
+	}
+	.run {
+		flex: none;
+	}
+	.main :global(.label) {
+		flex: none;
+	}
+	@container items-list (max-width: 460px) {
+		.main :global(.label),
+		.wk-blocked {
+			display: none;
+		}
 	}
 	.step :global(.bar) {
 		flex: none;

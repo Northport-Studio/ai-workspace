@@ -102,6 +102,19 @@ export const PutMachineKeepBody = z
 	.meta({ id: "PutMachineKeepBody" });
 export type PutMachineKeepBody = z.infer<typeof PutMachineKeepBody>;
 
+/** Wake a sleeping machine (Wake-on-LAN through another machine on its network). `org` is the org the caller acts in. */
+export const WakeMachineBody = z.object({ org: z.string() }).meta({ id: "WakeMachineBody" });
+export type WakeMachineBody = z.infer<typeof WakeMachineBody>;
+
+export const WakeMachineResult = z
+	.object({
+		/** The machine on the same network that sent the wake packet. */
+		via: z.object({ id: z.string(), name: z.string() }),
+		message: z.string(),
+	})
+	.meta({ id: "WakeMachineResult" });
+export type WakeMachineResult = z.infer<typeof WakeMachineResult>;
+
 export const MachineName = z.string().trim().toLowerCase().regex(RUNNER_NAME_PATTERN, "Use lowercase letters, numbers and dashes");
 
 export const CreateMachineCodeBody = z

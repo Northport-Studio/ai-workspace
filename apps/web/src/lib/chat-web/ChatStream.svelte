@@ -14,9 +14,10 @@
 	import { composerProps } from "#lib/composer/composer.svelte.ts";
 	import { composerLinks } from "#lib/composer/sources.svelte.ts";
 	import ChatMessage from "./ChatMessage.svelte";
+	import StartWorkDialog from "#lib/project/StartWorkDialog.svelte";
 	import RefHover from "#lib/shell/chip/RefHover.svelte";
 
-	import { agentHint, clock, composerPlaceholder, editLastKey, headTitle, isAgentDm, linkedRefs, searchSnippet, streamLines } from "./chat-model.ts";
+	import { agentHint, clock, composerPlaceholder, conversationProject, editLastKey, headTitle, isAgentDm, linkedRefs, searchSnippet, streamLines } from "./chat-model.ts";
 	import type { ChatSystem } from "./chat.svelte.ts";
 	import { messageFileSrc, type MessageStream } from "./message-stream.svelte.ts";
 	import { messageActions } from "./message-actions.ts";
@@ -56,7 +57,7 @@
 	const kind = $derived(agent ? "agent" : conv.kind === "dm" ? "dm" : "channel");
 	const lines = $derived(streamLines(stream.messages.filter((m) => !m.threadRootId || m.alsoInChannel)));
 	const refs = $derived(linkedRefs(conv));
-	const projectId = $derived(refs.find((r) => r.type === "project")?.id ?? (conv.kind === "project" || conv.visibility === "project" || conv.visibility === "client_shared" ? conv.workspaceId : null));
+	const projectId = $derived(conversationProject(conv));
 	const project = $derived(chat.deps.projects().find((p) => p.id === projectId) ?? null);
 	const links = $derived(refs.filter((r) => r.type === "item").map((r) => ({ type: "issue" as const, id: r.id, title: r.id })));
 	const here = $derived(chat.presence.at(`conversation:${conv.id}`));
@@ -331,6 +332,9 @@
 		</DialogFooter>
 	</Modal>
 {/if}
+
+<!-- Make item from a pull request card: the one create path (`StartWorkDialog`, `ItemCreate.from`). -->
+<StartWorkDialog dialog={chat.startWork} />
 
 <style>
 	.stream {

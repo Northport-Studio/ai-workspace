@@ -3,6 +3,8 @@
 	import type { FileCopy, FileVersion } from "@yard/shared/contract";
 	import { Badge, Button, Icon, IconButton, KeyValue, Menu, MenuDivider, MenuItem, Skeleton, type KeyValueRow } from "@yard/shared/ui";
 	import { versionWhen, versionWho } from "#lib/library/doc-history.svelte.ts";
+	import InsertIntoDoc from "#lib/library/InsertIntoDoc.svelte";
+	import type { DocInsert } from "#lib/prototypes/doc-insert.svelte.ts";
 	import Chip from "#lib/shell/chip/Chip.svelte";
 	import type { FolderRow } from "./listing.ts";
 	import type { MetaFile } from "./meta-file.ts";
@@ -53,6 +55,12 @@
 		rawHref = null,
 		storage = null,
 		onattach,
+		keep = null,
+		onkeep,
+		keptOn = [],
+		reveal = null,
+		onreveal,
+		insert = null,
 	}: {
 		row: FolderRow | null;
 		/** How many entries are selected: more than one shows the count, not one file. */
@@ -100,6 +108,16 @@
 		storage?: { key: string; value: string }[] | null;
 		/** "Attach to an item…": the item finder over this file. */
 		onattach?: () => void;
+		/** "Keep on this Mac" in the ⋯ menu: the desktop app's, null on the web. */
+		keep?: { label: string; on: boolean; busy: boolean } | null;
+		onkeep?: () => void;
+		/** The machines a Keep holds this entry on: "Kept" beside them under Copies. */
+		keptOn?: string[];
+		/** "Show in Finder": the desktop app's, null on the web. */
+		reveal?: string | null;
+		onreveal?: () => void;
+		/** Insert into a doc: the file goes into one of the project's docs as a card; null for a folder or a bundle. */
+		insert?: DocInsert | null;
 	} = $props();
 
 	// ui-state: the ⋯ menu's button while it is open.
@@ -162,6 +180,8 @@
 				{#if url}<Button size="sm" icon="download" href={url}>Download</Button>{/if}
 				{#if meta && rawHref}<Button size="sm" icon="file-code" href={rawHref} data-files-open-raw>Open raw</Button>{/if}
 				<Button size="sm" icon="link" onclick={oncopypath}>Copy path</Button>
+				{#if insert}<InsertIntoDoc {insert} variant="secondary" />{/if}
+				{#if reveal && onreveal}<Button size="sm" icon="folder-open" onclick={onreveal} data-files-reveal>{reveal}</Button>{/if}
 				<IconButton size={24} label="More" haspopup="menu" expanded={!!menuAt} class="more" onclick={(e) => (menuAt = menuAt ? null : (e.currentTarget as HTMLElement))} data-files-inspector-menu><Icon name="ellipsis" size="sm" /></IconButton>
 			</div>
 			{#if menuAt}
@@ -170,6 +190,11 @@
 					{#if onattach && !row.dir}<MenuItem icon="paperclip" onselect={pick(onattach)}>Attach to an item…</MenuItem>{/if}
 					<MenuItem icon="history" onselect={pick(onhistory)}>Version history</MenuItem>
 					<MenuItem icon="link" onselect={pick(oncopypath)}>Copy path</MenuItem>
+					{#if keep && onkeep}
+						<MenuDivider />
+						<MenuItem icon="pin" checked={keep.on} toggle disabled={keep.busy} onselect={pick(onkeep)}>{keep.label}</MenuItem>
+					{/if}
+					{#if reveal && onreveal}<MenuItem icon="folder-open" onselect={pick(onreveal)}>{reveal}</MenuItem>{/if}
 					<MenuDivider />
 					<MenuItem icon="trash-2" tone="danger" onselect={pick(ontrash)}>Move to Trash</MenuItem>
 				</Menu>
@@ -224,6 +249,7 @@
 						<Icon name={MACHINE_ICON[copy.role]} />
 						<span class="p-syncrow-name">{copy.name}</span>
 						{#if copy.home}<Badge tone="accent">Home</Badge>{:else if copy.role === "primary"}<Badge tone="accent">Primary</Badge>{/if}
+						{#if keptOn.includes(copy.machineId)}<span class="p-where local" title="Kept downloaded on {copy.name}" data-files-kept-on={copy.machineId}><Icon name="pin" size="sm" />Kept</span>{/if}
 						<span class="p-syncrow-meta">
 							{#if copy.state === "full"}<Icon name="circle-check" size="sm" class="p-t-success" />{/if}{copy.label}
 						</span>

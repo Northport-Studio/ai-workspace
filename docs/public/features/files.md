@@ -5,7 +5,7 @@ description: Browse a project's files in the Files app, upload, rename and move 
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/routes/(app)/\[org\]/\[scope\]/files/**
@@ -48,6 +48,31 @@ preview, **Open**, **Download**, **Rename**, **Copy path** and **Move to
 Trash**, its properties, **Copies** (which machines have the file), its last
 **Versions** with **Restore**, and its **Comments**. The same inspector is the
 **Inspector** tab of the right panel.
+
+**Insert into a doc** in the inspector puts the file as a card at the end of one
+of the project's docs, a picture as an image. It goes into the doc you opened
+last in that project; if there is none, you pick the doc from a list. Folders
+and Yard objects have no button.
+
+The **Sync** column says where each entry is kept: **Synced**, **Catching
+up**, **On demand** (downloaded when opened) or **Offline**. The toolbar's
+**Sync: any** chip, or `sync:kept`, `sync:synced`, `sync:catching`,
+`sync:ondemand` and `sync:offline` typed in the filter, shows only the entries
+in that state.
+
+### Keep on this Mac and Show in Finder {#keep}
+
+In the desktop app's **Yard** window, the inspector's **⋯** menu has **Keep on
+this Mac** (**Keep on this computer** on Windows and Linux): the file or folder
+stays downloaded on this computer, even when it keeps the rest of the project
+on demand, and its Sync reads **Kept**. Choose it again to let it go. **Copies**
+marks the machines that keep it. A Keep belongs to one machine; the web app,
+which has no machine of its own, shows other machines' Keeps but cannot set
+them.
+
+**Show in Finder** (**Show in Explorer**, **Show in folder**) opens the
+computer's file manager on the entry. It is only in the desktop app, and only
+once this computer's Yard is 0.74.0 or later.
 
 Double-click a folder to go into it. Double-click a Yard object (a doc,
 prototype, item, automation or canvas, saved as a bundle such as

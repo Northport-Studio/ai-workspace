@@ -34,10 +34,28 @@ export interface StartWorkRequest {
 	idle?: boolean;
 	/** The dialog's title. */
 	heading?: string;
+	/**
+	 * Make item from something (a branch, a pull request, a chat message): the item links to it (`started_from`) and
+	 * the words under the title become its description, not a message in its conversation. The one create path.
+	 */
+	from?: ItemFrom;
+}
+
+/** What an item is made from: its entity key, and what to call it on the Linked panel. */
+export interface ItemFrom {
+	key: string;
+	title?: string;
+}
+
+/** What the dialog asks the API to make (`ItemCreate`). */
+export interface ItemCreateBody {
+	title: string;
+	body?: string;
+	from?: ItemFrom;
 }
 
 export interface StartWorkDialogDeps {
-	create(project: string, body: { title: string }): Promise<ItemSummary>;
+	create(project: string, body: ItemCreateBody): Promise<ItemSummary>;
 	/** Gives the item the repositories its box works in. */
 	repos(itemId: string, repoIds: string[]): Promise<unknown>;
 	/** Writes the brief into the item's conversation: its box's once the start made one, else the item's own. */
@@ -57,6 +75,8 @@ export class StartWorkDialog {
 	heading = $state("Start work");
 	idle = $state(false);
 	repoIds = $state.raw<string[]>([]);
+	/** What the item is made from (Make item); null for new work. */
+	from = $state.raw<ItemFrom | null>(null);
 	/** The last item made here, and how its start went (none when it was only made). */
 	last = $state.raw<{ item: ItemSummary; result: WorkResult | null } | null>(null);
 	readonly composer: ComposerState;
@@ -95,6 +115,7 @@ export class StartWorkDialog {
 		for (const link of request.links ?? []) this.composer.link({ type: link.type, ref: link.ref, title: link.title, href: link.href ?? null } as Parameters<ComposerState["link"]>[0]);
 		this.repoIds = [...new Set(request.repoIds ?? [])];
 		this.idle = !!request.idle;
+		this.from = request.from ?? null;
 		this.start.planFirst = request.planFirst;
 		this.heading = request.heading ?? (request.idle ? "New item" : "Start work");
 		this.open = true;
@@ -119,10 +140,12 @@ export class StartWorkDialog {
 		if (!project) throw new Error("The project is not open yet.");
 		const { title, brief } = planItText(msg.text);
 		if (!title) throw new Error(NO_TITLE);
-		const item = await this.deps.create(project, { title });
+		const from = this.from;
+		// Made from something: the words are its description and it links to where it started.
+		const item = await this.deps.create(project, from ? { title, ...(brief ? { body: brief } : {}), from } : { title });
 		if (this.repoIds.length) await this.deps.repos(item.id, this.repoIds);
-		const rest = { ...msg, text: brief };
-		const briefed = !!(brief || msg.files.length || msg.links.length);
+		const rest = { ...msg, text: from ? "" : brief };
+		const briefed = !!(rest.text || msg.files.length || msg.links.length);
 		const open = this.deps.open ? { label: "Open", run: () => this.deps.open!(item) } : undefined;
 		if (this.idle) {
 			if (briefed) await this.deps.brief(item.id, null, rest);

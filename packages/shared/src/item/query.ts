@@ -7,7 +7,7 @@
 import { ITEM_STATUSES, type ItemStatus } from "./status.ts";
 import { ITEM_PRIORITIES, type ItemPriority } from "./state.ts";
 
-export const ITEM_FILTER_FIELDS = ["status", "kind", "priority", "assignee", "agent", "project", "parent", "milestone", "due", "is"] as const;
+export const ITEM_FILTER_FIELDS = ["status", "kind", "priority", "assignee", "agent", "project", "parent", "milestone", "label", "due", "is"] as const;
 export type ItemFilterField = (typeof ITEM_FILTER_FIELDS)[number];
 
 export interface FilterToken {
@@ -78,6 +78,8 @@ export interface ItemFilter {
 	project: { in: string[]; not: string[] };
 	parent: { in: string[]; not: string[] };
 	milestone: { in: string[]; not: string[] };
+	/** Label names (case ignored) or label ids. */
+	label: { in: string[]; not: string[] };
 	due: ("overdue" | "today" | "week" | "none")[];
 	/** `deleted` lists the trash; `open` leaves out Done. */
 	is: ("deleted" | "open" | "done")[];
@@ -100,6 +102,7 @@ export function itemFilter(input: string | null | undefined, me: string | null):
 		project: { in: [], not: [] },
 		parent: { in: [], not: [] },
 		milestone: { in: [], not: [] },
+		label: { in: [], not: [] },
 		due: [],
 		is: [],
 		text: parsed.text,
@@ -130,6 +133,7 @@ export function itemFilter(input: string | null | undefined, me: string | null):
 			case "project":
 			case "parent":
 			case "milestone":
+			case "label":
 				set(f[token.field], token, (v) => v.length > 0);
 				break;
 			case "due":

@@ -3,11 +3,13 @@
  * of its block (`[[block:<id>]]`, a `reference` card the doc's editor draws from the project's canvas). The doc is the
  * one last opened in the project when that is known here; else the person picks one of the project's docs. A doc that
  * holds the prototype already is left as it is. The reading, writing and opening come in as `DocInsertDeps`
- * (`doc-insert-live.ts` in the app, fakes in tests).
+ * (`doc-insert-live.ts` in the app, fakes in tests). Outside the canvas (a run's page) the same flow puts a reference
+ * card in (`appendReference`, `#lib/library/insert-into-doc.svelte.ts`).
  */
 import { type Block, embedElement, pageBlockIds } from "@yard/shared/canvas";
+import type { ReferenceKind } from "@yard/shared/doc";
 import type { ToastAction } from "#lib/state/toasts.svelte.ts";
-import type * as Y from "yjs";
+import * as Y from "yjs";
 
 export interface DocChoice {
 	id: string;
@@ -20,6 +22,32 @@ export type PlaceResult = "placed" | "already" | "failed";
 export function appendEmbed(page: Y.XmlFragment, block: Block, origin?: unknown): Exclude<PlaceResult, "failed"> {
 	if (pageBlockIds(page).includes(block.id)) return "already";
 	const run = () => page.insert(page.length, [embedElement(block)]);
+	if (page.doc) page.doc.transact(run, origin);
+	else run();
+	return "placed";
+}
+
+/** What can go in a doc from outside the canvas: a run, a message, a file, as the doc's own reference card. */
+export interface DocRef {
+	kind: Exclude<ReferenceKind, "block">;
+	target: string;
+	title: string;
+}
+
+/**
+ * Puts a reference card (`[[kind:target]](title)`) at the end of a doc's page, unless the page has a card of it at
+ * its top level already. Pure on the fragment, as `appendEmbed` is for a block.
+ */
+export function appendReference(page: Y.XmlFragment, ref: DocRef, origin?: unknown): Exclude<PlaceResult, "failed"> {
+	const has = page.toArray().some((n) => n instanceof Y.XmlElement && n.nodeName === "reference" && n.getAttribute("kind") === ref.kind && n.getAttribute("target") === ref.target);
+	if (has) return "already";
+	const run = () => {
+		const el = new Y.XmlElement("reference");
+		el.setAttribute("kind", ref.kind);
+		el.setAttribute("target", ref.target);
+		el.setAttribute("title", ref.title);
+		page.insert(page.length, [el]);
+	};
 	if (page.doc) page.doc.transact(run, origin);
 	else run();
 	return "placed";

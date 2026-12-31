@@ -4,7 +4,7 @@ export * from "./primitives.ts";
 export * from "./controls.ts";
 export * from "./app.ts";
 export * from "./canvas.ts";
-export * from "./container.ts";
+export * from "./work.ts";
 export * from "./files.ts";
 export * from "./settings.ts";
 export * from "./conflicts.ts";

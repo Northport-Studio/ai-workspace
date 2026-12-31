@@ -4,21 +4,21 @@
  *
  * Live: `watchCounts` follows the broker and, at most once a second per project and app, sends `counts` on the
  * org's channel with the counts that are the same for everyone who can see the project (open items, active,
- * backlog, running runs). Counts of one person (My items, the inbox) are not sent: the web reads them again when
+ * backlog, running runs, Studio's new and review). Counts of one person (My items, the inbox) are not sent: the web reads them again when
  * its own events arrive.
  */
 import type { OrgRole } from "@yard/shared";
 import type { Counts } from "@yard/shared/contract";
 import { parseTopic } from "@yard/shared/realtime";
-import { and, count, eq, gte, inArray, lte, isNull, ne, or, type SQL } from "drizzle-orm";
+import { and, count, eq, gte, inArray, lte, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { feedbackEntry, inboxEntry, inboxThread, item, project, run } from "../db/schema/index.ts";
+import { entity, entityComponent, feedbackEntry, inboxEntry, inboxThread, item, project, run } from "../db/schema/index.ts";
 import type { Broker } from "../ws/broker.ts";
 import { publishOrg } from "./realtime.ts";
 import { visibleProjects } from "./object-search.ts";
 
 /** Every place the rail can show (`apps/web/src/lib/shell/places.ts`); the ones without a counter here count 0. */
-export const COUNTED_PLACES = ["home", "inbox", "items", "chat", "docs", "files", "runs", "automations", "apps", "code", "photos", "prototypes", "canvas", "feedback"] as const;
+export const COUNTED_PLACES = ["home", "inbox", "items", "chat", "docs", "files", "runs", "automations", "apps", "code", "photos", "prototypes", "canvas", "feedback", "studio"] as const;
 
 export interface CountsCaller {
 	orgId: string;
@@ -80,7 +80,25 @@ const feedback: Counter = async (db, caller, ids) => {
 	return { "": fresh, new: fresh };
 };
 
-const COUNTERS: Partial<Record<(typeof COUNTED_PLACES)[number], Counter>> = { items, inbox, runs, feedback };
+/**
+ * Studio (the mod's nav row, badge `Status.state:new`): work flagged as worth showing that nobody looked at
+ * (`studio.showcase` in state `new`), and videos whose outputs changed (`studio.video` in `needs review`).
+ */
+const studio: Counter = async (db, caller, ids) => {
+	if (!ids.length) return { "": 0, new: 0, review: 0 };
+	const inState = (kind: string, state: string) =>
+		n(
+			db
+				.select({ n: count() })
+				.from(entity)
+				.innerJoin(entityComponent, and(eq(entityComponent.entityId, entity.id), eq(entityComponent.type, "Status")))
+				.where(and(eq(entity.orgId, caller.orgId), inArray(entity.workspaceId, ids), eq(entity.kind, kind), isNull(entity.deletedAt), sql`${entityComponent.data}->>'state' = ${state}`)),
+		);
+	const [fresh, review] = await Promise.all([inState("studio.showcase", "new"), inState("studio.video", "needs review")]);
+	return { "": fresh + review, new: fresh, review };
+};
+
+const COUNTERS: Partial<Record<(typeof COUNTED_PLACES)[number], Counter>> = { items, inbox, runs, feedback, studio };
 
 /** The projects a scope covers for this caller: one (null when the caller cannot open it), or all they can. */
 export async function scopeProjects(db: Db, caller: CountsCaller, scope: string): Promise<string[] | null> {
@@ -106,7 +124,9 @@ export async function countsFor(db: Db, caller: CountsCaller, scope: string, app
 }
 
 /** Counts that are the same for everyone who can see the project: what the `counts` event carries. */
-async function sharedCounts(db: Db, projectId: string, app: "items" | "runs", orgId: string): Promise<Record<string, number>> {
+type LiveApp = "items" | "runs" | "studio";
+
+async function sharedCounts(db: Db, projectId: string, app: LiveApp, orgId: string): Promise<Record<string, number>> {
 	// No caller: only views that do not depend on who asks.
 	const caller = { orgId, userId: "", orgRole: "member" as OrgRole };
 	const all = await COUNTERS[app]!(db, caller, [projectId], true);
@@ -123,13 +143,13 @@ export const COUNTS_EVERY_MS = 1000;
  */
 export function watchCounts(db: Db, broker: Broker, every = COUNTS_EVERY_MS): () => void {
 	const due = new Map<string, ReturnType<typeof setTimeout>>();
-	const send = async (projectId: string, app: "items" | "runs") => {
+	const send = async (projectId: string, app: LiveApp) => {
 		const [p] = await db.select({ orgId: project.orgId, key: project.key }).from(project).where(eq(project.id, projectId));
 		if (!p?.key) return;
 		const counts = await sharedCounts(db, projectId, app, p.orgId);
 		for (const [view, value] of Object.entries(counts)) publishOrg(broker, p.orgId, "counts", { orgId: p.orgId, scope: p.key, app, view, n: value });
 	};
-	const note = (projectId: string, app: "items" | "runs") => {
+	const note = (projectId: string, app: LiveApp) => {
 		const key = `${projectId}|${app}`;
 		if (due.has(key)) return;
 		const timer = setTimeout(() => {
@@ -140,6 +160,11 @@ export function watchCounts(db: Db, broker: Broker, every = COUNTS_EVERY_MS): ()
 		due.set(key, timer);
 	};
 	const untap = broker.tap((channel, name, payload) => {
+		// A Studio entity of a project changed (`core.realtime` tells `ws:<project>`): its badge may have moved.
+		if (name === "entity.changed" && channel.startsWith("ws:")) {
+			if (String((payload as { kind?: string } | null)?.kind ?? "").startsWith("studio.")) note(channel.slice(3), "studio");
+			return;
+		}
 		const topic = parseTopic(channel);
 		if (!topic) return;
 		if (topic.kind === "project" && name.startsWith("item.")) note(topic.id, "items");

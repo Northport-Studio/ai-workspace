@@ -3,7 +3,7 @@
  * the list, a row's badge and source, the snooze choices, the keyboard map and stepping through the list.
  */
 import type { InboxOffer, InboxQuery, InboxStatus, InboxThread } from "@yard/shared/contract";
-import type { BadgeTone, IconName } from "@yard/shared/ui";
+import type { BadgeTone, IconName, InboxRowRun } from "@yard/shared/ui";
 
 export type InboxSource = InboxThread["source"];
 
@@ -27,6 +27,7 @@ export const INBOX_VIEWS: readonly InboxView[] = [
 	{ id: "automations", label: "Automations", icon: "workflow", view: "inbox", q: "source:automation" },
 	{ id: "assigned", label: "Assigned to me", icon: "user", view: "all", q: "owner:me" },
 	{ id: "snoozed", label: "Snoozed", icon: "alarm-clock", view: "snoozed" },
+	{ id: "sent", label: "Sent", icon: "send", view: "sent" },
 	{ id: "archive", label: "Archive", icon: "archive", view: "archived" },
 ];
 
@@ -265,6 +266,23 @@ export function stepThread<T extends { id: string }>(list: readonly T[], current
 export function positionText(list: readonly { id: string }[], current: string | null): string {
 	const at = current ? list.findIndex((t) => t.id === current) : -1;
 	return at < 0 ? `${list.length}` : `${at + 1} of ${list.length}`;
+}
+
+/**
+ * The row's run (wave 18): the latest run of the item the thread is about, its machine and diff, and while it runs
+ * its step and progress. Its chip opens the run's page under the thread's project, or all projects. A `run:` link the
+ * row shows already as a chip is left out of `chips` by the caller (`runLinks`).
+ */
+export function rowRun(t: Pick<InboxThread, "run">, org: string, projectKey: string | null): InboxRowRun | null {
+	const r = t.run;
+	if (!r) return null;
+	const live = r.status === "running" || r.status === "queued";
+	return { number: r.number, machine: r.machine, href: `/${org}/${projectKey ?? "all"}/runs/${r.id}`, additions: r.additions, deletions: r.deletions, step: live ? r.step : null, progress: live ? r.progress : null };
+}
+
+/** The thread's links as chips, without the run the row draws on its own. */
+export function linkChips(t: Pick<InboxThread, "links" | "run">, max = 2): ReturnType<typeof linkChip>[] {
+	return t.links.filter((l) => !t.run || l !== `run:${t.run.id}`).slice(0, max).map(linkChip);
 }
 
 /** An entity key (`item:itm_1`, `run:run_2`) as a chip's object type and a short label. */

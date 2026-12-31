@@ -65,6 +65,9 @@ export function belongs(view: ReturnType<typeof inboxQuery>["view"], t: InboxThr
 			return t.status === "waiting_us";
 		case "waiting-client":
 			return t.status === "waiting_client";
+		case "sent":
+			// Who wrote in it is not on the thread: a thread stays when it was listed (`put`), a new one waits for a reload.
+			return false;
 		default:
 			return true;
 	}
@@ -267,9 +270,11 @@ export class InboxSystem {
 	}
 
 	/** A thread as it is now: in its place, out of the list when it left the view. */
-	put(t: InboxThread): void {
-		const was = this.threads.find((x) => x.id === t.id);
-		const keep = belongs(this.query.view, t, this.now) && (!this.filters.project || t.projectId === this.filters.project) && (!this.filters.folder || t.entry?.folderId === this.filters.folder);
+	put(next: InboxThread): void {
+		const was = this.threads.find((x) => x.id === next.id);
+		// Events carry the thread without its run (lists add it): keep the one listed.
+		const t = next.run === undefined && was?.run !== undefined ? { ...next, run: was.run } : next;
+		const keep = (belongs(this.query.view, t, this.now) || (this.query.view === "sent" && !!was)) && (!this.filters.project || t.projectId === this.filters.project) && (!this.filters.folder || t.entry?.folderId === this.filters.folder);
 		this.threads = placeThread(this.threads, t, keep || (!!was && t.id === this.currentId));
 		if (t.id === this.currentId) this.#detached = t;
 		if (was && !!was.entry && !was.entry.readAt && (!t.entry || !!t.entry.readAt)) this.unread = Math.max(0, this.unread - 1);

@@ -13,7 +13,7 @@ import type { BlockHandles, EditorHost } from "./block-handles.svelte.ts";
 import type { ReferenceOption, ReferenceScope } from "./reference-shown.ts";
 
 export interface SlashOption {
-	id: TextKind | "divider" | "schema" | "attach" | "ref-block" | "ref-repo" | "ref-object" | "mention" | `blocks:${BlockItem}` | `view:${string}`;
+	id: TextKind | "math-inline" | "divider" | "schema" | "attach" | "ref-block" | "ref-repo" | "ref-object" | "mention" | `blocks:${BlockItem}` | `view:${string}`;
 	label: string;
 	glyph: string;
 	/** A doc's Blocks: a line saying what it is. */
@@ -132,7 +132,8 @@ export class EditorMenus {
 			...(page && canReference ? BLOCK_ITEMS.map((item) => ({ id: `blocks:${item.id}` as const, label: item.label, glyph: item.glyph, description: item.description, section: "Blocks" as const, ...(item.badge ? { badge: item.badge } : {}) })) : []),
 			// Mods' views for docs (the `doc.block` slot): each a block drawn live in the doc.
 			...(page && canReference ? (page.blockViews?.() ?? []).map((entry) => ({ id: `view:${entry.key}` as const, label: entry.view.title, glyph: "◧", description: `From the ${entry.mod} mod`, section: "Blocks" as const })) : []),
-			...TEXT_KINDS.map((kind) => ({ id: kind, label: KIND_LABEL[kind], glyph: KIND_GLYPH[kind] })),
+			...TEXT_KINDS.map((kind) => ({ id: kind, label: KIND_LABEL[kind], glyph: KIND_GLYPH[kind], ...(kind === "math" ? { description: "A block of TeX, drawn: $$ … $$" } : {}) })),
+			{ id: "math-inline", label: "Inline math", glyph: "$", description: "TeX in the line: $ … $" },
 			{ id: "divider", label: "Divider", glyph: "—" },
 			// A doc offers it under Blocks; a spec or a note, where plans write their tables, offers it here.
 			...(page && canReference ? [] : [{ id: "schema" as const, label: "Schema", glyph: "⊟" }]),
@@ -148,8 +149,8 @@ export class EditorMenus {
 		];
 		// A doc's own picker covers images and files: "Image or file" would only upload around the library.
 		const inDoc = page ? all.filter((option) => option.id !== "attach" && option.id !== "ref-block") : all;
-		// After other text on the line only a mention fits: the rest would turn the whole line into something else.
-		const shown = this.slash?.pos === null ? inDoc.filter((option) => option.id === "ref-repo" || option.id === "mention") : inDoc;
+		// After other text on the line only what stands in a line fits: the rest would turn the whole line into something else.
+		const shown = this.slash?.pos === null ? inDoc.filter((option) => option.id === "ref-repo" || option.id === "mention" || option.id === "math-inline") : inDoc;
 		return query ? shown.filter((option) => option.label.toLowerCase().includes(query)) : shown;
 	});
 
@@ -185,6 +186,15 @@ export class EditorMenus {
 		const apply = this.#handles.apply.bind(this.#handles);
 		this.slash = null;
 		const doc = instance.state.doc;
+		if (option.id === "math-inline") {
+			// The "/…" goes and empty math stands in its place, open to type its TeX.
+			const math = instance.schema.nodes.mathInline;
+			if (!math) return;
+			const tr = new Transform(doc);
+			tr.replaceWith(open.from, open.to, math.create());
+			apply({ tr, pos: open.from });
+			return;
+		}
 		if (open.pos === null) {
 			// After other text: only the "/…" goes, and the mention is put where it was.
 			if (option.id !== "ref-repo" && option.id !== "mention") return;

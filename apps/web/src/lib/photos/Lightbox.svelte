@@ -205,6 +205,8 @@
 								{#if camera(photo)}<dt>Camera</dt><dd>{camera(photo)}</dd>{/if}
 								{#if settings(photo)}<dt>Settings</dt><dd>{settings(photo)}</dd>{/if}
 								{#if photo.exif?.lens}<dt>Lens</dt><dd>{photo.exif.lens}</dd>{/if}
+								{#if photo.place}<dt>Place</dt><dd data-lb-place>{photo.place}</dd>{/if}
+								{#if photo.source}<dt>From</dt><dd data-lb-source>{photo.source.name}</dd>{/if}
 								{#if photo.favourites}<dt>Favourites</dt><dd>{photo.favourites}</dd>{/if}
 								<dt>File</dt>
 								<dd class="path">{photo.path}</dd>

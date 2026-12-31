@@ -4,9 +4,10 @@ slug: api
 description: Yard's HTTP API, generated from its OpenAPI document; authenticating with API keys, scopes, limits and errors.
 section: Reference
 order: 1
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/api/src/app.ts
+  - apps/api/src/v1/project-aliases.ts
   - apps/api/src/lib/api-keys.ts
   - packages/shared/src/contract/**
 ---
@@ -20,6 +21,12 @@ API serves.
 
 Every route lives under `/v1` on the API's origin, for example
 `https://api.useyard.app/v1/health`. Requests and answers are JSON.
+
+A project's routes are under `/v1/workspaces/{ws}/…`, where `{ws}` is the
+project's id (projects were once called workspaces). Some of them also
+answer at `/v1/projects/{ws}/…` (its archive, logo,
+repositories, files, git, code and chats): the same route, listed under
+both paths. The rest keep only the old path for now.
 
 ## Authenticating
 

@@ -43,8 +43,9 @@
 		resolved: false,
 		resolvedBy: null,
 		createdAt: at,
-		comments: bodies.map(([who, body], i) => ({ id: `cmt_${seq}_${i}`, author: { id: who === "Ada" ? "u1" : "u2", name: who }, body, createdAt: at, editedAt: null, deleted: false, attachments: [] })),
+		comments: bodies.map(([who, body], i) => ({ id: `cmt_${seq}_${i}`, author: { id: who === "Ada" ? "u1" : "u2", name: who }, body, createdAt: at, editedAt: null, deleted: false, attachments: [], reactions: i === 1 ? [{ id: "thumbs-up", count: 2, mine: true }, { id: "check", count: 1, mine: false }] : [] })),
 		sent,
+		muted: false,
 	});
 	const quote = (text: string): CommentAnchor => ({ kind: "text", doc: "doc", docId: "doc_brief", quote: text });
 	const THREADS: CommentThread[] = [
@@ -57,6 +58,20 @@
 		reply: () => never(),
 		resolve: () => never(),
 		remove: async () => {},
+		// Reactions and Mute answer at once, as the API would; Make item names a made-up key.
+		react: async (id, reaction) => {
+			const t = THREADS.find((x) => x.comments.some((c) => c.id === id))!;
+			const comments = t.comments.map((c) => {
+				if (c.id !== id) return c;
+				const had = c.reactions?.find((r) => r.id === reaction);
+				const others = (c.reactions ?? []).filter((r) => r.id !== reaction);
+				const count = (had?.count ?? 0) + (had?.mine ? -1 : 1);
+				return { ...c, reactions: count ? [...others, { id: reaction, count, mine: !had?.mine }] : others };
+			});
+			return Object.assign(t, { comments });
+		},
+		mute: async (id, muted) => Object.assign(THREADS.find((x) => x.id === id)!, { muted }),
+		makeItem: async () => ({ key: "SHED-12" }),
 	};
 	const comments = new ObjectComments(client);
 	void comments.load("obj_doc");

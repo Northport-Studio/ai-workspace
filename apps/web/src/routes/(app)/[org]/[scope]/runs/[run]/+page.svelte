@@ -6,7 +6,9 @@
 	 * in Ask.
 	 */
 	import { untrack } from "svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
+	import { insertIntoDoc, runRef } from "#lib/library/insert-into-doc.svelte.ts";
 	import type { RunDiagnosis } from "@yard/shared/contract";
 	import { PageShell } from "@yard/shared/ui";
 	import ObjectCommentsView from "#lib/comments/ObjectCommentsView.svelte";
@@ -38,6 +40,13 @@
 	const detail = $derived(run.detail);
 	const projectKey = $derived(detail?.run.projectId ? (scopes.projects.find((p) => p.id === detail.run.projectId)?.key ?? null) : null);
 	const label = $derived(detail ? `${projectKey ? `${projectKey} ` : ""}Run #${detail.run.number}` : "Run");
+	// "Insert into a doc": the run as a card in one of its project's docs.
+	const docTarget = $derived(detail ? runRef(detail.run, detail.objectId, label) : null);
+	const insert = insertIntoDoc({
+		target: () => docTarget,
+		toast: (text, tone, action) => toasts.show(text, tone, action),
+		open: (doc) => void goto(`/${slug}/${projectKey ?? scope}/docs/${encodeURIComponent(doc.id)}`),
+	});
 
 	$effect(() => {
 		if (org.org?.id) void scopes.load();
@@ -86,6 +95,7 @@
 		projectHref={projectKey ? `/${slug}/${projectKey}` : null}
 		onfix={(f) => void fix(f)}
 		onask={panel ? ask : undefined}
+		insert={docTarget ? insert : null}
 	>
 		{#snippet comments()}
 			<ObjectCommentsView comments={commentsState} title={label} canWrite />

@@ -20,6 +20,8 @@ const photo = (id: string, over: Partial<Photo> = {}): Photo => ({
 	favourites: 0,
 	deleted: false,
 	addedAt: "2026-12-14T12:00:00Z",
+	source: null,
+	place: null,
 	...over,
 });
 
