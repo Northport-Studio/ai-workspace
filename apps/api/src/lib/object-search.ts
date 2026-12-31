@@ -112,7 +112,7 @@ export async function searchObjects(db: Db, caller: SearchCaller, input: ObjectS
 		const row = await itemOfKey(db, caller, projects, key[1]!, Number(key[2]));
 		if (row && (!input.projectId || row.projectId === input.projectId)) exact.push(row);
 	}
-	const where: SQL[] = [eq(object.orgId, caller.orgId), isNull(object.deletedAt), inProjects.length ? or(isNull(object.projectId), inArray(object.projectId, inProjects))! : isNull(object.projectId)];
+	const where: SQL[] = [eq(object.orgId, caller.orgId), isNull(object.deletedAt), isNull(object.archivedAt), inProjects.length ? or(isNull(object.projectId), inArray(object.projectId, inProjects))! : isNull(object.projectId)];
 	if (input.kinds?.length) where.push(inArray(object.kind, input.kinds));
 	if (q) {
 		const like = likeContains(q.replace(/^#/, ""));

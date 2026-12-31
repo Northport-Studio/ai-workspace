@@ -2,7 +2,7 @@
  * Writing bundles (plan A3): a Raw save of one file, checked against its schema before it is written, and a new bundle
  * of a kind made here. Writes go through `fs/ops.ts` (jailed, atomic, owned by the workspace user).
  */
-import { ALBUM_SCHEMA, BUNDLE_KINDS, type BundleKind, bundlePathOf, bundleStemFromTitle, isValidBundleStem, newAppBundle, type ObjectOrigin, PROTO_SCHEMA, validateObject } from "@yard/shared/objects";
+import { ALBUM_SCHEMA, BUNDLE_KINDS, EXAMPLE_SCHEMA, type BundleKind, bundlePathOf, bundleStemFromTitle, isValidBundleStem, newAppBundle, type ObjectOrigin, PROTO_SCHEMA, validateObject } from "@yard/shared/objects";
 import { type BundleInfo, OBJECT_FILE_MAX_BYTES } from "@yard/shared/protocol";
 import { ensureDir, type Owner, statPath, writeFile } from "../fs/ops.ts";
 import { safeRead } from "../fs/safe.ts";
@@ -65,7 +65,9 @@ function newIdentity(kind: BundleKind, stem: string, title: string, madeBy: Obje
 			? { schema: PROTO_SCHEMA, title, rounds: [{ round: 1, tracks: [{ id: "screen", kind: "screen", name: "Screens", clips: [] }] }], ...origin, ...extra }
 			: kind === "album"
 				? { schema: ALBUM_SCHEMA, title, photos: [], order: "manual", ...origin, ...extra }
-				: null;
+				: kind === "example"
+					? { kind: "other", ...extra, schema: EXAMPLE_SCHEMA, title }
+					: null;
 	if (!data) throw new RpcError("managed_elsewhere", "made by its own view");
 	const schema = def.files[def.identity]!.schema;
 	const checked = validateObject(schema, data);

@@ -1254,6 +1254,20 @@
       "when": 1798690649977,
       "tag": "0178_deep_purple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1798723775365,
+      "tag": "0179_smart_adam_warlock",
+      "breakpoints": true
+    },
+    {
+      "idx": 180,
+      "version": "7",
+      "when": 1798731276871,
+      "tag": "0180_living_iron_lad",
+      "breakpoints": true
     }
   ]
 }

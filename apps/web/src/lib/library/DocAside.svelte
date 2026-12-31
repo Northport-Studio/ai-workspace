@@ -4,6 +4,7 @@
 	 * on, and an agent's answer as a proposal with Apply and See run; and Agent changes, every edit agents proposed or
 	 * made, by run. On a phone it is the Comments sheet (`#sh-comments`). The page hands in the systems.
 	 */
+	import type { Snippet } from "svelte";
 	import type { CommentThread } from "@yard/shared/contract";
 	import { Button, Icon, TabBar } from "@yard/shared/ui";
 	import { agentName } from "#lib/chat/agent-choice.svelte.ts";
@@ -13,9 +14,11 @@
 	import AgentChanges from "./AgentChanges.svelte";
 	import { firstLine, type AgentChangeRun, type DocEdit } from "./agent-changes.svelte.ts";
 
-	export type DocAsideTab = "comments" | "changes";
+	export type DocAsideTab = "comments" | "changes" | "research";
 
 	interface Props {
+		/** A research doc's Research tab (wave 17): first of the tabs when given. */
+		research?: Snippet;
 		tab: DocAsideTab;
 		ontab: (tab: DocAsideTab) => void;
 		title: string;
@@ -39,7 +42,7 @@
 		onfromfiles?: (key: string) => void;
 	}
 
-	let { tab, ontab, title, comments, members = [], me, canWrite = false, canEdit = false, runs, changesLoading = false, busy = null, proposalsFor, onapply, onaccept, onreject, onundo, onacceptrun, onseerun, onplace, onfromfiles }: Props = $props();
+	let { research, tab, ontab, title, comments, members = [], me, canWrite = false, canEdit = false, runs, changesLoading = false, busy = null, proposalsFor, onapply, onaccept, onreject, onundo, onacceptrun, onseerun, onplace, onfromfiles }: Props = $props();
 
 	const waiting = $derived(runs.reduce((n, run) => n + run.proposed, 0));
 </script>
@@ -48,13 +51,16 @@
 	<TabBar
 		label="Doc side panel"
 		value={tab}
-		onchange={(value) => ontab(value === "changes" ? "changes" : "comments")}
+		onchange={(value) => ontab(value === "changes" ? "changes" : value === "research" && research ? "research" : "comments")}
 		items={[
+			...(research ? [{ value: "research", label: "Research" }] : []),
 			{ value: "comments", label: "Comments", count: comments.open.length || undefined },
-			{ value: "changes", label: "Agent changes", count: waiting || undefined },
+			{ value: "changes", label: research ? "Changes" : "Agent changes", count: waiting || undefined },
 		]}
 	/>
-	{#if tab === "comments"}
+	{#if tab === "research" && research}
+		{@render research()}
+	{:else if tab === "comments" || tab === "research"}
 		<ObjectCommentsView {comments} {title} {members} {me} {canWrite} {onplace} {onfromfiles} filter placeholder="Comment on {title}… (select text to comment on a passage, @ an agent to ask it)">
 			{#snippet extra(thread)}
 				{@const proposals = proposalsFor(thread)}

@@ -7,10 +7,11 @@ const parse = (_path: string, text: string) => Bun.YAML.parse(text);
 const root = join(import.meta.dir, "../../../../mods");
 
 describe("Yard's core features (spec D5)", () => {
-	test("calendar, insights, feedback and preview switch; composer, sidebar, messages and checklist are always on", () => {
-		expect([...FEATURES]).toEqual(["calendar", "insights", "feedback", "preview"]);
+	test("calendar, insights, feedback, preview and research switch; composer, sidebar, messages and checklist are always on", () => {
+		expect([...FEATURES]).toEqual(["calendar", "insights", "feedback", "preview", "research"]);
 		expect([...ALWAYS_ON]).toEqual(["composer", "sidebar", "messages", "checklist"]);
-		expect([...CORE_FEATURE_MODS].sort()).toEqual([...FEATURES, ...ALWAYS_ON].sort());
+		// Research was never a By Yard mod, so it is no folded mod id.
+		expect([...CORE_FEATURE_MODS].sort()).toEqual([...FEATURES.filter((f) => f !== "research"), ...ALWAYS_ON].sort());
 		for (const key of ALWAYS_ON) expect(isFeature(key)).toBe(false);
 	});
 

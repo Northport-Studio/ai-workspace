@@ -9,7 +9,6 @@ updated: 2026-12-30
 covers:
   - apps/web/src/lib/commands/palette.svelte.ts
   - apps/web/src/lib/commands/PaletteHost.svelte
-  - apps/web/src/lib/search/**
   - apps/web/src/lib/files/QuickOpen.svelte
   - apps/web/src/lib/files/SearchPanel.svelte
   - apps/api/src/v1/object-search.ts

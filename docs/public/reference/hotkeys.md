@@ -21,7 +21,6 @@ covers:
   - packages/shared/src/doc/schema.ts
   - packages/shared/ui/app/Composer.svelte
   - apps/web/src/lib/terminal/session.svelte.ts
-  - packages/shared/ui/app/FileDialog.svelte
 ---
 
 On a Mac, `⌘` stands in for `Ctrl` and `⌥` for `Alt` everywhere below unless

@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, run, object, automation, automationRun, loginVaultEntry, photo, projectTemplate, integration, app as hostedApp } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, run, object, automation, automationRun, loginVaultEntry, photo, projectTemplate, research, researchExample, integration, app as hostedApp } from "../db/schema/index.ts";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowBundle, FlowStep } from "@yard/shared/contract";
@@ -1200,6 +1200,21 @@ const ROUTES: Record<string, Route> = {
 	// A42: an album's photos, read with the project (guests see shared ones only), changed by editors.
 	"GET /v1/albums/{id}/photos": { policy: "ws.view" },
 	"POST /v1/albums/{id}/photos": { policy: "ws.edit", body: { add: ["photos/a.jpg"] } },
+	// Wave 17: the research library. A row is reached through its home project (or a project it is shared with).
+	"GET /v1/projects/{project}/research": { policy: "ws.view" },
+	"GET /v1/orgs/{org}/research": { policy: "org.member" },
+	"POST /v1/projects/{project}/research": { policy: "ws.edit", body: { title: "Shadow maps", layer: "topic", category: "Rendering/Shadows" } },
+	"GET /v1/research/{id}": { policy: "ws.view" },
+	"PATCH /v1/research/{id}": { policy: "ws.edit", body: { tags: ["shadows"] } },
+	"PUT /v1/research/{id}/share": { policy: "ws.edit", body: { scope: "project" } },
+	"POST /v1/research/{id}/move-to-org": { policy: "ws.edit" },
+	"POST /v1/research/{id}/uses": { policy: "ws.edit", body: {} },
+	"PUT /v1/research/{id}/sources": { policy: "ws.edit", body: { sources: [{ title: "GPU Gems 3, chapter 10", url: "https://example.com/gems" }] } },
+	"POST /v1/research/{id}/examples": { policy: "ws.edit", body: { kind: "scene", title: "Cascades" } },
+	"GET /v1/research/examples/{id}": { policy: "ws.view" },
+	"GET /v1/research/examples/{id}/file": { policy: "ws.view", query: "path=example.json" },
+	"POST /v1/research/{id}/refresh": { policy: "ws.edit", body: { start: false } },
+	"POST /v1/projects/{project}/research/requests": { policy: "ws.edit", body: { topic: "Cascaded shadow maps", start: false } },
 	// A32: a doc turned into an item and its work, or an issue from a selection.
 	"POST /v1/projects/{project}/docs/{doc}/start-work": { policy: "ws.edit", body: { kind: "plan" } },
 	"POST /v1/projects/{project}/docs/{doc}/issue-from-selection": { policy: "ws.edit", body: { quote: "Record in stereo" } },
@@ -1256,7 +1271,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found", "view_not_found", "pin_not_found", "thread_not_found", "offer_not_found", "folder_not_found", "item_not_found", "object_not_found", "relation_not_found", "queue_entry_not_found", "project_not_found", "photo_not_found", "album_not_found", "automation_not_found", "login_not_found"]);
+const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found", "view_not_found", "pin_not_found", "thread_not_found", "offer_not_found", "folder_not_found", "item_not_found", "object_not_found", "relation_not_found", "queue_entry_not_found", "project_not_found", "photo_not_found", "album_not_found", "automation_not_found", "login_not_found", "research_not_found", "example_not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -1483,6 +1498,8 @@ beforeAll(async () => {
 	for (const key of ["POST /v1/projects/{project}/apps", "POST /v1/apps/{id}/deploy"]) (ROUTES[key]!.body as { runsOn: string }).runsOn = runner.runner.id;
 	ROUTES["GET /v1/hosting/subdomains/{sub}/available"]!.query = `org=${orgId}`;
 	ids["id@albums"] = await add(object, { orgId, projectId: ws, kind: "album", refId: ".yard/photos/albums/site.yalbum", path: ".yard/photos/albums/site.yalbum", title: "Site" });
+	ids["id@research"] = await add(research, { orgId, homeProjectId: ws, docId: "doc_research01", title: "Shadow maps", layer: "topic", category: "Rendering/Shadows" });
+	ids["id@research-examples"] = await add(researchExample, { orgId, researchId: ids["id@research"], projectId: ws, kind: "scene", title: "Cascades", path: ".yard/research/examples/cascades.yexample", status: "ready" });
 	const atm = await add(object, { orgId, projectId: ws, kind: "automation", refId: "act_authzfixture", title: "Authz automation" });
 	const atmSpec = FlowBundle.parse({ schema: "yard/flow@1", name: "authz", title: "Authz automation", kind: "workflow", triggers: [{ type: "manual" }], steps: [{ id: "run", name: "Run", type: "script", run: "run.sh" }] });
 	await db.insert(automation).values({ objectId: atm, orgId, projectId: ws, slug: "authz", kind: "workflow", trigger: atmSpec.triggers, spec: atmSpec, path: ".yard/automations/authz.flow" });

@@ -38,7 +38,7 @@
 {#if !loaded}
 	<div class="wait"><Spinner size={18} /></div>
 {:else if !rows.length}
-	<EmptyState size="page" icon="file-text" title={query ? `No docs match “${query}”` : `No docs in ${where} yet`} data={{ "docs-empty": "" }}>
+	<EmptyState size="page" icon="file-text" title={query ? `No docs match “${query}”` : `No docs in ${where} yet`} data={{ "data-docs-empty": "" }}>
 		{query ? "Try another word, or clear the search." : "A doc is a page your team and agents write together: specs, plans, notes."}
 		{#snippet action()}
 			{#if onnew && !query}<Button variant="primary" icon="square-pen" onclick={onnew}>New doc</Button>{/if}

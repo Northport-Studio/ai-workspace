@@ -14,6 +14,8 @@ import { defineMethod } from "./link.ts";
 
 /** What a runner with these methods says in `capabilities.features`. */
 export const OBJECTS_FEATURE = "objects@1";
+/** `objects.import` (wave 17): a folder of a home on this runner copied into a bundle (a research example's files). */
+export const OBJECTS_IMPORT_FEATURE = "objects-import@1";
 /** The largest file a Raw save takes. */
 export const OBJECT_FILE_MAX_BYTES = 4 * 1024 * 1024;
 /** The most files `objects.tree` lists. */
@@ -45,6 +47,10 @@ export const BundleInfo = z
 		mtimeMs: z.number(),
 		/** The identity file is missing or does not match its schema. */
 		broken: z.boolean(),
+		/** Archived (a doc's `archived`): kept, left out of lists. Unset from a runner too old to say. */
+		archived: z.boolean().optional(),
+		/** Where an archived bundle went: made again as `id` in project `projectId`. */
+		movedTo: z.object({ id: z.string(), projectId: z.string() }).nullable().optional(),
 	})
 	.meta({ id: "BundleInfo" });
 export type BundleInfo = z.infer<typeof BundleInfo>;
@@ -92,6 +98,14 @@ export const objectMethods = {
 		BundleInfo,
 	),
 	"objects.rename": defineMethod(Bundle.extend({ stem: BundleStem }), BundleInfo),
+	/**
+	 * Copies the files of a folder of `fromWorkspaceId`'s home (both on this runner) into the bundle: links are not
+	 * followed, `.git`/`node_modules`/`.meta` and the bundle's identity file are left out, and the copy is capped.
+	 */
+	"objects.import": defineMethod(
+		Bundle.extend({ fromWorkspaceId: WorkspaceId, from: BundlePath }),
+		z.object({ files: z.number().int(), bytes: z.number().int(), skipped: z.array(z.string()) }),
+	),
 	/** Moves a bundle to `.yard/trash/` (still in history), named `<name>-<ms>`. */
 	"objects.trash": defineMethod(Bundle, z.object({ trashed: z.string() })),
 	/** Puts a trashed bundle back where its kind lives; refused when that name is taken again. */

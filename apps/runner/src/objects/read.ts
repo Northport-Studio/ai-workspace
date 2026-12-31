@@ -22,6 +22,8 @@ export function bundleInfo(home: string, at: BundleAt): BundleInfo {
 	const obj = fields && typeof fields === "object" ? fields : {};
 	const title = typeof obj.title === "string" && obj.title.trim() ? obj.title.trim() : typeof obj.name === "string" && obj.name ? obj.name : at.stem;
 	const madeBy = ObjectOrigin.safeParse(obj.madeBy);
+	const moved = obj.movedTo as { id?: unknown; projectId?: unknown } | undefined;
+	const archived = obj.archived === true;
 	return {
 		kind: at.kind,
 		path: at.path,
@@ -32,6 +34,8 @@ export function bundleInfo(home: string, at: BundleAt): BundleInfo {
 		id: typeof obj.id === "string" ? obj.id.slice(0, 64) : null,
 		mtimeMs,
 		broken: raw === null || data === null || (checked !== null && !checked.ok),
+		archived,
+		movedTo: archived && moved && typeof moved.id === "string" && typeof moved.projectId === "string" ? { id: moved.id.slice(0, 64), projectId: moved.projectId.slice(0, 64) } : null,
 	};
 }
 

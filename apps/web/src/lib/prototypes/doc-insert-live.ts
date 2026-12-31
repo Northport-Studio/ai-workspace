@@ -10,7 +10,7 @@ import { appendEmbed, type DocChoice, type PlaceResult } from "./doc-insert.svel
 
 /** The project's docs that can be opened by id, by title. */
 export async function projectDocs(projectId: string): Promise<DocChoice[]> {
-	const objects = (await httpDocsIO.list(projectId).catch(() => [])).filter((o) => !o.deleted);
+	const objects = (await httpDocsIO.list(projectId).catch(() => [])).filter((o) => !o.deleted && !o.archived);
 	const rows = objects.length ? objects.map(docRow) : (await httpDocsIO.library(projectId).catch(() => [])).map((d) => libraryRow(projectId, d));
 	return rows
 		.filter((r) => !!r.docId && !r.broken)

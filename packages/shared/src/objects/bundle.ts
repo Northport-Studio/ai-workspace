@@ -10,7 +10,7 @@ import { z } from "zod";
 /** The folder in a bundle that mirrors the database (comments, chat, runs, history). */
 export const META_DIR = ".meta";
 
-export type BundleKind = "item" | "doc" | "proto" | "canvas" | "flow" | "app" | "album";
+export type BundleKind = "item" | "doc" | "proto" | "canvas" | "flow" | "app" | "album" | "example";
 export type FileFormat = "json" | "yaml" | "markdown" | "text";
 
 export interface BundleKindDef {
@@ -38,6 +38,8 @@ export const BUNDLE_KINDS: Record<BundleKind, BundleKindDef> = {
 	flow: { kind: "flow", suffix: ".flow", dir: ".yard/automations", objectKind: "automation", main: "flow.yaml", identity: "flow.yaml", files: {} },
 	app: { kind: "app", suffix: ".app", dir: ".yard/apps", objectKind: "app", main: "app.yaml", identity: "app.yaml", files: { "app.yaml": { schema: "yard/app@1", format: "yaml" } } },
 	album: { kind: "album", suffix: ".yalbum", dir: ".yard/photos/albums", objectKind: "album", main: "album.json", identity: "album.json", files: { "album.json": { schema: "yard/album@1", format: "json" } } },
+	// A research example (wave 17): `example.json` (`ExampleManifest`) and the files it shows (a scene, a shader, a page).
+	example: { kind: "example", suffix: ".yexample", dir: ".yard/research/examples", objectKind: "example", main: "example.json", identity: "example.json", files: { "example.json": { schema: "yard/example@1", format: "json" } } },
 };
 
 export const BUNDLE_KIND_LIST = Object.keys(BUNDLE_KINDS) as BundleKind[];

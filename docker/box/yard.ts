@@ -95,6 +95,29 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard task update <T-42> [--status todo|doing|review|done|dropped] [--note "<text>"]
                                                  move a task on; --note comments on it as you
   yard task comment <T-42> "<text>"              comment on a task (people see it on the Plan page)
+  yard research search "<words>" [--layer foundation|topic|deep] [--category <A/B>]
+                                                 the research this project may use: its own, shared with it and the
+                                                 org's. Search it before planning; agents see only what may be cited
+  yard research list [--scope mine|shared|org] [--layer …] [--category <A/B>]
+                                                 research by scope (default: this project's own), stale ones marked
+  yard research show <res_…|title> [--depth overview|details|deep]
+                                                 one research doc: overview is its headings, details the doc and
+                                                 sources, deep adds related research. Recorded as used by this run
+  yard research new "<title>" --layer <layer> --category <A/B> (--file <md>|-) [--source "<title> [<url>]"]…
+                    [--tag <tag>]… [--summary "<text>"] [--scope project|org] [--refresh-days <n>]
+                                                 file new research in this project (--scope org: in the org's research
+                                                 library, made in this project). Give its sources
+  yard research update <res_…|title> (--file <md>|-) [--source "<title> [<url>]"]… [--summary "<text>"]
+                                                 a new version of the doc; --source replaces its sources
+  yard research cite <res_…|title> [--item <T-42>|--file <path>]
+                                                 record that this work used it, for an item or a file it went into
+  yard research share <res_…|title> --scope project|projects [--to <project>]… [--pinned]
+                                                 who may use it: only here, or the projects named (--pinned: they keep
+                                                 the version shared now). For the whole org, move it in the Research page
+  yard research example add <res_…|title> --kind scene|model|animation|material|shader|web|test|other
+                    --title "<title>" --dir <folder> [--entry <file>]
+                                                 copy a folder of this project into a built example of that research
+                                                 (an example.json in it gives params, measurements, citations, entry)
   yard conversation read <cnv_…> [--before <n>] [--thread <msg_…>] [--limit 50]
                                                  older messages of the conversation you were @-asked in (only ones
                                                  the person who asked is in); your answer's "Read:" line names them
@@ -352,7 +375,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer", "--rule", "--body"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer", "--rule", "--body", "--layer", "--category", "--scope", "--depth", "--item", "--dir", "--entry", "--refresh-days", "--to"]);
 
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
@@ -1619,6 +1642,97 @@ if (group === "task" || group === "tasks") {
 		const text = positional[3];
 		if (!text?.trim() || positional.length > 4) fail(usage);
 		done(await ask({ op: "task.comment", task: target, text }), print);
+	}
+	fail(usage);
+}
+
+if (group === "research") {
+	const usage = 'usage: yard research search "<words>" | list [--scope mine|shared|org] | show <ref> [--depth overview|details|deep] | new "<title>" --layer <layer> --category <A/B> (--file <md>|-) | update <ref> (--file <md>|-) | cite <ref> [--item <T-42>|--file <path>] | share <ref> --scope project|projects [--to <project>]… [--pinned] | example add <ref> --kind <kind> --title "<title>" --dir <folder>';
+	const pick = (name: string) => (flag(name) ? { [name.slice(2).replace(/-(\w)/g, (_, c: string) => c.toUpperCase())]: flag(name) } : {});
+	const row = (r: any) => [r.id, `v${r.version}${r.stale ? " stale" : ""}`, r.layer, r.via ?? "-", r.category, r.title];
+	const list = (d: any) => (d.research.length ? table([["ID", "VERSION", "LAYER", "VIA", "CATEGORY", "TITLE"], ...d.research.map(row)]) : console.log("No research found. File what you learn with yard research new."));
+	const markdownIn = async (): Promise<string> => {
+		const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
+		if (!from) fail(usage);
+		const text = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+		if (text.length > 60_000) fail("The doc is over 60000 characters: split it into smaller research docs.");
+		return text;
+	};
+	// `--source "Title https://…"`: the last word is the link when it is one.
+	const sources = () =>
+		flags("--source").map((s) => {
+			const words = s.trim().split(/\s+/);
+			const last = words.at(-1) ?? "";
+			return /^https?:\/\//.test(last) && words.length > 1 ? { title: words.slice(0, -1).join(" "), url: last } : /^https?:\/\//.test(last) ? { title: last, url: last } : { title: s.trim() };
+		});
+	const showOne = (d: any) => {
+		const r = d.research;
+		console.log(`${r.id}  ${r.title}`);
+		console.log(`  ${r.layer} · ${r.category} · v${r.version}${d.pinnedVersion ? ` (pinned at v${d.pinnedVersion}${d.newerVersion ? ", newer exists" : ""})` : ""}${r.stale ? " · stale" : ""}${r.madeIn ? ` · made in ${r.madeIn}` : ""}`);
+		if (r.summary) console.log(`\n${r.summary}`);
+		if (d.markdown !== undefined) console.log(`\n${d.markdown ?? "(the doc cannot be read now: its computer is offline)"}`);
+		if (d.sources?.length) {
+			console.log("\nSources");
+			d.sources.forEach((s: any, i: number) => console.log(`  [${i + 1}] ${s.title}${s.url ? ` ${s.url}` : ""}`));
+		}
+		if (d.examples?.length) {
+			console.log("\nExamples");
+			for (const e of d.examples) console.log(`  ${e.id}  ${e.kind}  ${e.status}  ${e.title}  ${e.path}`);
+		}
+		if (d.related?.length) {
+			console.log("\nRelated");
+			for (const x of d.related) console.log(`  ${x.id}  ${x.title}`);
+		}
+	};
+	if ((command ?? "list") === "list") done(await ask({ op: "research.list", ...pick("--layer"), ...pick("--category"), ...pick("--scope") }), list);
+	if (command === "search") {
+		const query = positional.slice(2).join(" ").trim();
+		if (!query) fail(usage);
+		done(await ask({ op: "research.search", query, ...pick("--layer"), ...pick("--category") }), list);
+	}
+	if (command === "example") {
+		const ref = positional[3];
+		if (target !== "add" || !ref || !flag("--kind") || !flag("--title") || !flag("--dir")) fail(usage);
+		const work = join(homedir(), "workspace");
+		const full = resolve(flag("--dir")!);
+		if (full !== work && !full.startsWith(`${work}/`)) fail(`--dir must be a folder in ${work}.`);
+		const dir = full.slice(work.length + 1);
+		if (!dir) fail("--dir must be a folder in the project, not the whole of it.");
+		const manifest = existsSync(join(full, "example.json")) ? (JSON.parse(readFileSync(join(full, "example.json"), "utf8")) as Record<string, unknown>) : {};
+		const from = (key: string) => (manifest[key] !== undefined ? { [key]: manifest[key] } : {});
+		done(
+			await ask({ op: "research.example.add", ref, kind: flag("--kind"), title: flag("--title"), dir, ...from("entry"), ...from("params"), ...from("measurements"), ...from("citations"), ...pick("--entry") }, 330_000),
+			(d) => console.log(`${d.example.id}  ${d.example.kind}  ${d.example.status}  ${d.example.title}\n  ${d.example.path}`),
+		);
+	}
+	if (!target) fail(usage);
+	if (command === "show") done(await ask({ op: "research.show", ref: target, ...pick("--depth") }), showOne);
+	if (command === "new") {
+		const layer = flag("--layer");
+		const category = flag("--category");
+		if (!layer || !category) fail(usage);
+		const days = flag("--refresh-days");
+		const markdown = await markdownIn();
+		const tags = flags("--tag");
+		done(
+			await ask({ op: "research.new", title: target, layer, category, markdown, sources: sources(), ...(tags.length ? { tags } : {}), ...pick("--summary"), ...pick("--scope"), ...(days ? { refreshDays: Number(days) } : {}) }),
+			(d) => console.log(`Filed ${d.research.id}  ${d.research.title} (${d.research.via === "org" ? "org library" : "this project"})`),
+		);
+	}
+	if (command === "update") {
+		const markdown = await markdownIn();
+		const list = sources();
+		done(await ask({ op: "research.update", ref: target, markdown, ...(list.length ? { sources: list } : {}), ...pick("--summary") }), (d) => console.log(`${d.research.id} is now v${d.research.version}`));
+	}
+	if (command === "cite") {
+		if (flag("--item") && flag("--file")) fail(usage);
+		done(await ask({ op: "research.cite", ref: target, ...pick("--item"), ...pick("--file") }), (d) => console.log(`Recorded the use of ${d.research}${d.objectId ? ` for ${flag("--item") ?? flag("--file")}` : ""}.`));
+	}
+	if (command === "share") {
+		const scope = flag("--scope");
+		const to = flags("--to");
+		if (!scope) fail(usage);
+		done(await ask({ op: "research.share", ref: target, scope, ...(to.length ? { projects: to } : {}), ...(own.includes("--pinned") ? { pinned: true } : {}) }), (d) => console.log(`${d.research} is shared as ${d.scope}${d.projects ? ` with ${d.projects} project${d.projects === 1 ? "" : "s"}` : ""}.`));
 	}
 	fail(usage);
 }

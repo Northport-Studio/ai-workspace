@@ -20,7 +20,8 @@ has **New doc** (C), a search box, Recent, Starred, Open comments and Drafted by
 agents, then the project's docs by folder ("Docs in Shed"), with Templates and
 Trash at the foot. In the org-wide scope each project gets its own group. A doc
 opens at `/[org]/[scope]/docs/[doc]` and is kept as a file under
-`.yard/docs/`, so it also shows up in [Files](files.md).
+`.yard/docs/`, so it also shows up in [Files](files.md). The **Research**
+section of the column is the project's [research library](research.md).
 
 **Start work** in a doc's header offers **Turn into a plan and items** (an agent
 writes a plan to approve, then makes the items) and **Make a prototype** (an

@@ -6,6 +6,7 @@
 	 * Comments toggle or the save-state chip ("Claude changed 3 sections"). On a phone (A35) it opens in the reading
 	 * view (tables as cards; Edit to type), ⋯ is the `#sh-doc` sheet and Comments the `#sh-comments` one.
 	 */
+	import { untrack } from "svelte";
 	import DocAside from "#lib/library/DocAside.svelte";
 	import DocSheet, { type DocSheetId } from "#lib/library/DocSheet.svelte";
 	import { DocCommentsState } from "#lib/library/doc-comments.svelte.ts";
@@ -52,6 +53,11 @@
 	import { BacklinkList } from "#lib/shell/chip/backlinks.svelte.ts";
 	import { objectCache } from "#lib/shell/chip/resolve.svelte.ts";
 	import { uploadFile, workspaceFileHref } from "#lib/uploads.ts";
+	import ResearchAside from "#lib/research/ResearchAside.svelte";
+	import ResearchReader from "#lib/research/ResearchReader.svelte";
+	import { getResearchApp, ResearchDocState } from "#lib/research/research.svelte.ts";
+	import { libraryProject, type ReadDepth } from "#lib/research/research.ts";
+	import { asideView, bylineOf, orgRows } from "#lib/research/views.ts";
 
 	const app = getDocsApp();
 	const share = getShareHost();
@@ -66,7 +72,66 @@
 	const row = $derived(findDoc(app.docs.rows, key));
 	/** The doc's id: from its row, or the link itself when it names one (a doc just made is not listed yet). */
 	const docId = $derived(row?.docId || (isDocId(key) ? key : ""));
-	const project = $derived(row ? app.projectOf(row.projectId) : app.project);
+	// ── A research doc (wave 17): the org library's opens with `?home=<library project>` ──
+	const researchApp = getResearchApp();
+	const home = $derived(page.url.searchParams.get("home"));
+	const project = $derived(row ? app.projectOf(row.projectId) : home && org.org ? (app.projectOf(home) ?? libraryProject(home, org.org.id, org.org.name)) : app.project);
+	const researchRow = $derived(docId && researchApp ? (researchApp.library?.byDoc(docId) ?? orgRows(researchApp.org.data).find((r) => r.docId === docId)) : undefined);
+	const researchDoc = new ResearchDocState();
+	$effect(() => {
+		const id = researchRow?.id ?? null;
+		untrack(() => void researchDoc.load(id));
+	});
+	const research = $derived(researchRow && researchDoc.detail?.id === researchRow.id ? researchDoc.detail : null);
+	/**
+	 * An archived doc opened by its link: where it went. Research moved to the org goes to the org's research library
+	 * project, which no project list holds; a doc moved to a listed project is named by it.
+	 */
+	const moved = $derived.by(() => {
+		const to = row?.archived ? row.movedTo : null;
+		if (!to) return null;
+		const there = app.projectOf(to.projectId);
+		const label = there ? `Moved to ${there.name}` : `Moved to ${researchApp?.orgName || org.org?.name || "the org's"} research`;
+		const href = researchApp ? researchApp.href({ docId: to.docId, homeProjectId: to.projectId }) : `/${slug}/${scope}/docs/${encodeURIComponent(to.docId)}?home=${encodeURIComponent(to.projectId)}`;
+		return { label, href };
+	});
+	let readDepth = $state<ReadDepth>("overview"); // ui-state: how deep the research reader reads (Overview, Details, In depth)
+	let researchEditing = $state(false); // ui-state: a research doc's text is open in the editor instead of the reader
+	// A research doc opens on its Research tab.
+	let researchTabFor = "";
+	$effect(() => {
+		const id = researchRow?.id;
+		if (!id || id === researchTabFor) return;
+		researchTabFor = id;
+		untrack(() => {
+			discussion.tab = "research";
+			// On a desktop the column opens with it: the doc's sources, shares and examples sit beside the reader.
+			if (!viewport.phone) discussion.open = true;
+		});
+	});
+	const nameOf = (id: string | null) => (id ? (discussion.members.find((m) => m.id === id)?.name ?? null) : null);
+	const researchAside = $derived(
+		research && researchApp
+			? asideView(research, {
+					orgName: researchApp.orgName,
+					nameOf,
+					exampleHref: (id) => `/${slug}/${scope}/docs/research/examples/${encodeURIComponent(id)}`,
+					researchHref: (id) => {
+						const r = research.related.find((x) => x.id === id);
+						const known = researchApp.library?.rows.find((x) => x.id === id) ?? orgRows(researchApp.org.data).find((x) => x.id === id);
+						return known ? researchApp.href(known) : r ? researchApp.pageHref(`?category=${encodeURIComponent(research.category)}`) : researchApp.pageHref();
+					},
+				})
+			: null,
+	);
+
+	async function refreshResearch() {
+		const lib = researchApp?.library;
+		if (!researchRow || !lib) return;
+		const { started, failed } = await lib.refresh([researchRow]);
+		if (failed) toasts.show(`The research could not be refreshed: ${failed}`, "error");
+		else if (started) toasts.show(`An agent is refreshing ${researchRow.title}`);
+	}
 
 	const live = new LiveDocState(liveDoc);
 	const raw = new RawEditState(httpRawIO, () => "doc");
@@ -215,7 +280,19 @@
 		return panel.setObject({ id: row.id, kind: "doc", title, href: page.url.pathname, props: row.path ? [{ key: "Kept in", value: row.path }] : [], comments: false });
 	});
 
+	/** A research doc's: Docs › Research › its category's parts › title. */
+	const researchCrumbs = $derived.by(() => {
+		if (!researchRow || !researchApp) return null;
+		const parts = researchRow.category.split("/").map((p) => p.trim()).filter(Boolean);
+		return [
+			...(project && !home ? [{ label: project.name, href: `/${slug}/${scope}` }] : []),
+			{ label: "Research", href: researchApp.pageHref() },
+			...parts.map((label, i) => ({ label, href: researchApp.pageHref(`?category=${encodeURIComponent(parts.slice(0, i + 1).join("/"))}`) })),
+			{ label: title },
+		];
+	});
 	const crumbs = $derived(
+		researchCrumbs ??
 		objectCrumbs({
 			project: project ? { name: project.name, href: `/${slug}/${scope}` } : null,
 			app: { label: "Docs", href: `/${slug}/${scope}/docs` },
@@ -283,13 +360,19 @@
 	save={live.live ? live.save : null}
 	{saveTip}
 	people={live.people}
-	comments={row ? { count: discussion.comments.open.length, open: phone ? discussion.sheet === "comments" : discussion.open, ontoggle: () => discussion.toggle(phone) } : null}
+	comments={row || researchRow ? { count: discussion.comments.open.length, open: phone ? discussion.sheet === "comments" : discussion.open, ontoggle: () => discussion.toggle(phone) } : null}
 	menu={phone ? [] : ["rename", "share", "history", "files", "raw", "export", ...(canEdit && row ? (["trash"] as const) : [])]}
 	menuLabel="Doc settings"
 	{onmenu}
 	asideLabel="Comments and agent changes"
 >
 	{#snippet actions()}
+		{#if researchRow}
+			{#if live.live}<Button size="sm" variant="ghost" icon={researchEditing ? "book-open" : "pencil"} onclick={() => (researchEditing = !researchEditing)} data-research-edit={researchEditing}>{researchEditing ? "Read" : "Edit"}</Button>{/if}
+			{#if researchApp?.library && researchRow.canEdit !== false}
+				<Button size="sm" icon={researchApp.library.refreshing.has(researchRow.id) ? "loader-circle" : "refresh-cw"} disabled={researchApp.library.refreshing.has(researchRow.id)} onclick={() => void refreshResearch()} data-research-refresh>Refresh research</Button>
+			{/if}
+		{/if}
 		{#if discussion.changes.chip}
 			<button type="button" class="p-chip chip" data-agent-changes-chip title="See what agents changed" onclick={() => discussion.show("changes", phone)}>
 				<Icon name="bot" class="p-i" />{discussion.changes.chip}
@@ -312,6 +395,21 @@
 			<div class="wait"><Spinner size={18} /></div>
 		{:else if !docId || !project}
 			<div class="p-empty"><div class="p-empty-title">No such doc</div><div class="p-empty-text">It may have been moved to the Trash, or its link changed.</div></div>
+		{:else if researchRow && !researchEditing}
+			<div class="layout" data-research-doc={researchRow.id}>
+				<ResearchReader
+					{title}
+					layer={researchRow.layer}
+					category={researchRow.category}
+					byline={bylineOf(research ?? researchRow, nameOf)}
+					summary={researchRow.summary}
+					markdown={research ? research.markdown : null}
+					sources={research?.sources ?? []}
+					depth={readDepth}
+					ondepth={(d) => (readDepth = d)}
+					categoryHref={researchApp?.pageHref(`?category=${encodeURIComponent(researchRow.category.split("/").map((p) => p.trim()).join("/"))}`)}
+				/>
+			</div>
 		{:else}
 			<div class={["layout", { "with-outline": !phone && outline.length > 1 }]}>
 				<article class="p-doc">
@@ -326,6 +424,11 @@
 						{#if stats}<span data-doc-stats>{statsLabel(stats)}</span>{/if}
 						{#if bundle}<span><button type="button" class="hist" data-doc-history onclick={() => (historyOpen = true)}><Icon name="history" class="p-i" />History</button></span>{/if}
 					</div>
+					{#if moved}
+						<Banner tone="info" data-doc-moved=""><a href={moved.href}>{moved.label}</a>: this copy is archived and kept as it was.</Banner>
+					{:else if row?.archived}
+						<Banner tone="info" data-doc-archived="">This doc is archived: it is kept, but no longer listed with the project's docs.</Banner>
+					{/if}
 					{#if phone && outline.length > 1}
 						<details class="phone-outline">
 							<summary>Contents <span class="p-count">{outline.length}</span></summary>
@@ -374,8 +477,19 @@
 	</div>
 </ObjectPage>
 
+{#snippet researchTab()}
+	{#if researchAside}
+		<ResearchAside view={researchAside} onshare={research?.canEdit !== false && research ? () => researchApp?.share.show(research) : undefined} />
+	{:else if researchDoc.error}
+		<div class="p-empty"><div class="p-empty-title">The research could not be read</div><div class="p-empty-text">{researchDoc.error}</div></div>
+	{:else}
+		<div class="wait"><Spinner size={18} /></div>
+	{/if}
+{/snippet}
+
 {#snippet side()}
 	<DocAside
+		research={researchRow ? researchTab : undefined}
 		tab={discussion.tab}
 		ontab={(tab) => (discussion.tab = tab)}
 		{title}

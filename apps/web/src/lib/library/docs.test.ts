@@ -27,6 +27,17 @@ describe("docs", () => {
 		expect(findDoc(rows, "nope")).toBeNull();
 	});
 
+	test("an archived doc is in no place and no count, but its link still finds it", () => {
+		const rows = [
+			docRow(object({ id: "a", refId: "doc_a", title: "Kept", name: "kept.ydoc", archived: false, movedTo: null })),
+			docRow(object({ id: "b", refId: "doc_b", title: "Moved", name: "moved.ydoc", madeBy: "agent", archived: true, movedTo: { id: "doc_new", projectId: "ws_lib" } })),
+		];
+		for (const place of ["all", "recent", "agents"] as const) expect(docsIn(rows, place, "").map((r) => r.title)).toEqual(place === "agents" ? [] : ["Kept"]);
+		expect(docsIn(rows, "all", "moved")).toEqual([]);
+		expect(findDoc(rows, "doc_b")).toMatchObject({ archived: true, movedTo: { docId: "doc_new", projectId: "ws_lib" } });
+		expect(findDoc(rows, "doc_a")).toMatchObject({ archived: false, movedTo: null });
+	});
+
 	test("a new doc takes the first free Untitled name", () => {
 		expect(nextUntitled([])).toBe("Untitled");
 		expect(nextUntitled(["Plan", "Untitled"])).toBe("Untitled 2");

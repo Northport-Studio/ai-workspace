@@ -54,6 +54,8 @@ export const ID_PREFIXES = [
 	"adp",
 	// Machines (plan O, O19): a one-time code for adding a machine.
 	"mcd",
+	// The research library (wave 17): a research doc, an example of it, a use of it.
+	"res", "rex", "rus",
 	// The model change's rollout record (DM44): an org going live, a rollback, a cleanup step.
 	"mge",
 ] as const;

@@ -115,6 +115,11 @@ export const project = pgTable(
 		 * (`lib/project-key.ts`). Null only until the `project-key` job gave an older project one; NOT NULL in DM44.
 		 */
 		key: text("key"),
+		/**
+		 * What kind of project this is when it is not an ordinary one: `library` is the org's research library project
+		 * (wave 17, one per org, made on first use), hidden from project lists, the switcher and counts. Null: ordinary.
+		 */
+		kind: text("kind", { enum: ["library"] }),
 		colour: text("colour").$type<ProjectColour>().notNull().default("blue"),
 		/** Its place among the org's project cards (O2, dragged on the org home); ties go by `created_at`. */
 		position: integer("position").notNull().default(0),

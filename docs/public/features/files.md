@@ -16,7 +16,6 @@ covers:
   - apps/web/src/lib/code/FileEditor.svelte
   - apps/web/src/lib/canvas/blocks/File.svelte
   - packages/shared/ui/canvas/FilePreview.svelte
-  - packages/shared/ui/app/FileDialog.svelte
   - packages/shared/ui/files/**
 ---
 

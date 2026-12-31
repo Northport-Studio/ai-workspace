@@ -42,6 +42,10 @@ export const ObjectSummary = z
 		/** Its identity file is missing or invalid: open it in Raw to fix it. */
 		broken: z.boolean(),
 		deleted: z.boolean(),
+		/** Archived (an archived doc, research moved to the org): left out of lists and counts, still opens by its link. */
+		archived: z.boolean(),
+		/** Where an archived object went: made again as `id` (a doc's `doc_…`) in project `projectId`. */
+		movedTo: z.object({ id: z.string(), projectId: z.string() }).nullable(),
 	})
 	.meta({ id: "ObjectSummary" });
 export type ObjectSummary = z.infer<typeof ObjectSummary>;

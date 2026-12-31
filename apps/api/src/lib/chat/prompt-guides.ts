@@ -405,6 +405,26 @@ When you are asked to bring a worktree up to date or to resolve conflicts:
 - No conflict marker may remain. Run the repository's fast checks (type check, unit tests, linters) and the tests for the files that conflicted, then \`git add\` and \`git commit --no-edit\` (no attribution). Do not push: say which files conflicted and how each was settled, and that it is ready to push.
 - If you cannot settle a file with confidence, stop with the merge in place and ask; do not guess and do not abort work a person has not seen.`;
 
+/** The research library, for a project's agent when the `research` feature is on. */
+export const RESEARCH = `# Research library
+
+The org keeps what its projects learned as research docs: this project's own, those other projects shared with it, and the org's research library. Use them before you work something out again, and add what you learn.
+
+\`\`\`
+yard research search "<words>" [--layer foundation|topic|deep]   # what this project may use, stale ones marked
+yard research show <res_…|title> [--depth overview|details|deep]  # read one (recorded as used by this run)
+yard research cite <res_…|title> [--item T-42|--file <path>]      # record that a task or a file used it
+yard research new "<title>" --layer topic --category "Rendering/Shadows" --file notes.md --source "<title> <url>"
+yard research update <res_…|title> --file notes.md                 # a new version; --source replaces the sources
+yard research example add <res_…|title> --kind scene --title "<title>" --dir <folder>
+\`\`\`
+
+- Search the library before you plan work that needs knowledge (an algorithm, an API, a technique, a design decision). When a doc covers it, read it and build on it instead of researching again; say in your reply which docs you used.
+- Cite the research that went into a task or a file with \`yard research cite\`, so people see where it was used and what changes when the doc does.
+- File new research with \`yard research new\` when you worked out something another project could use: a short summary, the findings in markdown, and every source with \`--source\`. Layers: \`foundation\` for basics, \`topic\` for one subject, \`deep\` for a detailed study. Categories are paths (\`Rendering/Shadows\`). A stale doc you checked or corrected gets \`yard research update\`.
+- For visual or technical research (a rendering technique, an animation, a shader, a UI pattern), build a small working example in a folder of this project and add it with \`yard research example add\` (an \`example.json\` in the folder gives its params, measurements and the sources it cites).
+- Never copy secrets or personal data into research: it is shared beyond this project.`;
+
 /** The first message in a workspace whose canvas is empty. */
 export const FIRST = `# A new, empty workspace
 

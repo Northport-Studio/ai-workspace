@@ -86,6 +86,8 @@ const ITEM_KEY = /^[A-Za-z][A-Za-z0-9]{1,9}-\d{1,9}$/;
 export function objectAddressOf(app: string, rest: string[]): string | null {
 	if (rest.length !== 1 || !rest[0] || rest[0].startsWith("~")) return null;
 	const ref = rest[0];
+	// The research library is a page of Docs, not a doc.
+	if (app === "docs" && ref === "research") return null;
 	if (app === "items") return ITEM_KEY.test(ref) ? ref.toUpperCase() : null;
 	// A conversation is not a registry object: the shell names its tab from Chat (`tab-titles.svelte.ts`).
 	if (app === "chat") return /^cnv_[A-Za-z0-9_-]{1,60}$/.test(ref) ? `conversation:${ref}` : null;

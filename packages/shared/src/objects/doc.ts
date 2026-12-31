@@ -17,6 +17,10 @@ export const DocBundleMeta = z
 		folder: z.string().max(300).nullable().optional(),
 		/** "Made by KEY-n" (spec decision 2). */
 		madeBy: ObjectOrigin.optional(),
+		/** Archived: kept, left out of the lists of docs (`DocMeta.archived`). */
+		archived: z.boolean().optional(),
+		/** Where an archived doc went (`DocMeta.movedTo`). */
+		movedTo: z.object({ id: DocId, projectId: z.string().min(1).max(64) }).optional(),
 	})
 	.meta({ id: "yard/doc@1" });
 export type DocBundleMeta = z.infer<typeof DocBundleMeta>;

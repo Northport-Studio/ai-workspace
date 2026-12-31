@@ -1,7 +1,8 @@
 /**
  * Yard's core features (spec D5). They are part of Yard, not mods: a mod is an add-on (an integration such as Jira,
- * local models, Studio, or something someone made). Four of them can be switched off, per org and per project, in
- * Settings › Features (`feature_switch`, `apps/api/src/lib/features.ts`): Calendar, Insights, Feedback and Preview.
+ * local models, Studio, or something someone made). Five of them can be switched off, per org and per project, in
+ * Settings › Features (`feature_switch`, `apps/api/src/lib/features.ts`): Calendar, Insights, Feedback, Preview and
+ * Research (the research library, wave 17; never a mod, so not in `CORE_FEATURE_MODS`).
  * Off, a feature's places, commands, agent tools and inbox sources leave; its data stays, and turning it back on
  * brings everything back. The composer, the sidebar, messages and checklists are always on (`ALWAYS_ON`).
  *
@@ -11,7 +12,7 @@
  * A leaf module: the contract, the API and the web app all read it.
  */
 
-export const FEATURES = ["calendar", "insights", "feedback", "preview"] as const;
+export const FEATURES = ["calendar", "insights", "feedback", "preview", "research"] as const;
 export type FeatureKey = (typeof FEATURES)[number];
 
 /** The core parts that cannot be switched off: they were mods once (plan 05) and their data is the core's now. */
@@ -58,6 +59,12 @@ export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
 		description: "The live preview of the app an agent runs, beside its chat and on an item's Preview tab.",
 		ops: [],
 		routes: [],
+	},
+	research: {
+		name: "Research",
+		description: "The research library: research docs with sources and examples, shared across projects and the org.",
+		ops: ["research."],
+		routes: ["/projects/{project}/research", "/orgs/{org}/research", "/research"],
 	},
 };
 

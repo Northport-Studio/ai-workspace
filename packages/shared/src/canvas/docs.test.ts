@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
 import { applyMarkdownToFragment, fragmentToMarkdown, markdownToNode, nodeToMarkdown } from "../doc/markdown.ts";
-import { addDoc, archiveDoc, autoNameDoc, deleteDoc, docFilePrefix, docSlugs, fileBlocks, folderCounts, markdownReferenceIds, pageBlockIds, pageFragment, pageReferenceIds, placedIn, placeInDoc, readDocs, renameDoc, reorderDocs, suggestDocNames, uploadsOf } from "./docs.ts";
+import { addDoc, archiveDoc, archiveMovedDoc, autoNameDoc, deleteDoc, docFilePrefix, docSlugs, fileBlocks, folderCounts, markdownReferenceIds, pageBlockIds, pageFragment, pageReferenceIds, placedIn, placeInDoc, readDocs, renameDoc, reorderDocs, suggestDocNames, uploadsOf } from "./docs.ts";
 import { addBlock, getBlock } from "./ops.ts";
 
 const board = () => {
@@ -37,6 +37,10 @@ describe("docs", () => {
 		expect(pageBlockIds(pageFragment(doc, one.id))).toEqual([a.id]);
 		expect(archiveDoc(doc, one.id, false)!.archived).toBeUndefined();
 		expect(archiveDoc(doc, "doc_missing", true)).toBeNull();
+		// Archived as moved (research moved to the org): it says where it went; brought back, it forgets.
+		const target = addDoc(doc, { title: "Launch, again" });
+		expect(archiveMovedDoc(doc, one.id, { id: target.id, projectId: "ws_library" })).toMatchObject({ archived: true, movedTo: { id: target.id, projectId: "ws_library" } });
+		expect(archiveDoc(doc, one.id, false)).toMatchObject({ archived: undefined, movedTo: undefined });
 	});
 
 	test("an untitled doc takes its first suggestion once autoNameAt has passed, not before, and never over a name", () => {

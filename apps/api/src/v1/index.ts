@@ -15,6 +15,7 @@ import { registerItemRoutes } from "./items.ts";
 import { registerItemImportRoutes } from "./items-import.ts";
 import { registerObjectRoutes } from "./objects.ts";
 import { registerPhotoRoutes } from "./photos.ts";
+import { registerResearchRoutes } from "./research.ts";
 import { registerFileRoutes } from "./files.ts";
 import { registerHistoryRoutes } from "./history.ts";
 import { registerHostedAppRoutes } from "./hosted-apps.ts";
@@ -226,6 +227,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerItemImportRoutes(v1, deps);
 	registerObjectRoutes(v1, deps);
 	registerPhotoRoutes(v1, deps);
+	registerResearchRoutes(v1, deps);
 	registerFileRoutes(v1, deps);
 	registerHistoryRoutes(v1, deps);
 	registerHostedAppRoutes(v1, deps);

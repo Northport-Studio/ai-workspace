@@ -81,7 +81,8 @@ export function registerProjectHomeRoutes(v1: App, deps: AppDeps): void {
 		const orgId = scope.org.id;
 		const userId = scope.auth.user.id;
 		const keyed = (n: number) => (p.key ? `${p.key}-${n}` : `#${n}`);
-		const liveObjects = (kind: "doc" | "prototype") => and(eq(object.projectId, p.id), eq(object.kind, kind), isNull(object.deletedAt));
+		// Archived objects (a doc whose research moved to the org) stay out of the counts and lists.
+		const liveObjects = (kind: "doc" | "prototype") => and(eq(object.projectId, p.id), eq(object.kind, kind), isNull(object.deletedAt), isNull(object.archivedAt));
 
 		const orgMachines = await db.select().from(machine).where(eq(machine.orgId, orgId));
 		const own = p.runnerId ? (orgMachines.find((m) => m.id === p.runnerId) ?? (await db.select().from(machine).where(eq(machine.id, p.runnerId)))[0]) : undefined;
@@ -139,7 +140,7 @@ export function registerProjectHomeRoutes(v1: App, deps: AppDeps): void {
 			db
 				.select({ id: object.id, kind: object.kind, title: object.title, path: object.path, at: object.updatedAt })
 				.from(object)
-				.where(and(eq(object.projectId, p.id), inArray(object.kind, ["doc", "prototype", "app"]), isNull(object.deletedAt)))
+				.where(and(eq(object.projectId, p.id), inArray(object.kind, ["doc", "prototype", "app"]), isNull(object.deletedAt), isNull(object.archivedAt)))
 				.orderBy(desc(object.updatedAt))
 				.limit(8),
 		]);

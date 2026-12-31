@@ -61,7 +61,7 @@ describe("yard mod and yard feature", () => {
 		const features = await yard(["feature", "list", "--workspace", "growth", "--json"]);
 		expect(features.code).toBe(0);
 		const rows = JSON.parse(features.out) as { feature: string; on: boolean; project: boolean | null }[];
-		expect(rows.map((r) => r.feature)).toEqual(["calendar", "insights", "feedback", "preview"]);
+		expect(rows.map((r) => r.feature)).toEqual(["calendar", "insights", "feedback", "preview", "research"]);
 		// The always-on parts have no switch; a folded mod is no feature at all.
 		expect((await yard(["feature", "off", "composer", "--workspace", "growth"])).err).toContain("always on");
 		expect((await yard(["feature", "off", "plan", "--workspace", "growth"])).err).toContain("which feature?");

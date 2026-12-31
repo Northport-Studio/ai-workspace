@@ -122,6 +122,8 @@ export const PLACES: readonly Place[] = [
 	{ id: "calendar", label: "Calendar", icon: "calendar", level: "scope", href: at("calendar"), phone: "more", built: true, feature: "calendar" },
 	{ id: "insights", label: "Insights", icon: "chart-line", level: "scope", href: at("insights"), built: true, feature: "insights" },
 	{ id: "feedback", label: "Feedback", icon: "message-square", level: "scope", href: at("feedback"), count: true, built: true, feature: "feedback" },
+	// The research library (wave 17): a part of Docs (`docs/research`), off the rail; a page under More on a phone.
+	{ id: "research", label: "Research", icon: "library", level: "scope", href: at("docs/research"), phone: "more", built: true, rail: false, feature: "research" },
 	{ id: "people", label: "People", icon: "users", level: "org", href: (_scope, org) => `/${org}/people`, phone: "more", built: true, rail: false },
 	{ id: "agents", label: "Agents", icon: "bot", level: "org", href: (_scope, org) => `/${org}/agents`, phone: "more", built: true, rail: false },
 ];

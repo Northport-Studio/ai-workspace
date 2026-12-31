@@ -25,7 +25,6 @@ covers:
   - apps/api/src/lib/chat/delegation.ts
   - apps/api/src/lib/chat/remote-sessions.ts
   - apps/runner/src/remote/session.ts
-  - packages/shared/ui/app/RemoteSessionCard.svelte
   - packages/shared/src/contract/agent.ts
   - apps/api/src/lib/chat/prompt.ts
   - docker/box/yard-oom.sh
@@ -43,7 +42,6 @@ covers:
   - apps/api/src/lib/diff-reviewer.ts
   - apps/runner/src/agent/background.ts
   - apps/runner/src/agent/adapters/**
-  - packages/shared/ui/app/BackgroundWorkList.svelte
 ---
 
 Yard works with **Claude Code**, **Codex** and **Cursor**, and with **Grok**

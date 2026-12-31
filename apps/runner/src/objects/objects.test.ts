@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { docMetaText } from "../doc/docs-files.ts";
 import { forgetLayoutVersion } from "../fs/layout.ts";
 import type { Owner } from "../fs/ops.ts";
 import { bundleTree, listBundles, readBundleFile } from "./read.ts";
@@ -49,6 +50,17 @@ describe("read", () => {
 		expect(doc).toMatchObject({ path: ".yard/docs/plan.ydoc", title: "Plan", id: "doc_plan00000001", madeBy: { item: "SHED-4" }, broken: false });
 		expect(bundles.find((b) => b.kind === "item")?.title).toBe("Fix the shed");
 		expect(listBundles(home, "app").bundles).toEqual([]);
+	});
+	test("an archived doc says so, and where it went, from the meta.json the doc mirror writes", () => {
+		const meta = { id: "doc_moved0000001", title: "Moved", position: 0, naming: "named" as const, archived: true, movedTo: { id: "doc_new000000001", projectId: "ws_library" } };
+		put(".yard/docs/moved.ydoc/index.md", "# Moved\n");
+		put(".yard/docs/moved.ydoc/.meta/meta.json", docMetaText(meta));
+		const by = Object.fromEntries(listBundles(home, "doc").bundles.map((b) => [b.stem, b]));
+		expect(by.moved).toMatchObject({ archived: true, movedTo: { id: "doc_new000000001", projectId: "ws_library" }, broken: false });
+		expect(by.plan).toMatchObject({ archived: false, movedTo: null });
+		// Brought back: the meta loses both.
+		put(".yard/docs/moved.ydoc/.meta/meta.json", docMetaText({ ...meta, archived: undefined }));
+		expect(listBundles(home, "doc").bundles.find((b) => b.stem === "moved")).toMatchObject({ archived: false, movedTo: null });
 	});
 	test("a bundle with a broken identity is listed as broken", () => {
 		put(".yard/prototypes/bad.yproto/prototype.json", "{nope");

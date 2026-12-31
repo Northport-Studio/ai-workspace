@@ -31,6 +31,7 @@ import {
 	TICK_CRITERIA,
 	tools,
 	VIEWS,
+	RESEARCH,
 	WORKTREES,
 } from "./prompt-guides.ts";
 import { investigateSection, type PromptInvestigation } from "./prompt-investigate.ts";
@@ -718,7 +719,7 @@ export function buildPrompt(input: PromptInput): string {
 	const declined = modSuggestSection(input.modSuggest);
 	const ACTIONS = declined ? `${ACTIONS_TEXT}\n\n${declined}` : ACTIONS_TEXT;
 	const parts: string[] = input.container
-		? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, ...monitors, ...on("feedback", FEEDBACK_CONNECT), environment, ...crew]
+		? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, ...monitors, ...on("feedback", FEEDBACK_CONNECT), ...on("research", RESEARCH), environment, ...crew]
 		: [head, layout, tools(false), ...canvas, DATA_MODELS, ...prototypes, ACTIONS, VIEWS, environment, SPEC_ACTION, APPS_ACTION, ...monitors, ...crew];
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {

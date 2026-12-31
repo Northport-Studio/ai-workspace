@@ -195,6 +195,16 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/routes/(app)/*/*/prototypes/**", "apps/web/src/lib/prototypes/**", "apps/api/src/v1/prototypes.ts", "packages/shared/src/contract/prototypes.ts"],
 		run: ["prototype-page", "prototype-project", "comments", ...PAGES],
 	},
+	{
+		why: "the research library (wave 17): a project's and the org's library, sharing and moving to the org, a research doc's reader and Research tab, the example viewer",
+		paths: [
+			"apps/web/src/routes/(app)/*/*/docs/research/**",
+			"apps/web/src/lib/research/**",
+			"apps/api/src/v1/research.ts",
+			"apps/api/src/lib/research/**",
+		],
+		run: ["research", "docs"],
+	},
 	{ why: "the Docs app in the new shell (folded from the Docs mod, A36): its list, a doc's page, its comments and agent changes", paths: ["apps/web/src/routes/(app)/*/*/docs/**", "apps/api/src/v1/docs.ts"], run: ["docs"] },
 
 	{

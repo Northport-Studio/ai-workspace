@@ -17,7 +17,7 @@ covers:
   - apps/web/src/lib/editor/criteria-notes.ts
   - apps/web/src/lib/code/baseline-line.ts
   - apps/web/src/lib/canvas/repo-block-menu.ts
-  - packages/shared/ui/app/BackgroundWorkList.svelte
+  - packages/shared/ui/runs/TestSummary.svelte
   - apps/web/src/lib/runs/TestsView.svelte
   - docker/box/yard.ts
 ---

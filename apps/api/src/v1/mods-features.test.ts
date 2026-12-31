@@ -91,9 +91,9 @@ describe("Yard's features, switched in Settings › Features", () => {
 		await setFeature("insights", null, wsId);
 	});
 
-	test("every feature is on until it is switched off; the list names the four", async () => {
+	test("every feature is on until it is switched off; the list names the five", async () => {
 		const { features } = await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features?project=${wsId}`));
-		expect(features.map((f) => f.key)).toEqual(["calendar", "insights", "feedback", "preview"]);
+		expect(features.map((f) => f.key)).toEqual(["calendar", "insights", "feedback", "preview", "research"]);
 		expect(features.every((f) => f.enabled && f.org && f.project === null)).toBe(true);
 	});
 

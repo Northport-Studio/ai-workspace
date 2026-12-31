@@ -6,3 +6,5 @@ export * from "./doc.ts";
 export * from "./integration.ts";
 export * from "./proto.ts";
 export * from "./schemas.ts";
+/** The research example manifest (`yard/example@1`) lives with the research contract. */
+export { EXAMPLE_SCHEMA, ExampleManifest } from "../contract/research.ts";

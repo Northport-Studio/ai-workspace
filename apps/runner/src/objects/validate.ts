@@ -21,7 +21,7 @@ export interface BundleAt {
 }
 
 /** Kinds made, renamed and trashed through `objects.*`. The others have their own store (see `protocol/objects.ts`). */
-export const MANAGED_HERE: ReadonlySet<BundleKind> = new Set(["proto", "app", "album"]);
+export const MANAGED_HERE: ReadonlySet<BundleKind> = new Set(["proto", "app", "album", "example"]);
 
 export function managedHere(kind: BundleKind): void {
 	if (!MANAGED_HERE.has(kind)) throw new RpcError("managed_elsewhere", `a ${BUNDLE_KINDS[kind].suffix} bundle is made, renamed and removed by its own view`);

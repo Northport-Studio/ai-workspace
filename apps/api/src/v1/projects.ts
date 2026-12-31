@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { effectiveWorkspaceRole, RequestError } from "@yard/shared";
 import { CreateProjectInput, CreateProjectResult, DuplicateProjectBody, DuplicateProjectResult, Project, ProjectKeyCheck, ProjectKeyCheckBody, ProjectList, UpdateProjectBody } from "@yard/shared/contract";
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { project, projectMember, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -61,7 +61,8 @@ export function registerProjectRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireOrgMember(c, c.req.valid("param").org);
-		const rows = await db.select().from(project).where(and(eq(project.orgId, scope.org.id), ne(project.status, "archived"))).orderBy(desc(project.updatedAt));
+		// The org research library project (`kind: library`) is reached from Research, not listed.
+		const rows = await db.select().from(project).where(and(eq(project.orgId, scope.org.id), ne(project.status, "archived"), isNull(project.kind))).orderBy(desc(project.updatedAt));
 		const grants = new Map(
 			(rows.length ? await db.select().from(projectMember).where(and(eq(projectMember.userId, scope.auth.user.id), inArray(projectMember.workspaceId, rows.map((r) => r.id)))) : []).map((g) => [g.workspaceId, g.role]),
 		);

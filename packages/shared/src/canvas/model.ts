@@ -622,8 +622,10 @@ export const DocMeta = z.object({
 	position: z.number().default(0),
 	/** The tab it was migrated from, so an old `?sheet=` link still opens it. */
 	sheet: z.string().max(40).optional().catch(undefined),
-	/** Put away: kept with its page, listed under "Archived" instead of with the board's docs. */
+	/** Put away: kept with its page, left out of the lists of docs; it still opens by its link. */
 	archived: z.boolean().optional().catch(undefined),
+	/** Where an archived doc went: made again as `id` in project `projectId` (research moved to the org). */
+	movedTo: z.object({ id: DocId, projectId: z.string().min(1).max(64) }).optional().catch(undefined),
 	/** How agents' edits to it land: `ask` waits for Accept, `direct` applies those asked for at once. Unset: as the workspace says. */
 	agentEdits: z.enum(["ask", "direct"]).optional().catch(undefined),
 	/** The record it belongs to (`task:<id>`, a ticket's description): edited there, never listed with the docs. */

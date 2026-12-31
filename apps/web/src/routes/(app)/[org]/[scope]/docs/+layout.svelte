@@ -15,6 +15,13 @@
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import ResearchRequestDialog from "#lib/research/ResearchRequestDialog.svelte";
+	import ShareResearchDialog from "#lib/research/ShareResearchDialog.svelte";
+	import { OrgResearchState, RequestFlow, ResearchLibrary, setResearchApp, ShareFlow } from "#lib/research/research.svelte.ts";
+	import { researchHref, type ResearchRow } from "#lib/research/research.ts";
+	import { orgRows, orgSide, projectSide, readQuery, sideActive } from "#lib/research/views.ts";
+	import type { ResearchSide } from "#lib/research/ResearchSideSection.svelte";
+	import { getShellState, hueOf } from "#lib/shell/shell.svelte.ts";
 
 	let { children }: { children: Snippet } = $props();
 
@@ -25,8 +32,10 @@
 	const project = $derived(scopes.of(scope));
 	const docs = new DocsState(() => (project ? [project] : project === null ? scopes.projects : []));
 	const PLACES: DocsPlace[] = ["all", "recent", "agents"];
+	/** The research library's pages (`docs/research`, its examples). */
+	const onResearch = $derived(!!page.route.id?.includes("/docs/research"));
 	const place = $derived.by((): DocsPlace | null => {
-		if (page.params.doc) return null;
+		if (page.params.doc || onResearch) return null;
 		const asked = page.url.searchParams.get("place") as DocsPlace | null;
 		return asked && PLACES.includes(asked) ? asked : "all";
 	});
@@ -89,6 +98,86 @@
 	// C (New in this app) makes a doc here.
 	$effect(() => (project ? commands.provide("compose", () => void newDoc()) : undefined));
 
+	// ── The research library (wave 17): its systems, shared with the research pages and the doc page ──
+	const shell = getShellState();
+	const researchOff = $derived(!!shell?.frame.featuresOff.has("research"));
+	const orgName = $derived(org.org?.name ?? "");
+	const library = new ResearchLibrary(() => project?.id ?? null);
+	const orgResearch = new OrgResearchState(() => org.org?.id);
+	const share = new ShareFlow();
+	// The org view files requests in the org's research library project.
+	const request = new RequestFlow(() => project?.id ?? orgResearch.data?.libraryProjectId ?? null);
+	const keyOf = (id: string) => scopes.projects.find((p) => p.id === id)?.key ?? null;
+	const researchDocHref = (r: Pick<ResearchRow, "docId" | "homeProjectId">) => researchHref(r, { org: slug, scope, projectId: project?.id ?? null, keyOf });
+	const pageHref = (query = "") => `${base}/research${query}`;
+	const projectHue = (id: string) => hueOf(scopes.projects.find((p) => p.id === id)?.colour) ?? 1;
+
+	setResearchApp({
+		get library() {
+			return project ? library : null;
+		},
+		org: orgResearch,
+		share,
+		request,
+		get project() {
+			return project;
+		},
+		get orgName() {
+			return orgName;
+		},
+		href: researchDocHref,
+		pageHref,
+		projectHue,
+	});
+
+	$effect(() => {
+		if (researchOff || !project) return;
+		void project.id;
+		untrack(() => void library.load());
+	});
+	$effect(() => {
+		if (researchOff || project !== null || !org.org?.id) return;
+		untrack(() => void orgResearch.load());
+	});
+
+	/** Every research row this scope knows, to find the open doc's. */
+	const researchRows = $derived(project ? library.rows : orgRows(orgResearch.data));
+	const openResearch = $derived(page.params.doc ? researchRows.find((r) => r.docId === page.params.doc) : undefined);
+	const research = $derived.by((): ResearchSide | null => {
+		if (researchOff || project === undefined) return null;
+		const q = onResearch ? readQuery(page.url.searchParams) : null;
+		const active = q ? sideActive(q, null) : openResearch ? sideActive(null, openResearch.docId) : null;
+		const openCategory = q?.category ?? openResearch?.category.split("/").map((p) => p.trim()).join("/") ?? null;
+		const onrequest = () => request.show();
+		if (project) return projectSide({ rows: library.rows, counts: library.counts, projectName: project.name, orgName, pageHref, docHref: researchDocHref, active, openCategory, onrequest });
+		return orgSide({ data: orgResearch.data, orgName, pageHref, docHref: researchDocHref, active, openCategory, hueOf: (p) => projectHue(p.id), onrequest });
+	});
+
+	async function sendRequest() {
+		const topic = request.topic.trim();
+		const result = await request.send();
+		if (!result) return;
+		if (result.error) toasts.show(`The research could not be started: ${result.error}`, "error");
+		else toasts.show(result.outcome === "queued" ? `Research queued: ${topic}` : `Research started: ${topic}`);
+		void (project ? library.load() : orgResearch.load());
+	}
+
+	async function saveShare() {
+		const detail = await share.save();
+		if (!detail) return;
+		toasts.show(`Sharing saved for ${detail.title}`);
+		void (project ? library.load() : orgResearch.load());
+	}
+
+	const shareProjects = $derived(
+		scopes.projects
+			.filter((p) => p.id !== share.target?.homeProjectId)
+			.map((p) => {
+				const shared = share.target?.shares.find((s) => s.project.id === p.id);
+				return { id: p.id, name: p.name, hue: hueOf(p.colour) ?? 1, note: shared ? `Since ${new Date(shared.addedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : undefined };
+			}),
+	);
+
 	const groups = $derived.by((): DocsSideGroup[] => {
 		const side = (rows: DocRow[]) => rows.map((r) => ({ docId: r.docId || r.slug, title: r.title, href: href(r), folder: r.folder, agent: !!r.madeBy }));
 		if (project) return [{ label: `Docs in ${project.name}`, docs: side(docs.shown("all")) }];
@@ -96,8 +185,9 @@
 	});
 </script>
 
-<div class="docs-app" class:phone={viewport.phone} class:open={!!page.params.doc} data-docs-app>
+<div class="docs-app" class:phone={viewport.phone} class:open={!!page.params.doc || onResearch} data-docs-app>
 	<DocsSidebar
+		{research}
 		{place}
 		placeHref={(p) => (p === "all" ? base : `${base}?place=${p}`)}
 		counts={{ all: docs.count("all"), agents: docs.count("agents") }}
@@ -111,6 +201,13 @@
 	/>
 	{@render children()}
 </div>
+
+{#if request.open}
+	<ResearchRequestDialog flow={request} projectName={project?.name ?? `${orgName} research`} {orgName} onsend={() => void sendRequest()} />
+{/if}
+{#if share.open && share.target}
+	<ShareResearchDialog flow={share} home={share.target.madeIn?.name ?? `${orgName} research`} {orgName} projects={shareProjects} onsave={() => void saveShare()} oncopylink={() => void navigator.clipboard?.writeText(new URL(researchDocHref(share.target!), page.url.href).href).then(() => toasts.show("Link copied"))} />
+{/if}
 
 <style>
 	.docs-app {

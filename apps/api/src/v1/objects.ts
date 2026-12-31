@@ -128,7 +128,7 @@ export function registerObjectRoutes(v1: App, deps: AppDeps): void {
 		return views.map((v) => ({ ...v.object, path: pathOf.get(v.object.id) ?? null, key: keys.get(v.object.refId) ?? null }));
 	}
 
-	const summary = (row: ObjectRow, madeBy: string | null, broken = false): ObjectSummary => {
+	const summary = (row: ObjectRow, madeBy: string | null, broken = false, movedTo: BundleInfo["movedTo"] = null): ObjectSummary => {
 		const path = row.path ?? "";
 		const name = path.slice(path.lastIndexOf("/") + 1);
 		return {
@@ -144,6 +144,8 @@ export function registerObjectRoutes(v1: App, deps: AppDeps): void {
 			updatedAt: row.updatedAt.toISOString(),
 			broken,
 			deleted: row.deletedAt !== null,
+			archived: row.archivedAt !== null,
+			movedTo: row.archivedAt !== null ? (movedTo ?? null) : null,
 		};
 	};
 
@@ -156,15 +158,20 @@ export function registerObjectRoutes(v1: App, deps: AppDeps): void {
 	}
 
 
-	/** Upserts the rows of bundles the runner listed: one statement per 500. */
+	/**
+	 * Upserts the rows of bundles the runner listed: one statement per 500. A bundle the runner says is archived keeps
+	 * (or gets) `archived_at`; one it says is not loses it. A runner too old to say leaves `archived_at` as it was.
+	 */
 	async function upsertBundles(orgId: string, projectId: string, bundles: BundleInfo[]): Promise<Map<string, ObjectRow>> {
 		const out = new Map<string, ObjectRow>();
+		const archivedAt = sql`case when excluded.archived_at is null then null else coalesce("object"."archived_at", excluded.archived_at) end`;
 		for (let i = 0; i < bundles.length; i += 500) {
 			const chunk = bundles.slice(i, i + 500);
+			const says = chunk.some((b) => b.archived !== undefined);
 			const rows = await db
 				.insert(object)
-				.values(chunk.map((b) => ({ orgId, projectId, kind: BUNDLE_KINDS[b.kind].objectKind, refId: b.id ?? b.path, path: b.path, title: b.title })))
-				.onConflictDoUpdate({ target: [object.orgId, object.kind, object.refId], set: { path: sql`excluded.path`, title: sql`excluded.title`, deletedAt: null, updatedAt: sql`now()` } })
+				.values(chunk.map((b) => ({ orgId, projectId, kind: BUNDLE_KINDS[b.kind].objectKind, refId: b.id ?? b.path, path: b.path, title: b.title, archivedAt: b.archived ? new Date() : null })))
+				.onConflictDoUpdate({ target: [object.orgId, object.kind, object.refId], set: { path: sql`excluded.path`, title: sql`excluded.title`, deletedAt: null, ...(says ? { archivedAt } : {}), updatedAt: sql`now()` } })
 				.returning();
 			for (const r of rows) out.set(r.path ?? "", r);
 		}
@@ -182,7 +189,7 @@ export function registerObjectRoutes(v1: App, deps: AppDeps): void {
 		const rows = await upsertBundles(scope.org.id, scope.workspace.id, bundles);
 		const objects = bundles.flatMap((b) => {
 			const row = rows.get(b.path);
-			return row ? [summary(row, b.madeBy?.item ?? null, b.broken)] : [];
+			return row ? [summary(row, b.madeBy?.item ?? null, b.broken, b.movedTo)] : [];
 		});
 		return c.json({ objects, truncated: listed.truncated }, 200);
 	});
@@ -222,7 +229,7 @@ export function registerObjectRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(tree, async (c) => {
 		const { row, scope, runnerId, bundle } = await open(c, c.req.valid("param").id, "view");
 		const t = await runnerCall(() => links.call(runnerId, "objects.tree", { workspaceId: scope.workspace.id, bundle }, { timeoutMs: 60_000 }));
-		return c.json({ object: summary(row, t.bundle.madeBy?.item ?? null, t.bundle.broken), files: t.files, truncated: t.truncated }, 200);
+		return c.json({ object: summary(row, t.bundle.madeBy?.item ?? null, t.bundle.broken, t.bundle.movedTo), files: t.files, truncated: t.truncated }, 200);
 	});
 
 	v1.openapi(readFile, async (c) => {

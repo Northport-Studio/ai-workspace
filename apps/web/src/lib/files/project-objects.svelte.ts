@@ -44,9 +44,9 @@ const GROUPS: { kind: BundleKind | "repo"; label: string; type: string; icon: Ic
  * The column's typed folders with their counts: docs, prototypes, items and automations from the objects, repos from
  * the project's repositories. `appHref` names each app's page; `reposHref` where repos open (Files' `repos/`).
  */
-export function objectGroups(objects: readonly Pick<ObjectSummary, "bundleKind" | "deleted">[], repos: number, appHref: (app: string) => string, reposHref: string): ObjectGroup[] {
+export function objectGroups(objects: readonly (Pick<ObjectSummary, "bundleKind" | "deleted"> & { archived?: boolean })[], repos: number, appHref: (app: string) => string, reposHref: string): ObjectGroup[] {
 	const counts = new Map<string, number>();
-	for (const o of objects) if (!o.deleted) counts.set(o.bundleKind, (counts.get(o.bundleKind) ?? 0) + 1);
+	for (const o of objects) if (!o.deleted && !o.archived) counts.set(o.bundleKind, (counts.get(o.bundleKind) ?? 0) + 1);
 	return GROUPS.map((g) => ({ kind: g.kind, label: g.label, type: g.type, icon: g.icon, count: g.kind === "repo" ? repos : (counts.get(g.kind) ?? 0), href: g.kind === "repo" ? reposHref : appHref(g.app) }));
 }
 

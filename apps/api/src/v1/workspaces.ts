@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { effectiveWorkspaceRole, isOrgAdmin, RequestError } from "@yard/shared";
 import { CreateWorkspaceBody, Ok, SetQuickStartBody, SetShareRoleBody, SetWorkspaceLogoBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace, UnarchiveBody } from "@yard/shared/contract";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { accessChanged as announceAccess } from "../lib/access-changed.ts";
 import { normaliseHistoryRemote } from "../lib/history-remote.ts";
@@ -82,7 +82,8 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(list, async (c) => {
 		const scope = await requireOrgMember(c, c.req.valid("param").org);
 		const wantArchived = c.req.valid("query").archived === "true";
-		const rows = await db.select().from(workspace).where(eq(workspace.orgId, scope.org.id)).orderBy(desc(workspace.updatedAt));
+		// The org research library project (`kind: library`) is reached from Research, not listed.
+		const rows = await db.select().from(workspace).where(and(eq(workspace.orgId, scope.org.id), isNull(workspace.kind))).orderBy(desc(workspace.updatedAt));
 		const grants = new Map(
 			(await db.select().from(workspaceMember).where(and(eq(workspaceMember.userId, scope.auth.user.id), rows.length ? inArray(workspaceMember.workspaceId, rows.map((r) => r.id)) : undefined))).map((g) => [g.workspaceId, g.role]),
 		);

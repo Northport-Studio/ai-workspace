@@ -5,7 +5,7 @@ import { homePlaces, hrefAtScope, isScope, offRailPlaces, ORG_APPS, PLACES, page
 
 describe("places", () => {
 	test("the rail lists the apps in the plan's order", () => {
-		expect(PLACES.map((p) => p.id)).toEqual(["home", "inbox", "chat", "items", "docs", "files", "photos", "prototypes", "runs", "automations", "apps", "code", "canvas", "calendar", "insights", "feedback", "people", "agents"]);
+		expect(PLACES.map((p) => p.id)).toEqual(["home", "inbox", "chat", "items", "docs", "files", "photos", "prototypes", "runs", "automations", "apps", "code", "canvas", "calendar", "insights", "feedback", "research", "people", "agents"]);
 		expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length);
 		for (const p of PLACES) expect(isIconName(p.icon)).toBe(true);
 	});
@@ -17,7 +17,9 @@ describe("places", () => {
 	test("the rail is the spec's: Home, Inbox, Chat | Items … Apps; Code, Canvas, People and Agents stay off it", () => {
 		expect(railPlaces([], new Set(["calendar", "insights", "feedback"] as const)).map((p) => p.id)).toEqual(["home", "inbox", "chat", "items", "docs", "files", "photos", "prototypes", "runs", "automations", "apps"]);
 		expect(PLACES.find((p) => p.sep)?.id).toBe("items");
-		expect(offRailPlaces().map((p) => p.id)).toEqual(["code", "canvas", "people", "agents"]);
+		expect(offRailPlaces().map((p) => p.id)).toEqual(["code", "canvas", "research", "people", "agents"]);
+		expect(offRailPlaces(new Set(["research"] as const)).map((p) => p.id)).not.toContain("research");
+		expect(phoneMore().map((p) => p.id)).toContain("research");
 		expect(homePlaces().map((p) => p.id)).toContain("code");
 		expect(phoneMore().map((p) => p.id)).toContain("prototypes");
 	});

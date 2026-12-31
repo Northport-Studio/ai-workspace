@@ -72,7 +72,9 @@
 		const last = rest.length ? decodeURIComponent(rest[rest.length - 1]!) : null;
 		// An object's tab is its key or name; an app's is the app, with its project (Items · SHED).
 		const where = at?.scope && at.scope !== "all" ? ` · ${at.scope}` : "";
-		const named = last === "new" && place ? `New · ${place.label}` : last;
+		// Docs' research library and its example viewer are pages of the app, not docs.
+		const research = at?.app === "docs" && rest[0] === "research" ? (rest.length > 1 ? "Example" : `Research${where}`) : null;
+		const named = research ?? (last === "new" && place ? `New · ${place.label}` : last);
 		const fallback = path.split("/").filter(Boolean).pop();
 		const title = named ?? (place ? `${place.label}${where}` : fallback ? fallback[0]!.toUpperCase() + fallback.slice(1) : "Home");
 		return { title, icon: place?.icon, dirty: false, loading: !!lookup && !!addressOf(path) };

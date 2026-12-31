@@ -53,7 +53,8 @@ export function registerOrgHomeRoutes(v1: App, deps: AppDeps): void {
 		const caller = { orgId, userId: scope.auth.user.id, orgRole: scope.role };
 		const visible = await visibleProjects(db, caller);
 		const ids = [...visible.keys()];
-		const rows = ids.length ? await db.select().from(project).where(and(inArray(project.id, ids), ne(project.status, "archived"))).orderBy(asc(project.position), asc(project.createdAt)) : [];
+		// The org research library project (`kind: library`) is not one of the org's projects to show.
+		const rows = ids.length ? await db.select().from(project).where(and(inArray(project.id, ids), ne(project.status, "archived"), isNull(project.kind))).orderBy(asc(project.position), asc(project.createdAt)) : [];
 		// Granted only: not one of them is open to the whole org, so all the caller has are their own grants.
 		const grantedOnly = rows.length > 0 && rows.every((r) => r.orgAccess === "none");
 		const guest = isGuestView(scope.role, grantedOnly);
@@ -264,7 +265,7 @@ export function registerOrgHomeRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireOrgEditor(c, c.req.valid("param").org);
 		const wanted = [...new Set(c.req.valid("json").order)];
 		const visible = await visibleProjects(db, { orgId: scope.org.id, userId: scope.auth.user.id, orgRole: scope.role });
-		const rows = await db.select({ id: project.id }).from(project).where(and(eq(project.orgId, scope.org.id), ne(project.status, "archived"))).orderBy(asc(project.position), asc(project.createdAt));
+		const rows = await db.select({ id: project.id }).from(project).where(and(eq(project.orgId, scope.org.id), ne(project.status, "archived"), isNull(project.kind))).orderBy(asc(project.position), asc(project.createdAt));
 		// Only projects of this org that the caller can open; anything else reads as not there.
 		const moved = wanted.filter((id) => visible.has(id) && rows.some((r) => r.id === id));
 		const rest = rows.map((r) => r.id).filter((id) => !moved.includes(id));

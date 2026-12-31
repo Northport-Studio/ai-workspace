@@ -13,7 +13,7 @@ covers:
   - apps/runner/src/tests/progress.ts
   - apps/api/src/lib/test-runs.ts
   - apps/web/src/lib/container/progress.ts
-  - packages/shared/ui/app/BackgroundWorkList.svelte
+  - packages/shared/ui/runs/TestSummary.svelte
   - apps/web/src/lib/runs/TestsView.svelte
   - apps/web/src/lib/items/views/projects-table.ts
   - docker/box/yard.ts

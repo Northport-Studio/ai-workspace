@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { AlbumBundle } from "./album.ts";
+import { ExampleManifest } from "../contract/research.ts";
 import { AppBundle } from "./app.ts";
 import { BUNDLE_KINDS, type BundleKind, type FileFormat, ItemBundleMeta } from "./bundle.ts";
 import { CanvasBundleMeta } from "./canvas.ts";
@@ -19,6 +20,7 @@ const registry = new Map<string, z.ZodType<any>>([
 	["yard/canvas@1", CanvasBundleMeta],
 	["yard/app@1", AppBundle],
 	["yard/album@1", AlbumBundle],
+	["yard/example@1", ExampleManifest],
 	["yard/integration@1", IntegrationBundle],
 ]);
 

@@ -35,13 +35,17 @@ export interface DocRow {
 	broken: boolean;
 	/** Whether it is an object of the index (a `.ydoc` bundle, layout v2): only those have Raw view and a path. */
 	bundled: boolean;
+	/** Archived (its research moved to the org): kept and opened by its link, never listed or counted. */
+	archived: boolean;
+	/** Where an archived doc went: its new doc and that doc's project. */
+	movedTo: { docId: string; projectId: string } | null;
 }
 
 type LibraryDoc = components["schemas"]["Library"]["docs"][number];
 
 /** A doc of a project still on layout v1 (no `.ydoc` bundles yet), from the workspace's list of docs. */
 export function libraryRow(projectId: string, doc: LibraryDoc): DocRow {
-	return { id: doc.id, docId: doc.id, title: doc.title || "Untitled", slug: doc.id, folder: "", path: "", projectId, updatedAt: doc.createdAt ?? "", madeBy: null, broken: false, bundled: false };
+	return { id: doc.id, docId: doc.id, title: doc.title || "Untitled", slug: doc.id, folder: "", path: "", projectId, updatedAt: doc.createdAt ?? "", madeBy: null, broken: false, bundled: false, archived: false, movedTo: null };
 }
 
 const DOC_ID = /^doc_[A-Za-z0-9]+$/;
@@ -63,13 +67,18 @@ export function docRow(object: DocObject): DocRow {
 		madeBy: object.madeBy,
 		broken: object.broken,
 		bundled: true,
+		archived: object.archived ?? false,
+		movedTo: object.archived && object.movedTo && isDocId(object.movedTo.id) ? { docId: object.movedTo.id, projectId: object.movedTo.projectId } : null,
 	};
 }
 
-/** The rows a place of the column shows, newest first for Recent, matching the search. */
+/**
+ * The rows a place of the column shows, newest first for Recent, matching the search. Archived docs are in none of
+ * them (nor in the counts): they stay in `rows` only so their links still open.
+ */
 export function docsIn(rows: readonly DocRow[], place: DocsPlace, query: string): DocRow[] {
 	const q = query.trim().toLowerCase();
-	let out = rows.filter((r) => !q || r.title.toLowerCase().includes(q) || r.slug.includes(q));
+	let out = rows.filter((r) => !r.archived && (!q || r.title.toLowerCase().includes(q) || r.slug.includes(q)));
 	if (place === "agents") out = out.filter((r) => !!r.madeBy);
 	if (place === "recent") out = [...out].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 20);
 	else out = [...out].sort((a, b) => a.folder.localeCompare(b.folder) || a.title.localeCompare(b.title));

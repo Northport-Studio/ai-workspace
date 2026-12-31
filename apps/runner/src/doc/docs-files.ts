@@ -38,7 +38,8 @@ export const docMetaFile = (file: string): string | null => {
 	return bundle ? bundleMetaPath(bundle, "meta.json") : null;
 };
 
-export const docMetaText = (meta: DocMetaT): string => `${JSON.stringify({ schema: "yard/doc@1", id: meta.id, title: meta.title || "Untitled" }, null, 2)}\n`;
+export const docMetaText = (meta: DocMetaT): string =>
+	`${JSON.stringify({ schema: "yard/doc@1", id: meta.id, title: meta.title || "Untitled", ...(meta.archived ? { archived: true } : {}), ...(meta.archived && meta.movedTo ? { movedTo: meta.movedTo } : {}) }, null, 2)}\n`;
 
 /**
  * A v2 bundle name per doc: the slug of its title, `-2`, `-3` on a clash. A doc that has a bundle already keeps it, so

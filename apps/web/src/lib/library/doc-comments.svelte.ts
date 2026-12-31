@@ -14,7 +14,8 @@ import type { ProposedEdit } from "#lib/editor/proposed-edits.ts";
 import { agentName } from "#lib/chat/agent-choice.svelte.ts";
 import { AgentChangesState, editsForThread, type DocEdit } from "./agent-changes.svelte.ts";
 
-export type DocAsideTab = "comments" | "changes";
+/** `research`: a research doc's Research tab (wave 17). */
+export type DocAsideTab = "comments" | "changes" | "research";
 /** The phone's sheets: the ⋯ one (`#sh-doc`) and Comments (`#sh-comments`). */
 export type DocSheet = "doc" | "comments" | null;
 

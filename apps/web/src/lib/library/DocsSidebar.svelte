@@ -22,6 +22,7 @@
 	 * and Trash at the foot. Stateless: links and counts in, the search and New doc out.
 	 */
 	import { Icon, IconButton, SearchField, SidebarGroup, SidebarItem } from "@yard/shared/ui";
+	import ResearchSideSection, { type ResearchSide } from "#lib/research/ResearchSideSection.svelte";
 	import type { DocsPlace } from "./docs.svelte.ts";
 
 	interface Props {
@@ -37,9 +38,11 @@
 		/** Off in the `all` scope (pick a project to make one in). */
 		onnew?: () => void;
 		trashHref?: string | null;
+		/** The Research section (wave 17): the library, its layers, sharing and categories. Off with the feature. */
+		research?: ResearchSide | null;
 	}
 
-	let { place, placeHref, counts, groups, active = null, query, onquery, searchLabel, onnew, trashHref = null }: Props = $props();
+	let { place, placeHref, counts, groups, active = null, query, onquery, searchLabel, onnew, trashHref = null, research = null }: Props = $props();
 </script>
 
 <nav class="docs-side" aria-label="Docs" data-docs-sidebar>
@@ -70,6 +73,7 @@
 			{#if onnew}<SidebarItem label="New doc" icon="plus" onpress={onnew} />{/if}
 		</SidebarGroup>
 	{/each}
+	{#if research}<ResearchSideSection side={research} />{/if}
 	<div class="foot">
 		<SidebarItem label="Templates" icon="layout-template" />
 		{#if trashHref}<SidebarItem label="Trash" icon="trash-2" href={trashHref} />{/if}
