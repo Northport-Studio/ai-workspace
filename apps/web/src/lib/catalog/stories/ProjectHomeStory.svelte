@@ -2,7 +2,8 @@
 	import PlaytestSheet from "#lib/project-home/PlaytestSheet.svelte";
 	import ProjectHome from "#lib/project-home/ProjectHome.svelte";
 	import { runMenu, runningOn } from "#lib/project-home/project-home.ts";
-	import { EMPTY, HOME, OFFLINE, RUNNING, STOPPED } from "./ProjectHomeData.ts";
+	import { StartWork } from "@yard/shared/ui";
+	import { EMPTY, HOME, OFFLINE, POSTERS, RUNNING, STOPPED } from "./ProjectHomeData.ts";
 
 	/* The project home (O7) and its Playtest flow (O53), drawn from fixtures: nothing is fetched. */
 	let { state = "ready", playtest = "none" }: { state?: string; playtest?: string } = $props();
@@ -31,7 +32,13 @@
 		onplaytest={noop}
 		ontree={noop}
 		onbranch={noop}
-	/>
+		oncomments={noop}
+		posters={POSTERS}
+	>
+		{#snippet startwork()}
+			<StartWork agent="claude" account="alex@northport.example" accounts={[{ agent: "claude", account: "alex@northport.example", owner: "you" }]} planFirst onstart={noop} onpick={noop} onplanfirst={noop} />
+		{/snippet}
+	</ProjectHome>
 </div>
 {#if sheet}
 	<PlaytestSheet name="Shed" app={sheet.run.app} box={runMenu(sheet).find((i) => i.id === "box")} busy={false} error={null} copied={false} deployHref="/northport/SHED/apps?deploy=1" onrunbox={noop} oncopy={noop} onclose={noop} />

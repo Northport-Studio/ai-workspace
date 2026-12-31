@@ -3,7 +3,7 @@
  * another project's do not; "Run locally" points at the caller's own computer; another org's project is a 404.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { app, automation, container, cycle, item, itemRepo, object, projectRepo, repo } from "../db/schema/index.ts";
+import { app, automation, container, conversation, cycle, docMeta, item, itemRepo, object, objectLink, projectRepo, repo } from "../db/schema/index.ts";
 import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { primaryApp, runTargets } from "./project-home.ts";
 
@@ -17,19 +17,21 @@ let site: string;
 let mac: string;
 
 interface Home {
-	project: { key: string; canEdit: boolean };
+	project: { key: string; canEdit: boolean; description: string | null; objectId: string; comments: number };
+	channel: { name: string } | null;
+	usedBy: { key: string }[];
 	machine: { name: string } | null;
 	storage: { folder: string; yardFolder: string; docs: number };
 	members: { name: string; role: string }[];
 	items: { count: number; cycle: { name: string; done: number; total: number } | null; rows: { ref: string; assignee: { name: string } | null }[] };
-	docs: { count: number; rows: { title: string }[] };
-	prototypes: { count: number };
+	docs: { count: number; rows: { title: string; author: { name: string } | null }[] };
+	prototypes: { count: number; rows: { title: string; madeFor: string | null; author: { name: string } | null }[] };
 	worktrees: { repo: string; container: string; branch: string; itemRef: string; pr: { number: number } | null }[];
 	repos: { slug: string; defaultBranch: string }[];
 	automations: { slug: string; fromOrg: boolean }[];
-	apps: { subdomain: string; status: string }[];
+	apps: { subdomain: string; status: string; uptime: { day: string; percent: number | null }[] }[];
 	run: { local: { id: string } | null; box: { id: string } | null; app: { subdomain: string } | null };
-	activity: { kind: string; title: string }[];
+	activity: { kind: string; title: string; actor: { name: string } | null; from: { key: string } | null }[];
 }
 
 const automationRow = async (projectId: string | null, slug: string) => {
@@ -60,14 +62,25 @@ beforeAll(async () => {
 			{ orgId, projectId: site, number: 1, title: "Elsewhere", kind: "task", derivedStatus: "queued" },
 		] as never)
 		.returning();
-	await db.insert(object).values([
-		{ orgId, projectId: shed, kind: "doc", refId: ".yard/docs/plan.ydoc", path: ".yard/docs/plan.ydoc", title: "Plan" },
-		{ orgId, projectId: shed, kind: "prototype", refId: ".yard/prototypes/remap.yproto", path: ".yard/prototypes/remap.yproto", title: "Remap" },
-		{ orgId, projectId: site, kind: "doc", refId: ".yard/docs/other.ydoc", path: ".yard/docs/other.ydoc", title: "Other" },
+	const [plan, remap, other] = await db
+		.insert(object)
+		.values([
+			{ orgId, projectId: shed, kind: "doc", refId: ".yard/docs/plan.ydoc", path: ".yard/docs/plan.ydoc", title: "Plan" },
+			{ orgId, projectId: shed, kind: "prototype", refId: ".yard/prototypes/remap.yproto", path: ".yard/prototypes/remap.yproto", title: "Remap" },
+			{ orgId, projectId: site, kind: "doc", refId: ".yard/docs/other.ydoc", path: ".yard/docs/other.ydoc", title: "Other" },
+		])
+		.returning();
+	await db.insert(docMeta).values({ workspaceId: shed, docId: "doc_plan", title: "Plan", bundle: ".yard/docs/plan.ydoc", updatedBy: sam.id });
+	// The prototype was made for SHED-1; Site's doc mentions Shed's plan.
+	const [itemObj] = await db.insert(object).values({ orgId, projectId: shed, kind: "item", refId: one!.id, title: "Fix login" }).returning();
+	await db.insert(objectLink).values([
+		{ orgId, fromObjectId: remap!.id, toObjectId: itemObj!.id, relation: "made_by", createdBy: alex.id },
+		{ orgId, fromObjectId: other!.id, toObjectId: plan!.id, relation: "mentions", createdBy: alex.id },
 	]);
-	const [r] = await db.insert(repo).values({ orgId, slug: "shed-web", fullName: "northport/shed-web", cloneUrl: "https://github.com/northport/shed-web.git" }).returning();
+	await db.insert(conversation).values({ orgId, workspaceId: shed, kind: "channel", visibility: "project", name: "shed", createdBy: alex.id });
+	const [r] = await db.insert(repo).values({ orgId, slug: "shed-web", fullName: "northport/shed-web", cloneUrl: "https://github.com/northport/shed-web.git", description: "A cosy farming game" }).returning();
 	const [ctr] = await db.insert(container).values({ workspaceId: shed, slug: "fix-login", title: "Fix login", instructions: "x", status: "ready", createdBy: alex.id }).returning();
-	await db.insert(projectRepo).values({ workspaceId: shed, repoId: r!.id } as never);
+	await db.insert(projectRepo).values([{ workspaceId: shed, repoId: r!.id } as never, { workspaceId: site, repoId: r!.id } as never]);
 	await db.insert(itemRepo).values({ containerId: ctr!.id, itemId: one!.id, repoId: r!.id, mode: "worktree", branch: "shed-1-fix-login", base: "origin/main", prNumber: 12, prState: "open", stats: { additions: 1, deletions: 0, commits: 2, dirty: 0, pushed: true, unpushed: 0, aheadBase: 2 } });
 
 	await automationRow(shed, "nightly-build");
@@ -96,6 +109,24 @@ describe("GET /projects/{project}/home", () => {
 		expect(home.apps).toEqual([expect.objectContaining({ subdomain: "shed", status: "stopped" })]);
 		expect(home.run.app).toMatchObject({ subdomain: "shed" });
 		expect(home.activity.some((a) => a.title === "Other" || a.title === "Elsewhere")).toBe(false);
+	});
+
+	test("the head: the repo's description, the channel, who else uses the repo, the project's own object for comments", async () => {
+		const home = await body<Home>(alex.get(`/v1/projects/${shed}/home`));
+		expect(home.project).toMatchObject({ description: "A cosy farming game", comments: 0 });
+		expect(home.channel).toMatchObject({ name: "shed" });
+		expect(home.usedBy.map((u) => u.key)).toEqual(["SITE"]);
+		// Made once: a second visit gets the same object.
+		const again = await body<Home>(sam.get(`/v1/projects/${shed}/home`));
+		expect(again.project.objectId).toBe(home.project.objectId);
+	});
+
+	test("docs and prototypes carry their author and item; apps their uptime; a mention from another project shows its key", async () => {
+		const home = await body<Home>(alex.get(`/v1/projects/${shed}/home`));
+		expect(home.docs.rows[0]).toMatchObject({ title: "Plan", author: { name: "Sam" } });
+		expect(home.prototypes.rows[0]).toMatchObject({ title: "Remap", madeFor: "SHED-1", author: { name: "Alex Kim" } });
+		expect(home.apps[0]!.uptime).toHaveLength(14);
+		expect(home.activity.find((a) => a.kind === "link")).toMatchObject({ title: "Plan", from: { key: "SITE" }, actor: { name: "Alex Kim" } });
 	});
 
 	test("the org's own automations are flagged; another project's are not there", async () => {

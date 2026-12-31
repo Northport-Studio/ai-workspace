@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ModFiles } from "../contract/mod.ts";
-import { applyModChanges, checkModFiles, mergeModUpdate, modChanges, modSurfaces, newModNeeds } from "./index.ts";
+import { applyModChanges, checkModFiles, mergeModUpdate, modChanges, newModNeeds } from "./index.ts";
 
 const parse = (_path: string, text: string) => Bun.YAML.parse(text);
 
@@ -76,14 +76,7 @@ describe("checkModFiles", () => {
 		}
 	});
 
-	test("the checklist mod has its kind, actions, view, steps and rules", () => {
-		const checked = checkModFiles(readFolder(join(import.meta.dir, "../../../../mods/checklist")), parse, "checklist");
-		expect(Object.keys(checked.manifest?.entities ?? {})).toEqual(["checklist.item"]);
-		expect(checked.views.map((v) => v.view.id)).toEqual(["checklist"]);
-		expect(checked.steps["actions/add.yaml"]?.[0]?.type).toBe("create");
-		expect(checked.rules).toContain("checklist.toggle");
-		expect(modSurfaces(checked)).toEqual(["agent.rules", "agent.tools", "doc.block", "item.tab", "sidebar.section"]);
-	});
+	// The checklist is core now (spec D5): its files and their test are in apps/api/src/lib/checklist.
 
 	test("an action that writes without asking keeps to the store", () => {
 		const files = (steps: string, write = true) => ({ ...minimal({ actions: { "demo.go": { steps: "go.yaml", write, asks: false } } }), "go.yaml": steps });

@@ -362,8 +362,11 @@ export const ModManifest = z
 		 * as the secret `OAUTH_<PROVIDER>` (`{{ secrets.OAUTH_<PROVIDER> }}` in a step), refreshed when it runs out.
 		 */
 		oauth: z.record(z.string().regex(OAUTH_PROVIDER, "a provider: lowercase letters, digits and dashes"), ModOAuthProvider).optional(),
-		/** The Yard feature this mod is (`mod/features.ts`): only that feature's own mod, or a copy of it, says so. */
-		feature: z.enum(FEATURES).optional(),
+		/**
+		 * Deprecated (spec D5): the Yard feature a mod used to be. Features are core now and switched in Settings ›
+		 * Features, so this turns nothing on or off; it is still read so an older mod's manifest checks clean.
+		 */
+		feature: z.string().optional(),
 		/**
 		 * Yard folded this mod into a core app (plan O59): its pages, nav, views, actions and systems stop registering, its
 		 * id keeps resolving, and its old pages redirect there. Only a By Yard mod in `FOLDED_MODS` says so.
@@ -421,8 +424,8 @@ export const ModSummary = z
 		projectId: z.string().nullable().optional(),
 		/** Whether it is on where the caller stands (the workspace, or the project given). */
 		on: z.boolean(),
-		/** The feature of Yard this mod is (its `feature`, when it checks clean), whatever the mod is called. */
-		feature: z.enum(FEATURES).nullable().default(null),
+		/** Deprecated (spec D5): the manifest's `feature`, when it checks clean. It turns nothing on or off. */
+		feature: z.string().nullable().default(null),
 		/** Folded into this core app (plan O59): never on, its pages redirect there. */
 		foldedInto: z.enum(FOLD_TARGETS).nullable().default(null),
 		/** Where it was turned on or off; nothing said means By Yard's default (on). */
@@ -516,8 +519,8 @@ export const ActiveMod = z
 		id: z.string(),
 		name: z.string(),
 		version: z.string(),
-		/** The feature of Yard this mod is (its `feature`), whatever the mod is called. */
-		feature: z.enum(FEATURES).nullable().default(null),
+		/** Deprecated (spec D5): the manifest's `feature`. It turns nothing on or off. */
+		feature: z.string().nullable().default(null),
 		needs: z.array(z.string()),
 		kinds: z.array(z.object({ kind: z.string(), label: z.string(), components: z.array(z.string()) })),
 		actions: z.array(z.object({ name: z.string(), label: z.string(), description: z.string(), for: z.string().nullable(), write: z.boolean(), tool: z.boolean(), params: z.record(z.string(), z.unknown()) })),
@@ -543,10 +546,44 @@ export type ActiveMod = z.infer<typeof ActiveMod>;
 export const ActiveModList = z
 	.object({
 		mods: z.array(ActiveMod),
-		/** Yard's features whose mod is off here: their pages, sidebar rows, commands and prompt go. */
+		/** Yard's features switched off here (Settings › Features): their places, commands, agent tools and inbox sources go. */
 		featuresOff: z.array(z.enum(FEATURES)).default([]),
 	})
 	.meta({ id: "ActiveModList" });
+
+/** One switchable feature at a place (Settings › Features, spec D5). */
+export const FeatureState = z
+	.object({
+		key: z.enum(FEATURES),
+		name: z.string(),
+		description: z.string(),
+		/** On here: the project's own switch, else the org's, else on. */
+		enabled: z.boolean(),
+		/** The org's switch (on without one). */
+		org: z.boolean(),
+		/** The project's own switch; null when it follows the org, or when no project was asked about. */
+		project: z.boolean().nullable(),
+		/** The caller's own switch (You › Appearance, "Hide for me"): false hides it for them alone; null without one. */
+		user: z.boolean().nullable(),
+	})
+	.meta({ id: "FeatureState" });
+export type FeatureState = z.infer<typeof FeatureState>;
+export const FeatureStateList = z.object({ features: z.array(FeatureState) }).meta({ id: "FeatureStateList" });
+export type FeatureStateList = z.infer<typeof FeatureStateList>;
+export const SetFeatureBody = z
+	.object({
+		/** On or off; null takes a project's own switch away (it follows the org again), or turns the org's back on. */
+		enabled: z.boolean().nullable(),
+		/** The project (its id) to switch it for; left out, the org. */
+		project: z.string().nullable().optional(),
+		/**
+		 * The caller's own switch instead (any member): `enabled: false` hides the feature for them alone, `null` (or
+		 * true) takes their switch away. It cannot turn on what the org or project turned off.
+		 */
+		me: z.boolean().optional(),
+	})
+	.meta({ id: "SetFeatureBody" });
+export type SetFeatureBody = z.infer<typeof SetFeatureBody>;
 
 export const SetModEnabled = z.object({
 	scope: z.enum(MOD_SCOPES),

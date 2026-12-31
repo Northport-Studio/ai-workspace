@@ -1,7 +1,8 @@
 /**
  * The Mods page's list, worked out from what `GET /v1/workspaces/{ws}/mods` returns: the kind chips (Navigation,
  * Pages, Blocks…) from the slots each mod's views declare, the tags on a row, the level a mod is decided at (the
- * workspace, or the person over it) and so which one switch a row shows, and the Built into Yard / Added sections.
+ * workspace, or the person over it) and so which one switch a row shows, and the From Yard / Added sections. Mods are
+ * add-ons only (D5): integrations and custom additions; Yard's own parts are not listed here.
  * No runes: `mods-list.svelte.ts` keeps the state, this only reads it.
  */
 import type { ModSummary } from "@yard/shared/contract";
@@ -139,24 +140,13 @@ export function filterMods<M extends Pick<ModSummary, "installs" | "home" | "on"
 }
 
 /**
- * Built into Yard (By Yard's own mods), Added (everything else: copies, GitHub, the workspace's, yours), and Part of
- * Yard now: the mods that folded into a core app (plan O35), shown with where they went and no switch.
+ * From Yard (the add-ons Yard makes: Jira, Local models, Studio) and Added (everything else: copies, GitHub, the
+ * workspace's, yours). Anything that is part of Yard itself is left out.
  */
-export function splitSections<M extends Pick<ModSummary, "source"> & { foldedInto?: string | null }>(mods: M[]): { builtIn: M[]; added: M[]; folded: M[] } {
+export function splitSections<M extends Pick<ModSummary, "source"> & { foldedInto?: string | null }>(mods: M[]): { byYard: M[]; added: M[] } {
 	const live = mods.filter((m) => !m.foldedInto);
-	return { builtIn: live.filter((m) => m.source === "byyard"), added: live.filter((m) => m.source !== "byyard"), folded: mods.filter((m) => m.foldedInto) };
+	return { byYard: live.filter((m) => m.source === "byyard"), added: live.filter((m) => m.source !== "byyard") };
 }
-
-/** The core app a folded mod went to, by its id (`@yard/shared/mod` FOLD_TARGETS), as the shell names it. */
-const FOLD_LABELS: Readonly<Record<string, string>> = { items: "Items", automations: "Automations", docs: "Docs", prototypes: "Prototypes", apps: "Apps", runs: "Runs", files: "Files" };
-
-/** Where a folded mod lives now: the app's name and its page under `pageBase` (`/[org]/[KEY]` or `/[org]/all`). */
-export function foldedPlace(pageBase: string, into: string): { label: string; href: string } {
-	return { label: FOLD_LABELS[into] ?? into.charAt(0).toUpperCase() + into.slice(1), href: `${pageBase}/${into}` };
-}
-
-/** How many built-in rows show before "+ N more built in". */
-export const BUILT_IN_SHOWN = 8;
 
 /** On and off over the mods that are still mods: a folded one is neither (its feature is a core app's now). */
 export function onOffCounts(mods: (Pick<ModSummary, "on"> & { foldedInto?: string | null })[]): { on: number; off: number } {

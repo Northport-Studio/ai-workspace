@@ -2,7 +2,7 @@
 	// The Runs pages on fake data (W42, W43, W44): the overview with a failed run's diagnosis and its fix, a run's page,
 	// and Runs › Running. The demo systems are made here from fakes, as each page makes them from the API.
 	import type { components } from "@yard/shared/client";
-	import type { Project, Run, RunDetail, RunKpis, WorkspaceApps } from "@yard/shared/contract";
+	import type { MachineRow, Project, Run, RunDetail, RunKpis, RunStatus, WorkspaceApps } from "@yard/shared/contract";
 	import RunDetailView from "#lib/runs/RunDetailView.svelte";
 	import RunningPanel from "#lib/runs/RunningPanel.svelte";
 	import RunsOverviewView from "#lib/runs/RunsOverviewView.svelte";
@@ -31,7 +31,14 @@
 		run("r4", 1204, "Nightly tests", { kind: "test", testsPassed: 512, testsFailed: 0, durationMs: 402_000 }),
 		run("r5", 1203, "Fix the login redirect", { status: "running", durationMs: null }),
 	];
-	const series = Array.from({ length: 30 }, (_, i) => ({ day: new Date(NOW.getTime() - (29 - i) * 86_400_000).toISOString().slice(0, 10), runs: 6 + ((i * 7) % 9), failed: i % 6 === 0 ? 2 : i % 4 === 0 ? 1 : 0 }));
+	// Three quiet days (24–26) for the chart's "No runs" note.
+	const quiet = (i: number) => i >= 24 && i <= 26;
+	const series = Array.from({ length: 30 }, (_, i) => ({ day: new Date(NOW.getTime() - (29 - i) * 86_400_000).toISOString().slice(0, 10), runs: quiet(i) ? 0 : 6 + ((i * 7) % 9), failed: quiet(i) ? 0 : i % 6 === 0 ? 2 : i % 4 === 0 ? 1 : 0 }));
+	const machine = (id: string, name: string, kind: MachineRow["kind"], online: boolean, region: string | null): MachineRow =>
+		({ id, name, kind, scope: kind === "computer" ? "personal" : "org", owner: kind === "computer" ? { id: "u1", name: "Mia Lund" } : null, online, status: online ? "online" : "offline", primary: false, mode: "full", disk: { totalBytes: 100, freeBytes: 40 }, keepProjectIds: [], region, version: null, lastSeenAt: null, canManage: true }) as unknown as MachineRow;
+	const MACHINES = [machine("m_0", "mia-mbp", "computer", true, null), machine("m_1", "box-eu-1", "box", true, "Frankfurt"), machine("m_2", "gpu-box", "box", false, "Oslo")];
+	let where = $state<string | null>(null); // ui-state: the story's Runs on
+	let status = $state<RunStatus | null>(null); // ui-state: the story's + Filter
 	const kpis: RunKpis = {
 		since: series[0]!.day,
 		until: series.at(-1)!.day,
@@ -42,11 +49,13 @@
 	const runsApi: RunsApi = {
 		runs: async () => ({ runs: RUNS, nextBefore: null }),
 		kpis: async () => kpis,
-		machines: async () => [],
+		machines: async () => MACHINES,
 		views: async () => [],
 		saveView: async (_org, body) => ({ id: "v1", ...body }) as never,
 		pins: async () => [],
 		exportUrl: () => "#",
+		load: async (_org, id) => (id === "m_0" ? { cpu: 64, mem: 71 } : { cpu: 38, mem: 52 }),
+		minutes: async () => ({ period: "2026-12", minutes: 212, boxMinutes: 0, included: 600 }),
 	};
 	const detail: RunDetail = {
 		run: RUNS[0]!,
@@ -85,7 +94,7 @@
 		signedUrl: async (id, port) => `https://preview/${id}/${port}`,
 	};
 
-	const overview = new RunsOverview(runsApi, () => ({ org: "org_1", project: null, days: 30, kinds: [] }), () => NOW);
+	const overview = new RunsOverview(runsApi, () => ({ org: "org_1", project: null, days: 30, kinds: [], where, status, admin: true }), () => NOW);
 	const page = new RunPage(runApi, () => "r1");
 	const running = new RunningView(runningApi, () => ({ org: "org_1", projects: [proj("p1", "Ferry"), proj("p2", "Docs")], canEdit: true }));
 	void overview.load();
@@ -109,6 +118,10 @@
 			now={NOW}
 			onrange={() => {}}
 			onkinds={() => {}}
+			{where}
+			onwhere={(w) => (where = w)}
+			{status}
+			onstatus={(s) => (status = s)}
 			onmode={() => {}}
 			onview={() => {}}
 			runHref={() => "#"}

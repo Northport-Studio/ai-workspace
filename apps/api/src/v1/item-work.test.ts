@@ -114,6 +114,8 @@ describe("runs index (W40)", () => {
 		expect(list.runs.length).toBeGreaterThanOrEqual(2);
 		const failed = (await (await viewer.get(`/v1/orgs/${orgId}/runs?status=failed&project=${web}`)).json()) as RunList;
 		expect(failed.runs.every((r) => r.status === "failed" && r.projectId === web)).toBe(true);
+		const elsewhere = (await (await viewer.get(`/v1/orgs/${orgId}/runs?machine=mch_none`)).json()) as RunList;
+		expect(elsewhere.runs).toEqual([]);
 		const kpis = (await (await viewer.get(`/v1/orgs/${orgId}/runs/kpis`)).json()) as RunKpis;
 		expect(kpis.current.total).toBeGreaterThanOrEqual(2);
 		expect(kpis.current.failed).toBeGreaterThanOrEqual(1);

@@ -9,7 +9,7 @@
 	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
 	import { useFiles } from "#lib/files/context.ts";
 	import { markdownPath, workspaceUrlFor } from "#lib/files/preview-kind.ts";
-	import CodeEditor, { type EditorMarker } from "./CodeEditor.svelte";
+	import CodeEditor, { type EditorMarker, type LineRange } from "./CodeEditor.svelte";
 	import { rawFileUrl, type CodeRoot } from "./roots.ts";
 	import { formatBytes } from "@yard/shared";
 	import { isMarkdownPath, type WorkbenchState } from "./workbench.svelte.ts";
@@ -28,9 +28,14 @@
 		onsearch?: (selected: string) => void;
 		/** The open file's Monaco markers, for the Problems panel. */
 		onmarkers?: (path: string, markers: EditorMarker[]) => void;
+		/** The Code app opts in: the minimap, where the caret is, the lines picked, and ⌘/Ctrl+J. */
+		minimap?: boolean;
+		oncursor?: (at: { line: number; col: number }) => void;
+		onselectionchange?: (range: LineRange | null) => void;
+		onask?: (picked: LineRange & { text: string }) => void;
 	}
 
-	let { bench, workspaceId, root, locked, view, idle = "Nothing to open.", onquickopen, onsearch, onmarkers }: Props = $props();
+	let { bench, workspaceId, root, locked, view, idle = "Nothing to open.", onquickopen, onsearch, onmarkers, minimap = false, oncursor, onselectionchange, onask }: Props = $props();
 
 	const files = useFiles();
 	const file = $derived(bench.file);
@@ -83,6 +88,10 @@
 			{onquickopen}
 			{onsearch}
 			onmarkers={onmarkers ? (found) => onmarkers(opened, found) : undefined}
+			{minimap}
+			{oncursor}
+			{onselectionchange}
+			{onask}
 		/>
 	{:else if file.kind === "image"}
 		<ImageViewer src={rawFileUrl(workspaceId, root, file.path)} name={file.path.split("/").pop() ?? file.path} zoom={1} />

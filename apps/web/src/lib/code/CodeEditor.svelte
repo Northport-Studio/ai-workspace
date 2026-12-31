@@ -47,6 +47,14 @@
 		onsearch?: (selected: string) => void;
 		/** What Monaco found wrong in the document (syntax), each time that changes: the Problems panel's editor rows. */
 		onmarkers?: (markers: EditorMarker[]) => void;
+		/** Opt in (Raw): the minimap at the right edge. Off by default. */
+		minimap?: boolean;
+		/** Opt in (Raw): lines (1-based) edited since the file was read, marked in the gutter. */
+		changed?: number[];
+		/** Opt in (Raw): where the caret is, each time it moves. */
+		oncursor?: (at: { line: number; col: number }) => void;
+		/** Opt in (Code): ⌘/Ctrl+J, "Ask about selection", with the lines picked and their text (the caret's line when none are). */
+		onask?: (picked: LineRange & { text: string }) => void;
 	}
 
 	/** One of Monaco's markers, in the words of the Problems panel. */
@@ -57,7 +65,7 @@
 		message: string;
 	}
 
-	let { value, path, reveal = null, readOnly = false, onchange, onsave, selection = null, onselectionchange, marked = [], onnavigate, onquickopen, onsearch, onmarkers }: Props = $props();
+	let { value, path, reveal = null, readOnly = false, onchange, onsave, selection = null, onselectionchange, marked = [], onnavigate, onquickopen, onsearch, onmarkers, minimap = false, changed = [], oncursor, onask }: Props = $props();
 
 	type Editor = ReturnType<Monaco["editor"]["create"]>;
 	type Api = typeof import("./monaco.ts");
@@ -97,7 +105,7 @@
 					fontFamily: module.monoFont(),
 					fontSize: 14,
 					lineHeight: 22,
-					minimap: { enabled: false },
+					minimap: { enabled: untrack(() => minimap), renderCharacters: false, maxColumn: 80 },
 					scrollBeyondLastLine: false,
 					padding: { top: 12, bottom: 12 },
 					lineNumbersMinChars: 3,
@@ -107,6 +115,8 @@
 					hideCursorInOverviewRuler: true,
 					fixedOverflowWidgets: true,
 					tabSize: 2,
+					// TypeScript's types of variables and returns, shown inline (`monaco.ts` asks the worker for them).
+					inlayHints: { enabled: "on", fontSize: 12 },
 					scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
 					// ⌘/Ctrl+click lands on the specifier itself before it is followed: that must not open "references".
 					gotoLocation: { alternativeDefinitionCommand: "" },
@@ -119,6 +129,7 @@
 					if (selecting || event.source === "modelChange" || event.reason === module.monaco.editor.CursorChangeReason.ContentFlush) return;
 					onselectionchange?.(linesOf(event.selection));
 				});
+				created.onDidChangeCursorPosition((event) => oncursor?.({ line: event.position.lineNumber, col: event.position.column }));
 				const { KeyMod, KeyCode } = module.monaco;
 				created.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => onsave?.());
 				// Actions, not commands: an action belongs to this editor, a command to whichever editor came last.
@@ -131,6 +142,18 @@
 						const picked = current.getSelection();
 						const text = picked && !picked.isEmpty() && picked.startLineNumber === picked.endLineNumber ? (current.getModel()?.getValueInRange(picked) ?? "") : "";
 						onsearch?.(text);
+					},
+				});
+				created.addAction({
+					id: "yard.askSelection",
+					label: "Ask about Selection",
+					keybindings: [KeyMod.CtrlCmd | KeyCode.KeyJ],
+					run: (current) => {
+						const doc = current.getModel();
+						const picked = current.getSelection();
+						if (!doc || !picked || !onask) return;
+						const lines = linesOf(picked) ?? { from: picked.startLineNumber, to: picked.startLineNumber };
+						onask({ ...lines, text: doc.getValueInRange(new module.monaco.Range(lines.from, 1, lines.to, doc.getLineMaxColumn(lines.to))) });
 					},
 				});
 				// Monaco measures the font when it starts; the design's mono font may arrive after that.
@@ -260,7 +283,23 @@
 		marks.set(ranges.map((range) => ({ range: new loaded.monaco.Range(range.from, 1, range.to, 1), options: { isWholeLine: true, className: "yard-code-marked", linesDecorationsClassName: "yard-code-marked-gutter" } })));
 	});
 
+	// Edited lines, marked in the gutter (Raw opts in).
+	let edits: ReturnType<Editor["createDecorationsCollection"]> | null = null;
+	$effect(() => {
+		const current = editor;
+		const loaded = api;
+		const lines = changed;
+		void model;
+		if (!current || !loaded) return;
+		edits ??= current.createDecorationsCollection();
+		edits.set(lines.map((line) => ({ range: new loaded.monaco.Range(line, 1, line, 1), options: { isWholeLine: true, linesDecorationsClassName: "yard-code-changed-gutter" } })));
+	});
+
 	$effect(() => editor?.updateOptions({ readOnly }));
+	$effect(() => {
+		const on = minimap;
+		editor?.updateOptions({ minimap: { enabled: on } });
+	});
 	// Light or dark changed: the editor takes Pane's other theme.
 	followAppearance(() => api, () => editor);
 </script>
@@ -282,6 +321,11 @@
 	}
 	:global(.yard-code-marked) {
 		background: color-mix(in srgb, var(--accent) 12%, transparent);
+	}
+	:global(.yard-code-changed-gutter) {
+		margin-left: 3px;
+		width: 3px !important;
+		background: var(--accent);
 	}
 	:global(.yard-code-marked-gutter) {
 		margin-left: 3px;

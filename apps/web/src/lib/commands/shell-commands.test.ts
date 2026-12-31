@@ -46,7 +46,7 @@ describe("the shell's commands", () => {
 		expect(registry.run("rail.1")).toBe(true);
 		expect(registry.run("rail.2")).toBe(true);
 		leave();
-		expect(went).toEqual(["/acme/ACME/home", "/acme/ACME/items"]);
+		expect(went).toEqual(["/acme/ACME/home", "/acme/ACME/chat"]);
 	});
 
 	test("taking them back leaves the keys passing through", () => {

@@ -216,6 +216,12 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
+		min-width: 0;
+		max-width: 100%;
+	}
+	.pp-tools > :global(:first-child:not(:last-child)) {
+		flex: 1 1 auto;
+		min-width: 0;
 	}
 	.pp-person {
 		display: flex;

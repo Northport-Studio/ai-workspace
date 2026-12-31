@@ -63,4 +63,10 @@
 		place-items: center;
 		padding: 24px;
 	}
+	/* On a phone the thread is its own screen over the channel: the channel (and its composer) steps out from under it. */
+	@media (max-width: 760px) {
+		:global([data-chat-stream]:has(~ [data-thread-panel])) {
+			display: none;
+		}
+	}
 </style>

@@ -1,18 +1,33 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { isIconName } from "@yard/shared/ui/icons.ts";
-import { hrefAtScope, isScope, ORG_APPS, PLACES, phoneTabs, placeById, placeOfPath, railPlaces, SCOPE_APPS } from "./places.ts";
+import { homePlaces, hrefAtScope, isScope, offRailPlaces, ORG_APPS, PLACES, pageOfPath, phoneMore, phoneTabs, placeById, placeOfPath, railPlaces, SCOPE_APPS } from "./places.ts";
 
 describe("places", () => {
 	test("the rail lists the apps in the plan's order", () => {
-		expect(PLACES.map((p) => p.id)).toEqual(["home", "inbox", "items", "chat", "docs", "files", "runs", "automations", "apps", "code", "photos", "prototypes", "canvas", "people", "agents"]);
+		expect(PLACES.map((p) => p.id)).toEqual(["home", "inbox", "chat", "items", "docs", "files", "photos", "prototypes", "runs", "automations", "apps", "code", "canvas", "calendar", "insights", "feedback", "people", "agents"]);
 		expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length);
 		for (const p of PLACES) expect(isIconName(p.icon)).toBe(true);
 	});
 
 	test("hidden apps leave the rail", () => {
 		expect(railPlaces(["photos", "code"]).map((p) => p.id)).not.toContain("photos");
-		expect(railPlaces().length).toBe(PLACES.length);
+	});
+
+	test("the rail is the spec's: Home, Inbox, Chat | Items … Apps; Code, Canvas, People and Agents stay off it", () => {
+		expect(railPlaces([], new Set(["calendar", "insights", "feedback"] as const)).map((p) => p.id)).toEqual(["home", "inbox", "chat", "items", "docs", "files", "photos", "prototypes", "runs", "automations", "apps"]);
+		expect(PLACES.find((p) => p.sep)?.id).toBe("items");
+		expect(offRailPlaces().map((p) => p.id)).toEqual(["code", "canvas", "people", "agents"]);
+		expect(homePlaces().map((p) => p.id)).toContain("code");
+		expect(phoneMore().map((p) => p.id)).toContain("prototypes");
+	});
+
+	test("a feature switched off (Settings › Features) leaves the rail and the phone's More; its address stays", () => {
+		const off = new Set(["calendar", "insights"] as const);
+		expect(railPlaces([], off).map((p) => p.id)).not.toContain("calendar");
+		expect(railPlaces([], off).map((p) => p.id)).toContain("feedback");
+		expect(phoneMore(off).map((p) => p.id)).not.toContain("calendar");
+		expect(placeById("calendar")!.href("ACME", "north")).toBe("/north/ACME/calendar");
 	});
 
 	test("a scope is all or a project key", () => {
@@ -55,5 +70,15 @@ describe("places", () => {
 
 	test("the phone's tabs", () => {
 		expect(phoneTabs().map((p) => p.id)).toEqual(["home", "inbox", "items", "chat"]);
+	});
+
+	test("the pages with no rail button have names too: Settings, Mods, Pinned, History", () => {
+		expect(pageOfPath("/acme/settings/features", "acme")).toMatchObject({ scope: null, id: "settings", label: "Settings", rest: ["features"] });
+		expect(pageOfPath("/acme/SHED/settings/general", "acme")).toMatchObject({ scope: "SHED", id: "settings", rest: ["general"] });
+		expect(pageOfPath("/acme/mods/add", "acme")?.label).toBe("Mods");
+		expect(pageOfPath("/acme/pinned", "acme")?.label).toBe("Pinned");
+		expect(pageOfPath("/acme/all/history", "acme")?.label).toBe("History");
+		expect(pageOfPath("/acme/SHED/items", "acme")).toMatchObject({ id: "items", label: "Items", rest: [] });
+		expect(pageOfPath("/acme/nowhere", "acme")).toBeNull();
 	});
 });

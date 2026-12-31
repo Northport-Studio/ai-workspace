@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { AppRail, ContextMenu, type ContextMenuItem, type RailItem } from "@yard/shared/ui";
-	import { PLACES } from "./places.ts";
+	import { AppRail, Avatar, ContextMenu, type ContextMenuItem, type RailItem } from "@yard/shared/ui";
+	import { offRailPlaces, PLACES } from "./places.ts";
 	import type { RailHover } from "./rail-hover.svelte.ts";
 	import type { ShellState } from "./shell.svelte.ts";
 
@@ -20,6 +20,7 @@
 	}
 
 	let { shell, dense = false, hover, card }: Props = $props();
+	const me = $derived(shell.me);
 
 	const idOfButton = (el: EventTarget | null): { id: string; top: number } | null => {
 		const button = (el as HTMLElement | null)?.closest?.<HTMLElement>(".p-rail-btn");
@@ -35,30 +36,39 @@
 	}
 
 	const items: RailItem[] = $derived([
-		...shell.rail.map((p) => ({ id: p.id, label: p.label, icon: p.icon, href: shell.hrefOf(p.id), count: p.count ? shell.count(p.id) || undefined : undefined })),
+		...shell.rail.map((p) => ({
+			id: p.id,
+			label: p.label,
+			icon: p.icon,
+			href: shell.hrefOf(p.id),
+			count: p.count ? shell.count(p.id) || undefined : undefined,
+			// Runs: a red dot (over the count) while a run of the scope failed in the last day (`counts.runs.failed`).
+			dot: p.id === "runs" && shell.count("runs", "failed") ? ("danger" as const) : undefined,
+			sep: p.sep,
+			keys: p.keys?.toUpperCase(),
+		})),
 		...shell.mods.railApps.map((m) => ({ id: `mod:${m.key}`, label: m.label, icon: m.icon, href: m.href, count: m.count || undefined, slot: "rail.app", mod: m.mod })),
 	]);
-	const foot: RailItem[] = $derived([
-		{ id: "settings", label: "Settings", icon: "settings", href: `?org-settings=general` },
-		{ id: "account", label: "Account", icon: "user", href: `?account=profile` },
-	]);
+	const footRows: RailItem[] = $derived([{ id: "settings", label: "Settings", icon: "settings", href: `?org-settings=general` }, ...(me ? [] : [{ id: "account", label: "Account", icon: "user" as const, href: `?account=profile` }])]);
 
 	// ui-state: which app the right-click was on, for the menu's "Hide" row
 	let target = $state<string | null>(null);
 
 	const menu: ContextMenuItem[] = $derived.by(() => {
 		const place = PLACES.find((p) => p.id === target);
-		const hidden = PLACES.filter((p) => shell.frame.hiddenRail.includes(p.id));
+		const hidden = PLACES.filter((p) => p.rail !== false && shell.frame.hiddenRail.includes(p.id));
+		const more = offRailPlaces(shell.frame.featuresOff);
 		return [
-			...(place && place.id !== "home" ? [{ id: `hide:${place.id}`, label: `Hide ${place.label} from the rail`, icon: "eye-off" as const }] : []),
+			...(place && place.id !== "home" && place.rail !== false ? [{ id: `hide:${place.id}`, label: `Hide ${place.label} from the rail`, icon: "eye-off" as const }] : []),
 			...(hidden.length ? [{ id: "h", label: "Hidden apps", heading: true }, ...hidden.map((p) => ({ id: `show:${p.id}`, label: p.label, icon: p.icon }))] : []),
-			...(!place && !hidden.length ? [{ id: "none", label: "Right-click an app to hide it", disabled: true }] : []),
+			...(more.length ? [{ id: "m", label: "More apps", heading: true }, ...more.map((p) => ({ id: `open:${p.id}`, label: p.label, icon: p.icon }))] : []),
 		];
 	});
 
 	function select(id: string) {
 		const [act, place] = id.split(":");
 		if (place && (act === "hide" || act === "show")) shell.frame.setRailHidden(place, act === "hide");
+		if (place && act === "open") shell.goto(shell.hrefOf(place));
 	}
 
 	function aim(event: MouseEvent) {
@@ -69,7 +79,13 @@
 </script>
 
 <ContextMenu items={menu} label="Rail" onselect={select} class="rail-menu" oncontextmenucapture={aim}>
-	<AppRail {items} active={shell.app ?? undefined} home={shell.hrefOf("home")} footItems={foot} {dense} label="Apps" onpointerover={over} onpointerleave={() => hover?.leave()} onclick={() => hover?.close()} />
+	<AppRail {items} active={shell.app ?? undefined} home={shell.hrefOf("home")} footItems={footRows} {dense} label="Apps" onpointerover={over} onpointerleave={() => hover?.leave()} onclick={() => hover?.close()}>
+		{#snippet foot()}
+			{#if me}
+				<a class="p-rail-btn rail-me" href="?account=profile" aria-label="Account" data-tip="Account"><Avatar name={me.name} seed={me.seed} size={24} /></a>
+			{/if}
+		{/snippet}
+	</AppRail>
 </ContextMenu>
 {#if hover?.shown && card}
 	{@const shown = hover.shown}

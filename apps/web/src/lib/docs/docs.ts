@@ -121,7 +121,7 @@ md.core.ruler.push("page_links", (state) => {
 	}
 });
 
-// `> **Note** …` and `> **Warning** …` become admonitions: a bordered block with its word as the label.
+// `> **Note** …` and `> **Warning** …` become admonitions: a tinted callout (no side edge) with its word as the label.
 md.core.ruler.push("admonitions", (state) => {
 	const tokens = state.tokens;
 	for (let i = 0; i < tokens.length; i++) {

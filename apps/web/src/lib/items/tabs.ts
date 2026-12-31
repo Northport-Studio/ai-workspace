@@ -31,7 +31,7 @@ export const MORE_LABELS: Record<MoreTab, { label: string; icon: IconName }> = {
 	mods: { label: "Mods", icon: "puzzle" },
 };
 
-/** The tabs the item page shows: Preview only while the project's Preview mod is on (`shellParts(featuresOff).preview`). */
+/** The tabs the item page shows: Preview only while the Preview feature is on (`shellParts(featuresOff).preview`). */
 export function shownTabs(parts: { preview: boolean } = { preview: true }): ItemTab[] {
 	return ITEM_TABS.filter((tab) => tab !== "preview" || parts.preview);
 }

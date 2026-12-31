@@ -13,12 +13,14 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RequestError } from "@yard/shared";
 import { type ActiveMod, type ModFiles, type ModInstallDto, type ModLink, type ModSummary, modProvider } from "@yard/shared/contract";
-import { agentNeeds, checkModFiles, rebaseModFiles, FEATURES, featureOfMod, foldOf, grantedNeeds, guardedNeeds, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey, type FoldTarget } from "@yard/shared/mod";
+import { agentNeeds, checkModFiles, rebaseModFiles, foldOf, grantedNeeds, guardedNeeds, isCoreFeatureMod, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey, type FoldTarget } from "@yard/shared/mod";
 import { MODULE_PREFIX, modFrames } from "@yard/shared/view";
 import { and, eq, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modInstall, modKv, modSource } from "../../db/schema/index.ts";
+import { CHECKLIST_FILES, CHECKLIST_ID } from "../checklist/core-mod.ts";
 import { registerStoreKind } from "../entities/store.ts";
+import { featuresOffAt } from "../feature-switch.ts";
 import type { Broker } from "../../ws/broker.ts";
 
 export type ModHome = "byyard" | "org" | "workspace" | "user" | "project";
@@ -81,7 +83,8 @@ export function shippedModules(): string[] {
 function modFolders(): string[] {
 	try {
 		return readdirSync(MODS_DIR)
-			.filter((name) => !name.startsWith(".") && name !== "node_modules" && existsSync(join(MODS_DIR, name, "mod.json")))
+			// A core feature's id (spec D5) is never a mod folder, even one left behind: the core owns that id.
+			.filter((name) => !name.startsWith(".") && name !== "node_modules" && !isCoreFeatureMod(name) && existsSync(join(MODS_DIR, name, "mod.json")))
 			.sort();
 	} catch {
 		// No mods folder: no mods (said once by `byYardMods`).
@@ -119,10 +122,19 @@ export function byYardMods(): Map<string, ModEntry> {
 		const files = rebaseModFiles(readFolder(join(MODS_DIR, id)), id);
 		out.set(id, { id, source: "byyard", home: "byyard", homeId: null, origin: null, files, rev: 0, checked: checkMod(files, id, true), copiedFrom: null, baseFiles: null });
 	}
+	// The checklist is core (spec D5) and runs on the mod runtime: always on, never on the Mods page (`isCoreMod`).
+	const checklist = rebaseModFiles(CHECKLIST_FILES, CHECKLIST_ID);
+	out.set(CHECKLIST_ID, { id: CHECKLIST_ID, source: "byyard", home: "byyard", homeId: null, origin: null, files: checklist, rev: 0, checked: checkMod(checklist, CHECKLIST_ID, true), copiedFrom: null, baseFiles: null });
 	byYardCache = out;
 	for (const entry of out.values()) ensureKinds(entry);
 	return out;
 }
+
+/**
+ * Whether an entry is part of Yard rather than a mod (spec D5): the checklist, which still runs on the mod runtime.
+ * It is always on, and the Mods page, the catalog and `yard mod` leave it out. A local copy under its id is not core.
+ */
+export const isCoreMod = (entry: Pick<ModEntry, "id" | "source">): boolean => entry.source === "byyard" && isCoreFeatureMod(entry.id);
 
 type SourceRow = typeof modSource.$inferSelect;
 
@@ -242,6 +254,7 @@ function relevant(installs: InstallRow[], modId: string, place: ModPlace): Insta
 /** Whether a mod is on at a place. A mod with problems is never on. */
 export function isOn(entry: ModEntry, installs: InstallRow[], place: ModPlace): boolean {
 	if (!entry.checked.manifest || entry.checked.problems.length > 0) return false;
+	if (isCoreMod(entry)) return true;
 	if (foldedInto(entry, installs)) return false;
 	const decided = relevant(installs, entry.id, place)[0];
 	if (decided) return decided.enabled;
@@ -259,7 +272,7 @@ export async function seedWorkspaceMods(db: Db, orgId: string, workspaceId: stri
 	const decided = new Set((await installsOf(db, orgId)).filter((i) => i.scope === "org").map((i) => i.modId));
 	const values = [...byYardMods().values()]
 		// A folded mod (plan O59) is never on: nothing to decide.
-		.filter((entry) => !startOn.includes(entry.id) && !decided.has(entry.id) && !entry.checked.manifest?.foldedInto)
+		.filter((entry) => !startOn.includes(entry.id) && !decided.has(entry.id) && !entry.checked.manifest?.foldedInto && !isCoreMod(entry))
 		.map((entry) => ({ orgId, modId: entry.id, scope: "workspace" as const, scopeId: workspaceId, source: "byyard" as const, version: entry.checked.manifest?.version ?? "0.0.0", enabled: false, installedBy: by }));
 	if (values.length) await db.insert(modInstall).values(values).onConflictDoNothing();
 }
@@ -364,26 +377,14 @@ export async function withGrant(db: Db, orgId: string, entry: ModEntry): Promise
 	return { ...entry, checked: { ...entry.checked, manifest: { ...manifest, needs } } };
 }
 
-/** The feature a mod is (its `feature` field), when it checks clean: a mod with problems is never on. */
-const featureOfEntry = (entry: ModEntry): FeatureKey | null => (entry.checked.problems.length ? null : featureOfMod(entry.checked.manifest?.feature));
+/** Deprecated (spec D5): the manifest's `feature`, when it checks clean. No mod turns a feature on or off any more. */
+const featureOfEntry = (entry: ModEntry): string | null => (entry.checked.problems.length ? null : (entry.checked.manifest?.feature ?? null));
 
 /**
- * Yard's features that are off at a place: those that some mod is (By Yard's, a copy under any name, an imported one)
- * and none of those mods is on here. A mod only counts where it is seen (its org, workspace, person or project), so
- * one person's mod never turns a feature on or off for anyone else. A feature no mod is stays on (a build without
- * `mods/`: the core never loses a page to a missing folder), unless Yard ships a mod that is it and a copy took its
- * place without saying so.
+ * Yard's features switched off at a place (spec D5): Settings › Features, the project's switch over the org's
+ * (`lib/feature-switch.ts`). No mod decides it any more. `place.workspaceId` is the project.
  */
-export async function featuresOff(db: Db, place: ModPlace): Promise<FeatureKey[]> {
-	const [entries, installs] = await Promise.all([visibleMods(db, place), installsOf(db, place.orgId)]);
-	const shipped = new Set([...byYardMods().values()].map(featureOfEntry));
-	return FEATURES.filter((key) => {
-		const claims = entries.filter((e) => featureOfEntry(e) === key);
-		if (!claims.length) return shipped.has(key);
-		// A folded mod's feature lives on in the core app it went to: it never turns the feature off.
-		return !claims.some((entry) => isOn(entry, installs, place) || foldedInto(entry, installs) !== null);
-	});
-}
+export const featuresOff = (db: Db, place: Pick<ModPlace, "orgId" | "workspaceId"> & Partial<ModPlace>): Promise<FeatureKey[]> => featuresOffAt(db, { orgId: place.orgId, workspaceId: place.workspaceId || null, userId: place.userId || null });
 
 const humanize = (kind: string): string => {
 	const name = kind.split(".").pop() ?? kind;

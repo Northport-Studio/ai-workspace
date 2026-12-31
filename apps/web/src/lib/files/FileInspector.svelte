@@ -1,13 +1,19 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import type { FileCopy, FileVersion } from "@yard/shared/contract";
-	import { Badge, Button, Icon, IconButton, KeyValue, Skeleton, type KeyValueRow } from "@yard/shared/ui";
-	import type { IconName } from "@yard/shared/ui/icons.ts";
+	import { Badge, Button, Icon, IconButton, KeyValue, Menu, MenuDivider, MenuItem, Skeleton, type KeyValueRow } from "@yard/shared/ui";
 	import { versionWhen, versionWho } from "#lib/library/doc-history.svelte.ts";
+	import Chip from "#lib/shell/chip/Chip.svelte";
 	import type { FolderRow } from "./listing.ts";
+	import type { MetaFile } from "./meta-file.ts";
 	import type { PreviewKind } from "./preview-kind.ts";
 	import type { TextPreview } from "./preview.svelte.ts";
+	import type { ProvenanceRef } from "./provenance.svelte.ts";
 	import { bundleType, iconOf, nameSplit } from "./row-look.ts";
+	import { MACHINE_ICON } from "./sync.ts";
+
+	/** The preview's first lines, numbered (`.p-codeblock`). */
+	const PREVIEW_LINES = 40;
 
 	/**
 	 * The Files inspector (A9): the selected entry's head and preview, its actions, its properties, which machines
@@ -40,6 +46,13 @@
 		onclose,
 		comments,
 		views,
+		org = null,
+		madeBy = [],
+		attachedTo = [],
+		meta = null,
+		rawHref = null,
+		storage = null,
+		onattach,
 	}: {
 		row: FolderRow | null;
 		/** How many entries are selected: more than one shows the count, not one file. */
@@ -73,10 +86,30 @@
 		comments?: Snippet;
 		/** The mods' views for a file (the `files.view` slot's `SlotHost`), under Comments; it draws nothing without one. */
 		views?: Snippet;
+		/** The org's slug, for the provenance chips. */
+		org?: string | null;
+		/** "Made by": the run, automation or item that wrote it. */
+		madeBy?: ProvenanceRef[];
+		/** "Attached to": the items it hangs on. */
+		attachedTo?: ProvenanceRef[];
+		/** A file Yard writes inside a bundle: Open raw and what checks it. */
+		meta?: MetaFile | null;
+		/** Where its text opens to edit by hand (Files' editor). */
+		rawHref?: string | null;
+		/** "How a project is stored", for anything in `.yard`. */
+		storage?: { key: string; value: string }[] | null;
+		/** "Attach to an item…": the item finder over this file. */
+		onattach?: () => void;
 	} = $props();
 
-	const MACHINE_ICON: Record<FileCopy["role"], IconName> = { primary: "monitor", on_demand: "laptop", runner_only: "server" };
+	// ui-state: the ⋯ menu's button while it is open.
+	let menuAt = $state<HTMLElement | null>(null);
 	const kindWords = $derived(row ? [row.kind, ...(row.dir ? [] : [props.find((p) => p.key === "Size")?.value ?? ""])].filter(Boolean).join(" · ") : "");
+	const lines = $derived(text?.status === "ready" ? text.text.split("\n").slice(0, PREVIEW_LINES) : []);
+	const pick = (run: () => void) => () => {
+		menuAt = null;
+		run();
+	};
 </script>
 
 <aside class="p-inspector insp" aria-label="Inspector" data-files-inspector>
@@ -115,7 +148,7 @@
 						{:else if text.status === "ready" && kind === "markdown" && text.html}
 							<div class="md p-prose">{@html text.html}</div>
 						{:else if text.status === "ready"}
-							<pre class="code">{text.text.split("\n").slice(0, 40).join("\n")}</pre>
+							<pre class="p-codeblock code" data-files-preview-lines={lines.length}>{#each lines as line, i (i)}<span class="ln dim">{i + 1}</span>{line}{"\n"}{/each}</pre>
 						{:else}
 							<div class="pad p-c3 p-sm">{text.status === "binary" ? "Not text: download it to open." : "The preview could not be read."}</div>
 						{/if}
@@ -127,15 +160,55 @@
 			<div class="acts">
 				{#if openHref}<Button size="sm" icon="arrow-up-right" href={openHref}>Open</Button>{/if}
 				{#if url}<Button size="sm" icon="download" href={url}>Download</Button>{/if}
-				<Button size="sm" icon="pencil" onclick={onrename}>Rename</Button>
+				{#if meta && rawHref}<Button size="sm" icon="file-code" href={rawHref} data-files-open-raw>Open raw</Button>{/if}
 				<Button size="sm" icon="link" onclick={oncopypath}>Copy path</Button>
-				<IconButton size={24} variant="danger" label="Move to Trash" class="trash" onclick={ontrash}><Icon name="trash-2" size="sm" /></IconButton>
+				<IconButton size={24} label="More" haspopup="menu" expanded={!!menuAt} class="more" onclick={(e) => (menuAt = menuAt ? null : (e.currentTarget as HTMLElement))} data-files-inspector-menu><Icon name="ellipsis" size="sm" /></IconButton>
 			</div>
+			{#if menuAt}
+				<Menu anchor={menuAt} label="File" width={240} onclose={() => (menuAt = null)} data={{ "data-files-inspector-actions": "" }}>
+					<MenuItem icon="pencil" shortcut="F2" onselect={pick(onrename)}>Rename</MenuItem>
+					{#if onattach && !row.dir}<MenuItem icon="paperclip" onselect={pick(onattach)}>Attach to an item…</MenuItem>{/if}
+					<MenuItem icon="history" onselect={pick(onhistory)}>Version history</MenuItem>
+					<MenuItem icon="link" onselect={pick(oncopypath)}>Copy path</MenuItem>
+					<MenuDivider />
+					<MenuItem icon="trash-2" tone="danger" onselect={pick(ontrash)}>Move to Trash</MenuItem>
+				</Menu>
+			{/if}
+			{#if meta}
+				<div class="p-alert info" data-files-meta-alert={meta.schema ?? ""}>
+					<Icon name="info" />
+					<div>
+						<div class="p-alert-title">Written by Yard</div>
+						<div>{meta.schema ? `Edits are checked against ${meta.schema}.` : `Part of ${meta.bundle.split("/").pop()}; its app reads it.`}</div>
+					</div>
+				</div>
+			{/if}
 		</div>
 
 		<div class="sec">
 			<KeyValue rows={props} layout="grid" />
+			{#if org && (madeBy.length || attachedTo.length)}
+				<dl class="p-kv" data-files-provenance>
+					{#if madeBy.length}
+						<dt>Made by</dt>
+						<dd class="chips">{#each madeBy as ref (ref.id)}<Chip {org} object={ref.id} fallback={{ kind: ref.kind, title: ref.label }} />{/each}</dd>
+					{/if}
+					{#if attachedTo.length}
+						<dt>Attached to</dt>
+						<dd class="chips">{#each attachedTo as ref (ref.id)}<Chip {org} object={ref.id} fallback={{ kind: ref.kind, title: ref.label, key: ref.label }} />{/each}</dd>
+					{/if}
+				</dl>
+			{/if}
 		</div>
+
+		{#if storage}
+			<div class="sec" data-files-storage>
+				<div class="p-h4">How a project is stored</div>
+				<dl class="p-kv">
+					{#each storage as s (s.key)}<dt class="p-mono">{s.key}</dt><dd>{s.value}</dd>{/each}
+				</dl>
+			</div>
+		{/if}
 
 		<div class="sec" data-files-copies>
 			<div class="p-h4">Copies</div>
@@ -298,8 +371,24 @@
 		flex-wrap: wrap;
 		align-items: center;
 	}
-	.acts :global(.trash) {
+	.acts :global(.more) {
 		margin-left: auto;
+	}
+	.p-kv dd {
+		margin: 0;
+		min-width: 0;
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+	.code .ln {
+		display: inline-block;
+		width: 3ch;
+		margin-right: 1ch;
+		text-align: end;
+		user-select: none;
 	}
 	.vhead {
 		display: flex;

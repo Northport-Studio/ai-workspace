@@ -124,6 +124,8 @@ export const Workspace = z
 		deleteWorktreesWhenDone: z.boolean(),
 		/** "Checkout": what a new project gets for each repository. `direct`: the repository's own checkout in `repos/<repo>`, no worktree. */
 		checkoutMode: CheckoutMode,
+		/** "Edit only with own GitHub access" for the repositories that do not say (DM37): agents push only for people whose own GitHub account can write. */
+		editRequiresOwnAccess: z.boolean(),
 		/** Closed projects are deleted for good this many days after they were closed. Null: kept until someone deletes them. */
 		closedProjectRetentionDays: ClosedProjectRetentionDays.nullable(),
 		/** A project's finished spec is worked on at once, without anyone pressing Work. */
@@ -205,6 +207,8 @@ export const UpdateWorkspaceBody = z
 		deleteWorktreesWhenDone: z.boolean(),
 		/** "Checkout": what a new project gets for each repository. `direct`: the repository's own checkout in `repos/<repo>`, no worktree. */
 		checkoutMode: CheckoutMode,
+		/** "Edit only with own GitHub access" for the repositories that do not say (DM37). */
+		editRequiresOwnAccess: z.boolean(),
 		/** Days after closing that a closed project is deleted for good, at most 30; null keeps closed projects. */
 		closedProjectRetentionDays: ClosedProjectRetentionDays.nullable(),
 		autoApproveSpec: z.boolean(),

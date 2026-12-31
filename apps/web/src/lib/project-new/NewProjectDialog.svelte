@@ -102,7 +102,7 @@
 					<PartsChecklist parts={draft.parts} source={template ? `from ${template.name}` : "a blank project"} onchange={(p, on) => flow.setPart(p, on)} />
 				{/if}
 				{#if show("repos")}
-					<RepoRows repos={draft.repos} later={laterRepos(template)} reposHref={`/${org}/settings/integrations`} onattach={(id, on) => flow.attach(id, on)} onbranch={(id, b) => flow.setBranch(id, b)} />
+					<RepoRows repos={draft.repos} {orgName} later={laterRepos(template)} reposHref={`/${org}/settings/integrations`} onattach={(id, on) => flow.attach(id, on)} onbranch={(id, b) => flow.setBranch(id, b)} />
 				{/if}
 				{#if show("grants")}
 					<GrantsLists runners={flow.sources.runners} accounts={flow.sources.accounts} secrets={flow.sources.secrets} grants={draft.grants} runnerId={draft.runnerId} ongrant={(k, id, on) => flow.grant(k, id, on)} />

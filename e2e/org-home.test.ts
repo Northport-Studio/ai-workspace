@@ -33,9 +33,8 @@ async function openHome(): Promise<void> {
 }
 
 async function newBlank(name: string, key: string): Promise<void> {
-	// New sits in the page head, above the home body.
-	await desk!.locator("[data-home-new]").click();
-	await desk!.getByRole("menuitem", { name: "Blank project" }).click();
+	// New sits in the page head, above the home body: the split's button makes a blank project (its caret has the rest).
+	await desk!.locator("[data-home-new-split]").getByRole("button", { name: "New project", exact: true }).click();
 	await dialog().locator("[data-create-project]").waitFor(T);
 	await dialog().getByLabel("Project name").fill(name);
 	await dialog().getByLabel("Project key").fill(key);

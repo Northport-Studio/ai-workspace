@@ -15,6 +15,13 @@ export interface ChartSeries {
 	color?: ChartColor;
 }
 
+/** A note over the columns `from`..`to` (x indexes, inclusive), e.g. "Studio closed". */
+export interface ChartAnnotation {
+	from: number;
+	to: number;
+	label: string;
+}
+
 /** The series' colour class: `c1`..`c8`. */
 export const colorClass = (s: Pick<ChartSeries, "color">, index: number): string => `c${s.color ?? ((index % 8) + 1)}`;
 
@@ -36,9 +43,10 @@ export function niceStep(span: number, count = 4): number {
 }
 
 /** The domain widened to whole steps, and the ticks on it (inclusive). */
-export function niceTicks(min: number, max: number, count = 4): { domain: [number, number]; ticks: number[] } {
+export function niceTicks(min: number, max: number, count = 4, integer = false): { domain: [number, number]; ticks: number[] } {
 	if (min === max) max = min + 1;
-	const step = niceStep(max - min, count);
+	// Counts never step by halves: a whole-number axis steps by 1 at least.
+	const step = integer ? Math.max(1, niceStep(max - min, count)) : niceStep(max - min, count);
 	const lo = Math.floor(min / step) * step;
 	const hi = Math.ceil(max / step) * step;
 	const ticks: number[] = [];
@@ -60,10 +68,10 @@ export function stackValues(series: readonly ChartSeries[]): number[][] {
 }
 
 /** The y domain: always includes 0, then niced. Stacked bars and areas count the totals. */
-export function yDomain(series: readonly ChartSeries[], stacked = false, count = 4): { domain: [number, number]; ticks: number[] } {
+export function yDomain(series: readonly ChartSeries[], stacked = false, count = 4, integer = false): { domain: [number, number]; ticks: number[] } {
 	const values = stacked ? stackValues(series).flat() : series.flatMap((s) => s.values.filter(finite));
-	if (!values.length) return niceTicks(0, 1, count);
-	return niceTicks(Math.min(0, ...values), Math.max(0, ...values), count);
+	if (!values.length) return niceTicks(0, 1, count, integer);
+	return niceTicks(Math.min(0, ...values), Math.max(0, ...values), count, integer);
 }
 
 /** x of point `i` of `n` for lines and areas: the first and last point sit on the edges. */

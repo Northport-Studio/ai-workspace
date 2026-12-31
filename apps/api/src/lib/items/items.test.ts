@@ -1,7 +1,7 @@
 /** Items (plan D): the DM3 scan gate, the backfill (DM11), dual-write and numbers (DM12), derived status (DM13). */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq, isNull } from "drizzle-orm";
-import { canvasSheet, chat, chatQueue, container, dataMigration, goal, item, itemRepo, project, repo, task } from "../../db/schema/index.ts";
+import { canvasSheet, chat, chatQueue, container, dataMigration, goal, item, itemRepo, legacyArchive, project, repo, task } from "../../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../../testing/harness.ts";
 import { itemMergeJob, expectedItemCount } from "../migrate/jobs/item-merge.ts";
 import { normalizeScanJob } from "../migrate/jobs/normalize-scan.ts";
@@ -47,17 +47,20 @@ const itemOf = async (where: { containerId?: string; taskId?: string; legacyId?:
 const scope = { deps: undefined as never, done: 0, progress: async () => {} };
 
 describe("normalize-scan (DM3)", () => {
-	test("counts unreadable values and gates item-merge", async () => {
+	test("keeps a copy of each unreadable value and lets item-merge run", async () => {
 		const bad = await addContainer(other, { plan: [{ nope: true }] as never });
-		expect(await runJob(t.deps, normalizeScanJob, other, "test")).toBe("failed");
+		expect(await runJob(t.deps, normalizeScanJob, other, "test")).toBe("done");
+		const kept = await db().select().from(legacyArchive).where(and(eq(legacyArchive.tableName, "container.plan"), eq(legacyArchive.rowId, bad.id)));
+		expect(kept).toHaveLength(1);
+		expect(kept[0]!.reason).toBe("unreadable");
+		expect(kept[0]!.data).toEqual({ value: [{ nope: true }] });
+		expect(await itemMergeJob.scopes(t.deps)).toContain(other);
+		// A second scan adds no second copy.
 		const [row] = await db().select().from(dataMigration).where(and(eq(dataMigration.name, "normalize-scan"), eq(dataMigration.scopeId, other)));
-		expect(row!.error).toBe("unreadable values: container.plan=1");
-		expect(await itemMergeJob.scopes(t.deps)).not.toContain(other);
-		// Fixed, the scan passes and the merge may run.
-		await db().update(container).set({ plan: [] }).where(eq(container.id, bad.id));
 		await db().update(dataMigration).set({ state: "pending", attempt: 0 }).where(eq(dataMigration.id, row!.id));
 		expect(await runJob(t.deps, normalizeScanJob, other, "test")).toBe("done");
-		expect(await itemMergeJob.scopes(t.deps)).toContain(other);
+		expect(await db().select().from(legacyArchive).where(eq(legacyArchive.rowId, bad.id))).toHaveLength(1);
+		await db().update(container).set({ plan: [] }).where(eq(container.id, bad.id));
 	});
 });
 

@@ -21,6 +21,7 @@
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 	import { setHoverViews } from "#lib/shell/chip/hover-views.ts";
 	import { ModLoader } from "#lib/views/mods.svelte.ts";
+	import { featureSwitches, loadFeatures, offOf } from "#lib/features/switches.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import { chromeEntries, viewOfTab } from "#lib/shell/mod-slots.svelte.ts";
 	import { navRows } from "#lib/workspace/mod-nav.ts";
@@ -39,8 +40,11 @@
 	import ItemsNavCard from "#lib/items/cross/ItemsNavCard.svelte";
 	import { ItemsNavCardState } from "#lib/items/cross/nav-card.svelte.ts";
 	import { httpNavCard } from "#lib/items/cross/cross-api.ts";
+	import FeedbackNavCard from "#lib/feedback/FeedbackNavCard.svelte";
+	import { FeedbackNavCardState } from "#lib/feedback/nav-card.svelte.ts";
 	import { itemHref } from "#lib/items/format.ts";
 	import { setShellState, ShellState } from "#lib/shell/shell.svelte.ts";
+	import { ALL } from "#lib/shell/places.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { hub } from "#lib/realtime/hub.ts";
@@ -55,7 +59,9 @@
 	import { PanelComments } from "#lib/shell/panel/comments.svelte.ts";
 	import { shellCrumbs } from "#lib/shell/panel/crumbs.ts";
 	import { PanelState, setPanelState } from "#lib/shell/panel/panel.svelte.ts";
-	import { ChromeSlots } from "#lib/shell/panel/slots.svelte.ts";
+	import { ChromeSlots, setChromeSlots } from "#lib/shell/panel/slots.svelte.ts";
+	import { askAgent } from "#lib/state/agent-defaults.ts";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { StatusState } from "#lib/shell/panel/status.svelte.ts";
 	import ShellToasts from "#lib/shell/notify/ShellToasts.svelte";
 	import { InboxBell } from "#lib/shell/notify/inbox-bell.svelte.ts";
@@ -119,6 +125,8 @@
 			frame: new ShellFrame({ prefs: preferences, storage: typeof localStorage === "undefined" ? null : localStorage, width: () => viewport.width }),
 			org: () => (org.org ? { id: org.org.id, slug: org.org.slug, name: org.org.name, role: org.org.role } : null),
 			userId: () => auth.user?.id ?? null,
+			me: () => (auth.user ? { name: auth.user.name || auth.user.email, seed: auth.user.id } : null),
+			orgs: () => auth.orgs.map((o) => ({ slug: o.slug, name: o.name })),
 			pathname: () => page.url.pathname,
 			search: () => page.url.search,
 			goto: (href) => void goto(href),
@@ -170,10 +178,26 @@
 			if (projectMods === loader) projectMods = null;
 		};
 	});
-	// The features the project's mods turn off (plan 05): the shell leaves out the sidebar, the composer, the preview.
+	// The features switched off in Settings › Features (D5), for the project in view or else the org: the shell leaves
+	// out their places, commands and panels. A switch made in this tab loads them again.
 	$effect(() => {
-		const off = projectMods?.featuresOff;
-		untrack(() => shell.frame.setFeaturesOff(off ?? []));
+		const at = org.org?.slug;
+		const project = shell.project?.id ?? null;
+		void featureSwitches.changed;
+		if (!at) return;
+		let live = true;
+		untrack(() => {
+			loadFeatures(at, project)
+				.then((features) => {
+					if (live) shell.frame.setFeaturesOff(offOf(features));
+				})
+				.catch(() => {
+					if (live) shell.frame.setFeaturesOff([]);
+				});
+		});
+		return () => {
+			live = false;
+		};
 	});
 	$effect(() => {
 		const project = shell.project;
@@ -204,9 +228,10 @@
 	});
 	// The shell's chrome (F39, F41, F44, F45): the top bar, the right panel (Ask, the page's object), the status bar,
 	// the bell and the toasts, who else is here. Pages and mods add to it through `slots`.
-	const slots = new ChromeSlots();
+	const slots = setChromeSlots(new ChromeSlots());
 	const panel = setPanelState(new PanelState({ frame: shell.frame, app: () => shell.app, slots, draft: (text) => (ask.draft = text) }));
-	const ask = new AskSession({ org: () => org.org?.slug ?? null, userId: () => auth.user?.id ?? null, projectId: () => shell.project?.id ?? null, goto: (href) => void goto(href) });
+	// Ask asks the project's default agent, else the org's ("Ask Codex"); the panel's picker overrides it.
+	const ask = new AskSession({ org: () => org.org?.slug ?? null, userId: () => auth.user?.id ?? null, projectId: () => shell.project?.id ?? null, agent: () => askAgent(nav.workspaces.workspaces.find((w) => w.id === shell.project?.id), org.org), goto: (href) => void goto(href) });
 	const comments = new PanelComments();
 	// The mods' views of the top bar, the status bar and the right panel (O34): into the shell's mod slots, and from
 	// there into the chrome; a view's tab draws it (`modViewTab`).
@@ -262,6 +287,16 @@
 			commands.provide("notifications.open", () => void goto(shell.hrefOf("inbox"))),
 			// The org home opens New project itself (and provides this there); from any other page, go there to open it.
 			commands.provide("project.new", () => void goto(`/${slug}/all?new=project`)),
+			// ⌘0: the current app over all projects (Items stays Items).
+			commands.provide("scope.all", () => void goto(shell.scopeHref(ALL))),
+			// The Yard and Agent menus (shell spec §2), the org menu and ⇧⌘L.
+			commands.provide("yard.machines", () => void goto(`/${slug}/settings/machines`)),
+			commands.provide("org.invite", () => void goto(`/${slug}/settings/members`)),
+			commands.provide("auth.signOut", () => void (async () => (await auth.signOut()) && (await goto("/signin")))()),
+			commands.provide("theme.toggle", () => appearance.setTheme(appearance.resolved === "dark" ? "light" : "dark")),
+			commands.provide("agent.new", () => void goto(`${shell.hrefOf("agents")}?new=1`)),
+			commands.provide("agent.draftFix", () => (panel.object ? panel.askAbout("Draft a fix for this. ") : false)),
+			commands.provide("agent.failingTest", () => (panel.object ? panel.askAbout("Write a failing test that shows this. ") : false)),
 			commands.provide("help.feedback", () => feedback.show({ orgId: org.org?.id })),
 			commands.provide("help.docs", () => void window.open("/docs", "_blank", "noopener")),
 			commands.provide("help.whatsNew", () => void window.open("/", "_blank", "noopener")),
@@ -316,7 +351,7 @@
 			void goto(`${url.pathname}${url.search}${url.hash}`, { replaceState: true });
 		});
 	});
-	// The folded tickets mod's actions (W24): Add an item, Items from notes, Find an agent or rule, while a project is open.
+	// The Items actions (W24): Add an item, Items from notes, Find an agent or rule, while a project is open.
 	$effect(() => {
 		if (!shell.project) return;
 		const list = untrack(() =>
@@ -358,7 +393,9 @@
 		void shell.linkScope;
 		return untrack(() => new ItemsNavCardState(httpNavCard(() => ({ org: org.org?.id ?? slug, project: shell.project?.id ?? null }))));
 	});
-	const railHover = new RailHover({ cards: ["items"], onopen: (id) => id === "items" && void navCard.load() });
+	// Feedback shows New and Open of the project in view (the old mod's hover view).
+	const feedbackCard = new FeedbackNavCardState({ project: () => shell.project?.id ?? null });
+	const railHover = new RailHover({ cards: ["items", "feedback"], onopen: (id) => (id === "items" ? void navCard.load() : id === "feedback" ? void feedbackCard.load() : undefined) });
 	$effect(() => {
 		void page.url.pathname;
 		untrack(() => railHover.close());
@@ -409,6 +446,9 @@
 		{shell}
 		pathname={page.url.pathname}
 		onsearch={() => commands.run("palette.search")}
+		onrun={(id) => commands.run(id)}
+		keysOf={(id) => commands.keysOf(id)}
+		machines={nav.runners.loaded ? { online: status.onlineCount, total: status.computers.length } : null}
 		fab={{ label: "Ask", icon: "message-circle-question", run: () => commands.run("ask") }}
 		rightPanel={panel.open && !panel.sheet ? sidePanel : undefined}
 		rightWidth={panel.width}
@@ -417,6 +457,8 @@
 		{#snippet railCard(id)}
 			{#if id === "items"}
 				<ItemsNavCard rows={navCard.rows} loading={navCard.loading} href={(key) => itemHref(slug, shell.linkScope, key)} listHref={(q) => `${shell.hrefOf("items")}${NAV_CARD_VIEW[q] ? `?view=${NAV_CARD_VIEW[q]}` : ""}`} />
+			{:else if id === "feedback"}
+				<FeedbackNavCard rows={feedbackCard.rows} loading={feedbackCard.loading} noProject={feedbackCard.noProject} href={(entry) => `${shell.hrefOf("feedback")}?entry=${encodeURIComponent(entry)}`} listHref={(state) => `${shell.hrefOf("feedback")}?source=feedback&state=${state}`} />
 			{/if}
 		{/snippet}
 		{#snippet panes(body)}<ShellPanes panes={paneState} registry={commands} org={slug} pathname={page.url.pathname} search={page.url.search} page={body} goto={(href) => void goto(href)} lookup={tabTitle} relook={tabRelook} />{/snippet}
@@ -445,6 +487,13 @@
 				onpanel={() => commands.run("panel.toggle")}
 				onshare={() => void share()}
 				slotActions={slots.actions}
+				head={slots.head}
+				comments={panel.object && panel.object.comments !== false
+					? { count: comments.objectId === panel.object.id ? comments.threads.length : 0, open: panel.open && panel.tab === "comments", onpress: () => panel.show("comments") }
+					: null}
+				oninvite={admin ? () => commands.run("org.invite") : undefined}
+				ontheme={() => commands.run("theme.toggle")}
+				themeKeys={commands.keysOf("theme.toggle")}
 				offline={status.sync === "offline"}
 				onretry={() => hub.start()}
 			/>
@@ -455,16 +504,18 @@
 				scope={shell.currentScope.name}
 				sync={status.sync}
 				onsync={() => hub.start()}
-				runLocation={{ current: status.current, options: status.options, project: shell.project?.name ?? null, onpick: (value) => status.pick(value), onadd: () => void goto(machinesHref) }}
+				runLocation={{ current: status.current, options: status.options, project: shell.project?.name ?? null, health: status.locationState, onpick: (value) => status.pick(value), onadd: () => void goto(machinesHref) }}
 				computers={{ online: status.onlineCount, total: status.computers.length, loaded: nav.runners.loaded }}
 				oncomputers={() => void goto(machinesHref)}
 				running={shell.count("runs")}
+				onrunning={() => void goto(`${shell.hrefOf("runs")}?view=running`)}
+				branch={slots.branch}
 				slotItems={slots.items}
 				helpKeys={commands.keysOf("shortcuts")}
 				onhelp={() => commands.run("shortcuts")}
 				sidebarDocked={shell.frame.sidebarDocked}
 				ontogglesidebar={() => shell.frame.toggleSidebar()}
-				sidebar={shell.frame.parts.sidebar}
+				sidebar={true}
 			/>
 		{/snippet}
 		{#snippet overlays()}

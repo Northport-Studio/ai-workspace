@@ -7,6 +7,7 @@
 	import { Icon, Spinner } from "@yard/shared/ui";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import Composer from "#lib/composer/Composer.svelte";
+	import { composerModel } from "#lib/composer/sources.svelte.ts";
 	import type { ModChatLine } from "./mod-chat.svelte.ts";
 
 	interface Props {
@@ -50,7 +51,7 @@
 			</div>
 		{/each}
 	</div>
-	<Composer {...composer} placeholder="Change the mod…" label="Ask the agent" sources={["upload"]} compact onSubmit={onsend} class="mod-chat-composer" />
+	<Composer {...composer} placeholder="Change the mod…" label="Ask the agent" sources={["upload"]} model={composer.model ?? composerModel().props} compact onSubmit={onsend} class="mod-chat-composer" />
 </section>
 
 <style>

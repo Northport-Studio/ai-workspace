@@ -6,7 +6,9 @@
 	 * (Open / Resolved; while it is open a click on the photo pins a comment there) and History (the file's versions).
 	 * Keys: Space (zoom), ← →, F, R, C, + −, 0, ⌘⌫, Esc, ⌘J. Stateless: the route makes the `LightboxState`.
 	 */
-	import type { Photo } from "@yard/shared/contract";
+	import type { ObjectBacklinks, Photo } from "@yard/shared/contract";
+	import Chip from "#lib/shell/chip/Chip.svelte";
+	import type { ObjectCache } from "#lib/shell/chip/resolve.svelte.ts";
 	import { AskButton, Icon, IconButton, Spinner, TabBar } from "@yard/shared/ui";
 	import ObjectCommentsView from "#lib/comments/ObjectCommentsView.svelte";
 	import type { CommentMember } from "#lib/comments/thread-items.ts";
@@ -29,9 +31,15 @@
 		onshare?: (photo: Photo) => void;
 		onask?: (photo: Photo) => void;
 		ondelete?: (photo: Photo) => void;
+		/** Info's "Linked in N": what links to the photo's object (the route reads it). */
+		links?: ObjectBacklinks | null;
+		org?: string;
+		inProject?: string | null;
+		cache?: ObjectCache;
 	}
 
-	let { lb, photos, canEdit = false, phone = false, contained = false, members = [], me, ondownload, onshare, onask, ondelete }: Props = $props();
+	let { lb, photos, canEdit = false, phone = false, contained = false, members = [], me, ondownload, onshare, onask, ondelete, links = null, org = "", inProject = null, cache }: Props = $props();
+	const WHERE_ICON = { primary: "laptop", on_demand: "cloud", runner_only: "server" } as const;
 
 	const photo = $derived(lb.photo);
 	const name = $derived(photo ? photoName(photo) : "");
@@ -202,6 +210,34 @@
 								<dd class="path">{photo.path}</dd>
 							</dl>
 						</section>
+						{#if lb.copies.length}
+							<section class="p-lb-sec" data-lb-stored>
+								<h4 class="p-h4">Stored on</h4>
+								<div class="p-chips">
+									{#each lb.copies as c (c.machineId)}
+										<span class="p-chip" title={c.label}><Icon name={WHERE_ICON[c.role]} size={14} />{c.name}{#if c.state === "on_demand"}<span class="p-c3">· on demand</span>{/if}</span>
+									{/each}
+								</div>
+							</section>
+						{/if}
+						{#if links?.backlinks.length && org}
+							<section class="p-lb-sec" data-lb-links>
+								<h4 class="p-h4">Linked in <span class="p-c3 n">{links.backlinks.length}{links.truncated ? "+" : ""}</span></h4>
+								<div class="p-chips">
+									{#each links.backlinks as l (l.id)}<Chip {org} object={l.object.id} {inProject} {cache} />{/each}
+								</div>
+							</section>
+						{/if}
+						{#if lb.comments.open.length}
+							<section class="p-lb-sec" data-lb-info-comments>
+								<h4 class="p-h4">Comments <span class="p-c3 n">{lb.comments.open.length}</span></h4>
+								{#each lb.comments.open.slice(0, 3) as t (t.id)}
+									{@const first = t.comments[0]}
+									{#if first}<p class="p-sm said"><b>{first.author?.name ?? "Someone"}</b> <span class="p-c2">{first.body}</span></p>{/if}
+								{/each}
+								<button type="button" class="p-tbtn" onclick={() => lb.setTab("comments")} data-lb-see-comments>See all</button>
+							</section>
+						{/if}
 					{:else if lb.tab === "comments"}
 						<div class="comments" data-lb-comments>
 							{#if lb.pinning && !lb.comments.pending}
@@ -275,6 +311,17 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+	}
+	.said {
+		margin: 0 0 6px;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.n {
+		font-weight: 400;
 	}
 	.facts {
 		display: grid;

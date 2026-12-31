@@ -72,6 +72,13 @@ export function objectCrumbs(input: {
 	return [...head, { label: input.app.label, href: input.app.href }, { label: input.title || "Untitled" }];
 }
 
+/** In Raw, the crumbs go on into the bundle to the open file: `… › recorder-spec.ydoc › .meta › meta.json`. */
+export function rawCrumbs(crumbs: readonly Crumb[], rawPath: string | null): Crumb[] {
+	const parts = rawPath?.split("/").filter(Boolean) ?? [];
+	if (!parts.length) return [...crumbs];
+	return [...crumbs, ...parts.map((label) => ({ label }))];
+}
+
 export class ObjectPageState {
 	/** The comments column is open. */
 	commentsOpen = $state(false);

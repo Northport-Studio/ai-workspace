@@ -38,18 +38,24 @@
 		project?: { value: string; options: SelectOption[]; onchange: (key: string) => void } | null;
 		unsaved?: Unsaved | null;
 		onclose: () => void;
+		/** Ask Claude about this page (⌘J): the right panel's Ask tab. Absent, the head has no Ask button. */
+		onask?: (() => void) | null;
 		/** Find has words and nothing answers them. */
 		nothingFound?: boolean;
 		children?: Snippet;
 	}
 
-	let { orgName, groups, current, query, onquery, onfind, section, phone, listHref, project = null, unsaved = null, onclose, nothingFound = false, children }: Props = $props();
+	let { orgName, groups, current, query, onquery, onfind, section, phone, listHref, project = null, unsaved = null, onclose, onask = null, nothingFound = false, children }: Props = $props();
+
+	// The open section's id (`general`, `repos`) and level, for the capture tooling and tests.
+	const sectionId = $derived(current ? current.slice(current.indexOf(":") + 1) : undefined);
+	const sectionLevel = $derived(current ? current.slice(0, current.indexOf(":")) : undefined);
 
 	const showNav = $derived(!phone || !section);
 	const showSection = $derived(!phone || !!section);
 </script>
 
-<div class={["settings", phone && "is-phone"]} data-page="settings">
+<div class={["settings", phone && "is-phone"]} data-page="settings" data-section={section ? sectionId : undefined} data-section-level={section ? sectionLevel : undefined}>
 	{#if showNav}
 		<aside class="settings-nav" aria-label="Settings sections">
 			<div class="settings-nav-head">
@@ -81,6 +87,7 @@
 				{/if}
 				<div class="p-main-actions">
 					{#if unsaved}<UnsavedBar {...unsaved} />{/if}
+					{#if onask}<button type="button" class="p-tbtn agent" data-settings-ask onclick={onask}><Icon name="bot" class="p-i" />{phone ? "Ask" : "Ask Claude"}{#if !phone}<span class="p-shortcut">⌘J</span>{/if}</button>{/if}
 					{#if !phone}<IconButton label="Close settings" shortcut="Esc" variant="bare" onclick={onclose}><Icon name="x" /></IconButton>{/if}
 				</div>
 			</div>

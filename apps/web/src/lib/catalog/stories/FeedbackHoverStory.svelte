@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ViewRenderer, type ViewHost } from "@yard/shared/ui";
 	import { normalizeView } from "@yard/shared/view";
-	import HOVER from "../../../../../../mods/feedback/views/hover.json";
+	import HOVER from "#lib/feedback/views/hover.json";
 
 	/* The Feedback mod's `nav.hover` view (its sidebar row's peek), on stand-in feedback, in the card the sidebar draws it in. */
 	let { state = "loaded" }: { state?: string } = $props();

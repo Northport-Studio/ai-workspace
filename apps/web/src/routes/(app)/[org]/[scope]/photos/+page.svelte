@@ -21,8 +21,10 @@
 	import { membersOf } from "#lib/library/doc-comments.svelte.ts";
 	import Lightbox from "#lib/photos/Lightbox.svelte";
 	import { LightboxState, photoName } from "#lib/photos/lightbox.svelte.ts";
-	import PhotosPage from "#lib/photos/PhotosPage.svelte";
-	import { placeFromParams, placeQuery, PhotosState, type PhotosPlace } from "#lib/photos/photos.svelte.ts";
+	import PhotosPage, { type PhotoSource } from "#lib/photos/PhotosPage.svelte";
+	import { deleteWarning, placeFromParams, placeQuery, PhotosState, type PhotosPlace } from "#lib/photos/photos.svelte.ts";
+	import { BacklinkList } from "#lib/shell/chip/backlinks.svelte.ts";
+	import { objectCache } from "#lib/shell/chip/resolve.svelte.ts";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -131,6 +133,51 @@
 	}
 
 	const open = (p: Photo) => lightbox.open(p.id);
+
+	// Info's "Linked in N" and the Delete dialog's warning: what links to the open photo's object.
+	const objectsCache = objectCache();
+	const backlinks = new BacklinkList({ cache: objectsCache });
+	$effect(() => {
+		const [o, id] = [page.params.org, lightbox.id ? lightbox.comments.objectId : null];
+		if (o && id) return backlinks.show(o, id);
+	});
+	const deleteNote = $derived.by(() => {
+		if (!deleting || deleting.id !== lightbox.id) return null;
+		const from = (backlinks.result?.backlinks ?? []).map((l) => l.object.key ?? l.object.title ?? "an item");
+		return deleteWarning(lightbox.comments.threads.reduce((n, t) => n + t.comments.length, 0), from);
+	});
+
+	// ui-state: the machines with a copy of the project's folder (the column's Sources), read once per project.
+	let sources = $state.raw<PhotoSource[]>([]);
+	// The route asks for a path: any of the project's entries answers for the whole project, so the first photo's.
+	const firstPath = $derived(photos.photos[0]?.path ?? null);
+	$effect(() => {
+		const id = project?.id;
+		const path = firstPath;
+		sources = [];
+		if (!id || !path) return;
+		filesApi
+			.copies(id, path)
+			.then((read) => (sources = read.copies.map((c) => ({ id: c.machineId, name: c.name, where: c.role === "runner_only" ? "remote" : c.role === "on_demand" ? "cloud" : "local" }))))
+			.catch(() => {
+				// No copies to tell of: the column leaves Sources out.
+			});
+	});
+
+	const crumbs = $derived.by(() => {
+		if (!project) return [];
+		const list = [
+			{ label: org.org?.name ?? page.params.org ?? "", href: `/${page.params.org}` },
+			{ label: project.name, href: `/${page.params.org}/${scope}` },
+			{ label: "Photos", href: base },
+		];
+		return photos.album || place !== "all" ? [...list, { label: photos.title }] : list;
+	});
+
+	async function sharePage() {
+		if (await copyText(page.url.href)) toasts.show(`Copied a link to ${photos.title}`);
+		else toasts.show("The link could not be copied", "error");
+	}
 </script>
 
 {#if project}
@@ -145,6 +192,9 @@
 		ondownload={download}
 		onlinkissue={(list) => void linkToIssue(list)}
 		onask={(list) => void ask(list)}
+		{crumbs}
+		{sources}
+		onsharepage={() => void sharePage()}
 	/>
 	<Lightbox
 		lb={lightbox}
@@ -157,11 +207,15 @@
 		onshare={(p) => void share(p)}
 		onask={(p) => void ask([p])}
 		ondelete={(p) => (deleting = p)}
+		links={backlinks.result}
+		org={page.params.org}
+		inProject={project.id}
+		cache={objectsCache}
 	/>
 	{#if deleting}
 		<ConfirmDialog
 			title="Delete this photo?"
-			body={`${photoName(deleting)} moves to Recently deleted. The file stays in the project for 30 days, and you can restore it until then.`}
+			body={`${photoName(deleting)} moves to Recently deleted. The file stays in the project for 30 days, and you can restore it until then.${deleteNote ? ` ${deleteNote}` : ""}`}
 			confirmLabel="Delete"
 			tone="danger"
 			busy={photos.busy}

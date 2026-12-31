@@ -14,18 +14,20 @@ describe("setup progress", () => {
 		Object.assign(globalThis, { localStorage: had });
 	});
 
-	test("a reload comes back to the organization and step it left", () => {
-		saveProgress({ org: "acme", step: 3, user: "usr_1" });
-		expect(savedProgress("usr_1")).toEqual({ org: "acme", step: 3, user: "usr_1" });
+	test("a reload comes back to the organization, the step it left and the first project's name", () => {
+		saveProgress({ org: "acme", step: 2, user: "usr_1", project: "Website" });
+		expect(savedProgress("usr_1")).toEqual({ org: "acme", step: 2, user: "usr_1", project: "Website" });
+		saveProgress({ org: "acme", step: 1, user: "usr_1" });
+		expect(savedProgress("usr_1")).toEqual({ org: "acme", step: 1, user: "usr_1" });
 	});
 
 	test("another person on the same browser does not pick it up", () => {
-		saveProgress({ org: "acme", step: 3, user: "usr_1" });
+		saveProgress({ org: "acme", step: 2, user: "usr_1" });
 		expect(savedProgress("usr_2")).toBeNull();
 	});
 
 	test("finishing forgets it", () => {
-		saveProgress({ org: "acme", step: 3, user: "usr_1" });
+		saveProgress({ org: "acme", step: 2, user: "usr_1" });
 		saveProgress(null);
 		expect(savedProgress("usr_1")).toBeNull();
 	});

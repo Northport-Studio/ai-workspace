@@ -66,7 +66,7 @@ import { setNetworkPool } from "./net-pool.ts";
 import { type LiveTurn, registerAgentHandlers } from "./runner/agent-sessions.ts";
 import { registerContainerHandlers } from "./runner/container-handlers.ts";
 import { registerFileHandlers } from "./runner/file-handlers.ts";
-import { registerLayoutHandlers } from "./runner/layout-handlers.ts";
+import { recoverLayoutOnStart, registerLayoutHandlers } from "./runner/layout-handlers.ts";
 import { registerMetaHandlers } from "./runner/meta-handlers.ts";
 import { AUTOMATION_FEATURES, registerAutomationHandlers } from "./runner/automation-handlers.ts";
 import { CODE_FEATURES, registerCodeHandlers } from "./runner/code-handlers.ts";
@@ -399,6 +399,8 @@ export class Runner {
 			void this.accounts.upgradeWorkspace(workspaceId).catch((err) => log.warn("workspace_upgrade_failed", { workspaceId, error: String(err) }));
 			if (isInternalWorkspace(workspaceId)) continue;
 			const account = this.accounts.lookup(workspaceId);
+			// A layout move cut off by the last stop is finished (or undone) before the workspace is used.
+			if (account && existsSync(account.home)) void recoverLayoutOnStart(this, account).catch((err) => log.warn("layout_recover_failed", { workspaceId, error: String(err) }));
 			if (account && !existsSync(account.home)) {
 				// A home under another folder than the configured one: the home root changed (a new `yard runner up` answer),
 				// and the files may well still be in the old one.

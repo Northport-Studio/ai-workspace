@@ -1,11 +1,11 @@
 /**
- * The project sections that are still the old workspace settings' tabs (Members, Repos, Agents, Resources, Processes,
+ * The project sections that are still the old workspace settings' tabs (Repos, Agents, Resources, Processes,
  * Field access, Items, Automations, API keys): drawn on the settings page by the same tab components, over a
  * `WorkspaceSession` of the project this makes (a project's workspace has the project's slug), as the Canvas page does
  * (`#lib/canvas/canvas-page.svelte.ts`). The section's system; `ProjectTabSection.svelte` draws it.
  */
 import { untrack } from "svelte";
-import { commands } from "#lib/commands/registry.svelte.ts";
+
 import { CrewState } from "#lib/crew/crew.svelte.ts";
 import { FieldAccessState } from "#lib/insights/field-access.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
@@ -57,10 +57,6 @@ export class ProjectTabSystem {
 		});
 	}
 
-	/** Members' Share: the shell's share command. */
-	share(): void {
-		commands.run("share");
-	}
 
 	/** Save on a tab with a form (General, Agents): the form's own save. */
 	async save(): Promise<void> {

@@ -3,6 +3,7 @@
  * lands, and what a key does while focus or a lifted card is on the board. `Kanban.svelte` calls these; the tests
  * call them directly. Saving a move is the host's (`onMove`).
  */
+import type { IconName } from "../icons.ts";
 
 export interface KanbanColumn {
 	id: string;
@@ -12,6 +13,12 @@ export interface KanbanColumn {
 	/** Work-in-progress limit: over it the column is marked full. */
 	wip?: number;
 	collapsed?: boolean;
+	/** A Lucide id drawn before the title. */
+	icon?: IconName;
+	/** Words after the count ("2 queued"). */
+	note?: string;
+	/** The pill a pointer drag shows over the column ("Moved by hand · no agent starts"). */
+	hint?: string;
 }
 
 export interface KanbanCard {

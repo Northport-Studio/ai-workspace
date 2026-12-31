@@ -13,10 +13,11 @@
 	 * `?view=conflicts` (W15) is Conflicts (`ConflictsView`): the open conflicts of the scope's items, newest first,
 	 * each opening its item's Changes tab (`views/conflicts.svelte.ts` over `#lib/conflicts`).
 	 */
-	import { untrack } from "svelte";
+	import { onDestroy, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, EmptyState, Icon, IconButton, ItemsTable, Menu, MenuItem, PageShell, Segmented, ViewsSheet } from "@yard/shared/ui";
+	import type { ItemSummary } from "@yard/shared/contract";
+	import { agentName, Button, EmptyState, Icon, IconButton, ItemsTable, Menu, MenuItem, PageShell, Segmented, StartWorkSheet, ViewsSheet } from "@yard/shared/ui";
 	import ReadyToShipView from "#lib/items/views/ReadyToShipView.svelte";
 	import ConflictsView from "#lib/items/views/ConflictsView.svelte";
 	import { itemConflicts } from "#lib/items/views/conflicts.ts";
@@ -28,10 +29,13 @@
 	import { NEW_PARAM } from "#lib/commands/item-actions.ts";
 	import { commands } from "#lib/commands/registry.svelte.ts";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
-	import ItemView from "#lib/items/ItemView.svelte";
+	import ItemDetail from "#lib/items/ItemDetail.svelte";
+	import { ItemDetailState } from "#lib/items/item-detail.svelte.ts";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 	import ItemsBoard from "#lib/items/ItemsBoard.svelte";
 	import ItemsList from "#lib/items/ItemsList.svelte";
 	import { BoardState } from "#lib/items/board.svelte.ts";
+	import { httpBoard } from "#lib/items/board-api.ts";
 	import AllItems from "#lib/items/cross/AllItems.svelte";
 	import CyclesView from "#lib/items/cross/CyclesView.svelte";
 	import ImportDialog from "#lib/items/cross/ImportDialog.svelte";
@@ -41,15 +45,18 @@
 	import { ImportState } from "#lib/items/cross/import.svelte.ts";
 	import { itemHref, queryOf, viewOf, type ItemsView } from "#lib/items/format.ts";
 	import { ItemPageState } from "#lib/items/item.svelte.ts";
-	import { httpItemPage, httpItemRepos, httpItems, itemTools } from "#lib/items/items-api.ts";
-	import { ItemRepos } from "#lib/items/item-repos.svelte.ts";
-	import { ItemsListState } from "#lib/items/items.svelte.ts";
+	import { httpItemPage, httpItems, itemTools } from "#lib/items/items-api.ts";
+	import { queueOrder, rowWork } from "#lib/items/row-work.ts";
+	import type { ItemTab } from "#lib/items/tabs.ts";
+	import { scopeOf } from "#lib/files/scope.ts";
+	import { GROUP_BY, ItemsListState } from "#lib/items/items.svelte.ts";
 	import Composer from "#lib/composer/Composer.svelte";
 	import { appComposer } from "#lib/composer/composer-app.ts";
 	import { ComposerState, composerProps } from "#lib/composer/composer.svelte.ts";
+	import { composerLinks, composerModel } from "#lib/composer/sources.svelte.ts";
 	import { ItemWork } from "#lib/items/item-work.svelte.ts";
 	import { httpItemWork } from "#lib/items/work-api.ts";
-	import { StartWorkState } from "#lib/patterns/start-work.svelte.ts";
+	import { StartWorkState, agentSettingsHrefs, menuChoices } from "#lib/patterns/start-work.svelte.ts";
 	import { httpStartWork } from "#lib/patterns/start-work-api.ts";
 	import { StartWork } from "@yard/shared/ui";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
@@ -69,9 +76,21 @@
 	const ready = $derived(!!org.org?.id && scopes.loaded && project !== undefined);
 
 	const list = new ItemsListState(httpItems({ undo, toast }), () => ({ org: org.org?.id ?? null, project: project?.id ?? null }));
-	const board = new BoardState(list, typeof localStorage === "undefined" ? null : localStorage);
+	const board = new BoardState(list, typeof localStorage === "undefined" ? null : localStorage, httpBoard);
 	const detail = new ItemPageState(httpItemPage({ undo, toast }), itemTools(toast), (key) => setOpen(key));
-	const detailRepos = new ItemRepos(httpItemRepos(toast), () => detail.item, (next) => detail.take(next));
+	// The split detail has what the item's page has (W14): its conversation, plan, next step, outputs, canvas, mods.
+	const detailView = new ItemDetailState(detail, {
+		org: () => slug,
+		scope: () => scope,
+		projects: () => scopes.projects,
+		ontab: (value) => detail.setTab(value),
+		onmoved: (moved) => {
+			// It left this project's list; in every project's board it is still here, by its new key.
+			setOpen(project ? null : moved.key);
+			void list.load();
+		},
+	});
+	onDestroy(() => detailView.dispose());
 
 	// The cross-project list (W21), the Cycles and Backlog views (W23) and the import (W23).
 	const all = new AllItemsState(() => org.org?.id ?? null, httpAllItems());
@@ -88,10 +107,11 @@
 	];
 	const view = $derived(viewOf(page.url.searchParams.get("view"), [...CYCLE_VIEWS, ...WORK_VIEWS]));
 	const workView = $derived<"projects" | "ready" | "conflicts" | null>(view.id === "projects" || view.id === "ready" || view.id === "conflicts" ? view.id : null);
-	const isAll = $derived(ready && project === null && !workView);
+	const layout = $derived<"list" | "board">((page.url.searchParams.get("layout") as "list" | "board" | null) ?? view.layout);
+	// Every project's items are `AllItems`, or the board of every project's items (`?layout=board`).
+	const isAll = $derived(ready && project === null && !workView && layout !== "board");
 	const cycleView = $derived<"cycles" | "backlog" | null>(project && (view.id === "cycles" || view.id === "backlog") ? view.id : null);
 	const listing = $derived(ready && !isAll && !cycleView && !workView);
-	const layout = $derived<"list" | "board">((page.url.searchParams.get("layout") as "list" | "board" | null) ?? view.layout);
 	const phone = $derived(viewport.phone);
 	const openKey = $derived(page.url.searchParams.get("item"));
 	const canCreate = $derived(!!project);
@@ -104,17 +124,50 @@
 	let moreOpen = $state(false); // ui-state: the ⋯ menu is open
 	let importing = $state(false); // ui-state: the import dialog is open
 	let folded = $state<string[]>([]); // ui-state: the Projects table's folded groups
+	let groupButton = $state<HTMLElement | null>(null); // ui-state: the Group by menu's anchor
+	let groupOpen = $state(false); // ui-state: the Group by menu is open
+	let newButton = $state<HTMLElement | null>(null); // ui-state: New item's project picker anchor (all projects)
+	let newOpen = $state(false); // ui-state: the project picker is open
+	let sheetRow = $state<ItemSummary | null>(null); // ui-state: the phone's Start work sheet is for this row
 
 	// W22: the projects of the scope's projects (one, or every one in `all`) and their merge queues.
 	const workProjects = $derived((project ? [project] : project === null ? scopes.projects : []).map((p) => ({ id: p.id, key: p.key ?? p.name, name: p.name })));
 	const projectsWork = new ProjectsWork(httpProjectsWork(toast), () => ({ projects: workProjects }));
 	const queues = new MergeQueues(httpMergeQueue(toast), () => ({ projects: workProjects }));
 	$effect(() => {
-		if (!ready || !workView) return;
+		// The work views, and the list: its rows show what their agent does (W14).
+		if (!ready || !(workView || listing)) return;
 		void workProjects;
 		untrack(() => void projectsWork.load());
 		return untrack(() => projectsWork.follow());
 	});
+	/** Each row's agent: its container's step, progress, diff and the action it waits on. */
+	const containers = $derived(new Map(projectsWork.all.map((c) => [c.id, c])));
+	const queued = $derived(queueOrder(list.items));
+	const containerOf = (item: ItemSummary) => (item.containerId ? (containers.get(item.containerId) ?? null) : null);
+	const memberName = (id: string) => org.members.find((m) => m.userId === id)?.name ?? "Someone";
+	$effect(() => {
+		list.names = {
+			agent: (item) => {
+				const box = containerOf(item);
+				return box?.agent.provider ? agentName(box.agent.provider) : null;
+			},
+			person: memberName,
+		};
+	});
+	/** A row's action (Review, Answer, Approve…) opens its item on that tab. */
+	function openOn(key: string, tab: ItemTab) {
+		if (phone) {
+			void goto(itemHref(slug, scope, key, tab));
+			return;
+		}
+		if (openKey === key) detail.setTab(tab);
+		else {
+			setOpen(key);
+			detail.setTab(tab);
+		}
+	}
+	const groupLabel = $derived(GROUP_BY.find((g) => g.id === list.groupBy)?.label ?? "Agent state");
 	$effect(() => {
 		if (!ready || workView !== "ready") return;
 		void workProjects;
@@ -147,7 +200,7 @@
 	// W7: "Plan it" in the list head (an item made from what is written, started with Plan first) and Start work on rows.
 	const start = new StartWorkState(httpStartWork);
 	const work = new ItemWork(httpItemWork(start, toast), () => project?.id ?? null, () => void list.load());
-	const planner = new ComposerState(appComposer({ workspace: () => null }));
+	const planner = new ComposerState(appComposer({ workspace: () => project?.id ?? null }));
 	$effect(() => {
 		if (project?.id) untrack(() => planner.setKey(`plan-it:${project.id}`));
 	});
@@ -260,19 +313,26 @@
 					{ value: "cycles", label: "Cycles", icon: "refresh-cw" as const },
 					{ value: "backlog", label: "Backlog", icon: "circle-dashed" as const },
 				]
-			: [{ value: "all", label: "Items", icon: "list" as const }]),
+			: [
+					{ value: "all", label: "Items", icon: "list" as const },
+					{ value: "board", label: "Board", icon: "layout-dashboard" as const },
+				]),
 		{ value: "projects", label: phone ? "Table" : "Projects", icon: "table" as const },
 		{ value: "ready", label: phone ? "Ship" : "Ready to ship", icon: "upload" as const },
 		{ value: "conflicts", label: "Conflicts", icon: "git-merge" as const },
 	]);
-	const viewValue = $derived(workView ?? (project ? shown : "all"));
+	const viewValue = $derived(workView ?? (project ? shown : layout === "board" ? "board" : "all"));
 	function setLayout(value: "list" | "board") {
 		setParam("layout", value === view.layout ? null : value);
 	}
 	/** The view switch: List and Board are layouts of the list; Cycles and Backlog are their own views. */
 	function setShown(value: string) {
 		if (value === "all") {
-			setParam("view", null);
+			const url = new URL(page.url.href);
+			url.searchParams.delete("view");
+			url.searchParams.delete("layout");
+			url.searchParams.delete("item");
+			if (url.search !== page.url.search) void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
 			return;
 		}
 		if (value === "cycles" || value === "backlog" || value === "projects" || value === "ready" || value === "conflicts") {
@@ -324,9 +384,14 @@
 				<Segmented items={viewItems} value={viewValue} onchange={setShown} label="View" data-items-layout />
 			{/if}
 			{#if canCreate}
-				<Button variant="primary" icon="plus" onclick={() => { if (cycleView || layout === "board") setShown("list"); list.adding = "planned"; }} data-items-new>{phone ? "New" : "New item"}</Button>
+				<Button variant="secondary" icon="plus" onclick={() => { if (cycleView || layout === "board") setShown("list"); list.adding = "planned"; }} data-items-new>{phone ? "New" : "New item"}</Button>
 				<span bind:this={moreButton} class="more">
 					<IconButton label="More" size={phone ? 44 : 28} onclick={() => (moreOpen = !moreOpen)} data-items-more><Icon name="ellipsis" class="p-i" /></IconButton>
+				</span>
+			{:else if ready && project === null && scopes.projects.length}
+				<!-- Every project: New item asks which project it goes in. -->
+				<span bind:this={newButton} class="more">
+					<Button variant="secondary" icon="plus" haspopup="menu" expanded={newOpen} onclick={() => (newOpen = !newOpen)} data-items-new>{phone ? "New" : "New item"}<Icon name="chevron-down" class="p-i" /></Button>
 				</span>
 			{/if}
 		{/snippet}
@@ -348,6 +413,13 @@
 			</label>
 			{#if list.invalid.length}<span class="p-c3">Not understood: {list.invalid.join(", ")}</span>{/if}
 			<span class="p-c3 p-num count">{list.loaded ? `${list.total} item${list.total === 1 ? "" : "s"}` : ""}</span>
+			{#if layout === "list"}
+				<span bind:this={groupButton}>
+					<Button variant="ghost" size="sm" icon="layers" haspopup="menu" expanded={groupOpen} onclick={() => (groupOpen = !groupOpen)} data-items-group-by={list.groupBy}>
+						{phone ? groupLabel : `Group: ${groupLabel}`}<Icon name="chevron-down" class="p-i" />
+					</Button>
+				</span>
+			{/if}
 			</div>
 			{/if}
 		{/snippet}
@@ -413,6 +485,7 @@
 						more={!!all.list?.nextCursor}
 						total={all.list?.total ?? 0}
 						{projectName}
+						directory={all.directory}
 						href={(key) => itemHref(slug, scope, key)}
 						onquery={(q) => void all.setQuery(q)}
 						onarchived={(on) => void all.setArchived(on)}
@@ -433,26 +506,8 @@
 			<div class="body">
 				<div class="main">
 					{#if layout === "board"}
-						<ItemsBoard {board} {phone} {canCreate} onopen={(key) => setOpen(key)} />
-					{:else}
-						<ItemsList {list} {canCreate} {scopeName} onpage={openPage} onclearfilter={clearFilter} onfilter={() => filterInput?.focus()}>
-							{#snippet head()}
-								{#if canCreate}
-									<Composer
-										{...composerProps(planner)}
-										placeholder="Describe the work, and an agent plans it for you to approve…"
-										submitLabel="Plan it"
-										submitIcon="list-checks"
-										sources={[]}
-										compact
-										busy={work.planning}
-										error={work.error ?? planner.error}
-										label="Plan it"
-										onSubmit={() => void planner.submit((m) => work.planIt(m))}
-									/>
-								{/if}
-							{/snippet}
-							{#snippet rowStart(row)}
+						<ItemsBoard {board} {phone} {canCreate} onopen={(key) => setOpen(key)}>
+							{#snippet cardStart(row)}
 								<StartWork
 									agent={start.choice?.agent ?? "claude"}
 									account={start.choice?.account ?? ""}
@@ -464,22 +519,70 @@
 									onplanfirst={(on) => (start.planFirst = on)}
 								/>
 							{/snippet}
+						</ItemsBoard>
+					{:else}
+						<ItemsList
+							{list}
+							{canCreate}
+							{scopeName}
+							onpage={openPage}
+							onclearfilter={clearFilter}
+							onfilter={() => filterInput?.focus()}
+							workOf={(item) => rowWork(item, containerOf(item), queued.get(item.key) ?? null)}
+							assigneeOf={(item) => (item.assigneeUserId ? memberName(item.assigneeUserId) : null)}
+							onaction={(item, tab) => openOn(item.key, tab)}
+							onrowstart={phone && project ? (item) => (sheetRow = item) : undefined}
+						>
+							{#snippet head()}
+								{#if canCreate}
+									<Composer
+										{...composerProps(planner)}
+										placeholder="Describe the work, and an agent plans it for you to approve…"
+										submitLabel="Plan it"
+										submitIcon="list-checks"
+										submitVariant={openKey && !phone ? "secondary" : "primary"}
+										sources={["upload", "link"]}
+										objects={composerLinks(planner).props}
+										model={composerModel().props}
+										compact
+										busy={work.planning}
+										error={work.error ?? planner.error}
+										label="Plan it"
+										class="plan-it"
+										onSubmit={() => void planner.submit((m) => work.planIt(m))}
+									/>
+								{/if}
+							{/snippet}
+							{#snippet rowStart(row)}
+								<StartWork
+									agent={start.choice?.agent ?? "claude"}
+									account={start.choice?.account ?? ""}
+									accounts={menuChoices(start.choices)}
+									planFirst={start.planFirst}
+									onconnect={() => void goto(agentSettingsHrefs(org.org?.slug ?? "", project?.key).connect)}
+									busy={work.starting === row.key}
+									onstart={() => void work.start(row, start.planFirst)}
+									onpick={(c) => start.pick(c)}
+									onplanfirst={(on) => (start.planFirst = on)}
+								/>
+							{/snippet}
 						</ItemsList>
 					{/if}
 				</div>
 				{#if openKey && !phone}
 					<aside class="detail" aria-label="Item" data-items-detail={openKey}>
-						<ItemView
-							page={detail}
-							repos={detailRepos}
+						<ItemDetail
+							detail={detailView}
+							org={slug}
+							{scope}
+							registry={viewRegistry}
 							split
 							fullHref={itemHref(slug, scope, openKey, detail.tabParam)}
 							{renameRequest}
-							childHref={(key) => itemHref(slug, scope, key)}
+							{phone}
+							narrow={viewport.narrow}
 							ontab={(value) => detail.setTab(value)}
 							onclose={() => setOpen(null)}
-							onerror={(text) => toast(text, "error")}
-							oncopy={() => void navigator.clipboard?.writeText(detail.key).then(() => toast(`Copied ${detail.key}`))}
 							onbacktolist={() => setOpen(null)}
 						/>
 					</aside>
@@ -491,6 +594,44 @@
 
 {#if viewsOpen && phone}
 	<ViewsSheet views={viewItems} value={viewValue} onchange={setShown} onclose={() => (viewsOpen = false)} />
+{/if}
+
+{#if sheetRow && phone}
+	{@const row = sheetRow}
+	<StartWorkSheet
+		title={`Start ${row.key}`}
+		agent={start.choice?.agent ?? "claude"}
+		account={start.choice?.account ?? ""}
+		accounts={menuChoices(start.choices.filter((c) => !c.expired))}
+		planFirst={start.planFirst}
+		places={start.places}
+		place={start.place.id}
+		busy={work.starting === row.key}
+		onstart={() => {
+			sheetRow = null;
+			void work.start(row, start.planFirst);
+		}}
+		onpick={(c) => start.pick(c)}
+		onplanfirst={(on) => (start.planFirst = on)}
+		onplace={(id) => start.pickPlace(id)}
+		onclose={() => (sheetRow = null)}
+	/>
+{/if}
+
+{#if groupOpen && groupButton}
+	<Menu anchor={groupButton} label="Group by" placement="bottom-end" onclose={() => (groupOpen = false)}>
+		{#each GROUP_BY as g (g.id)}
+			<MenuItem icon={g.id === list.groupBy ? "check" : undefined} onselect={() => { groupOpen = false; list.setGroupBy(g.id); }}>{g.label}</MenuItem>
+		{/each}
+	</Menu>
+{/if}
+
+{#if newOpen && newButton}
+	<Menu anchor={newButton} label="New item in" placement="bottom-end" onclose={() => (newOpen = false)}>
+		{#each scopes.projects as p (p.id)}
+			<MenuItem icon="folder" onselect={() => { newOpen = false; void goto(`/${slug}/${scopeOf(p)}/items?${NEW_PARAM}=1`); }}>{p.name}</MenuItem>
+		{/each}
+	</Menu>
 {/if}
 
 {#if moreOpen && moreButton}
@@ -575,5 +716,9 @@
 		border-left: 1px solid var(--line);
 		background: var(--panel);
 		overflow: hidden;
+	}
+	/* Plan it is the list's one primary: a thumb's height on a phone. */
+	:global(.p-phone .plan-it [data-composer-send]) {
+		height: var(--row-touch);
 	}
 </style>

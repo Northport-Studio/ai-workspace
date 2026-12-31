@@ -17,9 +17,13 @@ export interface PassReport {
 	skipped: number;
 }
 
+/** How soon a kicked pass runs (a pass that moved something kicks the next, for the jobs that wait on it). */
+export const KICK_MS = 5_000;
+
 export class DataMigrations {
 	private running: Promise<PassReport> | null = null;
 	private timer: (() => void) | null = null;
+	private kicked: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(
 		private readonly deps: Pick<AppDeps, "db" | "cluster" | "scheduler">,
@@ -28,12 +32,28 @@ export class DataMigrations {
 
 	start(): void {
 		if (this.timer) return;
-		this.timer = this.deps.scheduler.every("data-migrate", 10 * 60_000, () => this.run(), { firstMs: 20_000, leader: false }); // run() takes the lock itself
+		this.timer = this.deps.scheduler.every("data-migrate", 10 * 60_000, () => this.run(), { firstMs: 5_000, leader: false }); // run() takes the lock itself
 	}
 
 	stop(): void {
 		this.timer?.();
 		this.timer = null;
+		if (this.kicked) clearTimeout(this.kicked);
+		this.kicked = null;
+	}
+
+	/**
+	 * Another pass soon, without waiting for the 10-minute timer: when a computer connects (the jobs that write files
+	 * were waiting for it), when a project lands on layout v2, and after a pass that finished something (the next job
+	 * may have waited on it). Only once started (never in tests that did not start it); kicks close together are one.
+	 */
+	kick(): void {
+		if (!this.timer || this.kicked) return;
+		this.kicked = setTimeout(() => {
+			this.kicked = null;
+			void this.run().catch((err) => console.error(JSON.stringify({ tag: "job_failed", job: "data-migrate", error: String(err) })));
+		}, KICK_MS);
+		this.kicked.unref?.();
 	}
 
 	/** One pass over every job and scope, under the cluster lock; a pass under way is joined, not doubled. */
@@ -45,6 +65,7 @@ export class DataMigrations {
 		})().finally(() => {
 			this.running = null;
 		});
+		void this.running.then((r) => r.done > 0 && this.kick(), () => {});
 		return this.running;
 	}
 

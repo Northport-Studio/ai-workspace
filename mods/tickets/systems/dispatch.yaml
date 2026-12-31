@@ -1,6 +1,0 @@
-# Disabled (plan W, W4): "start when free" tickets are items in the project queue now (`item_queue`, migrated by the
-# `w-item-queue` job), started by the API's queue dispatcher (lib/items/work.ts `dispatchQueue`). Starting them here
-# too would start the same work twice, so this system starts nothing and says so.
-steps:
-  - type: return
-    value: { started: 0, failed: [] }

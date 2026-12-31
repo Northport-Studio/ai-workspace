@@ -2,8 +2,11 @@
  * The hosting routes (A68, A69): a project's or the org's hosted apps with the runner tiles, Deploy demo, deploy
  * again, Stop, and whether a subdomain is free. One function per route; the systems take a `HostingClient`.
  */
-import type { AppDeployList, AppGate, AppUnlockResult, DeployRequest, DeployResult, HostedApp, HostedAppList, HostedAppLogs, SubdomainAvailability } from "@yard/shared/contract";
+import type { AppDeployList, AppGate, AppUnlockResult, DeployRequest, DeployResult, HostedApp, HostedAppList, HostedAppLogs, SubdomainAvailability, WorkspaceRepo } from "@yard/shared/contract";
+import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
+
+export type RepoBranches = components["schemas"]["RepoBranches"];
 
 export interface HostingClient {
 	projectApps(project: string): Promise<HostedAppList>;
@@ -20,6 +23,11 @@ export interface HostingClient {
 	moveToProject(app: string, projectId: string): Promise<HostedApp>;
 	logs(app: string, stream: "app" | "proxy", since?: number): Promise<HostedAppLogs>;
 	deploys(app: string): Promise<AppDeployList>;
+	/** Delete: the app is an object, so it goes to the trash like one (stop it first). */
+	trash(app: string): Promise<void>;
+	/** The project's repos and a repo's branches, for Deploy's "Project and build" picker. */
+	repos(project: string): Promise<WorkspaceRepo[]>;
+	branches(project: string, repoId: string): Promise<RepoBranches>;
 }
 
 /** `/open-app` (A70): what an address needs, and a password app's ticket. Public routes. */
@@ -45,5 +53,10 @@ export const hostingApi: HostingClient = {
 	moveToProject: (id, projectId) => unwrap(api.POST("/v1/apps/{id}/move-project", { params: { path: { id } }, body: { projectId } })),
 	logs: (id, stream, since = 0) => unwrap(api.GET("/v1/apps/{id}/logs", { params: { path: { id }, query: { stream, since, tail: 500 } } })),
 	deploys: (id) => unwrap(api.GET("/v1/apps/{id}/deploys", { params: { path: { id } } })),
+	trash: async (id) => {
+		await unwrap(api.POST("/v1/objects/{id}/trash", { params: { path: { id } } }));
+	},
+	repos: async (ws) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }))).repos,
+	branches: (ws, id) => unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path: { ws, id } } })),
 	available: (org, sub, app) => unwrap(api.GET("/v1/hosting/subdomains/{sub}/available", { params: { path: { sub }, query: { org, ...(app ? { app } : {}) } } })),
 };

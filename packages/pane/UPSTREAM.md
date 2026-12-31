@@ -54,7 +54,7 @@ Marked F for "fundamental": should also go upstream as is.
   `docs/shape.md` phone rule.
 - (F) `tokens/tokens.json` extended (see `CHANGELOG.md`); `scripts/build-tokens.ts` generates
   `web/css/tokens.css` and the new `web/tokens.ts`; `tokens/tokens.test.ts` (sync, dark coverage, contrast).
-- (F) `--text-3` contrast fix (light `#6e6a63`, dark `#928f87`); light then `#67635c` (AA on `--sunken` too).
+- (F) `--text-3` contrast fix (light `#6e6a63`, dark `#928f87`); light then `#67635c` (AA on `--sunken` too); dark then `#a29f97` (w15, below).
 - (F) Contrast for white text on fills: dark `accent` `#3366e0` (hover `#3d70ec`, press `#2d5bcc`) and dark
   `select` `#3366e0`; provider and agent mark `claude` `#ad5a35` in both themes (was `#b8613a`, 4.37:1). `.p-site-navsearch`
   label is `--text-2` (dark `--text-3` on `--sunken` is 3.75:1); `.p-btn.primary > .p-acct` no longer fades (3.9:1).
@@ -100,6 +100,36 @@ Marked F for "fundamental": should also go upstream as is.
   `--focus-in` ring), so the tile is a `role="group"` and its check and actions are not nested in a control;
   they show on `:focus-within`. `.p-photo-acts` buttons are 28px with a 4px gap (were 24px and 2px), the control
   height and clear of the 24px target size.
+- (F) No rounded box with a side accent edge (docs review): `patterns/platform.css` `.p-embed` drops its inset 3px
+  kind edge (the kind colour moves to the head icon, `--_e`) and its padding is even; `components/feedback.css`
+  `.p-alert.edge` is a flat 2px rule with square left corners (`border-radius: 0 r-3 r-3 0`, was 3px on r-3);
+  `patterns/work.css` `.p-doc-block-commented::before` has no radius. New `.p-doc-callout` tones
+  (`.tip`/`.important`/`.warning`/`.caution`) in `patterns/work.css`, tinted surface only.
+
+- `docs/component-api.md` (w15): `ButtonGroup` (`.p-btngroup`), `FormGrid` (`.p-form-grid` + `.p-form-actions`),
+  `LabelTag` (`.p-label-tag`) rows; `MenuItem` row with `submenu?` (cascade, `.p-sub-caret`); `ConfirmDelete`
+  `objects?` (`.p-objlist`); `Tooltip` `data-tip-kbd` (`.p-shortcut`). Docs only, the CSS was already upstream;
+  Yard positions the open submenu (`.p-menu.p-submenu`) in `MenuItem.svelte`.
+- `web/css/layout/phone.css` (w15 phone tap targets): inside `.p-phone`, `.p-btn`, `.p-input`, `.p-tab`,
+  `.p-nav-item` and `.p-select:not(.sm)` are `var(--row-touch)` (44px) tall; `.p-search` is 40px. Small
+  controls keep their look (`.p-btn.sm/.xs` 32px) but get an invisible `::before` hit area of at least 44px:
+  `.p-btn.sm/.xs`, `.p-ib`, `.p-seg` items, `.p-select.sm`, `.p-check`, `.p-radio`, `.p-switch`. Upstream
+  candidate: the bundle's phone sheet had 40px buttons and inputs, a 36px search and no larger hit area for
+  small controls, which is below the 44px guideline. Both halves of a split also take the phone's 15px label
+  (`.p-phone .p-split > .p-btn`), so a split primary reads the same size as the buttons beside it.
+- Push views (w15): Yard uses `.p-push` / `.p-view.list|detail` / `.show-detail` as shipped, in
+  `PhoneShell.svelte` (shared `detail` + `showDetail` props; the app shell keys one `.p-view` per depth with
+  a slide-in animation). Both turn the motion off under `prefers-reduced-motion`; the bundle's CSS does not.
+- `web/css/components/objects.css` (w15 patterns): chip tints for the object types Yard added to
+  `ObjectType`: `folder` (`--o-folder`), `agent` (`--accent`, an agent is no longer a person chip),
+  `channel` (`--o-message`), `branch` (`--o-run`), `paragraph` (`--o-doc`), `screen` (`--o-prototype`).
+  Upstream candidate: the bundle's chip list stops at the original object types.
+- `tokens/tokens.json` (w15): dark `--text-3` is `#a29f97` (was `#928f87`). The old value was 3.75:1 on dark
+  `--sunken` (`#363634`, search fields such as the sidebar's), below AA; the new one is 4.58:1 there and
+  stays below `--text-2`. Built into `web/css/tokens*.css`, `web/tokens.ts` and the dark themes. Upstream candidate.
+- `web/css/layout/phone.css` (w15): a primary `.p-btn` is at least `--row-touch` (44px) tall on a phone,
+  whatever size it was drawn at (`min-height`, so `.sm` and a page's own height do not undo it); also below
+  640px outside `.p-phone`, for sheets and dialogs portalled to the body. Upstream candidate.
 
 ## Missing binaries and open items
 

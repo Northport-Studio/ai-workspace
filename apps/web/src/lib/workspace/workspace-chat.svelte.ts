@@ -1,6 +1,6 @@
 /**
  * The workspace chat (round 3 "workspace-chat"): one place to just write. Its chats belong to no project, doc or block;
- * their agent runs on the workspace's box and has the workspace's and the mods' tools, so it answers, and makes tickets,
+ * their agent runs on the workspace's box and has the workspace's and the mods' tools, so it answers, and makes items,
  * projects, mods or research when the work needs one. Ask mode is gone: a question goes here.
  * Each person has their own chats; History lists them, newest first. A new chat exists from its first message.
  */

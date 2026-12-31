@@ -5,10 +5,9 @@ description: Send an idea, a problem or anything else to the Yard team, from any
 section: How-to
 group: Work together
 order: 17
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/lib/feedback/**
-  - mods/feedback/lib/**
   - packages/shared/ui/app/FeedbackDialog.svelte
   - apps/api/src/v1/feedback.ts
   - packages/shared/src/feedback.ts

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UptimeDay } from "./hosted-apps.ts";
 import { ProjectColour } from "./project.ts";
 
 /**
@@ -15,8 +16,23 @@ export type ProjectHomeMachine = z.infer<typeof ProjectHomeMachine>;
 export const ProjectHomeMember = z.object({ id: z.string(), name: z.string(), role: z.enum(["owner", "editor", "viewer"]) }).meta({ id: "ProjectHomeMember" });
 export type ProjectHomeMember = z.infer<typeof ProjectHomeMember>;
 
+/** Who did something: a person or an agent, by name. */
+export const ProjectHomeActor = z.object({ kind: z.enum(["user", "agent"]), name: z.string() }).meta({ id: "ProjectHomeActor" });
+export type ProjectHomeActor = z.infer<typeof ProjectHomeActor>;
+
 /** A prototype or doc, as the card lists it. */
-export const ProjectHomeObject = z.object({ id: z.string(), title: z.string(), path: z.string(), updatedAt: z.string() }).meta({ id: "ProjectHomeObject" });
+export const ProjectHomeObject = z
+	.object({
+		id: z.string(),
+		title: z.string(),
+		path: z.string(),
+		updatedAt: z.string(),
+		/** Who last changed it (a doc) or made it (a prototype); null when nobody is known. */
+		author: ProjectHomeActor.nullable(),
+		/** The item it was made for (`KEY-n`, its `made_by` link); null when none. */
+		madeFor: z.string().nullable(),
+	})
+	.meta({ id: "ProjectHomeObject" });
 export type ProjectHomeObject = z.infer<typeof ProjectHomeObject>;
 
 export const ProjectHomeItem = z
@@ -49,6 +65,8 @@ export const ProjectHomeWorktree = z
 		ahead: z.number().int(),
 		dirty: z.number().int(),
 		pr: z.object({ number: z.number().int(), url: z.string().nullable(), state: z.enum(["open", "closed", "merged"]).nullable() }).nullable(),
+		/** The agent working the item, when one is assigned: its name and provider (for its mark). */
+		agent: z.object({ name: z.string(), provider: z.string().nullable() }).nullable(),
 	})
 	.meta({ id: "ProjectHomeWorktree" });
 export type ProjectHomeWorktree = z.infer<typeof ProjectHomeWorktree>;
@@ -75,6 +93,8 @@ export const ProjectHomeApp = z
 		url: z.string().nullable(),
 		status: z.enum(["live", "deploying", "crashing", "waiting", "stopped"]),
 		runsOn: z.object({ id: z.string(), name: z.string(), online: z.boolean() }).nullable(),
+		/** The last 14 days of uptime, oldest first (as the Apps list reads it). */
+		uptime: z.array(UptimeDay),
 	})
 	.meta({ id: "ProjectHomeApp" });
 export type ProjectHomeApp = z.infer<typeof ProjectHomeApp>;
@@ -84,8 +104,22 @@ export const ProjectHomeRun = z
 	.meta({ id: "ProjectHomeRun" });
 export type ProjectHomeRun = z.infer<typeof ProjectHomeRun>;
 
+/**
+ * One line of the Activity card. `link` is a mention of something here from another project's object (`from` names
+ * that project, so the line shows its key); `id` and `ref` are then the thing mentioned here.
+ */
 export const ProjectHomeActivity = z
-	.object({ kind: z.enum(["item", "doc", "prototype", "app"]), id: z.string(), ref: z.string().nullable(), title: z.string(), at: z.string() })
+	.object({
+		kind: z.enum(["item", "doc", "prototype", "app", "link"]),
+		id: z.string(),
+		ref: z.string().nullable(),
+		title: z.string(),
+		at: z.string(),
+		/** Who did it, when known. */
+		actor: ProjectHomeActor.nullable(),
+		/** Another project the line comes from (a `link`); null for this project's own. */
+		from: z.object({ key: z.string().nullable(), name: z.string(), colour: ProjectColour }).nullable(),
+	})
 	.meta({ id: "ProjectHomeActivity" });
 export type ProjectHomeActivity = z.infer<typeof ProjectHomeActivity>;
 
@@ -111,7 +145,17 @@ export const ProjectHome = z
 			defaultAgent: z.string().nullable(),
 			/** The caller may change things here (an editor or owner). */
 			canEdit: z.boolean(),
+			/** The lede: the description of the project's first repository that has one (from GitHub); null when none. */
+			description: z.string().nullable(),
+			/** The project's own object (kind `project`): what the right panel's Comments tab comments on. */
+			objectId: z.string(),
+			/** Open comment threads on it. */
+			comments: z.number().int(),
 		}),
+		/** The project's channel (the oldest open one the caller can read); null when it has none. */
+		channel: z.object({ id: z.string(), name: z.string() }).nullable(),
+		/** Other projects of the org that share one of this project's repositories ("Used by"). */
+		usedBy: z.array(z.object({ id: z.string(), key: z.string().nullable(), slug: z.string(), name: z.string(), colour: ProjectColour })),
 		org: z.object({ id: z.string(), slug: z.string(), name: z.string() }),
 		/** The project's own machine; null when it has none. */
 		machine: ProjectHomeMachine.nullable(),

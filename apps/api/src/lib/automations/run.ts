@@ -103,6 +103,15 @@ export interface StartRun {
 	userId?: string | null;
 	/** A waiting run to go on with (its stored outcomes). */
 	resume?: AutomationRunRow;
+	/** Starts at this step (its id): the ones before it are skipped. Ignored on a resume. */
+	fromStep?: string;
+}
+
+/** The steps before `fromStep` as skipped outcomes, for the engine to go on after; none when it is the first or not in the flow. */
+export function skippedBefore(steps: readonly { id: string; name: string; type: string }[], fromStep: string | undefined, at = new Date().toISOString()): FlowStepOutcomeWire[] | undefined {
+	const index = fromStep ? steps.findIndex((s) => s.id === fromStep) : -1;
+	if (index <= 0) return undefined;
+	return steps.slice(0, index).map((s) => ({ id: s.id, name: s.name, type: s.type, status: "skipped" as const, startedAt: at, durationMs: 0, output: {}, error: null, log: [`Run from ${fromStep}`] }));
 }
 
 /**
@@ -118,7 +127,7 @@ export async function startAutomationRun(deps: Deps, row: AutomationRow, start: 
 	if (features && !features.includes(AUTOMATIONS_FEATURE)) throw runnerOutdated();
 	const { sealed, plain } = await secretsOf(deps, row, target.runnerId);
 	const test = start.test ?? false;
-	const resumeFrom = start.resume ? (start.resume.outcomes as FlowStepOutcomeWire[]).map(({ waiting: _w, ...o }) => o) : undefined;
+	const resumeFrom = start.resume ? (start.resume.outcomes as FlowStepOutcomeWire[]).map(({ waiting: _w, ...o }) => o) : skippedBefore(row.spec.steps, start.fromStep);
 	const inputs = start.resume ? start.resume.inputs : withDefaults(row.spec, start.inputs ?? {});
 	const [run] = await deps.db
 		.insert(automationRun)

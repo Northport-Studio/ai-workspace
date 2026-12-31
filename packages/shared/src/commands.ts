@@ -52,7 +52,7 @@ export const DESKTOP_MENU: MenuGroup[] = [
 			sep,
 			item("pane.zoomIn", "Zoom in", "CmdOrCtrl+="),
 			item("pane.zoomOut", "Zoom out", "CmdOrCtrl+-"),
-			item("pane.zoomReset", "Actual size", "CmdOrCtrl+0"),
+			item("pane.zoomReset", "Actual size", "CmdOrCtrl+Alt+0"),
 			sep,
 			native("fullscreen"),
 		],

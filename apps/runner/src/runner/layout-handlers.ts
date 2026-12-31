@@ -7,7 +7,7 @@ import { safeList } from "../fs/safe.ts";
 import { YARD_AUTHOR } from "../git/ops-util.ts";
 import { log } from "../log.ts";
 import { entryKind } from "../migrate/backup.ts";
-import { layoutBackupDir, migrateProjectLayout, projectLayoutStatus, rollbackProjectLayout } from "../migrate/layout-v2.ts";
+import { interruptedLayoutRun, layoutBackupDir, migrateProjectLayout, projectLayoutStatus, recoverLayout, rollbackProjectLayout } from "../migrate/layout-v2.ts";
 import { MigrationError } from "../migrate/index.ts";
 import { rehearseProjectLayout } from "../migrate/rehearse.ts";
 import { RpcError } from "../rpc.ts";
@@ -25,6 +25,7 @@ const backupDirOf = (runner: Runner, workspaceId: string) => layoutBackupDir(dir
 export function registerLayoutHandlers(this: Runner): void {
 	const r = this.registry;
 	r.method("layout.migrate", async (p) => {
+		await recovered(p.workspaceId);
 		const account = this.account(p.workspaceId);
 		const items = p.items.map(({ slug, key, n, title }) => ({ slug, key, n, title }));
 		if (p.rehearse) {
@@ -54,12 +55,14 @@ export function registerLayoutHandlers(this: Runner): void {
 		log.info("layout_migrated", { workspaceId: p.workspaceId, migrated: result.migrated, resumed: result.resumed, incremental: result.incremental, moves: moves.length, homeCommit, ...repaired });
 		return { migrated: result.migrated, resumed: result.resumed, moved: moves.length, version: layoutVersion(account.home), bundles: itemBundles(account.home), incremental: result.incremental, worktrees: repaired };
 	});
-	r.method("layout.status", (p) => {
+	r.method("layout.status", async (p) => {
+		await recovered(p.workspaceId);
 		const account = this.account(p.workspaceId);
 		const { state, journal } = projectLayoutStatus({ home: account.home, backupDir: backupDirOf(this, p.workspaceId) });
 		return { version: layoutVersion(account.home), state, moves: journal?.applied.length ?? 0 };
 	});
 	r.method("layout.rollback", async (p) => {
+		await recovered(p.workspaceId);
 		const account = this.account(p.workspaceId);
 		const result = await runFrozen(this, account, () =>
 			rollbackProjectLayout({ home: account.home, backupDir: backupDirOf(this, p.workspaceId), chown: (abs) => this.accounts.chownTree(abs, account) }),
@@ -69,6 +72,35 @@ export function registerLayoutHandlers(this: Runner): void {
 		this.sync.schedule(account);
 		return { reversed: result.reversed, restored: result.restored.length };
 	});
+}
+
+/**
+ * On start, for each workspace: a layout move cut off by a crash or a kill is finished (or, when it cannot be, undone)
+ * before the workspace is used, frozen like a move. The moves it made are recorded for the bucket sync, as a move's.
+ * The API's next pass makes the rows follow (`resumeInterruptedMoves`, `lib/layout-v2.ts`).
+ */
+export function recoverLayoutOnStart(runner: Runner, account: WorkspaceAccount): Promise<void> {
+	const backupDir = backupDirOf(runner, account.workspaceId);
+	if (!interruptedLayoutRun({ home: account.home, backupDir })) return Promise.resolve();
+	const run = recover(runner, account, backupDir).finally(() => recovering.delete(account.workspaceId));
+	recovering.set(account.workspaceId, run);
+	return run;
+}
+
+/** Recoveries under way, by workspace: the `layout.*` methods wait for one before they look at the home. */
+const recovering = new Map<string, Promise<void>>();
+const recovered = (workspaceId: string) => recovering.get(workspaceId)?.catch(() => {});
+
+async function recover(runner: Runner, account: WorkspaceAccount, backupDir: string): Promise<void> {
+	const r = await runFrozen(runner, account, () => recoverLayout({ home: account.home, backupDir, workspaceId: account.workspaceId, chown: (abs) => runner.accounts.chownTree(abs, account) }));
+	if (r.outcome === "finished") {
+		const moves = Object.entries(r.result.moved).map(([from, to]) => ({ from, to }));
+		if (r.result.migrated && moves.length) runner.sync.recordMoves(account.workspaceId, moves);
+		if (r.result.migrated && moves.length) await commitLayoutMove(runner, account).catch((err) => log.warn("layout_commit_failed", { workspaceId: account.workspaceId, error: String(err) }));
+		await repairWorktrees(runner, account).catch(() => {});
+	}
+	runner.sync.schedule(account);
+	log.info("layout_recovered", { workspaceId: account.workspaceId, outcome: r.outcome, ...(r.outcome === "rolled-back" ? { error: r.error, reversed: r.reversed } : {}) });
 }
 
 /** The message of the home commit that records a layout v2 move. */

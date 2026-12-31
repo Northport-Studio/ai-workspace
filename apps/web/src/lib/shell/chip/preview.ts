@@ -34,6 +34,52 @@ export interface PreviewModel {
 	body: string;
 	meta: string[];
 	href?: string;
+	/** The registry kind (`item`, `run`, `prototype`): the card's body follows it. */
+	kind?: string;
+	/** A picture of it (a prototype's screen, a photo): drawn as the card's scene, above the head. */
+	thumb?: string;
+}
+
+/** What a card says of an object of each kind when nothing more is known (the per-type body). */
+function kindBody(kind: string, hit: ObjectSearchHit | null): string {
+	const where = hit?.projectKey ? ` in ${hit.projectKey}` : "";
+	switch (kind) {
+		case "item":
+			return `Work${where}. Open it for its status, people and runs.`;
+		case "doc":
+		case "research":
+			return `A doc${where}. Open it to read, edit or comment.`;
+		case "block":
+		case "paragraph":
+			return "A paragraph of a doc. Opens the doc at this paragraph.";
+		case "file":
+			return hit?.path ? `In ${hit.path.split("/").slice(0, -1).join("/") || "/"}.` : `A file${where}.`;
+		case "folder":
+			return `A folder${where}. Open it in Files.`;
+		case "run":
+			return "An agent run. Open it for its steps, changes and logs.";
+		case "prototype":
+			return `A prototype${where}. Open it to try its screens.`;
+		case "screen":
+			return "A screen of a prototype. Opens the prototype at this screen.";
+		case "person":
+			return "Someone in this organization.";
+		case "agent":
+			return "An agent. Mention it with @ to ask it something.";
+		case "message":
+		case "comment":
+		case "conversation":
+			return "Opens the conversation at this message.";
+		case "channel":
+			return "A channel in Chat.";
+		case "repo":
+		case "branch":
+			return `Code${where}. Open it in Code.`;
+		case "automation":
+			return `An automation${where}. Open it for its trigger and runs.`;
+		default:
+			return "";
+	}
 }
 
 const KIND_LABEL: Record<string, string> = { item: "Item", doc: "Doc", file: "File", person: "Person", agent: "Agent", run: "Run", automation: "Automation", message: "Message", conversation: "Chat", prototype: "Prototype", canvas: "Canvas", photo: "Photo", album: "Album", app: "App", repo: "Repository", comment: "Comment", research: "Research" };
@@ -84,7 +130,7 @@ export function previewModel(entry: ObjectEntry, org: string, fallback: ChipFall
 		case "archived":
 			return { state: "archived", icon: "archive", head, title, body: "Its project is archived: it can be read, not changed.", meta, href: hit ? objectHref(org, hit) : undefined };
 		default:
-			return { state: "ok", icon: kindIcon(kind), head, title, body: "", meta, href: hit ? objectHref(org, hit) : undefined };
+			return { state: "ok", icon: kindIcon(kind), head, title, body: kindBody(kind, hit), meta, href: hit ? objectHref(org, hit) : undefined, kind };
 	}
 }
 

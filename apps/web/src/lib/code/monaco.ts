@@ -57,6 +57,8 @@ for (const defaults of [monaco.languages.typescript.typescriptDefaults, monaco.l
 	// A file alone cannot see its imports, so the language service's own "go to definition" has nothing useful to
 	// say about them; ⌘/Ctrl+click on an import is ours (below), and two answers would open a peek list instead.
 	defaults.setModeConfiguration({ ...defaults.modeConfiguration, definitions: false });
+	// Inline types where the file alone can tell them: a variable's, a parameter's, a function's return.
+	defaults.setInlayHintsOptions({ includeInlayVariableTypeHints: true, includeInlayFunctionLikeReturnTypeHints: true, includeInlayParameterNameHints: "literals", includeInlayPropertyDeclarationTypeHints: true });
 }
 
 // ── ⌘/Ctrl+click on an import ─────────────────────────────────────────────

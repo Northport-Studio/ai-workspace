@@ -7,7 +7,7 @@
 import type { IconName } from "@yard/shared/ui";
 
 /** The menus of the menu bar (§2.2 MenuBar): every command sits in one. */
-export type MenuName = "File" | "Edit" | "View" | "Go" | "Object" | "Run" | "Window" | "Help";
+export type MenuName = "Yard" | "File" | "Edit" | "View" | "Go" | "Item" | "Agent" | "Run" | "Window" | "Help";
 
 export interface CommandSpec {
 	id: string;
@@ -42,6 +42,8 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "palette.search", title: "Search", group: "General", keys: ["Mod+K"], when: "!terminal", whileTyping: true, menu: "Go", icon: "search" },
 	// Mod+P is the browser's print: taken over only while the app has focus; Print moves to the File menu.
 	{ id: "palette.projects", title: "Switch project", group: "General", keys: ["Mod+P"], when: "org && !terminal", whileTyping: true, menu: "Go", icon: "layers", keywords: "scope" },
+	// ⌘0 is All projects (the scope picker's own key); the pane's Actual size moved to ⌥⌘0.
+	{ id: "scope.all", title: "All projects", group: "General", keys: ["Mod+0"], when: "org", menu: "Go", icon: "layout-grid", keywords: "scope every project org" },
 	{ id: "palette.commands", title: "Command palette", group: "General", keys: ["Mod+Shift+P"], when: "!terminal", whileTyping: true, menu: "View", icon: "command" },
 	{ id: "palette.files", title: "Go to file", group: "General", keys: ["Mod+O"], when: "project && !terminal", whileTyping: true, menu: "Go", icon: "file" },
 	{ id: "files.search", title: "Search in files", group: "Files", keys: ["Mod+Shift+F"], when: "project && !terminal", whileTyping: true, menu: "Go", icon: "search" },
@@ -58,18 +60,28 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "run.box", title: "Run on box", group: "Run", keys: ["Mod+Alt+KeyR"], when: "project", menu: "Run", icon: "server", keywords: "remote host" },
 	{ id: "help.feedback", title: "Send feedback", group: "General", menu: "Help", icon: "megaphone" },
 	{ id: "help.docs", title: "Docs", group: "General", menu: "Help", icon: "book-open" },
+	// The Yard menu (shell spec §2): the app's own rows. Provided by the org's layout.
+	{ id: "yard.machines", title: "Machines…", group: "General", when: "org", menu: "Yard", icon: "monitor", keywords: "computers runners boxes" },
+	{ id: "org.invite", title: "Invite people", group: "General", when: "org", menu: "Yard", icon: "user-plus", keywords: "members team" },
+	{ id: "auth.signOut", title: "Sign out", group: "General", menu: "Yard", icon: "log-out", keywords: "log out" },
+	// ⇧⌘L as in the spec; also from a text field.
+	{ id: "theme.toggle", title: "Switch light or dark", group: "View", keys: ["Mod+Shift+L"], whileTyping: true, menu: "View", icon: "contrast", keywords: "theme dark mode appearance" },
+	// The Agent menu: about the page's item, drafted into Ask with it attached. ⌘⇧A a new agent (the spec's key).
+	{ id: "agent.draftFix", title: "Draft a fix", group: "Objects", when: "org", menu: "Agent", icon: "bug", keywords: "agent fix" },
+	{ id: "agent.failingTest", title: "Write a failing test", group: "Objects", when: "org", menu: "Agent", icon: "flask-conical", keywords: "agent test" },
+	{ id: "agent.new", title: "New agent", group: "Objects", keys: ["Mod+Shift+A"], when: "org && !terminal", menu: "Agent", icon: "bot", keywords: "create agent" },
 	{ id: "help.whatsNew", title: "What's new", group: "General", menu: "Help", icon: "gift", keywords: "changelog" },
 
 	// Ask works from a text field too: ⌘J again closes the panel from its own composer (F39).
-	{ id: "ask", title: "Ask", group: "Objects", keys: ["Mod+J", "Mod+Shift+J"], whileTyping: true, menu: "Object", icon: "message-circle-question", keywords: "agent" },
-	{ id: "chat.object", title: "Chat on this object", group: "Objects", keys: ["Mod+."], menu: "Object", icon: "message-square" },
+	{ id: "ask", title: "Ask", group: "Objects", keys: ["Mod+J", "Mod+Shift+J"], whileTyping: true, menu: "Agent", icon: "message-circle-question", keywords: "agent" },
+	{ id: "chat.object", title: "Chat on this object", group: "Objects", keys: ["Mod+."], menu: "Item", icon: "message-square" },
 	// Not ⌘⇧P (O5): that is the command palette.
 	{ id: "project.new", title: "New project", group: "Objects", keys: ["Mod+Alt+N"], when: "org", menu: "File", icon: "box", keywords: "create project template repos" },
 	// ⌘N reaches the page in the desktop app; a browser keeps it for a new window, and `C` does the same there.
 	// Provided by the org's layout (`shell-commands.ts`): the app's own new page, else a new item.
 	{ id: "compose", title: "New in this app", group: "Objects", keys: ["C", "Mod+N"], menu: "File", icon: "plus", keywords: "compose create" },
 	{ id: "rename", title: "Rename", group: "Objects", keys: ["F2"], menu: "Edit", icon: "pencil" },
-	{ id: "link.to", title: "Link to…", group: "Objects", keys: ["Mod+L"], menu: "Object", icon: "link", keywords: "relate connect" },
+	{ id: "link.to", title: "Link to…", group: "Objects", keys: ["Mod+L"], menu: "Item", icon: "link", keywords: "relate connect" },
 	{ id: "view.raw", title: "View raw", group: "Objects", keys: ["Alt+KeyR", "Mod+Shift+R"], menu: "View", icon: "file-code", keywords: "source file" },
 	// Not inside text fields: a field's own undo stays.
 	{ id: "undo", title: "Undo", group: "Edit", keys: ["Mod+Z"], menu: "Edit", icon: "undo-2" },
@@ -94,7 +106,7 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "pane.pin", title: "Pin tab", group: "Panes", keys: ["Mod+Alt+P"], menu: "Window", icon: "pin" },
 	{ id: "pane.zoomIn", title: "Zoom in", group: "Panes", keys: ["Mod+="], menu: "View", icon: "zoom-in" },
 	{ id: "pane.zoomOut", title: "Zoom out", group: "Panes", keys: ["Mod+-"], menu: "View", icon: "minus" },
-	{ id: "pane.zoomReset", title: "Actual size", group: "Panes", keys: ["Mod+0"], menu: "View", icon: "maximize-2" },
+	{ id: "pane.zoomReset", title: "Actual size", group: "Panes", keys: ["Mod+Alt+Digit0"], menu: "View", icon: "maximize-2" },
 	{ id: "pane.reset", title: "Reset layout", group: "Panes", menu: "Window", icon: "layout-grid" },
 
 	go("H", "home", "Home", "home"),
@@ -106,7 +118,7 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	go("R", "runs", "Runs", "activity"),
 	go("A", "automations", "Automations", "workflow"),
 	// ⌘, as on every Mac app, also from a text field; G S beside the other places.
-	{ ...go("S", "settings", "Settings", "settings", "preferences"), keys: ["Mod+,", "G S"], whileTyping: true },
+	{ ...go("S", "settings", "Settings", "settings", "preferences"), keys: ["Mod+,", "G S"], whileTyping: true, menu: "Yard" },
 
 	// Automations (A57, A61): provided by the automations page; a button's "Run <label>…" is registered there too.
 	{ id: "automations.runNow", title: "Run the selected automation now", group: "Automations", menu: "Run", icon: "play" },

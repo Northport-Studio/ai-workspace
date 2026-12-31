@@ -2,7 +2,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #141414; --panel: #1b1b1a; --sunken: #363634; --raised: #232322; --line: #2c2c2a; --line-strong: #3d3c39;
-    --text: #ecebe8; --text-2: #a6a39c; --text-3: #928f87; --text-inv: #141414; --accent: #3366e0;
+    --text: #ecebe8; --text-2: #a6a39c; --text-3: #a29f97; --text-inv: #141414; --accent: #3366e0;
     --accent-hover: #3d70ec; --accent-press: #2d5bcc; --accent-soft: #1d2a47; --accent-text: #8fb0ff; --select: #3366e0;
     --select-soft: #2a3756; --danger: #f0604f; --danger-hover: #f37565; --danger-soft: #3a1d19; --danger-text: #ff8a7b;
     --warning: #e3a531; --warning-soft: #3a2c12; --warning-text: #f2c063; --success: #45b97a; --success-soft: #16301f;

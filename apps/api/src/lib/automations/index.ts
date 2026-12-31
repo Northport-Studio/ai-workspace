@@ -7,7 +7,7 @@
 import { type AutomationSummary, FlowBundle, flowBundleDir, flowFromAction, flowFromCronMonitor, flowFromMonitorFlow, healthOfHeartbeat, type FlowBundle as Flow, type HealthStatus } from "@yard/shared/contract";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
-import { action, actionVersion, automation, automationVersion, cronMonitor, flow, project } from "../../db/schema/index.ts";
+import { action, actionVersion, automation, automationVersion, cronMonitor, flow, object, project } from "../../db/schema/index.ts";
 import { ensureObject } from "../objects.ts";
 
 export type AutomationRow = typeof automation.$inferSelect;
@@ -153,11 +153,13 @@ async function heartbeatHealth(db: Db, projectId: string): Promise<Map<string, H
 	return new Map(rows.map((r) => [r.id, healthOfHeartbeat(r.status)]));
 }
 
-/** A project's automations: the index, then what is not indexed yet (dual read). */
+/** A project's automations: the index, then what is not indexed yet (dual read). One whose bundle is in the trash is left out. */
 export async function listAutomations(db: Db, projectId: string): Promise<AutomationSummary[]> {
-	const rows = await db.select().from(automation).where(eq(automation.projectId, projectId)).orderBy(asc(automation.slug));
+	const all = await db.select({ row: automation, trashed: sql<boolean>`${object.deletedAt} is not null` }).from(automation).leftJoin(object, eq(object.id, automation.objectId)).where(eq(automation.projectId, projectId)).orderBy(asc(automation.slug));
+	const rows = all.flatMap((r) => (r.trashed ? [] : [r.row]));
 	const hb = await heartbeatHealth(db, projectId);
-	const indexedIds = new Set(rows.flatMap((r) => r.legacyIds));
+	// A trashed automation's old rows stay hidden too: they were indexed.
+	const indexedIds = new Set(all.flatMap((r) => r.row.legacyIds));
 	const out = rows.map((r) => automationSummary(r, r.legacyIds.map((id) => hb.get(id)).find(Boolean) ?? r.lastHealth ?? null));
 	for (const l of await legacyAutomationsOf(db, projectId)) {
 		if (indexedIds.has(l.legacyId)) continue;

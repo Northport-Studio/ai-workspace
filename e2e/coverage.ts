@@ -135,7 +135,7 @@ export const RULES: readonly Rule[] = [
 		paths: [
 			"apps/web/src/routes/(auth)/**",
 			"apps/web/src/routes/(app)/{onboarding,account,setup,cli,connect,open-app}/**",
-			"apps/web/src/routes/(app)/OneTimeLink.svelte",
+
 			"apps/web/src/lib/{onboarding,account,accounts,auth}/**",
 			"apps/web/src/lib/state/{invite,security,webauthn,api-keys,cli-login,email-preferences}*",
 			"apps/web/src/lib/format/default-context.ts",
@@ -144,7 +144,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/v1/{invites,two-factor,api-keys,cli-login,early-access}.ts",
 			"apps/api/src/lib/{email,email-layout,email-preferences,emails,early-access,api-keys}.ts",
 		],
-		run: ["auth", "settings", "workspace"],
+		run: ["auth", "first-run", "settings", "workspace"],
 	},
 	{
 		why: "the organization: its settings, runners, members, storage and the instance admin",
@@ -160,7 +160,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/lib/github/**",
 			"apps/runner/src/{load,host-stats}.ts",
 		],
-		run: ["settings", "workspace", "walkthrough", "spec-flow"],
+		run: ["settings", "workspace", "walkthrough", "spec-flow", "first-run"],
 	},
 
 	// --- inside a workspace ----------------------------------------------------------------------------------------
@@ -171,7 +171,6 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/apps/**",
 			"apps/api/src/v1/hosted-apps.ts",
 			"packages/shared/src/objects/app.ts",
-			"mods/hosting/**",
 		],
 		run: ["apps", "mods", ...PAGES],
 	},
@@ -188,17 +187,16 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/v1/automations.ts",
 			"apps/api/src/lib/automations/**",
 			"packages/shared/src/contract/automations.ts",
-			"mods/{actions,health-checks}/**",
 		],
 		run: ["automations", ...PAGES],
 	},
 	{
 		why: "a prototype's page: present mode, timecoded comments and pins, Rounds, Changes, Refine and Implement, pins to items (A46, A47)",
-		paths: ["apps/web/src/routes/(app)/*/*/prototypes/**", "apps/web/src/lib/prototypes/**", "apps/api/src/v1/prototypes.ts", "packages/shared/src/contract/prototypes.ts", "mods/prototypes/**"],
+		paths: ["apps/web/src/routes/(app)/*/*/prototypes/**", "apps/web/src/lib/prototypes/**", "apps/api/src/v1/prototypes.ts", "packages/shared/src/contract/prototypes.ts"],
 		run: ["prototype-page", "prototype-project", "comments", ...PAGES],
 	},
 	{ why: "the Docs app in the new shell (folded from the Docs mod, A36): its list, a doc's page, its comments and agent changes", paths: ["apps/web/src/routes/(app)/*/*/docs/**", "apps/api/src/v1/docs.ts"], run: ["docs"] },
-	{ why: "the Docs mod's page and its code (a doc open at its address)",paths: ["mods/docs/**"], run: ["docs"] },
+
 	{
 		why: "the mod editor in the new shell (O33): Make a mod with AI, its three panes, drafts",
 		paths: ["apps/web/src/routes/(app)/*/(shell)/mods/**", "apps/web/src/routes/(app)/*/*/mods/**", "apps/web/src/lib/mods/editor/**", "apps/web/src/lib/mods/{ModEditor.svelte,mod-editor.svelte.ts,AskModAi.svelte,MakeModDialog.svelte,make-mod.ts,make-mod-dialog.svelte.ts}"],
@@ -217,7 +215,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "the org home and New project (O3, O5): cards, their order, archive, templates",
 		paths: ["apps/web/src/lib/{org-home,project-new}/**", "apps/web/src/routes/(app)/*/*/+page.svelte", "apps/api/src/v1/{org-home,project-templates}.ts"],
-		run: ["org-home", "shell"],
+		run: ["org-home", "first-run", "shell"],
 	},
 	{
 		why: "the new shell (F53): the org layout, rail, sidebar, scope, top bar, right panel, commands and the palette, the phone tabs",
@@ -233,7 +231,6 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/v1/{items,items-import,item-relations,item-work,cycles}.ts",
 			"apps/api/src/lib/items/**",
 			"packages/shared/src/contract/items.ts",
-			"mods/tickets/**",
 			"apps/web/src/lib/views/{FrameTicketLayer.svelte,frame-ticket.svelte.ts}",
 		],
 		run: ["items", "composer", "shell", "project-page", "merge-queue", "spec-flow"],
@@ -260,6 +257,11 @@ export const RULES: readonly Rule[] = [
 	},
 	{ why: "the org's repositories and its GitHub link (Settings → Repos, GitHub)", paths: ["apps/web/src/lib/settings/sections/{repos,org-github}/**"], run: ["repos", "settings"] },
 	{ why: "the org's machines (Settings → Machines): the list, a machine's detail, adding one", paths: ["apps/web/src/lib/settings/sections/machines/**"], run: ["machines", "settings"] },
+	{
+		why: "Settings › Features (D5): calendar, insights, feedback and preview switched for the org or a project, and what off hides",
+		paths: ["apps/web/src/lib/settings/sections/features/**", "apps/web/src/lib/features/**", "apps/api/src/v1/features.ts", "apps/api/src/lib/{features,feature-switch}.ts", "packages/shared/src/mod/features.ts"],
+		run: ["settings", "shell", "mods"],
+	},
 	{
 		why: "the pinned page, history and the object links every app shares",
 		paths: [

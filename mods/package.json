@@ -2,18 +2,14 @@
   "name": "@yard/mods",
   "private": true,
   "type": "module",
-  "description": "The mods Yard builds in: each folder here is one mod, found by its folder (mod.json, views/, pages/, lib/). This file only lets the pages, their code and the API routes in api/ resolve what they import (svelte, @yard/shared, the web app's code as @yard/web/lib/*, the API's as @yard/api/*) and runs their tests; it names no mod.",
+  "description": "The mods Yard builds in: each folder here is one mod, found by its folder (mod.json, views/, pages/, lib/). This file only lets the pages, their code and their tests resolve what they import (svelte, @yard/shared, the web app's code as @yard/web/lib/*) and runs those tests; it names no mod.",
   "scripts": {
     "test": "bun test --pass-with-no-tests"
   },
   "dependencies": {
-    "@hono/zod-openapi": "^1.6.3",
-    "@yard/api": "workspace:*",
     "@yard/shared": "workspace:*",
     "@yard/web": "workspace:*",
     "drizzle-orm": "^0.45.3",
-    "hono": "^4.13.12",
-    "svelte": "^5.57.1",
-    "uqr": "^0.1.3"
+    "svelte": "^5.57.1"
   }
 }

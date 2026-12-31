@@ -18,6 +18,8 @@
 		computers: { online: number; total: number; loaded: boolean };
 		oncomputers: () => void;
 		running: number;
+		/** Opens the runs going now (Runs, Running). */
+		onrunning?: () => void;
 		branch?: string | null;
 		slotItems?: readonly StatusbarItem[];
 		helpKeys?: string;
@@ -28,7 +30,7 @@
 		sidebar?: boolean;
 	}
 
-	let { scope, sync, onsync, runLocation, computers, oncomputers, running, branch = null, slotItems = [], helpKeys, onhelp, sidebarDocked, ontogglesidebar, sidebar = true }: Props = $props();
+	let { scope, sync, onsync, runLocation, computers, oncomputers, running, onrunning, branch = null, slotItems = [], helpKeys, onhelp, sidebarDocked, ontogglesidebar, sidebar = true }: Props = $props();
 
 	const syncShown = $derived(SYNC_LABEL[sync]);
 </script>
@@ -41,7 +43,7 @@
 		<StatusItem icon="server" label={computers.total ? `${computers.online}/${computers.total} computers` : "No computers"} tone={computers.total && !computers.online ? "warn" : undefined} onpress={oncomputers} />
 	{/if}
 	{#if branch}<StatusItem icon="git-branch" label={branch} />{/if}
-	{#if running}<StatusItem icon="loader-circle" label="{running} running" />{/if}
+	{#if running}<StatusItem icon="loader-circle" label="{running} agent {running === 1 ? 'run' : 'runs'}" onpress={onrunning} />{/if}
 	{#snippet right()}
 		{#each slotItems as item (item.key)}
 			<StatusItem icon={item.icon} label={item.label} tone={item.tone} onpress={item.onpress} />

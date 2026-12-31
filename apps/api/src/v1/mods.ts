@@ -58,8 +58,10 @@ import type { App, AppEnv } from "../app.ts";
 import { container, modInstall, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { foldMods } from "../lib/mods/fold.ts";
+import { featureAsMod, featureOfModId, setFeatureAsMod } from "../lib/mods/feature-compat.ts";
 import { requireOrgAdmin } from "../lib/scope.ts";
-import { activeDto, activeMods, allowedNeeds, setAllowedNeeds, clearKv, featuresOff, findMod, foldedInto, getKv, installsOf, isOn, kvChanged, listKv, modItemId, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
+import { activeDto, activeMods, allowedNeeds, setAllowedNeeds, clearKv, featuresOff, findMod, foldedInto, getKv, installsOf, isCoreMod, isOn, kvChanged, listKv, modItemId, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
+import { foldOf, isCoreFeatureMod } from "@yard/shared/mod";
 import { modRuns } from "../lib/mods/runs.ts";
 import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, pendingDraft, pendingDrafts, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
@@ -146,6 +148,12 @@ const kvSet = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/kv
  * Mods, step 1 (docs/public/mods/; plan 03). Anyone who may open the workspace sees its mods and runs actions that
  * read; changing data, mods or where they are on needs edit rights there (and an org admin for the org's).
  */
+/**
+ * The Mods page lists add-ons only (spec D5): no core feature (the checklist runs on the mod runtime but is Yard's)
+ * and no folded mod. Both ids still resolve one by one.
+ */
+const addOns = (mods: ModEntry[]): ModEntry[] => mods.filter((m) => !isCoreMod(m) && !m.checked.manifest?.foldedInto);
+
 export function registerModRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 	startProjectEvents(deps);
@@ -268,13 +276,13 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const actor = await actorFor(c, ws, "view", project);
 		deps.broker.publish(`ws:${actor.workspaceId}`, "mods.changed", { modId: null, projectId });
 		const mods = await visibleMods(db, actor);
-		return c.json({ mods: await summarize(db, actor, mods, undefined, mods), pending: await pendingList(actor, mods) }, 200);
+		return c.json({ mods: await summarize(db, actor, addOns(mods), undefined, mods), pending: await pendingList(actor, mods) }, 200);
 	});
 
 	v1.openapi(list, async (c) => {
 		const actor = await actorFor(c, c.req.valid("param").ws, "view", c.req.valid("query").project);
 		const mods = await visibleMods(db, actor);
-		return c.json({ mods: await summarize(db, actor, mods, undefined, mods), pending: await pendingList(actor, mods) }, 200);
+		return c.json({ mods: await summarize(db, actor, addOns(mods), undefined, mods), pending: await pendingList(actor, mods) }, 200);
 	});
 
 	v1.openapi(active, async (c) => {
@@ -286,6 +294,9 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(show, async (c) => {
 		const params = c.req.valid("param");
 		const actor = await actorFor(c, params.ws, "view", c.req.valid("query").project);
+		// A switchable core feature asked for by its old mod id (CLI ≤ 0.73): its switch, drawn as the mod it was.
+		const feature = featureOfModId(params.mod);
+		if (feature) return c.json(await featureAsMod(db, actor, feature, { canEdit: actor.scope.role === "owner", canAdmin: isOrgAdmin(actor.orgRole) }), 200);
 		return c.json(await detail(actor, params.mod), 200);
 	});
 
@@ -297,6 +308,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			() => false,
 		);
 		if (exists) throw new RequestError(409, "mod_exists", `There is already a mod "${body.id}"; change it with a draft`);
+		if (isCoreFeatureMod(body.id) || foldOf(body.id)) throw new RequestError(409, "mod_core", `"${body.id}" is part of Yard; give the mod another id`);
 		if (await pendingDraft(db, actor, body.id)) throw new RequestError(409, "mod_exists", `A mod "${body.id}" is already being made; open it to change its draft`);
 		const files = body.files ?? {
 			"mod.json": `${JSON.stringify({ id: body.id, name: body.name, version: "0.1.0", by: "you", description: "", rules: "rules.md" }, null, 2)}\n`,
@@ -310,8 +322,21 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(enable, async (c) => {
 		const params = c.req.valid("param");
 		const body = c.req.valid("json");
-		const actor = await actorFor(c, params.ws, body.scope === "user" ? "view" : "edit", body.scope === "project" ? body.scopeId : undefined);
+		const feature = featureOfModId(params.mod);
+		const actor = await actorFor(c, params.ws, body.scope === "user" ? "view" : "edit", body.scope === "project" && !feature ? body.scopeId : undefined);
+		// A switchable core feature switched by its old mod id (CLI ≤ 0.73): the switch it became (migration 0178), with
+		// the rights Settings › Features asks for: the org's by an org admin, a project's by its owners.
+		if (feature) {
+			if (body.scope === "org" && !isOrgAdmin(actor.orgRole)) throw new RequestError(403, "forbidden", "Only org admins can turn a feature on or off for the org.");
+			if ((body.scope === "workspace" || body.scope === "project") && actor.scope.role !== "owner") throw new RequestError(403, "forbidden", "Only the project's owners can turn a feature on or off for it.");
+			await setFeatureAsMod(db, actor, feature, body.scope, body.enabled);
+			return c.json(await featureAsMod(db, actor, feature, { canEdit: actor.scope.role === "owner", canAdmin: isOrgAdmin(actor.orgRole) }), 200);
+		}
+		if (isCoreFeatureMod(params.mod)) throw new RequestError(409, "mod_core", `"${params.mod}" is part of Yard now: switch it in Settings › Features, not as a mod.`);
+		const fold = foldOf(params.mod);
+		if (fold) throw new RequestError(409, "mod_folded", `"${params.mod}" is part of ${fold.into} now: it can't be turned on or off.`, { foldedInto: fold.into });
 		const entry = await findMod(db, actor, params.mod);
+		if (isCoreMod(entry)) throw new RequestError(409, "mod_core", `${entry.checked.manifest?.name ?? entry.id} is part of Yard now and always on: it can't be turned on or off as a mod.`);
 		const into = foldedInto(entry, await installsOf(db, actor.orgId, entry.id));
 		if (into) throw new RequestError(409, "mod_folded", `${entry.checked.manifest?.name ?? entry.id} is part of ${into} now: it can't be turned on or off.`, { foldedInto: into });
 		let scopeId: string;

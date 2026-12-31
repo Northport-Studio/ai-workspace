@@ -183,3 +183,43 @@ export type MigrationSoak = z.infer<typeof MigrationSoak>;
 
 export const CleanupRunInput = z.object({ confirm: z.string() }).meta({ id: "CleanupRunInput" });
 export type CleanupRunInput = z.infer<typeof CleanupRunInput>;
+
+/**
+ * The check before (or during) the upgrade (`cli.ts check`, `GET /v1/admin/migrations/check`): for every table of the
+ * old install, how many rows it holds and where they go; what the upgrade cannot place where the new model reads
+ * it (each one is kept, in `legacy_archive`, never dropped); and the dry run. Read only.
+ */
+export const MigrationCheckTable = z
+	.object({
+		table: z.string(),
+		how: z.enum(["kept", "renamed", "copied", "archived", "derived", "ephemeral"]),
+		to: z.string(),
+		job: z.string().nullable(),
+		rows: z.number().int(),
+		/** The job that carries it still has scopes to do. */
+		pending: z.boolean(),
+	})
+	.meta({ id: "MigrationCheckTable" });
+
+export const MigrationCheckUnplaced = z
+	.object({
+		/** `<table>.<column>` for a value no reader takes; `<table>` for a row whose parent is gone. */
+		what: z.string(),
+		rowId: z.string(),
+		projectId: z.string().nullable(),
+		reason: z.string(),
+		/** Already copied to `legacy_archive`. */
+		kept: z.boolean(),
+	})
+	.meta({ id: "MigrationCheckUnplaced" });
+
+export const MigrationCheck = z
+	.object({
+		tables: z.array(MigrationCheckTable),
+		/** Rows of old tables that would move (copied, renamed or archived tables). */
+		rowsToMove: z.number().int(),
+		unplaced: z.array(MigrationCheckUnplaced),
+		dryRun: MigrationDryRun,
+	})
+	.meta({ id: "MigrationCheck" });
+export type MigrationCheck = z.infer<typeof MigrationCheck>;

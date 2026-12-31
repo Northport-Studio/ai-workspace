@@ -21,10 +21,24 @@
 .p-phone .p-list.lined > .p-row { border-bottom: 0; }
 .p-phone .p-row:active { background: var(--press); }
 .p-phone .p-group-head { height: 34px; font-size: 13px; color: var(--text-2); font-weight: 500; padding: 0 16px; background: var(--bg); border-bottom: 0; }
-.p-phone .p-btn { height: 40px; font-size: 15px; padding: 0 16px; }
-.p-phone .p-btn.primary, .p-phone .p-split > .p-btn { height: var(--row-touch); }
-.p-phone .p-input { height: 40px; font-size: 15px; } .p-phone .p-input input { font-size: 15px; }
-.p-phone .p-search { height: 36px; font-size: 15px; margin: 8px 16px; }
+.p-phone .p-btn { height: var(--row-touch); font-size: 15px; padding: 0 16px; }
+.p-phone .p-btn.primary, .p-phone .p-split > .p-btn { height: var(--row-touch); font-size: 15px; }
+.p-phone .p-input { height: var(--row-touch); font-size: 15px; } .p-phone .p-input input { font-size: 15px; }
+.p-phone .p-search { height: 40px; font-size: 15px; margin: 8px 16px; }
+/* touch targets: every control a thumb uses is at least --row-touch (44px). Rows that can grow do (tabs, nav, selects);
+   small controls that sit inside dense rows keep their look and get an invisible 44px hit area around them instead. */
+.p-phone .p-tab, .p-phone .p-nav-item, .p-phone .p-select:not(.sm) { height: var(--row-touch); }
+.p-phone .p-btn.sm, .p-phone .p-btn.xs { height: 32px; padding: 0 12px; }
+/* the one primary of a phone view is a thumb's main target: 44px whatever size it was drawn at, also in a sheet or
+   dialog moved to the body (below the phone breakpoint, 640px); min-height so a page's own height does not undo it. */
+.p-phone .p-btn.primary, .p-phone .p-split > .p-btn.primary { min-height: var(--row-touch); }
+@media (max-width: 639.98px) { .p-btn.primary, .p-split > .p-btn.primary { min-height: var(--row-touch); } }
+.p-phone .p-seg > button, .p-phone .p-seg > .p-seg-item, .p-phone .p-select.sm { position: relative; }
+.p-phone .p-btn.sm::before, .p-phone .p-btn.xs::before, .p-phone .p-ib::before, .p-phone .p-seg > button::before, .p-phone .p-seg > .p-seg-item::before,
+.p-phone .p-select.sm::before, .p-phone .p-check::before, .p-phone .p-radio::before, .p-phone .p-switch::before {
+  content: ""; position: absolute; pointer-events: auto;
+  top: min(0px, calc((100% - var(--row-touch)) / 2)); bottom: min(0px, calc((100% - var(--row-touch)) / 2));
+  left: min(0px, calc((100% - var(--row-touch)) / 2)); right: min(0px, calc((100% - var(--row-touch)) / 2)); }
 .p-phone .p-chip { height: 26px; font-size: 13px; }
 .p-tabbar { flex: none; display: flex; height: 82px; padding: 6px 4px 28px; background: var(--panel); border-top: 1px solid var(--line); }
 .p-tabbar-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--text-3); position: relative; border-radius: var(--r-2); }

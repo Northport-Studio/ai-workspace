@@ -12,6 +12,8 @@ export interface RegisteredView {
 	/** The mod that declared it (`core` for Yard's own). */
 	mod: string;
 	view: ViewDef;
+	/** Yard's own, though registered under its feature's name (Feedback's `feedback/file`): it keeps nothing in a mod's cache. */
+	core?: boolean;
 }
 
 /** What an action does when a view's button calls it. */
@@ -41,10 +43,10 @@ export class ViewRegistry {
 	readonly #actions = new Map<string, ViewActionHandler>();
 
 	/** Adds or replaces a mod's view; a broken one throws `ViewError` with where the mistake is. */
-	register(mod: string, raw: unknown, id?: string): RegisteredView {
+	register(mod: string, raw: unknown, id?: string, opts: { core?: boolean } = {}): RegisteredView {
 		const view = normalizeView(raw);
 		const key = `${mod}/${id ?? view.id ?? view.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-		const entry = { key, mod, view: { ...view, id: key } };
+		const entry: RegisteredView = { key, mod, view: { ...view, id: key }, ...(opts.core ? { core: true } : {}) };
 		this.#views = [...this.#views.filter((v) => v.key !== key), entry];
 		this.#noteRenamed(mod, view.slots);
 		return entry;

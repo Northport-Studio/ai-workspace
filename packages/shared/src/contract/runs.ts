@@ -57,6 +57,8 @@ export const RunQuery = z
 		kind: RunKind.optional(),
 		status: RunStatus.optional(),
 		item: z.string().optional(),
+		/** Where the runs ran: a machine's id, or `web` for the web runners. */
+		machine: z.string().optional(),
 		/** ISO times: runs started (or queued) in `[since, until)`. */
 		since: z.string().datetime({ offset: true }).optional(),
 		until: z.string().datetime({ offset: true }).optional(),

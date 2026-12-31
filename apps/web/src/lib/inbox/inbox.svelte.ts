@@ -5,12 +5,16 @@
  * `conversation.message`. The page and its parts get this as a prop (`getInbox`); none of them fetch.
  */
 import { getContext, setContext } from "svelte";
-import type { ConversationMessageDto, InboxFolder, InboxMessage, InboxOffer, InboxStatus, InboxThread } from "@yard/shared/contract";
+import type { ConversationMessageDto, InboxFolder, InboxMessage, InboxOffer, InboxReply, InboxStatus, InboxThread } from "@yard/shared/contract";
 import { errorText } from "#lib/format/nav.ts";
 import { subscribeTopic } from "#lib/realtime/topics.ts";
 import { askContext, type AskChip } from "#lib/ask/ask-context.svelte.ts";
+import { ComposerState } from "#lib/composer/composer.svelte.ts";
+import { appComposer } from "#lib/composer/composer-app.ts";
+import { messageBody } from "#lib/items/conversation.svelte.ts";
+import { sharedBody } from "#lib/chat-web/message-cards.ts";
 import { apiInboxClient, type InboxClient } from "./inbox-client.ts";
-import { inboxQuery, openOffers, snoozeChoices, stepThread, type InboxFilters, type InboxShow, type SnoozeChoice } from "./inbox-model.ts";
+import { inboxQuery, INBOX_VIEWS, openOffers, snoozeChoices, sortThreads, stepThread, type InboxFilters, type InboxShow, type InboxSort, type SnoozeChoice } from "./inbox-model.ts";
 
 export interface InboxProject {
 	id: string;
@@ -25,7 +29,8 @@ export interface InboxDeps {
 	projects: () => InboxProject[];
 	people: () => { id: string; name: string }[];
 	goto: (href: string) => void;
-	notify: (text: string, tone?: "default" | "error", undo?: () => void) => void;
+	/** `open`: a link the toast offers instead of Undo (the channel a thread was shared to). */
+	notify: (text: string, tone?: "default" | "error", undo?: () => void, open?: { label: string; run: () => void }) => void;
 	client?: InboxClient;
 	/** Listens on the person's topic; tests pass their own. */
 	listen?: (userId: string, handler: (name: string, payload: unknown) => void) => () => void;
@@ -72,11 +77,19 @@ export class ThreadChat {
 	draft = $state("");
 	sending = $state(false);
 	error = $state<string | null>(null);
+	/** The agent the composer's picker added to this chat (an account id); it answers when @-named. */
+	agent = $state<string | null>(null);
+	#added = new Set<string>();
 
 	constructor(
 		readonly threadId: string,
 		private readonly client: InboxClient,
 	) {}
+
+	/** Picks the chat's agent: added to the conversation with the next message. */
+	pickAgent(accountId: string): void {
+		this.agent = accountId;
+	}
 
 	async load(conversationId: string | null): Promise<void> {
 		this.conversationId = conversationId;
@@ -88,12 +101,22 @@ export class ThreadChat {
 		}
 	}
 
-	async send(text = this.draft): Promise<boolean> {
-		if (!text.trim() || this.sending) return false;
+	/** Makes the chat on first use: its id, for the composer's uploads. */
+	async ensure(): Promise<string> {
+		if (!this.conversationId) this.conversationId = (await this.client.chat(this.threadId)).conversationId;
+		return this.conversationId;
+	}
+
+	async send(text = this.draft, attachments: string[] = []): Promise<boolean> {
+		if ((!text.trim() && !attachments.length) || this.sending) return false;
 		this.sending = true;
 		try {
-			if (!this.conversationId) this.conversationId = (await this.client.chat(this.threadId)).conversationId;
-			const sent = await this.client.post(this.conversationId, text.trim());
+			const id = await this.ensure();
+			if (this.agent && !this.#added.has(this.agent)) {
+				await this.client.addAgent(id, this.agent).catch(() => {});
+				this.#added.add(this.agent);
+			}
+			const sent = await this.client.post(id, text.trim(), attachments);
 			this.received(sent);
 			this.draft = "";
 			this.error = null;
@@ -138,13 +161,42 @@ export class InboxSystem {
 	/** The reply box under the letters is open (mail threads). */
 	replying = $state(false);
 	replyDraft = $state("");
+	/** How the reply box sends: to the sender, to all, tomorrow 08:00, or once the item's tests pass. */
+	replyMode = $state<"reply" | "all" | "tomorrow" | "tests">("reply");
 	busy = $state(false);
+	/** The list's order (the toolbar's sort menu). */
+	sort = $state<InboxSort>("newest");
+	/** How many unread threads each view and folder has (the phone's folders sheet); `+` past a page. */
+	counts = $state.raw<Record<string, string>>({});
+	/** The item the open thread is about, for its Issue status field. */
+	issue = $state.raw<Awaited<ReturnType<InboxClient["item"]>>>(null);
+
+	/** The thread chat's composer: uploads go to the thread's project (the chat's workspace). */
+	readonly composer: ComposerState;
+	/** New message's composer: its files go to the org's first project (the DM does not exist until it sends). */
+	readonly draft: ComposerState;
 
 	#seq = 0;
 
 	constructor(deps: InboxDeps) {
 		this.deps = deps;
 		this.client = deps.client ?? apiInboxClient;
+		this.composer = new ComposerState(appComposer({ workspace: () => this.workspaceOf(this.current), conversation: () => this.chat?.conversationId ?? null }));
+		this.draft = new ComposerState(appComposer({ workspace: () => this.workspaceOf(null) }));
+	}
+
+	/** Where a thread's files go: its project, else the org's first (as the API puts its chat). */
+	workspaceOf(t: InboxThread | null): string | null {
+		return t?.projectId ?? this.deps.projects()[0]?.id ?? null;
+	}
+
+	/** Sends the chat composer's message (its text, files and linked objects). */
+	async sendChat(): Promise<boolean> {
+		const chat = this.chat;
+		if (!chat) return false;
+		return this.composer.submit(async (msg) => {
+			if (!(await chat.send(messageBody(msg), msg.files))) throw new Error(chat.error ?? "Could not send");
+		});
 	}
 
 	get now(): Date {
@@ -159,6 +211,29 @@ export class InboxSystem {
 
 	get query() {
 		return inboxQuery(this.filters);
+	}
+
+	/** The threads in the list's order. */
+	get list(): InboxThread[] {
+		return sortThreads(this.threads, this.sort);
+	}
+
+	/** Reads the unread count of every view (`views` key: the view's id) and folder (`folder:<id>`). */
+	async loadCounts(): Promise<void> {
+		const org = this.deps.org();
+		if (!org) return;
+		const count = async (key: string, filters: Partial<InboxFilters>) => {
+			try {
+				const q = inboxQuery({ view: "", show: "unread", project: null, folder: null, search: "", ...filters });
+				const list = await this.client.list(org.id, { ...q, view: q.view === "inbox" ? "unread" : q.view });
+				const n = list.threads.filter((t) => !t.entry?.readAt).length;
+				return [key, n ? `${n}${list.nextCursor ? "+" : ""}` : ""] as const;
+			} catch {
+				return [key, ""] as const;
+			}
+		};
+		const all = await Promise.all([...INBOX_VIEWS.map((v) => count(v.id, { view: v.id })), ...this.folders.map((f) => count(`folder:${f.id}`, { folder: f.id }))]);
+		this.counts = Object.fromEntries(all);
 	}
 
 	projectOf(id: string | null): InboxProject | null {
@@ -262,7 +337,10 @@ export class InboxSystem {
 		this.messages = [];
 		this.replying = false;
 		this.replyDraft = "";
+		this.replyMode = "reply";
 		this.chat = null;
+		this.issue = null;
+		this.composer.clear();
 		if (!id) {
 			askContext.clear("inbox.thread");
 			return;
@@ -276,12 +354,24 @@ export class InboxSystem {
 			const chat = new ThreadChat(id, this.client);
 			this.chat = chat;
 			void chat.load(detail.thread.conversationId);
+			void this.#loadIssue(detail.thread);
 			this.#registerAsk(detail.thread);
 			if (detail.thread.entry && !detail.thread.entry.readAt) void this.mark(id, "read");
 		} catch (err) {
 			this.error = errorText(err);
 		} finally {
 			if (this.currentId === id) this.detailLoading = false;
+		}
+	}
+
+	async #loadIssue(t: InboxThread): Promise<void> {
+		const org = this.deps.org();
+		if (!org || !t.aboutItemId) return;
+		try {
+			const item = await this.client.item(org.id, t.aboutItemId);
+			if (this.currentId === t.id) this.issue = item;
+		} catch {
+			// The field stays out; the About chip still links it.
 		}
 	}
 
@@ -298,7 +388,7 @@ export class InboxSystem {
 
 	/** J / K: the next or previous thread of the list. */
 	step(by: 1 | -1): void {
-		const next = stepThread(this.threads, this.currentId, by);
+		const next = stepThread(this.list, this.currentId, by);
 		if (next) void this.open(next.id);
 	}
 
@@ -466,22 +556,74 @@ export class InboxSystem {
 		return openOffers(t);
 	}
 
-	async reply(): Promise<boolean> {
+	/** The addresses of the last letter: Reply all answers them all (less our own). */
+	replyAll(): { to: string[]; cc: string[] } {
+		const last = this.messages.findLast((m) => m.kind === "mail_in");
+		if (!last) return { to: [], cc: [] };
+		// Our own addresses (what we sent from, and what the letter came in to when it is ours) stay out.
+		const ours = new Set(this.messages.filter((m) => m.kind === "mail_out" && m.fromAddr).map((m) => m.fromAddr!.toLowerCase()));
+		const theirs = (list: readonly string[]) => [...new Set(list)].filter((a) => !ours.has(a.toLowerCase()));
+		const to = theirs([...(last.fromAddr ? [last.fromAddr] : []), ...last.toAddrs]);
+		return { to, cc: theirs(last.ccAddrs).filter((a) => !to.includes(a)) };
+	}
+
+	/**
+	 * Sends the reply: to the last sender, or everyone on the last letter (`all`); now, at a time, or once the item's
+	 * tests pass (`schedule`).
+	 */
+	async reply(opts: { all?: boolean; schedule?: InboxReply["schedule"]; body?: string } = {}): Promise<boolean> {
 		const t = this.current;
-		if (!t || !this.replyDraft.trim()) return false;
+		const body = opts.body ?? this.replyDraft;
+		if (!t || !body.trim()) return false;
 		this.busy = true;
 		try {
-			const m = await this.client.reply(t.id, { body: this.replyDraft });
+			const m = await this.client.reply(t.id, { body, ...(opts.all ? this.replyAll() : {}), ...(opts.schedule ? { schedule: opts.schedule } : {}) });
 			this.messages = [...this.messages, m];
 			this.replyDraft = "";
 			this.replying = false;
-			this.deps.notify("Reply sent");
+			this.deps.notify(opts.schedule?.condition ? "Reply goes once the tests pass" : opts.schedule?.at ? "Reply scheduled" : "Reply sent");
 			return true;
 		} catch (err) {
 			this.deps.notify(`Could not send: ${errorText(err)}`, "error");
 			return false;
 		} finally {
 			this.busy = false;
+		}
+	}
+
+	/** Deletes the thread from the person's inbox (the bulk route's `delete`). */
+	async remove(id: string): Promise<void> {
+		await this.#bulk([id], "delete", "Deleted from your inbox");
+		if (this.currentId === id) void this.open(null);
+	}
+
+	/** Share to chat: the org's channels to pick from (empty when they cannot be read). */
+	async shareChannels(): Promise<{ id: string; name: string }[]> {
+		const org = this.deps.org();
+		if (!org) return [];
+		try {
+			return (await this.client.channels(org.id)).map((c) => ({ id: c.id, name: c.name }));
+		} catch (err) {
+			this.deps.notify(`Could not list channels: ${errorText(err)}`, "error");
+			return [];
+		}
+	}
+
+	/** Posts the thread into a channel as a "Shared from Inbox" card (`sharedBody`), and offers to open the channel. */
+	async shareToChat(id: string, channel: { id: string; name: string }, note?: string): Promise<boolean> {
+		const org = this.deps.org();
+		const t = this.threads.find((x) => x.id === id) ?? (this.current?.id === id ? this.current : null);
+		if (!org || !t) return false;
+		const first = this.messages.find((m) => m.kind === "mail_in");
+		const from = first?.fromName ?? first?.fromAddr ?? null;
+		try {
+			await this.client.post(channel.id, sharedBody({ thread: t.id, title: t.subject, from, summary: t.preview, note }));
+			const href = `/${org.slug}/chat/${channel.id}`;
+			this.deps.notify(`Shared to #${channel.name}`, "default", undefined, { label: "Open", run: () => this.deps.goto(href) });
+			return true;
+		} catch (err) {
+			this.deps.notify(`Could not share it: ${errorText(err)}`, "error");
+			return false;
 		}
 	}
 
@@ -578,14 +720,21 @@ export class InboxSystem {
 	// ---- new message ----
 
 	/** A message to an agent (its DM) or to people (a DM with them); opens it in Chat. */
-	async newMessage(to: NewMessageTo, text: string): Promise<boolean> {
+	/** Sends New message's composer to `to`. */
+	async sendDraft(to: NewMessageTo): Promise<boolean> {
+		return this.draft.submit(async (msg) => {
+			if (!(await this.newMessage(to, messageBody(msg), msg.files))) throw new Error("Could not send");
+		});
+	}
+
+	async newMessage(to: NewMessageTo, text: string, attachments: string[] = []): Promise<boolean> {
 		const org = this.deps.org();
-		if (!org || !text.trim()) return false;
+		if (!org || (!text.trim() && !attachments.length)) return false;
 		this.busy = true;
 		try {
 			const conv = await this.client.dm(org.id, to.kind === "people" ? to.ids : []);
 			if (to.kind === "agent") await this.client.addAgent(conv.id, to.accountId);
-			await this.client.post(conv.id, text.trim());
+			await this.client.post(conv.id, text.trim(), attachments);
 			this.deps.goto(`/${org.slug}/chat/${conv.id}`);
 			return true;
 		} catch (err) {

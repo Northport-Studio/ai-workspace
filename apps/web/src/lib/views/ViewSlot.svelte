@@ -91,7 +91,7 @@
 		});
 		// A mod's view keeps the person's picks in the mod's cache, so they follow them; Yard's own keep them here.
 		const store =
-			entry.mod === "core"
+			entry.mod === "core" || entry.core
 				? undefined
 				: {
 						read: () => readModPrefs(workspaceId, entry.mod, entry.key, context.project),
@@ -153,7 +153,7 @@
 			// Yard's own pages, by dynamic import; the part for the address the person is at.
 			module: (src, args) => moduleRef(MODULES, src, page.url.pathname, it.mod, args),
 			// Yard's own views keep nothing in a mod's cache: they have none.
-			kv: entry.mod === "core" ? undefined : { get: (key, scope) => it.mod.kv.get(key, scope), set: (key, value, scope) => it.mod.kv.set(key, value, scope) },
+			kv: entry.mod === "core" || entry.core ? undefined : { get: (key, scope) => it.mod.kv.get(key, scope), set: (key, value, scope) => it.mod.kv.set(key, value, scope) },
 			theme,
 			get busy() {
 				return it.actions.busy;

@@ -77,6 +77,12 @@ const KIND_WORDS: Record<string, string> = {
 	html: "HTML",
 	css: "CSS",
 	zip: "Archive",
+	mp4: "Video",
+	mov: "Video",
+	webm: "Video",
+	mp3: "Audio",
+	wav: "Audio",
+	m4a: "Audio",
 };
 
 const BUNDLE_WORDS: Record<string, string> = { item: "Item", doc: "Doc", proto: "Prototype", canvas: "Canvas", flow: "Automation", app: "App", album: "Album" };

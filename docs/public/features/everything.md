@@ -1,19 +1,17 @@
 ---
 title: Everything is part of Files now
 slug: features/everything
-description: The Everything mod folded into Files. Browse a project's things in Files, and find anything with search and ⌘K.
+description: Everything is part of Files now. Browse a project's things in Files, and find anything with search and ⌘K.
 section: How-to
 group: Plan in docs
 order: 2
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
-  - mods/everything/mod.json
   - packages/shared/src/mod/fold.ts
 ---
 
-Everything used to be a mod with one page for all of a project's docs,
-files, chats and charts. It is part of Yard now: its page opens
-[Files](files.md).
+Everything was one page for all of a project's docs, files, chats and
+charts. It is part of [Files](files.md) now, and the old page opens it.
 
 ## Where things went
 
@@ -25,7 +23,7 @@ files, chats and charts. It is part of Yard now: its page opens
   slot now shows in Files, as `files.view`. See
   [Views](../mods/views.md#slots).
 
-## On the Mods page
+## Old addresses
 
-Everything is listed under **Part of Yard now** on the
-[Mods page](../mods/mods.md). It can't be turned on or off.
+Old Everything links open **Files**. Files is part of Yard: it is not on the
+[Mods page](../mods/mods.md) and can't be turned off.

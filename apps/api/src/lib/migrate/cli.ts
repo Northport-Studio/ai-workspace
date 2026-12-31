@@ -3,6 +3,8 @@
  *
  *   bun apps/api/src/lib/migrate/cli.ts soak                          days since the last rollback, the gate, the steps
  *   bun apps/api/src/lib/migrate/cli.ts dry-run [<org id or slug>]    what the rollout would do (computers read as unknown)
+ *   bun apps/api/src/lib/migrate/cli.ts check [<org id or slug>]      every old table's rows and where they go, what the
+ *                                                                     upgrade cannot place (kept aside), and the dry run
  *   bun apps/api/src/lib/migrate/cli.ts cleanup <step> --confirm <step>   the gated job: refused unless the gate is open
  *
  * Prints JSON. Exit code 1 when a cleanup step is refused or the gate is closed (`soak`), so a script can wait on it.
@@ -11,14 +13,15 @@
 import { RequestError } from "@yard/shared";
 import { createDb, resolveDatabaseUrl } from "../../db/client.ts";
 import { loadEnv } from "../../env.ts";
+import { migrationCheck } from "./check.ts";
 import { migrationSoak, runCleanupStep } from "./cleanup.ts";
 import { dryRun, resolveOrg } from "./rollout.ts";
 
-const USAGE = "usage: cli.ts soak | dry-run [<org>] | cleanup <step> --confirm <step>";
+const USAGE = "usage: cli.ts soak | dry-run [<org>] | check [<org>] | cleanup <step> --confirm <step>";
 
 async function main(argv: string[]): Promise<number> {
 	const [cmd, arg] = argv;
-	if (cmd !== "soak" && cmd !== "dry-run" && cmd !== "cleanup") {
+	if (cmd !== "soak" && cmd !== "dry-run" && cmd !== "check" && cmd !== "cleanup") {
 		console.error(USAGE);
 		return 2;
 	}
@@ -33,6 +36,10 @@ async function main(argv: string[]): Promise<number> {
 		}
 		if (cmd === "dry-run") {
 			console.log(JSON.stringify(await dryRun(deps, arg ? (await resolveOrg(deps, arg)).id : undefined), null, 2));
+			return 0;
+		}
+		if (cmd === "check") {
+			console.log(JSON.stringify(await migrationCheck(deps, arg ? (await resolveOrg(deps, arg)).id : undefined), null, 2));
 			return 0;
 		}
 		const confirm = argv[argv.indexOf("--confirm") + 1];

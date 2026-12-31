@@ -103,6 +103,8 @@ export const RunAutomationBody = z
 		inputs: z.record(z.string(), z.unknown()).default({}),
 		/** Notify steps post only to you; the bundle's state is not touched. */
 		test: z.boolean().default(false),
+		/** Runs from this step (its id): the steps before it are skipped, as on a resume. */
+		fromStep: z.string().max(64).optional(),
 	})
 	.meta({ id: "RunAutomationBody" });
 export type RunAutomationBody = z.infer<typeof RunAutomationBody>;

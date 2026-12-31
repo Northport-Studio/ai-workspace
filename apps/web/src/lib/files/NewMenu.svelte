@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	import type { IconName } from "@yard/shared/ui/icons.ts";
 
-	export type NewKind = "doc" | "proto" | "item" | "flow" | "canvas" | "folder" | "upload";
+	export type NewKind = "doc" | "proto" | "item" | "flow" | "canvas" | "folder" | "upload" | "repo";
 
 	/** Yard's own objects: made by their app, saved as a bundle in `.yard/`. */
 	export const NEW_OBJECTS: { kind: NewKind; label: string; suffix: string; icon: IconName; type: string }[] = [
@@ -74,6 +74,8 @@
 			<div class="p-mhead" role="presentation">In {folder || "this folder"}</div>
 			<MenuItem icon="folder-plus" shortcut="⇧⌘N" onselect={() => pick("folder")}>Folder</MenuItem>
 			<MenuItem icon="upload" shortcut="⌘U" onselect={() => pick("upload")}>Upload files…</MenuItem>
+			<MenuDivider />
+			<MenuItem icon="git-branch" onselect={() => pick("repo")}>Add repo…</MenuItem>
 		</Menu>
 	{/if}
 </span>

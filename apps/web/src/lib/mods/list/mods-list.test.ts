@@ -3,7 +3,7 @@ import { ApiRequestError, settle, unwrap } from "@yard/shared/client";
 import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ModSummary } from "@yard/shared/contract";
 import "#lib/testing/runes.ts";
-import { filterMods, foldedPlace, kindChips, levelPill, modIcon, modLevel, onOffCounts, rowSummary, rowSwitch, rowTags, splitSections, whereItShows } from "./mods-list.ts";
+import { filterMods, kindChips, levelPill, modIcon, modLevel, onOffCounts, rowSummary, rowSwitch, rowTags, splitSections, whereItShows } from "./mods-list.ts";
 import type * as StateModule from "./mods-list.svelte.ts";
 
 /*
@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 
 function mod(over: Partial<ModSummary> = {}): ModSummary {
-	return { id: "running", name: "Running", description: "", by: "Yard", icon: null, version: "2.4.0", source: "byyard", home: "byyard", projectId: null, on: true, feature: null, foldedInto: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], ...over };
+	return { id: "jira", name: "Jira", description: "", by: "Yard", icon: null, version: "2.4.0", source: "byyard", home: "byyard", projectId: null, on: true, feature: null, foldedInto: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], ...over };
 }
 const install = (scope: "workspace" | "user" | "org", enabled: boolean) => ({ scope, scopeId: "x", enabled, version: "1", settings: null });
 
@@ -46,8 +46,8 @@ describe("kinds and tags", () => {
 		]);
 	});
 
-	test("a folded mod counts in no chip, All included", () => {
-		const mods = [mod({ surfaces: ["canvas.block"] }), mod({ id: "tickets", on: false, foldedInto: "items", surfaces: ["canvas.block", "agent.rules"] })];
+	test("a mod that is part of Yard counts in no chip, All included", () => {
+		const mods = [mod({ surfaces: ["canvas.block"] }), mod({ id: "old", on: false, foldedInto: "items", surfaces: ["canvas.block", "agent.rules"] })];
 		expect(kindChips(mods)).toEqual([
 			{ id: "all", label: "All", count: 1 },
 			{ id: "blocks", label: "Blocks", count: 1 },
@@ -112,22 +112,20 @@ describe("scope, kind and what's off", () => {
 	});
 
 	test("sections and counts", () => {
-		const { builtIn, added } = splitSections(mods);
-		expect(ids(builtIn)).toEqual(["a", "b"]);
+		const { byYard, added } = splitSections(mods);
+		expect(ids(byYard)).toEqual(["a", "b"]);
 		expect(ids(added)).toEqual(["c", "d"]);
 		expect(onOffCounts(mods)).toEqual({ on: 2, off: 2 });
 	});
 
-	test("a folded mod has its own section, no switch count, isn't 'off', and links to the app it went to (O35)", () => {
-		const withFolded = [...mods, mod({ id: "tickets", on: false, foldedInto: "items" }), mod({ id: "hosting", on: false, foldedInto: "apps" })];
-		const { builtIn, added, folded } = splitSections(withFolded);
-		expect(ids(builtIn)).toEqual(["a", "b"]);
-		expect(ids(added)).toEqual(["c", "d"]);
-		expect(ids(folded)).toEqual(["tickets", "hosting"]);
-		expect(onOffCounts(withFolded)).toEqual({ on: 2, off: 2 });
-		expect(ids(filterMods(withFolded, { scope: "all", kind: "all", offOnly: true }))).toEqual(["b", "d"]);
-		expect(foldedPlace("/north/ACME", "items")).toEqual({ label: "Items", href: "/north/ACME/items" });
-		expect(foldedPlace("/north/all", "runs")).toEqual({ label: "Runs", href: "/north/all/runs" });
+	test("only add-ons are listed: anything part of Yard has no section, no count, and isn't 'off' (D5)", () => {
+		const withCore = [...mods, mod({ id: "old-a", on: false, foldedInto: "items" }), mod({ id: "old-b", on: false, foldedInto: "apps" })];
+		const sections = splitSections(withCore);
+		expect(Object.keys(sections).sort()).toEqual(["added", "byYard"]);
+		expect(ids(sections.byYard)).toEqual(["a", "b"]);
+		expect(ids(sections.added)).toEqual(["c", "d"]);
+		expect(onOffCounts(withCore)).toEqual({ on: 2, off: 2 });
+		expect(ids(filterMods(withCore, { scope: "all", kind: "all", offOnly: true }))).toEqual(["b", "d"]);
 	});
 });
 
@@ -135,7 +133,7 @@ describe("the list's state", () => {
 	const LIST = "GET /v1/workspaces/{ws}/mods";
 	const ENABLE = "PUT /v1/workspaces/{ws}/mods/{mod}/enabled";
 
-	test("a list that does not load says so; one that does is cut after eight built-in mods, and opens the rest", async () => {
+	test("a list that does not load says so; one that does shows every add-on", async () => {
 		const failed = new ModsListState("ws_1");
 		await failed.load();
 		expect(failed.error).toBeTruthy();
@@ -144,10 +142,7 @@ describe("the list's state", () => {
 		const list = new ModsListState("ws_1");
 		await list.load();
 		expect(list.loading).toBe(false);
-		expect(list.sections.builtIn).toHaveLength(8);
-		expect(list.sections.hidden).toHaveLength(3);
-		list.allBuiltIn = true;
-		expect(list.sections.builtIn).toHaveLength(11);
+		expect(list.sections.byYard).toHaveLength(11);
 		expect(list.find("m3")?.id).toBe("m3");
 		expect(list.find(null)).toBeNull();
 	});

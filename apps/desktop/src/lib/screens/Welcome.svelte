@@ -30,7 +30,7 @@
 	<Logo size={40} markOnly />
 	<div class="flex flex-col gap-2">
 		<h1 class="m-0 text-h1 font-bold">Yard is installed</h1>
-		<p class="m-0 text-(--text-2)">Add this computer to your workspace: use Yard from its terminal and, if you want, run workspaces and agents on it. In Get started this is the Computer step; signing in to an AI comes next.</p>
+		<p class="m-0 text-(--text-2)">Connect, then sign in or create your account in the browser. This computer becomes your first machine: your projects' files stay here and agents work here, each in its own container. Nothing goes to the cloud unless you turn it on.</p>
 	</div>
 
 	{#if connecting}

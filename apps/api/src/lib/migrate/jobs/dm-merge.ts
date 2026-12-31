@@ -3,12 +3,14 @@
  * merge into the oldest: every message moves to it, numbered again in the order they were written (ids, threads,
  * reactions and pins go with the rows), each member's read mark is carried over to the new numbering, and the other
  * DMs are archived with an alias to the one they became. Nothing is deleted, and a re-run finds nothing to merge.
+ * Where each moved message was (its DM and number before) is kept in `legacy_archive` (`conversation_message.origin`),
+ * so the old numbering is never lost.
  *
  * Attachments keep their paths (`uploads/messages/<old id>/…` in the old workspace's files): the API does not move
  * files, the runner owns them.
  */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { chat, conversation, conversationMember, conversationMessage, project } from "../../../db/schema/index.ts";
+import { chat, conversation, conversationMember, conversationMessage, legacyArchive, project } from "../../../db/schema/index.ts";
 import { addAliases } from "../../aliases.ts";
 import type { MigrationJob } from "../registry.ts";
 
@@ -56,6 +58,14 @@ export const dmMergeJob: MigrationJob = {
 					.where(inArray(conversationMessage.conversationId, ids))
 					.orderBy(asc(conversationMessage.createdAt), asc(conversationMessage.seq), asc(conversationMessage.id));
 				const renumbered = messages.map((m, i) => ({ ...m, next: i + 1 }));
+				// Where each message was, before it moves (keyed by message: a re-run adds none).
+				const origins = renumbered.filter((m) => m.conversationId !== target.id || m.seq !== m.next);
+				for (let i = 0; i < origins.length; i += 500) {
+					await tx
+						.insert(legacyArchive)
+						.values(origins.slice(i, i + 500).map((m) => ({ orgId, projectId: null, tableName: "conversation_message.origin", rowId: m.id, reason: "leftover" as const, data: { conversationId: m.conversationId, seq: m.seq, mergedInto: target.id } })))
+						.onConflictDoNothing();
+				}
 				// Through negative numbers, so the (conversation, seq) unique never sees two rows with the same seq.
 				if (renumbered.length) {
 					const values = sql.join(

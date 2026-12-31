@@ -1,0 +1,21 @@
+{
+  "id": "file",
+  "title": "Feedback",
+  "slot": "files.view",
+  "data": {
+    "open": { "query": { "kind": "feedback", "where": { "Status.state": ["new", "seen", "in_progress"] }, "limit": 5 } }
+  },
+  "body": [
+    {
+      "stack": { "gap": "sm", "children": [
+        { "row": { "gap": "sm", "align": "between", "children": [
+          { "text": { "text": "Open feedback", "weight": "semibold" } },
+          { "text": { "text": "{{ len(open) }}", "style": "small", "tone": "muted" } }
+        ] } },
+        { "list": { "rows": "open", "title": "Title.text", "subtitle": "Tags.tags", "status": "Status.state", "empty": "No open feedback in this project." } },
+        { "text": { "text": "Drag a row onto an item to attach it", "style": "small", "tone": "muted" } }
+      ] },
+      "when": "$entity.kind == 'file'"
+    }
+  ]
+}

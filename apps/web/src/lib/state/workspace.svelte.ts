@@ -619,6 +619,15 @@ export function provideSession(current: () => WorkspaceSession | null): void {
  * its workspace is loaded and are recreated when the workspace changes, so
  * the value can be read once at component setup.
  */
+/**
+ * The getter of the surrounding session, for a part drawn before the session is there (a mod's page under a project,
+ * whose session `projectSession` starts with the page): it returns null until then, and null with no session around.
+ */
+export function sessionGetter(): () => WorkspaceSession | null {
+	const current = getContext<(() => WorkspaceSession | null) | undefined>(SESSION);
+	return () => current?.() ?? null;
+}
+
 export function useSession(): WorkspaceSession {
 	const session = getContext<(() => WorkspaceSession | null) | undefined>(SESSION)?.();
 	if (!session) throw new Error("useSession() must be called under the workspace layout");

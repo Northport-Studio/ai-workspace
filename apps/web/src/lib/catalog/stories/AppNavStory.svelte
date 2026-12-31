@@ -155,7 +155,8 @@
 	<span class="mt-2 block text-(length:--text-sm)/(--lh) text-(--text-2)">Last pick: {event}</span>
 {:else if kind === "TopNav"}
 	<!-- The bar spans the frame, as it spans a page; shrunk to its content it squeezed the switcher under the logo. -->
-	<div class="w-full min-w-0 rounded-(--r-3) border border-line">
+	<!-- Under a desktop window's width the full bar keeps that width and the frame scrolls, so the bar is never clipped. -->
+	<div class={["w-full min-w-0 rounded-(--r-3) border border-line", variant === "full" && "max-lg:overflow-x-auto max-lg:*:min-w-240"]}>
 		{#if variant === "full"}
 			<TopNav homeHref="#TopNav" onsearch={() => (event = "Search")}>
 				{#snippet switchers()}

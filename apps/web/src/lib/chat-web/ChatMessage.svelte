@@ -5,10 +5,12 @@
 	 * swaps the text for a box: Enter saves, Esc leaves it.
 	 */
 	import type { ConversationMessageDto } from "@yard/shared/contract";
-	import { AttachmentCard, Avatar, Badge, MessageHoverBar, Popover, QUICK_REACTIONS, ReactionBar, ThreadSummary } from "@yard/shared/ui";
+	import { AttachmentCard, Avatar, Badge, Button, MessageHoverBar, Popover, QUICK_REACTIONS, ReactionBar, SharedCard, ThreadSummary } from "@yard/shared/ui";
 	import AgentReply from "#lib/chat/AgentReply.svelte";
 	import { messageFileName } from "#lib/messages/messages.svelte.ts";
 	import { clock } from "./chat-model.ts";
+	import ChatRunCard from "./ChatRunCard.svelte";
+	import { agentChoices, runRefs, sharedRefs, type MessageCards } from "./message-cards.ts";
 
 	interface Props {
 		message: ConversationMessageDto;
@@ -39,13 +41,27 @@
 		onopenfile?: (path: string) => void;
 		/** A search hit or a pin just opened here: marked for a moment. */
 		found?: boolean;
+		/** Run cards, Shared from Inbox and an agent's choice buttons; without it the text shows alone. */
+		cards?: MessageCards;
 	}
 
-	let { found = false, message, cont = false, mine, root = false, threadOpen = false, threadHref, editing = false, fileSrc, attachmentKind, onreact, onreply, onask, onlink, onitem, oncopy, onpin, onunread, onedit, ondelete, oneditstart, onopenfile }: Props = $props();
+	let { cards, found = false, message, cont = false, mine, root = false, threadOpen = false, threadHref, editing = false, fileSrc, attachmentKind, onreact, onreply, onask, onlink, onitem, oncopy, onpin, onunread, onedit, ondelete, oneditstart, onopenfile }: Props = $props();
 
 	let reactAt = $state<HTMLElement | null>(null); // ui-state: the Add reaction picker's anchor
 	let draft = $state(""); // ui-state: the edit box's text while editing
 	const deleted = $derived(!!message.deletedAt);
+	// What the line carries besides its text: shared Inbox threads, runs, an agent's question as buttons.
+	const shared = $derived(cards ? sharedRefs(message.body) : { shared: [], text: message.body });
+	const choices = $derived(cards && message.byAgent ? agentChoices(shared.text) : null);
+	const shown = $derived(choices?.text ?? shared.text);
+	const runs = $derived(cards ? runRefs(message.body) : []);
+	let chosen = $state<string | null>(null); // ui-state: the choice just sent (the buttons stop)
+
+	async function choose(option: string) {
+		if (!cards || chosen) return;
+		chosen = option;
+		if (!(await cards.choose(option))) chosen = null;
+	}
 
 	function startEdit() {
 		draft = message.body;
@@ -92,8 +108,29 @@
 			<textarea class="p-input edit" rows="2" aria-label="Edit message" bind:value={draft} onkeydown={editKey} use:focus></textarea>
 			<p class="p-c3 hint">Enter saves · Esc cancels</p>
 		{:else}
-			{#if message.body}<AgentReply text={message.body} />{/if}
+			{#if shown}<AgentReply text={shown} />{/if}
 			{#if message.editedAt}<span class="p-c3 edited">(edited)</span>{/if}
+			{#if cards}
+				{#each shared.shared as s (s.thread)}
+					<SharedCard from="Inbox" title={s.title} summary={s.summary} source={s.from} time={clock(message.createdAt)} href={cards.inboxHref(s.thread)}>
+						{#snippet actions()}
+							<Button size="sm" variant="ghost" icon="external-link" href={cards.inboxHref(s.thread)}>Open source</Button>
+							<Button size="sm" variant="ghost" icon="circle-dot" onclick={onitem}>Make an issue</Button>
+						{/snippet}
+					</SharedCard>
+				{/each}
+				{#each runs as id (id)}
+					{@const run = cards.run(id)}
+					<ChatRunCard {run} href={run ? cards.runHref(run) : null} playtestHref={run ? cards.playtestHref(run) : null} />
+				{/each}
+				{#if choices}
+					<div class="p-hstack choices" role="group" aria-label={choices.question}>
+						{#each choices.options as option, i (option)}
+							<Button size="sm" variant={i === 0 ? "secondary" : "ghost"} disabled={!!chosen} pressed={chosen === option} onclick={() => void choose(option)}>{option}</Button>
+						{/each}
+					</div>
+				{/if}
+			{/if}
 		{/if}
 		{#if !deleted && message.attachments.length}
 			<div class="files">
@@ -154,6 +191,10 @@
 	.quick {
 		display: flex;
 		gap: 2px;
+	}
+	.choices {
+		flex-wrap: wrap;
+		margin-top: 6px;
 	}
 	.quick button {
 		font-size: var(--text-lg);

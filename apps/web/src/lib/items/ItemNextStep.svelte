@@ -94,6 +94,29 @@
 		margin-top: var(--s1);
 		font-size: var(--text-sm);
 	}
+	/* A phone: the banner stacks, its words over its buttons, instead of squeezing the words beside them. */
+	@media (max-width: 640px) {
+		.next {
+			padding: var(--s2) var(--s2) 0;
+		}
+		.next :global([data-next-step]) {
+			flex-wrap: wrap;
+		}
+		.next :global([data-next-step] > span:has([data-next-text])) {
+			flex-basis: 100%;
+		}
+		.next :global([data-next-step] [data-next-text]) {
+			display: block;
+			-webkit-line-clamp: unset;
+			line-clamp: unset;
+		}
+		.next :global([data-next-step] [data-next-action]) {
+			flex: 1;
+		}
+		.next :global([data-next-step] [data-next-action] .p-btn) {
+			flex: 1;
+		}
+	}
 	.err {
 		display: flex;
 		align-items: center;

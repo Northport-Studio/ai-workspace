@@ -1,6 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { DeployRequest, HostedApp, RunnerTile } from "@yard/shared/contract";
+import { appsChrome } from "./apps-chrome.ts";
 import { DeployState, type Schedule } from "./deploy.svelte.ts";
 import type { HostingClient } from "./hosted-client.ts";
 import { HostedAppsState } from "./hosted.svelte.ts";
@@ -228,5 +229,103 @@ describe("DeployState", () => {
 		expect(d.error).toContain("runner went away");
 		expect(d.steps).toEqual([]);
 		expect(d.busy).toBe(false);
+	});
+});
+
+describe("apps page gaps (w15)", () => {
+	const deploy = (id: string, startedAt: string, status: "live" | "failed" = "live") => ({ id, kind: "deploy" as const, status, runnerName: "box", sourceSha: "abc1234def", error: status === "failed" ? "out of disk" : null, startedBy: "Henrik", startedAt, finishedAt: null });
+
+	test("Delete stops a running app, puts it in the trash and takes it out of the list", async () => {
+		const calls: string[] = [];
+		const list = { apps: [app("shed"), app("cms", { status: "stopped" })], runners: RUNNERS, domain: "northport.run" };
+		const hosted = new HostedAppsState(() => ({ org: "o1", project: "p1" }), {
+			client: fake({ projectApps: async () => list, stop: async (id) => (calls.push(`stop:${id}`), app(id, { status: "stopped" })), trash: async (id) => void calls.push(`trash:${id}`) }),
+		});
+		await hosted.load();
+		hosted.select("shed");
+		hosted.askDelete(hosted.apps[0]!);
+		expect(await hosted.remove()).toBe(true);
+		hosted.askDelete(hosted.apps[0]!);
+		await hosted.remove();
+		expect(calls).toEqual(["stop:shed", "trash:shed", "trash:cms"]);
+		expect(hosted.apps).toEqual([]);
+		expect(hosted.selected).toBeNull();
+		expect(hosted.deleting).toBeNull();
+	});
+
+	test("Recent deploys: every app's, newest first, a few rows; an app whose history fails is skipped", async () => {
+		const list = { apps: [app("shed"), app("cms"), app("gone")], runners: RUNNERS, domain: "northport.run" };
+		const history: Record<string, ReturnType<typeof deploy>[]> = {
+			shed: [deploy("s1", "2026-12-30T04:30:00Z"), deploy("s0", "2026-12-20T04:30:00Z")],
+			cms: [deploy("c1", "2026-12-30T09:12:00Z", "failed")],
+		};
+		const hosted = new HostedAppsState(() => ({ org: "o1", project: "p1" }), {
+			client: fake({ projectApps: async () => list, deploys: async (id) => (history[id] ? { deploys: history[id]! } : Promise.reject(new Error("gone"))) }),
+		});
+		await hosted.load();
+		await hosted.loadRecent(12, 2);
+		expect(hosted.recent.map((r) => [r.app.id, r.entry.id])).toEqual([
+			["cms", "c1"],
+			["shed", "s1"],
+		]);
+		expect(hosted.recentLoading).toBe(false);
+	});
+
+	test("Project and build: a new demo builds the project's repo at its default branch; a deploy again keeps its own source until a branch is picked", async () => {
+		const client = fake({
+			repos: async () => [{ repo: { id: "r1", slug: "shed-game", defaultBranch: "main" } }] as never,
+			branches: async () => ({ branches: ["main", "feat/remap"], current: "main", details: [{ name: "main", commit: "1111111aaa", date: "", subject: "Ship it" }, { name: "feat/remap", commit: "2222222bbb", date: "", subject: "Remap" }] }),
+		});
+		const d = new DeployState(() => ({ org: "o1", project: "p1", domain: "northport.run", runners: RUNNERS }), { client, schedule: () => () => {} });
+		d.start();
+		await tick();
+		await tick();
+		expect(d.repo).toBe("shed-game");
+		expect(d.build?.commit).toBe("1111111aaa");
+		d.setTitle("Shed");
+		expect(d.body()).toMatchObject({ repo: "shed-game", ref: "main" });
+		d.start(app("shed"));
+		await tick();
+		await tick();
+		expect(d.body().repo).toBeUndefined();
+		d.setRef("feat/remap");
+		expect(d.body()).toMatchObject({ repo: "shed-game", ref: "feat/remap" });
+		expect(d.build?.subject).toBe("Remap");
+	});
+});
+
+describe("apps page chrome (w15)", () => {
+	test("status groups filter the list; the sidebar, CPU foot and status item follow the apps", async () => {
+		const apps = [app("a"), app("b", { status: "deploying" }), app("c", { status: "crashing", projectId: "p2", projectName: "Harbor" }), app("d", { status: "stopped" }), app("e", { status: "waiting", runsOn: null })];
+		const s = new HostedAppsState(() => ({ org: "o1", project: null }), { client: fake({ orgApps: async () => ({ apps, runners: RUNNERS, domain: null }) }) });
+		await s.load();
+		expect(s.groups).toEqual({ live: 2, failing: 1, stopped: 1, waiting: 1 });
+		s.filterGroup("failing");
+		expect(s.shown.map((a) => a.id)).toEqual(["c"]);
+		s.filterGroup("failing");
+		expect(s.shown).toHaveLength(5);
+
+		const picked: string[] = [];
+		const c = appsChrome({
+			apps: s.apps,
+			runners: s.runners,
+			groups: s.groups,
+			group: null,
+			runner: null,
+			projects: [{ id: "p1", href: "/o/SHED/apps", hue: 5 }],
+			crashingOf: (id) => s.counts(id).crashing,
+			onGroup: (g) => picked.push(g),
+			onRunner: (r) => picked.push(r),
+		});
+		expect(c.sections?.map((x) => x.label)).toEqual(["Status", "Runners", "By project"]);
+		const [status, runners, projects] = c.sections ?? [];
+		expect(status?.rows.map((r) => r.count)).toEqual([2, 1, 1, 1]);
+		expect(runners?.rows.map((r) => [r.label, r.count, r.status])).toEqual([["box", "1 crashing", "warn"], ["gpu", "offline", undefined], ["cold", "1 app", "ok"]]);
+		expect(projects?.rows.map((r) => [r.label, r.count, r.href ?? null])).toEqual([["Shed", 4, "/o/SHED/apps"], ["Harbor", 1, null]]);
+		expect(c.foot?.[0]).toMatchObject({ label: "box", count: "40% CPU" });
+		expect(c.items?.[0]).toMatchObject({ label: "2 live · 1 crashing", tone: "err" });
+		c.items?.[0]?.onpress?.();
+		expect(picked).toEqual(["failing"]);
+		expect(appsChrome({ apps: [], runners: [], groups: s.groups, group: null, runner: null, projects: null, crashingOf: () => 0, onGroup: () => {}, onRunner: () => {} })).toEqual({});
 	});
 });

@@ -1,9 +1,10 @@
 /**
- * `yard mod …` and `yard feature …`: a workspace's mods from a terminal, through the API's mod routes
- * (docs/public/mods/). A feature is any mod whose `mod.json` names it under `feature`: turning it off is turning those mods off.
+ * `yard mod …` and `yard feature …`: a project's mods (add-ons: integrations and custom additions) through the API's
+ * mod routes (docs/public/mods/), and Yard's switchable features (calendar, insights, feedback, preview; spec D5)
+ * through Settings › Features' routes (docs/public/features/features.md). Features are part of Yard, not mods.
  * Connecting a mod's OAuth service needs a browser session (an API key may not), so `yard mod connect` opens its setup page.
  */
-import { FEATURE_DEFS, FEATURES, featureMods, type FeatureKey } from "@yard/shared/mod";
+import { ALWAYS_ON, FEATURE_DEFS, FEATURES, type FeatureKey } from "@yard/shared/mod";
 import { explain, type Session, session, unwrap } from "./api.ts";
 import { openBrowser } from "./login.ts";
 import { arg, fail, has, positionals, say } from "./util.ts";
@@ -11,7 +12,7 @@ import { currentWorkspace, orgOf, projectIdOf } from "./workspace.ts";
 
 const VALUE_FLAGS = ["server", "api", "org", "workspace", "project", "for", "param", "ref", "mod", "feedback", "run", "entity", "webhook", "note"];
 const USAGE = `usage:
-  yard mod list [--project <slug>] [--json]           Every mod you can see here, and whether it is on
+  yard mod list [--project <slug>] [--json]           Every mod (add-on) you can see here, and whether it is on
   yard mod reload [--project <slug>] [--json]         Read a project's .yard/mods again now (every project's, without one)
   yard mod show <mod> [--json]                        Its version, source, where it is on, its drafts and problems
   yard mod on|off <mod> [--for workspace|project|me|org] [--project <slug>]
@@ -29,9 +30,11 @@ const USAGE = `usage:
   yard mod remove <mod>                               Remove a mod installed from GitHub
 The workspace is --workspace <slug|ws_…>, or $YARD_WORKSPACE inside a workspace's box.`;
 const FEATURE_USAGE = `usage:
-  yard feature list [--json]                          Yard's features, the mods here that are each, and whether it is on
-  yard feature on|off <feature> [--for workspace|org] Turn one on or off: ${FEATURES.join(", ")}
-The workspace is --workspace <slug|ws_…>, or $YARD_WORKSPACE inside a workspace's box.`;
+  yard feature list [--json]                          Yard's switchable features, and whether each is on here
+  yard feature on|off <feature> [--for project|org]   Turn one on or off: ${FEATURES.join(", ")} (default: this project)
+  yard feature inherit <feature>                      Take this project's own switch away: it follows the org again
+${ALWAYS_ON.join(", ")} are always on. Off hides a feature's places, commands, agent tools and inbox sources; nothing it kept is removed.
+The project is --workspace <slug|ws_…>, or $YARD_WORKSPACE inside a workspace's box.`;
 
 /** Every value of a repeated flag (`--param a=1 --param b=2`). */
 export function flagValues(name: string): string[] {
@@ -290,42 +293,36 @@ export function featureCommand(): Promise<number> {
 			return action ? 0 : 1;
 		}
 		const s = await session();
-		const ws = (await currentWorkspace(s)).id;
+		const project = await currentWorkspace(s);
+		const org = project.orgId;
 		if (action === "list" || action === "ls") {
-			const [data, list] = await Promise.all([unwrap(s.client.GET("/v1/workspaces/{ws}/active-mods", { params: { path: { ws } } })), unwrap(s.client.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws }, query: {} } }))]);
-			const off = new Set<string>(data.featuresOff);
-			const rows = FEATURES.map((key) => {
-				const claims = featureMods(list.mods, key);
-				return { feature: key, name: FEATURE_DEFS[key].name, mods: claims.map((m) => m.id), on: !off.has(key), builtIn: builtInto(claims) };
-			});
+			const { features } = await unwrap(s.client.GET("/v1/orgs/{org}/features", { params: { path: { org }, query: { project: project.id } } }));
+			const rows = features.map((f) => ({ feature: f.key, name: f.name, on: f.enabled, org: f.org, project: f.project }));
 			if (has("json")) say(JSON.stringify(rows, null, 2));
-			else for (const r of rows) say(`${r.on ? "on " : "off"}  ${r.feature.padEnd(12)} ${r.name.padEnd(16)} ${r.builtIn ? `(part of ${r.builtIn})` : r.mods.length ? `(mod ${r.mods.join(", ")})` : "(no mod here)"}`);
+			else {
+				for (const r of rows) say(`${r.on ? "on " : "off"}  ${r.feature.padEnd(12)} ${r.name.padEnd(12)} ${r.project === null ? `(as the org: ${r.org ? "on" : "off"})` : "(this project's own switch)"}`);
+				say(`always on: ${ALWAYS_ON.join(", ")}`);
+			}
 			return 0;
 		}
-		if (action !== "on" && action !== "off") {
+		if (action !== "on" && action !== "off" && action !== "inherit") {
 			say(FEATURE_USAGE);
 			return 1;
 		}
-		const { mods } = await unwrap(s.client.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws }, query: {} } }));
-		// A feature by its key or name, or by the id of a mod here that is it.
-		const key = FEATURES.find((f) => f === name || FEATURE_DEFS[f].name.toLowerCase() === name?.toLowerCase() || mods.some((m) => m.id === name && m.feature === f)) as FeatureKey | undefined;
-		if (!key) throw new Error(`which feature? One of ${FEATURES.join(", ")}`);
-		const all = featureMods(mods, key);
-		if (!all.length) throw new Error(`no mod here is ${FEATURE_DEFS[key].name}; add one (yard mod add) first`);
-		// A feature folded into a core app (plan O59) stays on: only its own copies here still turn.
-		const app = builtInto(all);
-		if (app) throw new Error(`${FEATURE_DEFS[key].name} is part of ${app} now: it can't be turned on or off`);
-		const claims = all.filter((m) => !m.foldedInto);
-		const scope = scopeOf(arg("for"), ["workspace", "org"]);
-		// Off: every mod that is it. On: the one named, or the first (one of this workspace's own before Yard's).
-		const turn = action === "off" ? claims : [claims.find((m) => m.id === name) ?? claims[0]!];
-		for (const mod of turn) await unwrap(s.client.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws, mod: mod.id } }, body: { scope, enabled: action === "on" } }));
-		say(`${FEATURE_DEFS[key].name} is ${action} for ${scopeLabel(scope)} (${turn.map((m) => m.id).join(", ")}).`);
+		// A feature by its key or its name.
+		const key = FEATURES.find((f) => f === name || FEATURE_DEFS[f].name.toLowerCase() === name?.toLowerCase()) as FeatureKey | undefined;
+		if (!key) {
+			if (name && (ALWAYS_ON as readonly string[]).includes(name)) throw new Error(`${name} is always on: it has no switch`);
+			throw new Error(`which feature? One of ${FEATURES.join(", ")}`);
+		}
+		const given = arg("for") ?? "project";
+		if (given !== "project" && given !== "workspace" && given !== "org") throw new Error("--for is project or org");
+		const forOrg = given === "org";
+		if (action === "inherit" && forOrg) throw new Error("inherit is for a project: it follows the org again");
+		const enabled = action === "inherit" ? null : action === "on";
+		await unwrap(s.client.PUT("/v1/orgs/{org}/features/{feature}", { params: { path: { org, feature: key } }, body: { enabled, project: forOrg ? null : project.id } }));
+		const where = forOrg ? "the org" : "this project";
+		say(action === "inherit" ? `${FEATURE_DEFS[key].name} follows the org again here.` : `${FEATURE_DEFS[key].name} is ${action} for ${where}.${action === "off" ? " Nothing it kept was removed." : ""}`);
 		return 0;
 	});
-}
-
-/** The core app a feature is part of, when every mod here that is it was folded into one; else null. */
-function builtInto(claims: { foldedInto?: string | null }[]): string | null {
-	return claims.length && claims.every((m) => m.foldedInto) ? (claims[0]!.foldedInto ?? null) : null;
 }

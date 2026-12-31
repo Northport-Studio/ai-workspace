@@ -2,7 +2,7 @@
 	import type { Snippet } from "svelte";
 	import { Resize, StatusBar, StatusItem, type IconName } from "@yard/shared/ui";
 	import { SIDEBAR } from "./frame.svelte.ts";
-	import { phoneMore, phoneTabs, placeById } from "./places.ts";
+	import { pageOfPath, phoneMore, phoneTabs, placeById } from "./places.ts";
 	import PhoneShell from "./phone/PhoneShell.svelte";
 	import { backOf, moreRows, type PhoneTabLink } from "./phone/phone.svelte.ts";
 	import Rail from "./Rail.svelte";
@@ -48,14 +48,20 @@
 		/** The rail's hover cards (`rail-hover.svelte.ts`), and what each draws by app id. */
 		railHover?: RailHover;
 		railCard?: Snippet<[string]>;
+		/** Runs a shell command, for the sidebar (its New, the org menu, the search field). */
+		onrun?: (id: string) => void;
+		/** A command's key as this machine writes it. */
+		keysOf?: (id: string) => string | undefined;
+		/** The org's computers online, for the sidebar's foot. */
+		machines?: { online: number; total: number } | null;
 	}
 
-	let { shell, pathname, children, panes, rightPanel, rightWidth = 360, bottom, status, top, statusBar, overlays, contained = false, onsearch, fab = null, railHover, railCard }: Props = $props();
+	let { shell, pathname, children, panes, rightPanel, rightWidth = 360, bottom, status, top, statusBar, overlays, contained = false, onsearch, fab = null, railHover, railCard, onrun, keysOf, machines = null }: Props = $props();
 
 	const frame = $derived(shell.frame);
 	const mode = $derived(frame.mode);
-	// The sidebar mod off (`featuresOff` has `sidebar`): no sidebar at all, docked, flyout or the phone's drawer.
-	const sidebarOn = $derived(frame.parts.sidebar);
+	// The sidebar is always on (spec D5): docked, as the flyout or as the phone's drawer.
+	const sidebarOn = true;
 	const docked = $derived(frame.sidebarDocked);
 	const statusRow = $derived(frame.statusBar);
 
@@ -70,9 +76,10 @@
 
 	// The phone (F46): its tabs, the More sheet's rows (places, then mods' phone rows), and Back below an app's page.
 	const app = $derived(shell.app ?? "home");
-	const title = $derived(placeById(app)?.label ?? "Yard");
+	// A place's name, else the page's (Settings, Mods, Pinned, History); "Yard" only off the shell's pages.
+	const title = $derived(placeById(shell.app ?? "")?.label ?? pageOfPath(pathname, shell.slug)?.label ?? placeById(app)?.label ?? "Yard");
 	const tabs: PhoneTabLink[] = $derived(phoneTabs().map((p) => ({ id: p.id, label: p.label, icon: p.icon, href: shell.hrefOf(p.id), count: p.count ? shell.count(p.id) || undefined : undefined })));
-	const more = $derived(moreRows(phoneMore(), (id) => shell.hrefOf(id), shell.mods.phoneRows, app));
+	const more = $derived(moreRows(phoneMore(shell.frame.featuresOff), (id) => shell.hrefOf(id), shell.mods.phoneRows, app));
 	const phoneCurrent = $derived(phoneTabs().some((p) => p.id === app) ? app : phoneMore().some((p) => p.id === app) ? "more" : null);
 	const back = $derived(app === "home" ? null : backOf(pathname, shell.hrefOf(app).split("?")[0]!));
 	// ui-state: the phone's More sheet is open
@@ -98,9 +105,9 @@
 {/snippet}
 
 {#snippet sidebar(style?: string)}
-	<Sidebar {shell} {pathname} {style} />
+	<Sidebar {shell} {pathname} {style} run={onrun} {keysOf} {machines} />
 {/snippet}
-{#snippet phoneSidebar()}<Sidebar {shell} {pathname} />{/snippet}
+{#snippet phoneSidebar()}<Sidebar {shell} {pathname} run={onrun} {keysOf} {machines} />{/snippet}
 
 {#if mode === "phone"}
 	<PhoneShell
@@ -118,6 +125,7 @@
 		sidebar={sidebarOn ? phoneSidebar : undefined}
 		{onsearch}
 		{fab}
+		ask={fab}
 		{contained}
 	>
 		{@render body()}

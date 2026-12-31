@@ -2,8 +2,9 @@
  * The project home's pure parts (plan O, O7 and O53): what `#m-run`, `#m-tree` and `#m-branch-new` offer, the cycle's
  * progress, where each row links, and what a run target says. No state; `project-home.svelte.ts` holds that.
  */
-import type { ProjectHome, ProjectHomeApp, ProjectHomeMachine, ProjectHomeWorktree } from "@yard/shared/contract";
+import { PROJECT_COLOURS, type ProjectHome, type ProjectHomeApp, type ProjectHomeMachine, type ProjectHomeWorktree } from "@yard/shared/contract";
 import type { IconName } from "@yard/shared/ui/icons.ts";
+import type { ChromeEntries, SidebarRow } from "#lib/shell/panel/slots.svelte.ts";
 
 export type RunChoice = "local" | "box" | "playtest" | "deploy";
 
@@ -104,6 +105,9 @@ export function homeLinks(org: string, key: string) {
 		newItem: `${base}/items?new=1`,
 		item: (ref: string) => `${base}/items/${ref}`,
 		docs: `${base}/docs`,
+		newDoc: `${base}/docs?new=1`,
+		chat: (conversation: string) => `/${org}/chat/${conversation}`,
+		project: (other: { key: string | null; slug: string }) => `/${org}/${other.key ?? other.slug}`,
 		doc: (path: string) => `${base}/docs/${encodeURIComponent(slugOf(path))}`,
 		prototypes: `${base}/prototypes`,
 		prototype: (path: string) => `${base}/prototypes/${encodeURIComponent(slugOf(path))}`,
@@ -129,3 +133,68 @@ export function endsOn(day: string): string {
 	const d = new Date(`${day}T00:00:00`);
 	return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
+
+/** A project's colour as Pane's label hue (`p-hue<n>`): red is 1 … grey is 9; null when it has none. */
+export function hueOfColour(colour: string | null | undefined): number | null {
+	const at = (PROJECT_COLOURS as readonly string[]).indexOf(colour ?? "");
+	return at < 0 ? null : at + 1;
+}
+
+type Activity = ProjectHome["activity"][number];
+export type ActivityFilter = "all" | Activity["kind"];
+
+/** What the Activity card's filter offers. */
+export const ACTIVITY_FILTERS: readonly { id: ActivityFilter; label: string; icon: IconName }[] = [
+	{ id: "all", label: "Everything", icon: "activity" },
+	{ id: "item", label: "Items", icon: "circle-dot" },
+	{ id: "doc", label: "Docs", icon: "file-text" },
+	{ id: "prototype", label: "Prototypes", icon: "layout-template" },
+	{ id: "app", label: "Apps", icon: "app-window" },
+	{ id: "link", label: "Mentions from other projects", icon: "link" },
+];
+
+export const filterActivity = (rows: readonly Activity[], filter: ActivityFilter): Activity[] => (filter === "all" ? [...rows] : rows.filter((a) => a.kind === filter));
+
+/** The verb of an activity line, after its actor: "mentioned", "is working on", "edited". */
+export function activityVerb(a: Pick<Activity, "kind" | "actor">): string {
+	if (a.kind === "link") return "mentioned";
+	if (a.kind === "item") return a.actor?.kind === "agent" ? "is working on" : "updated";
+	if (a.kind === "doc") return "edited";
+	return a.kind === "prototype" ? "updated prototype" : "changed app";
+}
+
+/** A doc's or prototype's meta line: "Sam · for SHED-4 · 2h ago" (the parts it has). */
+export function objectMeta(o: { author: { name: string } | null; madeFor: string | null }, ago: string): string {
+	return [o.author?.name, o.madeFor ? `for ${o.madeFor}` : null, ago].filter(Boolean).join(" · ");
+}
+
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/**
+ * The project home's part of the chrome (round-3 project, cross-screen gaps 1 and 2): the sidebar's counts per app,
+ * "Repos · N" with each repo's worktrees, "Shared from the org" (the project's channel), and the status bar's
+ * "N worktrees in M repos" and "Demo live on <machine>". `open` follows a status item.
+ */
+export function homeChrome(home: ProjectHome, links: ReturnType<typeof homeLinks>, open: (href: string) => void): ChromeEntries {
+	const live = home.apps.find((a) => a.status === "live");
+	// The project's places and their counts are the shell's own Home nav; this adds only what that nav lacks.
+	const repos: SidebarRow[] = home.repos.map((r) => {
+		const trees = home.worktrees.filter((t) => t.repo === r.slug).length;
+		return { key: `repo:${r.id}`, label: r.slug, icon: "folder-git-2", href: links.code(), count: trees ? plural(trees, "tree") : undefined };
+	});
+	const shared: SidebarRow[] = home.channel ? [{ key: "channel", label: home.channel.name, icon: "hash", href: links.chat(home.channel.id) }] : [];
+	const inRepos = new Set(home.worktrees.map((t) => t.repo)).size;
+	return {
+		sections: [
+			...(repos.length ? [{ key: "project-home.repos", label: `Repos · ${repos.length}`, rows: repos }] : []),
+			...(shared.length ? [{ key: "project-home.shared", label: "Shared from the org", rows: shared }] : []),
+		],
+		items: [
+			...(home.worktrees.length ? [{ key: "project-home.trees", label: `${plural(home.worktrees.length, "worktree")} in ${plural(inRepos, "repo")}`, icon: "folder-tree" as const, onpress: () => open(links.code()) }] : []),
+			...(live ? [{ key: "project-home.demo", label: live.runsOn ? `Demo live on ${live.runsOn.name}` : "Demo live", icon: "app-window" as const, tone: "ok" as const, onpress: () => open(links.app(live.id)) }] : []),
+		],
+	};
+}
+
+/** Items a person can start work on from the card: not yet started and nobody on them. */
+export const canStart = (i: ProjectHome["items"]["rows"][number]): boolean => !i.assignee && (i.status === "queued" || i.status === "planned");

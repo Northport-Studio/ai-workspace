@@ -7,6 +7,7 @@
 	import { BottomSheet } from "@yard/shared/ui";
 	import AutomationInspector from "#lib/automations/AutomationInspector.svelte";
 	import AutomationsList from "#lib/automations/AutomationsList.svelte";
+	import { medianSeconds, runBars } from "#lib/automations/automations.svelte.ts";
 	import RunDetail from "#lib/automations/RunDetail.svelte";
 	import { runStepRows } from "#lib/automations/run-detail.svelte.ts";
 
@@ -93,7 +94,6 @@
 	function runRow(id: string, status: AutomationRun["status"], min: number): AutomationRun {
 		return { id, automationId: RELEASE.id, status, health: null, test: false, trigger: "tag v1.4.0", waitingFor: null, error: status === "failed" ? "Post to #releases failed" : null, steps: [], startedAt: at(min), finishedAt: status === "waiting" ? null : at(min + 2) };
 	}
-	const CHART = { x: ["Dec 28", "Dec 29", "Dec 30"], seconds: [96, 120, null], failed: [0] };
 </script>
 
 <div class="phone">
@@ -103,11 +103,11 @@
 		</div>
 	{:else}
 		<div class="pad">
-			<AutomationsList automations={LIST} selected={view === "sheet" ? RELEASE.id : null} {now} compact onselect={noop} onrun={noop} ontoggle={noop} />
+			<AutomationsList groups={[{ project: null, automations: LIST }]} selected={view === "sheet" ? RELEASE.id : null} {now} compact onselect={noop} onrun={noop} ontoggle={noop} />
 		</div>
 		{#if view === "sheet"}
 			<BottomSheet label={RELEASE.title} onclose={noop} inline autofocus={false} class="autos-sheet">
-				<AutomationInspector automation={RELEASE} runs={RUNS} chart={CHART} ownerName="Henrik" runnerName="box-eu-2" filesHref="#" {now} onrun={noop} ontest={noop} ontoggle={noop} onmove={noop} onclose={noop} runHref={(id) => `#${id}`} />
+				<AutomationInspector automation={RELEASE} runs={RUNS} bars={runBars(RUNS)} median={medianSeconds(RUNS)} ownerName="Henrik" runnerName="box-eu-2" filesHref="#" {now} onrun={noop} ontest={noop} ontoggle={noop} onmove={noop} onclose={noop} runHref={(id) => `#${id}`} />
 			</BottomSheet>
 		{/if}
 	{/if}

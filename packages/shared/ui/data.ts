@@ -4,6 +4,6 @@ export { columnCards, moveCard, overWip, focusMove, liftMove, type KanbanColumn,
 export { default as DataGrid } from "./data/DataGrid.svelte";
 export { columnWidth, gridMove, moveColumn, nextSort, orderColumns, pinOffsets, sortRows, visibleWindow, type GridCell, type GridColumn, type GridSort } from "./data/grid.ts";
 export { default as Chart } from "./data/Chart.svelte";
-export { niceTicks, linePath, areaPath, stackValues, yDomain, donutArcs, type ChartKind, type ChartColor, type ChartSeries as ChartSeriesData } from "./data/chart.ts";
+export { niceTicks, linePath, areaPath, stackValues, yDomain, donutArcs, type ChartKind, type ChartColor, type ChartAnnotation, type ChartSeries as ChartSeriesData } from "./data/chart.ts";
 export { default as Timeline } from "./data/Timeline.svelte";
 export { axisTicks, zoomRange, timelineMove, type TimelineLane, type TimelineEvent, type TimelineRange } from "./data/timeline.ts";

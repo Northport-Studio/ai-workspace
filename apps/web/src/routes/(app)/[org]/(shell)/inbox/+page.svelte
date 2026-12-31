@@ -8,6 +8,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
+	import { Icon } from "@yard/shared/ui";
 	import FoldersSheet from "#lib/inbox/FoldersSheet.svelte";
 	import InboxList from "#lib/inbox/InboxList.svelte";
 	import NewMessage from "#lib/inbox/NewMessage.svelte";
@@ -30,7 +31,7 @@
 			projects: () => (shell?.projects ?? []).map((p) => ({ id: p.id, key: p.key ?? null, name: p.name, hue: hueOf(p.colour) ?? 0 })),
 			people: () => orgs.members.map((m) => ({ id: m.userId, name: m.name })),
 			goto: (href) => void goto(href),
-			notify: (text, tone, undo) => void toasts.show(text, tone, undo ? { label: "Undo", icon: "undo-2", run: undo } : undefined),
+			notify: (text, tone, undo, open) => void toasts.show(text, tone, undo ? { label: "Undo", icon: "undo-2", run: undo } : open ? { label: open.label, icon: "message-square", run: open.run } : undefined),
 		}),
 	);
 
@@ -120,7 +121,10 @@
 		if (!t) return;
 		if (key === "archive") void inbox.archive(t.id);
 		else if (key === "read" || key === "unread") void inbox.mark(t.id, key);
-		else if (key === "reply") inbox.replying = t.source === "mail";
+		else if (key === "reply" || key === "replyAll") {
+			inbox.replyMode = key === "replyAll" ? "all" : "reply";
+			inbox.replying = t.source === "mail";
+		}
 		else if (key === "snooze") void inbox.snooze(t.id, inbox.snoozeChoices(t.id).find((c) => c.id === "tomorrow")!);
 		else if (key === "done") void inbox.done(t.id);
 		else if (key === "link") document.querySelector<HTMLElement>("[data-thread-pane] .p-linkbar-add")?.click();
@@ -133,6 +137,10 @@
 <div class={["inbox", { open: !!inbox.currentId, phone }]} data-inbox>
 	<div class="col">
 		<InboxList {inbox} {rulesHref} {phone} onnew={() => (composing = true)} onfolders={() => (foldersOpen = true)} onfolder={(id) => void goto(hrefOf(viewById(search.get("view")).id, id))} />
+		{#if phone && !inbox.selected.size}
+			<!-- Above the shell's Ask button, which sits over the tab bar's right end. -->
+			<button type="button" class="p-fab compose" aria-label="New message" data-tip="New message" onclick={() => (composing = true)} data-inbox="new"><Icon name="square-pen" class="p-i" /></button>
+		{/if}
 	</div>
 	<div class="read">
 		<ThreadPane {inbox} {phone} />
@@ -154,6 +162,7 @@
 		min-width: 0;
 	}
 	.col {
+		position: relative;
 		width: 448px;
 		flex: none;
 		min-height: 0;
@@ -178,6 +187,12 @@
 	}
 	.inbox.phone .read {
 		display: none;
+	}
+	.compose {
+		position: absolute;
+		right: 16px;
+		bottom: 72px;
+		border: 0;
 	}
 	.inbox.phone.open .col {
 		display: none;

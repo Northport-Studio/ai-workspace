@@ -119,4 +119,4 @@
 	{/each}
 </div>
 
-<PhoneMenu open={phoneOpen} product={PRODUCT_MENU} resources={resources} links={NAV_LINKS} version={YARD_VERSION} signIn={signedIn ? { label: "Open the app", href: "/app" } : SIGN_IN} download={DOWNLOAD} {mark} onclose={() => (phoneOpen = false)} />
+<PhoneMenu open={phoneOpen} product={PRODUCT_MENU} resources={resources} links={NAV_LINKS} version={YARD_VERSION} signIn={signedIn ? { label: "Open the app", href: "/app" } : SIGN_IN} download={DOWNLOAD} {mark} {status} ontheme={ontheme ? () => ontheme(nextTheme) : undefined} onclose={() => (phoneOpen = false)} />

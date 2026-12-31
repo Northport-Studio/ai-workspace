@@ -5,6 +5,7 @@
 	import { onMount } from "svelte";
 	import { RECOMMENDED, SIZES, SIZING_DOCS, SIZING_NOTE } from "@yard/shared";
 	import { Icon, Segmented, SizingTable } from "@yard/shared/ui";
+	import { askHref } from "#lib/docs/search.svelte.ts";
 	import { SITE } from "#lib/marketing/content.ts";
 	import { BACKUP, BILLING_ON, cellText, COMPARE, compareCsv, FAQ, FOOTNOTE, formatPrice, type Period, PERIODS, planCta, PLANS, priceNote, YEARLY_NOTE } from "#lib/marketing/pricing.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
@@ -17,6 +18,21 @@
 	onMount(() => site.start());
 
 	let period = $state<Period>("yearly"); // ui-state: the prices shown, monthly or yearly
+	let question = $state(""); // ui-state: the question typed in "Still deciding?" before Ask
+
+	// Ask goes the way the docs' Ask does: to the app with the question, through sign-in when signed out.
+	function askPlan(event?: SubmitEvent) {
+		event?.preventDefault();
+		const text = question.trim();
+		if (!text) return;
+		window.location.assign(askHref(`About Yard's plans (${SITE.url}/pricing): ${text}`, site.signedIn));
+	}
+	function askKey(event: KeyboardEvent) {
+		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+			event.preventDefault();
+			askPlan();
+		}
+	}
 
 	const sizes = SIZES.map((s) => ({ id: s.id, label: s.id === "minimum" ? "Minimum, 1 agent at a time" : `${s.label}, ${s.agentsAtOnce} agents`, cpus: s.cpus, memoryGb: s.memoryGb, diskGb: s.diskGb, strong: s.id === RECOMMENDED.id }));
 
@@ -44,7 +60,7 @@
 
 <Seo title={PAGES.pricing.title} description={PAGES.pricing.description} path={PAGES.pricing.path} {schema} />
 
-<SitePage current="/pricing" signedIn={site.signedIn} status={site.status.line} theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} page="pricing">
+<SitePage current="/pricing" heroDownload signedIn={site.signedIn} status={site.status.line} theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} page="pricing">
 	<section class="p-site-hero" aria-labelledby="pricing" style:padding-bottom="40px">
 		<div class="p-site-wrap">
 			{#if !BILLING_ON}<span class="p-site-pill"><span class="p-badge accent">Beta</span>Every plan is free while Yard is in beta</span>{/if}
@@ -93,7 +109,7 @@
 				<h2 class="p-site-h1" id="compare">Compare plans</h2>
 				<button type="button" class="p-btn" onclick={exportCsv} data-export-csv><Icon name="download" class="p-i" />Export CSV</button>
 			</div>
-			<div class="site-compare-wrap">
+			<div class="site-compare-wrap" role="region" aria-label="Plans compared" tabindex="0">
 				<table class="p-table p-site-compare" data-compare>
 					<thead>
 						<tr><th scope="col" style:width="40%">Feature</th>{#each PLANS as plan (plan.id)}<th scope="col" class={plan.featured ? "featured" : undefined}>{plan.name}</th>{/each}</tr>
@@ -122,13 +138,16 @@
 		<div class="p-site-wrap">
 			<div class="site-ask">
 				<div>
-					<h2 class="p-site-h3" id="ask"><Icon name="circle-help" class="p-i" /> Still deciding?</h2>
-					<p>Ask the agent in your workspace which plan fits your team, or read how runs, boxes and seats are counted.</p>
+					<h2 class="p-site-h3" id="ask"><Icon name="bot" class="p-i" /> Still deciding?</h2>
+					<p>Ask the agent which plan fits your team, or <a href="/docs">read how runs, boxes and seats are counted</a>.</p>
 				</div>
-				<div class="p-site-actions" style:margin="0">
-					<a class="p-btn lg primary" href={site.signedIn ? "/app" : "/signin"}><Icon name="message-circle" class="p-i" />Ask the agent</a>
-					<a class="p-btn lg" href="/docs">Read the docs</a>
-				</div>
+				<form class="p-composer ask-composer" onsubmit={askPlan} data-pricing-ask>
+					<textarea rows="2" placeholder="Ask about plans: a team of 5 with two clients…" aria-label="Ask about plans" value={question} oninput={(e) => (question = e.currentTarget.value)} onkeydown={askKey}></textarea>
+					<div class="p-composer-bar">
+						<span class="p-c3 ask-note">{site.signedIn ? "Opens in your workspace" : "Sign in to ask"}</span>
+						<button type="submit" class="p-btn sm primary" disabled={!question.trim()}>Ask</button>
+					</div>
+				</form>
 			</div>
 		</div>
 	</section>

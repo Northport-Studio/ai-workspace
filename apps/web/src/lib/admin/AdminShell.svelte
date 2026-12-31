@@ -65,7 +65,7 @@
 					<Icon name="search" class="p-i" /><span class="wide-only">Search</span><kbd class="p-kbd wide-only">⌘K</kbd>
 				</button>
 				<button type="button" class="p-ib" aria-label="Send feedback" onclick={onfeedback}><Icon name="message-square" class="p-i" /></button>
-				<button type="button" class="p-avatar sm account" aria-label="Account settings" title={user} onclick={onaccount}>{initial}</button>
+				<button type="button" class="account" aria-label="Account settings" title={user} onclick={onaccount}><span class="p-avatar sm" aria-hidden="true">{initial}</span></button>
 			</div>
 		</header>
 		<div class="p-main-body">
@@ -105,8 +105,14 @@
 		border-top: 1px solid var(--line);
 	}
 	.account {
+		display: inline-grid;
+		place-items: center;
+		padding: 0;
 		border: 0;
+		background: none;
+		color: inherit;
 		cursor: pointer;
+		border-radius: 999px;
 	}
 	.admin-page {
 		width: 100%;
@@ -223,6 +229,16 @@
 		}
 		.admin-page {
 			padding: var(--s4) var(--s4) var(--s6);
+		}
+		/* A thumb's sizes on a phone: the head's buttons and the drawer's rows are 44px. */
+		.p-main-head .p-ib,
+		.p-main-head .search,
+		.account {
+			min-width: var(--row-touch, 44px);
+			min-height: var(--row-touch, 44px);
+		}
+		.drawer :global(.p-nav-item) {
+			min-height: var(--row-touch, 44px);
 		}
 	}
 </style>

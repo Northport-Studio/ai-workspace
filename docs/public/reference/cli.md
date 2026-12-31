@@ -139,7 +139,8 @@ next page (the command prints it) and `--json` prints JSON. The keys work in
 
 ## Mods and features {#mod}
 
-`yard mod` works with the workspace's [mods](../mods/mods.md), as its
+`yard mod` works with the workspace's [mods](../mods/mods.md), the add-ons
+(Jira, Local models, Studio and any mod made or installed here), as its
 **Mods** page in Yard does. Name the workspace with `--workspace <slug>`;
 inside a workspace's box, `$YARD_WORKSPACE` is used. `--project <slug>` looks
 at one project.
@@ -161,13 +162,19 @@ at one project.
 | `yard mod add <owner/repo>` | Install mods from a GitHub repository. `--ref`, `--mod <folder>` (repeatable) and `--for me\|workspace\|project\|org`. |
 | `yard mod remove <mod>` | Remove a mod installed from GitHub. |
 
-`yard feature list` shows Yard's own features (each one a [By Yard mod](../mods/by-yard.md)) and
-whether each is on in the workspace. A feature that is now part of one of
-Yard's apps shows `(part of <app>)`, for example the old plan board as part of
-Items; it is always on, and `on` or `off` for it fails with
-`<Name> is part of <app> now: it can't be turned on or off`.
-`yard feature on|off <feature> [--for workspace|org]` turns any other one on
-or off for the workspace (the default) or the organization.
+`yard mod run checklist.add --param title="…"`, `checklist.toggle` and
+`checklist.open` still work: checklists are part of Yard, and these are its
+agent tools under their old names.
+
+`yard feature` switches Yard's [features you can turn
+off](../features/features.md), as **Settings › Features** does:
+
+| Command | What it does |
+| --- | --- |
+| `yard feature list [--project <KEY>]` | Calendar, Insights, Feedback and Preview, each on or off for the organization, and for the project with `--project`. |
+| `yard feature on\|off <calendar\|insights\|feedback\|preview>` | Turn one on or off for the organization (org admins). |
+| `yard feature on\|off <feature> --project <KEY>` | Turn one on or off for that project only; the project's switch wins over the org's. |
+
 Every command takes `--json`.
 
 ## Agents {#agent}
@@ -243,7 +250,7 @@ The project defaults to `$YARD_WORKSPACE`. Both need a personal API key: an orga
 | Entities | Pages, Everything · `/v1/workspaces/{ws}/entities` | `yard entity` | Not shown |
 | Search | Search box · `/v1/workspaces/{ws}/entities/search` | `yard search` | Not shown |
 | Mods | **Mods** · `/v1/workspaces/{ws}/mods` | `yard mod` | Links to each workspace's **Mods** |
-| Features | **Mods → By Yard** · `/v1/workspaces/{ws}/active-mods` | `yard feature` | Not shown |
+| Features | **Settings → Features** · `/v1/orgs/{org}/features` | `yard feature` | Not shown |
 | Agents | **Settings → Agents**, chat · `/v1/workspaces/{ws}/agents`, `/v1/chats/{id}/messages` | `yard agent` | Not shown |
 | Context | Project **Context**, chat chips · `/v1/containers/{id}/links`, `/v1/workspaces/{ws}/context/preview` | `yard context`, `yard agent run --context` | Not shown |
 | Computers | **Settings → Machines** · `/v1/orgs/{org}/runners`, `/v1/me/runners` | `yard computer`, `yard machines` | **This computer**, and a link to **Settings → Machines** |

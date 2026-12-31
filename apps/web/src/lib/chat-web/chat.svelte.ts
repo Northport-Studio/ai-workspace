@@ -4,8 +4,10 @@
  * from the person's own topic and the org's.
  */
 import { getContext, setContext } from "svelte";
-import type { ConversationDto, ConversationMessageDto, InboxItem, MessageFile } from "@yard/shared/contract";
-import { agentName } from "@yard/shared/ui";
+import type { ConversationDto, ConversationMessageDto, InboxItem, MessageFile, ObjectSearchHit, Run } from "@yard/shared/contract";
+import { agentName, type AgentAccountChoice } from "@yard/shared/ui";
+import { choiceReply } from "./message-cards.ts";
+import { OBJECT_GROUPS, objectSuggestion } from "./object-links.ts";
 import { ApiRequestError, api, unwrap } from "#lib/api.ts";
 import { API_URL } from "#lib/env.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -148,10 +150,29 @@ export class MessageStream {
 	/** Sends the composer's message (its text, linked objects as references, and its files); the composer clears once it went. */
 	async send(): Promise<boolean> {
 		return this.composer.submit(async (message) => {
-			const sent = await unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id: this.id } }, body: { body: messageBody(message), attachments: message.files, threadRootId: this.thread ?? undefined, alsoInChannel: !!this.thread && this.alsoInChannel } }));
-			this.messages = placeMessage(this.messages, sent);
-			this.chat.sent(sent);
+			await this.post(messageBody(message), message.files);
 		});
+	}
+
+	/** Posts a message here (the composer's, or an answer to an agent's choice); `@agent` goes to the picked account. */
+	async post(body: string, attachments: string[] = [], threadRootId: string | null = this.thread): Promise<ConversationMessageDto> {
+		const agentAccountId = this.chat.model?.accountId;
+		const sent = await unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id: this.id } }, body: { body, attachments, threadRootId: threadRootId ?? undefined, alsoInChannel: !!this.thread && this.alsoInChannel, agentAccountId } }));
+		if (this.belongs(sent)) this.messages = placeMessage(this.messages, sent);
+		this.chat.sent(sent);
+		return sent;
+	}
+
+	/** An agent's choice button: the option goes back to it as a reply in the message's thread. */
+	async choose(message: ConversationMessageDto, option: string): Promise<boolean> {
+		const handle = message.agent ? agentName(message.agent.provider).toLowerCase() : null;
+		try {
+			await this.post(choiceReply(option, handle), [], message.threadRootId ?? message.id);
+			return true;
+		} catch (err) {
+			this.chat.deps.notify(errorText(err), "error");
+			return false;
+		}
 	}
 
 	#put(message: ConversationMessageDto): void {
@@ -271,8 +292,12 @@ export class ChatSystem {
 		return stream.reveal(message.id, message.seq);
 	}
 
-	/** The composer's `@` suggestions: the org's people and the open conversation's members, then agents. */
-	suggest(char: TriggerChar, query: string): ComposerSuggestion[] {
+	/**
+	 * The composer's suggestions. `@`: the org's people and the open conversation's members, then agents. `#`: the org's
+	 * objects (items, docs, runs…) from its search, this project's first, linked when picked.
+	 */
+	suggest(char: TriggerChar, query: string): ComposerSuggestion[] | Promise<ComposerSuggestion[]> {
+		if (char === "#") return this.findObjects(query);
 		if (char !== "@") return [];
 		const q = query.toLowerCase();
 		const seen = new Set<string>();
@@ -280,6 +305,122 @@ export class ChatSystem {
 		const rows: ComposerSuggestion[] = people.filter((p) => p.name.toLowerCase().includes(q)).map((p) => ({ id: `p:${p.id}`, label: p.name, token: `@${p.name.replace(/\s+/g, "")} `, icon: "user" }));
 		for (const a of this.agents) if (a.label.toLowerCase().includes(q)) rows.push({ id: `a:${a.accountId}`, label: a.label, token: `@${agentName(a.provider).toLowerCase()} `, icon: "bot" });
 		return rows;
+	}
+
+	/** The org's objects for `q`, as `#` suggestions: this conversation's project first, then other projects, then the rest. */
+	async findObjects(query: string, limit = 8): Promise<ComposerSuggestion[]> {
+		const slug = this.deps.org()?.slug ?? "";
+		return (await this.searchObjects(query, limit)).map(({ hit, group }) => objectSuggestion(slug, hit, group === OBJECT_GROUPS[0]));
+	}
+
+	/** The org's objects for `q`, grouped as the `#` menu and the link pickers show them (`OBJECT_GROUPS`). */
+	async searchObjects(query: string, limit = 8): Promise<{ hit: ObjectSearchHit; group: string }[]> {
+		const org = this.deps.org();
+		if (!org) return [];
+		const { results } = await unwrap(api.GET("/v1/orgs/{org}/search", { params: { path: { org: org.id }, query: { q: query, limit: limit * 2 } } }));
+		const here = this.open?.workspaceId ?? null;
+		const rank = (h: ObjectSearchHit) => (here && h.projectId === here ? 0 : h.projectId ? 1 : 2);
+		return [...results]
+			.sort((a, b) => rank(a) - rank(b))
+			.slice(0, limit)
+			.map((hit) => ({ hit, group: OBJECT_GROUPS[rank(hit)]! }));
+	}
+
+	/** The composer's model: the agent account an `@agent` goes to (null: the active account of that agent). */
+	modelAccount = $state<string | null>(null);
+
+	get model(): ChatAgent | null {
+		return this.agents.find((a) => a.accountId === this.modelAccount) ?? this.agents[0] ?? null;
+	}
+
+	/** The model picker's choices: my signed-in agent accounts. */
+	get modelChoices(): AgentAccountChoice[] {
+		return this.agents.map((a) => ({ agent: a.provider, account: a.account ?? a.label, owner: "Yours" }));
+	}
+
+	pickModel(choice: AgentAccountChoice): void {
+		this.modelAccount = this.agents.find((a) => a.provider === choice.agent && (a.account ?? a.label) === choice.account)?.accountId ?? null;
+	}
+
+	/** Runs named in messages, read once each (`[[run:…]]` cards). Undefined: not read yet; null: not there. */
+	runs = $state.raw<Record<string, Run | null>>({});
+	#runAsked = new Set<string>();
+
+	loadRun(id: string): void {
+		if (this.#runAsked.has(id)) return;
+		this.#runAsked.add(id);
+		void unwrap(api.GET("/v1/runs/{id}", { params: { path: { id } } }))
+			.then((run) => (this.runs = { ...this.runs, [id]: run }))
+			.catch(() => (this.runs = { ...this.runs, [id]: null }));
+	}
+
+	/** A run's page, in its project when it has one. */
+	runHref(run: Run): string {
+		const key = this.deps.projects().find((p) => p.id === run.projectId)?.key ?? "all";
+		return `/${this.deps.org()?.slug ?? ""}/${key}/runs/${encodeURIComponent(run.id)}`;
+	}
+
+	/** Playtest a build: the project's home opens its playtest (`?playtest`). */
+	playtestHref(run: Run): string | null {
+		const key = this.deps.projects().find((p) => p.id === run.projectId)?.key;
+		return key ? `/${this.deps.org()?.slug ?? ""}/${key}?playtest=${encodeURIComponent(run.id)}` : null;
+	}
+
+	/** Notifications in the channel menu: mute it, or every message again. */
+	async setMuted(id: string, muted: boolean): Promise<void> {
+		try {
+			this.#put((await unwrap(api.PATCH("/v1/conversations/{id}/me", { params: { path: { id } }, body: { muted } }))) as ConversationDto);
+			this.deps.notify(muted ? "Muted: no alerts or unread counts from it" : "You get every message again");
+		} catch (err) {
+			this.deps.notify(errorText(err), "error");
+		}
+	}
+
+	/** Leave channel: it leaves my list unless it is open to me anyway (a project's or the org's channel). */
+	async leave(id: string): Promise<void> {
+		try {
+			await unwrap(api.DELETE("/v1/conversations/{id}/me", { params: { path: { id } } }));
+			this.deps.notify("You left the channel");
+			this.deps.goto(`/${this.deps.org()?.slug ?? ""}/chat`);
+			await this.load();
+		} catch (err) {
+			this.deps.notify(errorText(err), "error");
+		}
+	}
+
+	/** Link channel or thread to an object: its reference joins the channel's links (`linkedRefs`). */
+	async linkObject(id: string, ref: string): Promise<void> {
+		const conv = this.byId(id) ?? (this.open?.id === id ? this.open : null);
+		if (!conv) return;
+		const refs = conv.linkedRefs ?? [];
+		if (refs.includes(ref)) return this.deps.notify("Already linked");
+		await this.patch(id, { linkedRefs: [...refs, ref] });
+	}
+
+	async unlinkObject(id: string, ref: string): Promise<void> {
+		const conv = this.byId(id) ?? (this.open?.id === id ? this.open : null);
+		if (conv) await this.patch(id, { linkedRefs: (conv.linkedRefs ?? []).filter((r) => r !== ref) });
+	}
+
+	/** Agents in this channel: add one of mine, or take one out. */
+	async addAgent(id: string, accountId: string): Promise<void> {
+		try {
+			const { agents } = await unwrap(api.POST("/v1/conversations/{id}/agents", { params: { path: { id } }, body: { agentAccountId: accountId } }));
+			const conv = this.byId(id);
+			if (conv) this.#put({ ...conv, agents });
+		} catch (err) {
+			this.deps.notify(errorText(err), "error");
+		}
+	}
+
+	async removeAgent(id: string, accountId: string): Promise<void> {
+		try {
+			const { agents } = await unwrap(api.DELETE("/v1/conversations/{id}/agents/{account}", { params: { path: { id, account: accountId } } }));
+			const conv = this.byId(id);
+			if (conv) this.#put({ ...conv, agents });
+		} catch (err) {
+			this.deps.notify(errorText(err), "error");
+		}
 	}
 
 	get mentionCount(): number {
@@ -327,7 +468,7 @@ export class ChatSystem {
 	async loadAgents(): Promise<void> {
 		try {
 			const { accounts } = await unwrap(api.GET("/v1/agent-accounts"));
-			this.agents = accounts.filter((a) => a.status === "active").map((a) => ({ accountId: a.id, provider: a.provider, label: `${agentName(a.provider)} · ${a.label}` }));
+			this.agents = accounts.filter((a) => a.status === "active").map((a) => ({ accountId: a.id, provider: a.provider, account: a.label, label: `${agentName(a.provider)} · ${a.label}` }));
 		} catch {
 			this.agents = [];
 		}
@@ -521,7 +662,7 @@ export class ChatSystem {
 		}
 	}
 
-	async patch(id: string, body: { name?: string; description?: string | null; archived?: boolean }): Promise<void> {
+	async patch(id: string, body: { name?: string; description?: string | null; archived?: boolean; linkedRefs?: string[] }): Promise<void> {
 		try {
 			const conv = (await unwrap(api.PATCH("/v1/conversations/{id}", { params: { path: { id } }, body }))) as ConversationDto;
 			if (body.archived) {

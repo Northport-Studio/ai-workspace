@@ -22,6 +22,8 @@
 		/** The words on the hint (default "Drop on <label>"); a refusal while `reject`. */
 		hint?: string;
 		hintIcon?: IconName;
+		/** What the drop does ("Attach to", "Move to"): the hint's first words, and the drag layer's (`data-drop-verb`). */
+		verb?: string;
 		/** Where the hint sits. */
 		hintAt?: "bottom" | "top" | "mid";
 		/** A registered target's kind and which one: the drag layer's zone. */
@@ -35,9 +37,9 @@
 		class?: string;
 	}
 
-	let { label, accept = [], state = "idle", hint, hintIcon, hintAt = "bottom", kind, target, onDrop, empty, children, class: klass = "", ...rest }: Props = $props();
+	let { label, accept = [], state = "idle", hint, hintIcon, hintAt = "bottom", verb, kind, target, onDrop, empty, children, class: klass = "", ...rest }: Props = $props();
 
-	const zone = $derived(kind && target ? dropZoneAttrs(kind, target, label) : { "data-drop": label });
+	const zone = $derived(kind && target ? dropZoneAttrs(kind, target, label, verb) : { "data-drop": label, ...(verb ? { "data-drop-verb": verb } : {}) });
 	const takes = (item: DragItem) => !accept.length || accept.includes(baseType(item.type)) || accept.includes(item.type);
 
 	function dragover(event: DragEvent) {
@@ -64,6 +66,6 @@
 >
 	{#if children}{@render children()}{:else if empty}<div class="p-dropzone"><Icon name="link" class="p-i" />{empty}</div>{/if}
 	<span class={cx("p-drop-hint", hintAt !== "bottom" && hintAt)} aria-hidden={state !== "over" && state !== "reject"}>
-		<Icon name={hintIcon ?? (state === "reject" ? "ban" : "link")} class="p-i" />{hint ?? `Drop on ${label}`}
+		<Icon name={hintIcon ?? (state === "reject" ? "ban" : "link")} class="p-i" />{hint ?? `${verb ?? "Drop on"} ${label}`}
 	</span>
 </div>

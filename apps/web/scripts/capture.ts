@@ -189,6 +189,8 @@ interface Shot {
 	violations: { id: string; impact: string | null; help: string; targets: string[] }[];
 }
 const shots: Shot[] = [];
+/** The manifest so far, written after every shot (`done` once the run ends), so a run stopped half way still leaves one. */
+const writeManifest = (done: boolean) => writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify({ runId, baseUrl, done, shots }, null, 2)}\n`);
 
 /** The name a split pane's frame has (`SPLIT_FRAME` in `lib/workspace/layout.svelte.ts`): the page draws only itself and its chat. */
 const SPLIT_FRAME = "yard-split";
@@ -231,9 +233,9 @@ for (const target of targets) {
 		// A page that needs no stack (the public site) is ready once it has loaded and its `waitFor` shows: its status
 		// line and session check may keep the network busy, so "network idle" may never come.
 		const settled = target.needsStack ? "networkidle" : "load";
-		// The site's status line reads Yard's own status page, which a seeded stack has none of: answered here, so the
-		// browser logs no 404 (without an answer the site shows a plain "Status" link). Registered before the target's
-		// mocks, so a target's own answer for it wins.
+		// The site's status line reads Yard's own status page only in a build that names one (VITE_PUBLIC_STATUS_SLUG),
+		// which a seeded stack has none of: answered here for such a build, so the browser logs no 404 (without an answer
+		// the site shows a plain "Status" link). Registered before the target's mocks, so a target's own answer wins.
 		await page.route(
 			(url) => /^\/v1\/status\/[^/]+\/summary\.json$/.test(url.pathname),
 			(route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "operational" }), headers: { "access-control-allow-origin": "*" } }),
@@ -350,6 +352,7 @@ for (const target of targets) {
 			const file = `${target.id}.${viewport.id}.${theme}.png`;
 			await page.screenshot({ path: join(outDir, file) }).catch(() => {});
 			shots.push({ target: target.id, viewport: viewport.id, theme, file, consoleErrors: [`not reached: ${String(err).split("\n")[0]}`, ...consoleErrors], overflowPx: 0, clipped: [], smallTargets: [], smallText: [], designIssues: [], violations: [] });
+			writeManifest(false);
 			await context.close();
 			continue;
 		}
@@ -435,7 +438,7 @@ for (const target of targets) {
 			if (filled.length > 1 && !location.pathname.startsWith("/design-system")) issues.push(`${filled.length} accent-filled buttons: ${filled.map((el) => `"${el.textContent?.trim().slice(0, 30)}"`).join(", ")}`);
 			// A primary is a touch target on a phone (`--row-touch`); on a desktop it is a row's height, as Pane draws it.
 			if (phone) for (const el of filled) if (el.getBoundingClientRect().height < 43.5) issues.push(`primary "${el.textContent?.trim().slice(0, 30)}" is ${Math.round(el.getBoundingClientRect().height)}px tall`);
-			const ACRONYM = /^(API|CLI|PR|PRS|URL|SSH|GPU|CPU|ID|S3|R2|GCS|AI|UI|OK|HTTP|HTTPS|JSON|CSV|PDF|SVG|PNG|TLS|DNS|IP|AWS|GB|MB|KB|RAM|OS|SDK|MCP|OAUTH|TOTP|QR|CI|YAML|VS|HEAD|README|SPEC|MD)$/;
+			const ACRONYM = /^(API|CLI|PR|PRS|URL|SSH|GPU|CPU|ID|S3|R2|GCS|AI|UI|OK|HTTP|HTTPS|JSON|HTML|UTC|CSV|PDF|SVG|PNG|TLS|DNS|IP|AWS|GB|MB|KB|RAM|OS|SDK|MCP|OAUTH|TOTP|QR|CI|YAML|VS|HEAD|README|SPEC|MD)$/;
 			for (const el of controls.concat([...document.querySelectorAll("label, th, h1, h2, h3, h4, legend, [role='tab'], [role='menuitem']")].filter(visible))) {
 				if (el.closest("pre, code, .font-mono, [data-canvas-layer] .paper-doc, .prose, kbd")) continue;
 				const text = (el as HTMLElement).innerText?.trim() ?? "";
@@ -502,6 +505,7 @@ for (const target of targets) {
 			}
 		}
 		shots.push({ target: target.id, viewport: viewport.id, theme, file, consoleErrors, overflowPx, clipped, smallTargets, smallText, designIssues, violations });
+		writeManifest(false);
 		await context.close();
 	}
 	}
@@ -512,7 +516,7 @@ server?.stop(true);
 await stack?.stop();
 await fixture?.stop();
 
-writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify({ runId, baseUrl, shots }, null, 2)}\n`);
+writeManifest(true);
 mkdirSync(join(root, "test-results", "screenshots"), { recursive: true });
 writeFileSync(join(root, "test-results", "screenshots", "latest.json"), `${JSON.stringify({ runId, dir: outDir }, null, 2)}\n`);
 

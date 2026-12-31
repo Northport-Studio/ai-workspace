@@ -1,4 +1,25 @@
 <script lang="ts" module>
+	import type { ComponentProps } from "svelte";
+	import type { IconName } from "../icons.ts";
+	import type { ObjectType } from "../objects/types.ts";
+	import type TurnRunCardT from "../runs/TurnRunCard.svelte";
+
+	/** An object an answer names, drawn as an `ObjectChip` under its text. */
+	export interface AskLineChip {
+		type: ObjectType;
+		id?: string;
+		title: string;
+		href?: string;
+	}
+
+	/** A button under an answer: "Apply", "Make item", "Open diff"… */
+	export interface AskLineAction {
+		label: string;
+		icon?: IconName;
+		primary?: boolean;
+		onclick: () => void;
+	}
+
 	/** A line of the Ask conversation, as the panel draws it. */
 	export interface AskLine {
 		id: string;
@@ -9,6 +30,12 @@
 		seed?: string;
 		text: string;
 		time?: string;
+		/** The objects the line names, as chips. */
+		chips?: AskLineChip[];
+		/** The runs the answer started, as run cards. */
+		runs?: ComponentProps<typeof TurnRunCardT>[];
+		/** Buttons under the answer. */
+		actions?: AskLineAction[];
 	}
 </script>
 
@@ -20,6 +47,9 @@
 	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
 	import AgentMark from "../objects/AgentMark.svelte";
+	import ModelPicker from "../objects/ModelPicker.svelte";
+	import ObjectChip from "../objects/ObjectChip.svelte";
+	import TurnRunCard from "../runs/TurnRunCard.svelte";
 	import { agentMarkFor, agentName } from "../objects/agent-mark.ts";
 	import LookingAtRow, { type LookingAtChip } from "./LookingAtRow.svelte";
 
@@ -49,18 +79,57 @@
 		composer?: Snippet;
 		/** The body's scroller, to keep the newest line in view. */
 		body?: HTMLElement | null;
+		/** The agent and account asked, as a picker in the head (`ModelPicker`); without it the head names the agent. */
+		model?: ComponentProps<typeof ModelPicker> | null;
+		/** Close the panel: the head's ✕. */
+		onclose?: () => void;
+		/**
+		 * `agentpanel`: the panel of a run (Pane's `.p-agentpanel`), its head saying which run it is about (`subtitle`).
+		 * `ask` (default): the right panel's Ask tab.
+		 */
+		variant?: "ask" | "agentpanel";
+		/** Under the agent's name: the run or place the conversation is about. */
+		subtitle?: string;
 	}
 
-	let { agent, chips, lines, loading = false, waiting = false, error = null, canOpen = false, opening = false, about = "this page", ondrop, onrestore, onopenchat, onnew, composer, body = $bindable(null) }: Props = $props();
+	let {
+		agent,
+		chips,
+		lines,
+		loading = false,
+		waiting = false,
+		error = null,
+		canOpen = false,
+		opening = false,
+		about = "this page",
+		ondrop,
+		onrestore,
+		onopenchat,
+		onnew,
+		composer,
+		body = $bindable(null),
+		model = null,
+		onclose,
+		variant = "ask",
+		subtitle,
+	}: Props = $props();
 </script>
 
-<div class="ask" data-panel="ask">
+<div class={["ask", variant === "agentpanel" && "p-agentpanel p-askpanel"]} data-panel="ask" data-variant={variant}>
 	<div class="p-askpanel-head">
-		<span class="p-askpanel-who"><AgentMark {...agentMarkFor(agent)} size="sm" />{agentName(agent)} <small>your agent</small></span>
+		{#if model}
+			<ModelPicker {...model} />
+			{#if subtitle}<small class="sub p-c3 p-ell" data-ask="subtitle">{subtitle}</small>{/if}
+		{:else}
+			<span class="p-askpanel-who"><AgentMark {...agentMarkFor(agent)} size="sm" />{agentName(agent)} <small class="p-ell" data-ask="subtitle">{subtitle ?? "your agent"}</small></span>
+		{/if}
 		{#if canOpen}
 			<Button variant="ghost" size="sm" icon="messages-square" loading={opening} onclick={onopenchat} data-ask="open-in-chat">Open in Chat</Button>
 		{/if}
-		<button type="button" class="p-ib sm" aria-label="New chat" title="New chat" onclick={onnew}><Icon name="square-pen" size={14} class="p-i" /></button>
+		<button type="button" class={["p-ib sm", !canOpen && "p-ml-auto"]} aria-label="New chat" title="New chat" onclick={onnew}><Icon name="square-pen" size={14} class="p-i" /></button>
+		{#if onclose}
+			<button type="button" class="p-ib sm" aria-label="Close" title="Close" onclick={onclose} data-ask="close"><Icon name="x" size={14} class="p-i" /></button>
+		{/if}
 	</div>
 	<LookingAtRow {chips} {ondrop} {onrestore} />
 	<div class="p-askpanel-body" bind:this={body} aria-live="polite">
@@ -78,6 +147,17 @@
 				<div class="p-msg-body">
 					<div class="p-msg-meta"><b>{line.who}</b>{#if line.time}<span class="p-c3">{line.time}</span>{/if}</div>
 					<p>{line.text}</p>
+					{#if line.chips?.length}
+						<div class="chips" data-ask-line="chips">
+							{#each line.chips as c (c.type + (c.id ?? c.title))}<ObjectChip type={c.type} id={c.id} title={c.title} href={c.href} />{/each}
+						</div>
+					{/if}
+					{#each line.runs ?? [] as run, i (i)}<TurnRunCard {...run} />{/each}
+					{#if line.actions?.length}
+						<div class="acts" data-ask-line="actions">
+							{#each line.actions as a (a.label)}<Button variant={a.primary ? "primary" : "secondary"} size="sm" icon={a.icon} onclick={a.onclick}>{a.label}</Button>{/each}
+						</div>
+					{/if}
 				</div>
 			</div>
 		{/each}
@@ -101,6 +181,20 @@
 	}
 	.ask :global(.p-askpanel-head > .p-btn) {
 		margin-left: auto;
+	}
+	.ask.p-agentpanel {
+		border-left: 0;
+	}
+	.sub {
+		min-width: 0;
+		font-size: var(--text-sm);
+	}
+	.chips,
+	.acts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 6px;
 	}
 	.wait {
 		display: flex;

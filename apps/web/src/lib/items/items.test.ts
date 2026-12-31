@@ -155,11 +155,11 @@ describe("the board", () => {
 		const { list, undo, moves } = setup([row(1)]);
 		await list.load();
 		const board = new BoardState(list);
-		expect(board.columns.map((c) => c.id)).toEqual(["needs_you", "agents_working", "queued", "planned", "done"]);
-		expect(await board.drop("i1", "agents_working")).toBe(true);
+		expect(board.columns.map((c) => c.id)).toEqual(["planned", "working", "review", "shipped"]);
+		expect(await board.drop("i1", "working")).toBe(true);
 		expect(moves).toEqual([["i1", "working"]]);
 		expect(undo[0]!.label).toContain("no agent starts");
-		expect(await board.drop("i1", "agents_working")).toBe(false);
+		expect(await board.drop("i1", "working")).toBe(false);
 	});
 
 	test("⇧→ moves the focused card one column on", async () => {
@@ -169,7 +169,7 @@ describe("the board", () => {
 		board.focused = "i1";
 		expect(board.keydown({ key: "ArrowRight", shiftKey: true })).toBe(true);
 		await new Promise((r) => setTimeout(r, 0));
-		expect(list.byKey("ACME-1")!.status).toBe("planned");
+		expect(list.byKey("ACME-1")!.status).toBe("needs_you");
 	});
 
 	test("folds and limits are kept per scope", () => {
@@ -178,13 +178,39 @@ describe("the board", () => {
 		const storage = { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => void memory.set(k, v) };
 		const board = new BoardState(list, storage);
 		board.restore("p1");
-		board.collapse("done", true);
-		board.setLimit("agents_working", 3);
+		board.collapse("shipped", true);
+		board.setLimit("working", 3);
 		const again = new BoardState(list, storage);
 		again.restore("p1");
-		expect(again.columns.find((c) => c.id === "done")!.collapsed).toBe(true);
-		expect(again.columns.find((c) => c.id === "agents_working")!.wip).toBe(3);
-		again.setLimit("agents_working", null);
-		expect(again.prefs.limits.agents_working).toBeUndefined();
+		expect(again.columns.find((c) => c.id === "shipped")!.collapsed).toBe(true);
+		expect(again.columns.find((c) => c.id === "working")!.wip).toBe(3);
+		again.setLimit("working", null);
+		expect(again.prefs.limits.working).toBeUndefined();
+	});
+
+	test("queued work sits under Agent working, after the running cards", async () => {
+		const { list } = setup([row(1, { status: "queued" }), row(2, { status: "agents_working" })]);
+		await list.load();
+		const board = new BoardState(list);
+		expect(board.cards.map((c) => [c.key, c.column, c.firstQueued])).toEqual([
+			["ACME-2", "working", false],
+			["ACME-1", "working", true],
+		]);
+	});
+
+	test("the roster names each card's agent and fills the agents strip", async () => {
+		const { list } = setup([row(1, { status: "agents_working" })]);
+		await list.load();
+		const run = { id: "r1", number: 7, kind: "agent", sourceTable: "x", sourceId: "x", projectId: "p1", itemId: "i1", title: "t", status: "running", agentAccountId: "a1", startedBy: null, machineId: "m1", location: "local", queuedAt: null, startedAt: new Date().toISOString(), endedAt: null, durationMs: null, testsPassed: 3, testsFailed: 2, costCents: null, tokensIn: null, tokensOut: null, diagnosis: null } as const;
+		const board = new BoardState(list, null, {
+			roster: async () => ({ members: [], agents: [], accounts: [{ id: "a1", provider: "codex" }], machines: [{ id: "m1", name: "gpu-box" }], runs: [run] }),
+		});
+		board.restore("p1");
+		await new Promise((r) => setTimeout(r, 0));
+		const card = board.cards[0]!;
+		expect(card.agentLabel).toBe("Codex");
+		expect(card.step?.text).toBe("Running tests 3 of 5 · gpu-box");
+		expect(card.progress).toBe(60);
+		expect(board.agents[0]).toMatchObject({ provider: "codex", running: 1, text: "1 running · gpu-box" });
 	});
 });

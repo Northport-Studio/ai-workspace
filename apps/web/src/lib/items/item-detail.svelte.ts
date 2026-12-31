@@ -1,0 +1,290 @@
+/*
+ * The systems behind an item's views (W9–W19), made once for the item's page and the list's split detail so both show
+ * the same item: Start work, the conversation (the people's thread and the agent's chat, its composer), the Plan tab,
+ * the next step bar and PR flow, Outputs and the last tests, follow-ups, Raw (⌥R), Screens' Implement, the Canvas
+ * tab; and the ⋯ menu's Copy link, Open worktree in editor, Move to project and Stop the agent.
+ * The route makes it during its setup (its effects follow the item `ItemPageState` loads) and disposes it with the page;
+ * `ItemDetail.svelte` draws it.
+ */
+import { untrack } from "svelte";
+import { goto } from "$app/navigation";
+import type { Item, Project } from "@yard/shared/contract";
+import { agentName } from "@yard/shared/ui";
+import { api, unwrap } from "#lib/api.ts";
+import type { AppsView } from "#lib/apps/apps.svelte.ts";
+import { canvasPage } from "#lib/canvas/canvas-page.svelte.ts";
+import { appComposer } from "#lib/composer/composer-app.ts";
+import { ComposerState } from "#lib/composer/composer.svelte.ts";
+import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
+import { scopeOf } from "#lib/files/scope.ts";
+import { StartWorkState } from "#lib/patterns/start-work.svelte.ts";
+import { httpStartWork } from "#lib/patterns/start-work-api.ts";
+import { auth } from "#lib/state/auth.svelte.ts";
+import { toasts } from "#lib/state/toasts.svelte.ts";
+import type { TerminalList } from "#lib/terminal/list.svelte.ts";
+import { ItemConversation } from "./conversation.svelte.ts";
+import { httpItemConversation, ItemAgentSide } from "./conversation-api.svelte.ts";
+import { ItemFollowUps } from "./follow-up.svelte.ts";
+import { itemHref } from "./format.ts";
+import type { ItemPageState } from "./item.svelte.ts";
+import { ItemRepos } from "./item-repos.svelte.ts";
+import { httpItemRepos } from "./items-api.ts";
+import { ItemOutputsView, latestTests } from "./outputs.svelte.ts";
+import { httpOutputs } from "./outputs-api.ts";
+import { ItemPlan } from "./plan.svelte.ts";
+import { ItemPr } from "./pr.svelte.ts";
+import { ItemRaw } from "./raw.svelte.ts";
+import { httpItemPlan, httpItemPr } from "./work-api.ts";
+
+export type ItemPage = ItemPageState<AppsView, ProjectPreviews, TerminalList>;
+
+export interface ItemDetailInput {
+	/** The org's slug and the page's scope (`all` or a project's key). */
+	org: () => string;
+	scope: () => string;
+	/** The org's projects: the item's own (its canvas, its code) and the others it can move to. */
+	projects: () => readonly Project[];
+	/** A tab chosen from inside (a follow-up drafted, a PR step): the page keeps it in its address, or not. */
+	ontab: (value: string | null) => void;
+	/** The item moved to another project. Default: go to it there. */
+	onmoved?: (moved: Item, project: Project) => void;
+}
+
+const toast = (text: string, tone: "default" | "error" = "default") => void toasts.show(text, tone);
+
+export class ItemDetailState {
+	readonly start = new StartWorkState(httpStartWork);
+	readonly repos: ItemRepos;
+	readonly agentSide = new ItemAgentSide(() => (auth.user ? { id: auth.user.id, name: auth.user.name } : null));
+	readonly conv: ItemConversation;
+	readonly composer: ComposerState;
+	readonly outputs: ItemOutputsView;
+	readonly followUps: ItemFollowUps;
+	readonly plan: ItemPlan;
+	readonly pr: ItemPr;
+	readonly raw: ItemRaw;
+	readonly canvas: ReturnType<typeof canvasPage>;
+	/** The prototype whose Implement is starting. */
+	implementing = $state<string | null>(null);
+
+	get workspace(): string | null {
+		return this.item.container?.workspaceId ?? null;
+	}
+	get itemId(): string | null {
+		return this.item.item?.id ?? null;
+	}
+	get containerId(): string | null {
+		return this.item.item?.containerId ?? null;
+	}
+	get boxId(): string | null {
+		return this.item.container?.id ?? null;
+	}
+	get me(): string | null {
+		return auth.user?.id ?? null;
+	}
+	/** The item's own project. */
+	get own(): Project | null {
+		return this.input.projects().find((p) => p.id === this.item.item?.projectId) ?? null;
+	}
+	/** The projects for Move to project. */
+	get projects(): { id: string; name: string }[] {
+		return this.input.projects().map((p) => ({ id: p.id, name: p.name }));
+	}
+	/** The agent on it, by name ("Claude"): the conversation says who answers. */
+	get agentLabel(): string {
+		const provider = this.item.container?.agent.provider;
+		return provider ? agentName(provider) : this.start.choice ? agentName(this.start.choice.agent) : "the agent";
+	}
+	get tests(): ReturnType<typeof latestTests> {
+		return latestTests(this.conv.stream.map((e) => (e.kind === "turn" ? e.card : null)));
+	}
+	get prs() {
+		return (this.item.container?.repos ?? []).flatMap((r) => (r.pr ? [{ url: r.pr.url, number: r.pr.number, repo: r.slug, state: r.pr.state }] : []));
+	}
+	get protos(): { id: string; title: string; href: string }[] {
+		return (this.item.container?.linkedItems ?? [])
+			.filter((l) => l.kind === "prototype")
+			.map((l) => ({ id: l.id, title: l.label ?? "Prototype", href: `/${this.input.org()}/${this.input.scope()}/prototypes/${encodeURIComponent(l.id)}` }));
+	}
+	get filesHref(): string | null {
+		const path = this.item.item?.bundlePath;
+		return path ? `/${this.input.org()}/${this.input.scope()}/files/${path}` : null;
+	}
+	/** Its first worktree in Code, in the item's own project. */
+	get editorHref(): string | null {
+		const box = this.item.container;
+		const repo = box?.repos.find((r) => r.mode === "worktree");
+		const own = this.own;
+		const scope = own ? scopeOf(own) : this.input.scope();
+		return box && repo ? `/${this.input.org()}/${scope}/code?root=${encodeURIComponent(`worktree:${box.slug}:${repo.repoSlug}`)}` : null;
+	}
+
+	constructor(
+		readonly item: ItemPage,
+		private readonly input: ItemDetailInput,
+	) {
+		const ontab = input.ontab;
+		this.repos = new ItemRepos(httpItemRepos(toast), () => item.item, (next) => item.take(next));
+		this.conv = new ItemConversation(httpItemConversation(), () => this.agentSide.chat(), () => this.agentLabel);
+		this.composer = new ComposerState(
+			appComposer({
+				workspace: () => this.workspace,
+				conversation: () => (this.conv.audience === "team" ? (this.conv.conversation?.id ?? null) : null),
+				container: () => item.container?.slug ?? null,
+			}),
+		);
+		// W13: the Outputs tab's report, screenshots and recordings of the item's project, read when the tab opens.
+		this.outputs = new ItemOutputsView(httpOutputs(), () =>
+			this.workspace && item.container && item.item
+				? { workspaceId: this.workspace, container: item.container.slug, containerId: item.container.id, objectId: item.item.id, reportAt: item.detail?.outputs?.reportAt ?? null }
+				: null,
+		);
+		// Follow-ups go back into the conversation: a report's follow-up becomes a child item the team's thread links; a
+		// failed run card puts what the agent should do next in the composer, to the agent, on the Conversation tab.
+		this.followUps = new ItemFollowUps(
+			{
+				create: (project, body) => unwrap(api.POST("/v1/projects/{project}/items", { params: { path: { project } }, body })) as never,
+				note: (text) => this.conv.note(text),
+				draft: (text) => {
+					if (this.conv.hasAgent) this.conv.setAudience("agent");
+					this.composer.input(this.composer.value.trim() ? `${this.composer.value.trim()}\n\n${text}` : text);
+					ontab(null);
+				},
+				toast,
+				href: (k) => itemHref(input.org(), input.scope(), k),
+			},
+			() => item.item,
+		);
+		// W12: the Plan tab (approve the agent's plan, skip a criterion). W16: the next step bar and the PR flow.
+		this.plan = new ItemPlan(httpItemPlan(), () => item.item, () => item.container, () => void item.refresh());
+		this.pr = new ItemPr(
+			httpItemPr(() => input.org()),
+			() => item.item,
+			() => item.container,
+			() => void item.refresh(),
+			{
+				ongit: () => ontab("changes"),
+				oncriteria: () => ontab("plan"),
+				ontakefiles: () => ontab("more:files"),
+				onprs: (urls) => urls[0] && window.open(urls[0], "_blank", "noopener"),
+				onclosed: () => toast(`Closed the work of ${item.key}`),
+			},
+			(k) => itemHref(input.org(), input.scope(), k),
+		);
+		// W19: Raw (⌥R) reads the item's bundle.
+		this.raw = new ItemRaw(
+			{
+				read: async (ws, path) => {
+					const f = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws }, query: { scope: "workspace", path } } }));
+					return f.binary ? null : f.content;
+				},
+			},
+			() => (this.workspace && item.item?.bundlePath ? { workspaceId: this.workspace, bundlePath: item.item.bundlePath } : null),
+		);
+		// The Canvas tab (A51): the item's container's canvas, in its project. The session opens only while the tab shows
+		// and the item has a container.
+		this.canvas = canvasPage(() => ({
+			org: input.org() || null,
+			project: item.tab === "canvas" && this.containerId ? (this.own?.slug ?? null) : null,
+			user: auth.user ? { id: auth.user.id, name: auth.user.name, email: auth.user.email } : null,
+			target: { container: this.containerId ?? "" },
+		}));
+
+		$effect(() => {
+			// Once per item: the agent accounts for Start work.
+			if (this.itemId && !item.deleted) untrack(() => void this.start.load());
+		});
+		$effect(() => {
+			if (!this.itemId) return;
+			const [id, cid] = [this.itemId, this.containerId];
+			untrack(() => {
+				this.composer.setKey(`item:${id}`);
+				void this.conv.load({ itemId: id, containerId: cid });
+			});
+		});
+		$effect(() => {
+			if (this.workspace && this.boxId) {
+				const [ws, cid] = [this.workspace, this.boxId];
+				untrack(() => void this.agentSide.open(ws, cid));
+			}
+		});
+		$effect(() => {
+			if (item.tab === "outputs" && this.workspace && this.boxId) untrack(() => void this.outputs.load());
+		});
+		$effect(() => {
+			if (this.itemId) untrack(() => void this.pr.loadBlockers());
+		});
+	}
+
+	fileHref = (path: string): string | null => (path ? `/${this.input.org()}/${this.input.scope()}/files/${path}` : null);
+	childHref = (key: string): string => itemHref(this.input.org(), this.input.scope(), key);
+
+	/** ⌥R outside a field opens or closes Raw. */
+	rawKey = (event: KeyboardEvent): void => {
+		if (!event.altKey || event.metaKey || event.ctrlKey || event.code !== "KeyR") return;
+		const t = event.target as HTMLElement | null;
+		if (t?.closest("input, textarea, [contenteditable='true']")) return;
+		event.preventDefault();
+		this.raw.toggle();
+	};
+
+	async startWork(): Promise<void> {
+		const it = this.item.item;
+		if (!it) return;
+		const result = await this.start.start(it.id);
+		if (result) {
+			toast(`Started work on ${this.item.key}`);
+			void this.item.refresh();
+		}
+	}
+
+	async implement(id: string): Promise<void> {
+		this.implementing = id;
+		await this.startWork();
+		this.implementing = null;
+	}
+
+	async stopAgent(): Promise<void> {
+		const id = this.boxId;
+		if (!id) return;
+		try {
+			await unwrap(api.POST("/v1/containers/{id}/stop", { params: { path: { id } } }));
+			toast(`Stopped the agent on ${this.item.key}`);
+			void this.item.refresh();
+		} catch (err) {
+			toast(err instanceof Error ? err.message : "The agent could not be stopped", "error");
+		}
+	}
+
+	async moveTo(projectId: string): Promise<void> {
+		const id = this.itemId;
+		const to = this.input.projects().find((p) => p.id === projectId);
+		if (!id || !to) return;
+		try {
+			const moved = (await unwrap(api.POST("/v1/items/{id}/move-project", { params: { path: { id } }, body: { projectId } }))) as Item;
+			toast(`Moved ${this.item.key} to ${to.name} as ${moved.key}`);
+			if (this.input.onmoved) this.input.onmoved(moved, to);
+			else void goto(itemHref(this.input.org(), scopeOf(to), moved.key));
+		} catch (err) {
+			toast(err instanceof Error ? err.message : "The item could not be moved", "error");
+		}
+	}
+
+	copyKey(): void {
+		void navigator.clipboard?.writeText(this.item.key).then(() => toast(`Copied ${this.item.key}`));
+	}
+
+	copyLink(): void {
+		const href = new URL(itemHref(this.input.org(), this.input.scope(), this.item.key), location.origin).href;
+		void navigator.clipboard?.writeText(href).then(() => toast("Copied the link"));
+	}
+
+	error(text: string): void {
+		toast(text, "error");
+	}
+
+	dispose(): void {
+		this.conv.dispose();
+		this.agentSide.dispose();
+	}
+}

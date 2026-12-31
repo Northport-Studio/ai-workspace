@@ -91,10 +91,20 @@
 		align-items: center;
 		gap: 10px;
 	}
+	.oa-row {
+		min-width: 0;
+	}
+	.oa-row .p-machine-name {
+		min-width: 0;
+	}
 	.oa-name {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
 		gap: 6px;
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.oa-meter {
 		min-width: 200px;

@@ -70,8 +70,8 @@ Yard checks the files whenever they change. Anything wrong is listed as a proble
 | `needs` | | What it may use beyond its own data, up to 50. See [Needs](#needs). |
 | `oauth` | | Services a person signs in to. See [OAuth](#oauth). |
 | `writes` | | Up to 30 components of other kinds the mod may set. Its own kinds it always may. |
-| `feature` | | The Yard feature this mod is, such as `studio`. Only that feature's own mod, or a copy of it, says so; turning it off turns that feature off. See [Mods by Yard](by-yard.md). |
-| `foldedInto` | | The Yard app a By Yard mod became part of: `items`, `automations`, `docs`, `prototypes`, `apps`, `runs` or `files`. Its pages, rows, views, actions and systems stop, and its old pages open that app. Only Yard's own folded mods say so. See [Part of Yard now](mods.md#part-of-yard-now). |
+| `feature` | | Kept for older mods and ignored: a mod is never a Yard feature. Yard's own features are switched in **Settings › Features** (see [Features you can turn off](../features/features.md)). |
+| `foldedInto` | | The Yard app an old mod id became part of: `items`, `automations`, `docs`, `prototypes`, `apps`, `runs` or `files`. Its pages, rows, views, actions and systems stop, and its old pages open that app. Only Yard's own old ids say so. See [Old mod addresses](mods.md#part-of-yard-now). |
 | `nav` | | Its rows on the rail, in the sidebar, in ⌘K's **Go to** and on the phone, each with an optional count and hover. See [Sidebar rows](#nav). |
 | `agents` | | Agents it adds to the crew, each listed under `needs` as `agent: <name>`. See [Agents](#agents). |
 
@@ -116,7 +116,7 @@ A peek opens after a moment on the row and stays while the pointer is on the row
 
 It shows as a **bar** the page's height just right of the sidebar, over the page (the default), or as a **card** beside the row. The switch is in the peek's head, next to its name, which opens the row's page; each person's pick is kept per peek on their device. Peeks are not shown on a phone.
 
-Feedback ships one, a `tabs` element of lists: New and Open feedback. Items, which replaced Tickets, has its own hover card on the rail: Needs you, In progress and Backlog.
+For example, a peek can be a `tabs` element of lists, such as New and Open feedback. Yard's own Items has its hover card on the rail: Needs you, In progress and Backlog.
 
 ```json
 {
@@ -143,7 +143,7 @@ Feedback ships one, a `tabs` element of lists: New and Open feedback. Items, whi
 }
 ```
 
-A mod can add an agent: a program in its folder that speaks the [Agent Client Protocol](https://agentclientprotocol.com) on its standard input and output. Yard runs it in the project's box through the same bridge as Claude Code, so it streams its text, reports its tools and works on tickets, projects and chats.
+A mod can add an agent: a program in its folder that speaks the [Agent Client Protocol](https://agentclientprotocol.com) on its standard input and output. Yard runs it in the project's box through the same bridge as Claude Code, so it streams its text, reports its tools and works on items, projects and chats.
 
 | Field | Required | What it is |
 | --- | --- | --- |

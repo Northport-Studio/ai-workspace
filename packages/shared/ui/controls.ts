@@ -11,6 +11,8 @@ export { default as UseInMenu } from "./controls/UseInMenu.svelte";
 export { default as MessageActions, QUICK_REACTIONS } from "./controls/MessageActions.svelte";
 export { default as MessageReactions } from "./controls/MessageReactions.svelte";
 export { default as Field } from "./controls/Field.svelte";
+export { default as FormGrid } from "./controls/FormGrid.svelte";
+export { default as ButtonGroup, type ButtonGroupItem } from "./controls/ButtonGroup.svelte";
 export { default as Kbd } from "./controls/Kbd.svelte";
 export { default as Menu } from "./controls/Menu.svelte";
 export { default as MenuDivider } from "./controls/MenuDivider.svelte";

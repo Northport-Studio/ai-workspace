@@ -5,8 +5,9 @@ import { AskContextRegistry } from "#lib/ask/ask-context.svelte.ts";
 import { askBody, plainBody } from "#lib/ask/ask-panel.svelte.ts";
 import { bellItem } from "#lib/shell/notify/inbox-bell.svelte.ts";
 import type { InboxClient } from "./inbox-client.ts";
-import { belongs, placeThread } from "./inbox.svelte.ts";
-import { badgeOf, inboxKey, positionText, stepThread } from "./inbox-model.ts";
+import { belongs, InboxSystem, placeThread } from "./inbox.svelte.ts";
+import { sharedRefs } from "#lib/chat-web/message-cards.ts";
+import { agentOf, badgeOf, inboxKey, inboxQuery, positionText, sortThreads, stepThread, viaOf } from "./inbox-model.ts";
 import { draftOf, draftProblem, emptyDraft, RulesSystem, ruleOf, thenText, whenText } from "./rules.svelte.ts";
 import { sourceAddress } from "./sources.svelte.ts";
 
@@ -55,6 +56,39 @@ describe("inbox list", () => {
 		expect(stepThread(list, "a", 1)?.id).toBe("b");
 		expect(stepThread(list, "b", 1)).toBeNull();
 		expect(positionText(list, "b")).toBe("2 of 2");
+	});
+	test("sort, mentions, the moved badge and the row's agent", () => {
+		const a = thread({ id: "a", lastActivityAt: "2026-12-30T08:00:00.000Z", entry: { ...thread().entry!, readAt: "2026-12-30T08:10:00.000Z" } });
+		const b = thread({ id: "b", lastActivityAt: "2026-12-30T07:00:00.000Z" });
+		const c = thread({ id: "c", lastActivityAt: "2026-12-30T09:00:00.000Z", entry: { ...thread().entry!, readAt: "2026-12-30T09:10:00.000Z" } });
+		expect(sortThreads([c, a, b], "oldest").map((t) => t.id)).toEqual(["b", "a", "c"]);
+		expect(sortThreads([c, a, b], "unread").map((t) => t.id)).toEqual(["b", "c", "a"]);
+		expect(inboxQuery({ view: "", show: "mentions", project: null, folder: null, search: "" }).q).toBe("source:mention,comment");
+		expect(inboxQuery({ view: "mail", show: "mentions", project: null, folder: null, search: "" }).q).toBe("source:mail");
+		expect(badgeOf(thread({ offers: [], labels: ["failover"] }))?.label).toBe("Moved");
+		expect(agentOf(thread({ labels: ["agent:codex"] }), [{ provider: "claude" }])).toBe("codex");
+		expect(agentOf(thread(), [{ provider: "gemini" }])).toBe("gemini");
+		expect(agentOf(thread({ source: "mail" }), [])).toBeNull();
+		expect(viaOf(thread({ source: "mention", sourceRef: "/acme/chat/#harbor" }))).toBe("in #harbor");
+	});
+});
+
+describe("share to chat", () => {
+	test("posts the thread as a Shared from Inbox card and offers to open the channel", async () => {
+		const posted: { id: string; body: string }[] = [];
+		const toasts: { text: string; open?: string }[] = [];
+		const went: string[] = [];
+		const client = {
+			channels: async () => [{ id: "c1", kind: "channel", name: "harbor" }],
+			post: async (id: string, body: string) => (posted.push({ id, body }), {}),
+		} as unknown as InboxClient;
+		const inbox = new InboxSystem({ org: () => ({ id: "o1", slug: "acme" }), me: () => null, projects: () => [], people: () => [], goto: (h) => went.push(h), notify: (text, _tone, _undo, open) => toasts.push({ text, open: open?.label }), client });
+		inbox.threads = [thread()];
+		expect(await inbox.shareChannels()).toEqual([{ id: "c1", name: "harbor" }]);
+		expect(await inbox.shareToChat("t1", { id: "c1", name: "harbor" })).toBe(true);
+		expect(posted[0]?.id).toBe("c1");
+		expect(sharedRefs(posted[0]!.body).shared[0]).toMatchObject({ thread: "t1", title: "Which retry policy?" });
+		expect(toasts).toEqual([{ text: "Shared to #harbor", open: "Open" }]);
 	});
 });
 

@@ -1,18 +1,41 @@
 <script lang="ts">
 	/*
-	 * The project home (plan O, O7; Pane project-home): `/[org]/[KEY]`. The head (members, Playtest, Ask, `#m-run`), where
-	 * the project is stored, then its prototypes, items with the cycle, docs, repos and worktrees (`#m-tree`,
-	 * `#m-branch-new`), automations and apps, and recent activity. Every card has its own empty state; on a phone the
-	 * columns stack. Stateless: the page hands in the home and does what the callbacks ask.
+	 * The project home (plan O, O7; Pane project-home, round 3): `/[org]/[KEY]`. The head (members, Comments,
+	 * Playtest, Ask, `#m-run`); the project head (its lede, its channel, who else uses its repositories); where it is
+	 * stored; prototypes as poster cards; items with the cycle and Start work; docs; repos and worktrees (`#m-tree`,
+	 * `#m-branch-new`); apps with their uptime; automations; and the activity, filtered, with mentions from other
+	 * projects keyed. Every card has its own empty state; on a phone the columns stack. Stateless: the page hands in the
+	 * home and does what the callbacks ask.
 	 */
 	import { timeAgo } from "@yard/shared";
-	import type { ProjectHome, ProjectHomeWorktree } from "@yard/shared/contract";
-	import { Alert, AvatarStack, Badge, Button, EmptyState, Icon, IconButton, Menu, MenuItem, Progress, Skeleton } from "@yard/shared/ui";
+	import type { ProjectHome, ProjectHomeActor, ProjectHomeItem, ProjectHomeWorktree } from "@yard/shared/contract";
+	import { AgentMark, agentMarkFor, Alert, Avatar, AvatarStack, Badge, Button, EmptyState, Icon, IconButton, Menu, MenuItem, Progress, Skeleton } from "@yard/shared/ui";
 	import type { IconName } from "@yard/shared/ui/icons.ts";
 	import type { Snippet } from "svelte";
+	import { goto } from "$app/navigation";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
+	import { uptimeBars } from "#lib/apps/hosted.ts";
 	import { STATUS_MARKS } from "#lib/items/format.ts";
 	import BranchNewMenu from "./BranchNewMenu.svelte";
-	import { appState, branchMenu, cyclePercent, endsOn, homeLinks, runMenu, type RunChoice, type TreeAction, treeMenu } from "./project-home.ts";
+	import {
+		ACTIVITY_FILTERS,
+		type ActivityFilter,
+		activityVerb,
+		appState,
+		branchMenu,
+		canStart,
+		cyclePercent,
+		endsOn,
+		filterActivity,
+		homeLinks,
+		homeChrome,
+		hueOfColour,
+		objectMeta,
+		runMenu,
+		type RunChoice,
+		type TreeAction,
+		treeMenu,
+	} from "./project-home.ts";
 	import RunMenu from "./RunMenu.svelte";
 	import StorageStrip from "./StorageStrip.svelte";
 	import TreeMenu from "./TreeMenu.svelte";
@@ -30,6 +53,8 @@
 		running: boolean;
 		busy: RunChoice | "stop" | null;
 		runError: string | null;
+		/** The prototype cards' posters by prototype id; a card without one shows its icon. */
+		posters?: Record<string, string>;
 		onretry: () => void;
 		onrun: (choice: RunChoice) => void;
 		onstop: () => void;
@@ -37,28 +62,51 @@
 		onplaytest: () => void;
 		ontree: (tree: ProjectHomeWorktree, action: TreeAction) => void;
 		onbranch: (repo: string) => void;
+		/** The head's Comments: the right panel's Comments tab, on the project. */
+		oncomments?: () => void;
 		/** "Duplicate project…" in the head's ⋯ menu (editors). */
 		onduplicate?: () => void;
+		/** Start work on an item nobody has taken yet (the page's `StartWork` split button). */
+		startwork?: Snippet<[ProjectHomeItem]>;
 		/** The `project.overview.card` slot: cards mods add, after the project's own. */
 		cards?: Snippet;
 	}
 
-	let { org, projectKey, name, hue, home, loading, error, running, busy, runError, onretry, onrun, onstop, onask, onplaytest, ontree, onbranch, onduplicate, cards }: Props = $props();
+	let { org, projectKey, name, hue, home, loading, error, running, busy, runError, posters = {}, onretry, onrun, onstop, onask, onplaytest, ontree, onbranch, oncomments, onduplicate, startwork, cards }: Props = $props();
 
 	let moreAt = $state<HTMLElement | null>(null); // ui-state: the head's ⋯ menu is open under this button
+	let filterAt = $state<HTMLElement | null>(null); // ui-state: the Activity filter menu is open under this button
+	let filter = $state<ActivityFilter>("all"); // ui-state: which lines the Activity card shows
 
 	const links = $derived(homeLinks(org, home?.project.key ?? projectKey));
+	// The sidebar's sections and the status bar's items for this project (nothing outside the org layout).
+	pageChrome("project-home", () => (home ? homeChrome(home, links, (href) => void goto(href)) : {}));
 	const runItems = $derived(home ? runMenu(home) : []);
 	const agent = $derived(home?.project.defaultAgent ?? null);
 	const canEdit = $derived(home?.project.canEdit ?? false);
 	const machineOff = $derived(!!home?.machine && !home.machine.online);
 	const boxItem = $derived(runItems.find((i) => i.id === "box"));
-	const activityIcon: Record<ProjectHome["activity"][number]["kind"], IconName> = { item: "circle-dot", doc: "file-text", prototype: "layout-template", app: "app-window" };
+	const activity = $derived(home ? filterActivity(home.activity, filter) : []);
+	const filterLabel = $derived(ACTIVITY_FILTERS.find((f) => f.id === filter)?.label ?? "Everything");
+	const activityIcon: Record<ProjectHome["activity"][number]["kind"], IconName> = { item: "circle-dot", doc: "file-text", prototype: "layout-template", app: "app-window", link: "link" };
 	const activityHref = (a: ProjectHome["activity"][number]) =>
-		a.kind === "item" && a.ref ? links.item(a.ref) : a.kind === "app" ? links.app(a.id) : a.kind === "doc" ? links.docs : links.prototypes;
+		a.ref ? links.item(a.ref) : a.kind === "app" ? links.app(a.id) : a.kind === "doc" ? links.docs : a.kind === "prototype" ? links.prototypes : links.base;
 	const prState = (t: ProjectHomeWorktree) => (t.pr?.state === "merged" ? { label: "Merged", tone: "success" as const } : t.pr?.state === "closed" ? { label: "Closed", tone: "neutral" as const } : t.pr ? { label: `PR #${t.pr.number}`, tone: "info" as const } : null);
 	const tone = (t: string) => (t === "neutral" ? "p-c3" : `p-t-${t}`);
+	const commentsLabel = $derived(home?.project.comments ? `${home.project.comments} ${home.project.comments === 1 ? "comment" : "comments"}` : "Comments");
 </script>
+
+{#snippet actor(who: ProjectHomeActor)}
+	{#if who.kind === "agent"}<AgentMark {...agentMarkFor(who.name.toLowerCase())} size="sm" title={who.name} />{:else}<Avatar name={who.name} size={18} />{/if}
+{/snippet}
+
+{#snippet itemLine(i: ProjectHomeItem)}
+	{@const mark = STATUS_MARKS[i.status]}
+	<Icon name={mark.icon} class={`p-i ${tone(mark.tone)}`} />
+	<span class="p-mono p-c3 p-key">{i.ref}</span>
+	<span class="p-row-main"><span class="p-row-title">{i.title}</span></span>
+	{#if i.assignee}<span class="p-c3 p-sm p-ell assignee">{#if i.assignee.kind === "agent"}<Icon name="bot" size="sm" class="p-i sm" />{/if}{i.assignee.name}</span>{/if}
+{/snippet}
 
 <div class="ph">
 <div class="p-main-head" data-project-head>
@@ -69,6 +117,7 @@
 	</div>
 	<div class="p-main-actions">
 		{#if home && home.members.length}<span class="members" title={home.members.map((m) => m.name).join(", ")}><AvatarStack people={home.members} max={4} /></span>{/if}
+		{#if home && oncomments}<IconButton label={commentsLabel} onclick={oncomments} data-project-comments><Icon name="message-square" class="p-i" /></IconButton>{/if}
 		<Button variant="ghost" icon="gamepad-2" disabled={!home} onclick={onplaytest} data-playtest>Playtest</Button>
 		<Button variant="ghost" icon="bot" onclick={onask} title="⌘J">{agent ? `Ask ${agent}` : "Ask"}</Button>
 		{#if home}<RunMenu items={runItems} {running} {busy} name={home.project.name} {onrun} {onstop} />{/if}
@@ -98,6 +147,23 @@
 				<div class="p-vstack p-gap14"><div class="p-card skel"><Skeleton /><Skeleton width="60%" /></div></div>
 			</div>
 		{:else if home}
+			<div class="p-projhead projhead" data-projhead>
+				<span class={["p-projhead-dot", hue !== null && `p-hue${hue}`]} aria-hidden="true"></span>
+				<div class="p-projhead-main">
+					<h1>{home.project.name}{#if home.project.key}<span class="p-scope-key">{home.project.key}</span>{/if}</h1>
+					{#if home.project.description}<span class="p-c3 lede" title={home.project.description}>{home.project.description}</span>{/if}
+				</div>
+				{#if home.channel || home.usedBy.length}
+					<span class="p-chips p-nowrap chips">
+						{#if home.channel}<a class="p-chip" data-type="message" href={links.chat(home.channel.id)} data-channel><Icon name="hash" class="p-i" /><span class="p-chip-title">{home.channel.name}</span></a>{/if}
+						{#each home.usedBy as other (other.id)}
+							{@const otherHue = hueOfColour(other.colour)}
+							<a class="p-chip" data-type="project" href={links.project(other)} data-used-by={other.key ?? other.slug}><span class={["p-pdot", otherHue === null ? "all" : `p-hue${otherHue}`]} aria-hidden="true"></span><span class="p-chip-title">Used by {other.name}</span></a>
+						{/each}
+					</span>
+				{/if}
+			</div>
+
 			{#if machineOff && home.machine}
 				<Alert tone="warning" title="Machine offline" data-machine-offline>
 					{home.machine.name} is offline, so agents and runs here wait for it.
@@ -116,15 +182,17 @@
 					<section class="p-card" aria-label="Prototypes" data-card="prototypes">
 						<div class="p-card-head">
 							<Icon name="layout-template" class="p-i o-prototype" />Prototypes<span class="p-c3">{home.prototypes.count}</span>
-							<span class="head-end"><Button size="sm" variant="ghost" icon="plus" href={links.prototypes} disabled={!canEdit}>Build prototype</Button></span>
+							<span class="head-end"><Button size="sm" variant="ghost" icon="plus" href={links.prototypes} disabled={!canEdit}>Build prototype</Button><Button size="sm" variant="ghost" href={links.prototypes}>All</Button></span>
 						</div>
 						{#if home.prototypes.rows.length}
-							<div class="p-list">
+							<div class="p-protos protos">
 								{#each home.prototypes.rows as p (p.id)}
-									<a class="p-row" href={links.prototype(p.path)}>
-										<Icon name="layout-template" class="p-i o-prototype" />
-										<span class="p-row-main"><span class="p-row-title">{p.title}</span></span>
-										<span class="p-c3 p-sm">{timeAgo(p.updatedAt)}</span>
+									<a class="p-proto" href={links.prototype(p.path)} data-prototype={p.id}>
+										<span class="p-proto-thumb">
+											{#if posters[p.id]}<img src={posters[p.id]} alt="" />{:else}<span class="thumb-none"><Icon name="layout-template" class="p-i" /></span>{/if}
+										</span>
+										<span class="p-proto-title"><Icon name="layout-template" class="p-i" /><span class="p-ell">{p.title}</span></span>
+										<span class="p-proto-meta">{objectMeta(p, timeAgo(p.updatedAt))}</span>
 									</a>
 								{/each}
 							</div>
@@ -136,7 +204,11 @@
 					<section class="p-card" aria-label="Items" data-card="items">
 						<div class="p-card-head">
 							<Icon name="circle-dot" class="p-i o-issue" />Items<span class="p-c3">{home.items.count} open</span>
-							<span class="head-end"><Button size="sm" variant="ghost" icon="plus" href={links.newItem} disabled={!canEdit}>New item</Button></span>
+							<span class="head-end">
+								<Button size="sm" variant="ghost" icon="plus" href={links.newItem} disabled={!canEdit}>New item</Button>
+								<Button size="sm" variant="ghost" icon="kanban" href={links.board} data-board>Board</Button>
+								<Button size="sm" variant="ghost" href={links.items}>All</Button>
+							</span>
 						</div>
 						{#if home.items.cycle}
 							{@const c = home.items.cycle}
@@ -149,13 +221,14 @@
 						{#if home.items.rows.length}
 							<div class="p-list">
 								{#each home.items.rows as i (i.id)}
-									{@const mark = STATUS_MARKS[i.status]}
-									<a class="p-row" href={links.item(i.ref)}>
-										<Icon name={mark.icon} class={`p-i ${tone(mark.tone)}`} />
-										<span class="p-mono p-c3">{i.ref}</span>
-										<span class="p-row-main"><span class="p-row-title">{i.title}</span></span>
-										{#if i.assignee}<span class="p-c3 p-sm p-ell assignee">{#if i.assignee.kind === "agent"}<Icon name="bot" size="sm" class="p-i sm" />{/if}{i.assignee.name}</span>{/if}
-									</a>
+									{#if startwork && canEdit && canStart(i)}
+										<div class="p-row startable" data-item={i.ref}>
+											<a class="row-link" href={links.item(i.ref)}>{@render itemLine(i)}</a>
+											<span class="start">{@render startwork(i)}</span>
+										</div>
+									{:else}
+										<a class="p-row" href={links.item(i.ref)} data-item={i.ref}>{@render itemLine(i)}</a>
+									{/if}
 								{/each}
 							</div>
 						{:else}
@@ -164,14 +237,18 @@
 					</section>
 
 					<section class="p-card" aria-label="Docs" data-card="docs">
-						<div class="p-card-head"><Icon name="file-text" class="p-i o-doc" />Docs<span class="p-c3">{home.docs.count}</span><span class="head-end"><Button size="sm" variant="ghost" href={links.docs}>All docs</Button></span></div>
+						<div class="p-card-head">
+							<Icon name="file-text" class="p-i o-doc" />Docs<span class="p-c3">{home.docs.count}</span>
+							<span class="head-end"><Button size="sm" variant="ghost" icon="plus" href={links.newDoc} disabled={!canEdit} data-new-doc>New doc</Button><Button size="sm" variant="ghost" href={links.docs}>All</Button></span>
+						</div>
 						{#if home.docs.rows.length}
 							<div class="p-list">
 								{#each home.docs.rows as d (d.id)}
 									<a class="p-row" href={links.doc(d.path)}>
 										<Icon name="file-text" class="p-i o-doc" />
 										<span class="p-row-main"><span class="p-row-title">{d.title}</span></span>
-										<span class="p-c3 p-sm">{timeAgo(d.updatedAt)}</span>
+										{#if d.madeFor}<span class="p-mono p-c3 p-sm tag" title="Made for {d.madeFor}">{d.madeFor}</span>{/if}
+										<span class="p-row-meta">{objectMeta({ author: d.author, madeFor: null }, timeAgo(d.updatedAt))}</span>
 									</a>
 								{/each}
 							</div>
@@ -195,6 +272,7 @@
 											<span class="p-row-title p-mono">{t.branch}</span>
 											<span class="p-row-sub">{t.repo} · from {t.base}{t.itemRef ? ` · ${t.itemRef}` : ""}</span>
 										</span>
+										{#if t.agent}<AgentMark {...agentMarkFor(t.agent.provider ?? t.agent.name.toLowerCase())} size="sm" title={`${t.agent.name} works here`} data-tree-agent />{/if}
 										{#if t.ahead}<span class="p-c3 p-sm p-num" title={`${t.ahead} commits ahead of ${t.base}`}>↑{t.ahead}</span>{/if}
 										{#if t.dirty}<span class="p-t-warning p-sm p-num" title={`${t.dirty} changed files`}>●{t.dirty}</span>{/if}
 										{#if pr}<Badge tone={pr.tone} icon={pr.label === "Merged" ? "git-merge" : "git-pull-request"}>{pr.label}</Badge>{/if}
@@ -221,6 +299,7 @@
 									<a class="p-row tall" href={links.app(a.id)}>
 										<span class="p-kind sm k-app"><Icon name="app-window" class="p-i" /></span>
 										<span class="p-row-main"><span class="p-row-title">{a.title}</span><span class="p-row-sub">{a.runsOn ? `on ${a.runsOn.name}` : "not placed"}</span></span>
+										{#if a.uptime.length}<span class="p-uptime p-uptime-sm" role="img" aria-label="Uptime, last {a.uptime.length} days" data-uptime>{#each uptimeBars(a.uptime) as bar, n (n)}<i class={bar}></i>{/each}</span>{/if}
 										<Badge tone={s.tone}>{s.label}</Badge>
 									</a>
 								{/each}
@@ -250,25 +329,44 @@
 							<EmptyState title="No automations" size="sm">Schedules and triggers that run agents or scripts for the project.</EmptyState>
 						{/if}
 					</section>
-
-					<section class="p-card" aria-label="Activity" data-card="activity">
-						<div class="p-card-head"><Icon name="activity" class="p-i" />Activity</div>
-						{#if home.activity.length}
-							<div class="p-list">
-								{#each home.activity as a (`${a.kind}:${a.id}`)}
-									<a class="p-row" href={activityHref(a)}>
-										<Icon name={activityIcon[a.kind]} class="p-i p-c3" />
-										<span class="p-row-main"><span class="p-row-title">{a.ref ? `${a.ref} ` : ""}{a.title}</span></span>
-										<span class="p-c3 p-sm">{timeAgo(a.at)}</span>
-									</a>
-								{/each}
-							</div>
-						{:else}
-							<EmptyState title="Nothing yet" size="sm">Changes to items, docs, prototypes and apps show here.</EmptyState>
-						{/if}
-					</section>
 				</div>
 			</div>
+
+			<section class="p-card" aria-label="Activity" data-card="activity">
+				<div class="p-card-head">
+					<Icon name="history" class="p-i" />Activity in {home.project.name}<span class="p-c3">{filter === "all" ? "mentions from other projects show their key" : filterLabel}</span>
+					<span class="p-card-actions head-end">
+						<IconButton label="Filter: {filterLabel}" size={24} haspopup="menu" expanded={!!filterAt} active={filter !== "all"} onclick={(e) => (filterAt = filterAt ? null : (e.currentTarget as HTMLElement))} data-activity-filter><Icon name="list-filter" class="p-i" /></IconButton>
+					</span>
+					{#if filterAt}
+						<Menu anchor={filterAt} label="Show activity" placement="bottom-end" onclose={() => (filterAt = null)}>
+							{#each ACTIVITY_FILTERS as f (f.id)}
+								<MenuItem icon={f.icon} checked={filter === f.id} onselect={() => ((filter = f.id), (filterAt = null))}>{f.label}</MenuItem>
+							{/each}
+						</Menu>
+					{/if}
+				</div>
+				{#if activity.length}
+					<div class="p-activity-list p-cols-2 p-activity-2 acts">
+						{#each activity as a (`${a.kind}:${a.id}:${a.at}`)}
+							<a class="p-activity" href={activityHref(a)} data-activity={a.kind}>
+								{#if a.actor}{@render actor(a.actor)}{:else}<Icon name={activityIcon[a.kind]} class="p-i" />{/if}
+								<span class="p-ell">
+									{#if a.actor}<b>{a.actor.name}</b> {activityVerb(a)}{" "}{/if}<b>{a.ref ?? a.title}</b>{#if a.ref}{" "}{a.title}{/if}
+									{#if a.from}
+										in <span class="p-chip xproj" data-type="project"><span class="p-chip-id"><span class={["p-pdot", hueOfColour(a.from.colour) === null ? "all" : `p-hue${hueOfColour(a.from.colour)}`]} aria-hidden="true"></span>{a.from.key ?? a.from.name}</span></span>
+									{/if}
+								</span>
+								<span class="p-activity-time">{timeAgo(a.at)}</span>
+							</a>
+						{/each}
+					</div>
+				{:else if filter !== "all"}
+					<EmptyState title="Nothing of that kind" size="sm">Nothing here matches "{filterLabel}". <button type="button" class="p-link" onclick={() => (filter = "all")}>Show everything</button></EmptyState>
+				{:else}
+					<EmptyState title="Nothing yet" size="sm">Changes to items, docs, prototypes and apps show here, and mentions from other projects.</EmptyState>
+				{/if}
+			</section>
 		{/if}
 	</div>
 </div>
@@ -293,6 +391,31 @@
 		display: inline-flex;
 		margin-right: var(--s2);
 	}
+	.projhead {
+		padding: var(--s1) 0 var(--s2);
+	}
+	.chips {
+		flex: none;
+	}
+	/* In a column of the home, not the page's width: as many posters as fit, at least ~150px each. */
+	.protos {
+		grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+	}
+	.thumb-none {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 100%;
+		background: var(--surface-2);
+		color: var(--o-prototype);
+	}
+	.p-proto-thumb > img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
 	.cycle {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
@@ -306,6 +429,32 @@
 		gap: var(--s1);
 		max-width: 40%;
 	}
+	/* A row with Start work: the link fills it and the split button sits at its end (no button inside a link). */
+	.startable {
+		gap: var(--s2);
+	}
+	.row-link {
+		display: flex;
+		align-items: center;
+		gap: inherit;
+		flex: 1;
+		min-width: 0;
+		color: inherit;
+		text-decoration: none;
+	}
+	.start {
+		flex: none;
+	}
+	.tag {
+		flex: none;
+	}
+	.acts > .p-activity {
+		text-decoration: none;
+		border-radius: var(--r-2);
+	}
+	.acts > .p-activity:hover {
+		background: var(--hover);
+	}
 	.skel {
 		display: flex;
 		flex-direction: column;
@@ -313,8 +462,19 @@
 		padding: var(--s4);
 	}
 	@container (max-width: 760px) {
-		.cols {
+		.cols,
+		.acts {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.projhead {
+			flex-wrap: wrap;
+		}
+		.lede {
+			white-space: normal;
+		}
+		.chips {
+			flex-wrap: wrap;
+			flex-basis: 100%;
 		}
 		.cycle {
 			grid-template-columns: minmax(0, 1fr);
@@ -330,6 +490,13 @@
 			flex-wrap: wrap;
 		}
 		.members {
+			display: none;
+		}
+	}
+	@container (max-width: 480px) {
+		/* On a phone the Start work button keeps its row: the assignee and the account give way. */
+		.startable .assignee,
+		.start :global(.p-acct) {
 			display: none;
 		}
 	}

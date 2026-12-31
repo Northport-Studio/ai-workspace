@@ -1,5 +1,5 @@
 /* Fixtures for the Feedback mod's page in the catalog (O37): entries of each source and state, and the hosted form. */
-import type { FeedbackEntry, FeedbackForm } from "../../../../../../mods/feedback/lib/inbox.svelte.ts";
+import type { FeedbackEntry, FeedbackForm } from "#lib/feedback/inbox.svelte.ts";
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import FeedbackInboxView from "../../../../../../mods/feedback/lib/FeedbackInboxView.svelte";
-	import { FeedbackInbox } from "../../../../../../mods/feedback/lib/inbox.svelte.ts";
+	import FeedbackInboxView from "#lib/feedback/FeedbackInboxView.svelte";
+	import { FeedbackInbox } from "#lib/feedback/inbox.svelte.ts";
 	import { DRAFT_FORM, ENTRIES, FORM } from "./FeedbackModData.ts";
 
 	/* The Feedback mod's page (O37) drawn from fixtures: the inbox is made and filled here, nothing is fetched. */
@@ -36,10 +36,9 @@
 		org="acme"
 		containerHref={(slug) => `#c/${slug}`}
 		projectState={(m) => (m.kind === "project" && !m.removed ? { label: "Working", tone: "info" } : null)}
-		ticketsOn
 		landed={null}
 		onmake={noop}
-		onmaketickets={async () => false}
+		onmakeitems={async () => false}
 	/>
 </div>
 

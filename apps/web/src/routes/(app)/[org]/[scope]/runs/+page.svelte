@@ -8,11 +8,14 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import type { Run, RunDiagnosis, RunKind, SavedView } from "@yard/shared/contract";
+	import { RunStatus, type Run, type RunDiagnosis, type RunKind, type SavedView } from "@yard/shared/contract";
+	import { timeAgo } from "@yard/shared";
 	import { Icon, IconButton, Menu, MenuDivider, MenuItem, PageShell, type PinnedRow } from "@yard/shared/ui";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
 	import { copyText } from "#lib/format/nav.ts";
-	import { KIND_LABEL, KINDS, parseViewQuery, rangeOf, type RangeDays } from "#lib/runs/kpis.ts";
+	import { failingTests, failingText, KIND_LABEL, KINDS, parseViewQuery, rangeOf, runsByProject, type RangeDays } from "#lib/runs/kpis.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
+	import { hueOf } from "#lib/shell/shell.svelte.ts";
 	import RunsOverviewView from "#lib/runs/RunsOverviewView.svelte";
 	import RunsTabs from "#lib/runs/RunsTabs.svelte";
 	import { explainText, fixMessage, RunFixes, weekAggregate, weekSummaryText } from "#lib/runs/diagnosis.svelte.ts";
@@ -39,8 +42,10 @@
 	const days = $derived(rangeOf(params.get("range")));
 	const kinds = $derived((params.get("kind") ?? "").split(",").filter((k): k is RunKind => (KINDS as string[]).includes(k)));
 	const mode = $derived<"chart" | "table">(params.get("show") === "table" ? "table" : "chart");
+	const where = $derived(params.get("where") || null);
+	const status = $derived(RunStatus.safeParse(params.get("status")).data ?? null);
 
-	const overview = new RunsOverview(httpRuns(), () => ({ org: org.org?.id ?? null, project: project?.id ?? null, days, kinds }));
+	const overview = new RunsOverview(httpRuns(), () => ({ org: org.org?.id ?? null, project: project?.id ?? null, days, kinds, where, status, admin: org.isAdmin }));
 	// Ask looks at the runs the overview calls out (W39).
 	$effect(() => {
 		const chips = runsAskChips(overview.alerts);
@@ -73,6 +78,7 @@
 		if (!ready) return;
 		void days;
 		void kinds.join(",");
+		void where;
 		void project;
 		untrack(() => void overview.load());
 	});
@@ -97,10 +103,58 @@
 	const onrange = (d: RangeDays) => setParams({ range: d === 30 ? null : `${d}d` });
 	const onkinds = (next: RunKind[]) => setParams({ kind: next.length ? next.join(",") : null });
 	const onmode = (m: "chart" | "table") => setParams({ show: m === "table" ? "table" : null });
+	const onwhere = (w: string | null) => setParams({ where: w });
+	const onstatus = (s: RunStatus | null) => setParams({ status: s });
 	const onview = (view: SavedView) => {
 		const q = parseViewQuery(view.query.q);
 		setParams({ range: q.days === 30 ? null : `${q.days}d`, kind: q.kinds.length ? q.kinds.join(",") : null });
 	};
+
+	// The sidebar's Runs sections and the status bar's "1 test failing" (cross-screen gaps 1, 2; round-3 dashboard).
+	const failing = $derived(failingTests(overview.runs));
+	pageChrome("runs-overview", () => {
+		const base = `/${slug}/${scope}/runs`;
+		const range = params.get("range");
+		const at = (q: Record<string, string>) => {
+			const s = new URLSearchParams({ ...q, ...(range ? { range } : {}) }).toString();
+			return `${base}${s ? `?${s}` : ""}`;
+		};
+		const agentsLive = overview.runs.filter((r) => r.kind === "agent" && r.status === "running").length;
+		const total = (k: "agent" | "deploy") => overview.kpis.kpis[k]?.current.total;
+		const only = kinds.length === 1 ? kinds[0] : null;
+		const byCount = overview.complete ? runsByProject(overview.runs) : null;
+		return {
+			sections: [
+				{
+					key: "runs",
+					label: "Runs",
+					rows: [
+						{ key: "agent", label: "Agent runs", icon: "activity", href: at({ kind: "agent" }), count: agentsLive ? `${agentsLive} live` : total("agent"), current: only === "agent" },
+						{ key: "tests", label: "Tests", icon: "flask-conical", href: `${base}/tests${range ? `?range=${encodeURIComponent(range)}` : ""}`, status: failing.total ? "danger" : undefined },
+						{ key: "deploy", label: "Deploys", icon: "rocket", href: at({ kind: "deploy" }), count: total("deploy") || undefined, current: only === "deploy" },
+						{ key: "automation", label: "Automations", icon: "workflow", href: at({ kind: "automation" }), current: only === "automation" },
+						{ key: "machines", label: "Machines", icon: "server", href: `/${slug}/settings/machines`, count: overview.machines.filter((m) => m.kind !== "phone").length || undefined },
+					],
+				},
+				...(scope === "all" && scopes.projects.length
+					? [
+							{
+								key: "runs-by-project",
+								label: `By project · runs, ${days} days`,
+								rows: scopes.projects.map((p) => ({
+									key: p.id,
+									label: p.name,
+									hue: hueOf(p.colour),
+									href: `/${slug}/${p.key?.toLowerCase() ?? p.slug}/runs${range ? `?range=${encodeURIComponent(range)}` : ""}`,
+									count: byCount ? (byCount.get(p.id) ?? 0) : undefined,
+								})),
+							},
+						]
+					: []),
+			],
+			items: failing.total ? [{ key: "tests-failing", label: failingText(failing.total), icon: "circle-x", tone: "err", onpress: () => void goto(`${base}/tests`) }] : [],
+		};
+	});
 
 	const pinSource = $derived(shell?.pins.pins ?? overview.pins);
 	const pins = $derived<PinnedRow[]>(
@@ -110,11 +164,8 @@
 		}),
 	);
 
-	const updated = $derived.by(() => {
-		if (!overview.updatedAt) return "";
-		const s = Math.max(0, Math.round((now.getTime() - overview.updatedAt) / 1000));
-		return s < 60 ? `Updated ${s} s ago` : `Updated ${Math.round(s / 60)} min ago`;
-	});
+	// "Updated just now", "Updated 3 min ago": the shared relative time, never "0 s ago".
+	const updated = $derived(overview.updatedAt ? `Updated ${timeAgo(overview.updatedAt, { now: now.getTime() })}` : "");
 	const viewName = $derived(`${kinds.length ? kinds.map((k) => KIND_LABEL[k]).join(", ") : "Runs"} · ${days} days`);
 
 	async function save(sidebar: boolean) {
@@ -167,6 +218,10 @@
 		{now}
 		{onrange}
 		{onkinds}
+		{where}
+		{onwhere}
+		{status}
+		{onstatus}
 		{onmode}
 		{onview}
 		onunpin={shell ? (row) => void shell.pins.unpin(row.id) : undefined}

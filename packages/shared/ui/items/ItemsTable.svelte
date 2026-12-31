@@ -24,6 +24,8 @@
 		label: string;
 		icon?: IconName;
 		tone?: "ok" | "warn" | "neutral";
+		/** A project's key after its name (`SHED`), when the groups are projects (Pane's `.p-pgroup-key`). */
+		key?: string;
 		rows: ItemsTableRow[];
 	}
 </script>
@@ -84,6 +86,7 @@
 						<Icon name={closed ? "chevron-right" : "chevron-down"} class="p-i" />
 						{#if group.icon}<Icon name={group.icon} class="p-i tone-{group.tone ?? 'neutral'}" />{/if}
 						<span>{group.label}</span>
+						{#if group.key}<span class="p-pgroup-key p-mono">{group.key}</span>{/if}
 						<span class="p-count p-c3 p-num">{group.rows.length}</span>
 					</button>
 				</td>

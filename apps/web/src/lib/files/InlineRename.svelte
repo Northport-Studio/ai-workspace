@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { nameParts } from "./rename.ts";
+	import { nameParts, renameHint } from "./rename.ts";
 
 	/**
-	 * A Files row's name, renaming in place (A8): Pane's `.p-inline.is-editing` input with the stem selected. A
-	 * bundle's ending (`.ydoc`) is shown after the input and can not be typed away; a file's extension is in the input
-	 * but left out of the selection, as in the Finder. Enter sends, Escape or leaving with nothing changed cancels.
+	 * A Files row's name, renaming in place (A8): Pane's `.p-inline.is-editing` input with the stem selected. The
+	 * ending (a bundle's `.ydoc`, a file's `.mp4`) is shown after the input and can not be typed away; the hint says
+	 * so. Enter sends, Escape or leaving with nothing changed cancels.
 	 * A local input until the shared InlineRename lands; the same props.
 	 */
 	let {
@@ -31,7 +31,7 @@
 	let input = $state<HTMLInputElement>(); // ui-state: the input, to select the stem
 
 	onMount(() => {
-		typed = parts.locked ? parts.stem : name;
+		typed = parts.stem;
 		queueMicrotask(() => {
 			input?.focus();
 			input?.setSelectionRange(0, parts.stem.length);
@@ -51,8 +51,7 @@
 
 	function blur() {
 		if (busy) return;
-		const same = parts.locked ? typed === parts.stem : typed === name;
-		if (same) oncancel();
+		if (typed === parts.stem) oncancel();
 		else onsubmit(typed);
 	}
 </script>
@@ -74,9 +73,9 @@
 			onblur={blur}
 			onclick={(e) => e.stopPropagation()}
 		/>
-		{#if parts.locked}<span class="p-ext">{parts.suffix}</span>{/if}
+		{#if parts.suffix}<span class="p-ext" data-files-rename-ext>{parts.suffix}</span>{/if}
 	</span>
-	{#if error}<span class="p-inline-hint err" id="files-rename-error" role="alert">{error}</span>{:else}<span class="p-inline-hint">Enter to rename · Esc to cancel</span>{/if}
+	{#if error}<span class="p-inline-hint err" id="files-rename-error" role="alert">{error}</span>{:else}<span class="p-inline-hint">{renameHint(parts)}</span>{/if}
 </span>
 
 <style>

@@ -39,19 +39,21 @@
 	outline: none;
 }
 
-/* A note is an accent wash with an accent edge; a warning is the warning's. */
+/* A note is Pane's callout (`.p-doc-callout`): a tinted surface, no side edge; a warning is the warning's tint. */
 .prose blockquote.admonition {
 	margin: var(--s4) 0;
 	border-radius: var(--r-3);
-	background: var(--accent-soft);
-	box-shadow: inset 3px 0 0 var(--accent);
+	background: var(--info-soft);
 	padding: var(--s3) var(--s4);
 	font-size: var(--text-md);
 }
 
+.prose blockquote.admonition.tip {
+	background: var(--success-soft);
+}
+
 .prose blockquote.admonition.warning {
 	background: var(--warning-soft);
-	box-shadow: inset 3px 0 0 var(--warning);
 }
 
 .prose blockquote.admonition > p:first-child > strong:first-child {

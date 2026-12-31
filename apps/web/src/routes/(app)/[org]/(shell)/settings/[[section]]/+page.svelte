@@ -4,6 +4,7 @@
 	import SectionView from "#lib/settings/SectionView.svelte";
 	import SettingsPage from "#lib/settings/SettingsPage.svelte";
 	import { noteSettingsReturn, SettingsPageState } from "#lib/settings/settings-page.svelte.ts";
+	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
 	import { getShellState } from "#lib/shell/shell.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -11,6 +12,7 @@
 	// You and Org settings (plan O9): the settings nav with Find a setting beside the open section. The Project group
 	// is the last project in scope's, and links to `/[org]/[KEY]/settings/…`.
 	const shell = getShellState();
+	const panel = getPanelState();
 	const settings = new SettingsPageState({
 		org: page.params.org!,
 		orgState: getOrgState(),
@@ -22,6 +24,7 @@
 	});
 
 	afterNavigate((nav) => noteSettingsReturn(nav.from?.url));
+	$effect(settings.syncFacts);
 	beforeNavigate((nav) => {
 		if (settings.dirty && nav.to && nav.to.url.pathname !== page.url.pathname && !confirm("Leave without saving your changes?")) nav.cancel();
 	});
@@ -53,6 +56,7 @@
 		listHref={settings.listHref}
 		unsaved={settings.unsaved}
 		onclose={close}
+		onask={panel ? () => panel.ask() : null}
 		nothingFound={settings.nothingFound}
 	>
 		{#if settings.section && settings.ready}

@@ -32,11 +32,11 @@
 		{ value: "direct", label: "Without containers" },
 	];
 	const canFinish = $derived(ready && (mode === "docker" || confirmed));
-	// The onboarding order (Workspace → Your tools → Computer → AI → …): this screen is the Computer step, in three
-	// parts; the AI sign-in follows in the browser once this computer is online.
-	const steps = ["Workspace", "Your tools", "Computer: connected", "Get it ready", "Finish setting up", "AI (next, in the browser)"];
+	// This computer's part of first run: connected in the browser, made ready here, then the browser carries on
+	// (first project, an agent sign-in).
+	const steps = ["Connected", "Get it ready", "Finish setting up", "Then: your first project, in the browser"];
 	const settingUp = $derived(task?.kind === "setup" || task?.kind === "connect" ? task : null);
-	const current = $derived(settingUp?.running ? 4 : 3);
+	const current = $derived(settingUp?.running ? 2 : 1);
 	const guide = $derived(`https://useyard.app/docs/install/desktop#${platform === "win32" ? "windows" : platform === "darwin" ? "mac" : "linux"}`);
 	const setupLine = $derived(settingUp ? [...settingUp.events].reverse().find((e) => e.type === "step") : undefined);
 	const stopped = $derived(settingUp && !settingUp.running && settingUp.ok === false ? settingUp : null);
@@ -51,7 +51,7 @@
 	</ol>
 	<div>
 		<h1 class="m-0 text-h2 font-bold">Getting this computer ready</h1>
-		<p class="m-0 mt-1 text-(--text-2)">You chose to run workspaces here. Yard checks what it needs and installs what is missing when you say so. This takes a few minutes the first time. Then the browser carries on with signing in to an AI on this computer.</p>
+		<p class="m-0 mt-1 text-(--text-2)">This computer is your machine for projects. Yard checks what it needs and installs what is missing when you say so; the first time takes a few minutes. Then the browser carries on: your first project and an agent sign-in.</p>
 	</div>
 
 	{#if existing.length}
@@ -66,10 +66,10 @@
 	{/if}
 
 	<div class="flex flex-col gap-2" data-mode={mode}>
-		<p class="m-0 font-semibold">How should workspaces run here?</p>
-		<Segmented items={MODES} value={mode} onchange={(v: string) => onmode(v as RunMode)} role="radio" label="How workspaces run" disabled={!!settingUp?.running} />
+		<p class="m-0 font-semibold">How should agents run here?</p>
+		<Segmented items={MODES} value={mode} onchange={(v: string) => onmode(v as RunMode)} role="radio" label="How agents run" disabled={!!settingUp?.running} />
 		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">
-			{mode === "docker" ? `Each workspace gets its own container, kept apart from your files and from each other. Needs Docker Desktop${platform === "win32" ? " and WSL 2" : ""}.` : "Workspaces run as programs on this computer: what agents open shows on your screen."}
+			{mode === "docker" ? `Each project gets its own container, kept apart from your files and from each other. Needs Docker Desktop${platform === "win32" ? " and WSL 2" : ""}; if it is missing or stopped, the list below installs or starts it.` : "Agents run as programs on this computer: what they open shows on your screen."}
 		</p>
 	</div>
 
@@ -84,7 +84,7 @@
 	{/if}
 
 	<Banner tone="info">
-		<strong>What Yard can do on this computer.</strong> {mode === "docker" ? "Agents work inside containers" : "Agents work as your account"}, in <span class="font-mono">{dataDir}</span>. New workspaces, other people's terminals and agent sign-ins wait for your yes here. You can change this later under Privacy &amp; control.
+		<strong>What Yard can do on this computer.</strong> {mode === "docker" ? "Agents work inside containers" : "Agents work as your account"}, in <span class="font-mono">{dataDir}</span>. New projects, other people's terminals and agent sign-ins wait for your yes here. You can change this later under Privacy &amp; control.
 	</Banner>
 
 	{#if settingUp?.running}

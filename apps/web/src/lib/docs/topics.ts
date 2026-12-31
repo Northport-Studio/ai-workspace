@@ -69,7 +69,7 @@ export const TOPICS: readonly DocTopic[] = [
 		id: "mods",
 		label: "Mods",
 		icon: "puzzle",
-		blurb: "Everything past the core chat is a mod. Use one by Yard, add one from GitHub, have AI make one, and publish your own.",
+		blurb: "Add-ons and integrations anyone can make. Use one by Yard, add one from GitHub, have AI make one, and publish your own.",
 		slugs: [
 			"mods/mods",
 			"mods/by-yard",
@@ -132,7 +132,7 @@ export const TOPICS: readonly DocTopic[] = [
 		label: "Team and account",
 		icon: "users",
 		blurb: "Invite people, roles, your preferences, keys and storage.",
-		slugs: ["features/sharing-and-roles", "features/account-preferences", "features/api-keys", "features/storage"],
+		slugs: ["features/sharing-and-roles", "features/account-preferences", "features/features", "features/api-keys", "features/storage"],
 	},
 	{
 		id: "reference",

@@ -135,6 +135,77 @@ export function placeQuery(place: PhotosPlace): string {
 	return place === "all" ? "" : `?place=${place}`;
 }
 
+/** A date range of the toolbar's chip: the last days, or any time. */
+export type DateRange = "any" | "7d" | "30d" | "year";
+export const DATE_RANGES: { value: DateRange; label: string }[] = [
+	{ value: "any", label: "Any date" },
+	{ value: "7d", label: "Last 7 days" },
+	{ value: "30d", label: "Last 30 days" },
+	{ value: "year", label: "This year" },
+];
+
+/** The first moment a range takes in, or null for any time. */
+export function rangeStart(range: DateRange, now: Date): number | null {
+	if (range === "any") return null;
+	if (range === "year") return new Date(now.getFullYear(), 0, 1).getTime();
+	const d = new Date(now);
+	d.setHours(0, 0, 0, 0);
+	d.setDate(d.getDate() - (range === "7d" ? 6 : 29));
+	return d.getTime();
+}
+
+const short = (d: Date, withMonth: boolean) => (withMonth ? d.toLocaleDateString("en-GB", { month: "short", day: "numeric" }) : String(d.getDate()));
+
+/** "18 Dec – 29", "30 Nov – 4 Dec", one day as "18 Dec": the span of the photos shown, for the date chip. */
+export function spanLabel(photos: readonly Photo[], sort: PhotoSort): string | null {
+	const times = photos.map((p) => dateOf(p, sort)?.getTime()).filter((t): t is number => t !== undefined && !Number.isNaN(t));
+	if (!times.length) return null;
+	const from = new Date(Math.min(...times));
+	const to = new Date(Math.max(...times));
+	const sameDay = dayKey(from) === dayKey(to);
+	if (sameDay) return short(from, true);
+	const sameMonth = from.getFullYear() === to.getFullYear() && from.getMonth() === to.getMonth();
+	const year = from.getFullYear() !== to.getFullYear() ? ` ${to.getFullYear()}` : "";
+	return `${short(from, true)} – ${short(to, !sameMonth)}${year}`;
+}
+
+/** Who shot the photos, for the "Shot by" filter: each name once, most photos first. */
+export function shotByNames(photos: readonly Photo[]): string[] {
+	const n = new Map<string, number>();
+	for (const p of photos) if (p.shotBy) n.set(p.shotBy, (n.get(p.shotBy) ?? 0) + 1);
+	return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+}
+
+/** The Library's counts, from the whole library's list. */
+export interface LibraryCounts {
+	all: number;
+	favourites: number;
+	videos: number;
+	mockups: number;
+}
+
+export function libraryCounts(photos: readonly Photo[]): LibraryCounts {
+	return {
+		all: photos.length,
+		favourites: photos.filter((p) => p.favourite).length,
+		videos: photos.filter((p) => p.kind === "video").length,
+		mockups: photos.filter((p) => p.kind === "mockup").length,
+	};
+}
+
+/** What deleting a photo takes with it, for the Delete dialog: "Its 3 comments and the links from FJB-41 go with it." */
+export function deleteWarning(comments: number, linkedFrom: readonly string[]): string | null {
+	const parts: string[] = [];
+	if (comments) parts.push(comments === 1 ? "its comment" : `its ${comments} comments`);
+	if (linkedFrom.length) {
+		const names = linkedFrom.length > 3 ? `${linkedFrom.slice(0, 3).join(", ")} and ${linkedFrom.length - 3} more` : linkedFrom.length === 1 ? linkedFrom[0]! : `${linkedFrom.slice(0, -1).join(", ")} and ${linkedFrom.at(-1)}`;
+		parts.push(`the links from ${names}`);
+	}
+	if (!parts.length) return null;
+	const text = parts.join(" and ");
+	return `${text[0]!.toUpperCase()}${text.slice(1)} go with it.`;
+}
+
 /** Days left before a photo in Recently deleted goes for good (to the project's trash). */
 export function daysLeft(deletedAt: string | null, now: Date): number {
 	if (!deletedAt) return PHOTO_TRASH_DAYS;
@@ -157,6 +228,12 @@ export class PhotosState {
 	query = $state("");
 	kind = $state<KindFilter>("all");
 	sort = $state<PhotoSort>("taken");
+	/** The "Shot by" filter: one person's photos, or null for everyone's. */
+	shotBy = $state<string | null>(null);
+	/** The date chip's range. */
+	range = $state<DateRange>("any");
+	/** The Library's counts, once the whole library was read (All photos); null before. */
+	counts = $state.raw<LibraryCounts | null>(null);
 	/** The row height of the grid, in pixels. */
 	size = $state(SIZE_DEFAULT);
 	selected = $state.raw<ReadonlySet<string>>(new Set());
@@ -195,9 +272,12 @@ export class PhotosState {
 	get shown(): Photo[] {
 		const q = this.query.trim().toLowerCase();
 		const cutoff = this.now.getTime() - RECENT_DAYS * 86_400_000;
+		const since = rangeStart(this.range, this.now);
 		return this.photos.filter((p) => {
 			if (this.kind !== "all" && p.kind !== this.kind) return false;
 			if (this.place === "recent" && new Date(p.addedAt).getTime() < cutoff) return false;
+			if (this.shotBy && p.shotBy !== this.shotBy) return false;
+			if (since !== null && (dateOf(p, this.sort)?.getTime() ?? 0) < since) return false;
 			if (q && ![p.path, p.caption ?? "", p.shotBy ?? ""].some((s) => s.toLowerCase().includes(q))) return false;
 			return true;
 		});
@@ -230,6 +310,8 @@ export class PhotosState {
 			if (seq !== this.#seq) return;
 			this.photos = list.photos;
 			this.selected = new Set();
+			// The whole library, every page of it: what the Library's rows count.
+			if (place === "all" && !list.nextCursor) this.counts = libraryCounts(list.photos);
 			if (place === "deleted") this.deletedCount = list.photos.length;
 		} catch (err) {
 			if (seq === this.#seq) this.error = errorText(err);

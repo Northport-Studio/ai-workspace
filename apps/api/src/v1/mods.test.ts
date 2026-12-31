@@ -33,6 +33,27 @@ describe("mods", () => {
 	const active = async (who: TestUser, project?: string) => (await json<{ mods: ActiveMod[] }>(who.get(`${base}/active-mods${project ? `?project=${project}` : ""}`))).mods;
 	// A viewer turning a mod on or off for the workspace, or deciding on a draft, is authz.test.ts's.
 
+	/** A small add-on of the workspace's own, made through a draft and approved: notes with an add and an open action. */
+	let memoMade = false;
+	const makeMemo = async () => {
+		if (memoMade) return;
+		memoMade = true;
+		const files = {
+			"mod.json": JSON.stringify({
+				id: "memo",
+				name: "Memo",
+				version: "0.1.0",
+				entities: { "memo.note": ["Title"] },
+				actions: { "memo.add": { steps: "actions/add.yaml", write: true, params: { title: { type: "text", required: true } } }, "memo.open": { steps: "actions/open.yaml" } },
+			}),
+			"actions/add.yaml": 'steps:\n  - type: create\n    id: note\n    kind: memo.note\n    components:\n      Title: { text: "{{ title }}" }\n  - type: return\n    value: $note.id\n',
+			"actions/open.yaml": "steps:\n  - type: query\n    id: notes\n    kind: memo.note\n    limit: 100\n  - type: return\n    value: $notes\n",
+		};
+		const draft = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "memo", name: "Memo", files, summary: "Memos" }));
+		expect(draft.problems).toEqual([]);
+		await json(mia.post(`${base}/mods/memo/drafts/${draft.id}/decision`, { decision: "approve" }));
+	};
+
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
@@ -46,11 +67,9 @@ describe("mods", () => {
 	});
 	afterAll(() => t.close());
 
-	test("By Yard mods are listed and on by default, with their views and actions", async () => {
+	test("the checklist is part of Yard (D5): not on the Mods list, always active with its views and actions", async () => {
 		const { mods } = await json<{ mods: ModSummary[] }>(mia.get(`${base}/mods`));
-		const checklist = mods.find((m) => m.id === "checklist")!;
-		expect(checklist).toMatchObject({ source: "byyard", home: "byyard", on: true, problems: [] });
-		expect(checklist.surfaces).toContain("item.tab");
+		expect(mods.some((m) => m.id === "checklist")).toBe(false);
 		const on = (await active(mia)).find((m) => m.id === "checklist")!;
 		expect(on.kinds.map((k) => k.kind)).toEqual(["checklist.item"]);
 		expect(on.actions.map((a) => a.name).sort()).toEqual(["checklist.add", "checklist.open", "checklist.toggle"]);
@@ -156,26 +175,32 @@ describe("mods", () => {
 	});
 
 	test("turned off for the workspace and on for one project: only that project has it, and the data stays", async () => {
-		const off = await json<ModSummary>(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false }));
-		expect(off.on).toBe(false);
-		expect((await active(mia)).some((m) => m.id === "checklist")).toBe(false);
-		expect((await run(mia, "checklist.open", {})).status).toBe(404);
+		// The checklist is always on: it has no switch.
+		expect((await mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false })).status).toBe(409);
+		await makeMemo();
+		expect((await json<ModRunResult>(run(mia, "memo.add", { with: { title: "Ship it" }, approved: true }))).status).toBe("done");
 
-		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "project", scopeId: projectId, enabled: true }));
-		expect((await active(mia, projectId)).some((m) => m.id === "checklist")).toBe(true);
-		expect((await active(mia, `project:${projectId}`)).some((m) => m.id === "checklist")).toBe(true);
-		expect((await active(mia)).some((m) => m.id === "checklist")).toBe(false);
+		const off = await json<ModSummary>(mia.put(`${base}/mods/memo/enabled`, { scope: "workspace", enabled: false }));
+		expect(off.on).toBe(false);
+		expect((await active(mia)).some((m) => m.id === "memo")).toBe(false);
+		expect((await run(mia, "memo.open", {})).status).toBe(404);
+
+		await json(mia.put(`${base}/mods/memo/enabled`, { scope: "project", scopeId: projectId, enabled: true }));
+		expect((await active(mia, projectId)).some((m) => m.id === "memo")).toBe(true);
+		expect((await active(mia, `project:${projectId}`)).some((m) => m.id === "memo")).toBe(true);
+		expect((await active(mia)).some((m) => m.id === "memo")).toBe(false);
 
 		// Its entities are still there, and back in its views once it is on.
-		expect((await json<StoredEntityList>(mia.get(`${base}/entities?kind=checklist.item`))).entities).toHaveLength(1);
+		expect((await json<StoredEntityList>(mia.get(`${base}/entities?kind=memo.note`))).entities).toHaveLength(1);
 
 		// "Me" decides over the project: Vic turned it off for himself only.
-		await json(vic.put(`${base}/mods/checklist/enabled`, { scope: "user", enabled: false }));
-		expect((await active(vic, projectId)).some((m) => m.id === "checklist")).toBe(false);
-		expect((await active(mia, projectId)).some((m) => m.id === "checklist")).toBe(true);
-		expect((await alex.put(`${base}/mods/checklist/enabled`, { scope: "org", enabled: true })).status).toBe(200);
-		expect((await mia.put(`${base}/mods/checklist/enabled`, { scope: "org", enabled: true })).status).toBe(403);
-		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: true }));
+		await json(vic.put(`${base}/mods/memo/enabled`, { scope: "user", enabled: false }));
+		expect((await active(vic, projectId)).some((m) => m.id === "memo")).toBe(false);
+		expect((await active(mia, projectId)).some((m) => m.id === "memo")).toBe(true);
+		expect((await alex.put(`${base}/mods/memo/enabled`, { scope: "org", enabled: true })).status).toBe(200);
+		expect((await mia.put(`${base}/mods/memo/enabled`, { scope: "org", enabled: true })).status).toBe(403);
+		await json(mia.put(`${base}/mods/memo/enabled`, { scope: "workspace", enabled: true }));
+		await json(vic.put(`${base}/mods/memo/enabled`, { scope: "user", enabled: true }));
 	});
 
 	test("a new mod is a draft until approved; refine and reject keep it off; history restores", async () => {
@@ -376,61 +401,56 @@ describe("mods", () => {
 	});
 
 	test("a mod lists what it needs and what needs it, and its switch asks before leaving one without the other", async () => {
-		const manifest = { id: "list-digest", name: "List digest", version: "0.1.0", by: "you", description: "", rules: "rules.md", needs: ["mod: checklist", "mod: not-here"] };
+		await makeMemo();
+		const manifest = { id: "list-digest", name: "List digest", version: "0.1.0", by: "you", description: "", rules: "rules.md", needs: ["mod: memo", "mod: not-here"] };
 		const made = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "list-digest", name: "List digest", files: { "mod.json": JSON.stringify(manifest), "rules.md": "x" } }));
 		await json(mia.post(`${base}/mods/list-digest/drafts/${made.id}/decision`, { decision: "approve" }));
 		const find = async (id: string) => (await json<{ mods: ModSummary[] }>(mia.get(`${base}/mods`))).mods.find((m) => m.id === id)!;
 		const digest = await find("list-digest");
 		expect(digest.on).toBe(true);
 		expect(digest.needsMods).toEqual([
-			{ id: "checklist", name: (await find("checklist")).name, on: true },
+			{ id: "memo", name: "Memo", on: true },
 			{ id: "not-here", name: "not-here", on: false, missing: true },
 		]);
-		expect((await find("checklist")).neededBy).toEqual([{ id: "list-digest", name: "List digest", on: true }]);
-		expect((await json<ModDetail>(mia.get(`${base}/mods/checklist`))).neededBy?.map((m) => m.id)).toEqual(["list-digest"]);
+		expect((await find("memo")).neededBy).toEqual([{ id: "list-digest", name: "List digest", on: true }]);
+		expect((await json<ModDetail>(mia.get(`${base}/mods/memo`))).neededBy?.map((m) => m.id)).toEqual(["list-digest"]);
 
 		// Turning off a mod another one needs asks first, naming it; confirm turns it off.
-		const refused = await mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false });
+		const refused = await mia.put(`${base}/mods/memo/enabled`, { scope: "workspace", enabled: false });
 		expect(refused.status).toBe(409);
 		expect(await refused.json()).toMatchObject({ code: "mod_needed_by", mods: [{ id: "list-digest", on: true }] });
-		expect((await find("checklist")).on).toBe(true);
-		expect((await json<ModSummary>(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false, confirm: true }))).on).toBe(false);
+		expect((await find("memo")).on).toBe(true);
+		expect((await json<ModSummary>(mia.put(`${base}/mods/memo/enabled`, { scope: "workspace", enabled: false, confirm: true }))).on).toBe(false);
 
 		// Turning on a mod whose need is off offers to turn that on too.
 		await json(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: false }));
 		const asks = await mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: true });
 		expect(asks.status).toBe(409);
-		expect(await asks.json()).toMatchObject({ code: "mod_needs_off", mods: [{ id: "checklist", on: false }] });
+		expect(await asks.json()).toMatchObject({ code: "mod_needs_off", mods: [{ id: "memo", on: false }] });
 		const both = await json<ModSummary>(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: true, withNeeded: true }));
 		expect(both.on).toBe(true);
-		expect(both.needsMods?.[0]).toMatchObject({ id: "checklist", on: true });
+		expect(both.needsMods?.[0]).toMatchObject({ id: "memo", on: true });
 
 		// Or only this one.
-		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false, confirm: true }));
+		await json(mia.put(`${base}/mods/memo/enabled`, { scope: "workspace", enabled: false, confirm: true }));
 		await json(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: false }));
 		const alone = await json<ModSummary>(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: true, withNeeded: false }));
 		expect(alone.on).toBe(true);
-		expect((await find("checklist")).on).toBe(false);
-		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: true }));
+		expect((await find("memo")).on).toBe(false);
+		await json(mia.put(`${base}/mods/memo/enabled`, { scope: "workspace", enabled: true }));
 	});
 
-	test("a new workspace starts with only hosting, composer, docs, prototypes, running and sidebar on; an org decision stands", async () => {
+	test("a new workspace starts with Yard's add-ons off, unless named or the org decided; Yard's own parts are not seeded", async () => {
 		const orgId = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, wsId)))[0]!.orgId;
-		await t.deps.db.insert(modInstall).values({ orgId, modId: "plan", scope: "org", scopeId: orgId, source: "byyard", version: "1.0.0", enabled: true });
+		await t.deps.db.insert(modInstall).values({ orgId, modId: "studio", scope: "org", scopeId: orgId, source: "byyard", version: "1.0.0", enabled: true });
 		const fresh = await t.addWorkspace(orgId, alex, { slug: "fresh", name: "Fresh" });
 		const NEW_WORKSPACE_MODS = loadEnv({}).NEW_WORKSPACE_MODS;
-		expect(NEW_WORKSPACE_MODS).toEqual(["hosting", "composer", "docs", "prototypes", "running", "sidebar"]);
-		await seedWorkspaceMods(t.deps.db, orgId, fresh, alex.id, NEW_WORKSPACE_MODS);
+		expect(NEW_WORKSPACE_MODS).toEqual([]);
+		await seedWorkspaceMods(t.deps.db, orgId, fresh, alex.id, ["local-models"]);
 		const { mods } = await json<{ mods: ModSummary[] }>(alex.get(`/v1/workspaces/${fresh}/mods`));
-		const on = mods.filter((m) => m.source === "byyard" && m.on).map((m) => m.id).sort();
-		const orgDecided = await t.deps.db.select().from(modInstall).where(eq(modInstall.scope, "org"));
-		const orgOn = orgDecided.filter((i) => i.enabled).map((i) => i.modId);
-		expect(orgOn).toContain("plan");
-		// Plan is folded into Items (plan O59): the org's decision stands, but a folded mod is never on.
-		expect(on).toEqual([...new Set([...NEW_WORKSPACE_MODS, ...orgOn])].filter((id) => mods.some((m) => m.id === id && m.source === "byyard" && !m.foldedInto)).sort());
-		expect(mods.find((m) => m.id === "plan")?.on).toBe(false);
-		expect(mods.find((m) => m.id === "calendar")?.on).toBe(false);
-		// The workspace made before keeps every mod on.
-		expect((await json<{ mods: ModSummary[] }>(alex.get(`${base}/mods`))).mods.find((m) => m.id === "calendar")?.on).toBe(true);
+		const byYard = Object.fromEntries(mods.filter((m) => m.source === "byyard").map((m) => [m.id, m.on]));
+		expect(byYard).toMatchObject({ studio: true, "local-models": true, jira: false });
+		const seeded = await t.deps.db.select({ modId: modInstall.modId }).from(modInstall).where(eq(modInstall.scopeId, fresh));
+		expect(seeded.map((r) => r.modId).filter((id) => ["checklist", "calendar", "composer", "sidebar"].includes(id))).toEqual([]);
 	});
 });

@@ -1,20 +1,19 @@
 ---
 title: Monitors are part of Automations now
 slug: features/monitors
-description: The Health checks mod folded into Automations. Health checks and heartbeats are automations, and status pages are built from them.
+description: Health checks are part of Automations. Health checks and heartbeats are automations, and status pages are built from them.
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
-  - mods/health-checks/mod.json
   - packages/shared/src/mod/fold.ts
   - apps/web/src/lib/automations/**
   - apps/web/src/routes/(app)/[[]org]/[[]scope]/automations/**
 ---
 
-Health checks used to be a mod with a Monitors page for checks, flows and
-cron monitors. It is part of Yard now: its page opens **Automations**.
+Health checks, flows and cron monitors had a Monitors page of their own.
+They are part of **Automations** now, and the old page opens it.
 
 ## Where things went
 
@@ -28,7 +27,7 @@ cron monitors. It is part of Yard now: its page opens **Automations**.
 - **Status pages and incidents**: the **Status** tab of Automations. See
   [Status pages and incidents](status-pages.md).
 
-## On the Mods page
+## Old addresses
 
-Health checks is listed under **Part of Yard now** on the
-[Mods page](../mods/mods.md). It can't be turned on or off.
+Old Monitors links open **Automations**. Health checks are part of Yard: they
+are not on the [Mods page](../mods/mods.md) and can't be turned off.

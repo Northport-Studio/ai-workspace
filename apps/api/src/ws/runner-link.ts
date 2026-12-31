@@ -92,6 +92,9 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
 		// After the welcome: make the org's vault if it has none, and hand the runner the vault keys it holds.
 		deps.vaults.connected(data.runnerId);
+		// An upgraded install migrates by itself: the projects (and data jobs) that waited for this computer go now.
+		deps.layoutMoves?.kick();
+		deps.dataMigrations?.kick();
 	};
 
 	return {

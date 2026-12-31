@@ -7,7 +7,8 @@
 	import type { Snippet } from "svelte";
 	import { untrack } from "svelte";
 	import { Icon, type IconName } from "@yard/shared/ui";
-	import { placeById, placeOfPath } from "#lib/shell/places.ts";
+	import { pageOfPath, placeById, placeOfPath } from "#lib/shell/places.ts";
+	import { sectionById } from "#lib/settings/registry.ts";
 	import { objectAddressOf } from "#lib/shell/chip/objects.ts";
 	import type { CommandRegistry } from "#lib/commands/registry.svelte.ts";
 	import PaneArea from "./PaneArea.svelte";
@@ -60,11 +61,20 @@
 	function describe(path: string): { title: string; icon?: IconName; dirty: boolean; loading?: boolean } {
 		const at = placeOfPath(path, org);
 		const place = at ? placeById(at.app) : undefined;
+		const page = place ? null : pageOfPath(path, org);
+		// Settings, Mods, Pinned, History: the page's name (a settings tab is its section's), never a raw segment.
+		if (page) {
+			const where = page.scope && page.scope !== "all" ? ` · ${page.scope}` : "";
+			const section = page.id === "settings" && page.rest[0] ? sectionById(decodeURIComponent(page.rest[0]), page.scope ? "project" : "org-page") : undefined;
+			return { title: `${section?.title ?? page.label}${where}`, icon: section?.icon ?? page.icon, dirty: false };
+		}
 		const rest = restOf(path, at);
 		const last = rest.length ? decodeURIComponent(rest[rest.length - 1]!) : null;
 		// An object's tab is its key or name; an app's is the app, with its project (Items · SHED).
 		const where = at?.scope && at.scope !== "all" ? ` · ${at.scope}` : "";
-		const title = last ?? (place ? `${place.label}${where}` : path.split("/").filter(Boolean).pop() || "Home");
+		const named = last === "new" && place ? `New · ${place.label}` : last;
+		const fallback = path.split("/").filter(Boolean).pop();
+		const title = named ?? (place ? `${place.label}${where}` : fallback ? fallback[0]!.toUpperCase() + fallback.slice(1) : "Home");
 		return { title, icon: place?.icon, dirty: false, loading: !!lookup && !!addressOf(path) };
 	}
 

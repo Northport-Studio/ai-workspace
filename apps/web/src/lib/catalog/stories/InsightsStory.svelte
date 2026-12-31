@@ -1,6 +1,6 @@
 <script lang="ts">
-	import InsightsPage from "../../../../../../mods/insights/lib/InsightsPage.svelte";
-	import { InsightsState } from "../../../../../../mods/insights/lib/insights.svelte.ts";
+	import InsightsPage from "#lib/insights/InsightsPage.svelte";
+	import { InsightsState } from "#lib/insights/insights.svelte.ts";
 	import { WorkspaceMonitors } from "#lib/monitors/store.svelte.ts";
 	import { MonitorsViewState } from "#lib/monitors/view.svelte.ts";
 	import { SOURCES, STATS } from "./InsightsData.ts";

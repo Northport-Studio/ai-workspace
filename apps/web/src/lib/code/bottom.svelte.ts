@@ -5,7 +5,7 @@
  */
 import { api, unwrap } from "#lib/api.ts";
 
-export type BottomTab = "problems" | "terminal" | "git";
+export type BottomTab = "problems" | "terminal" | "run" | "git";
 
 export interface AgentRun {
 	id: string;

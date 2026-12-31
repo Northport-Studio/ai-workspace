@@ -58,3 +58,7 @@ export const CreateLoginBody = z
 	})
 	.meta({ id: "CreateLoginBody" });
 export type CreateLoginBody = z.infer<typeof CreateLoginBody>;
+
+/** Re-login: a new signed-in session for a login, sealed by the client; it replaces the stored one. */
+export const LoginSessionBody = z.object({ sealed: SealedInput, expiresAt: z.iso.datetime().optional() }).meta({ id: "LoginSessionBody" });
+export type LoginSessionBody = z.infer<typeof LoginSessionBody>;

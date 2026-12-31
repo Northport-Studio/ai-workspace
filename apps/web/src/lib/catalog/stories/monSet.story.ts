@@ -525,7 +525,7 @@ export default [
 			CPU: {},
 			"No limit": { label: "Memory", unit: "GB", value: "", max: 128, presets: "2,4,8,16,32", hint: "A process that needs more is stopped by the kernel." },
 			Disabled: { label: "Memory", unit: "GB", value: "8", max: 128, presets: "8", hint: "", disabled: true },
-			"Borrowed by check runs": { label: "Check runs may use up to", unit: "GB", value: "8", min: 4, max: 128, presets: "8,16,32", offLabel: "Off", hint: "“yard run --memory -- <command>” in a container raises its limit to this while the command runs, when the computer has the memory to spare. The container does not restart." },
+			"Borrowed by check runs": { label: "Check run limit", unit: "GB", value: "8", min: 4, max: 128, presets: "8,16,32", offLabel: "Off", hint: "“yard run --memory -- <command>” in a container raises its limit to this while the command runs, when the computer has the memory to spare. The container does not restart." },
 		},
 	}),
 	defineStory({

@@ -11,6 +11,7 @@ import type { components } from "@yard/shared/client";
 import { isLowSpace, MACHINE_KEEP_DAYS, MACHINE_WARN_GB, type MachineStorageMode } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { copyText, errorText } from "#lib/format/nav.ts";
+import { auth } from "#lib/state/auth.svelte.ts";
 import type { OrgState } from "#lib/state/orgs.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import type { SectionContext } from "../../registry.ts";
@@ -22,6 +23,7 @@ export type MachineRow = components["schemas"]["MachineRow"];
 export type MachinePolicy = components["schemas"]["MachinePolicy"];
 export type MachineCode = components["schemas"]["MachineCode"];
 export type OrgProject = { id: string; name: string; key: string | null };
+export type BackupPrice = components["schemas"]["Pricing"]["backup"];
 
 const GB = 1024 ** 3;
 
@@ -63,6 +65,17 @@ export const STATUS: Record<MachineRow["status"], { label: string; tone: "succes
 	setup: { label: "Waiting to connect", tone: "idle" },
 };
 
+/** The Owner column: the person, the org, or Yard. */
+export function ownerText(m: Pick<MachineRow, "scope" | "owner">, me: string | null | undefined): string {
+	if (m.scope === "official") return "Yard";
+	if (m.owner) return m.owner.id === me ? "You" : m.owner.name;
+	return "The org";
+}
+
+
+/** The backup's monthly cost for `sizeGb`, in cents, from the price per 100 GB (rounded up to the next 100 GB). */
+export const backupCents = (sizeGb: number, centsPer100Gb: number): number => Math.max(1, Math.ceil(sizeGb / 100)) * centsPer100Gb;
+
 export function whoseText(m: Pick<MachineRow, "scope" | "owner">): string {
 	if (m.scope === "official") return "By Yard";
 	if (m.scope === "personal") return m.owner ? `${m.owner.name}'s` : "Personal";
@@ -87,6 +100,8 @@ export class MachinesSystem {
 	removing = $state<MachineRow | null>(null);
 	/** One machine's run settings: hosting, agents at once, its direct address, its token. */
 	readonly run: MachineRunSystem;
+	/** The backup add-on's price, for the backup strip; null until read, or on a server without billing. */
+	backupPrice = $state.raw<BackupPrice | null>(null);
 
 	constructor(readonly orgState: OrgState) {
 		this.run = new MachineRunSystem(() => this.orgId);
@@ -112,6 +127,27 @@ export class MachinesSystem {
 	get primaries(): MachineRow[] {
 		return this.machines.filter((m) => m.primary);
 	}
+	/** The caller's own machine (a personal one they own), for the "Yours" badge. */
+	isMine(m: MachineRow): boolean {
+		return m.scope === "personal" && !!m.owner && m.owner.id === auth.user?.id;
+	}
+	ownerOf(m: MachineRow): string {
+		return ownerText(m, auth.user?.id);
+	}
+	/** Files over every project, where a low machine's biggest folders are found. */
+	get filesHref(): string {
+		return `/${this.orgState.org?.slug ?? ""}/all/files`;
+	}
+	/** "412 GB today, about €17/mo", from the price and the backup's size; the price alone before there is a size. */
+	get backupLine(): string | null {
+		const price = this.backupPrice;
+		const backup = this.list?.backup;
+		if (!price || !backup) return null;
+		const gb = backup.sizeGb;
+		const eur = (c: number) => new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }).format(c / 100);
+		return gb > 0 ? `${gb} GB today, about ${eur(backupCents(gb, price.centsPer100Gb))}/mo` : `From ${eur(price.centsPer100Gb)} per 100 GB a month`;
+	}
+	addBackup = () => void this.#run("backup", () => unwrap(api.PUT("/v1/orgs/{org}/backup", { params: { path: { org: this.orgId } }, body: { on: true } })), "Yard Cloud backup is on");
 	/** The machine the address names (`?machine=<id>`): its detail is drawn in place of the list. */
 	get detailId(): string | null {
 		return page.url.searchParams.get("machine");
@@ -192,10 +228,19 @@ export class MachinesSystem {
 				unwrap(api.GET("/v1/orgs/{org}/projects", { params: { path: { org: this.orgId } } })).catch(() => ({ projects: [] as OrgProject[] })),
 			]);
 			this.list = list;
+			if (list.backup && !this.backupPrice) void this.#loadPrice();
 			this.projects = projects.projects.map((p) => ({ id: p.id, name: p.name, key: p.key }));
 			this.error = null;
 		} catch (err) {
 			this.error = errorText(err);
+		}
+	}
+
+	async #loadPrice() {
+		try {
+			this.backupPrice = (await unwrap(api.GET("/v1/pricing", {}))).backup;
+		} catch {
+			this.backupPrice = null;
 		}
 	}
 

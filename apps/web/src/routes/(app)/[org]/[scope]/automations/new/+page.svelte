@@ -1,13 +1,14 @@
 <script lang="ts">
 	/*
 	 * A new automation (A58): `/[org]/[scope]/automations/new` opens the flow editor on a blank flow; Create makes it
-	 * in the scope's project (`POST /v1/projects/{project}/automations`) and moves on to its edit page.
+	 * in the scope's project (`POST /v1/projects/{project}/automations`) and moves on to its edit page. `?trigger=`
+	 * (the list's New automation menu: schedule, webhook, event) starts the blank flow on that trigger in place of manual.
 	 */
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { EmptyState, PageShell } from "@yard/shared/ui";
 	import FlowEditor from "#lib/automations/editor/FlowEditor.svelte";
-	import { FlowEditorState } from "#lib/automations/editor/flow-editor.svelte.ts";
+	import { FlowEditorState, newTrigger, type TriggerType } from "#lib/automations/editor/flow-editor.svelte.ts";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -22,7 +23,11 @@
 		notify: (text, tone) => toasts.show(text, tone),
 		onsaved: (id) => void goto(`${back}/${id}/edit`, { replaceState: true }),
 	});
-	void editor.load();
+	const PRESETS: readonly TriggerType[] = ["schedule", "webhook", "event"];
+	const preset = page.url.searchParams.get("trigger") as TriggerType | null;
+	void editor.load().then(() => {
+		if (preset && PRESETS.includes(preset) && editor.flow) editor.updateTrigger(0, newTrigger(preset));
+	});
 
 	$effect(() => {
 		if (org.org?.id) void scopes.load();

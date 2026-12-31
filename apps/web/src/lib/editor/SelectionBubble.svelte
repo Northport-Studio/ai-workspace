@@ -9,7 +9,7 @@
 	interface Props {
 		/** Where it goes (viewport px): over the selection. */
 		bubble: { left: number; top: number };
-		marks: { bold: boolean; italic: boolean; code: boolean; link: boolean };
+		marks: { bold: boolean; italic: boolean; strike?: boolean; code: boolean; link: boolean };
 		/** The link field is open in place of the buttons. */
 		linkOpen: boolean;
 		linkValue: string;
@@ -18,13 +18,13 @@
 		selectionBusy: boolean;
 		/** The toolbar's element: focus moving into it is not leaving the editor. */
 		menu?: HTMLDivElement;
-		ontoggle: (mark: "bold" | "italic" | "code") => void;
+		ontoggle: (mark: "bold" | "italic" | "strike" | "code") => void;
 		onlink: () => void;
 		onlinkinput: (value: string) => void;
 		onlinkkey: (event: KeyboardEvent) => void;
 		onlinkblur: () => void;
 		onapplylink: () => void;
-		onaction: (kind: "comment" | "quote" | "task" | "project") => void;
+		onaction: (kind: "comment" | "quote" | "ask" | "task" | "project") => void;
 	}
 
 	let { bubble, marks, linkOpen, linkValue, selectionActions, selectionBusy, menu = $bindable(), ontoggle, onlink, onlinkinput, onlinkkey, onlinkblur, onapplylink, onaction }: Props = $props();
@@ -60,6 +60,7 @@
 	{:else}
 		<button type="button" class="p-ib" aria-label="Bold" title="Bold" aria-pressed={marks.bold} onclick={() => ontoggle("bold")}><Icon name="bold" class="p-i" /></button>
 		<button type="button" class="p-ib" aria-label="Italic" title="Italic" aria-pressed={marks.italic} onclick={() => ontoggle("italic")}><Icon name="italic" class="p-i" /></button>
+		<button type="button" class="p-ib" aria-label="Strikethrough" title="Strikethrough" aria-pressed={!!marks.strike} onclick={() => ontoggle("strike")}><Icon name="strikethrough" class="p-i" /></button>
 		<button type="button" class="p-ib" aria-label="Code" title="Code" aria-pressed={marks.code} onclick={() => ontoggle("code")}><Icon name="code" class="p-i" /></button>
 		<button type="button" class="p-ib" aria-label={marks.link ? "Unlink" : "Link"} title={marks.link ? "Unlink" : "Link"} aria-pressed={marks.link} onclick={onlink}><Icon name={marks.link ? "unlink" : "link"} class="p-i" /></button>
 		{#if selectionActions}
@@ -69,6 +70,9 @@
 			{/if}
 			{#if selectionActions.quote}
 				<button type="button" class="p-tbtn" data-selection-quote disabled={selectionBusy} onclick={() => onaction("quote")}><Icon name="text-quote" class="p-i" />Quote in chat</button>
+			{/if}
+			{#if selectionActions.ask}
+				<button type="button" class="p-tbtn" data-selection-ask disabled={selectionBusy} onclick={() => onaction("ask")}><Icon name="message-circle-question" class="p-i" />Ask</button>
 			{/if}
 			{#if selectionActions.task}
 				<button type="button" class="p-tbtn" data-selection-task disabled={selectionBusy} onclick={() => onaction("task")}><Icon name="circle-dot" class="p-i" />Create issue</button>

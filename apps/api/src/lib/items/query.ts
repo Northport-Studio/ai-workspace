@@ -31,6 +31,7 @@ export function itemSummary(row: ItemRow, projectKey: string | null): ItemSummar
 		assigneeAgentId: row.assigneeAgentId,
 		milestoneId: row.milestoneId,
 		dueOn: row.dueOn,
+		containerId: row.containerId,
 		deletedAt: iso(row.deletedAt),
 		createdAt: row.createdAt.toISOString(),
 		updatedAt: row.updatedAt.toISOString(),

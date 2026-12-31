@@ -11,7 +11,7 @@ import type { CanvasState } from "./canvas.svelte.ts";
 import { detachedCanvas } from "./canvas.svelte.ts";
 import type { CanvasHost } from "./host.ts";
 import { holdCanvas } from "#lib/library/canvas-hold.ts";
-import { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { projectSession } from "#lib/state/project-session.svelte.ts";
 
 /** What is shown: a canvas of the project (null: its main one), or the canvas of an item's container. */
 export type CanvasTarget = { sheet: string | null } | { container: string };
@@ -44,30 +44,14 @@ export function canvasEntries(sheets: readonly { id: string | null; name: string
 }
 
 export function canvasPage(input: () => CanvasPageInput) {
-	let session = $state.raw<WorkspaceSession | null>(null);
 	let canvas = $state.raw<CanvasState | null>(null);
 	// The target whose document could not be found (a canvas id that is not there, an item without a container's canvas).
 	let missing = $state(false);
 
-	const org = $derived(input().org);
-	const project = $derived(input().project);
-	const user = $derived(input().user);
+	// One session per project, provided to what the canvas opens (the prototype review asks for it).
+	const projectState = projectSession(input);
+	const session = $derived(projectState.session);
 	const target = $derived(input().target);
-
-	// One session per project.
-	$effect(() => {
-		const o = org;
-		const p = project;
-		const u = user;
-		if (!o || !p || !u) return;
-		const next = untrack(() => new WorkspaceSession(o, p, u));
-		session = next;
-		void next.init();
-		return () => {
-			next.dispose();
-			if (session === next) session = null;
-		};
-	});
 
 	const ready = $derived(session?.workspace?.status === "ready");
 	const sheets = $derived(session?.sheets ?? null);
@@ -118,6 +102,7 @@ export function canvasPage(input: () => CanvasPageInput) {
 		const held = untrack(() => holdCanvas(h, viewer, () => detachedCanvas(h)));
 		const state = held.state;
 		// A52: blocks open the project's objects (prototype pages, Files paths, automations) rather than the old views.
+		const { org, project } = untrack(input);
 		const base = org && project ? `/${org}/${project}` : null;
 		untrack(() => (state.objectsBase = base));
 		canvas = state;

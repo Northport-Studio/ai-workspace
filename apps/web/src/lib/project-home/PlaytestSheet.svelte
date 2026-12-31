@@ -55,7 +55,10 @@
 	<DialogFooter justify="between">
 		<Button variant="ghost" icon="gamepad-2" href={deployHref}>Build for playtest</Button>
 		{#if live && app?.url}
-			<Button variant="primary" icon={copied ? "check" : "copy"} onclick={() => app?.url && oncopy(app.url)} data-playtest-copy>{copied ? "Copied" : "Copy link"}</Button>
+			<span class="flex gap-(--s2)">
+				<Button variant="secondary" icon="external-link" href={app.url} external data-playtest-open>Open app</Button>
+				<Button variant="primary" icon={copied ? "check" : "copy"} onclick={() => app?.url && oncopy(app.url)} data-playtest-copy>{copied ? "Copied" : "Copy link"}</Button>
+			</span>
 		{:else if app}
 			<Button variant="primary" icon="server" disabled={!!box?.disabled} loading={busy} onclick={onrunbox} data-playtest-box>{box?.label ?? "Run on box"}</Button>
 		{:else}

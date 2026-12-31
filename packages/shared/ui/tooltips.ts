@@ -3,8 +3,9 @@ import { anchorTo } from "./anchor.ts";
 /**
  * One tooltip for the whole page. Every icon-only control gets one from its name, on hover and on keyboard
  * focus, without each component carrying its own: a button, link or `[role=button]` with no visible text and an
- * `aria-label` (or `data-tip`, which may add the shortcut: "Collapse (⌘B)"). A `title` on such a control is
- * moved to `data-tip` so the browser's own tooltip does not appear twice.
+ * `aria-label` (or `data-tip`). A `title` on such a control is moved to `data-tip` so the browser's own tooltip
+ * does not appear twice. `data-tip-kbd` adds the control's shortcut after the name, in Pane's shortcut face
+ * (`<button data-tip="New item" data-tip-kbd="C">`).
  *
  * Never on load: a hover counts only once a mouse has really moved (the browser also sends `pointerover` when
  * the page moves under a still cursor, and on a tap), and focus counts only when the last input was a key (a
@@ -50,6 +51,13 @@ export function installTooltips(root: Document = document): () => void {
 		if (!text) return;
 		current = el;
 		tip.textContent = text;
+		const keys = el.dataset.tipKbd;
+		if (keys) {
+			const chip = root.createElement("span");
+			chip.className = "p-shortcut";
+			chip.textContent = keys;
+			tip.append(chip);
+		}
 		tip.hidden = false;
 		const rect = el.getBoundingClientRect();
 		const pos = anchorTo(rect, { width: tip.offsetWidth, height: tip.offsetHeight }, "bottom", 6);

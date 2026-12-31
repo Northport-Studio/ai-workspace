@@ -4,7 +4,7 @@
 	import FilesTable from "#lib/files/FilesTable.svelte";
 	import HistoryView from "#lib/files/HistoryView.svelte";
 	import TrashView from "#lib/files/TrashView.svelte";
-	import { hiddenCount, visibleEntries } from "#lib/files/hidden.ts";
+	import { visibleEntries } from "#lib/files/hidden.ts";
 	import { crumbsOf, sortRows, toRow } from "#lib/files/listing.ts";
 
 	let { kind = "FilesTable", hidden = false, state = "filled", typed = false, phone = false }: { kind?: string; hidden?: boolean; state?: string; typed?: boolean; phone?: boolean } = $props();
@@ -73,7 +73,7 @@
 <div class="frame">
 	{#if kind === "FilesPage"}
 		<FilesPage title="Shed" {crumbs} at="folder" rootHref="#" folders={folders.filter((f) => hidden || !f.hidden)} projects={[]} historyHref="#~history" trashHref="#~trash" trashCount={TRASH.length} {phone}>
-			<FilesTable rows={isEmpty ? [] : rows} {selection} sort={{ key: "name", dir: "asc" }} filter="" showHidden={hidden} hidden={hiddenCount(ENTRIES)} {loading} busy={false} error={null} truncated={false} empty={isEmpty} href={(r) => `#${r.path}`} onselectionchange={noop} onsort={noop} onfilter={noop} ontogglehidden={noop} ontrash={noop} onclear={noop} />
+			<FilesTable rows={isEmpty ? [] : rows.map((r) => ({ ...r, depth: 0 }))} {selection} sort={{ key: "name", dir: "asc" }} filter="" showHidden={hidden} {loading} busy={false} error={null} empty={isEmpty} href={(r) => `#${r.path}`} onselectionchange={noop} onsort={noop} ontogglehidden={noop} ontrash={noop} onclear={noop} />
 		</FilesPage>
 	{:else if kind === "TrashView"}
 		<TrashView
@@ -117,7 +117,7 @@
 			oncancel={noop}
 		/>
 	{:else}
-		<FilesTable rows={isEmpty ? [] : rows} {selection} sort={{ key: "name", dir: "asc" }} filter="" showHidden={hidden} hidden={hiddenCount(ENTRIES)} {loading} busy={false} error={null} truncated={false} empty={isEmpty} href={(r) => `#${r.path}`} onselectionchange={noop} onsort={noop} onfilter={noop} ontogglehidden={noop} ontrash={noop} onclear={noop} />
+		<FilesTable rows={isEmpty ? [] : rows.map((r) => ({ ...r, depth: 0 }))} {selection} sort={{ key: "name", dir: "asc" }} filter="" showHidden={hidden} {loading} busy={false} error={null} empty={isEmpty} href={(r) => `#${r.path}`} onselectionchange={noop} onsort={noop} ontogglehidden={noop} ontrash={noop} onclear={noop} />
 	{/if}
 </div>
 

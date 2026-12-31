@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type RedirectLookups, resolveRedirect } from "./redirects.ts";
 import { ADMIN_RUNNERS_HREF, APP_HOME_HREF, orgRunnersHref, orgSettingsHref, conflictHref, cronHref, docHref, flowHref, feedbackHref, planHref, projectHref, workspaceHref } from "./hrefs.ts";
@@ -39,8 +39,17 @@ describe("hrefs", () => {
 		for (const href of [workspaceHref("acme", "site"), projectHref("acme", "site", "bulk"), conflictHref("acme", "site", "c1"), docHref("acme", "site", "d1")]) expect({ href, to: await lands(href) }).not.toEqual({ href, to: null });
 		// A mod's pages are its own: files in its folder, drawn by the project's mod route.
 		expect(existsSync(join(app, "[org]/[scope]/[app]/[...rest]/+page.svelte"))).toBe(true);
-		const mods = join(import.meta.dir, "../../../mods");
-		const modPage = (route: string) => readdirSync(mods).some((mod) => existsSync(join(mods, mod, "pages", `${route}.svelte`)));
-		for (const route of ["plan", "feedback", "monitors/flows/[id]", "monitors/cron/[id]", "actions/[action]/runs/[run]"]) expect(modPage(route), route).toBe(true);
+		// Plan, Feedback, Monitors and Actions are core now (spec D5): their old addresses land on the project's own pages.
+		const scope = join(app, "[org]/[scope]");
+		const landsOn = [
+			[planHref("acme", "site"), "/acme/SITE/items", "items"],
+			[feedbackHref("acme", "site"), "/acme/SITE/feedback", "feedback"],
+			[flowHref("acme", "site", "f1"), "/acme/SITE/automations/f1", "automations/[automation]"],
+			[cronHref("acme", "site", "c1"), "/acme/SITE/automations/c1", "automations/[automation]"],
+		] as const;
+		for (const [href, to, route] of landsOn) {
+			expect({ href, to: await lands(href) }).toEqual({ href, to });
+			expect(page(join(scope, route)) || existsSync(join(scope, route, "+page.ts")), route).toBe(true);
+		}
 	});
 });

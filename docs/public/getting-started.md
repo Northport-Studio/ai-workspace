@@ -1,14 +1,15 @@
 ---
 title: Getting started
 slug: getting-started
-description: Sign up, set up an organization, connect a machine, invite your team and open your first project in Yard.
+description: Download Yard for desktop, sign up, name your organization and open your first project on your own computer, with nothing else to set up.
 section: Start
 order: 1
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/onboarding/**
   - apps/web/src/routes/(app)/setup/**
+  - apps/web/src/routes/(app)/connect/**
   - apps/web/src/lib/state/setup.svelte.ts
   - apps/web/src/lib/onboarding/**
   - apps/web/src/lib/shell/places.ts
@@ -24,6 +25,30 @@ covers:
   - apps/web/src/lib/project-new/NewProjectDialog.svelte
   - apps/web/src/lib/settings/registry.ts
 ---
+
+Yard needs three things to start: an account, an organization and a machine
+where projects keep their files and agents work. The quickest machine is the
+computer you are on. Nothing else is needed: no GitHub, no hosting, no cloud
+account. Repositories, backups and hosting are optional, each under
+**Settings**, when a project needs them.
+
+## The short way: Yard for desktop {#desktop}
+
+1. [Download Yard for desktop](install/desktop.md#download) and open it. It
+   says **Yard is installed**.
+2. Press **Connect**. Your browser opens on a page with a code; check that it
+   matches the one the app shows.
+3. No account yet? Sign up on that page (see [below](#create-an-account)),
+   then come back to it. Keep **Keep projects and run agents on it** and
+   **Only me** on, and press **Connect**. The page says the machine finishes
+   by itself and offers **Set up your organization**.
+4. The app gets this computer ready. When it needs something it lacks (most
+   often Docker), it shows **Getting this computer ready** with an
+   **Install** or **Start** button for each missing piece, then **Finish
+   setting up**. See [Yard for desktop](install/desktop.md).
+5. In the browser, **Set up your organization** opens
+   [New organization](#set-up-your-organization). Its **This computer** step
+   is already done.
 
 ## Create an account
 
@@ -41,74 +66,76 @@ yet. You get an email when you are. An invitation skips the wait.
 
 ## Set up your account
 
-A new account is shown three steps once:
+A new account is shown two steps once:
 
 1. **Choose how Yard looks**: the theme (System, Light or Dark), the text
    size (Compact or Comfortable) and the font (Default, Atkinson Hyperlegible
    or Dyslexia-friendly).
-2. **Choose what the agent reads when nothing is selected**, in a project
-   and elsewhere.
-3. **Your first project**: **Start a new organization**, or **Join where I
-   was going** when an invitation brought you (**Look around first**
-   otherwise).
+2. **Where to start**: **Start a new organization**; **Connect this
+   computer** when you came from the desktop app's code page; or **Join where
+   I was going** when an invitation brought you.
 
-**Finish setup** saves your picks; **Skip setup** goes on without them. Both
-can be changed later under **Settings**, **Appearance** and **Agent
-context**. See [account preferences](features/account-preferences.md).
+**Finish setup** saves your picks and goes where you chose; **Skip setup**
+goes on without them. Appearance can be changed later under **Settings**,
+**Appearance**, and what the agent reads by default under **Agent context**.
+See [account preferences](features/account-preferences.md).
 
 ## Set up your organization
 
-**Start a new organization** opens **Get started**, which walks you from an
-empty account to a first piece of work. The list beside the steps shows where
-you are; a step you skip stays on it as **To do**, your picks are kept if you
-leave and come back, and every step can be changed later in **Settings**.
+**Start a new organization** opens **New organization**, three short steps.
+Only the name is required; your answers are kept if you leave and come back.
 
-1. **Workspace**: the organization's name, its address
-   (`useyard.app/<your-org>`), the name of its first project (the field says
-   **Workspace name**) and who joins: invite by email with a role, or **Copy
-   invite link** (the link works for 7 days).
-2. **Your tools**: what your team already uses, by group: **Code** (GitHub,
-   GitLab or **None**), **Tasks** (Jira, Linear), Chat, Design, Payments,
-   Data, Monitoring. Each group has **None** and **+ Other…** for a tool not
-   listed. Below them, Yard's own features are listed as on, each with a
-   switch.
-3. **Computer**: the machine where agents run. Add this computer with
-   [Yard Desktop](install/desktop.md) or a server with one command, or go on
-   with Yard's cloud computer when it is offered. The step moves on by itself
-   as soon as your machine connects, and the project is made on it.
-4. **AI**: sign in to Claude, ChatGPT (Codex) or Cursor on that machine.
-   Teammates sign in to theirs under **Settings**, **Agent accounts**.
-5. **Custom tools** (only when you picked one Yard has no mod for): **Ask an
-   agent** has an agent read the tool's API docs and say whether a mod is
-   worth building, what it would do and what keys it needs. It writes
-   nothing until you answer yes in its chat; then it writes the mod as a
-   [draft](mods/drafts.md). See [Make a mod with AI](mods/make-with-ai.md).
-   This needs a machine and an AI, so it comes after them.
-6. **Set up mods**: installing the Yard GitHub App and picking the
-   repositories to connect, then each picked mod's own setup (for Jira, its
-   site and key). Each can be skipped and done later from **Mods**.
-7. **First project**: start from **A task** of your task tool, **A
-   repository**, or **An empty folder**, and say what the agent should make.
-   With an empty folder the agent works with no version control; download the
-   folder from **Files** when it is done. **Start the project** starts the
-   work; **Skip** opens the organization instead.
+1. **Organization**: its name, its address (`useyard.app/<your-org>`) and
+   the name of its **First project** (the organization's name and "project"
+   if you leave it empty). People are invited later, from the organization's
+   home.
+2. **This computer**: the machine the project lives on. If you connected
+   with Yard for desktop it shows **Connected** and you go on. Otherwise the
+   step shows how to connect one: download Yard for desktop and press
+   **Connect**, or run one `yard connect` command on a server. The step moves
+   on by itself as soon as the machine is online. **Skip for now** lets you
+   look around first; the project is made once a machine is connected.
+3. **Agent**: sign in to Claude, ChatGPT (Codex) or Cursor on that machine,
+   in the terminal the step opens. **Skip for now** starts without one: items,
+   docs and files work without an agent. Sign in later under **Settings**,
+   **Agent accounts**.
+
+The last button says **Create** *your project* **and open it** when a machine
+is connected: the project is made on it, with its files stored on that
+machine, and opens on its **Items**. Without a machine it says **Open**
+*your organization* and opens the organization's home.
+
+## The organization's home {#org-home}
+
+Until the organization is set up, its home (`/<org>/all`) shows **Get
+started**, a checklist with one next step highlighted:
+
+| Step | Done when | Its button |
+| --- | --- | --- |
+| **Connect this computer** | a machine of yours or the organization's is online | **Connect a machine** (Settings → Machines) |
+| **Create your first project** | the organization has a project | **New project** |
+| **Sign in to an agent** | you have an active agent account | **Sign in** (Settings → Agent accounts) |
+| **Invite your team** (optional) | someone else joined | **Invite** (Settings → Members) |
+
+The checklist goes away once the three required steps are done.
 
 ## Connect a machine {#connect-a-runner}
 
 A project needs a machine: the computer where its files, containers and
-agents live. An organization admin adds one under **Settings**, **Machines**
-(**Computers** in the organization menu at the top of the sidebar goes
-there) with **Add a machine**. Yard shows a one-line command with a token to
-run on the machine; once it connects, it shows as online and projects can use
-it. See [Machines](computers/machines.md) and [Connect a
+agents live. Yard for desktop adds the computer you are on
+([above](#desktop)). An organization admin adds a shared one under
+**Settings**, **Machines** (**Computers** in the organization menu at the top
+of the sidebar goes there) with **Add a machine**: Yard shows a one-line
+command to run on it; once it connects, it shows as online and projects can
+use it. See [Machines](computers/machines.md) and [Connect a
 computer](install/runner.md).
 
 ## Open a project
 
 The organization's home (`/<org>/all`) shows a card per project, what is
 shared with you, the org's agents, the next automation runs and its machines.
-With nothing yet it says **Create your first project**, with **New project**
-and, when there is no machine, **Connect a machine**.
+With no project yet it shows the [Get started checklist](#org-home) instead
+of project cards.
 
 **New project** (`⌘⌥N`) asks for a name and a key (two to six capitals, such
 as `AL`; every item of the project is numbered with it, `AL-12`), a template,
@@ -147,9 +174,8 @@ messages, tests and automations ([Inbox](features/inbox.md)). **Items** is the
 work itself ([Items](features/items.md)), and **Runs** what agents, tests and
 merges are doing ([Runs](features/runs.md)).
 
-Plan, Everything, Hosting, Actions, Health checks, Prototypes, Docs and
-Running used to be mods; they are part of Items, Files, Apps, Automations,
-Prototypes, Docs and Runs now, and old links open the app they became.
+Old links to Plan, Everything, Hosting, Actions, Health checks and Running
+open the app they are part of now: Items, Files, Apps, Automations and Runs.
 
 On a phone a bar at the bottom has Home, Inbox, Items, Chat and **More** for
 the other apps; Yard can be installed there as an app. See [Yard on your

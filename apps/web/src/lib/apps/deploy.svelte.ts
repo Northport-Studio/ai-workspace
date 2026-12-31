@@ -3,7 +3,7 @@
  * runners may host it (an offline one cannot be picked), whether the subdomain is free on the org's hosting
  * domain (checked a moment after typing stops), and the steps the deploy went through.
  */
-import type { DeployRequest, DeployStep, HostedApp, RunnerTile, SubdomainAvailability } from "@yard/shared/contract";
+import type { DeployRequest, DeployStep, HostedApp, RepoBranch, RunnerTile, SubdomainAvailability } from "@yard/shared/contract";
 import { AppSubdomain } from "@yard/shared/objects";
 import { errorText } from "#lib/format/nav.ts";
 import type { Notice } from "#lib/files/folder.svelte.ts";
@@ -151,6 +151,7 @@ export class DeployState {
 			this.runsOn = first?.id ?? null;
 		}
 		this.#check();
+		void this.#loadSource(app?.projectId ?? this.target().project);
 	}
 
 	close(): void {
@@ -222,9 +223,85 @@ export class DeployState {
 		}, CHECK_AFTER_MS);
 	}
 
+	// ── Project and build: which repo of the project, and its branch ─────
+	/** The project's repos (slug and default branch); empty until read, or when it has none. */
+	repos = $state.raw<{ slug: string; id: string; defaultBranch: string }[]>([]);
+	repo = $state<string | null>(null);
+	/** The picked repo's branches, each with its last commit; newest first. */
+	branches = $state.raw<RepoBranch[]>([]);
+	ref = $state<string | null>(null);
+	sourceLoading = $state(false);
+	/** The branch was picked here: a deploy again sends it (otherwise the app keeps its own source). */
+	sourceTouched = $state(false);
+	#sourceSeq = 0;
+
+	/** The commit a deploy builds: the picked branch's last one, when the runner said. */
+	get build(): RepoBranch | null {
+		return this.branches.find((b) => b.name === this.ref) ?? null;
+	}
+
+	async #loadSource(project: string | null): Promise<void> {
+		const seq = ++this.#sourceSeq;
+		this.repos = [];
+		this.repo = null;
+		this.branches = [];
+		this.ref = null;
+		this.sourceTouched = false;
+		if (!project) return;
+		this.sourceLoading = true;
+		try {
+			const list = await this.#client.repos(project);
+			if (seq !== this.#sourceSeq) return;
+			this.repos = list.map((w) => ({ slug: w.repo.slug, id: w.repo.id, defaultBranch: w.repo.defaultBranch }));
+			const first = this.repos[0];
+			if (first) await this.#loadBranches(project, first, seq);
+		} catch {
+			// No repos read: the deploy builds what the server picks, as before.
+		} finally {
+			if (seq === this.#sourceSeq) this.sourceLoading = false;
+		}
+	}
+
+	async #loadBranches(project: string, repo: { slug: string; id: string; defaultBranch: string }, seq: number): Promise<void> {
+		this.repo = repo.slug;
+		this.ref = repo.defaultBranch;
+		this.branches = [];
+		try {
+			const listed = await this.#client.branches(project, repo.id);
+			if (seq !== this.#sourceSeq) return;
+			this.branches = listed.details.length ? listed.details : listed.branches.map((name: string) => ({ name, commit: "", date: "", subject: "" }));
+		} catch {
+			if (seq === this.#sourceSeq) this.branches = [];
+		}
+	}
+
+	/** Picks the branch to build from (of the picked repo). */
+	setRef(ref: string): void {
+		this.ref = ref;
+		this.sourceTouched = true;
+	}
+
+	/** Picks another repo of the project; its default branch is picked with it. */
+	async setRepo(slug: string): Promise<void> {
+		const repo = this.repos.find((r) => r.slug === slug);
+		const project = this.app?.projectId ?? this.target().project;
+		if (!repo || !project) return;
+		this.sourceTouched = true;
+		this.sourceLoading = true;
+		const seq = ++this.#sourceSeq;
+		await this.#loadBranches(project, repo, seq);
+		if (seq === this.#sourceSeq) this.sourceLoading = false;
+	}
+
+	#source(): Pick<DeployRequest, "repo" | "ref"> {
+		if (!this.repo || (this.app && !this.sourceTouched)) return {};
+		return { repo: this.repo, ref: this.ref };
+	}
+
 	body(): DeployRequest {
 		return {
 			...(this.app ? {} : { title: this.title.trim() }),
+			...this.#source(),
 			runsOn: this.runsOn ?? "",
 			subdomain: this.subdomain,
 			access: this.access,

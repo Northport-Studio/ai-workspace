@@ -139,3 +139,40 @@ export function rollbackProjectLayout(spec: Pick<ProjectLayoutSpec, "home" | "ba
 }
 
 export const projectLayoutStatus = (spec: Pick<ProjectLayoutSpec, "home" | "backupDir">) => migrationStatus({ backupDir: spec.backupDir, marker: layoutV2Marker(spec.home) });
+
+const unfinished = (dir: string, done: boolean) => {
+	const journal = readJournal(dir);
+	return !!journal && !done && journal.state !== "rolled-back" && journal.state !== "done";
+};
+
+/** The backup directory of a layout run that was cut off (a crash, a kill, a power cut), or null. */
+export function interruptedLayoutRun(spec: Pick<ProjectLayoutSpec, "home" | "backupDir">): { dir: string; incremental: boolean } | null {
+	if (unfinished(spec.backupDir, layoutV2Marker(spec.home).exists())) return { dir: spec.backupDir, incremental: false };
+	const last = incrementalDirs(spec.backupDir).at(-1);
+	if (last && unfinished(last, incrementalMarker(last).exists())) return { dir: last, incremental: true };
+	return null;
+}
+
+export type LayoutRecovery = { outcome: "none" } | { outcome: "finished"; result: ProjectLayoutResult } | { outcome: "rolled-back"; error: string; reversed: number };
+
+/**
+ * On the runner's start: a layout run cut off half way is finished from its saved plan (never planned again over a
+ * half-moved home), so the home is whole on one layout before anything reads it. A run that cannot finish (the same
+ * error again) is undone instead, that run only: the home is as it was before it. Either way the API's next pass
+ * sees a home on layout 1 or 2, never in between, and makes its rows follow.
+ */
+export function recoverLayout(spec: Pick<ProjectLayoutSpec, "home" | "backupDir" | "workspaceId" | "chown" | "now">): LayoutRecovery {
+	const cut = interruptedLayoutRun(spec);
+	if (!cut) return { outcome: "none" };
+	try {
+		return { outcome: "finished", result: migrateProjectLayout(spec) };
+	} catch (err) {
+		try {
+			const marker = cut.incremental ? incrementalMarker(cut.dir) : layoutV2Marker(spec.home);
+			const r = rollbackMigration({ backupDir: cut.dir, marker, root: spec.home, chown: spec.chown });
+			return { outcome: "rolled-back", error: err instanceof Error ? err.message : String(err), reversed: r.reversed };
+		} finally {
+			forgetLayoutVersion(spec.home);
+		}
+	}
+}

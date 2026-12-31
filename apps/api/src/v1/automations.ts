@@ -170,7 +170,7 @@ export function registerAutomationRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(run, async (c) => {
 		const { row, scope } = await automationFor(c, c.req.valid("param").id, "edit");
 		const body = c.req.valid("json");
-		const { run: started, done } = await startAutomationRun(deps, row, { trigger: { type: "manual" }, inputs: body.inputs, test: body.test, userId: scope.auth.user.id });
+		const { run: started, done } = await startAutomationRun(deps, row, { trigger: { type: "manual" }, inputs: body.inputs, test: body.test, fromStep: body.fromStep, userId: scope.auth.user.id });
 		void done.catch((err) => console.error(JSON.stringify({ tag: "automation_run_failed", run: started.id, error: String(err) })));
 		return c.json(runView(started), 200);
 	});

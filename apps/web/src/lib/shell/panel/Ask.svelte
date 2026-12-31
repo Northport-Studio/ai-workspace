@@ -1,13 +1,17 @@
 <script lang="ts">
 	import { tick } from "svelte";
 	import { AskPanel, agentName, type AskLine } from "@yard/shared/ui";
+	import { askComposer } from "#lib/ask/ask-composer.svelte.ts";
 	import Composer from "#lib/composer/Composer.svelte";
+	import { composerModel } from "#lib/composer/sources.svelte.ts";
+	import { getPanelState } from "./panel.svelte.ts";
 	import { plainBody, type AskContext, type AskSession } from "./ask.svelte.ts";
 
 	/**
-	 * The right panel's Ask tab (plan F39, W39; Pane's `.p-askpanel` parts): who answers, "Looking at" chips (the page's
-	 * object and what the page registered with `askContext`, each removable for the next question), the conversation
-	 * and the composer. Enter asks; Shift+Enter is a new line. "Open in Chat" moves the conversation into Chat.
+	 * The right panel's Ask tab (plan F39, W39; Pane's `.p-askpanel` parts): who answers (a model picker over the
+	 * person's agent accounts, the project's default agent first), "Looking at" chips (the page's object, what the page
+	 * registered with `askContext`, and what was linked here, each removable for the next question), the conversation and
+	 * the composer: Link an object…, `@` agents and `#` objects. Enter asks; Shift+Enter is a new line.
 	 */
 	interface Props {
 		ask: AskSession;
@@ -20,10 +24,16 @@
 
 	let { ask, context, focus, userId }: Props = $props();
 
+	const panel = getPanelState();
+
 	// ui-state: the panel, to focus its composer
 	let root = $state<HTMLElement | null>(null);
 	// ui-state: the conversation's scroller, kept at the newest message
 	let body = $state<HTMLElement | null>(null);
+
+	/** Link an object…, `@` agents and `#` objects (the text stays `ask.draft`). */
+	const extras = $derived(askComposer(ask));
+	const model = $derived(composerModel(() => ask.defaultAgent));
 
 	$effect(() => {
 		if (focus > 0) void tick().then(() => root?.querySelector<HTMLTextAreaElement>("textarea")?.focus());
@@ -46,6 +56,13 @@
 			time: time(m.createdAt),
 		})),
 	);
+	/** The picker: what Ask sends to; a pick changes who is asked. */
+	const picker = $derived.by(() => {
+		const p = model.props;
+		if (!p) return null;
+		const value = ask.chosen ? (p.accounts.find((a) => a.agent === ask.chosen) ?? p.value) : p.value;
+		return { ...p, value, onchange: (v: typeof value) => (p.onchange(v), ask.choose(v.agent)) };
+	});
 </script>
 
 <div class="wrap" bind:this={root}>
@@ -59,22 +76,31 @@
 		canOpen={!!ask.conversation && ask.messages.length > 0}
 		opening={ask.promoting}
 		about={context?.title ?? "this page"}
-		ondrop={(ref) => ask.registry.drop(ref)}
+		subtitle={context?.title ? `About ${context.title}` : undefined}
+		model={picker}
+		ondrop={(ref) => extras.drop(ref)}
 		onrestore={(ref) => ask.registry.restore(ref)}
 		onopenchat={() => void ask.openInChat()}
 		onnew={() => ask.newChat()}
+		onclose={panel ? () => panel.close() : undefined}
 		bind:body
 	>
 		{#snippet composer()}
 			<Composer
 				value={ask.draft}
-				oninput={(v) => (ask.draft = v)}
-				onSubmit={() => void ask.send(context)}
+				oninput={(v, caret) => extras.input(v, caret)}
+				onSubmit={() => void extras.send(context)}
 				submitLabel="Ask"
-				sources={[]}
+				sources={["link"]}
+				objects={extras.objects.props}
+				trigger={extras.box.trigger}
+				suggestions={extras.box.suggestions}
+				caret={extras.box.caret}
+				onpick={(s) => extras.pick(s)}
+				ondismiss={() => extras.box.dismiss()}
 				busy={ask.sending}
 				ready={!!ask.draft.trim() && !ask.sending}
-				placeholder="Ask {agentName(ask.agent)}…"
+				placeholder="Ask {agentName(ask.agent)}… @ an agent, # an object"
 				label="Ask {agentName(ask.agent)}"
 				rows={2}
 				compact

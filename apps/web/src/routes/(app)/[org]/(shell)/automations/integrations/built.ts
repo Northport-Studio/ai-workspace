@@ -28,3 +28,23 @@ export function testsLabel(i: BuiltIntegration): { text: string; tone: "ok" | "b
 	if (t.state === "flaky") return { text: `${t.flaky} flaky`, tone: "warn" };
 	return { text: `${t.passed} of ${t.total}`, tone: t.state === "passing" ? "ok" : "bad" };
 }
+
+/** The row's capability line: what it signs in with and the secrets it reads ("signs in to app.example.com · STRIPE_KEY"). */
+export function capabilityOf(i: Pick<BuiltIntegration, "secrets" | "loginId">, loginName: (id: string) => string | null): string {
+	const parts: string[] = [];
+	if (i.loginId) parts.push(`signs in to ${loginName(i.loginId) ?? "a stored login"}`);
+	if (i.secrets.length) parts.push(i.secrets.length > 2 ? `${i.secrets.slice(0, 2).join(", ")} +${i.secrets.length - 2}` : i.secrets.join(", "));
+	return parts.length ? parts.join(" · ") : "no login or secrets";
+}
+
+/** Who made it and when: "Mia · Nov 12". */
+export function madeByText(i: Pick<BuiltIntegration, "createdBy" | "createdAt">, name: (id: string) => string | null): string {
+	const who = (i.createdBy && name(i.createdBy)) || "An agent";
+	return `${who} · ${new Date(i.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+}
+
+/** The test bar's counts: passed, failed and flaky (as skipped). */
+export function testCounts(i: Pick<BuiltIntegration, "tests">): { passed: number; failed: number; skipped: number } {
+	const { total, passed, flaky } = i.tests;
+	return { passed, failed: Math.max(0, total - passed - flaky), skipped: flaky };
+}

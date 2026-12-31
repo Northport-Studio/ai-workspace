@@ -31,6 +31,7 @@ forwarding rest props). Svelte uses the same names as props (`onclick`, `onchang
 | `SplitButton` | `label`, `icon?`, `variant`, `size`, `items: MenuItem[]`, `onPress`, `onSelect(id)` | `.p-split` |
 | `Segmented` | `options: {value,label,icon?}[]`, `value`, `onChange` | `.p-seg` |
 | `Toolbar` | `children`; `ToolbarButton` = `Button` with `variant="ghost"` | `.p-toolbar` |
+| `ButtonGroup` | `items: {value,label,icon?,iconOnly?,keys?,disabled?}[]`, `value?` (set: exclusive, `aria-pressed`), `onPress(value)`, `size?`, `label` (group name) | `.p-btngroup > .p-btn` |
 
 ## Menus
 
@@ -38,6 +39,7 @@ forwarding rest props). Svelte uses the same names as props (`onclick`, `onchang
 |---|---|
 | `Menu` | `trigger` (element or snippet), `items: MenuItem[]`, `onSelect(id)`, `align?: start end` |
 | `MenuItem` (data) | `{ id, label, icon?, shortcut?, danger?, checked?, disabled?, meta?, separator? }` |
+| `MenuItem` (row) | `icon?`, `shortcut?`, `onSelect?`, `submenu?` (snippet of rows), `submenuLabel?`. A submenu opens on hover, Right, Enter or Space and closes on Left; Esc closes the whole menu. Markup `.p-mi[aria-haspopup] > .p-sub-caret`, `.p-menu.p-submenu`. |
 
 Menus look like menus: solid accent selection on the active row, shortcuts right aligned in mono.
 
@@ -50,6 +52,7 @@ Menus look like menus: solid accent selection on the active row, shortcuts right
 | `Checkbox` | `checked`, `onChange(checked)`, `label?`, `indeterminate?`, `disabled?` |
 | `Switch` | `checked`, `onChange(checked)`, `label?`, `disabled?` |
 | `SearchField` | `value`, `onChange`, `tokens?: {key,value}[]`, `placeholder?` |
+| `FormGrid` | `children` (fields, two columns, one on a phone), `actions?` (right-aligned buttons). Markup `.p-form-grid` + `.p-form-actions`. |
 
 ## Collections
 
@@ -80,10 +83,11 @@ Menus look like menus: solid accent selection on the active row, shortcuts right
 | `Alert` | `tone`, `title`, `children?`, `action?`. Icons: info `info`, success `circle-check`, warning `triangle-alert`, danger `octagon-alert`. |
 | `Toast` | `tone`, `title`, `action?`, `onDismiss` |
 | `Dialog` | `open`, `title`, `children`, `actions`, `onClose` |
-| `ConfirmDelete` | `open`, `name`, `onConfirm`, `onCancel`. Names the thing; danger button says "Delete <name>". |
+| `ConfirmDelete` | `open`, `name`, `onConfirm`, `onCancel`, `objects?: {id,name,icon?,meta?}[]` (what goes with it, `.p-objlist`). Names the thing; danger button says "Delete <name>". |
+| `LabelTag` | `color?` (sets `--c`, the dot), `title?`, `children`. Markup `.p-label-tag`. |
 | `EmptyState` | `icon`, `title`, `body?`, `action?` |
 | `Spinner` / `Skeleton` / `Progress` | `size` / `width,height` / `value 0-100` |
-| `Tooltip` | `label`, `children` |
+| `Tooltip` | `label`, `children`. A `data-tip-kbd` shortcut renders as `.p-shortcut` after the label. |
 
 ## Objects and agents (Yard)
 
@@ -156,7 +160,7 @@ controls, Backlinks). Sheets: `examples/html/round-4/components-data.html`, `com
 | Component | Props | Events | Slots | States | Keyboard | Web |
 |---|---|---|---|---|---|---|
 | `DataGrid` | `columns: {id,label,width?,min?,pinned?: left right,sortable?,editable?,align?: start end,type?: text number date chip}[]`, `rows` (virtual: only the visible window renders), `rowHeight?` (`--row`), `sort?: {id,dir: asc desc}[]`, `selection?: ids`, `getId(row)` | `onSort(sort)`, `onResizeColumn(id,px)`, `onReorderColumns(ids)`, `onPin(id,side)`, `onSelect(ids)`, `onEdit(rowId,colId,value)`, `onRangeChange(start,end)` | `cell` (per column renderer), `header`, `empty` | cell: idle, hover, focus (active cell ring), selected row, editing, invalid; column: resizing, dragging, pinned, sorted | grid navigation: arrows move the active cell, Home/End row start and end, Mod+Home/End first and last cell, PageUp/PageDown a page; Enter or F2 edits, Esc cancels, Enter commits and moves down, Tab commits and moves right; Space selects the row, Shift+arrows extend; Mod+A selects all; on a header, Enter sorts and Alt+Left/Right moves the column | new `.p-grid` (`.p-grid-head`, `.p-grid-row`, `.p-grid-cell`, `.is-pinned`, `.p-grid-resize`) |
-| `Kanban` | `columns: {id,title,count?,wip?,collapsed?}[]`, `cards: {id,column,...}[]`, `canDrop?(card,column)` | `onMove(cardId, column, index)`, `onCollapse(column, collapsed)`, `onOpen(cardId)` | `card` (card body), `columnActions` | column: idle, armed, over, over WIP (`.is-full`), collapsed; card: idle, hover, focus, selected, dragging, ghost | arrows move focus between cards and columns; Space lifts a card, arrows move it, Space drops, Esc cancels (announced); Enter opens | reuses `.p-board > .p-col > .p-col-head + .p-col-body > .p-kcard` and `.p-kslot`; new `.p-col.is-collapsed`, `.p-col-wip`, `.p-col.is-full` |
+| `Kanban` | `columns: {id,title,count?,wip?,collapsed?,icon?,note?,hint?}[]`, `cards: {id,column,...}[]`, `canDrop?(card,column)` | `onMove(cardId, column, index)`, `onCollapse(column, collapsed)`, `onOpen(cardId)` | `card` (card body), `columnActions`, `before(card, index)` (sub-header before a card), `columnFoot` | column: idle, armed, over (shows `hint` as `.p-drop-hint`), over WIP (`.is-full`), collapsed; card: idle, hover, focus, selected, dragging, ghost | arrows move focus between cards and columns; Space lifts a card, arrows move it, Space drops, Esc cancels (announced); Enter opens | reuses `.p-board > .p-col > .p-col-head + .p-col-body > .p-kcard` and `.p-kslot`; new `.p-col.is-collapsed`, `.p-col-wip`, `.p-col.is-full` |
 | `Chart` | `kind: line bar area sparkline donut`, `series: {id,label,values: number[],color?: 1..8}[]`, `x: (string or Date)[]`, `stacked?`, `yFormat?(v)`, `height?` (160), `legend?` | `onHover(index or null)`, `onSelect(index)` | `tooltip` | idle, hover (column highlight + tip), focus, series dimmed (legend hover), empty, loading | the plot is one Tab stop; Left/Right move the hover column and the tip follows; Home/End first and last; Enter selects | reuses `.p-chart`, `.p-chart-tip`, `.p-legend`, `svg.p-spark`; new series classes `.c1..c8` (stroke/fill from `--chart-1..8`), `.p-chart .area`, `.p-donut` |
 | `Timeline` | `lanes: {id,label,icon?}[]`, `events: {id,lane,at,tone?,label}[]`, `ranges: {id,lane,start,end,tone?,label}[]`, `start`, `end`, `now?`, `zoom?: number` | `onZoom(start,end)`, `onSelect(id)`, `onHover(id or null)` | `event` (tooltip body) | idle, hover, selected, live (`now` line), zoomed | Tab enters the lanes; Up/Down lanes, Left/Right items in a lane; +/- zoom, 0 fits; Enter selects | new `.p-timeline` (`.p-tl-axis`, `.p-tl-lane`, `.p-tl-ev`, `.p-tl-range`, `.p-tl-now`) |
 

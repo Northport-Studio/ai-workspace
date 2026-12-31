@@ -6,6 +6,7 @@
 		DiagnosisAlert,
 		RunLog,
 		RunMoveLine,
+		RunMenu,
 		RunningRow,
 		RunStepTimeline,
 		TestSummary,
@@ -20,7 +21,7 @@
 	} from "@yard/shared/ui";
 
 	interface Props {
-		kind: "TurnRunCard" | "ToolCallRow" | "TestSummary" | "DiagnosisAlert" | "RunStepTimeline" | "RunMoveLine" | "RunLog" | "RunningRow";
+		kind: "TurnRunCard" | "RunMenu" | "ToolCallRow" | "TestSummary" | "DiagnosisAlert" | "RunStepTimeline" | "RunMoveLine" | "RunLog" | "RunningRow";
 		status?: TurnRunStatus;
 		tool?: ToolCallKind;
 		failing?: boolean;
@@ -77,12 +78,17 @@
 
 {#if kind === "TurnRunCard"}
 	<div class="w-[560px] max-w-full">
-		<TurnRunCard {agent} title="Add the ferry timetable import" {status} sub={status === "running" ? "5 tool calls · +18 −3" : "5 tool calls · +18 −3 · 1 subagent"} tools={cardTools} tests={cardTests} subagents={status === "running" ? [] : [{ id: "a1", label: "Check the CSV columns", status: "done", time: "6 tools · 41 s" }]} error={status === "failed" ? "2 tests failed" : null} href="#">
+		<TurnRunCard {agent} title="Add the ferry timetable import" {status} sub={status === "running" ? "5 tool calls · +18 −3" : "5 tool calls · +18 −3 · 1 subagent"} tools={cardTools} tests={cardTests} subagents={status === "running" ? [] : [{ id: "a1", label: "Check the CSV columns", status: "done", time: "6 tools · 41 s" }]} error={status === "failed" ? "2 tests failed" : null} href="#" menu={{ onretry: () => {}, onchanges: () => {}, onlogs: () => {}, onelsewhere: () => {}, oncancel: () => {} }}>
 			{#snippet actions()}
 				<Button size="sm" variant="primary" icon="check">Approve diff</Button>
 				<Button size="sm" variant="ghost" icon="message-square">Request changes</Button>
 			{/snippet}
 		</TurnRunCard>
+	</div>
+{:else if kind === "RunMenu"}
+	<div class="flex items-center gap-2" data-story="run-menu">
+		<span class="p-c2 p-sm">Add the ferry timetable import</span>
+		<RunMenu {status} title="Add the ferry timetable import" open onretry={() => {}} onchanges={() => {}} onlogs={() => {}} onelsewhere={() => {}} onlocal={() => {}} oncancel={() => {}} />
 	</div>
 {:else if kind === "ToolCallRow"}
 	<div class="w-[480px] max-w-full">

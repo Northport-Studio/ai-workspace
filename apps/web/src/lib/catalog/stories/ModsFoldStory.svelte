@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
-	 * The Mods page after the folds (O35): the mods that stay, and the ones that are part of a core app now, each with
-	 * where it went and no switch. And the checklist mod's view (O39) as an item tab draws it. Fixtures only.
+	 * The Mods page (D5): add-ons only, the ones Yard makes and the ones people added, or none (what a mod is). And the
+	 * core checklist's view (O39) as an item tab draws it. Fixtures only.
 	 */
 	import { ViewRenderer, type ViewHost } from "@yard/shared/ui";
 	import ModsPage from "#lib/mods/list/ModsPage.svelte";
@@ -12,8 +12,7 @@
 
 	function listModel(): ModsListState {
 		const list = new ModsListState("ws_demo");
-		list.mods = FOLD_MODS;
-		list.allBuiltIn = true;
+		list.mods = selected === "none" ? [] : FOLD_MODS;
 		list.loading = false;
 		return list;
 	}

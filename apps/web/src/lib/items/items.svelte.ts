@@ -10,7 +10,18 @@ import type { Item, ItemCreate, ItemList, ItemQuery, ItemStatus, ItemStoredStatu
 import type { BulkSpec } from "#lib/patterns/selection.svelte.ts";
 import { bulkActions, Selection } from "#lib/patterns/selection.svelte.ts";
 import type { UndoEntry } from "#lib/undo/undo.svelte.ts";
-import { COLUMN_MOVES, movedLabel, queryOf, STATUS_MARKS, STATUS_ORDER, statusAfterMove, viewOf, type ItemsView } from "./format.ts";
+import { ITEM_PRIORITIES } from "@yard/shared/item";
+import { COLUMN_MOVES, movedLabel, PRIORITY_MARKS, queryOf, STATUS_MARKS, STATUS_ORDER, statusAfterMove, viewOf, type ItemsView } from "./format.ts";
+
+/** What the list's groups are (the head's Group by menu): the agent state (the status), the agent, the person, the priority or none. */
+export type ItemsGroupBy = "status" | "agent" | "person" | "priority" | "none";
+export const GROUP_BY: readonly { id: ItemsGroupBy; label: string }[] = [
+	{ id: "status", label: "Agent state" },
+	{ id: "agent", label: "Agent" },
+	{ id: "person", label: "Person" },
+	{ id: "priority", label: "Priority" },
+	{ id: "none", label: "No grouping" },
+];
 
 /** Where the list reads: the org, and the project (null: every project of the org). */
 export interface ItemsScope {
@@ -33,7 +44,10 @@ export interface ItemsDeps {
 }
 
 export interface ItemGroupRows {
-	id: ItemStatus;
+	/** A status, or with another grouping its key (`priority:high`, `agent:claude`, `person:<user id>`, `all`). */
+	id: string;
+	/** The status the group is, when the list is grouped by status: its quick add makes items in it. */
+	status: ItemStatus | null;
 	label: string;
 	count: number;
 	collapsed: boolean;
@@ -42,6 +56,7 @@ export interface ItemGroupRows {
 
 const PAGE = 100;
 const COLLAPSE_KEY = "yard.items.collapsed:";
+const GROUP_BY_KEY = "yard.items.groupBy:";
 const message = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
 
 export class ItemsListState {
@@ -62,7 +77,14 @@ export class ItemsListState {
 	focused = $state<string | null>(null);
 	/** The row shown in the split detail (`?item=KEY-n`): its key. */
 	open = $state<string | null>(null);
-	collapsed = $state.raw<ReadonlySet<ItemStatus>>(new Set());
+	collapsed = $state.raw<ReadonlySet<string>>(new Set());
+	/** What the groups are (kept per scope). */
+	groupBy = $state<ItemsGroupBy>("status");
+	/**
+	 * The names the Agent and Person groupings read, the page's: an item's agent (from its box) and a person's name
+	 * (the org's members). Without them those groups read "No agent" and the user id.
+	 */
+	names = $state.raw<{ agent?: (item: ItemSummary) => string | null; person?: (userId: string) => string }>({});
 	/** The bulk action going through the selection now. */
 	running = $state<string | null>(null);
 	/** The quick add's draft, and which group it opens in. */
@@ -80,13 +102,48 @@ export class ItemsListState {
 	/** The rows, grouped in the list's order; the view's groups only when it names some. */
 	readonly groups = $derived.by((): ItemGroupRows[] => {
 		const only = this.view.groups;
-		return STATUS_ORDER.filter((id) => !only || only.includes(id))
-			.map((id) => {
-				const items = this.items.filter((item) => item.status === id);
-				return { id, label: STATUS_MARKS[id].label, count: this.counts[id] ?? items.length, collapsed: this.collapsed.has(id), items };
-			})
-			.filter((group) => group.items.length > 0 || (group.count > 0 && !this.typed));
+		if (this.groupBy === "status") {
+			return STATUS_ORDER.filter((id) => !only || only.includes(id))
+				.map((id) => {
+					const items = this.items.filter((item) => item.status === id);
+					return { id, status: id, label: STATUS_MARKS[id].label, count: this.counts[id] ?? items.length, collapsed: this.collapsed.has(id), items };
+				})
+				.filter((group) => group.items.length > 0 || (group.count > 0 && !this.typed));
+		}
+		const rows = only ? this.items.filter((item) => only.includes(item.status)) : this.items;
+		if (this.groupBy === "none") {
+			const id = "all";
+			return rows.length ? [{ id, status: null, label: "All items", count: only ? rows.length : Math.max(this.total, rows.length), collapsed: this.collapsed.has(id), items: rows }] : [];
+		}
+		// The other groupings are of the rows read so far (the API counts by status only): a group's count is its rows.
+		const buckets = new Map<string, { label: string; items: ItemSummary[] }>();
+		for (const item of rows) {
+			const [id, label] = this.#bucketOf(item);
+			const bucket = buckets.get(id) ?? buckets.set(id, { label, items: [] }).get(id)!;
+			bucket.items.push(item);
+		}
+		const ids = [...buckets.keys()];
+		if (this.groupBy === "priority") ids.sort((a, b) => ITEM_PRIORITIES.indexOf(b.slice(9) as never) - ITEM_PRIORITIES.indexOf(a.slice(9) as never));
+		else ids.sort((a, b) => Number(a.endsWith(":")) - Number(b.endsWith(":"))); // "No agent" / "No one" last
+		return ids.map((id) => {
+			const bucket = buckets.get(id)!;
+			return { id, status: null, label: bucket.label, count: bucket.items.length, collapsed: this.collapsed.has(id), items: bucket.items };
+		});
 	});
+
+	/** A row's group with another grouping than status: its id and label. */
+	#bucketOf(item: ItemSummary): [string, string] {
+		switch (this.groupBy) {
+			case "priority":
+				return [`priority:${item.priority}`, PRIORITY_MARKS[item.priority].label];
+			case "agent": {
+				const name = this.names.agent?.(item) ?? null;
+				return name ? [`agent:${name}`, name] : ["agent:", "No agent"];
+			}
+			default:
+				return item.assigneeUserId ? [`person:${item.assigneeUserId}`, this.names.person?.(item.assigneeUserId) ?? item.assigneeUserId] : ["person:", "No one"];
+		}
+	}
 
 	/** The keys of the rows on screen, in order (folded groups left out): J/K, ranges and ⌘A follow it. */
 	readonly order = $derived(this.groups.flatMap((group) => (group.collapsed ? [] : group.items.map((item) => item.key))));
@@ -191,14 +248,27 @@ export class ItemsListState {
 		this.#scopeKey = scope;
 		try {
 			const raw = this.deps.storage?.getItem(COLLAPSE_KEY + scope);
-			const ids = raw ? (JSON.parse(raw) as string[]) : [];
-			this.collapsed = new Set(ids.filter((id): id is ItemStatus => (STATUS_ORDER as readonly string[]).includes(id)));
+			const ids = raw ? (JSON.parse(raw) as unknown[]) : [];
+			this.collapsed = new Set(ids.filter((id): id is string => typeof id === "string"));
+			const by = this.deps.storage?.getItem(GROUP_BY_KEY + scope);
+			this.groupBy = GROUP_BY.some((g) => g.id === by) ? (by as ItemsGroupBy) : "status";
 		} catch {
 			this.collapsed = new Set();
 		}
 	}
 
-	toggleGroup(id: ItemStatus): void {
+	/** Groups the rows another way (the head's Group by), kept for the scope. */
+	setGroupBy(by: ItemsGroupBy): void {
+		this.groupBy = by;
+		if (by !== "status") this.adding = null;
+		try {
+			this.deps.storage?.setItem(GROUP_BY_KEY + (this.scope().project ?? "all"), by);
+		} catch {
+			// Storage full or off: the grouping holds for this page.
+		}
+	}
+
+	toggleGroup(id: string): void {
 		const next = new Set(this.collapsed);
 		if (!next.delete(id)) next.add(id);
 		this.collapsed = next;

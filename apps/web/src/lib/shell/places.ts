@@ -1,3 +1,4 @@
+import type { FeatureKey } from "@yard/shared/mod";
 import type { IconName } from "@yard/shared/ui/icons.ts";
 
 /**
@@ -49,6 +50,12 @@ export interface Place {
 	built: boolean;
 	/** Its sidebar views, first to last. Saved views follow them. */
 	views?: PlaceView[];
+	/** The switchable core feature it is (Settings › Features): off, the place leaves the rail and the phone. */
+	feature?: FeatureKey;
+	/** `false`: not on the rail (Code, Canvas, People, Agents); Home's sidebar and the rail's menu still list it. */
+	rail?: false;
+	/** A separator on the rail before it (between the org's apps and the project's). */
+	sep?: boolean;
 }
 
 const at = (id: string) => (scope: Scope, org: string) => `/${org}/${scope}/${id}`;
@@ -79,9 +86,12 @@ export const PLACES: readonly Place[] = [
 			{ id: "archive", label: "Archive", icon: "archive", query: "?view=archive" },
 		],
 	},
+	{ id: "chat", label: "Chat", icon: "messages-square", level: "org", href: (scope, org) => (scope === ALL ? `/${org}/chat` : `/${org}/chat?project=${scope}`), count: true, phone: "tab", keys: "g c", built: true },
 	{
 		id: "items",
 		label: "Items",
+		// The org's own apps (Home, Inbox, Chat) end here: a line on the rail before the project's.
+		sep: true,
 		icon: "square-check",
 		level: "scope",
 		href: at("items"),
@@ -99,18 +109,21 @@ export const PLACES: readonly Place[] = [
 			{ id: "conflicts", label: "Conflicts", icon: "git-merge", query: "?view=conflicts" },
 		],
 	},
-	{ id: "chat", label: "Chat", icon: "messages-square", level: "org", href: (scope, org) => (scope === ALL ? `/${org}/chat` : `/${org}/chat?project=${scope}`), count: true, phone: "tab", keys: "g c", built: true },
 	{ id: "docs", label: "Docs", icon: "file-text", level: "scope", href: at("docs"), phone: "more", keys: "g d", built: true },
 	{ id: "files", label: "Files", icon: "folder", level: "scope", href: at("files"), phone: "more", keys: "g f", built: true },
+	{ id: "photos", label: "Photos", icon: "images", level: "scope", href: at("photos"), phone: "more", built: true },
+	{ id: "prototypes", label: "Prototypes", icon: "pen-tool", level: "scope", href: at("prototypes"), phone: "more", built: true },
 	{ id: "runs", label: "Runs", icon: "play", level: "scope", href: at("runs"), count: true, phone: "more", keys: "g r", built: true, views: [{ id: "running", label: "Running", icon: "loader-circle", query: "?view=running" }] },
 	{ id: "automations", label: "Automations", icon: "workflow", level: "scope", href: at("automations"), phone: "more", built: true },
 	{ id: "apps", label: "Apps", icon: "app-window", level: "scope", href: at("apps"), phone: "more", built: true },
-	{ id: "code", label: "Code", icon: "code-xml", level: "scope", href: at("code"), built: true },
-	{ id: "photos", label: "Photos", icon: "images", level: "scope", href: at("photos"), phone: "more", built: true },
-	{ id: "prototypes", label: "Prototypes", icon: "pen-tool", level: "scope", href: at("prototypes"), built: true },
-	{ id: "canvas", label: "Canvas", icon: "layout-dashboard", level: "scope", href: at("canvas"), built: true },
-	{ id: "people", label: "People", icon: "users", level: "org", href: (_scope, org) => `/${org}/people`, phone: "more", built: true },
-	{ id: "agents", label: "Agents", icon: "bot", level: "org", href: (_scope, org) => `/${org}/agents`, phone: "more", built: true },
+	// Off the rail (spec §2): reached from Home's sidebar, ⌘K, an object's link, or the rail's menu ("More apps").
+	{ id: "code", label: "Code", icon: "code-xml", level: "scope", href: at("code"), built: true, rail: false },
+	{ id: "canvas", label: "Canvas", icon: "layout-dashboard", level: "scope", href: at("canvas"), built: true, rail: false },
+	{ id: "calendar", label: "Calendar", icon: "calendar", level: "scope", href: at("calendar"), phone: "more", built: true, feature: "calendar" },
+	{ id: "insights", label: "Insights", icon: "chart-line", level: "scope", href: at("insights"), built: true, feature: "insights" },
+	{ id: "feedback", label: "Feedback", icon: "message-square", level: "scope", href: at("feedback"), count: true, built: true, feature: "feedback" },
+	{ id: "people", label: "People", icon: "users", level: "org", href: (_scope, org) => `/${org}/people`, phone: "more", built: true, rail: false },
+	{ id: "agents", label: "Agents", icon: "bot", level: "org", href: (_scope, org) => `/${org}/agents`, phone: "more", built: true, rail: false },
 ];
 
 const BY_ID = new Map(PLACES.map((p) => [p.id, p]));
@@ -121,12 +134,49 @@ export const placeById = (id: string): Place | undefined => BY_ID.get(id);
 export const SCOPE_APPS: ReadonlySet<string> = new Set(PLACES.filter((p) => p.level === "scope" && p.id !== "home").map((p) => p.id));
 export const ORG_APPS: ReadonlySet<string> = new Set(PLACES.filter((p) => p.level === "org").map((p) => p.id));
 
-/** The rail's apps: the places in order, less the ones the person hid. */
-export const railPlaces = (hidden: readonly string[] = []): Place[] => PLACES.filter((p) => !hidden.includes(p.id));
+/** A place shows unless it is a feature that is off here (Settings › Features). */
+const featureOn = (place: Place, off: ReadonlySet<FeatureKey>): boolean => !place.feature || !off.has(place.feature);
+
+const NONE: ReadonlySet<FeatureKey> = new Set();
+
+/** The rail's apps: the places in order, less the ones the person hid and the features turned off. */
+export const railPlaces = (hidden: readonly string[] = [], off: ReadonlySet<FeatureKey> = NONE): Place[] => PLACES.filter((p) => p.rail !== false && !hidden.includes(p.id) && featureOn(p, off));
+
+/** The places kept off the rail (`rail: false`), less the features turned off: the rail's menu lists them. */
+export const offRailPlaces = (off: ReadonlySet<FeatureKey> = NONE): Place[] => PLACES.filter((p) => p.rail === false && featureOn(p, off));
+
+/** Every place of a scope's Home sidebar: on the rail or not, less the hidden ones and the features turned off. */
+export const homePlaces = (hidden: readonly string[] = [], off: ReadonlySet<FeatureKey> = NONE): Place[] => PLACES.filter((p) => p.id !== "home" && !hidden.includes(p.id) && featureOn(p, off));
+
+const PHONE_TABS = ["home", "inbox", "items", "chat"];
 
 /** The phone's tabs (Home, Inbox, Items, Chat; More is the shell's own) and its More sheet. */
-export const phoneTabs = (): Place[] => PLACES.filter((p) => p.phone === "tab");
-export const phoneMore = (): Place[] => PLACES.filter((p) => p.phone === "more");
+export const phoneTabs = (): Place[] => PLACES.filter((p) => p.phone === "tab").sort((a, b) => PHONE_TABS.indexOf(a.id) - PHONE_TABS.indexOf(b.id));
+export const phoneMore = (off: ReadonlySet<FeatureKey> = NONE): Place[] => PLACES.filter((p) => p.phone === "more" && featureOn(p, off));
+
+/** The shell's pages that are not places (no rail button), named so a tab and the phone's top bar can say what they are. */
+const PAGES: Readonly<Record<string, { label: string; icon: IconName }>> = {
+	settings: { label: "Settings", icon: "settings" },
+	mods: { label: "Mods", icon: "puzzle" },
+	pinned: { label: "Pinned", icon: "pin" },
+	history: { label: "History", icon: "history" },
+};
+
+/**
+ * A shell page by its address: a place, or one of the pages with no rail button (`/[org]/settings`, `/[org]/mods`,
+ * `/[org]/pinned`, `/[org]/[scope]/settings`, `/[org]/[scope]/history`…). `rest` is what follows the page's own segment.
+ */
+export function pageOfPath(pathname: string, org: string): { scope: Scope | null; id: string; label: string; icon?: IconName; rest: string[] } | null {
+	const at = placeOfPath(pathname, org);
+	const parts = pathname.replace(/\/+$/, "").split("/").filter(Boolean).slice(1);
+	if (at) {
+		const known = placeById(at.app) ?? PAGES[at.app];
+		if (!known) return null;
+		return { scope: at.scope, id: at.app, label: known.label, icon: known.icon, rest: parts.slice(at.scope ? 2 : 1) };
+	}
+	const page = parts[0] ? PAGES[parts[0]] : undefined;
+	return page ? { scope: null, id: parts[0]!, label: page.label, icon: page.icon, rest: parts.slice(1) } : null;
+}
 
 /** Where an address is in the shell: its scope (null for an org-wide app) and its app. Null outside the shell. */
 export function placeOfPath(pathname: string, org: string): { scope: Scope | null; app: string } | null {

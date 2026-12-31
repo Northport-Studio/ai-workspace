@@ -42,7 +42,8 @@
 </script>
 
 {#if p.kind === "FooterBar"}
-	<div class="w-full rounded-(--r-3) border border-line">
+	<!-- Under a desktop window's width the bar keeps that width and the frame scrolls, so the bar is never clipped. -->
+	<div class="w-full rounded-(--r-3) border border-line max-lg:overflow-x-auto max-lg:*:min-w-240">
 		<FooterBar>
 			{#snippet left()}
 				<FooterButton label="a91f2c on main" dot="accent" onclick={() => {}} />

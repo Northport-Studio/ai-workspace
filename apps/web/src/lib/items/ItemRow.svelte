@@ -1,18 +1,22 @@
 <script lang="ts">
 	/*
-	 * One item in the list (step W6): its status, key and title, the agent's state, the priority and when it last
-	 * changed. A click opens the split detail (⌘/⇧ select), the checkbox selects, and it drags as an item, so it can
-	 * be dropped on a link zone or another app.
+	 * One item in the list (step W6, round 3): the agent's mark (or the person's), the key and title, and under them
+	 * what the agent does now with its progress, or why it waits; at the end its diff or the one action it waits on
+	 * (Review, Answer, Approve). Queued and planned rows are one line, with their place in the queue or "no agent yet"
+	 * and an inline Start work. A click opens the split detail (⌘/⇧ select), the checkbox selects, and it drags as an
+	 * item, so it can be dropped on a link zone or another app.
 	 *
-	 * A grid row with Pane's row look, not Pane's Row (an option): the checkbox and the inline Start work are controls
-	 * of their own, which an option may not hold. The list is a grid (ItemsList): the checked rows are its selection,
-	 * the open one is current.
+	 * A grid row with Pane's row look, not Pane's Row (an option): the checkbox, the action and the inline Start work
+	 * are controls of their own, which an option may not hold. The list is a grid (ItemsList): the checked rows are its
+	 * selection, the open one is current.
 	 */
 	import type { Snippet } from "svelte";
 	import type { ItemSummary } from "@yard/shared/contract";
-	import { Badge, Icon, setItemDrag } from "@yard/shared/ui";
+	import { AgentMark, agentMarkFor, agentName, Avatar, Badge, Button, Icon, Progress, setItemDrag } from "@yard/shared/ui";
 	import ItemStatusIcon from "./ItemStatusIcon.svelte";
 	import { agentBadge, itemEntity, PRIORITY_MARKS, shortAgo } from "./format.ts";
+	import type { RowWork } from "./row-work.ts";
+	import type { ItemTab } from "./tabs.ts";
 
 	interface Props {
 		item: ItemSummary & { containerId?: string | null; taskId?: string | null };
@@ -20,17 +24,29 @@
 		focused?: boolean;
 		checked?: boolean;
 		now?: number;
+		/** What its work says (`row-work.ts`); without it the row is one line. */
+		work?: RowWork | null;
+		/** The person it is assigned to, by name. */
+		assignee?: string | null;
 		onpress: (event: MouseEvent) => void;
 		oncheck: (checked: boolean) => void;
+		/** The row's action (Review, Answer, Approve): opens the item on that tab. */
+		onaction?: (tab: ItemTab) => void;
 		/** Inline Start work (W7): the list's `StartWork`, shown on the row while it is not worked on. */
 		start?: Snippet;
+		/** A phone's Start: a button that opens the Start work sheet, as a phone has no hover. */
+		onstart?: () => void;
 	}
 
-	let { item, selected = false, focused = false, checked = false, now, onpress, oncheck, start }: Props = $props();
+	let { item, selected = false, focused = false, checked = false, now, work = null, assignee = null, onpress, oncheck, onaction, start, onstart }: Props = $props();
 
 	const agent = $derived(agentBadge(item.agentState));
 	const priority = $derived(PRIORITY_MARKS[item.priority]);
 	const entity = $derived(itemEntity(item));
+	const mark = $derived(work?.provider ? agentMarkFor(work.provider) : null);
+	/** Two lines while there is something to say under the title; queued and planned rows are one. */
+	const multi = $derived(!!work?.step || work?.progress != null);
+	const startable = $derived(!agent && item.status !== "done" && item.status !== "agents_working" && !item.deletedAt);
 
 	function dragstart(event: DragEvent) {
 		const label = `${item.key} ${item.title}`;
@@ -41,7 +57,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events (the list handles the keys) -->
 <div
-	class={["p-row", { "is-selected": selected, "is-checked": checked, "is-cursor": focused && !selected }]}
+	class={["p-row", { multi, "is-selected": selected, "is-checked": checked, "is-cursor": focused && !selected }]}
 	role="row"
 	aria-selected={checked}
 	aria-current={selected || undefined}
@@ -60,33 +76,60 @@
 			<input type="checkbox" {checked} aria-label={`Select ${item.key}`} onchange={(e) => oncheck(e.currentTarget.checked)} /><span class="p-box"></span>
 		</label>
 	</span>
-	<span class="main" role="gridcell">
-		<ItemStatusIcon status={item.status} />
-		<span class="key p-mono p-c3">{item.key}</span>
-		<span class="title" class:gone={!!item.deletedAt}>{item.title}</span>
+	<span class="lead" role="gridcell">
+		{#if mark}<AgentMark {...mark} size={multi ? "md" : "sm"} title={agentName(work!.provider!)} />
+		{:else if assignee}<Avatar name={assignee} size={multi ? 28 : 20} />
+		{:else}<ItemStatusIcon status={item.status} />{/if}
+	</span>
+	<span class="main p-row-main" role="gridcell">
+		<span class="p-row-line">
+			{#if mark || assignee}<ItemStatusIcon status={item.status} />{/if}
+			<span class="key p-mono p-c3">{item.key}</span>
+			<span class="title p-ell" class:gone={!!item.deletedAt}>{item.title}</span>
+			{#if !multi && work?.note}<span class="note p-c3" data-item-row-note>{work.note}</span>{/if}
+		</span>
+		{#if multi}
+			<span class="p-row-line step p-c3" data-item-row-step>
+				{#if work?.step}<span class="p-ell">{work.step}</span>{/if}
+				{#if work?.progress != null}<Progress value={work.progress} label={`${item.key} progress`} class="bar" />{/if}
+				<span class="when p-num" title={item.updatedAt}>{shortAgo(item.updatedAt, now)}</span>
+			</span>
+		{/if}
 	</span>
 	<span class="end" role="gridcell">
-		{#if start && !agent && item.status !== "done" && !item.deletedAt}
+		{#if work?.action && onaction}
+			<Button size="sm" variant={work.action.primary ? "primary" : "secondary"} onclick={(e: MouseEvent) => { e.stopPropagation(); onaction(work!.action!.tab); }} data-item-row-action={work.action.label}>{work.action.label}</Button>
+		{/if}
+		{#if start && startable}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<span class="start" onclick={(e) => e.stopPropagation()} data-item-row-start>{@render start()}</span>
 		{/if}
-		{#if agent}<Badge tone={agent.tone === "neutral" ? "neutral" : agent.tone} icon={agent.pulse ? "loader-circle" : "bot"}>{agent.label}</Badge>{/if}
+		{#if onstart && startable}
+			<span class="start-phone"><Button size="sm" icon="play" onclick={(e: MouseEvent) => { e.stopPropagation(); onstart(); }} data-item-row-start-phone>Start</Button></span>
+		{/if}
+		{#if work?.diff}<span class="p-diffstat" title={`${work.diff.additions} added, ${work.diff.deletions} removed`}><b class="add">+{work.diff.additions}</b><b class="del">−{work.diff.deletions}</b></span>{/if}
+		{#if agent && !work?.action && !multi}<Badge tone={agent.tone === "neutral" ? "neutral" : agent.tone} icon={agent.pulse ? "loader-circle" : "bot"}>{agent.label}</Badge>{/if}
 		{#if priority.icon}<span class={["prio", priority.tone]} title={priority.label}><Icon name={priority.icon} size={14} label={priority.label} /></span>{/if}
-		<span class="when p-c3 p-num" title={item.updatedAt}>{shortAgo(item.updatedAt, now)}</span>
+		{#if !multi}<span class="when p-c3 p-num" title={item.updatedAt}>{shortAgo(item.updatedAt, now)}</span>{/if}
 	</span>
 </div>
 
 <style>
-	.cell {
+	.cell,
+	.lead {
 		display: inline-flex;
 		flex: none;
+		align-items: center;
 	}
 	.main {
 		display: flex;
 		flex: 1;
-		align-items: center;
-		gap: var(--s2);
+		flex-direction: column;
+		gap: 2px;
 		min-width: 0;
+	}
+	.main > .p-row-line:first-child {
+		gap: var(--s2);
 	}
 	.end {
 		display: flex;
@@ -106,14 +149,22 @@
 	}
 	.title {
 		flex: 1;
-		overflow: hidden;
 		min-width: 0;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	.title.gone {
 		color: var(--text-3);
 		text-decoration: line-through;
+	}
+	.note {
+		flex: none;
+		font-size: var(--text-sm);
+	}
+	.step {
+		font-size: var(--text-sm);
+	}
+	.step :global(.bar) {
+		flex: none;
+		width: 72px;
 	}
 	/* Hidden, it takes no press: a tap on the row opens the item, not Start. */
 	.start {
@@ -127,9 +178,22 @@
 		opacity: 1;
 		pointer-events: auto;
 	}
-	/* A phone has no hover and too little width: Start is on the item's page. */
+	/* The selected row's text turns to the selection's; its buttons keep their own, or their icons vanish on the fill. */
+	:global(.p-list .p-row.is-selected) .start :global(.p-btn .p-i) {
+		color: var(--text-2);
+	}
+	.start-phone {
+		display: none;
+	}
+	/* A phone has no hover and too little width: its Start is a button that opens the Start work sheet. */
 	@media (max-width: 640px) {
 		.start {
+			display: none;
+		}
+		.start-phone {
+			display: inline-flex;
+		}
+		.step :global(.bar) {
 			display: none;
 		}
 	}
@@ -144,6 +208,7 @@
 		color: var(--danger);
 	}
 	.when {
+		flex: none;
 		min-width: 3em;
 		font-size: var(--text-sm);
 		text-align: right;

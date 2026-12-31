@@ -25,6 +25,15 @@
 	<MenuItem icon="pencil" shortcut="F2" onselect={() => {}}>Rename</MenuItem>
 	<MenuItem icon="copy" shortcut="⌘D" onselect={() => {}}>Duplicate</MenuItem>
 	<MenuItem icon="share-2" hint="3 people" onselect={() => {}}>Share</MenuItem>
+	<MenuItem icon="folder-input">
+		Move to project
+		{#snippet submenu()}
+			<div class="p-mhead" role="presentation">Projects in Northport</div>
+			<MenuItem checked onselect={() => {}}>Shed</MenuItem>
+			<MenuItem checked={false} onselect={() => {}}>Ferry</MenuItem>
+			<MenuItem checked={false} onselect={() => {}}>Harbor CMS</MenuItem>
+		{/snippet}
+	</MenuItem>
 	<MenuDivider />
 	<div class="p-mhead" role="presentation">Sort by</div>
 	<MenuItem checked onselect={() => {}}>Newest</MenuItem>

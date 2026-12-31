@@ -22,6 +22,7 @@ import { registerItemRelationRoutes } from "./item-relations.ts";
 import { registerItemWorkRoutes } from "./item-work.ts";
 import { registerRunRoutes } from "./runs.ts";
 import { registerAliasRoutes } from "./aliases.ts";
+import { registerFeatureRoutes } from "./features.ts";
 import { registerProjectTemplateRoutes } from "./project-templates.ts";
 import { registerProjectRoutes } from "./projects.ts";
 import { registerOrgHomeRoutes } from "./org-home.ts";
@@ -100,6 +101,23 @@ import { registerModHookRoutes } from "./mod-hooks.ts";
 import { registerModFileRoutes } from "./mod-files.ts";
 import { registerModRoutes } from "./mods.ts";
 import { installModRoutes } from "../lib/mods/routes.ts";
+// Once By Yard mods' own routes (`mods/<mod>/api/`); the core's now (spec D5).
+import registerActionRoutes from "./actions.ts";
+import registerCalendarRoutes from "./calendar.ts";
+import registerMonitorProposalRoutes from "./monitor-proposals.ts";
+import registerMonitorAlertRoutes from "./monitors-alerts.ts";
+import registerMonitorCronRoutes from "./monitors-cron.ts";
+import registerMonitorEnvironmentRoutes from "./monitors-environments.ts";
+import registerMonitorFlowRoutes from "./monitors-flows.ts";
+import registerMonitorDraftRoutes from "./monitors-sources.ts";
+import registerAppConfigRoutes from "./app-config.ts";
+import registerAppEnvRoutes from "./app-env.ts";
+import registerAppEnvironmentRoutes from "./app-environments.ts";
+import registerAppProposalRoutes from "./app-proposals.ts";
+import registerPreviewRoutes from "./previews.ts";
+import registerInsightRoutes from "./insights.ts";
+import registerCycleRoutes from "./cycles.ts";
+import registerTaskRoutes from "./tasks.ts";
 import { registerModReauthRoutes } from "./mods-reauth.ts";
 import { registerInvestigationRoutes } from "./investigations.ts";
 
@@ -158,8 +176,26 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerWorkspaceAgentRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
 	registerMergeQueueRoutes(v1, deps);
-	// Each By Yard mod's own routes (`mods/<mod>/api/`), here because Hosting's static segments (`env`, `settings`,
-	// `config`) go before the `{repo}/{name}` routes of `registerAppRoutes` that would otherwise look like them.
+	// The routes that were By Yard mods' (Automations, Calendar, monitors, Apps, Insights, cycles and tasks), in the
+	// order they were mounted: Apps' static segments (`env`, `settings`, `config`) go before the `{repo}/{name}` routes
+	// of `registerAppRoutes` that would otherwise look like them.
+	registerActionRoutes(v1, deps);
+	registerCalendarRoutes(v1, deps);
+	registerMonitorProposalRoutes(v1, deps);
+	registerMonitorAlertRoutes(v1, deps);
+	registerMonitorCronRoutes(v1, deps);
+	registerMonitorEnvironmentRoutes(v1, deps);
+	registerMonitorFlowRoutes(v1, deps);
+	registerMonitorDraftRoutes(v1, deps);
+	registerAppConfigRoutes(v1, deps);
+	registerAppEnvRoutes(v1, deps);
+	registerAppEnvironmentRoutes(v1, deps);
+	registerAppProposalRoutes(v1, deps);
+	registerPreviewRoutes(v1, deps);
+	registerInsightRoutes(v1, deps);
+	registerCycleRoutes(v1, deps);
+	registerTaskRoutes(v1, deps);
+	// An add-on mod shipped with Yard may still bring routes (`mods/<mod>/api/`); none does today.
 	installModRoutes(v1, deps);
 	registerAppRoutes(v1, deps);
 	registerRemoteRunRoutes(v1, deps);
@@ -200,6 +236,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerItemWorkRoutes(v1, deps);
 	registerRunRoutes(v1, deps);
 	registerAliasRoutes(v1, deps);
+	registerFeatureRoutes(v1, deps);
 	registerProjectRoutes(v1, deps);
 	registerOrgHomeRoutes(v1, deps);
 	registerProjectHomeRoutes(v1, deps);

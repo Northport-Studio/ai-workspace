@@ -18,6 +18,9 @@
 .p-chip[data-type="run"] { --_t: var(--o-run); } .p-chip[data-type="test"] { --_t: var(--o-test); }
 .p-chip[data-type="canvas"] { --_t: var(--o-canvas); } .p-chip[data-type="flow"] { --_t: var(--o-flow); }
 .p-chip[data-type="app"] { --_t: var(--o-app); } .p-chip[data-type="photo"] { --_t: var(--o-photo); }
+.p-chip[data-type="folder"] { --_t: var(--o-folder); } .p-chip[data-type="agent"] { --_t: var(--accent); }
+.p-chip[data-type="channel"] { --_t: var(--o-message); } .p-chip[data-type="branch"] { --_t: var(--o-run); }
+.p-chip[data-type="paragraph"] { --_t: var(--o-doc); } .p-chip[data-type="screen"] { --_t: var(--o-prototype); }
 .p-chip:hover, .p-chip.is-hover { background: color-mix(in srgb, var(--sunken) 94%, var(--text)); }
 .p-chip:focus-visible, .p-chip.is-focus { box-shadow: var(--focus); }
 .p-chip:active, .p-chip.is-press { background: color-mix(in srgb, var(--sunken) 88%, var(--text)); }

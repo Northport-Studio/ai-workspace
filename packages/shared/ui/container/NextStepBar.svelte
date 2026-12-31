@@ -102,7 +102,7 @@
 			onclick={action.href ? undefined : () => onaction?.(action.id)}>{#if header && main && (busy || action.reason) && !action.pending}<Icon name="lock" size={16} />{/if}{action.label}</Button
 		>
 		{#if action.more?.length && !(header && main)}
-			<span class="flex" data-done-more={action.id}><IconButton label={`More ways: ${action.label}`} variant="outline" size={main ? (header ? 36 : 44) : 32} disabled={busy} onclick={(event) => (moreOf = moreOf ? null : { id: action.id, anchor: event.currentTarget as HTMLElement })}><Icon name="chevron-down" size={16} /></IconButton></span>
+			<span class="flex" data-done-more={action.id}><IconButton label={`More ways: ${action.label}`} variant="outline" size={main ? (header ? 36 : 28) : 24} class={header ? "" : "[.p-phone_&]:size-11"} disabled={busy} onclick={(event) => (moreOf = moreOf ? null : { id: action.id, anchor: event.currentTarget as HTMLElement })}><Icon name="chevron-down" size={16} /></IconButton></span>
 		{/if}
 	</span>
 {/snippet}
@@ -166,7 +166,7 @@
 		{#if shown}{@render actionButton(shown, true)}{/if}
 		{#if hasMore}
 			<span class="relative flex flex-none" data-next-more data-attention={attention ? "" : undefined}>
-				<IconButton label="More next steps" variant="outline" size={44} active={open} onclick={() => (open = !open)}><Icon name="ellipsis" size={16} /></IconButton>
+				<IconButton label="More next steps" variant="outline" size={28} class="[.p-phone_&]:size-11" active={open} onclick={() => (open = !open)}><Icon name="ellipsis" size={16} /></IconButton>
 				{#if attention}<Dot tone="warn" class="pointer-events-none absolute right-1.5 top-1.5" />{/if}
 			</span>
 		{/if}

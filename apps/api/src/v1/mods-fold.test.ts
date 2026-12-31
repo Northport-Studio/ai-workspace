@@ -1,6 +1,7 @@
 /**
- * Folding mods into core apps (plan O59): tickets and plan into Items, everything into Files. A folded mod is no
- * longer active, can't be turned on, keeps resolving by id, and its feature stays on; the fold is idempotent and undoes.
+ * Folding mods into core apps (plan O59, D5): tickets and plan into Items, everything into Files. A folded mod is not a
+ * mod any more: it is not listed nor active, can't be turned on (409 `mod_folded`), and its feature stays on in core;
+ * the org's fold of the install rows is idempotent and undoes.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ActiveMod, FoldModsResult, ModSummary } from "@yard/shared/contract";
@@ -29,12 +30,11 @@ describe("mods fold", () => {
 	});
 	afterAll(() => t.close());
 
-	test("folded mods are not active, resolve by id with where they went, and can't be turned on", async () => {
+	test("folded mods are not active nor listed, and can't be turned on", async () => {
 		const active = (await json<{ mods: ActiveMod[] }>(mia.get(`${base}/active-mods`))).mods.map((m) => m.id);
-		for (const id of ["tickets", "plan", "everything"]) expect(active).not.toContain(id);
-		expect(active).toContain("calendar");
-		const tickets = await json<ModSummary>(mia.get(`${base}/mods/tickets`));
-		expect(tickets).toMatchObject({ id: "tickets", on: false, foldedInto: "items" });
+		for (const id of ["tickets", "plan", "everything", "calendar"]) expect(active).not.toContain(id);
+		const listed = (await json<{ mods: ModSummary[] }>(mia.get(`${base}/mods`))).mods.map((m) => m.id);
+		for (const id of ["tickets", "plan", "everything"]) expect(listed).not.toContain(id);
 		const enabled = await alex.put(`${base}/mods/plan/enabled`, { scope: "workspace", enabled: true });
 		expect(enabled.status).toBe(409);
 		expect(await enabled.json()).toMatchObject({ code: "mod_folded", foldedInto: "items" });
@@ -75,7 +75,7 @@ describe("mods fold", () => {
 		expect(left.map((r) => [r.scope, r.foldedInto])).toEqual([["workspace", null]]);
 		expect(await installs("calendar")).toHaveLength(0);
 		expect(await installs("tickets")).toHaveLength(0);
-		// The manifests still say foldedInto: undoing the org's fold doesn't make them mods again.
-		expect((await json<ModSummary>(mia.get(`${base}/mods/plan`))).foldedInto).toBe("items");
+		// Undoing the org's fold of the rows doesn't make them mods again.
+		expect((await alex.put(`${base}/mods/plan/enabled`, { scope: "workspace", enabled: true })).status).toBe(409);
 	});
 });

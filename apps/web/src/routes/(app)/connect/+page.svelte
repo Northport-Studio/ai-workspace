@@ -87,11 +87,11 @@
 				{#if connect.unified}
 					<div class="p-choice" data-connect-terminal>
 						<Checkbox checked={true} disabled label="Use Yard from its terminal" />
-						<span class="cn-text"><span class="cn-strong">Use Yard from its terminal</span><span class="p-c2">yard commands act as you: list workspaces, open a shell, push files. Always on.</span></span>
+						<span class="cn-text"><span class="cn-strong">Use Yard from its terminal</span><span class="p-c2">yard commands act as you: list projects, open a shell, push files. Always on.</span></span>
 					</div>
 					<div class="p-choice" data-connect-runner={connect.runner ? "on" : "off"}>
-						<Toggle checked={connect.runner} label="Run workspaces and agents' commands on it" onchange={(v) => (connect.runner = v)} />
-						<span class="cn-text"><span class="cn-strong">Run workspaces and agents' commands on it</span><span class="p-c2">Makes it a computer for your workspaces. It only dials out to Yard; no port is opened.</span></span>
+						<Toggle checked={connect.runner} label="Keep projects and run agents on it" onchange={(v) => (connect.runner = v)} />
+						<span class="cn-text"><span class="cn-strong">Keep projects and run agents on it</span><span class="p-c2">Makes it a machine for your projects: their files stay on it and agents work there. It only dials out to Yard; no port is opened.</span></span>
 					</div>
 				{/if}
 				{#if connect.makesRunner}
@@ -131,7 +131,14 @@
 				<Button variant="ghost" size="lg" full loading={connect.busy === "deny"} disabled={connect.busy !== null} onclick={() => void connect.answer("deny")}>This was not me</Button>
 			</div>
 		{:else if request.status === "approved"}
-			<Alert tone="success" title="Connected">Go back to the machine: it finishes by itself{connect.makesRunner ? " and shows under Computers" : ""}.</Alert>
+			<Alert tone="success" title="Connected">The machine finishes by itself{connect.makesRunner ? " and shows under Settings → Machines" : ""}. You can close this page or go on here.</Alert>
+			<div class="cn-actions" data-connect-next>
+				{#if auth.orgs.length === 0}
+					<Button variant="primary" size="lg" full href="/setup">Set up your organization</Button>
+				{:else}
+					<Button variant="primary" size="lg" full href="/app">Open Yard</Button>
+				{/if}
+			</div>
 		{:else if request.status === "denied"}
 			<Alert tone="info" title="Refused">The machine is told so; nothing was connected.</Alert>
 		{:else}

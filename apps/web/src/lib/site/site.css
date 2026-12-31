@@ -26,6 +26,11 @@
 .site-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: center; padding: 28px; border-radius: var(--r-3);
   background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
 .site-ask p { margin: 6px 0 0; color: var(--text-2); }
+.site-ask p a { color: inherit; }
+/* "Still deciding?": the question typed in place, with Ask (Pane's composer). */
+.site-ask .ask-composer { margin: 0; width: min(440px, 100%); }
+.site-ask .ask-composer textarea { font-size: 14px; }
+.site-ask .ask-note { padding-left: 6px; font-size: 12px; }
 
 .site-download { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
 
@@ -70,6 +75,9 @@
   .p-site-actions .p-btn.xl { width: 100%; height: var(--row-touch); justify-content: center; }
   .p-site-faq summary { min-height: 56px; }
   .p-site-msheet-foot { position: sticky; bottom: 0; }
+  /* Tap targets: the menu button and the site's links are a finger high (44px). */
+  .p-site-nav-end .site-menu-btn { width: 44px; height: 44px; }
+  .p-site-link, .p-site-foot-col a, .p-site-foot-bottom a, .p-site-brand { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
 .p-site-msheet-foot { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));

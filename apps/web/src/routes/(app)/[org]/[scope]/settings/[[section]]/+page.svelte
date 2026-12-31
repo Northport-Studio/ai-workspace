@@ -6,6 +6,7 @@
 	import SectionView from "#lib/settings/SectionView.svelte";
 	import SettingsPage from "#lib/settings/SettingsPage.svelte";
 	import { noteSettingsReturn, SettingsPageState } from "#lib/settings/settings-page.svelte.ts";
+	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
 	import { getShellState } from "#lib/shell/shell.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -13,6 +14,7 @@
 	// A project's settings (plan O9): the same page as the org's, with the Project group about the project in the
 	// address, and a switch to another project's same section.
 	const shell = getShellState();
+	const panel = getPanelState();
 	const settings = new SettingsPageState({
 		org: page.params.org!,
 		orgState: getOrgState(),
@@ -26,6 +28,7 @@
 	});
 
 	afterNavigate((nav) => noteSettingsReturn(nav.from?.url));
+	$effect(settings.syncFacts);
 	beforeNavigate((nav) => {
 		if (settings.dirty && nav.to && nav.to.url.pathname !== page.url.pathname && !confirm("Leave without saving your changes?")) nav.cancel();
 	});
@@ -65,6 +68,7 @@
 		project={settings.project?.key ? { value: settings.project.key, options: settings.projectOptions, onchange: (key) => void goto(settings.projectHref(key)) } : null}
 		unsaved={settings.unsaved}
 		onclose={close}
+		onask={panel ? () => panel.ask() : null}
 		nothingFound={settings.nothingFound}
 	>
 		{#if settings.section && settings.ready}

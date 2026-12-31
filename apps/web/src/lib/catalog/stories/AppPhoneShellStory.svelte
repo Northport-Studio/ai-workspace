@@ -46,7 +46,7 @@
 		{ key: "runs", label: "Runs", icon: "play", href: "#runs" },
 		{ key: "mod:standup", label: "Standup", icon: "users", href: "#standup", count: 2, mod: "standup" },
 	];
-	const ITEMS = ["Fix the shed door hinge", "Order cedar boards", "Paint the trim", "Seal the roof", "Hang the tool rack", "Lay the gravel path"];
+	const ITEMS = ["Fix the shed door hinge", "Order cedar boards", "Paint the trim", "Seal the roof", "Hang the tool rack", "Lay the gravel path", "Fit the window", "Oil the hinges", "Sweep the floor", "Stack the logs", "Clear the gutter", "Mount the shelf", "Check the lock", "Store the mower"];
 	const inner = $derived(p.page === "item");
 
 	// ui-state: the frame, and where it sits in the window: Inspect draws in window coordinates, and the catalog's
@@ -62,9 +62,12 @@
 
 <div class={["frame", { tall: p.tall }]} bind:this={frame}>
 	<PhoneShell
-		title={inner ? "SHED-41" : p.page === "items" ? "Items" : "Home"}
+		title={inner || p.page === "items" ? "Items" : "Home"}
 		sub="Garden shed"
 		back={inner ? "#items" : null}
+		pageTitle={inner ? "SHED-41" : undefined}
+		ask={{ label: "Ask", icon: "message-circle-question", run: () => {} }}
+		onmenu={() => {}}
 		tabs={TABS}
 		current={inner || p.page === "items" ? "items" : "home"}
 		more={MORE}
@@ -80,6 +83,8 @@
 		{#snippet sidebar()}
 			<nav class="side"><a class="p-mi" href="#shed">Garden shed</a><a class="p-mi" href="#moon">Moon base</a></nav>
 		{/snippet}
+		<!-- As the shell's pane area: the page scrolls in the pane's body, not in the phone's. -->
+		<div data-pane-body class="scroller">
 		{#if inner}
 			<article class="page">
 				<h2 class="title">Fix the shed door hinge</h2>
@@ -95,10 +100,11 @@
 				<div class="p-card widget" data-slot="home.widget" data-mod="running">Running · 2 agents</div>
 				<div class="p-card widget" data-slot="home.widget" data-mod="standup">Standup · today</div>
 				<ul class="list">
-					{#each ITEMS.slice(0, 4) as title, i (title)}<li class="p-row"><span class="key">SHED-{40 + i}</span>{title}</li>{/each}
+					{#each ITEMS as title, i (title)}<li class="p-row"><span class="key">SHED-{40 + i}</span>{title}</li>{/each}
 				</ul>
 			</div>
 		{/if}
+		</div>
 	</PhoneShell>
 	{#if p.inspect}
 		<div class="window" style="transform: translate({-at.x}px, {-at.y}px)">
@@ -138,6 +144,10 @@
 	}
 	.widget {
 		padding: var(--s4);
+	}
+	.scroller {
+		height: 100%;
+		overflow: auto;
 	}
 	.list {
 		list-style: none;

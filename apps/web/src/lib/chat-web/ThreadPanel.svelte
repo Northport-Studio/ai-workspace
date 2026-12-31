@@ -1,14 +1,19 @@
 <script lang="ts">
 	/*
 	 * A thread beside its channel (W36, `?thread=<id>`): "Thread · #shed", Close (Esc too), the channel's linked
-	 * objects, the first message, its replies and a composer that can also send the reply to the channel.
+	 * objects and the thread's own (Link thread, or an object dropped on the bar), the first message, its replies and a
+	 * composer that can also send the reply to the channel.
 	 */
 	import { tick } from "svelte";
-	import { EmptyState, Icon, IconButton, ObjectChip, ProjectTag, type Hue } from "@yard/shared/ui";
+	import { DropTarget, EmptyState, Icon, IconButton, ObjectChip, ProjectTag, type DragItem, type Hue } from "@yard/shared/ui";
+	import { chipType } from "#lib/shell/chip/objects.ts";
+	import ChatLinkPicker from "./ChatLinkPicker.svelte";
+	import { linkReply, threadLinks } from "./message-cards.ts";
 	import Composer from "#lib/composer/Composer.svelte";
 	import { composerProps } from "#lib/composer/composer.svelte.ts";
+	import { composerLinks } from "#lib/composer/sources.svelte.ts";
 	import ChatMessage from "./ChatMessage.svelte";
-	import { composerPlaceholder, editLastKey, headTitle, linkedRefs, repliesLabel, streamLines } from "./chat-model.ts";
+	import { agentHint, composerPlaceholder, editLastKey, headTitle, linkedRefs, repliesLabel, streamLines } from "./chat-model.ts";
 	import type { ChatSystem, MessageStream } from "./chat.svelte.ts";
 	import { messageActions } from "./message-actions.ts";
 
@@ -30,6 +35,22 @@
 	const lines = $derived(streamLines(thread.replies));
 	const items = $derived(linkedRefs(conv).filter((r) => r.type === "item"));
 	const project = $derived(chat.deps.projects().find((p) => linkedRefs(conv).some((r) => r.type === "project" && r.id === p.id)) ?? null);
+	// The thread's own links: what its messages reference, the channel's items left to their chips.
+	const own = $derived(threadLinks(thread.messages.filter((m) => !m.deletedAt).map((m) => m.body)).filter((l) => !items.some((r) => r.ref === l.ref)));
+	const hint = $derived(agentHint(conv, thread.composer.value, thread.composer.attachments.filter((a) => a.kind !== "link").length, true));
+	let linking = $state(false); // ui-state: the Link thread picker is open
+	let over = $state(0); // ui-state: a drag is over the link bar (enter/leave depth)
+
+	async function link(ref: string, title: string) {
+		if (!root) return;
+		if (own.some((l) => l.ref === ref) || items.some((r) => r.ref === ref)) return chat.deps.notify("Already linked");
+		await thread.post(linkReply(ref, title), [], root.id).catch((err: unknown) => chat.deps.notify(err instanceof Error ? err.message : "Could not link it", "error"));
+	}
+
+	function dropped(drops: DragItem[]) {
+		over = 0;
+		for (const d of drops) void link(`${d.type}:${d.id}`, d.label);
+	}
 
 	$effect(() => {
 		void thread.messages.length;
@@ -44,15 +65,25 @@
 		<span>Thread</span>
 		<span class="p-c3 where">{where}</span>
 		<span class="grow"></span>
+		<IconButton label="Link thread" disabled={!root} onclick={() => (linking = true)} data-link-thread><Icon name="link" size={16} /></IconButton>
 		<IconButton label="Close thread" class="desk-close" onclick={onclose}><Icon name="x" size={16} /></IconButton>
 	</div>
-	{#if (project?.key && project.hue) || items.length}
-		<div class="p-linkbar">
-			<span class="p-label p-c3">Linked</span>
-			{#if project?.key && project.hue}<ProjectTag key={project.key} hue={project.hue as Hue} name={project.name} />{/if}
-			{#each items as r (r.ref)}<ObjectChip type="issue" id={r.id} title={r.id} />{/each}
-		</div>
-	{/if}
+	<DropTarget
+		label="this thread"
+		verb="Link to"
+		state={over > 0 ? "over" : "idle"}
+		hintIcon="link"
+		class="p-linkbar"
+		onDrop={dropped}
+		ondragenter={() => over++}
+		ondragleave={() => (over = Math.max(0, over - 1))}
+	>
+		<span class="p-label p-c3">Linked</span>
+		{#if project?.key && project.hue}<ProjectTag key={project.key} hue={project.hue as Hue} name={project.name} />{/if}
+		{#each items as r (r.ref)}<ObjectChip type="issue" id={r.id} title={r.id} />{/each}
+		{#each own as l (l.ref)}<ObjectChip type={chipType(l.kind)} title={l.title} />{/each}
+		{#if !(project?.key && project.hue) && !items.length && !own.length}<span class="p-c3 p-sm p-ell">Nothing yet: Link thread, or drop an object here</span>{/if}
+	</DropTarget>
 	<div class="p-chat-log top" bind:this={log}>
 		{#if !thread.loaded}
 			<p class="p-c3 note">Loading…</p>
@@ -73,7 +104,9 @@
 	{#if thread.error && root}<div class="p-alert danger err" role="alert">{thread.error}</div>{/if}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="send" onkeydowncapture={(e) => editLastKey(e, thread.composer.value, () => (editing = thread.lastOwn?.id ?? null))}>
-		<Composer {...composerProps(thread.composer)} placeholder={composerPlaceholder(conv, true)} label="Reply in thread" sources={["upload"]} disabled={!root} compact onSubmit={() => void thread.send()} />
+		<Composer {...composerProps(thread.composer)} placeholder={composerPlaceholder(conv, true)} label="Reply in thread" sources={["upload", "link"]} objects={composerLinks(thread.composer).props} disabled={!root} compact onSubmit={() => void thread.send()}>
+			{#snippet tools()}{#if hint}<span class="p-c3 p-sm p-ell" data-agent-hint>{hint}</span>{/if}{/snippet}
+		</Composer>
 		{#if conv.kind !== "dm"}
 			<label class="also p-c3">
 				<input type="checkbox" checked={thread.alsoInChannel} onchange={(e) => (thread.alsoInChannel = e.currentTarget.checked)} />
@@ -82,6 +115,10 @@
 		{/if}
 	</div>
 </aside>
+
+{#if linking}
+	<ChatLinkPicker {chat} label="Link thread" onpick={(ref, title) => void link(ref, title)} onclose={() => (linking = false)} />
+{/if}
 
 <style>
 	.panel {

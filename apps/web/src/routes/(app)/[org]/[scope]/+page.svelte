@@ -10,6 +10,10 @@
 	import ProjectHome from "#lib/project-home/ProjectHome.svelte";
 	import { homeLinks, runMenu, type RunChoice, type TreeAction } from "#lib/project-home/project-home.ts";
 	import { ProjectHomeState } from "#lib/project-home/project-home.svelte.ts";
+	import { StartWorkState, agentSettingsHrefs, menuChoices } from "#lib/patterns/start-work.svelte.ts";
+	import { httpStartWork } from "#lib/patterns/start-work-api.ts";
+	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
+	import { StartWork } from "@yard/shared/ui";
 	import { PLACES } from "#lib/shell/places.ts";
 	import { getShellState, hueOf } from "#lib/shell/shell.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
@@ -23,12 +27,13 @@
 	import DuplicateProjectDialog from "#lib/projects/DuplicateProjectDialog.svelte";
 	import { DuplicateProject, type DuplicateSource } from "#lib/projects/duplicate.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { undo } from "#lib/undo/undo.svelte.ts";
 
 	// The scope's Home (plan F37). All projects' Home is the org home (plan O3); a project's is its home (plan O7).
 	const shell = getShellState();
 	const places = $derived(PLACES.filter((p) => p.id !== "home" && !shell?.frame.hiddenRail.includes(p.id)));
-	const orgHome = new OrgHomeState(page.params.org!, { undo });
+	const orgHome = new OrgHomeState(page.params.org!, { undo, notify: (text, tone) => toasts.show(text, tone) });
 	$effect(() => {
 		if (page.params.scope === "all") void orgHome.load();
 	});
@@ -95,6 +100,34 @@
 		} else home.use(id);
 	});
 	const links = $derived(homeLinks(org, home?.home?.project.key ?? scope));
+	// The head's Comments open the right panel on the project; Start work on the Items card's untaken rows.
+	const panel = getPanelState();
+	$effect(() => {
+		const p = home?.home?.project;
+		if (!panel || !p || !project) return;
+		return panel.setObject({ id: p.objectId, kind: "project", title: p.name, href: page.url.pathname, comments: true });
+	});
+	const start = new StartWorkState(httpStartWork);
+	$effect(() => {
+		if (project?.id) untrack(() => void start.load());
+	});
+	async function startOn(itemId: string) {
+		const done = await start.start(itemId);
+		if (done) void home?.load();
+		else if (start.error) toasts.show(start.error, "error");
+	}
+
+	// A chat run card's Playtest (`?playtest=<run>`): once the home is read, the sheet opens on the live app, starting
+	// it on the box when it is not running; the address drops the parameter so a reload does not start it again.
+	$effect(() => {
+		if (!page.url.searchParams.has("playtest") || !home?.home || home.home.project.id !== project?.id) return;
+		untrack(() => {
+			void home?.openPlaytest();
+			const url = new URL(page.url.href);
+			url.searchParams.delete("playtest");
+			void goto(`${url.pathname}${url.search}`, { replace: true });
+		});
+	});
 
 	function choose(choice: RunChoice) {
 		if (!home) return;
@@ -150,9 +183,12 @@
 		archivedLoaded={orgHome.archivedLoaded}
 		archiving={orgHome.archiving}
 		recovering={orgHome.recover.busyId}
+		facts={orgHome.facts}
 		onretry={() => void orgHome.load()}
 		onmove={(id, before) => void orgHome.move(id, before)}
-		onnew={(choice) => openNew(choice)}
+		onnew={(choice, template) => openNew(choice, undefined, template)}
+		uploading={orgHome.uploading}
+		ondropfiles={(p, files) => void orgHome.upload(p, files)}
 		onarchive={(p) => void orgHome.archive(p.id)}
 		onduplicate={(p) => openDuplicate({ id: p.id, name: p.name, key: p.key })}
 		onarchivedopen={() => void orgHome.loadArchived()}
@@ -198,7 +234,22 @@
 		ontree={tree}
 		onbranch={(repo) => void goto(`${links.newItem}&repo=${encodeURIComponent(repo)}`)}
 		onduplicate={() => home?.home && openDuplicate({ id: home.home.project.id, name: home.home.project.name, key: home.home.project.key })}
+		oncomments={panel ? () => panel.show("comments") : undefined}
+		posters={home.posters}
 	>
+		{#snippet startwork(i)}
+			<StartWork
+				agent={start.choice?.agent ?? "claude"}
+				account={start.choice?.account ?? ""}
+				accounts={menuChoices(start.choices)}
+				planFirst={start.planFirst}
+				busy={start.starting}
+				onconnect={() => void goto(agentSettingsHrefs(org, scope).connect)}
+				onstart={() => void startOn(i.id)}
+				onpick={(c) => start.pick(c)}
+				onplanfirst={(on) => (start.planFirst = on)}
+			/>
+		{/snippet}
 		{#snippet cards()}
 			<ViewSlot registry={viewRegistry} workspaceId={project.id} slot="project.overview.card" context={{ project: project.id }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)} />
 		{/snippet}

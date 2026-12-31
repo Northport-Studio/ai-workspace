@@ -50,11 +50,12 @@
 
 {#snippet body()}
 	<span class="p-stat-label">{#if icon}<Icon name={icon} class="p-i" />{/if}{label}</span>
-	<span class="p-stat-value p-num">{value}{#if unit}<small>{unit}</small>{/if}</span>
+	<span class="p-stat-value p-num y-col1">{value}{#if unit}<small>{unit}</small>{/if}</span>
+	<!-- The delta stays under the value; with no sparkline beside it, it has the tile's whole width. -->
 	{#if delta}
-		<span class={cx("p-stat-delta", delta.tone)}><Icon name={deltaIcon} class="p-i" /><b>{delta.text}</b>{#if compare}<span class="truncate">{compare}</span>{/if}</span>
+		<span class={cx("p-stat-delta y-delta", delta.tone, !points.length && "y-wide")}><Icon name={deltaIcon} class="p-i" /><b>{delta.text}</b>{#if compare}<span class="truncate">{compare}</span>{/if}</span>
 	{:else}
-		<span class="p-stat-delta">{compare ? "Nothing to compare" : ""}</span>
+		<span class={cx("p-stat-delta y-delta", !points.length && "y-wide")}><span class="truncate">{compare ? "Nothing to compare" : ""}</span></span>
 	{/if}
 	{#if points.length}
 		<svg class="p-spark" viewBox="0 0 {W} {H}" aria-hidden="true">
@@ -73,6 +74,18 @@
 {/if}
 
 <style>
+	.y-col1 {
+		grid-column: 1;
+	}
+	.y-delta {
+		grid-column: 1;
+		grid-row: 3;
+		min-width: 0;
+		overflow: hidden;
+	}
+	.y-delta.y-wide {
+		grid-column: 1 / -1;
+	}
 	.y-kpi {
 		font: inherit;
 		color: inherit;

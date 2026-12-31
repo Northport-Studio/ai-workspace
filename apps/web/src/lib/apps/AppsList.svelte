@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import type { HostedApp } from "@yard/shared/contract";
-	import { Button, EmptyState, Icon, Skeleton, Table, type TableColumn } from "@yard/shared/ui";
+	import { Button, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Skeleton, Table, type TableColumn } from "@yard/shared/ui";
 	import { hueOf } from "#lib/shell/chip/objects.ts";
 	import { PERSISTENCE_WORDS, STATUS_LOOK, uptimeBars, uptimeLow, uptimeText } from "./hosted.ts";
 
@@ -29,9 +29,17 @@
 		onredeploy?: (app: HostedApp) => void;
 		onstop?: (app: HostedApp) => void;
 		ondeploy?: () => void;
+		/** The row's ⋯ menu: its logs, Restart, Move, Ask Claude why it restarted, Delete. Each shows when given. */
+		onlogs?: (app: HostedApp) => void;
+		onrestart?: (app: HostedApp) => void;
+		/** Whether the app has another runner to move to. */
+		canMove?: (app: HostedApp) => boolean;
+		onmove?: (app: HostedApp) => void;
+		onask?: (app: HostedApp) => void;
+		ondelete?: (app: HostedApp) => void;
 	}
 
-	let { apps, selected = null, loading = false, error = null, busy = null, noRunner = false, filtered = false, showProject = true, href, compact = false, onselect, onredeploy, onstop, ondeploy }: Props = $props();
+	let { apps, selected = null, loading = false, error = null, busy = null, noRunner = false, filtered = false, showProject = true, href, compact = false, onselect, onredeploy, onstop, ondeploy, onlogs, onrestart, canMove, onmove, onask, ondelete }: Props = $props();
 
 	const columns: TableColumn[] = [
 		{ key: "app", label: "App" },
@@ -39,9 +47,42 @@
 		{ key: "runs", label: "Runs on", width: "160px" },
 		{ key: "uptime", label: "Uptime, 14 days", width: "124px" },
 		{ key: "saves", label: "Saves", width: "124px" },
-		{ key: "actions", label: "", width: "92px", align: "end" },
+		{ key: "actions", label: "", width: "44px", align: "end" },
 	];
+
+	// The ⋯ menu's button and its app while it is open.
+	let menu = $state<{ anchor: HTMLElement; app: HostedApp } | null>(null); // ui-state: which row's ⋯ menu is open, and where it hangs
+	const restarted = (app: HostedApp) => app.status === "crashing" || !!app.error;
+
+	function toggle(event: MouseEvent, app: HostedApp) {
+		event.stopPropagation();
+		menu = menu?.app.id === app.id ? null : { anchor: event.currentTarget as HTMLElement, app };
+	}
+	function run(call: ((app: HostedApp) => void) | undefined) {
+		const app = menu?.app;
+		menu = null;
+		if (app) call?.(app);
+	}
 </script>
+
+{#snippet more(app: HostedApp)}
+	<IconButton label="More actions for {app.title}" size={compact ? 32 : 20} haspopup="menu" expanded={menu?.app.id === app.id} disabled={busy === app.id} onclick={(e: MouseEvent) => toggle(e, app)} data-app-more={app.id}><Icon name="ellipsis" size="sm" /></IconButton>
+{/snippet}
+
+{#if menu}
+	{@const app = menu.app}
+	<Menu anchor={menu.anchor} label="{app.title} actions" placement="bottom-end" onclose={() => (menu = null)} data={{ "data-app-menu": app.id }}>
+		{#if app.url}<MenuItem icon="external-link" onselect={() => run((a) => window.open(a.url!, "_blank", "noopener"))}>Open app</MenuItem>{/if}
+		{#if onlogs}<MenuItem icon="scroll-text" onselect={() => run(onlogs)}>Logs</MenuItem>{/if}
+		{#if onrestart}<MenuItem icon="rotate-cw" onselect={() => run(onrestart)}>Restart</MenuItem>{/if}
+		{#if onredeploy}<MenuItem icon="rocket" onselect={() => run(onredeploy)}>Deploy again…</MenuItem>{/if}
+		{#if onmove}<MenuItem icon="arrow-right-left" disabled={canMove ? !canMove(app) : false} onselect={() => run(onmove)}>Move to another runner…</MenuItem>{/if}
+		{#if onask && restarted(app)}<MenuItem icon="bot" onselect={() => run(onask)}>Ask Claude why it restarted</MenuItem>{/if}
+		{#if (onstop && app.status !== "stopped") || ondelete}<MenuDivider />{/if}
+		{#if onstop && app.status !== "stopped"}<MenuItem icon="square" onselect={() => run(onstop)}>Stop</MenuItem>{/if}
+		{#if ondelete}<MenuItem icon="trash-2" tone="danger" onselect={() => run(ondelete)}>Delete app and saves…</MenuItem>{/if}
+	</Menu>
+{/if}
 
 {#snippet deployAction()}<Button variant="primary" icon="rocket" onclick={ondeploy}>Deploy demo</Button>{/snippet}
 
@@ -50,9 +91,9 @@
 {:else if loading && !apps.length}
 	<div class="pad">{#each [90, 76, 84] as width (width)}<Skeleton width="{width}%" height="32px" />{/each}</div>
 {:else if !apps.length}
-	<EmptyState title={filtered ? "No apps on this runner" : "No hosted apps yet"} icon="rocket" action={!filtered && !noRunner && ondeploy ? deployAction : undefined}>
+	<EmptyState size="page" title={filtered ? "No apps match" : "No hosted apps yet"} icon="rocket" action={!filtered && !noRunner && ondeploy ? deployAction : undefined}>
 		{#if filtered}
-			Pick the runner again to see every app.
+			Pick the runner or status again to see every app.
 		{:else if noRunner}
 			Turn on hosting on a runner in Settings, then deploy a demo of a project to its own address.
 		{:else}
@@ -71,6 +112,7 @@
 						<span class="p-row-sub p-mono">{app.url ? app.url.replace(/^https?:\/\//, "") : app.subdomain}</span>
 						<span class="p-row-sub" data-status={app.status}>{look.label}{app.runsOn ? ` on ${app.runsOn.name}` : ""} · {uptimeText(app)}</span>
 					</button>
+					{@render more(app)}
 					{#if href}<a class="p-ib" href={href(app)} aria-label="Open {app.title}" data-app-open><Icon name="chevron-right" size="sm" /></a>{/if}
 				</li>
 			{/each}
@@ -114,12 +156,7 @@
 						{#if app.stopAfterDays}<span class="p-c3">stops after {app.stopAfterDays}d idle</span>{/if}
 					</div>
 				{:else}
-					<span class="acts">
-						<button type="button" class="p-ib xs" aria-label="Deploy {app.title} again" title="Deploy again" disabled={busy === app.id} onclick={(e) => (e.stopPropagation(), onredeploy?.(app))} data-app-redeploy><Icon name="rotate-cw" size="sm" /></button>
-						{#if app.status !== "stopped"}
-							<button type="button" class="p-ib xs" aria-label="Stop {app.title}" title="Stop" disabled={busy === app.id} onclick={(e) => (e.stopPropagation(), onstop?.(app))} data-app-stop><Icon name="circle-pause" size="sm" /></button>
-						{/if}
-					</span>
+					{@render more(app)}
 				{/if}
 			{/snippet}
 		</Table>
@@ -152,10 +189,6 @@
 	.pick:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
-	}
-	.acts {
-		display: inline-flex;
-		gap: 2px;
 	}
 	.p-cellstack a.p-mono {
 		color: var(--text-3);

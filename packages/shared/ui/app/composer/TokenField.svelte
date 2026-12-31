@@ -196,7 +196,7 @@
 			style:top="{card.y - 6}px"
 			data-token-card
 		>
-			<Icon name={REFERENCE_ICON[card.token.ref.kind] ?? "link"} size={16} class="shrink-0 text-(--text-2)" />
+			<Icon name={(REFERENCE_ICON as Partial<Record<string, (typeof REFERENCE_ICON)[keyof typeof REFERENCE_ICON]>>)[card.token.ref.kind] ?? "link"} size={16} class="shrink-0 text-(--text-2)" />
 			<span class="min-w-0">
 				<span class="block truncate font-medium text-fg">{card.token.ref.title || card.token.ref.target}</span>
 				<span class="block truncate text-(--text-2)">{kindName(card.token.ref.kind)} · <code class="font-mono">{card.token.ref.target}</code></span>

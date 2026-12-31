@@ -125,9 +125,9 @@ Working with Yard:
   yard entity set <id> <Component> <json>         Set one component: yard entity set stat:ent_… Title '{"text":"MRR"}'
   yard search "<words>" [--kinds doc,task,…]      Search the workspace; prints each thing's key for --context
   yard mod list | show | on | off | run | draft | setup | secret | connect | webhooks | report | add | remove
-                                                  The workspace's mods: yard mod help for each
-  yard feature list | on <feature> | off <feature>
-                                                  Yard's features (By Yard mods): Actions, Insights, Health checks, …
+                                                  The project's mods (add-ons such as Jira): yard mod help for each
+  yard feature list | on <feature> | off <feature> | inherit <feature>
+                                                  Settings › Features: Calendar, Insights, Feedback, Preview
   yard agent list | show <agent> | run <agent> "<task>" [--project <slug>] [--context <key>]…
                                                   The workspace's agents, and giving one a task
   yard context list | add | forget --project <slug> | preview <key>…

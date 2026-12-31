@@ -17,7 +17,7 @@ hand. `bun run check:css` fails on any hex, `rgb()` or `hsl()` literal outside `
 | `--line-strong` | `lineStrong` | `#cfccc5` | `#3d3c39` | Control outlines |
 | `--text` | `text` | `#1c1b19` | `#ecebe8` | Primary text |
 | `--text-2` | `text2` | `#5d5a54` | `#a6a39c` | Secondary text, icons in controls |
-| `--text-3` | `text3` | `#67635c` | `#928f87` | Meta, labels, bundle suffixes (AA 4.5:1 on bg, panel and raised; light also on sunken) |
+| `--text-3` | `text3` | `#67635c` | `#a29f97` | Meta, labels, bundle suffixes (AA 4.5:1 on bg, panel, raised and sunken) |
 | `--text-inv` | `textInv` | `#ffffff` | `#141414` | Text on inverted fills |
 
 In dark mode sunken is lighter than panel (about 1.3:1), on purpose: wells read as recessed through their inner line.

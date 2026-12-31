@@ -1,21 +1,49 @@
 <!--
-	The selected step's fields (A58): its name and id, what its type needs (a script's command, an agent's prompt, a
-	request, a message…), then when it runs (`if`, always runs, timeout) and the secrets it gets. The problems
-	`FlowBundle` found on it are listed at the top. Stateless: each change goes out as a patch of the step.
+	The selected step's fields (A58): its name and id, what its type needs (a script's command, an agent's prompt with
+	the agent that answers it, a request, a message…), the login from the vault it signs in with, then when and where
+	it runs (`if`, Runs on, always runs, tries again, timeout) and the secrets it gets. The problems `FlowBundle`
+	found on it are listed at the top. Stateless: each change goes out as a patch of the step.
 -->
+<script lang="ts" module>
+	import type { IconName } from "@yard/shared/ui";
+	export interface SelectOption {
+		value: string;
+		label: string;
+	}
+	/** What the editor's page loads for the panel: none of them hides its field. */
+	export interface StepPanelExtras {
+		/** The project's agents, for an agent step. */
+		agents?: readonly SelectOption[] | null;
+		/** The org's login vault (label · domain); null when it is hidden from you. */
+		logins?: readonly SelectOption[] | null;
+		/** Where the automation runs: the whole automation's, so every step shows it. */
+		runsOn?: { value: string; options: readonly { value: string; label: string; icon?: IconName }[]; busy?: boolean; onchange: (value: string) => void } | null;
+	}
+</script>
+
 <script lang="ts">
 	import { ComparisonOperator, type FlowBundleStep } from "@yard/shared/contract";
-	import { Checkbox, Icon, Select, TextArea, TextField } from "@yard/shared/ui";
+	import { Checkbox, Icon, Segmented, Select, TextArea, TextField } from "@yard/shared/ui";
 	import { stepTypeInfo, type FlowProblem } from "./flow-editor.svelte.ts";
 
-	interface Props {
+	interface Props extends StepPanelExtras {
 		step: FlowBundleStep;
 		problems?: readonly FlowProblem[];
 		onchange: (patch: Partial<FlowBundleStep>) => void;
 	}
 
-	let { step, problems = [], onchange }: Props = $props();
+	let { step, problems = [], agents = null, logins = null, runsOn = null, onchange }: Props = $props();
 	const info = $derived(stepTypeInfo(step.type));
+	/** The project's agents, "Project default" first; the step's own kept even when it is not among them. */
+	const agentOptions = $derived.by(() => {
+		if (step.type !== "agent") return [];
+		const own = step.agent && !agents?.some((a) => a.value === step.agent) ? [{ value: step.agent, label: step.agent }] : [];
+		return [{ value: "", label: "Project default" }, ...own, ...(agents ?? [])];
+	});
+	const loginOptions = $derived.by(() => {
+		const own = step.logins.filter((id) => !logins?.some((l) => l.value === id)).map((id) => ({ value: id, label: id }));
+		return [{ value: "", label: "None" }, ...own, ...(logins ?? [])];
+	});
 
 	const list = (text: string) =>
 		text
@@ -55,7 +83,11 @@
 		<TextField label="Tools" value={joined(step.tools)} placeholder="node, git" oninput={(v) => change({ tools: list(v) })} />
 	{:else if step.type === "agent"}
 		<TextArea label="Prompt" rows={6} value={step.prompt} oninput={(v) => change({ prompt: v })} />
-		<TextField label="Agent" value={step.agent ?? ""} placeholder="The project's default agent" oninput={(v) => change({ agent: v || undefined })} />
+		{#if agents}
+			<div data-step-agent><Select label="Agent" full value={step.agent ?? ""} options={agentOptions} onchange={(v) => change({ agent: v || undefined })} /></div>
+		{:else}
+			<TextField label="Agent" value={step.agent ?? ""} placeholder="The project's default agent" oninput={(v) => change({ agent: v || undefined })} />
+		{/if}
 		{@render check("Optional: the run goes on if the agent cannot answer", step.optional, (on) => change({ optional: on }))}
 	{:else if step.type === "approval"}
 		<TextField label="Approvers" value={joined(step.approvers)} placeholder="Anyone in the project" hint="Member handles, separated by commas" oninput={(v) => change({ approvers: list(v) })} />
@@ -90,7 +122,21 @@
 		</div>
 	{/if}
 
+	{#if logins && (step.type === "browser" || step.type === "agent" || step.type === "script" || step.logins.length)}
+		<div class="p-vstack gap-1" data-step-login>
+			<Select label="Login" full value={step.logins[0] ?? ""} options={loginOptions} onchange={(v) => change({ logins: v ? [v] : [] })} />
+			<span class="p-c3 p-sm"><Icon name="key-round" size="xs" /> From the login vault: the step signs in with it, and never sees the password.</span>
+		</div>
+	{/if}
+
 	<h3 class="p-field-label">When it runs</h3>
+	{#if runsOn}
+		<div class="p-vstack gap-1" data-step-runs-on>
+			<span class="p-field-label">Runs on</span>
+			<Segmented size="sm" label="Runs on" items={runsOn.options.map((o) => ({ ...o, disabled: runsOn.busy }))} value={runsOn.value} onchange={runsOn.onchange} />
+			<span class="p-c3 p-sm">For the whole automation: every step runs there.</span>
+		</div>
+	{/if}
 	{#if step.type !== "branch"}
 		<TextField label="Only if" mono value={step.if ?? ""} placeholder="Always" oninput={(v) => change({ if: v || undefined })} />
 	{/if}
@@ -99,6 +145,7 @@
 		<TextField label="Secrets" mono value={joined(step.secrets)} placeholder="NPM_TOKEN" hint="Given as environment variables" oninput={(v) => change({ secrets: list(v) })} error={errorOf("secrets")} />
 	</div>
 	{@render check("Always runs, even after a step before it failed", step.alwaysRun, (on) => change({ alwaysRun: on }))}
+	{@render check("If it fails, try once more", !!step.retries, (on) => change({ retries: on ? 1 : undefined }))}
 </section>
 
 {#snippet check(label: string, checked: boolean, onchange: (on: boolean) => void)}

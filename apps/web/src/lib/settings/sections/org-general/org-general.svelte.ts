@@ -1,12 +1,15 @@
 /**
- * Org → General (O15): name, URL, description, the project new members start in and the time zone (owner only),
- * saved by the page's Save; then the danger zone: hand the org to another member, or delete it.
+ * Org → General (O15; Pane round-3 settings.html): name, URL, description, the org folder, the project new members
+ * start in and the time zone (owner only); the org's projects, each a folder; the run defaults (where runs start, and
+ * whether an offline box is woken), saved by the page's Save; then the danger zone: hand the org to another member,
+ * or delete it.
  */
 import { goto } from "$app/navigation";
 import { SettingsForm } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { LAST_ORG_KEY } from "#lib/format/nav.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
+import { hueOf } from "#lib/shell/shell.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import type { Org, OrgState } from "#lib/state/orgs.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -23,12 +26,38 @@ export type GeneralValues = {
 	publicReadableNames: boolean;
 	/** Docs may be shared by a public link (Share → Anyone with the link); off turns every such link off. */
 	allowPublicDocLinks: boolean;
+	/** Where agent runs, builds and tests start when a project does not say. */
+	runDefault: "own_machine" | "remote_box";
+	/** A run aimed at an offline box wakes it, instead of failing. */
+	wakeOfflineBoxes: boolean;
 };
+
+/** One of the org's projects in the Projects group: its folder, its repos and the machine it runs on. */
+export type ProjectRow = { id: string; name: string; key: string | null; hue: number | null; folder: string; repos: number; machine: string | null; online: boolean; role: string | null };
+
+/** "3 repos", "1 repo", "no repos". */
+export const reposText = (n: number): string => (n === 0 ? "no repos" : `${n} repo${n === 1 ? "" : "s"}`);
+
+/** The project row's second line: `shed/ · 4 repos · on box-eu-2`. */
+export function projectLine(p: Pick<ProjectRow, "folder" | "repos" | "machine">): string {
+	return [p.folder, reposText(p.repos), p.machine ? `on ${p.machine}` : "no machine yet"].join(" · ");
+}
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 
 function valuesOf(org: Org): GeneralValues {
-	return { name: org.name, slug: org.slug, description: org.description, startMembersIn: org.startMembersIn ?? "", timeZone: org.timeZone, agentFeedback: org.agentFeedback, publicReadableNames: org.publicReadableNames, allowPublicDocLinks: org.allowPublicDocLinks };
+	return {
+		name: org.name,
+		slug: org.slug,
+		description: org.description,
+		startMembersIn: org.startMembersIn ?? "",
+		timeZone: org.timeZone,
+		agentFeedback: org.agentFeedback,
+		publicReadableNames: org.publicReadableNames,
+		allowPublicDocLinks: org.allowPublicDocLinks,
+		runDefault: org.runDefault,
+		wakeOfflineBoxes: org.wakeOfflineBoxes,
+	};
 }
 
 /** Every IANA zone the browser knows, the org's own kept even when it does not. */
@@ -43,6 +72,10 @@ export class OrgGeneralSystem {
 	readonly #ctx: SectionContext;
 	/** The org's projects, for "new members start in". */
 	projects = $state<{ value: string; label: string }[]>([]);
+	/** The Projects group's rows; null until loaded. */
+	rows = $state.raw<ProjectRow[] | null>(null);
+	/** The org's machines, for the Run defaults' Machines line; null until loaded (or when they could not be read). */
+	machines = $state.raw<{ connected: number; total: number; primaries: number } | null>(null);
 
 	transferOpen = $state(false);
 	transferTo = $state("");
@@ -60,7 +93,29 @@ export class OrgGeneralSystem {
 		this.#ctx = ctx;
 		this.leave = new LeaveFlow(() => this.#ctx.orgState);
 		const org = ctx.orgState.org;
-		this.form = new SettingsForm<GeneralValues>(org ? valuesOf(org) : { name: "", slug: "", description: "", startMembersIn: "", timeZone: "UTC", agentFeedback: false, publicReadableNames: false, allowPublicDocLinks: true });
+		this.form = new SettingsForm<GeneralValues>(org ? valuesOf(org) : { name: "", slug: "", description: "", startMembersIn: "", timeZone: "UTC", agentFeedback: false, publicReadableNames: false, allowPublicDocLinks: true, runDefault: "own_machine", wakeOfflineBoxes: false });
+	}
+
+	/** Where the org's files open: Files over every project. */
+	get filesHref(): string {
+		return `/${this.org?.slug ?? ""}/all/files`;
+	}
+	get machinesHref(): string {
+		return `/${this.org?.slug ?? ""}/settings/machines`;
+	}
+	/** New project…: the org home opens the new-project flow from `?new=project`. */
+	get newProjectHref(): string {
+		return `/${this.org?.slug ?? ""}/all?new=project`;
+	}
+	projectSettingsHref(p: ProjectRow): string | null {
+		return p.key ? `/${this.org?.slug ?? ""}/${p.key}/settings` : null;
+	}
+	/** "6 connected · 2 primaries keep a full copy". */
+	get machinesLine(): string {
+		const m = this.machines;
+		if (!m) return "Computers and boxes that run work and keep the org's files";
+		if (m.total === 0) return "No machine yet: connect one to run work and keep files";
+		return `${m.connected} of ${m.total} connected · ${m.primaries} ${m.primaries === 1 ? "primary keeps" : "primaries keep"} a full copy`;
 	}
 
 	get orgState(): OrgState {
@@ -96,6 +151,7 @@ export class OrgGeneralSystem {
 
 	mount = (): (() => void) => {
 		void this.#loadProjects();
+		void this.#loadMachines();
 		return this.#ctx.register(this.form as unknown as SettingsForm<Record<string, unknown>>, (values, changed) => this.#write(values as GeneralValues, changed as (keyof GeneralValues)[]));
 	};
 
@@ -110,10 +166,31 @@ export class OrgGeneralSystem {
 		const org = this.org;
 		if (!org) return;
 		try {
-			const { workspaces } = await unwrap(api.GET("/v1/orgs/{org}/workspaces", { params: { path: { org: org.id } } }));
+			const [{ workspaces }, listed] = await Promise.all([
+				unwrap(api.GET("/v1/orgs/{org}/workspaces", { params: { path: { org: org.id } } })),
+				unwrap(api.GET("/v1/orgs/{org}/projects", { params: { path: { org: org.id } } })).catch(() => ({ projects: [] })),
+			]);
 			this.projects = workspaces.map((w) => ({ value: w.id, label: w.name }));
+			const byId = new Map(listed.projects.map((p) => [p.id, p]));
+			this.rows = workspaces.map((w) => {
+				const p = byId.get(w.id);
+				return { id: w.id, name: w.name, key: p?.key ?? null, hue: hueOf(p?.colour), folder: `${w.slug}/`, repos: w.repoCount, machine: w.runner?.name ?? null, online: !!w.runner?.online, role: w.role ?? null };
+			});
 		} catch {
 			this.projects = [];
+			this.rows = [];
+		}
+	}
+
+	async #loadMachines() {
+		const org = this.org;
+		if (!org) return;
+		try {
+			const { machines } = await unwrap(api.GET("/v1/orgs/{org}/machines", { params: { path: { org: org.id } } }));
+			const own = machines.filter((m) => m.kind !== "phone");
+			this.machines = { total: own.length, connected: own.filter((m) => m.online).length, primaries: own.filter((m) => m.primary).length };
+		} catch {
+			this.machines = null;
 		}
 	}
 

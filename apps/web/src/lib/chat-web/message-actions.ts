@@ -4,6 +4,7 @@
  */
 import type { ConversationMessageDto } from "@yard/shared/contract";
 import { attachmentKind, messageFileSrc, type ChatSystem, type MessageStream } from "./chat.svelte.ts";
+import type { MessageCards } from "./message-cards.ts";
 
 export function messageActions(chat: ChatSystem, stream: MessageStream, message: ConversationMessageDto, editing: { set: (id: string | null) => void }) {
 	return {
@@ -21,5 +22,15 @@ export function messageActions(chat: ChatSystem, stream: MessageStream, message:
 		onedit: (body: string) => void stream.edit(message.id, body),
 		ondelete: () => void stream.remove(message.id),
 		oneditstart: (on: boolean) => editing.set(on ? message.id : null),
+		cards: {
+			run: (id: string) => {
+				chat.loadRun(id);
+				return chat.runs[id];
+			},
+			runHref: (run) => chat.runHref(run),
+			playtestHref: (run) => chat.playtestHref(run),
+			inboxHref: (thread) => `/${chat.deps.org()?.slug ?? ""}/inbox?t=${encodeURIComponent(thread)}`,
+			choose: (option) => stream.choose(message, option),
+		} satisfies MessageCards,
 	};
 }

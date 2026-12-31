@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { item } from "../db/schema/index.ts";
+import { feedbackEntry, item } from "../db/schema/index.ts";
 import { watchCounts } from "../lib/counts.ts";
 import { channels } from "@yard/shared/protocol";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -47,10 +47,17 @@ describe("counts", () => {
 		expect((await get(owner, "scope=all")).counts.items![""]).toBe(3);
 	});
 
+	test("feedback counts what is new in the inbox of the projects the caller can open", async () => {
+		const entry = (workspaceId: string, title: string, extra: Partial<typeof feedbackEntry.$inferInsert> = {}) => ({ orgId, workspaceId, source: "form" as const, kind: "bug" as const, title, body: title, ...extra });
+		await t.deps.db.insert(feedbackEntry).values([entry(open, "New"), entry(open, "Seen", { status: "seen" }), entry(open, "Archived", { archivedAt: new Date() }), entry(closed, "Hidden")]);
+		expect((await get(member, "scope=all")).counts.feedback).toEqual({ "": 1, new: 1 });
+		expect((await get(owner, "scope=all&app=feedback")).counts).toEqual({ feedback: { "": 2, new: 2 } });
+	});
+
 	test("apps not built yet count 0, and every place answers", async () => {
 		const { counts } = await get(member, "scope=all");
 		expect(counts.canvas).toEqual({ "": 0 });
-		expect(counts.runs).toEqual({ "": 0, running: 0 });
+		expect(counts.runs).toEqual({ "": 0, running: 0, failed: 0 });
 		expect(Object.keys(counts)).toContain("home");
 		expect((await get(member, "app=someone-elses")).counts).toEqual({ "someone-elses": { "": 0 } });
 	});

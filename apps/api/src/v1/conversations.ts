@@ -237,7 +237,7 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		await messageWritten(db, conv, row, await nameFor(conv, me));
 		await announce(conv, row);
 		// `@claude`: the writer's own agent answers here (it never holds up the post).
-		void deps.conversationAgents.onMessage(conv, row, scope.auth.user);
+		void deps.conversationAgents.onMessage(conv, row, scope.auth.user, body.agentAccountId);
 		return c.json(await messageDto(row, me), 200);
 	});
 

@@ -4,7 +4,7 @@
 	 * dot, "with client" when a client can read it), Direct messages and Agents. New channel and New message open their
 	 * dialogs; the foot sets my status. With the messages mod off only Agents shows, and says why.
 	 */
-	import { Avatar, Badge, Button, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuItem, Modal, Segmented, TextField } from "@yard/shared/ui";
+	import { Avatar, Badge, Button, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuItem, Modal, SearchField, Segmented, TextField } from "@yard/shared/ui";
 	import { STATUS_LABEL, type ChatRow, type ChatStatus } from "./chat-model.ts";
 	import type { ChatSystem } from "./chat.svelte.ts";
 
@@ -17,8 +17,11 @@
 	let newChannel = $state<{ name: string; description: string; projectId: string; shared: "members" | "org" | "client_shared" } | null>(null); // ui-state: the New channel dialog's fields
 	let newDm = $state<{ query: string; picked: string[] } | null>(null); // ui-state: the New message dialog's search and picks
 	let statusAt = $state<HTMLElement | null>(null); // ui-state: the status menu's anchor
+	let query = $state(""); // ui-state: Search chat, narrowing the list to the rows it names
 
-	const sections = $derived(chat.sections);
+	const q = $derived(query.trim().toLowerCase());
+	// Searching: only the rows whose name holds it, and only the sections that keep one.
+	const sections = $derived(q ? chat.sections.map((s) => ({ ...s, rows: s.rows.filter((r) => r.label.toLowerCase().includes(q) || r.people.some((p) => p.name.toLowerCase().includes(q))) })).filter((s) => s.rows.length) : chat.sections);
 	const current = $derived(chat.current);
 	const me = $derived(chat.deps.me());
 	const channels = $derived(sections.filter((s) => s.id === "org" || s.id === "project").reduce((n, s) => n + s.rows.length, 0));
@@ -53,8 +56,14 @@
 			<IconButton label="New message" onclick={() => (newDm = { query: "", picked: [] })}><Icon name="message-square-plus" size={16} /></IconButton>
 		{/if}
 	</div>
+	<div class="search">
+		<SearchField value={query} onchange={(v) => (query = v)} placeholder="Search chat" onsubmit={() => { const first = sections[0]?.rows[0]; if (first) { chat.deps.goto(href(first)); query = ""; } }} />
+	</div>
 	<div class="scroll">
-		{#if !chat.peopleOff}
+		{#if q && !sections.length}<p class="p-c2 empty" data-chat-search-empty>No conversation is called “{query.trim()}”.</p>{/if}
+		{#if q}
+			<!-- Searching: Threads and Mentions step aside for the matches. -->
+		{:else if !chat.peopleOff}
 			<div class="p-nav">
 				<a class="p-nav-item" href={chat.href("threads")} aria-current={current === "threads" ? "page" : undefined}><Icon name="messages-square" size={16} /><span class="p-nav-label">Threads</span></a>
 				<a class="p-nav-item" href={chat.href("mentions")} aria-current={current === "mentions" ? "page" : undefined}
@@ -209,6 +218,10 @@
 		align-items: center;
 		gap: 4px;
 		padding: 10px 10px 6px 14px;
+	}
+	.search {
+		flex: none;
+		padding: 0 10px 6px;
 	}
 	.title {
 		margin: 0;

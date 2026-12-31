@@ -33,12 +33,28 @@ export const INBOX_VIEWS: readonly InboxView[] = [
 export const viewById = (id: string | null | undefined): InboxView => INBOX_VIEWS.find((v) => v.id === (id ?? "")) ?? INBOX_VIEWS[0]!;
 
 /** The head's segmented filter. */
-export type InboxShow = "all" | "unread" | "agents";
+export type InboxShow = "all" | "unread" | "agents" | "mentions";
 export const SHOW_ITEMS: { value: InboxShow; label: string }[] = [
 	{ value: "all", label: "All" },
 	{ value: "unread", label: "Unread" },
-	{ value: "agents", label: "From agents" },
+	{ value: "agents", label: "Agents" },
+	{ value: "mentions", label: "Mentions" },
 ];
+
+/** The list's order (the toolbar's sort menu); the API sends newest first. */
+export type InboxSort = "newest" | "oldest" | "unread";
+export const SORT_ITEMS: { value: InboxSort; label: string }[] = [
+	{ value: "newest", label: "Newest first" },
+	{ value: "oldest", label: "Oldest first" },
+	{ value: "unread", label: "Unread first" },
+];
+
+export function sortThreads<T extends Pick<InboxThread, "lastActivityAt" | "entry">>(threads: readonly T[], sort: InboxSort): T[] {
+	if (sort === "newest") return [...threads];
+	const time = (t: T) => new Date(t.lastActivityAt).getTime();
+	if (sort === "oldest") return [...threads].sort((a, b) => time(a) - time(b));
+	return [...threads].sort((a, b) => Number(unread(b)) - Number(unread(a)) || time(b) - time(a));
+}
 
 export interface InboxFilters {
 	view: string;
@@ -51,7 +67,9 @@ export interface InboxFilters {
 /** The API query for a view and the filters. */
 export function inboxQuery(f: InboxFilters): { view: NonNullable<InboxQuery["view"]>; q?: string; folder?: string } {
 	const v = viewById(f.view);
-	const tokens = [v.q, f.show === "agents" && !v.q?.startsWith("source:") ? "source:agent,proposal,conflict" : null, f.project ? `project:${f.project}` : null, f.search.trim() || null].filter(Boolean);
+	const own = !v.q?.startsWith("source:");
+	const show = f.show === "agents" && own ? "source:agent,proposal,conflict" : f.show === "mentions" && own ? "source:mention,comment" : null;
+	const tokens = [v.q, show, f.project ? `project:${f.project}` : null, f.search.trim() || null].filter(Boolean);
 	const view = f.show === "unread" && v.view === "inbox" ? "unread" : v.view;
 	return { view, ...(tokens.length ? { q: tokens.join(" ") } : {}), ...(f.folder ? { folder: f.folder } : {}) };
 }
@@ -103,8 +121,9 @@ export interface RowBadge {
 export const openOffers = (t: Pick<InboxThread, "offers">): InboxOffer[] => t.offers.filter((o) => !o.doneAt);
 
 /** The row's badge: what it wants of the person, most pressing first; none when it only informs. */
-export function badgeOf(t: Pick<InboxThread, "source" | "status" | "offers" | "settledAt">): RowBadge | null {
+export function badgeOf(t: Pick<InboxThread, "source" | "status" | "offers" | "settledAt"> & { labels?: readonly string[] }): RowBadge | null {
 	if (t.settledAt || t.status === "done") return null;
+	if (t.labels?.some((l) => l === "moved" || l === "failover")) return { label: "Moved", tone: "warning", icon: "arrow-right-left" };
 	const open = openOffers(t);
 	if (open.some((o) => o.kind === "approve_diff" || o.kind === "confirm_proposal")) return { label: "Needs you", tone: "warning", icon: "hand" };
 	if (open.some((o) => o.kind === "answer")) return { label: "Question", tone: "warning", icon: "circle-help" };
@@ -114,11 +133,45 @@ export function badgeOf(t: Pick<InboxThread, "source" | "status" | "offers" | "s
 	return null;
 }
 
+/** An agent account the org has (`/v1/agent-accounts`). */
+export interface InboxAgent {
+	accountId: string;
+	provider: string;
+	label: string;
+}
+
+const PROVIDER_NAME: Record<string, string> = { claude: "Claude", codex: "Codex", gemini: "Gemini", cursor: "Cursor" };
+export const agentName = (provider: string): string => PROVIDER_NAME[provider] ?? provider.charAt(0).toUpperCase() + provider.slice(1);
+
+/**
+ * The agent a thread speaks for: an `agent:<provider>` label, else a provider the org has named in the subject, else
+ * the org's first agent. The thread does not carry its agent, so this is a best guess; null for people's threads.
+ */
+export function agentOf(t: Pick<InboxThread, "source" | "subject" | "labels">, agents: readonly Pick<InboxAgent, "provider">[]): string | null {
+	if (t.source !== "agent" && t.source !== "proposal" && t.source !== "conflict") return null;
+	const label = t.labels.find((l) => l.startsWith("agent:"));
+	if (label) return label.slice(6);
+	const text = t.subject.toLowerCase();
+	return agents.find((a) => text.includes(a.provider.toLowerCase()))?.provider ?? agents[0]?.provider ?? "claude";
+}
+
 /** Who a row is from: the mail's sender, the agent, or the source. */
-export function fromOf(t: Pick<InboxThread, "source" | "sourceRef">, sender?: string | null): string {
+export function fromOf(t: Pick<InboxThread, "source" | "sourceRef">, sender?: string | null, agent?: string | null): string {
 	if (sender) return sender;
+	if (agent) return agentName(agent);
 	if (t.source === "agent" || t.source === "proposal") return "Claude";
 	return SOURCE_LABEL[t.source];
+}
+
+/** The row's "via": the channel a mention came from, else what kind of source it is. */
+export function viaOf(t: Pick<InboxThread, "source" | "sourceRef">): string | null {
+	const channel = t.sourceRef?.match(/#([\w-]+)/)?.[1];
+	if (channel) return `in #${channel}`;
+	if (t.source === "review") return "review request";
+	if (t.source === "ci") return "tests and CI";
+	if (t.source === "automation") return "automation";
+	if (t.source === "mention") return "mentioned you";
+	return null;
 }
 
 export const unread = (t: Pick<InboxThread, "entry">): boolean => !!t.entry && !t.entry.readAt;
@@ -192,8 +245,8 @@ export function snoozeChoices(now: Date, aboutItemId: string | null): SnoozeChoi
 }
 
 /** The list's keys (plan W31): one letter each, none while typing. */
-export type InboxKey = "next" | "prev" | "archive" | "read" | "unread" | "reply" | "snooze" | "select" | "link" | "open" | "new" | "done";
-const KEYS: Record<string, InboxKey> = { j: "next", k: "prev", e: "archive", r: "reply", u: "unread", "#": "archive", s: "snooze", x: "select", l: "link", o: "open", Enter: "open", c: "new", d: "done", m: "read" };
+export type InboxKey = "next" | "prev" | "archive" | "read" | "unread" | "reply" | "replyAll" | "snooze" | "select" | "link" | "open" | "new" | "done";
+const KEYS: Record<string, InboxKey> = { j: "next", k: "prev", e: "archive", r: "reply", R: "replyAll", u: "unread", "#": "archive", s: "snooze", x: "select", l: "link", o: "open", Enter: "open", c: "new", d: "done", m: "read" };
 
 export function inboxKey(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey">): InboxKey | null {
 	if (event.metaKey || event.ctrlKey || event.altKey) return null;

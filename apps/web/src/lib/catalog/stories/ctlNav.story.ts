@@ -183,7 +183,7 @@ const stories: Story[] = [
 		component: "MenuItem",
 		title: "MenuItem",
 		section: controls,
-		note: "Pane .p-mi rows in a static .p-menu: the first row takes the controls; radio dot, toggle check, shortcut, meta, danger, disabled",
+		note: "Pane .p-mi rows in a static .p-menu: the first row takes the controls; radio dot, toggle check, shortcut, meta, a submenu (Move to project ›: hover, Enter or → opens it, ← closes), danger, disabled",
 		render: MenuSheetStory,
 		argTypes: {
 			itemLabel: { control: "text", label: "Label" },

@@ -292,7 +292,8 @@
 	/** A project's ports, read while the agent has work running in its box: what listens gets an Open button. */
 	// The whole app as mods: Composer off reads the chat only (with the way to turn it on); Preview off drops its cards.
 	const shell = useShell();
-	const composerOff = $derived(!!shell?.featuresOff?.has("composer"));
+	// The composer is always on (spec D5).
+	const composerOff = false;
 	const previews = $derived(scope && !shell?.featuresOff?.has("preview") ? projectPreviews(scope.containerId) : null);
 	const backgroundRunning = $derived(!!chat?.background.some((p) => p.state === "running"));
 	/** Where the publish dialog sends someone: the runner's hosting settings, and the project's apps. */

@@ -9,7 +9,7 @@
  */
 import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin, notFound, RequestError } from "@yard/shared";
-import { AddConversationAgentBody, ConversationAgentList, ConversationDto, ConversationPatch, CreateOrgConversationBody, OrgConversationQuery } from "@yard/shared/contract";
+import { AddConversationAgentBody, ConversationAgentList, ConversationDto, ConversationMePatch, ConversationPatch, CreateOrgConversationBody, Ok, OrgConversationQuery } from "@yard/shared/contract";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
@@ -35,6 +35,8 @@ const patch = createRoute({ method: "patch", path: "/conversations/{id}", tags, 
 const agents = createRoute({ method: "get", path: "/conversations/{id}/agents", tags, summary: "The agents in a conversation", request: { params: idParam }, responses: { 200: jsonRes(ConversationAgentList), ...errorResponses } });
 const agentAdd = createRoute({ method: "post", path: "/conversations/{id}/agents", tags, summary: "Add one of my agent accounts to a conversation", request: { params: idParam, body: jsonBody(AddConversationAgentBody) }, responses: { 200: jsonRes(ConversationAgentList), ...errorResponses } });
 const agentRemove = createRoute({ method: "delete", path: "/conversations/{id}/agents/{account}", tags, summary: "Take an agent out of a conversation (who added it, or an org admin)", request: { params: idParam.extend({ account: z.string() }) }, responses: { 200: jsonRes(ConversationAgentList), ...errorResponses } });
+const mePatch = createRoute({ method: "patch", path: "/conversations/{id}/me", tags, summary: "My own settings in a conversation (muted)", request: { params: idParam, body: jsonBody(ConversationMePatch) }, responses: { 200: jsonRes(ConversationDto), ...errorResponses } });
+const leave = createRoute({ method: "delete", path: "/conversations/{id}/me", tags, summary: "Leave a channel (it stays readable when its visibility lets me)", request: { params: idParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 interface Reader {
 	userId: string;
@@ -184,5 +186,25 @@ export function registerOrgConversationRoutes(v1: App, deps: AppDeps): void {
 		if (row.addedBy !== who.userId && !isOrgAdmin(m?.role)) throw new RequestError(403, "forbidden");
 		await db.delete(conversationAgentMember).where(and(eq(conversationAgentMember.conversationId, conv.id), inArray(conversationAgentMember.agentAccountId, [account])));
 		return c.json({ agents: await agentList(conv.id) }, 200);
+	});
+
+	v1.openapi(mePatch, async (c) => {
+		const { conv, who } = await readable(c, c.req.valid("param").id);
+		const { muted } = c.req.valid("json");
+		// A reader of an open channel who is not a member yet becomes one (as marking read does).
+		await db
+			.insert(conversationMember)
+			.values({ conversationId: conv.id, userId: who.userId, muted })
+			.onConflictDoUpdate({ target: [conversationMember.conversationId, conversationMember.userId], set: { muted } });
+		const dto = (await conversationDtos(db, [conv], who.userId))[0]!;
+		deps.broker.publish(`user:${who.userId}`, "conversation.changed", dto);
+		return c.json(dto, 200);
+	});
+
+	v1.openapi(leave, async (c) => {
+		const { conv, who, member } = await readable(c, c.req.valid("param").id);
+		if (conv.kind !== "channel") throw new RequestError(409, "not_a_channel", "Only channels can be left.");
+		if (member) await db.delete(conversationMember).where(and(eq(conversationMember.conversationId, conv.id), eq(conversationMember.userId, who.userId)));
+		return c.json({ ok: true as const }, 200);
 	});
 }

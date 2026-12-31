@@ -33,6 +33,12 @@
 				{ path: "README.md", dir: false, size: 380, mtimeMs: 0, schema: null, readOnly: false },
 			],
 		}),
+		file: async () => ({ content: "#!/bin/sh\nnpm run build -- --release\n" }),
+		setEnabled: async () => ({}),
+		runs: async () => ({ runs: [] }),
+		runFrom: async () => ({}) as never,
+		move: async () => ({}),
+		choices: async () => ({ runners: [{ id: "run_mac", name: "Build Mac", online: true }], agents: [{ id: "ag_1", name: "builder", model: "Sonnet" }], logins: [] }),
 	};
 
 	function editorFor(s: string): FlowEditorState {

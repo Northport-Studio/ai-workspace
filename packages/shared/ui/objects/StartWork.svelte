@@ -29,10 +29,14 @@
 		onpick?: (choice: AgentAccountChoice) => void;
 		onplanfirst?: (on: boolean) => void;
 		onplace?: (id: string | null) => void;
+		/** "Connect another account…" at the foot of the menu. */
+		onconnect?: () => void;
+		/** "Project default…": the project's settings, where its default agent and machine are chosen. */
+		ondefault?: () => void;
 		class?: string;
 	}
 
-	let { agent, account, accounts, primary = false, planFirst, places = [], place = null, busy = false, onstart, onpick, onplanfirst, onplace, class: klass = "", ...rest }: Props = $props();
+	let { agent, account, accounts, primary = false, planFirst, places = [], place = null, busy = false, onstart, onpick, onplanfirst, onplace, onconnect, ondefault, class: klass = "", ...rest }: Props = $props();
 
 	// ui-state: the caret the menu hangs off.
 	let anchor = $state<HTMLButtonElement | null>(null);
@@ -62,6 +66,8 @@
 			{#each g.choices as c (c.agent)}
 				<MenuItem
 					checked={c.agent === agent && c.account === account}
+					disabled={c.expired}
+					hint={c.expired ? "key expired" : undefined}
 					onselect={() => {
 						open = false;
 						onpick?.(c);
@@ -82,6 +88,11 @@
 			{#each places as p (p.id ?? "")}
 				<MenuItem checked={p.id === place} icon={p.id ? "monitor" : "server"} onselect={() => ((open = false), onplace?.(p.id))}>{p.label}</MenuItem>
 			{/each}
+		{/if}
+		{#if onconnect || ondefault}
+			<MenuDivider />
+			{#if onconnect}<MenuItem icon="plus" onselect={() => ((open = false), onconnect())}>Connect another account…</MenuItem>{/if}
+			{#if ondefault}<MenuItem icon="settings" onselect={() => ((open = false), ondefault())}>Project default…</MenuItem>{/if}
 		{/if}
 	</Menu>
 {/if}

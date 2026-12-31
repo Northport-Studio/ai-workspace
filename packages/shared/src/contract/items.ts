@@ -43,6 +43,8 @@ export const ItemSummary = z
 		assigneeAgentId: z.string().nullable(),
 		milestoneId: z.string().nullable(),
 		dueOn: z.string().nullable(),
+		/** Its box (the old container) once work started: the list's rows read the agent's step, progress and diff from it. */
+		containerId: z.string().nullable().optional(),
 		/** Set while the item is in the trash. */
 		deletedAt: z.string().nullable(),
 		createdAt: z.string(),

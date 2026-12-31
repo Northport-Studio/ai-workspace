@@ -1,11 +1,12 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { CleanupRunInput, CleanupStep, DataMigrationList, MigrationDryRun, MigrationSoak, OrgMigrationFlag, OrgMigrationFlagInput, OrgRollbackInput, OrgRollbackResult, ProjectLayout, ProjectLayoutMoveInput } from "@yard/shared/contract";
+import { CleanupRunInput, CleanupStep, DataMigrationList, MigrationCheck, MigrationDryRun, MigrationSoak, OrgMigrationFlag, OrgMigrationFlagInput, OrgRollbackInput, OrgRollbackResult, ProjectLayout, ProjectLayoutMoveInput } from "@yard/shared/contract";
 import { desc, eq, inArray } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { dataMigration, project } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { layoutStatus, migrateProjectLayout } from "../lib/layout-v2.ts";
+import { migrationCheck } from "../lib/migrate/check.ts";
 import { migrationSoak, runCleanupStep } from "../lib/migrate/cleanup.ts";
 import { resetFailed } from "../lib/migrate/index.ts";
 import { dryRun, orgFlags, resolveOrg, rollbackOrg, setOrgFlag } from "../lib/migrate/rollout.ts";
@@ -31,6 +32,7 @@ const adminList = createRoute({ method: "get", path: "/admin/migrations", tags, 
 // The rollout (DM44): dry run, staged per org, rollback per org, the soak, and the gated cleanup.
 const OrgParam = z.object({ org: z.string() });
 const adminDryRun = createRoute({ method: "get", path: "/admin/migrations/dry-run", tags, summary: "What the rollout would do for each org, and what blocks it; changes nothing", request: { query: z.object({ org: z.string().optional() }) }, responses: { 200: jsonRes(MigrationDryRun), ...errorResponses } });
+const adminCheck = createRoute({ method: "get", path: "/admin/migrations/check", tags, summary: "Every old table's rows and where they go, what the upgrade cannot place (kept aside, never dropped), and the dry run; changes nothing", request: { query: z.object({ org: z.string().optional() }) }, responses: { 200: jsonRes(MigrationCheck), ...errorResponses } });
 const adminFlag = createRoute({ method: "put", path: "/admin/migrations/orgs/{org}/flag", tags, summary: "Turn the move to the new model on or off for one org (staged rollout)", request: { params: OrgParam, body: jsonBody(OrgMigrationFlagInput) }, responses: { 200: jsonRes(OrgMigrationFlag), ...errorResponses } });
 const adminRollback = createRoute({ method: "post", path: "/admin/migrations/orgs/{org}/rollback", tags, summary: "Roll one org back: its flag off and its project folders back on layout 1", request: { params: OrgParam, body: jsonBody(OrgRollbackInput) }, responses: { 200: jsonRes(OrgRollbackResult), ...errorResponses } });
 const adminSoak = createRoute({ method: "get", path: "/admin/migrations/soak", tags, summary: "Days since the last rollback, the cleanup gate and the cleanup steps", responses: { 200: jsonRes(MigrationSoak), ...errorResponses } });
@@ -104,6 +106,12 @@ export function registerMigrationRoutes(v1: App, deps: AppDeps): void {
 		requireInstanceAdmin(c);
 		const only = c.req.valid("query").org;
 		return c.json(await dryRun(deps, only ? (await resolveOrg(deps, only)).id : undefined), 200);
+	});
+
+	v1.openapi(adminCheck, async (c) => {
+		requireInstanceAdmin(c);
+		const only = c.req.valid("query").org;
+		return c.json(await migrationCheck(deps, only ? (await resolveOrg(deps, only)).id : undefined), 200);
 	});
 
 	v1.openapi(adminFlag, async (c) => {

@@ -33,6 +33,9 @@
 	import Icon from "../Icon.svelte";
 	import Select from "../controls/Select.svelte";
 	import ObjectChip from "../objects/ObjectChip.svelte";
+	import DropTarget from "../dnd/DropTarget.svelte";
+	import type { DragItem } from "../dnd/item.ts";
+	import type { DropState } from "../dnd/zones.ts";
 
 	/**
 	 * What a thread is and what to do about it (Pane's `.p-iteminfo` in `inbox.html`): where it came from, its shared
@@ -53,6 +56,10 @@
 		onstatus?: (value: string) => void;
 		onunlink?: (ref: string) => void;
 		onlink?: () => void;
+		/** Given, the linked bar is a drop zone (`.p-drop`): things dropped on it are linked. */
+		ondroplink?: (items: DragItem[]) => void;
+		/** The drop zone's look while something is dragged. */
+		dropState?: DropState;
 		/** `answer` passes the choice. */
 		ontake?: (id: string, answer?: string) => void;
 		/** More buttons in the actions row, before Done. */
@@ -60,7 +67,7 @@
 		ondone?: () => void;
 	}
 
-	let { source, via = null, status, statuses, fields = [], links = [], offers = [], busy = false, onstatus, onunlink, onlink, ontake, actions, ondone }: Props = $props();
+	let { source, via = null, status, statuses, fields = [], links = [], offers = [], busy = false, onstatus, onunlink, onlink, ondroplink, dropState = "idle", ontake, actions, ondone }: Props = $props();
 	const OFFER_ICON: Record<ThreadOffer["kind"], IconName> = { approve_diff: "check", answer: "message-circle", confirm_proposal: "check", retry: "rotate-ccw", open: "external-link" };
 </script>
 
@@ -98,7 +105,7 @@
 			{/each}
 		</div>
 	{/if}
-	<div class="p-linkbar" data-linkbar>
+	{#snippet linkbar()}
 		<span class="p-label p-hstack"><Icon name="link" class="p-i sm" /> Linked</span>
 		<span class="p-chips">
 			{#each links as l (l.ref)}
@@ -108,7 +115,12 @@
 			{/each}
 		</span>
 		{#if onlink}<Button size="sm" variant="ghost" icon="plus" class="p-linkbar-add" onclick={onlink}>Link object</Button>{/if}
-	</div>
+	{/snippet}
+	{#if ondroplink}
+		<DropTarget label="the thread" hint="Drop to link" hintIcon="link" state={dropState} onDrop={ondroplink} class="p-linkbar" data-linkbar>{@render linkbar()}</DropTarget>
+	{:else}
+		<div class="p-linkbar" data-linkbar>{@render linkbar()}</div>
+	{/if}
 	{#if actions || ondone}
 		<div class="p-iteminfo-actions">
 			{@render actions?.()}

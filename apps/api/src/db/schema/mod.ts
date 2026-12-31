@@ -152,6 +152,33 @@ export const modInstall = pgTable(
 	(t) => [uniqueIndex("mod_install_scope_idx").on(t.orgId, t.modId, t.scope, t.scopeId), index("mod_install_project_idx").on(t.projectId), index("mod_install_item_idx").on(t.itemId)],
 );
 
+/**
+ * Where a switchable core feature (`@yard/shared/mod` FEATURES: calendar, insights, feedback, preview) is on or off
+ * (spec D5, Settings › Features). `org`: the whole org (`scope_id` is the org's id); `project`: one project
+ * (`scope_id` is its id), which wins over the org's; `user`: one person's own switch (`scope_id` is the user's id),
+ * which can only hide the feature for them. No row means on. Off hides the feature and keeps its data.
+ * `migrated_from`: the `mod_install` row of the feature's old mod this was copied from (that row is kept).
+ */
+export const featureSwitch = pgTable(
+	"feature_switch",
+	{
+		id: id("fts"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		feature: text("feature").notNull(),
+		scope: text("scope", { enum: ["org", "project", "user"] }).notNull(),
+		scopeId: text("scope_id").notNull(),
+		enabled: boolean("enabled").notNull().default(true),
+		settings: jsonb("settings").$type<Record<string, unknown>>(),
+		migratedFrom: text("migrated_from"),
+		updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [uniqueIndex("feature_switch_scope_idx").on(t.orgId, t.feature, t.scope, t.scopeId)],
+);
+
 export const modKv = pgTable(
 	"mod_kv",
 	{

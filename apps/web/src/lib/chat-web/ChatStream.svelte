@@ -7,14 +7,16 @@
 	import { tick } from "svelte";
 	import type { Hue } from "@yard/shared/ui";
 	import type { ConversationMessageDto } from "@yard/shared/contract";
-	import { Button, ChannelHead, DialogFooter, DialogHeader, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, Popover, SearchField, TextField } from "@yard/shared/ui";
+	import { AgentMark, agentMarkFor, Button, ChannelHead, DialogFooter, DialogHeader, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, Popover, SearchField, TextField } from "@yard/shared/ui";
+	import ChatLinkPicker from "./ChatLinkPicker.svelte";
 	import { messageFileName } from "#lib/messages/messages.svelte.ts";
 	import Composer from "#lib/composer/Composer.svelte";
 	import { composerProps } from "#lib/composer/composer.svelte.ts";
+	import { composerLinks } from "#lib/composer/sources.svelte.ts";
 	import ChatMessage from "./ChatMessage.svelte";
 	import RefHover from "#lib/shell/chip/RefHover.svelte";
-	import { getShellState } from "#lib/shell/shell.svelte.ts";
-	import { clock, composerPlaceholder, editLastKey, headTitle, isAgentDm, linkedRefs, searchSnippet, streamLines } from "./chat-model.ts";
+
+	import { agentHint, clock, composerPlaceholder, editLastKey, headTitle, isAgentDm, linkedRefs, searchSnippet, streamLines } from "./chat-model.ts";
 	import { messageFileSrc, type ChatSystem, type MessageStream } from "./chat.svelte.ts";
 	import { messageActions } from "./message-actions.ts";
 	import { ChannelSearch } from "./channel-search.svelte.ts";
@@ -33,7 +35,7 @@
 
 	let { chat, stream, onback, cards, channelSearch }: Props = $props();
 	// The project's Composer mod off (plan 05): its channels read only (the mods read are the project in view's). Agents still post.
-	const shellState = getShellState();
+
 
 	let log = $state<HTMLElement | null>(null); // ui-state: the message log, to keep it at the bottom
 	let editing = $state<string | null>(null); // ui-state: the message being edited in place
@@ -42,10 +44,13 @@
 	let menuAt = $state<HTMLElement | null>(null); // ui-state: the channel menu's anchor
 	let membersAt = $state<HTMLElement | null>(null); // ui-state: the members popover's anchor
 	let renaming = $state<{ name: string; description: string } | null>(null); // ui-state: the Edit channel dialog's fields
+	let agentsAt = $state<HTMLElement | null>(null); // ui-state: the Agents in this channel popover's anchor
+	let linking = $state(false); // ui-state: the Link channel to an object picker is open
 
 	const me = $derived(chat.deps.me()?.id ?? "");
 	const conv = $derived(chat.byId(stream.id) ?? stream.conversation);
-	const composerOff = $derived(!!shellState && !shellState.frame.parts.composer && !!conv?.workspaceId && shellState.project?.id === conv.workspaceId);
+	// The composer is always on (spec D5).
+	const composerOff = false;
 	const agent = $derived(isAgentDm(conv, me));
 	const kind = $derived(agent ? "agent" : conv.kind === "dm" ? "dm" : "channel");
 	const lines = $derived(streamLines(stream.messages.filter((m) => !m.threadRootId || m.alsoInChannel)));
@@ -57,6 +62,10 @@
 	const pinned = $derived(chat.pinned);
 	const openThread = $derived(chat.thread?.thread ?? null);
 	const editActions = { set: (id: string | null) => (editing = id) };
+	// The composer: the agent account an `@agent` goes to, and what the agent gets ("@claude gets this as a task").
+	const model = $derived(chat.model);
+	const hint = $derived(agentHint(conv, stream.composer.value, stream.composer.attachments.filter((a) => a.kind !== "link").length));
+	const addable = $derived(chat.agents.filter((a) => !(conv.agents ?? []).some((x) => x.agentAccountId === a.accountId)));
 	// The channel's search: made again for each conversation, so a query never carries over.
 	const search = $derived(channelSearch ?? new ChannelSearch(stream.id));
 	let found = $state<string | null>(null); // ui-state: the message a search hit or a pin just opened, marked a moment
@@ -194,7 +203,17 @@
 		{#if composerOff}
 			<div class="p-alert info" role="note" data-composer-off><Icon name="message-square" class="p-i" /><div>Composer is off in this project: the channel can be read, not written to.</div></div>
 		{:else}
-			<Composer {...composerProps(stream.composer)} placeholder={composerPlaceholder(conv)} sources={["upload"]} label={composerPlaceholder(conv)} onSubmit={() => void stream.send().then((ok) => ok && (atBottom = true))} />
+			<Composer
+				{...composerProps(stream.composer)}
+				placeholder={composerPlaceholder(conv)}
+				sources={["upload", "link"]}
+				objects={composerLinks(stream.composer).props}
+				label={composerPlaceholder(conv)}
+				model={model ? { value: { agent: model.provider, account: model.account ?? model.label }, accounts: chat.modelChoices, showAccount: true, onchange: (v) => chat.pickModel(v) } : null}
+				onSubmit={() => void stream.send().then((ok) => ok && (atBottom = true))}
+			>
+				{#snippet tools()}{#if hint}<span class="p-c3 p-sm p-ell hint" data-agent-hint>{hint}</span>{/if}{/snippet}
+			</Composer>
 		{/if}
 	</div>
 </section>
@@ -248,11 +267,54 @@
 		<MenuItem icon="link" onselect={() => void chat.deps.copy(`${location.origin}${chat.href(conv.id)}`).then(() => chat.deps.notify("Link copied"))}>Copy link</MenuItem>
 		<MenuItem icon="mail-open" onselect={() => void chat.markRead(conv.id)}>Mark as read</MenuItem>
 		{#if conv.kind === "channel"}
+			<MenuItem icon="link" onselect={() => (linking = true)}>Link channel to an object…</MenuItem>
+		{/if}
+		<MenuItem icon={conv.muted ? "bell-off" : "bell"} hint={conv.muted ? "Muted" : "All messages"} submenuLabel="Notifications">
+			Notifications
+			{#snippet submenu()}
+				<MenuItem checked={!conv.muted} onselect={() => ((menuAt = null), void chat.setMuted(conv.id, false))}>All messages</MenuItem>
+				<MenuItem checked={conv.muted} onselect={() => ((menuAt = null), void chat.setMuted(conv.id, true))}>Mute</MenuItem>
+			{/snippet}
+		</MenuItem>
+		{#if kind !== "agent"}
+			<MenuItem icon="bot" hint={String(conv.agents?.length ?? 0)} onselect={() => (agentsAt = menuAt)}>Agents in this {kind === "channel" ? "channel" : "conversation"}</MenuItem>
+		{/if}
+		{#if conv.kind === "channel"}
 			<MenuItem icon="pencil" onselect={() => (renaming = { name: conv.name, description: conv.description ?? "" })}>Edit channel</MenuItem>
 			<MenuDivider />
+			<MenuItem icon="log-out" tone="danger" onselect={() => void chat.leave(conv.id)}>Leave channel</MenuItem>
 			<MenuItem icon="archive" tone="danger" onselect={() => void chat.patch(conv.id, { archived: true })}>Archive channel</MenuItem>
 		{/if}
 	</Menu>
+{/if}
+
+{#if agentsAt}
+	<Popover anchor={agentsAt} placement="bottom-end" width={280} label="Agents in this channel" title="Agents in {headTitle(conv)}" onclose={() => (agentsAt = null)}>
+		{#if conv.agents?.length}
+			<ul class="plist" aria-label="Agents here">
+				{#each conv.agents as a (a.agentAccountId)}
+					<li class="prow static agent">
+						<AgentMark {...agentMarkFor(a.provider)} size="sm" /><span class="ptext">{a.name}</span>
+						<Button size="sm" variant="ghost" onclick={() => void chat.removeAgent(conv.id, a.agentAccountId)}>Remove</Button>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="p-c3">No agents here. An agent you add answers when someone @-mentions it.</p>
+		{/if}
+		{#if addable.length}
+			<p class="p-label p-c3 add-head">Add one of yours</p>
+			<ul class="plist" aria-label="Add an agent">
+				{#each addable as a (a.accountId)}
+					<li><button type="button" class="prow" onclick={() => void chat.addAgent(conv.id, a.accountId)}><Icon name="plus" size={14} /><span class="ptext">{a.label}</span></button></li>
+				{/each}
+			</ul>
+		{/if}
+	</Popover>
+{/if}
+
+{#if linking}
+	<ChatLinkPicker {chat} label="Link channel to an object" onpick={(ref) => void chat.linkObject(conv.id, ref)} onclose={() => (linking = false)} />
 {/if}
 
 {#if renaming}
@@ -339,6 +401,21 @@
 	}
 	.prow.static {
 		cursor: default;
+	}
+	.prow.agent {
+		align-items: center;
+	}
+	.add-head {
+		margin: 8px 8px 2px;
+	}
+	.hint {
+		min-width: 0;
+	}
+	@media (max-width: 760px) {
+		/* The phone: the hint gives the model and Send their room. */
+		.hint {
+			display: none;
+		}
 	}
 	.prow:hover:not(.static) {
 		background: var(--hover);

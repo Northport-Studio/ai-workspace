@@ -1,9 +1,9 @@
 /**
  * The "All systems normal" line of the public site (the mega menu's foot and the footer), read from Yard's own public
  * status page: `GET /v1/status/{slug}/summary.json`, public and read only, sent without cookies so it is the same
- * signed in or out. The page's slug comes from `VITE_PUBLIC_STATUS_SLUG` ("yard" unless set). The pages are
- * prerendered, so the line is read in the browser once it runs; until then, or when this Yard has no such page, the
- * line is only a link to the status page.
+ * signed in or out. The page's slug comes from `VITE_PUBLIC_STATUS_SLUG`. The pages are prerendered, so the line is
+ * read in the browser once it runs. A build without the setting has no status page of its own to read (a self-hosted
+ * Yard), so nothing is asked and the line is only a link to `/status/yard`; an answer other than 200 is the same.
  */
 import type { ComponentState } from "@yard/shared/status";
 import { API_URL } from "#lib/env.ts";
@@ -18,7 +18,8 @@ export interface StatusLine {
 	href: string;
 }
 
-export const STATUS_SLUG = (import.meta.env?.VITE_PUBLIC_STATUS_SLUG as string | undefined) || "yard";
+const CONFIGURED_SLUG = (import.meta.env?.VITE_PUBLIC_STATUS_SLUG as string | undefined) || null;
+export const STATUS_SLUG = CONFIGURED_SLUG ?? "yard";
 
 /** The line for a page's overall state; "unknown" (and no answer at all) says only "Status". */
 export function statusLine(state: ComponentState | null, slug = STATUS_SLUG): StatusLine {
@@ -40,9 +41,12 @@ export function statusLine(state: ComponentState | null, slug = STATUS_SLUG): St
 export class StatusStripState {
 	state = $state<ComponentState | null>(null);
 	readonly slug: string;
+	/** Whether there is a page to read: a slug was given, or the build names one. */
+	readonly readable: boolean;
 
-	constructor(slug = STATUS_SLUG) {
-		this.slug = slug;
+	constructor(slug: string | null = CONFIGURED_SLUG) {
+		this.slug = slug ?? STATUS_SLUG;
+		this.readable = slug !== null;
 	}
 
 	/** The line to show; reactive through `state`. */
@@ -53,6 +57,7 @@ export class StatusStripState {
 	/** Reads the summary once; the returned function drops an answer that comes after the page is gone. */
 	load(get: typeof fetch = fetch): () => void {
 		let gone = false;
+		if (!this.readable) return () => {};
 		void (async () => {
 			try {
 				const res = await get(`${API_URL}/v1/status/${encodeURIComponent(this.slug)}/summary.json`, { credentials: "omit" });

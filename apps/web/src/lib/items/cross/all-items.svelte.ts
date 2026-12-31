@@ -27,7 +27,18 @@ export const SORT_WORDS: Record<AllItemsSort, string> = { updated: "Updated", cr
 export interface AllItemsDeps {
 	list(org: string, query: ItemQuery): Promise<ItemList>;
 	storage?: Pick<Storage, "getItem" | "setItem"> | null;
+	/** Who and what the rows name (round 3, project-switcher): project keys and colours, people, named agents. */
+	directory?(org: string): Promise<AllItemsDirectory>;
 }
+
+/** What the rows and group heads name, by id. `hue` is Pane's project hue (1–8), null without a colour. */
+export interface AllItemsDirectory {
+	projects: { id: string; key: string | null; name: string; hue: number | null }[];
+	members: { id: string; name: string }[];
+	agents: { id: string; name: string; provider: string }[];
+}
+
+export const EMPTY_DIRECTORY: AllItemsDirectory = { projects: [], members: [], agents: [] };
 
 export interface AllItemsGroupRows extends ItemGroup {
 	items: ItemSummary[];
@@ -82,6 +93,8 @@ export class AllItemsState {
 	loading = $state(false);
 	error = $state<string | null>(null);
 	collapsed = $state.raw<string[]>([]);
+	directory = $state.raw<AllItemsDirectory>(EMPTY_DIRECTORY);
+	#directoryOrg: string | null = null;
 	#seq = 0;
 
 	constructor(
@@ -121,6 +134,7 @@ export class AllItemsState {
 	async load(): Promise<void> {
 		const org = this.org();
 		if (!org) return;
+		void this.#readDirectory(org);
 		const seq = ++this.#seq;
 		this.loading = true;
 		this.error = null;
@@ -131,6 +145,18 @@ export class AllItemsState {
 			if (seq === this.#seq) this.error = err instanceof Error ? err.message : String(err);
 		} finally {
 			if (seq === this.#seq) this.loading = false;
+		}
+	}
+
+	/** The names the rows show, read once per org; unreadable, the rows go without them. */
+	async #readDirectory(org: string): Promise<void> {
+		if (!this.deps.directory || this.#directoryOrg === org) return;
+		this.#directoryOrg = org;
+		try {
+			const directory = await this.deps.directory(org);
+			if (this.#directoryOrg === org) this.directory = directory;
+		} catch {
+			this.#directoryOrg = null;
 		}
 	}
 

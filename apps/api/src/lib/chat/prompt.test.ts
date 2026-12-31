@@ -97,7 +97,7 @@ describe("prompts", () => {
 	const approved = { question: "How many orders today?", title: "Orders today", sql: "select count(*) as value from orders", viz: "stat" as const };
 	const steps = { repo: true, context: false, invite: false, work: false, spec: false, prototype: false, investigate: false, monitor: false, numbers: false, app: false };
 	const seeded = { ...container, status: "draft" as const, instructions: "Export the selection as CSV too.\n\n* [ ] CSV download", spec: "Export the selection as CSV too.\n\n- [ ] CSV download\n" };
-	const mods = { mods: [{ id: "checklist", name: "Checklist", rules: "Tick items with checklist.toggle." }], tools: [{ name: "checklist.toggle", description: "Tick or untick an item", write: true, params: [{ name: "item", type: "entity", required: true }, { name: "done", type: "bool", required: false }] }] };
+	const mods = { mods: [{ id: "acme-checklist", name: "Checklist", rules: "Tick items with checklist.toggle." }], tools: [{ name: "checklist.toggle", description: "Tick or untick an item", write: true, params: [{ name: "item", type: "entity", required: true }, { name: "done", type: "bool", required: false }] }] };
 	const visualSpec = "# Bulk select\n\n## Visuals\n\n[[image:.yard/screenshots/before-library.png]](Today: the library)\n[[block:blk_proto1]](Proposed: Bulk bar)\n\n- [ ] Works";
 
 	test.each<[string, string, Marker[], Marker[]?]>([

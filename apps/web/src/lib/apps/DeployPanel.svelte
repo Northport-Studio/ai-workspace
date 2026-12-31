@@ -4,8 +4,8 @@
 	it, saves, stop when idle; then the steps of the deploy. Stateless: the page passes `DeployState`'s fields.
 -->
 <script lang="ts">
-	import type { DeployStep, HostedApp, RunnerTile, SubdomainAvailability } from "@yard/shared/contract";
-	import { Button, Icon, Segmented, Switch } from "@yard/shared/ui";
+	import type { DeployStep, HostedApp, RepoBranch, RunnerTile, SubdomainAvailability } from "@yard/shared/contract";
+	import { Button, Icon, Menu, MenuItem, Segmented, Switch } from "@yard/shared/ui";
 	import type { Access, Persistence } from "./deploy.svelte.ts";
 	import { runnerGauge, runnerWhere } from "./hosted.ts";
 
@@ -41,9 +41,27 @@
 		onstopafter: (on: boolean) => void;
 		onsubmit: () => void;
 		onclose: () => void;
+		/** Project and build: the project's repos, the picked one, its branches and the commit the deploy builds. */
+		repos?: readonly string[];
+		repo?: string | null;
+		branches?: readonly RepoBranch[];
+		branch?: string | null;
+		build?: RepoBranch | null;
+		/** A deploy again that keeps the app's own source until a branch is picked. */
+		keepsSource?: boolean;
+		sourceLoading?: boolean;
+		onrepo?: (slug: string) => void;
+		onbranch?: (name: string) => void;
 	}
 
 	let p: Props = $props();
+
+	// The branch menu's button while it is open.
+	let branchAnchor = $state<HTMLElement | null>(null); // ui-state: the "Build from" menu's button while it is open
+	const pickBranch = (name: string) => {
+		branchAnchor = null;
+		p.onbranch?.(name);
+	};
 
 	const pickable = (r: RunnerTile) => r.online && r.hosting;
 	const note = (r: RunnerTile): { text: string; warn: boolean } => {
@@ -80,6 +98,36 @@
 				<label class="p-field-label" for="deploy-title">Name</label>
 				<div class="p-input sm"><input id="deploy-title" value={p.title} placeholder="Shed demo" oninput={(e) => p.ontitle(e.currentTarget.value)} data-deploy-title /></div>
 			</div>
+		{/if}
+
+		{#if p.repos?.length || p.sourceLoading}
+			<div class="p-field" data-deploy-source>
+				<span class="p-field-label">Project and build</span>
+				<div class="p-formrow source">
+					<span class="src-name">{p.projectName ?? p.app?.projectName ?? ""}{#if p.repo && (p.repos?.length ?? 0) <= 1}<span class="p-c3 p-mono"> · {p.repo}</span>{/if}</span>
+					{#if p.repos && p.repos.length > 1}
+						<select class="p-select sm" aria-label="Repository" value={p.repo ?? ""} onchange={(e) => p.onrepo?.(e.currentTarget.value)} data-deploy-repo>
+							{#each p.repos as slug (slug)}<option value={slug}>{slug}</option>{/each}
+						</select>
+					{/if}
+					<button type="button" class="p-select sm branch" aria-haspopup="menu" aria-expanded={!!branchAnchor} disabled={!p.branches?.length} onclick={(e) => (branchAnchor = branchAnchor ? null : e.currentTarget)} data-deploy-branch>
+						<Icon name="git-branch" size="sm" /><span class="p-mono">{p.keepsSource ? "its own branch" : (p.branch ?? (p.sourceLoading ? "Reading…" : "default"))}</span><Icon name="chevron-down" size="sm" />
+					</button>
+				</div>
+				{#if p.build?.commit && !p.keepsSource}
+					<div class="p-field-hint" data-deploy-build>Uses build <span class="p-chip inline" title={p.build.subject}><Icon name="git-commit-horizontal" size="sm" /><span class="p-chip-id">{p.build.commit.slice(0, 7)}</span><span class="p-chip-title">{p.build.subject}</span></span></div>
+				{:else if p.keepsSource}
+					<div class="p-field-hint">Builds what it was deployed from; pick a branch to change it.</div>
+				{/if}
+			</div>
+			{#if branchAnchor && p.branches?.length}
+				<Menu anchor={branchAnchor} label="Build from" placement="bottom-end" onclose={() => (branchAnchor = null)} data={{ "data-deploy-branch-menu": "" }}>
+					<div class="p-mhead" role="presentation">Build from</div>
+					{#each p.branches.slice(0, 30) as b (b.name)}
+						<MenuItem checked={!p.keepsSource && p.branch === b.name} hint={b.commit ? b.commit.slice(0, 7) : undefined} onselect={() => pickBranch(b.name)}>{b.name}</MenuItem>
+					{/each}
+				</Menu>
+			{/if}
 		{/if}
 
 		<div class="p-field" role="radiogroup" aria-label="Runs on">
@@ -186,6 +234,33 @@
 <style>
 	.sub {
 		font-weight: 400;
+	}
+	.source {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+	}
+	.src-name {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.source .p-select {
+		width: auto;
+		max-width: 60%;
+	}
+	.branch {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.branch .p-mono {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.close {
 		margin-left: auto;

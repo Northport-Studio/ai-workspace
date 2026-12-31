@@ -4,9 +4,19 @@
  * its importer. This table is the one place that says where a folded mod's data goes.
  */
 
-/** Mods that stay mods after the model change. Only the meaning of their `workspace_id` keys changes (a project). */
-export const STAY_MODS = ["studio", "feedback", "insights", "calendar", "local-models", "jira", "checklist", "composer", "messages", "preview", "sidebar"] as const;
+/** The By Yard mods that stay mods (spec D5): add-ons only. Only the meaning of their `workspace_id` keys changes (a project). */
+export const STAY_MODS = ["studio", "local-models", "jira"] as const;
 export type StayMod = (typeof STAY_MODS)[number];
+
+/**
+ * Ids that were By Yard mods and are core features now (spec D5): composer, sidebar, messages and checklist are always
+ * on; calendar, insights, feedback and preview are switched in Settings › Features (`FEATURES`). They are not mods: the
+ * Mods page, the catalog and `yard mod` leave them out, and turning one on or off as a mod is a 409 `mod_core`. Their
+ * data stays where it was (checklist items, their `mod_kv` values); old installs became `feature_switch` rows.
+ */
+export const CORE_FEATURE_MODS = ["calendar", "insights", "feedback", "preview", "checklist", "composer", "messages", "sidebar"] as const;
+export type CoreFeatureMod = (typeof CORE_FEATURE_MODS)[number];
+export const isCoreFeatureMod = (id: string): id is CoreFeatureMod => (CORE_FEATURE_MODS as readonly string[]).includes(id);
 
 /** The core apps a mod can fold into (`mod.json` `foldedInto`, `mod_install.folded_into`). */
 export const FOLD_TARGETS = ["items", "automations", "docs", "prototypes", "apps", "runs", "files"] as const;

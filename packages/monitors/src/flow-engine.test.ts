@@ -21,6 +21,19 @@ describe("runFlowSteps", () => {
 		expect(toEngineTemplate("{{ inputs.x }} {{steps.s-1.y}} {{steps.0.status}}")).toBe("{{captures.inputs.x }} {{captures.steps.s-1.y}} {{steps.0.status}}");
 	});
 
+	test("retries try a failing step again, and stop once it passes", async () => {
+		let calls = 0;
+		const flaky: StepHandler<Step> = async () => (++calls < 2 ? { status: "failed", error: "dropped frame" } : { status: "passed" });
+		const r = await runFlowSteps([{ id: "rec", name: "Record", type: "script", retries: 3 }], { handlers: { script: flaky }, now });
+		expect(calls).toBe(2);
+		expect(r.status).toBe("passed");
+		expect(r.outcomes[0]!.log).toContain("Try 2 of 4");
+		calls = -10;
+		const none = await runFlowSteps([{ id: "rec", name: "Record", type: "script" }], { handlers: { script: flaky }, now });
+		expect(none.status).toBe("failed");
+		expect(calls).toBe(-9);
+	});
+
 	test("a failure skips the rest but cleanup and health run; health is down", async () => {
 		const steps: Step[] = [
 			{ id: "a", name: "A", type: "script" },

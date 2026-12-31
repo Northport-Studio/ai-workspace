@@ -26,6 +26,10 @@ const PORTED = [
 	"controls/EmptyState.svelte",
 	"controls/Skeleton.svelte",
 	"controls/Toaster.svelte",
+	"controls/ButtonGroup.svelte",
+	"controls/FormGrid.svelte",
+	"controls/MenuItem.svelte",
+	"feedback/LabelTag.svelte",
 ];
 
 describe("F16 actions and feedback", () => {
@@ -123,6 +127,43 @@ describe("F16 actions and feedback", () => {
 	test("ConfirmDelete draws nothing while closed", async () => {
 		const { default: ConfirmDelete } = await import("./ConfirmDelete.svelte");
 		expect(html(ConfirmDelete, { open: false, name: "x", onconfirm: () => {}, oncancel: () => {} }).trim()).toBe("");
+	});
+
+	test("ButtonGroup: exclusive with a value, actions without; LabelTag carries its colour; FormGrid has an actions row", async () => {
+		const { default: ButtonGroup } = await import("../controls/ButtonGroup.svelte");
+		const range = html(ButtonGroup, { label: "Range", value: "week", onpress: () => {}, items: [{ value: "day", label: "Day" }, { value: "week", label: "Week" }] });
+		expect(range).toContain("p-btngroup");
+		expect(range).toContain('role="group"');
+		expect(range.match(/aria-pressed="true"/g)?.length).toBe(1);
+		const steps = html(ButtonGroup, { label: "Move", onpress: () => {}, items: [{ value: "prev", label: "Previous", icon: "chevron-left", iconOnly: true, keys: "J" }, { value: "today", label: "Today" }] });
+		expect(steps).not.toContain("aria-pressed");
+		expect(steps).toContain('aria-label="Previous"');
+		expect(steps).toContain('data-tip-kbd="J"');
+		const { default: LabelTag } = await import("./LabelTag.svelte");
+		const tag = html(LabelTag, { color: "#cf3426", children: text("Bug") }); // tokens-allow: a label's own colour in a test
+		expect(tag).toContain("p-label-tag");
+		expect(tag).toContain("--c: #cf3426");
+		const { default: FormGrid } = await import("../controls/FormGrid.svelte");
+		const form = html(FormGrid, { children: text("f"), actions: text("a") });
+		expect(form).toContain("p-form-grid");
+		expect(form).toContain("p-form-actions");
+	});
+
+	test("MenuItem with a submenu: a caret, aria-haspopup, closed until asked", async () => {
+		const { default: MenuItem } = await import("../controls/MenuItem.svelte");
+		const row = html(MenuItem, { icon: "folder", submenu: text("x"), children: text("Move to project") });
+		expect(row).toContain('aria-haspopup="menu"');
+		expect(row).toContain('aria-expanded="false"');
+		expect(row).toContain("p-sub-caret");
+		expect(row).not.toContain("p-submenu");
+		expect(html(MenuItem, { onselect: () => {}, children: text("Open") })).not.toContain("p-sub-caret");
+	});
+
+	test("ConfirmDelete lists several objects", async () => {
+		const { default: ConfirmDelete } = await import("./ConfirmDelete.svelte");
+		const out = html(ConfirmDelete, { open: true, name: "3 files", objects: [{ id: "a", name: "a.png", meta: "1 MB" }, { id: "b", name: "b.png" }], onconfirm: () => {}, oncancel: () => {} });
+		expect(out).toContain("p-objlist");
+		expect(out.match(/p-row-title/g)?.length).toBe(2);
 	});
 
 	test("Toolbar is a named toolbar; ToolbarButton is a toggle with a name", async () => {

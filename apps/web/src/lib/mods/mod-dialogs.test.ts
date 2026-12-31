@@ -22,7 +22,16 @@ const answer = (method: string) => (path: string, init?: { body?: unknown }) => 
 };
 mock.module("#lib/api.ts", () => ({ api: { GET: answer("GET"), POST: answer("POST"), PUT: answer("PUT"), PATCH: answer("PATCH"), DELETE: answer("DELETE") }, ApiRequestError, settle, unwrap }));
 const shown: string[] = [];
-mock.module("#lib/state/toasts.svelte.ts", () => ({ toasts: { show: (text: string) => shown.push(text) } }));
+// The real toasts module stays whole (a mock lasts the whole run, and other files use its other exports); its
+// singleton is a real `Toasts` that also keeps each text shown.
+const realToasts = { ...(await import("#lib/state/toasts.svelte.ts")) };
+class KeptToasts extends realToasts.Toasts {
+	override show(...args: Parameters<InstanceType<typeof realToasts.Toasts>["show"]>): string {
+		shown.push(args[0]);
+		return super.show(...args);
+	}
+}
+mock.module("#lib/state/toasts.svelte.ts", () => ({ ...realToasts, toasts: new KeptToasts() }));
 
 let AddFromGitHubState: typeof AddModule.AddFromGitHubState;
 let isRepo: typeof AddModule.isRepo;

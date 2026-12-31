@@ -1,8 +1,9 @@
 <!--
 	The prototype player (A45): the screen at the playhead, as its picture or live (its page in a sandboxed frame that
 	may run its scripts but never reaches Yard: no same origin, no referrer), the video and the recordings of the round
-	played along, and the bar: play, back, on, the time, the scrubber with a tick per screen, Live and Phone. The
-	chapters under it are the screens. Stateless: `PlayerState` holds the time and what is read.
+	played along, the stage's badges (what plays, "Step 3 of 5 · record.html"), and the bar: play, back, on, the time,
+	the scrubber with a tick per screen, Live, Phone and Full screen. The chapters under it are the screens. Stateless:
+	`PlayerState` holds the time and what is read.
 -->
 <script lang="ts">
 	import type { ProtoClip, ProtoTrack } from "@yard/shared/objects";
@@ -32,9 +33,19 @@
 		/** A marker on the scrub per comment, at its moment (percent of the round). */
 		markers?: readonly { id: string; x: number; label: string }[];
 		onmarker?: (id: string) => void;
+		/** Over the stage, top left: what plays with the screen and which step it is (`stageBadges`). */
+		badges?: readonly string[];
 	}
 
-	let { screen, screens, playing, media, t, duration, paused, live = false, phone = false, ontoggle, onseek, onnext, onprev, onlive, onphone, onkey, markers = [], onmarker }: Props = $props();
+	let { screen, screens, playing, media, t, duration, paused, live = false, phone = false, ontoggle, onseek, onnext, onprev, onlive, onphone, onkey, markers = [], onmarker, badges = [] }: Props = $props();
+
+	let root: HTMLElement | undefined;
+
+	/** Full screen is the browser's own: the player fills the screen until Esc. */
+	function fullscreen() {
+		if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+		else void root?.requestFullscreen?.().catch(() => {});
+	}
 
 	const shown = $derived(screen ? media[screen.id] : undefined);
 	const picture = $derived(phone && shown?.phone ? shown.phone : (shown?.url ?? null));
@@ -65,8 +76,13 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class="p-player player" tabindex="0" role="region" aria-label="Prototype player" onkeydown={onkey} data-proto-player data-live={live || undefined}>
+<div class="p-player player" tabindex="0" role="region" aria-label="Prototype player" onkeydown={onkey} data-proto-player data-live={live || undefined} bind:this={root}>
 	<div class="p-player-stage stage" class:phone>
+		{#if badges.length}
+			<div class="badges" data-proto-stage-badges>
+				{#each badges as b (b)}<span class="p-badge">{b}</span>{/each}
+			</div>
+		{/if}
 		{#if !screen}
 			<div class="empty p-c3">No screen at this point of the round.</div>
 		{:else if shown?.error}
@@ -104,6 +120,7 @@
 			<button type="button" class="p-ib sm" class:on={live} aria-pressed={live} aria-label="Live page" title={live ? "Show its picture" : "Show the page live"} onclick={() => onlive?.(!live)} data-proto-live><Icon name="globe" size="sm" /></button>
 		{/if}
 		<button type="button" class="p-ib sm" class:on={phone} aria-pressed={phone} aria-label="Phone size" title="Phone size" onclick={() => onphone?.(!phone)}><Icon name="smartphone" size="sm" /></button>
+		<button type="button" class="p-ib sm" aria-label="Full screen" title="Full screen" onclick={fullscreen} data-proto-fullscreen><Icon name="maximize-2" size="sm" /></button>
 	</div>
 	{#if screens.length > 1}
 		<div class="p-player-chapters">
@@ -150,6 +167,23 @@
 		color: var(--media-text-3);
 		padding: 16px;
 		text-align: center;
+	}
+	.badges {
+		position: absolute;
+		top: 10px;
+		left: 10px;
+		z-index: 1;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		pointer-events: none;
+	}
+	.player:fullscreen {
+		display: flex;
+		flex-direction: column;
+	}
+	.player:fullscreen .stage {
+		flex: 1;
 	}
 	.pip {
 		position: absolute;

@@ -7,10 +7,11 @@
 	 */
 	import { page as appPage } from "$app/state";
 	import type { Snippet } from "svelte";
-	import { Alert, agentName, Badge, Button, ConfirmDelete, DropTarget, EmptyState, Icon, IconButton, InlineEdit, Menu, MenuDivider, MenuItem, Skeleton, StartWork, StartWorkSheet, TabBar, type DropState } from "@yard/shared/ui";
+	import { AgentMark, agentMarkFor, Alert, agentName, Badge, Button, ConfirmDelete, DropTarget, EmptyState, Icon, IconButton, InlineEdit, Menu, MenuDivider, MenuItem, Skeleton, StartWork, StartWorkSheet, TabBar, type DropState } from "@yard/shared/ui";
 	import type { AppsView } from "#lib/apps/apps.svelte.ts";
 	import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
-	import type { StartWorkState } from "#lib/patterns/start-work.svelte.ts";
+	import { goto } from "$app/navigation";
+	import { agentSettingsHrefs, menuChoices, type StartWorkState } from "#lib/patterns/start-work.svelte.ts";
 	import SetupFailureDetails from "#lib/project/SetupFailureDetails.svelte";
 	import type { TerminalList } from "#lib/terminal/list.svelte.ts";
 	import ChangesTab from "./ChangesTab.svelte";
@@ -24,7 +25,7 @@
 	import { readOnlyPlan, type PlanView } from "./plan.svelte.ts";
 	import PreviewTab from "./PreviewTab.svelte";
 	import TerminalsTab from "./TerminalsTab.svelte";
-	import { agentBadge, PRIORITY_MARKS, reasonLabel, STATUS_MARKS } from "./format.ts";
+	import { agentBadge, PRIORITY_MARKS, reasonLabel, shortAgo, STATUS_MARKS } from "./format.ts";
 	import type { ItemRepos } from "./item-repos.svelte.ts";
 	import type { ItemPageState } from "./item.svelte.ts";
 	import { overflowTabs, shownTabs, TAB_LABELS, tabValue, type MoreTab as MoreTabId } from "./tabs.ts";
@@ -74,9 +75,18 @@
 		onbacktolist?: () => void;
 		/** A phone (W20): Start work opens a sheet, the head wraps, targets are 44px. */
 		phone?: boolean;
+		/** ⋯ Copy link: the item's address. */
+		onlink?: () => void;
+		/** ⋯ Open worktree in editor, and the storage box's: its first worktree in Code. */
+		editorHref?: string | null;
+		/** ⋯ Move to project: the org's other projects; the item goes to the one picked. */
+		projects?: readonly { id: string; name: string }[];
+		onmoveproject?: (projectId: string) => void;
+		/** ⋯ Stop the agent, while it works. */
+		onstopagent?: () => void;
 	}
 
-	let { page, start = null, repos = null, reposOpen = false, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false }: Props = $props();
+	let { page, start = null, repos = null, reposOpen = false, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false, onlink, editorHref = null, projects = [], onmoveproject, onstopagent }: Props = $props();
 	let startSheet = $state(false); // ui-state: the phone's Start work sheet is open
 	const planView = $derived(plan ?? readOnlyPlan(page.container));
 
@@ -90,6 +100,8 @@
 	// The project's mods: Preview off leaves its tab out (plan 05). No shell (the catalog): every tab.
 	const shellState = getShellState();
 	const shellFrame = shellState?.frame ?? null;
+	// The start menu's "Connect another account…" and "Project default…".
+	const agentHrefs = $derived(agentSettingsHrefs(shellState?.slug ?? "", shellState?.project?.key));
 	const previewOn = $derived(shellFrame?.parts.preview ?? true);
 	const tabs = $derived(
 		shownTabs({ preview: previewOn }).map((id) => ({
@@ -124,8 +136,19 @@
 		if (next.join() !== cut.join()) cut = next;
 	});
 	const working = $derived(item?.agentState === "running" || item?.agentState === "background");
+	/** "Claude · shed-41-recorder · 18 min · asked by Henrik": who works on it, where, for how long, for whom. */
+	const box = $derived(page.container);
+	const worktree = $derived(box?.repos.find((r) => r.mode !== "readonly") ?? null);
+	const who = $derived(box?.agent.provider ? agentName(box.agent.provider) : null);
+	const runLine = $derived(
+		box && !box.unstarted
+			? [worktree?.branch, `${shortAgo(box.createdAt)}`, box.createdBy ? `asked by ${box.createdBy.name}` : null].filter((part): part is string => !!part)
+			: [],
+	);
+	const otherProjects = $derived(projects.filter((p) => p.id !== item?.projectId));
 	// One primary per view: with a box, the next step bar holds it, so Start work steps back.
-	const startPrimary = $derived(!(nextStep && page.container));
+	// The item names its container before the container loads, so Start is secondary from the first paint (no flip).
+	const startPrimary = $derived(!(nextStep && (page.container || page.item?.containerId)));
 
 	// The box's use and the crew are read when their tab first shows.
 	$effect(() => {
@@ -173,7 +196,12 @@
 					<div class="title p-h2">
 						<InlineEdit value={page.title} label="Title" requested={renameRequest + menuRename} disabled={page.deleted} validate={(v) => (v.trim() ? (v.length > (page.legacy ? 80 : 300) ? `At most ${page.legacy ? 80 : 300} characters` : null) : "A title is needed")} oncommit={rename} />
 					</div>
+					<!-- The head's own actions, ⋯ among them: on a phone they stay on the title's row, never a row of their own. -->
 					<div class="actions">
+						{#if split && onlink}<IconButton label="Copy link" size={28} onclick={onlink} data-item-copy-link><Icon name="link" class="p-i" /></IconButton>{/if}
+						<IconButton label="More actions" size={28} haspopup="menu" expanded={!!menuAnchor} onclick={(e) => (menuAnchor = menuAnchor ? null : (e.currentTarget as HTMLElement))} data-item-menu>
+							<Icon name="ellipsis" class="p-i" />
+						</IconButton>
 						{#if split}
 							{#if fullHref}<IconButton label="Open full page (⇧↵)" size={28} onclick={() => fullHref && (location.href = fullHref)} data-item-full><Icon name="maximize-2" class="p-i" /></IconButton>{/if}
 							{#if onclose}<IconButton label="Close (Esc)" size={28} onclick={onclose}><Icon name="x" class="p-i" /></IconButton>{/if}
@@ -196,8 +224,10 @@
 							<StartWork
 								agent={start.choice?.agent ?? "claude"}
 								account={start.choice?.account ?? ""}
-								accounts={start.choices.map((c) => ({ agent: c.agent, account: c.account, owner: c.owner }))}
+								accounts={menuChoices(start.choices)}
 								primary={startPrimary}
+								onconnect={() => void goto(agentHrefs.connect)}
+								ondefault={agentHrefs.projectDefault ? () => void goto(agentHrefs.projectDefault!) : undefined}
 								planFirst={start.planFirst}
 								places={start.places}
 								place={start.place.id}
@@ -209,16 +239,31 @@
 								data-item-start
 							/>
 						{/if}
-						{#if page.closed}
+						<!-- A phone keeps one button in the head: Close and Reopen are in ⋯. -->
+						{#if phone}{:else if page.closed}
 							<Button size="md" icon="rotate-ccw" loading={page.busy === "move"} onclick={() => void page.reopen()} data-item-reopen>Reopen</Button>
 						{:else}
 							<Button size="md" icon="circle-check" loading={page.busy === "move"} onclick={() => void page.close()} data-item-close>Close</Button>
 						{/if}
 					{/if}
-					<IconButton label="More actions" size={28} haspopup="menu" expanded={!!menuAnchor} onclick={(e) => (menuAnchor = menuAnchor ? null : (e.currentTarget as HTMLElement))} data-item-menu>
-						<Icon name="ellipsis" class="p-i" />
-					</IconButton>
 				</div>
+				{#if who || runLine.length}
+					<div class="who p-c3" data-item-run>
+						{#if box?.agent.provider}<AgentMark {...agentMarkFor(box.agent.provider)} size="sm" />{/if}
+						{#if who}<b class="p-c2">{who}</b>{/if}
+						{#each runLine as part, i (i)}<span>{who || i ? "· " : ""}{part}</span>{/each}
+					</div>
+				{/if}
+				{#if item.bundlePath || worktree}
+					<div class="storage" data-item-storage>
+						{#if item.bundlePath}
+							<span class="where"><span class="p-mono p-ell" title={item.bundlePath}>{item.bundlePath}</span>{#if filesHref}<Button size="sm" variant="ghost" icon="folder-open" href={filesHref} data-item-open-folder>Open folder</Button>{/if}</span>
+						{/if}
+						{#if worktree}
+							<span class="where"><span class="p-ell">Worktree: <span class="p-mono">{worktree.repoSlug} @ {worktree.branch}</span></span>{#if editorHref}<Button size="sm" variant="ghost" icon="code" href={editorHref} data-item-open-editor>Open in editor</Button>{/if}</span>
+						{/if}
+					</div>
+				{/if}
 				{#if start?.error}<Alert tone="danger" title="Could not start the work">{start.error}</Alert>{/if}
 			</header>
 		</DropTarget>
@@ -295,9 +340,10 @@
 
 {#if startSheet && start && phone}
 	<StartWorkSheet
+		title={`Start ${page.key}`}
 		agent={start.choice?.agent ?? "claude"}
 		account={start.choice?.account ?? ""}
-		accounts={start.choices.map((c) => ({ agent: c.agent, account: c.account, owner: c.owner }))}
+		accounts={menuChoices(start.choices.filter((c) => !c.expired))}
 		planFirst={start.planFirst}
 		places={start.places}
 		place={start.place.id}
@@ -317,7 +363,30 @@
 	<Menu anchor={menuAnchor} label="Item actions" placement="bottom-end" onclose={() => (menuAnchor = null)}>
 		<MenuItem icon="pencil" shortcut="F2" disabled={page.deleted} onselect={() => { menuAnchor = null; menuRename += 1; }}>Rename</MenuItem>
 		<MenuItem icon="copy" onselect={() => { menuAnchor = null; oncopy?.(); }}>Copy ID</MenuItem>
-		{#if filesHref}<MenuItem icon="folder" onselect={() => { menuAnchor = null; location.href = filesHref; }}>Show in Files</MenuItem>{/if}
+		{#if onlink}<MenuItem icon="link" onselect={() => { menuAnchor = null; onlink(); }}>Copy link</MenuItem>{/if}
+		{#if filesHref}<MenuItem icon="folder" hint={item.bundlePath ?? undefined} onselect={() => { menuAnchor = null; location.href = filesHref; }}>Show in Files</MenuItem>{/if}
+		{#if editorHref}<MenuItem icon="code" onselect={() => { menuAnchor = null; location.href = editorHref; }}>Open worktree in editor</MenuItem>{/if}
+		{#if start && onstart && !page.closed && !page.deleted && start.choices.some((c) => !c.expired)}
+			<MenuItem icon="bot" submenuLabel="Agents">
+				{box?.agent.provider ? "Hand to another agent" : "Start with…"}
+				{#snippet submenu()}
+					{#each start.choices.filter((c) => !c.expired) as c (`${c.agent}:${c.account}`)}
+						<MenuItem hint={c.account} disabled={start.starting} onselect={() => { menuAnchor = null; start.pick(c); onstart(); }}>{agentName(c.agent)}</MenuItem>
+					{/each}
+				{/snippet}
+			</MenuItem>
+		{/if}
+		{#if onmoveproject && otherProjects.length && !page.deleted && !page.legacy}
+			<MenuItem icon="arrow-right-left" submenuLabel="Projects">
+				Move to project
+				{#snippet submenu()}
+					{#each otherProjects as p (p.id)}
+						<MenuItem onselect={() => { menuAnchor = null; onmoveproject(p.id); }}>{p.name}</MenuItem>
+					{/each}
+				{/snippet}
+			</MenuItem>
+		{/if}
+		{#if onstopagent && working}<MenuItem icon="square" onselect={() => { menuAnchor = null; onstopagent(); }}>Stop the agent</MenuItem>{/if}
 		<MenuDivider />
 		{#if page.closed}
 			<MenuItem icon="rotate-ccw" onselect={() => { menuAnchor = null; void page.reopen(); }}>Reopen</MenuItem>
@@ -384,6 +453,41 @@
 	.grow {
 		flex: 1;
 	}
+	.who {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px;
+		font-size: var(--text-sm);
+	}
+	.who b {
+		font-weight: 500;
+	}
+	.storage {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		border-radius: var(--r-2);
+		box-shadow: inset 0 0 0 1px var(--line);
+		font-size: var(--text-sm);
+	}
+	.storage .where {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		min-width: 0;
+		padding: 2px 4px 2px var(--s2);
+	}
+	.storage .where + .where {
+		border-top: 1px solid var(--line);
+	}
+	.storage .p-ell {
+		flex: 1;
+		overflow: hidden;
+		min-width: 0;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.strip {
 		position: relative;
 		flex: none;
@@ -412,8 +516,9 @@
 		.head {
 			padding: var(--s2);
 		}
+		/* The title's row does not wrap: ⋯ stays beside the title, never on a row of its own (the title gives way). */
 		.top {
-			flex-wrap: wrap;
+			flex-wrap: nowrap;
 		}
 
 		/* W20: a thumb's targets. */

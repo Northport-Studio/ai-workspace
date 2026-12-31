@@ -17,6 +17,8 @@
 		git: boolean;
 		/** A phone reads only: no terminal. */
 		terminal: boolean;
+		/** The agent run working in the project now: a "Run #1201" tab with its log. */
+		run?: { number: number } | null;
 		onselect: (tab: BottomTab) => void;
 		onresize: (px: number) => void;
 		onmaximize: () => void;
@@ -24,9 +26,14 @@
 		body: Snippet<[BottomTab]>;
 	}
 
-	let { tab, height, maximized, problems, git, terminal, onselect, onresize, onmaximize, onclose, body }: Props = $props();
+	let { tab, height, maximized, problems, git, terminal, run = null, onselect, onresize, onmaximize, onclose, body }: Props = $props();
 
-	const tabs = $derived([{ id: "problems", label: "Problems", count: problems }, ...(terminal ? [{ id: "terminal", label: "Terminal" }] : []), ...(git ? [{ id: "git", label: "Git" }] : [])]);
+	const tabs = $derived([
+		{ id: "problems", label: "Problems", count: problems },
+		...(terminal ? [{ id: "terminal", label: "Terminal" }] : []),
+		...(run ? [{ id: "run", label: `Run #${run.number}` }] : []),
+		...(git ? [{ id: "git", label: "Git" }] : []),
+	]);
 	const shown = $derived<BottomTab>(tabs.some((t) => t.id === tab) ? tab : "problems");
 </script>
 

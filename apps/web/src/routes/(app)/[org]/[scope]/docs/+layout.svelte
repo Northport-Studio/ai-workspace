@@ -13,6 +13,7 @@
 	import { createDoc, type DocRow, type DocsPlace, DocsState, setDocsApp } from "#lib/library/docs.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
 	let { children }: { children: Snippet } = $props();
@@ -95,7 +96,7 @@
 	});
 </script>
 
-<div class="docs-app" data-docs-app>
+<div class="docs-app" class:phone={viewport.phone} class:open={!!page.params.doc} data-docs-app>
 	<DocsSidebar
 		{place}
 		placeHref={(p) => (p === "all" ? base : `${base}?place=${p}`)}
@@ -121,5 +122,24 @@
 	.docs-app > :global(.p-main) {
 		grid-area: auto;
 		min-height: 0;
+	}
+	/* A phone has room for one column: an open doc has the screen (Back returns to the list); the list has the column
+	   above it, its places and docs, and the two scroll as one. */
+	.docs-app.phone {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto auto;
+		overflow: auto;
+	}
+	.docs-app.phone.open {
+		grid-template-rows: minmax(0, 1fr);
+		overflow: visible;
+	}
+	.docs-app.phone.open > :global([data-docs-sidebar]) {
+		display: none;
+	}
+	.docs-app.phone:not(.open) > :global([data-docs-sidebar]) {
+		overflow: visible;
+		border-right: 0;
+		border-bottom: 1px solid var(--line);
 	}
 </style>

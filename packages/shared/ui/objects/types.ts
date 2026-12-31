@@ -2,7 +2,27 @@
 import type { IconName } from "../icons.ts";
 
 /** What a reference points at; each has its colour (`--o-<type>`) and icon. */
-export type ObjectType = "issue" | "doc" | "file" | "message" | "prototype" | "person" | "run" | "test" | "canvas" | "flow" | "app" | "photo";
+export type ObjectType =
+	| "issue"
+	| "doc"
+	| "file"
+	| "message"
+	| "prototype"
+	| "person"
+	| "run"
+	| "test"
+	| "canvas"
+	| "flow"
+	| "app"
+	| "photo"
+	| "folder"
+	| "agent"
+	| "channel"
+	| "branch"
+	/** A paragraph of a doc (`DOC-12¶3`). */
+	| "paragraph"
+	/** A screen of a prototype. */
+	| "screen";
 /** Whether the thing a chip points at can be opened: `ok`, gone (`missing`), not yours to see (`no-access`), `archived`, or still being looked up (`loading`). */
 export type ObjectState = "ok" | "missing" | "no-access" | "archived" | "loading";
 /** A Yard bundle's kind and its file suffix: `doc` .ydoc, `proto` .yproto, `item` .item, `flow` .flow. */
@@ -27,6 +47,8 @@ export interface AgentAccountChoice {
 	account: string;
 	/** "Yours", "Team", a person's name: shown at the end of the row. */
 	owner?: string;
+	/** The account's key no longer works: listed, but it cannot be chosen ("key expired"). */
+	expired?: boolean;
 }
 
 export const OBJECT_ICONS: Record<ObjectType, IconName> = {
@@ -42,6 +64,12 @@ export const OBJECT_ICONS: Record<ObjectType, IconName> = {
 	flow: "workflow",
 	app: "app-window",
 	photo: "image",
+	folder: "folder",
+	agent: "bot",
+	channel: "hash",
+	branch: "git-branch",
+	paragraph: "text-quote",
+	screen: "monitor",
 };
 
 /** The icon that replaces the type's when the chip cannot be opened. */

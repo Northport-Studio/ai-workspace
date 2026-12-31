@@ -49,6 +49,8 @@
 {#snippet where(row: RunsTableRow)}
 	{#if row.ranOn}
 		<span class={cx("p-where", row.ranOn.where === "remote" && "remote", row.ranOn.where === "local" && "local", row.ranOn.offline && "off")}><Icon name={WHERE[row.ranOn.where]} class="p-i" />{row.ranOn.label}</span>
+	{:else if layout === "table"}
+		<span class="text-(--text-3)" title="Not recorded">—</span>
 	{/if}
 {/snippet}
 

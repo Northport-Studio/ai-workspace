@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { BulkBar, Button, Checkbox, EmptyState, GroupHead, Icon, IconButton, InboxRow, Menu, MenuItem, Segmented, Spinner, TextField, type InboxRowAct } from "@yard/shared/ui";
+	import { setItemDrag } from "@yard/shared/ui/dnd/item.ts";
 	import type { InboxThread } from "@yard/shared/contract";
-	import { badgeOf, dayGroups, fromOf, linkChip, openOffers, rowTime, SHOW_ITEMS, SOURCE_ICON, unread, viewById, type InboxShow } from "./inbox-model.ts";
+	import { agentOf, badgeOf, dayGroups, fromOf, linkChip, openOffers, rowTime, SHOW_ITEMS, SORT_ITEMS, SOURCE_ICON, unread, viaOf, viewById, type DayGroup, type InboxShow, type InboxSort } from "./inbox-model.ts";
 	import type { InboxSystem } from "./inbox.svelte.ts";
 
 	/**
-	 * The Inbox's list column (`inbox.html`): the head (the view's name and count, All / Unread / From agents, Mark all
-	 * read, Sources and rules, New message), the toolbar (select all, project, search, how many unread), the threads in
-	 * day groups with their offers inline, and the bulk bar over a selection.
+	 * The Inbox's list column (`inbox.html`): the head (the view's name and count, All / Unread / Agents / Mentions,
+	 * Mark all read, Sources and rules, New message), the toolbar (select all, project, folder, sort, search), the
+	 * threads in day groups (or unread first) with their offers inline, and the bulk bar over a selection. A row drags
+	 * onto a link zone (the thread's linked bar, an item's) as an inbox thread.
 	 */
 	interface Props {
 		inbox: InboxSystem;
@@ -22,12 +24,19 @@
 
 	let { inbox, rulesHref, phone = false, onnew, onfolders, onfolder }: Props = $props();
 
-	// ui-state: the anchor of the head's ⋯ menu while it is open
-	let moreAt = $state<HTMLElement | null>(null);
+	// ui-state: the anchor of the toolbar's sort menu while it is open
+	let sortAt = $state<HTMLElement | null>(null);
 
 	const view = $derived(viewById(inbox.filters.view));
 	const folder = $derived(inbox.folders.find((f) => f.id === inbox.filters.folder) ?? null);
-	const groups = $derived(dayGroups(inbox.threads, inbox.now));
+	const groups = $derived.by((): DayGroup<InboxThread>[] => {
+		const list = inbox.list;
+		if (inbox.sort !== "unread") return dayGroups(list, inbox.now);
+		const fresh = list.filter(unread);
+		const rest = list.filter((t) => !unread(t));
+		return [...(fresh.length ? [{ label: "Unread", threads: fresh }] : []), ...(rest.length ? [{ label: "Read", threads: rest }] : [])];
+	});
+	const sortLabel = $derived(SORT_ITEMS.find((s) => s.value === inbox.sort)?.label ?? "Newest first");
 	const projects = $derived(inbox.deps.projects());
 
 	const AGENT_SOURCES = new Set(["agent", "proposal", "conflict"]);
@@ -43,6 +52,11 @@
 			else out.push({ id: o.id, label: o.label, icon: "external-link" });
 		}
 		return out;
+	}
+
+	function dragstart(t: InboxThread, event: DragEvent) {
+		event.dataTransfer?.setData("text/plain", t.subject);
+		setItemDrag(event.dataTransfer, { type: "inbox", id: t.id, label: t.subject, source: t.projectId ? { containerId: t.projectId } : {} });
 	}
 
 	function act(t: InboxThread, id: string) {
@@ -71,8 +85,9 @@
 		{#if !phone}
 			<Segmented size="sm" items={SHOW_ITEMS} value={inbox.filters.show} onchange={(v) => inbox.setShow(v as InboxShow)} label="Show" />
 		{/if}
-		<Button size="sm" icon="square-pen" onclick={onnew} data-inbox="new">{phone ? "New" : "New message"}</Button>
-		<IconButton label="More" haspopup="menu" expanded={!!moreAt} onclick={(e) => (moreAt = e.currentTarget as HTMLElement)}><Icon name="ellipsis" class="p-i" /></IconButton>
+		<IconButton label="Mark all read" disabled={!inbox.unread} onclick={() => void inbox.markAllRead()} data-inbox="read-all"><Icon name="check-check" class="p-i" /></IconButton>
+		<IconButton label="Sources and rules" onclick={() => inbox.deps.goto(rulesHref)} data-inbox="rules"><Icon name="settings-2" class="p-i" /></IconButton>
+		{#if !phone}<IconButton label="New message" onclick={onnew} data-inbox="new"><Icon name="square-pen" class="p-i" /></IconButton>{/if}
 	</header>
 	{#if phone}
 		<div class="phone-seg"><Segmented size="sm" items={SHOW_ITEMS} value={inbox.filters.show} onchange={(v) => inbox.setShow(v as InboxShow)} label="Show" /></div>
@@ -89,16 +104,21 @@
 				{#each inbox.folders as f (f.id)}<option value={f.id}>{f.name}</option>{/each}
 			</select>
 		{/if}
+		{#if phone}
+			<IconButton label="Sort: {sortLabel}" haspopup="menu" expanded={!!sortAt} onclick={(e) => (sortAt = e.currentTarget as HTMLElement)} data-inbox="sort"><Icon name="arrow-up-down" class="p-i" /></IconButton>
+		{:else}
+			<Button size="sm" variant="ghost" icon="arrow-up-down" haspopup="menu" expanded={!!sortAt} onclick={(e: MouseEvent) => (sortAt = e.currentTarget as HTMLElement)} data-inbox="sort">{sortLabel}</Button>
+		{/if}
 		<TextField size="sm" icon="search" value={inbox.filters.search} placeholder="Search" ariaLabel="Search the inbox" oninput={(v) => inbox.setFilters({ search: v })} class="search" />
 	</div>
 
 	<div class="rows">
 		{#if inbox.error && !inbox.threads.length}
-			<EmptyState title="Could not load the inbox" icon="circle-alert">{inbox.error}</EmptyState>
+			<EmptyState size="page" title="Could not load the inbox" icon="circle-alert">{inbox.error}</EmptyState>
 		{:else if inbox.loading && !inbox.loaded}
 			<div class="wait"><Spinner size={16} /></div>
 		{:else if !inbox.threads.length}
-			<EmptyState title={inbox.filters.search ? "Nothing matches" : "All caught up"} icon="inbox">
+			<EmptyState size="page" title={inbox.filters.search ? "Nothing matches" : "All caught up"} icon="inbox">
 				{inbox.filters.search ? "No thread has that." : "Questions, reviews, mail and failures land here."}
 			</EmptyState>
 		{/if}
@@ -108,9 +128,12 @@
 			<GroupHead label={g.label} count={g.threads.length} />
 			{#each g.threads as t (t.id)}
 				{@const project = inbox.projectOf(t.projectId)}
+				{@const agent = agentOf(t, inbox.agents)}
 				<InboxRow
 					id={t.id}
-					from={fromOf(t)}
+					from={fromOf(t, null, agent)}
+					agent={agent ?? undefined}
+					via={viaOf(t)}
 					kind={AGENT_SOURCES.has(t.source) ? "agent" : PERSON_SOURCES.has(t.source) ? "person" : "source"}
 					icon={SOURCE_ICON[t.source]}
 					tone={t.source === "ci" && openOffers(t).some((o) => o.kind === "retry") ? "danger" : "neutral"}
@@ -130,6 +153,7 @@
 					onopen={() => void inbox.open(t.id)}
 					oncheck={() => inbox.toggle(t.id)}
 					onact={(id) => act(t, id)}
+					ondragstart={(e) => dragstart(t, e)}
 				/>
 			{/each}
 		{/each}
@@ -144,10 +168,11 @@
 	{/if}
 </section>
 
-{#if moreAt}
-	<Menu anchor={moreAt} placement="bottom-end" label="Inbox" onclose={() => (moreAt = null)}>
-		<MenuItem icon="check-check" onselect={() => ((moreAt = null), void inbox.markAllRead())}>Mark all read</MenuItem>
-		<MenuItem icon="settings-2" onselect={() => ((moreAt = null), inbox.deps.goto(rulesHref))}>Sources and rules</MenuItem>
+{#if sortAt}
+	<Menu anchor={sortAt} placement="bottom-start" label="Sort" onclose={() => (sortAt = null)}>
+		{#each SORT_ITEMS as s (s.value)}
+			<MenuItem checked={inbox.sort === s.value} onselect={() => ((sortAt = null), (inbox.sort = s.value as InboxSort))}>{s.label}</MenuItem>
+		{/each}
 	</Menu>
 {/if}
 

@@ -4,11 +4,13 @@
 	 * to walk, X to select with ⇧ for a range, ↵ for the split detail and ⇧↵ for the item's page. The selection's bar
 	 * moves or deletes many at once. C opens the quick add in a group. The page makes the list's system and hands it in.
 	 */
-	import type { Snippet } from "svelte";
+	import { tick, type Snippet } from "svelte";
 	import type { ItemStatus, ItemSummary } from "@yard/shared/contract";
-	import { Button, EmptyState, GroupHead, IconButton, Icon, SelectionBar, Skeleton } from "@yard/shared/ui";
+	import { Button, EmptyState, IconButton, Icon, SelectionBar, Skeleton } from "@yard/shared/ui";
 	import ItemRow from "./ItemRow.svelte";
-	import type { ItemsListState } from "./items.svelte.ts";
+	import type { ItemGroupRows, ItemsListState } from "./items.svelte.ts";
+	import type { RowWork } from "./row-work.ts";
+	import type { ItemTab } from "./tabs.ts";
 
 	interface Props {
 		list: ItemsListState;
@@ -25,13 +27,54 @@
 		head?: Snippet;
 		/** Inline Start work on a row (W7). */
 		rowStart?: Snippet<[ItemSummary]>;
+		/** A phone's Start on a row: opens the Start work sheet for it. */
+		onrowstart?: (item: ItemSummary) => void;
+		/** What a row's work says (its agent, step, progress, diff, action); the page's, from the scope's boxes. */
+		workOf?: (item: ItemSummary) => RowWork | null;
+		/** The person an item is assigned to, by name. */
+		assigneeOf?: (item: ItemSummary) => string | null;
+		/** A row's action (Review, Answer, Approve): the item on that tab. */
+		onaction?: (item: ItemSummary, tab: ItemTab) => void;
 	}
 
-	let { list, canCreate, scopeName, now, onpage, onclearfilter, onfilter, head, rowStart }: Props = $props();
+	let { list, canCreate, scopeName, now, onpage, onclearfilter, onfilter, head, rowStart, onrowstart, workOf, assigneeOf, onaction }: Props = $props();
 
 	let draft = $state(""); // ui-state: the quick add's text, until it is made
 	let addInput = $state<HTMLInputElement | null>(null); // ui-state: the quick add's field, focused when it opens
+	/** The groups shown whole past their first few rows ("13 more planned"). */
+	let opened = $state<ReadonlySet<string>>(new Set()); // ui-state: which long groups show all their rows
 	const rows = $derived(list.loaded && !list.empty && !(list.error && !list.items.length));
+
+	/** Planned is the long tail: past `PEEK + 2` rows it shows its first few and "N more planned". */
+	const PEEK = 3;
+	const WEEK = 7 * 24 * 3600 * 1000;
+	const NOTES: Partial<Record<ItemStatus, string>> = {
+		needs_you: "review, answer or approve",
+		planned: "no agent yet · Start work picks one",
+	};
+
+	function shown(group: ItemGroupRows): ItemSummary[] {
+		if (group.status !== "planned" || opened.has(group.id) || group.items.length <= PEEK + 2) return group.items;
+		return group.items.slice(0, PEEK);
+	}
+
+	/** "41 · 9 this week, 7 by agents": of the done rows read so far. */
+	function doneSummary(group: ItemGroupRows): string {
+		const at = now ?? Date.now();
+		const week = group.items.filter((item) => at - Date.parse(item.updatedAt) < WEEK);
+		const byAgents = week.filter((item) => !!item.containerId).length;
+		return week.length ? `${week.length} this week${byAgents ? `, ${byAgents} by agents` : ""}` : "";
+	}
+
+	/** The group head's note: what the group asks, or what it did this week. */
+	function noteOf(group: ItemGroupRows): string | undefined {
+		return group.status === "done" ? doneSummary(group) : group.status ? NOTES[group.status] : undefined;
+	}
+
+	function showMore(group: ItemGroupRows) {
+		opened = new Set([...opened, group.id]);
+		if (group.count > group.items.length && list.nextCursor) void list.more();
+	}
 
 	function startAdd(group: ItemStatus = "planned") {
 		if (!canCreate) return;
@@ -56,7 +99,10 @@
 		if (target?.closest("input, textarea, [contenteditable='true']")) return;
 		if (list.keydown(event, { page: onpage, create: canCreate ? () => startAdd() : undefined, filter: onfilter })) {
 			event.preventDefault();
-			if (list.focused) document.getElementById(`item-${list.focused}`)?.scrollIntoView({ block: "nearest" });
+			// J/K onto a planned row past the first few opens its group, so the focus never lands on a hidden row.
+			const hidden = list.groups.find((group) => group.items.some((item) => item.key === list.focused) && !shown(group).some((item) => item.key === list.focused));
+			if (hidden) opened = new Set([...opened, hidden.id]);
+			if (list.focused) void tick().then(() => document.getElementById(`item-${list.focused}`)?.scrollIntoView({ block: "nearest" }));
 		}
 	}
 </script>
@@ -77,7 +123,8 @@
 		<div class="skeleton" aria-busy="true">
 			{#each { length: 8 } as _, i (i)}<Skeleton height={28} />{/each}
 		</div>
-	{:else if list.empty}
+	{:else if list.empty && !list.adding}
+		<!-- With nothing yet, New item (here or in the header) swaps this for the add row below. -->
 		{#if list.filtered}
 			<EmptyState title="No items match" icon="search" size="page">
 				Nothing in {scopeName} matches this filter.
@@ -92,27 +139,35 @@
 	{:else}
 		{#each list.groups as group (group.id)}
 			<section class="group" role="rowgroup" aria-label={group.label} data-items-group={group.id}>
-				<div role="row"><div role="gridcell"><GroupHead label={group.label} count={group.count}>
-					{#snippet trailing()}
-						{#if canCreate && group.id !== "done"}
-							<IconButton label={`New item in ${group.label}`} variant="bare" size={22} onclick={() => startAdd(group.id)}><Icon name="plus" class="p-i" /></IconButton>
+				<div role="row"><div role="gridcell"><div class="p-group-head" role="presentation" data-items-group-head={group.id}>
+					<span class="gh-label">{group.label}</span><span class="p-c3">{group.count}</span>
+					{#if noteOf(group)}<span class="gh-note p-c3" data-items-group-note>{group.status === "done" ? "· " : ""}{noteOf(group)}</span>{/if}
+					<span class="gh-end">
+						{#if canCreate && group.status && group.status !== "done"}
+							{@const status = group.status}
+							<IconButton label={`New item in ${group.label}`} variant="bare" size={22} onclick={() => startAdd(status)}><Icon name="plus" class="p-i" /></IconButton>
 						{/if}
 						<IconButton label={group.collapsed ? `Show ${group.label}` : `Fold ${group.label}`} variant="bare" size={22} expanded={!group.collapsed} onclick={() => list.toggleGroup(group.id)} data-items-fold={group.id}>
 							<Icon name={group.collapsed ? "chevron-right" : "chevron-down"} class="p-i" />
 						</IconButton>
-					{/snippet}
-				</GroupHead></div></div>
-				{#if list.adding === group.id}
+					</span>
+				</div></div></div>
+				{#if list.adding && list.adding === group.status}
 					<div role="row"><div role="gridcell"><form class="add" onsubmit={add}>
 						<Icon name="plus" class="p-i" />
 						<input bind:this={addInput} bind:value={draft} class="p-input" placeholder="What needs doing? ↵ to add, Esc to stop" aria-label={`New item in ${group.label}`} onkeydown={(e) => e.key === "Escape" && (list.adding = null)} data-items-add />
 					</form></div></div>
 				{/if}
 				{#if !group.collapsed}
-					{#each group.items as item (item.id)}
+					{@const visible = shown(group)}
+					{#each visible as item (item.id)}
 						{#snippet start()}{@render rowStart?.(item)}{/snippet}
 						<ItemRow
 							start={rowStart ? start : undefined}
+							onstart={onrowstart ? () => onrowstart(item) : undefined}
+							work={workOf?.(item) ?? null}
+							assignee={assigneeOf?.(item) ?? null}
+							onaction={onaction ? (tab) => onaction(item, tab) : undefined}
 							{item}
 							{now}
 							selected={list.open === item.key}
@@ -122,6 +177,11 @@
 							oncheck={() => list.selection.toggle(item.key)}
 						/>
 					{/each}
+					{#if visible.length < group.count && (visible.length < group.items.length || list.nextCursor)}
+						<div role="row"><div class="group-more" role="gridcell">
+							<Button variant="link" size="sm" loading={list.loading && opened.has(group.id)} onclick={() => showMore(group)} data-items-group-more={group.id}>{group.count - visible.length} more {group.label.toLowerCase()}</Button>
+						</div></div>
+					{/if}
 				{/if}
 			</section>
 		{/each}
@@ -178,6 +238,28 @@
 	}
 	.add input {
 		flex: 1;
+	}
+	.gh-label {
+		overflow: hidden;
+		min-width: 0;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.gh-note {
+		overflow: hidden;
+		min-width: 0;
+		font-size: var(--text-sm);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.gh-end {
+		display: flex;
+		align-items: center;
+		gap: var(--s-1);
+		margin-left: auto;
+	}
+	.group-more {
+		padding: var(--s-1) var(--s3) var(--s2);
 	}
 	.more {
 		display: flex;

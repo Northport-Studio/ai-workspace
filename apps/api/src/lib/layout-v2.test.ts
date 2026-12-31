@@ -4,7 +4,7 @@ import { SYNC_V2_PROTOCOL } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import { container, item, project } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
-import { LayoutMoves, layoutStatus, migrateProjectLayout } from "./layout-v2.ts";
+import { LayoutMoves, layoutStatus, migrateProjectLayout, resumeInterruptedMoves } from "./layout-v2.ts";
 
 let t: TestApp;
 let owner: TestUser;
@@ -101,6 +101,42 @@ describe("layout v2 move (DM24)", () => {
 	test("a project being moved is not moved twice", async () => {
 		await t.deps.db.update(project).set({ migrationState: "moving" }).where(eq(project.id, ws));
 		expect(migrateProjectLayout(t.deps, ws)).rejects.toThrow(/being moved/);
+	});
+
+	test("a move cut off by a restart is finished from the runner's journal, and the project is live on v2", async () => {
+		// The API died while the runner was applying: the row says moving, the runner has a journal half done.
+		await t.deps.db.update(project).set({ migrationState: "moving" }).where(eq(project.id, ws));
+		answer = (method) => (method === "layout.status" ? { version: 1, state: "applying", moves: 2 } : method === "layout.migrate" ? { ...moved, resumed: true } : { written: 1, skipped: 0 });
+		const [result] = await resumeInterruptedMoves(t.deps);
+		expect(result).toMatchObject({ outcome: "moved", layoutVersion: 2 });
+		// Never rehearsed or planned again: the runner finishes its saved plan.
+		expect(calls.map((c) => [c.method, !!c.params.rehearse])).toEqual([
+			["layout.status", false],
+			["layout.migrate", false],
+			["meta.write", false],
+		]);
+		expect(await row()).toEqual({ v: 2, s: "live" });
+		const [it] = await t.deps.db.select({ b: item.bundlePath }).from(item).where(eq(item.projectId, ws));
+		expect(it!.b).toBe(".yard/items/MOV-4.item");
+		// Run again: nothing is left to resume.
+		calls.length = 0;
+		expect(await resumeInterruptedMoves(t.deps)).toEqual([]);
+		expect(calls).toHaveLength(0);
+	});
+
+	test("a move cut off before the runner began leaves the project live on v1, for the next pass", async () => {
+		await t.deps.db.update(project).set({ migrationState: "paused" }).where(eq(project.id, ws));
+		answer = (method) => (method === "layout.status" ? { version: 1, state: null, moves: 0 } : { migrated: false, resumed: false, moved: 0, version: 1, bundles: {}, rehearsal: rehearsal() });
+		const [result] = await resumeInterruptedMoves(t.deps);
+		expect(result).toMatchObject({ outcome: "rolled_back", layoutVersion: 1 });
+		expect(calls.map((c) => c.method)).toEqual(["layout.status"]);
+		expect(await row()).toEqual({ v: 1, s: "live" });
+		expect(await new LayoutMoves({ ...t.deps, env: { ...t.deps.env, LAYOUT_V2_MOVE: "on" } }).candidates()).toContain(ws);
+	});
+
+	test("an upgraded install moves by itself: the default is on", async () => {
+		const { loadEnv } = await import("../env.ts");
+		expect(loadEnv({ NODE_ENV: "test" }).LAYOUT_V2_MOVE).toBe("on");
 	});
 
 	test("the background pass does nothing when off, and only rehearses in rehearse mode", async () => {

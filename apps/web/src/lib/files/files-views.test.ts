@@ -88,7 +88,7 @@ describe("rename and move", () => {
 		const client = fakeClient({ folder: async () => rows() });
 		const folder = new FolderState(() => "p", () => "shed", { client, remember });
 		await folder.load();
-		folder.startRename("shed/notes.md");
+		folder.startRename("shed/old");
 		expect(await folder.commitRename("Plan.ydoc")).toBe(false);
 		expect(folder.renaming?.error).toContain("already called");
 		expect(client.calls.some((c) => c.method === "move")).toBe(false);

@@ -1,10 +1,13 @@
 <script lang="ts">
-	import { AgentMark, agentMarkFor, Avatar, BottomSheet, Button, Checkbox, Modal, Segmented, TextArea } from "@yard/shared/ui";
+	import { AgentMark, agentMarkFor, Avatar, BottomSheet, Button, Checkbox, Modal, Segmented, type AgentAccountChoice } from "@yard/shared/ui";
+	import Composer from "#lib/composer/Composer.svelte";
+	import { composerProps } from "#lib/composer/composer.svelte.ts";
 	import type { InboxSystem, NewMessageTo } from "./inbox.svelte.ts";
 
 	/**
-	 * New message (W32): to an agent (its DM in Chat) or to people on the team (a DM with them). Sending opens the
-	 * conversation in Chat. A dialog on a desktop, a sheet on a phone.
+	 * New message (W32): to an agent (its DM in Chat) or to people on the team (a DM with them), written in the shared
+	 * composer (files, the agent to ask). Sending opens the conversation in Chat. A dialog on a desktop, a sheet on a
+	 * phone.
 	 */
 	interface Props {
 		inbox: InboxSystem;
@@ -20,8 +23,6 @@
 	let agent = $state<string | null>(null);
 	// ui-state: the people picked
 	let people = $state<Set<string>>(new Set());
-	// ui-state: the text
-	let text = $state("");
 
 	const me = $derived(inbox.deps.me()?.id);
 	const team = $derived(inbox.deps.people().filter((p) => p.id !== me));
@@ -30,8 +31,15 @@
 
 	async function send() {
 		if (!target) return;
-		if (await inbox.newMessage(target, text)) onclose();
+		if (await inbox.sendDraft(target)) onclose();
 	}
+
+	const accounts = $derived(inbox.agents.map((a): AgentAccountChoice & { id: string } => ({ id: a.accountId, agent: a.provider, account: a.label })));
+	const model = $derived.by(() => {
+		const value = accounts.find((a) => a.id === chosenAgent);
+		if (to !== "agent" || !value) return null;
+		return { value, accounts, showAccount: accounts.length > 1, onchange: (v: AgentAccountChoice) => (agent = accounts.find((a) => a.agent === v.agent && a.account === v.account)?.id ?? agent) };
+	});
 
 	function toggle(id: string) {
 		const next = new Set(people);
@@ -64,10 +72,20 @@
 				{/each}
 			{/if}
 		</div>
-		<TextArea value={text} label="Message" rows={phone ? 5 : 4} placeholder={to === "agent" ? "What should it do?" : "Write a message"} oninput={(v: string) => (text = v)} />
+		<Composer
+			{...composerProps(inbox.draft)}
+			onSubmit={() => void send()}
+			sources={inbox.workspaceOf(null) ? ["upload"] : []}
+			{model}
+			busy={inbox.draft.sending || inbox.busy}
+			ready={!!target && inbox.draft.canSend}
+			placeholder={to === "agent" ? "What should it do?" : "Write a message"}
+			label="Message"
+			submitLabel="Send"
+			autofocus
+		/>
 		<div class="foot">
 			<Button variant="ghost" onclick={onclose}>Cancel</Button>
-			<Button variant="primary" icon="send" disabled={!target || !text.trim()} loading={inbox.busy} onclick={() => void send()} data-new-message="send">Send</Button>
 		</div>
 	</div>
 {/snippet}

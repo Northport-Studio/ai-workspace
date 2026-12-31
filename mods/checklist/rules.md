@@ -1,1 +1,0 @@
-The project may have a checklist (kind `checklist.item`). When you finish something on it, tick it with `checklist.toggle`. When the person asks you to remember a to-do for the project, add it with `checklist.add` rather than writing it in a doc.

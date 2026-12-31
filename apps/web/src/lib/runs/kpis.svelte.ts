@@ -13,6 +13,8 @@ export interface KpiArgs {
 	days: number;
 	/** The kinds chosen in the filter; exactly one narrows the median tile to it. */
 	kinds: readonly RunKind[];
+	/** "Runs on": a machine's id, `web`, or null for anywhere. */
+	where?: string | null;
 }
 
 const EMPTY: TileKpis = { all: null, agent: null, deploy: null, test: null };
@@ -34,11 +36,11 @@ export class KpisState {
 	readonly days: DayRow[] = $derived.by(() => (this.kpis.agent ? dayRows(this.kpis.agent.series, todayOf(this.now())) : []));
 
 	async load(): Promise<void> {
-		const { org, project, days, kinds } = this.args();
+		const { org, project, days, kinds, where } = this.args();
 		if (!org) return;
 		const seq = ++this.#seq;
 		this.loading = true;
-		const base = { ...periodOf(days, this.now()), ...(project ? { project } : {}) };
+		const base = { ...periodOf(days, this.now()), ...(project ? { project } : {}), ...(where ? { machine: where } : {}) };
 		try {
 			const [all, agent, deploy, test] = await Promise.all([
 				this.read.kpis(org, kinds.length === 1 ? { ...base, kind: kinds[0] } : base),

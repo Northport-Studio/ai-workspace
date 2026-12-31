@@ -18,7 +18,17 @@ export interface StartChoice {
 	owner?: string;
 	/** Not yet run against the real service. */
 	experimental?: boolean;
+	/** The account's key has expired: listed ("key expired"), never chosen. */
+	expired?: boolean;
 }
+
+/** Where the menus' "Connect another account…" and "Project default…" go. */
+export function agentSettingsHrefs(org: string, projectKey: string | null | undefined): { connect: string; projectDefault: string | null } {
+	return { connect: `/${org}/settings/agents`, projectDefault: projectKey ? `/${org}/${projectKey}/settings/agents` : null };
+}
+
+/** The choices as the shared menus (`StartWork`, `ModelPicker`) take them. */
+export const menuChoices = (choices: readonly StartChoice[]) => choices.map((c) => ({ agent: c.agent, account: c.account, owner: c.owner, ...(c.expired ? { expired: true } : {}) }));
 
 /** A place work can run: null is the project's default. */
 export interface RunPlace {
@@ -28,11 +38,14 @@ export interface RunPlace {
 
 export const DEFAULT_PLACE: RunPlace = { id: null, label: "Project default" };
 
-/** The choices of the agent menu: the accounts that can run (active), each with its agent from the catalog. */
+/**
+ * The choices of the agent menu: the accounts that can run (active), each with its agent from the catalog, the one
+ * in use first; then the expired ones, flagged, so the menu can say "key expired". Pending accounts are left out.
+ */
 export function startChoices(accounts: readonly AgentAccount[], catalog: typeof AGENT_CATALOG = AGENT_CATALOG): StartChoice[] {
 	const out: StartChoice[] = [];
 	for (const account of accounts) {
-		if (account.status !== "active") continue;
+		if (account.status !== "active" && account.status !== "expired") continue;
 		const agent = catalog.find((a) => a.provider === account.provider);
 		if (!agent) continue;
 		out.push({
@@ -42,11 +55,13 @@ export function startChoices(accounts: readonly AgentAccount[], catalog: typeof 
 			model: agent.defaultModel || agent.models[0]?.id || null,
 			owner: account.workspaces.length ? account.workspaces.map((w) => w.name).join(", ") : "Yours",
 			...(agent.experimental ? { experimental: true } : {}),
+			...(account.status === "expired" ? { expired: true } : {}),
 		});
 	}
-	// The account in use for each provider first.
+	// The account in use for each provider first, the expired ones last.
 	const active = new Set(accounts.filter((a) => a.isActive).map((a) => a.id));
-	return out.sort((a, b) => Number(active.has(b.accountId)) - Number(active.has(a.accountId)));
+	const rank = (c: StartChoice) => (c.expired ? 2 : active.has(c.accountId) ? 0 : 1);
+	return out.sort((a, b) => rank(a) - rank(b));
 }
 
 /** What the start sends: the account chosen (none: the project's default), Plan first, where it runs. */
@@ -87,7 +102,7 @@ export class StartWorkState {
 			const [accounts, places] = await Promise.all([this.deps.accounts(), this.deps.places?.() ?? Promise.resolve([])]);
 			this.choices = startChoices(accounts);
 			this.places = [DEFAULT_PLACE, ...places];
-			this.choice ??= this.choices[0] ?? null;
+			this.choice ??= this.choices.find((c) => !c.expired) ?? null;
 			this.error = null;
 		} catch (err) {
 			this.error = err instanceof Error ? err.message : String(err);
@@ -97,7 +112,7 @@ export class StartWorkState {
 	}
 
 	pick(choice: { agent: string; account: string }): void {
-		this.choice = this.choices.find((c) => c.agent === choice.agent && c.account === choice.account) ?? this.choice;
+		this.choice = this.choices.find((c) => !c.expired && c.agent === choice.agent && c.account === choice.account) ?? this.choice;
 	}
 
 	pickPlace(id: string | null): void {

@@ -19,6 +19,8 @@
 		places?: { id: string | null; label: string }[];
 		place?: string | null;
 		busy?: boolean;
+		/** The sheet's title, with what it starts ("Start SHED-4"). */
+		title?: string;
 		/** Drawn in its parent's box (the design system, a phone mock). */
 		inline?: boolean;
 		onstart: () => void;
@@ -28,12 +30,17 @@
 		onclose: () => void;
 	}
 
-	let { agent, account, accounts, planFirst, places = [], place = null, busy = false, inline = false, onstart, onpick, onplanfirst, onplace, onclose }: Props = $props();
+	let { agent, account, accounts, planFirst, places = [], place = null, busy = false, title = "Start work", inline = false, onstart, onpick, onplanfirst, onplace, onclose }: Props = $props();
 
-	const groups = $derived(byAccount(accounts));
+	/** The agents shown before "Show N more agents": the first few, and the one picked. */
+	const FEW = 4;
+	let all = $state(false); // ui-state: every agent shows
+	const few = $derived(accounts.filter((c, i) => i < FEW || (c.agent === agent && c.account === account)));
+	const hidden = $derived(accounts.length - few.length);
+	const groups = $derived(byAccount(all ? accounts : few));
 </script>
 
-<BottomSheet label="Start work" title="Start work" {inline} {onclose} data-start-work-sheet>
+<BottomSheet label={title} {title} {inline} {onclose} data-start-work-sheet>
 	<div class="rows">
 		{#each groups as g (g.account)}
 			<div class="group p-c3">{g.account}{#if g.owner} · {g.owner}{/if}</div>
@@ -46,6 +53,11 @@
 				</button>
 			{/each}
 		{/each}
+		{#if !all && hidden > 0}
+			<button type="button" class="row more p-c3" onclick={() => (all = true)} data-start-work-more>
+				<Icon name="chevron-down" class="p-i" />Show {hidden} more agent{hidden === 1 ? "" : "s"}
+			</button>
+		{/if}
 		{#if planFirst !== undefined}
 			<div class="row toggle">
 				<span class="name">Plan first<span class="p-c3 hint">Approve a plan before it works</span></span>
@@ -102,6 +114,9 @@
 	}
 	.row.toggle {
 		cursor: default;
+	}
+	.row.more {
+		font-size: var(--text-sm);
 	}
 	.row.toggle:hover {
 		background: none;

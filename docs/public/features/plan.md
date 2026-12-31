@@ -1,21 +1,18 @@
 ---
 title: Plan is part of Items now
 slug: features/plan
-description: The Plan mod folded into Items. Cycles, the Backlog and the sheet import are views of Items; the calendar is its own mod.
+description: Plan is part of Items now. Cycles, the Backlog and the sheet import are views of Items; the calendar is its own app.
 section: How-to
 group: Plan in docs
 order: 15
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
-  - mods/plan/mod.json
   - packages/shared/src/mod/fold.ts
   - apps/web/src/lib/items/cross/**
-  - mods/calendar/mod.json
 ---
 
-Plan used to be a mod with its own page for cycles, goals and tasks. It is
-part of Yard now: its tasks are [items](items.md), and its page opens
-**Items**.
+Plan had its own page for cycles, goals and tasks. It is part of **Items**
+now: its tasks are [items](items.md), and the old page opens Items.
 
 ## Where things went
 
@@ -26,9 +23,10 @@ part of Yard now: its tasks are [items](items.md), and its page opens
 - **Import a sheet**: **Import CSV or TSV** in the Cycles view opens
   **Import items**. Paste the sheet, and tick **Put them in a new cycle**
   to give the rows a cycle with a start and an end.
-- **Calendar**: a mod of its own now. See [Calendar](calendar.md).
+- **Calendar**: an app of its own on the rail. See [Calendar](calendar.md).
 
-## On the Mods page
+## Old addresses
 
-Plan is listed under **Part of Yard now** on the [Mods page](../mods/mods.md).
-It can't be turned on or off, and what it held is in Items.
+Old Plan links open **Items**, and old task numbers such as `T-42` open the
+item they became. Plan is part of Yard: it is not on the [Mods
+page](../mods/mods.md) and can't be turned off.

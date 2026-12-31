@@ -19,6 +19,9 @@ describe("scales", () => {
 		expect(niceTicks(0, 97)).toEqual({ domain: [0, 100], ticks: [0, 50, 100] });
 		expect(niceTicks(-3, 9)).toEqual({ domain: [-5, 10], ticks: [-5, 0, 5, 10] });
 		expect(niceTicks(4, 4).domain).toEqual([4, 5]);
+		// Counts: no half a run on the axis.
+		expect(niceTicks(0, 1, 4, true).ticks).toEqual([0, 1]);
+		expect(yDomain([{ id: "a", label: "A", values: [0, 1] }], false, 4, true).ticks.every(Number.isInteger)).toBe(true);
 	});
 	test("y domain includes zero, and counts stacked totals", () => {
 		expect(yDomain([a, b]).domain).toEqual([0, 4]);

@@ -14,16 +14,18 @@
 		busy?: boolean;
 		onaction: (id: string) => void;
 		onclear: () => void;
+		/** Draw the floating bar; off, only the item finder (Attach to an item… from the inspector's menu). */
+		bar?: boolean;
 	}
 
-	let { bulk, count, busy = false, onaction, onclear }: Props = $props();
+	let { bulk, count, busy = false, onaction, onclear, bar = true }: Props = $props();
 
 	const actions = $derived(BULK_ACTIONS(busy || !!bulk.busy));
 	const text = $derived(bulk.busy === "zip" ? `Zipping ${count}…` : bulk.busy === "attach" ? "Attaching…" : `${count} selected`);
 	const items = $derived(bulk.choices.map((c) => ({ id: c.id, label: c.title || c.key, type: c.key, icon: "circle-dot" as const })));
 </script>
 
-<BulkBar {count} {text} {actions} placement="float" {onaction} {onclear} data-files-bulk="" />
+{#if bar}<BulkBar {count} {text} {actions} placement="float" {onaction} {onclear} data-files-bulk="" />{/if}
 
 <Palette
 	open={bulk.choosing}

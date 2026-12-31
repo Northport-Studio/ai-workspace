@@ -11,6 +11,7 @@
 	import { clockTime } from "#lib/chat/feed.ts";
 	import Composer from "#lib/composer/Composer.svelte";
 	import { composerProps } from "#lib/composer/composer.svelte.ts";
+	import { composerLinks, composerModel } from "#lib/composer/sources.svelte.ts";
 	import type { AgentDmSystem } from "./agent-dm.svelte.ts";
 
 	interface Props {
@@ -152,7 +153,7 @@
 	{/if}
 
 	<div class="send">
-		<Composer {...composerProps(dm.composer)} {placeholder} label="Message the agent" sources={["upload"]} sendOn={dm.modEnter ? "mod-enter" : "enter"} busy={dm.composer.sending || dm.compaction.running} onSubmit={() => void dm.send().then((ok) => ok && (atBottom = true))}>
+		<Composer {...composerProps(dm.composer)} {placeholder} label="Message the agent" sources={["upload", "link"]} objects={composerLinks(dm.composer).props} model={composerModel().props} sendOn={dm.modEnter ? "mod-enter" : "enter"} busy={dm.composer.sending || dm.compaction.running} onSubmit={() => void dm.send().then((ok) => ok && (atBottom = true))}>
 			{#snippet tools()}
 				{#if dm.dictation.supported}<IconButton label={dm.dictation.listening ? "Stop dictation" : "Dictate"} active={dm.dictation.listening} onclick={() => dm.dictate()}><Icon name="mic" size={16} /></IconButton>{/if}
 				{#if dm.canCapture}<IconButton label="Attach a screenshot" onclick={() => void dm.capture()}><Icon name="monitor" size={16} /></IconButton>{/if}

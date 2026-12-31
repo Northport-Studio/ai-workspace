@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { BottomSheet, Breadcrumbs, Icon, IconButton, PageShell } from "@yard/shared/ui";
-	import FilesSidebar, { type FilesAt, type SidebarFolder, type SidebarProject, type SidebarRepo } from "./FilesSidebar.svelte";
+	import FilesSidebar, { type FilesAt, type SidebarFolder, type SidebarMore, type SidebarProject, type SidebarRepo } from "./FilesSidebar.svelte";
 	import type { FilesCrumb } from "./listing.ts";
 
 	/**
@@ -28,6 +28,7 @@
 		trayHref = null,
 		trayCount = null,
 		phone = false,
+		more = {},
 		actions,
 		children,
 	}: {
@@ -50,6 +51,8 @@
 		trayCount?: number | null;
 		/** A phone's width: one column, the folders in a sheet. */
 		phone?: boolean;
+		/** The column's head, objects, machines and org groups. */
+		more?: SidebarMore;
 		actions?: Snippet;
 		children: Snippet;
 	} = $props();
@@ -59,7 +62,7 @@
 </script>
 
 {#snippet side()}
-	<FilesSidebar {title} {rootHref} {folders} {projects} {repos} {historyHref} {trashHref} {trashCount} {conflictsHref} {conflictsCount} {recentHref} {starredHref} {trayHref} {trayCount} {at} />
+	<FilesSidebar {title} {rootHref} {folders} {projects} {repos} {historyHref} {trashHref} {trashCount} {conflictsHref} {conflictsCount} {recentHref} {starredHref} {trayHref} {trayCount} {at} {more} />
 {/snippet}
 
 <div class={["files-page", { phone }]} data-files-page={at} data-phone={phone || undefined}>

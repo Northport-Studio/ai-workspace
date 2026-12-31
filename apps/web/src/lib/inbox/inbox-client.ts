@@ -1,7 +1,7 @@
 /**
  * What the Inbox needs from the API (plan W, W27–W33), behind one interface so the systems test without a server.
  */
-import type { ConversationDto, ConversationMessageDto, InboxBulk, InboxFolder, InboxList, InboxMessage, InboxQuery, InboxReply, InboxRule, InboxRuleCreate, InboxRulePreviewResult, InboxSource, InboxSourceCreate, InboxThread, InboxThreadDetail, InboxThreadPatch, Snooze } from "@yard/shared/contract";
+import type { ConversationDto, ConversationMessageDto, InboxBulk, ItemSummary, InboxFolder, InboxList, InboxMessage, InboxQuery, InboxReply, InboxRule, InboxRuleCreate, InboxRulePreviewResult, InboxSource, InboxSourceCreate, InboxThread, InboxThreadDetail, InboxThreadPatch, Snooze } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 
 export type EntryAction = "read" | "unread" | "archive" | "unarchive" | "unsnooze";
@@ -20,7 +20,14 @@ export interface InboxClient {
 	links(thread: string, add: string[], remove: string[]): Promise<InboxThread>;
 	chat(thread: string): Promise<{ conversationId: string }>;
 	messages(conversationId: string): Promise<ConversationMessageDto[]>;
-	post(conversationId: string, body: string): Promise<ConversationMessageDto>;
+	/** `attachments`: workspace paths of the files sent with it. */
+	post(conversationId: string, body: string, attachments?: string[]): Promise<ConversationMessageDto>;
+	/** The org's open channels, for Share to chat. */
+	channels(org: string): Promise<ConversationDto[]>;
+	/** The item a thread is about (its status for the Issue status field); null when it is gone. */
+	item(org: string, ref: string): Promise<Pick<ItemSummary, "id" | "key" | "title" | "status" | "agentState" | "assigneeAgentId"> | null>;
+	/** The org's items, latest first, for the Link to… picker. */
+	items(org: string): Promise<ItemSummary[]>;
 	folders(org: string): Promise<InboxFolder[]>;
 	addFolder(org: string, name: string, shared: boolean): Promise<InboxFolder>;
 	patchFolder(id: string, body: { name?: string; position?: number }): Promise<InboxFolder>;
@@ -64,7 +71,10 @@ export const apiInboxClient: InboxClient = {
 	links: (thread, add, remove) => unwrap(api.POST("/v1/inbox/{thread}/links", { params: { path: { thread } }, body: { add, remove } })),
 	chat: (thread) => unwrap(api.POST("/v1/inbox/{thread}/chat", { params: { path: { thread } } })),
 	messages: async (id) => (await unwrap(api.GET("/v1/conversations/{id}/messages", { params: { path: { id }, query: { limit: 50 } } }))).messages,
-	post: (id, body) => unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id } }, body: { body, attachments: [], alsoInChannel: false } })),
+	post: (id, body, attachments = []) => unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id } }, body: { body, attachments, alsoInChannel: false } })),
+	channels: async (org) => (await unwrap(api.GET("/v1/orgs/{org}/conversations", { params: { path: { org }, query: { kind: "channel", archived: "false" } } }))).filter((c) => c.kind === "channel"),
+	items: async (org) => (await unwrap(api.GET("/v1/orgs/{org}/items", { params: { path: { org }, query: { limit: 100, group: "none" } } }))).items,
+	item: async (org, ref) => (await unwrap(api.GET("/v1/orgs/{org}/items/{ref}", { params: { path: { org, ref }, query: {} } }))).item?.item ?? null,
 	folders: async (org) => (await unwrap(api.GET("/v1/orgs/{org}/inbox/folders", { params: { path: { org } } }))).folders,
 	addFolder: (org, name, shared) => unwrap(api.POST("/v1/orgs/{org}/inbox/folders", { params: { path: { org } }, body: { name, shared } })),
 	patchFolder: (id, body) => unwrap(api.PATCH("/v1/inbox/folders/{id}", { params: { path: { id } }, body })),

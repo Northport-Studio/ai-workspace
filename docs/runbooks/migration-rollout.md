@@ -28,7 +28,7 @@ Clear the blockers of an org before you turn it on. A failed job is retried with
 
 ## 2. Staged enablement per org
 
-The instance setting `LAYOUT_V2_MOVE` (`off`, `rehearse` or `on`) works as a kill switch. Each org flag overrides it:
+The instance setting `LAYOUT_V2_MOVE` (`off`, `rehearse` or `on`; `on` by default, so an upgrade moves every project by itself) works as a kill switch. Each org flag overrides it:
 
 | `LAYOUT_V2_MOVE` | Org flag | What the background pass does for the org |
 | --- | --- | --- |
@@ -37,7 +37,9 @@ The instance setting `LAYOUT_V2_MOVE` (`off`, `rehearse` or `on`) works as a kil
 | `rehearse` or `on` | `off` | rehearses only, and the owner's Move button is refused (`409 migration_off`) |
 | `rehearse` or `on` | none | follows `LAYOUT_V2_MOVE` |
 
-The suggested order:
+Before a staged rollout, `bun apps/api/src/lib/migrate/cli.ts check` (or `GET /v1/admin/migrations/check`) lists every old table's rows and where they go, and what the upgrade cannot place (each kept in `legacy_archive`).
+
+The suggested order, for an operator who wants it staged instead:
 
 1. Set `LAYOUT_V2_MOVE=rehearse` for the whole instance.
 2. Turn orgs on one at a time:

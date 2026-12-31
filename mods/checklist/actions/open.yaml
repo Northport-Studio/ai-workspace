@@ -1,8 +1,0 @@
-steps:
-  - type: query
-    id: items
-    kind: checklist.item
-    where: { Status.state: todo }
-    limit: 100
-  - type: return
-    value: $items

@@ -4,7 +4,7 @@
 	 * accounts (nobody grants another person's), and the org's secrets by name only. Stateless.
 	 */
 	import type { AgentAccount, SecretNameView } from "@yard/shared/contract";
-	import { Icon } from "@yard/shared/ui";
+	import { AgentMark, agentMarkFor, Icon } from "@yard/shared/ui";
 	import type { Runner } from "#lib/state/runners.svelte.ts";
 	import type { Grants } from "./new-project.ts";
 
@@ -19,7 +19,6 @@
 	}
 
 	let { runners, accounts, secrets, grants, runnerId, ongrant }: Props = $props();
-	const initials = (s: string) => s.slice(0, 2).replace(/^./, (c) => c.toUpperCase());
 </script>
 
 <section class="p-formsec" aria-label="Access to org resources" data-new-project-grants>
@@ -48,7 +47,7 @@
 				<div class="p-row p-row-tight">
 					<label class="p-check">
 						<input type="checkbox" checked={on} onchange={(e) => ongrant("agentAccounts", a.id, e.currentTarget.checked)} />
-						<span class={["p-box", on && "on"]}></span><span class={["p-avatar agent sm", `ag-${a.provider}`]} aria-hidden="true">{initials(a.provider)}</span><span class="p-ell">{a.label}</span>
+						<span class={["p-box", on && "on"]}></span><AgentMark {...agentMarkFor(a.provider)} size="sm" aria-hidden="true" /><span class="p-ell">{a.label}</span>
 						{#if a.isActive}<span class="p-c3">default</span>{/if}
 					</label>
 				</div>

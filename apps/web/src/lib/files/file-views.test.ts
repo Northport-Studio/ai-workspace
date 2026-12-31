@@ -1,19 +1,12 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { join } from "node:path";
 import { run } from "@yard/shared/view";
-import { checkModFiles } from "@yard/shared/mod";
+import { syncFeedbackFileView } from "#lib/feedback/file-view.ts";
 import { ViewRegistry } from "#lib/views/registry.svelte.ts";
 import { fileSlotContext } from "./file-views.ts";
 import { toRow } from "./listing.ts";
 
-/* W10 gaps step 4: the `files.view` slot in Files, exercised end to end by the Feedback mod's file view. */
-
-const MOD = fileURLToPath(new URL("../../../../../mods/feedback", import.meta.url));
-const read = (path: string) => readFileSync(join(MOD, path), "utf8");
-const parse = (_path: string, text: string) => JSON.parse(text);
+/* W10 gaps step 4: the `files.view` slot in Files, exercised end to end by Feedback's file view (core since D5). */
 
 describe("the files.view slot", () => {
 	const row = toRow({ path: "site/index.html", name: "index.html", dir: false, size: 120, mtimeMs: 0 } as never);
@@ -25,22 +18,22 @@ describe("the files.view slot", () => {
 		expect(fileSlotContext(row, null)).toBeNull();
 	});
 
-	test("Feedback declares a file view that checks and fits the slot", () => {
-		const manifest = JSON.parse(read("mod.json")) as { views: string[] };
-		expect(manifest.views).toContain("views/file.json");
-		const files = Object.fromEntries(["mod.json", ...manifest.views].map((p) => [p, read(p)]));
-		const checked = checkModFiles(files, parse, "feedback", { shipped: true });
-		expect(checked.problems.filter((p) => p.path.startsWith("views/file.json"))).toEqual([]);
-
+	test("Feedback's file view checks, fits the slot, and goes while Feedback is off", () => {
 		const registry = new ViewRegistry();
-		registry.register("feedback", JSON.parse(read("views/file.json")));
+		// `register` checks the view: a broken one throws.
+		syncFeedbackFileView(true, registry);
 		const [entry] = registry.forSlot("files.view");
 		expect(entry?.key).toBe("feedback/file");
+		// Core: the slot keeps its picks in the browser, not in a Feedback mod's cache (`/mods/feedback/kv`, a 404).
+		expect(entry?.core).toBe(true);
 		expect(registry.forSlot("entity.hover")).toEqual([]);
 
 		// It draws for a file in Files (the entity the host passes), not for anything else.
 		const when = (entry!.view.body[0] as { when?: string }).when!;
 		expect(run(when, { $entity: fileSlotContext(row, "ws1")!.entity })).toBe(true);
 		expect(run(when, { $entity: { kind: "feedback" } })).toBe(false);
+
+		syncFeedbackFileView(false, registry);
+		expect(registry.forSlot("files.view")).toEqual([]);
 	});
 });

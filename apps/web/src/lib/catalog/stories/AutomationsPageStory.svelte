@@ -5,6 +5,7 @@
 	import type { AppLogView } from "#lib/apps/app-logs.svelte.ts";
 	import AutomationInspector from "#lib/automations/AutomationInspector.svelte";
 	import AutomationsList from "#lib/automations/AutomationsList.svelte";
+	import { medianSeconds, runBars } from "#lib/automations/automations.svelte.ts";
 	import MoveAutomationDialog from "#lib/automations/MoveAutomationDialog.svelte";
 	import RunInputsForm from "#lib/automations/RunInputsForm.svelte";
 
@@ -78,8 +79,6 @@
 		finishedAt: status === "running" || status === "waiting" ? null : at(-42 - i * 60 * 20 + secs / 60),
 	});
 	const RUNS: AutomationRun[] = [run(0, "waiting", 0), run(1, "passed", 74), run(2, "passed", 66), run(3, "failed", 31), run(4, "passed", 80), run(5, "passed", 71)];
-	const SECONDS = [62, 70, 58, 81, 31, 77, 69, 74, 90, 66, 72, 30, 80, 74];
-	const CHART = { x: SECONDS.map((_, i) => `Dec ${17 + i}`), seconds: SECONDS, failed: [4, 11] };
 
 	// Hosted app (A72)
 	const RUNNERS: RunnerTile[] = [
@@ -132,10 +131,10 @@
 </script>
 
 {#if kind === "AutomationsList"}
-	<AutomationsList automations={LIST} selected={RELEASE.id} {now} loading={state === "loading"} onselect={noop} onrun={noop} ontoggle={noop} />
+	<AutomationsList groups={[{ project: null, automations: LIST }]} selected={RELEASE.id} {now} loading={state === "loading"} onselect={noop} onrun={noop} ontoggle={noop} />
 {:else if kind === "AutomationInspector"}
 	<div style="width: 400px; height: 860px; display: flex">
-		<AutomationInspector automation={RELEASE} runs={state === "no runs" ? [] : RUNS} chart={state === "no runs" ? { x: [], seconds: [], failed: [] } : CHART} ownerName="Henrik" runnerName="the project's computer" filesHref="#" {now} onrun={noop} ontest={noop} ontoggle={noop} onmove={noop} onclose={noop} />
+		<AutomationInspector automation={RELEASE} runs={state === "no runs" ? [] : RUNS} bars={state === "no runs" ? [] : runBars(RUNS)} median={state === "no runs" ? null : medianSeconds(RUNS)} ownerName="Henrik" runnerName="the project's computer" filesHref="#" {now} onrun={noop} ontest={noop} ontoggle={noop} onmove={noop} onclose={noop} />
 	</div>
 {:else if kind === "RunInputsForm"}
 	<RunInputsForm automation={RELEASE} values={{ since: state === "missing" ? "" : "v1.3.0", tone: "plain", dry: false }} test={true} error={state === "missing" ? "Fill in Since tag." : null} onvalue={noop} ontest={noop} onsubmit={noop} onclose={noop} />

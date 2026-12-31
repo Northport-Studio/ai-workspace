@@ -121,21 +121,19 @@ describe("shell frame", () => {
 		expect(frame.sidebarOpen).toBe(true);
 	});
 
-	test("the sidebar mod off (featuresOff has sidebar): no sidebar, docked or flyout, and Mod+\\ does nothing", () => {
-		let width = 1440;
+	test("features off (spec D5): preview goes, the sidebar always stays and Mod+\\ still folds it", () => {
+		const width = 1440;
 		const frame = new ShellFrame({ prefs: prefs(), storage: memory(), width: () => width });
-		expect(frame.parts).toMatchObject({ sidebar: true, composer: true, preview: true });
-		frame.setFeaturesOff(["sidebar", "composer"]);
-		expect(frame.parts).toMatchObject({ sidebar: false, composer: false, preview: true });
-		expect(frame.sidebarDocked).toBe(false);
+		expect(frame.parts).toEqual({ preview: true });
+		frame.setFeaturesOff(["preview", "calendar"]);
+		expect(frame.parts).toEqual({ preview: false });
+		expect(frame.featuresOff.has("calendar")).toBe(true);
+		expect(frame.sidebarDocked).toBe(true);
 		frame.toggleSidebar();
-		expect(frame.sidebarOpen).toBe(true);
-		width = 1000;
+		expect(frame.sidebarOpen).toBe(false);
 		frame.toggleSidebar();
-		expect(frame.flyout).toBe(false);
-		expect(frame.sidebarShown).toBe(false);
 		frame.setFeaturesOff([]);
-		width = 1440;
+		expect(frame.parts).toEqual({ preview: true });
 		expect(frame.sidebarDocked).toBe(true);
 	});
 

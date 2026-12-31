@@ -5,23 +5,23 @@ description: Keep your own entries, share some with the project, and see cycle k
 section: How-to
 group: Plan in docs
 order: 16
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
-  - mods/calendar/**
   - apps/web/src/lib/calendar/**
+  - apps/web/src/routes/(app)/[[]org]/[[]scope]/calendar/**
+  - apps/api/src/v1/calendar.ts
   - apps/api/src/lib/calendar.ts
 ---
 
 # Calendar
 
-**Calendar** is a [mod by Yard](../mods/by-yard.md) of its own. It was part
-of Plan, and stayed a mod when Plan folded into [Items](items.md). Open it
-from **Calendar** in the sidebar, in a project. It shows a week or a month.
+**Calendar** is part of Yard. Open it from **Calendar** on the rail, in a
+project, at `/<org>/<KEY>/calendar`. It shows a week or a month.
 On it you find:
 
 - **Your entries.** Add one with **Entry**, or by clicking a day. An entry is
   private: only you see it, in the calendar, in search and in links. Tick
-  **Share with workspace** and everyone in the project sees it, though only
+  **Share with project** and everyone in the project sees it, though only
   you can change it.
 - **Key dates** of the project's cycles and events, such as COB, Onward,
   Code freeze and End. Cycles are in [Items](items.md).
@@ -36,7 +36,7 @@ doc and the calendar follows.
 
 **Previous**, **Today** and **Next** move through the weeks or months.
 **View** switches between **Week** and **Month**. **Show** filters what you
-see: **All**, **Mine** (your entries and due dates) or **Workspace** (shared
+see: **All**, **Mine** (your entries and due dates) or **Project** (shared
 entries and key dates).
 
 ## Mentions link both ways
@@ -47,13 +47,18 @@ shows to people who may see the entry, so a private entry stays private.
 
 ## On a phone
 
-The week becomes a list of days. The month is a grid with a dot for each
-day that has something, and tapping a day opens its week.
+Calendar is in the **More** sheet. The week becomes a list of days, one
+under the other, each with its entries, key dates and due dates. The month
+is a grid with a dot for each day that has something; tapping a day opens
+its week. **Entry** opens the new entry form full width, and the cycle key
+dates show in the day they fall on.
 
 Google Calendar sync is not available yet.
 
 ## Turning it off
 
-Calendar is on by default. Turn it off on the [Mods page](../mods/mods.md)
-and it leaves the sidebar; its address then says the mod is off and links
-to it.
+Calendar is on by default. Turn it off for the organization or for one
+project in **Settings › Features** (see [Features you can turn
+off](features.md)). It leaves the rail and the phone's **More** sheet, its
+address says it is off and links to the switch, and your entries are kept
+until it is on again.

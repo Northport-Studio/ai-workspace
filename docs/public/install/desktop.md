@@ -4,7 +4,7 @@ slug: install/desktop
 description: Use your own Mac or Windows PC as one of your Yard machines, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/runner/src/cli/connect.ts
   - apps/desktop/src/**
@@ -35,36 +35,35 @@ under the buttons is the version they download and the day it was released.
 
 ## Download and set up
 
-1. In **Get started**, the **Computer** step (before signing in to an AI)
-   offers the download for your system (it is listed first). Or find it
-   later under **Settings → Machines → Add a machine** (**download Yard for
-   desktop**), or [at the top of this page](#download).
-2. Open the app and press **Sign in to Yard**. Your browser opens; confirm
-   the code there. No account yet? Make one on the same page.
-3. **Get this computer ready.** First choose how workspaces run: **With
-   containers** (recommended) or **Without containers** (see
-   [below](#modes)). The app then checks what the computer has: room to
-   work, free disk space, Git, and with containers a container engine (on
-   Windows also WSL 2 and virtualization), without them Python 3. Anything
-   missing has an **Install** button. Nothing is installed until you press
-   it, and your computer may ask once for an administrator.
-4. **Choose a folder** for your projects (`~/.yard` on a Mac,
-   `%USERPROFILE%\yard` on Windows unless you pick another) and press
-   **Connect this computer**. Your browser opens on the connect page: check
-   that it shows the code the app shows, and choose what the computer may
-   do. It always gets the `yard` command line, acting as you (**Use Yard
-   from its terminal**). Turn on **Run workspaces and agents' commands on
-   it**, then under **Who can use it** pick **Only me** (your own computer,
-   in every organization you are in) and, if you are an owner or admin,
-   **Share with** an organization whose members may put projects on it;
-   **Allow it in** lets the projects you pick send it remote runs. Press
-   **Connect**. Nothing is copied: the app gets what it needs from Yard
-   (the same as `yard connect` in a terminal), sets the computer up and
-   starts it in the background.
-5. Back in the browser, **Get started** sees the computer online and goes
-   on to **AI**: sign in to Claude, ChatGPT or Cursor on this computer. The
-   app's setup screen shows the same order. Outside Get started, create a
-   project on it in Yard and work as usual.
+1. Download the app [at the top of this page](#download) (also under
+   **Settings → Machines → Add a machine** and on the **This computer** step
+   of **New organization**) and open it. It says **Yard is installed**.
+2. Press **Connect**. Your browser opens on the connect page with a code:
+   check that it matches the one the app shows. No account yet? Make one on
+   the same page; you come back to the code after confirming your email.
+3. Choose what the computer may do. It always gets the `yard` command line,
+   acting as you (**Use Yard from its terminal**). **Keep projects and run
+   agents on it** is on, with **Who can use it** set to **Only me** (your own
+   computer, in every organization you are in). If you are an owner or
+   admin, **Share with** an organization lets its members put projects on
+   it; **Allow it in** lets the projects you pick send it remote runs. Press
+   **Connect**. Nothing is copied by hand: the app gets what it needs from
+   Yard (the same as `yard connect` in a terminal), sets the computer up in
+   its data folder (`~/.yard` on a Mac, `%USERPROFILE%\yard` on Windows)
+   and starts it in the background. The page then offers **Set up your
+   organization** (or **Open Yard** when you are in one already).
+4. **Getting this computer ready** shows only when setup needs something
+   the computer lacks, most often Docker. Agents run **With containers** by
+   default (see [below](#modes)). The list checks room to work, free disk
+   space, Git and a container engine (on Windows also WSL 2 and
+   virtualization); anything missing or stopped has an **Install** or
+   **Start** button. Nothing is installed until you press it, and your
+   computer may ask once for an administrator. Then press **Finish setting
+   up**.
+5. In the browser, [New organization](../getting-started.md#set-up-your-organization)
+   shows this computer as **Connected**: name your organization and its
+   first project, optionally sign in to an agent, and the project is made on
+   this computer. No GitHub, hosting or backups are needed to start.
 
 ## Run it from the app {#run}
 

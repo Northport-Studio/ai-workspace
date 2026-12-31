@@ -13,7 +13,7 @@ import type { BlockHandles, EditorHost } from "./block-handles.svelte.ts";
 import type { ReferenceOption, ReferenceScope } from "./reference-shown.ts";
 
 export interface SlashOption {
-	id: TextKind | "divider" | "schema" | "attach" | "ref-block" | "ref-repo" | `blocks:${BlockItem}` | `view:${string}`;
+	id: TextKind | "divider" | "schema" | "attach" | "ref-block" | "ref-repo" | "ref-object" | "mention" | `blocks:${BlockItem}` | `view:${string}`;
 	label: string;
 	glyph: string;
 	/** A doc's Blocks: a line saying what it is. */
@@ -126,6 +126,7 @@ export class EditorMenus {
 
 	readonly slashOptions = $derived.by((): SlashOption[] => {
 		const { page, canReference, canAttach } = this.#host;
+		const offers = this.#host.references?.offers ?? { blocks: true, repos: true };
 		const query = this.slash?.query.trim().toLowerCase() ?? "";
 		const all: SlashOption[] = [
 			...(page && canReference ? BLOCK_ITEMS.map((item) => ({ id: `blocks:${item.id}` as const, label: item.label, glyph: item.glyph, description: item.description, section: "Blocks" as const, ...(item.badge ? { badge: item.badge } : {}) })) : []),
@@ -138,15 +139,17 @@ export class EditorMenus {
 			...(canAttach ? [{ id: "attach" as const, label: "Image or file", glyph: "+" }] : []),
 			...(canReference
 				? [
-						{ id: "ref-block" as const, label: "Reference a block…", glyph: "↗" },
-						{ id: "ref-repo" as const, label: "Mention a repository…", glyph: "@" },
+						...(offers.objects ? [{ id: "ref-object" as const, label: "Embed an object…", glyph: "◫", description: "An item, prototype, file or run, shown live" }] : []),
+						...(offers.people ? [{ id: "mention" as const, label: "Mention a person or agent…", glyph: "@" }] : []),
+						...(offers.blocks ? [{ id: "ref-block" as const, label: "Reference a block…", glyph: "↗" }] : []),
+						...(offers.repos ? [{ id: "ref-repo" as const, label: "Mention a repository…", glyph: "@" }] : []),
 					]
 				: []),
 		];
 		// A doc's own picker covers images and files: "Image or file" would only upload around the library.
 		const inDoc = page ? all.filter((option) => option.id !== "attach" && option.id !== "ref-block") : all;
 		// After other text on the line only a mention fits: the rest would turn the whole line into something else.
-		const shown = this.slash?.pos === null ? inDoc.filter((option) => option.id === "ref-repo") : inDoc;
+		const shown = this.slash?.pos === null ? inDoc.filter((option) => option.id === "ref-repo" || option.id === "mention") : inDoc;
 		return query ? shown.filter((option) => option.label.toLowerCase().includes(query)) : shown;
 	});
 
@@ -184,11 +187,11 @@ export class EditorMenus {
 		const doc = instance.state.doc;
 		if (open.pos === null) {
 			// After other text: only the "/…" goes, and the mention is put where it was.
-			if (option.id !== "ref-repo") return;
+			if (option.id !== "ref-repo" && option.id !== "mention") return;
 			const tr = new Transform(doc);
 			tr.delete(open.from, open.to);
 			if (!apply({ tr, pos: open.from }, false)) return;
-			this.openPicker("repo", { kind: "range", from: open.from, to: open.from, inline: true }, { left: open.left, top: open.top });
+			this.openPicker(option.id === "mention" ? "kind:person" : "repo", { kind: "range", from: open.from, to: open.from, inline: true }, { left: open.left, top: open.top });
 			return;
 		}
 		const paragraph = doc.nodeAt(open.pos);
@@ -245,11 +248,12 @@ export class EditorMenus {
 			const line = instance.state.doc.nodeAt(open.pos);
 			if (line) this.openPicker(`kind:${item}`, { kind: "replace", pos: open.pos, node: line, inline: false }, { left: open.left, top: open.top });
 			return;
-		} else if (option.id === "ref-block" || option.id === "ref-repo") {
+		} else if (option.id === "ref-block" || option.id === "ref-repo" || option.id === "ref-object" || option.id === "mention") {
 			// The line is emptied now; what is picked takes its place.
 			if (!apply({ tr, pos }, false)) return;
 			const line = instance.state.doc.nodeAt(open.pos);
-			if (line) this.openPicker(option.id === "ref-block" ? "block" : "repo", { kind: "replace", pos: open.pos, node: line, inline: option.id === "ref-repo" }, { left: open.left, top: open.top });
+			const scope = ({ "ref-block": "block", "ref-repo": "repo", "ref-object": "kind:object", mention: "kind:person" } as const)[option.id];
+			if (line) this.openPicker(scope, { kind: "replace", pos: open.pos, node: line, inline: option.id === "ref-repo" || option.id === "mention" }, { left: open.left, top: open.top });
 			return;
 		} else if (option.id !== "attach" && option.id !== "paragraph") {
 			const turned = turnInto(tr.doc, open.pos, option.id as TextKind);
@@ -288,8 +292,10 @@ export class EditorMenus {
 		const references = this.#host.references;
 		if (!open || !references) return [];
 		const query = open.query.trim().toLowerCase();
-		const all = references.options("any");
-		const matches = query ? all.filter((option) => option.title.toLowerCase().includes(query)) : all;
+		// A host that searches itself (the org's objects) answers the words; the others are filtered here.
+		const searched = references.search?.("any", open.query) ?? null;
+		const all = searched ?? references.options("any");
+		const matches = query && !searched ? all.filter((option) => option.title.toLowerCase().includes(query)) : all;
 		// "@16 Dec", "@tomorrow", "@2026-12-16": the day first, linking to the calendar (`[[date:…]]`).
 		const day = query ? readDay(open.query) : null;
 		const date: ReferenceOption[] = day ? [{ id: `date:${day}`, kind: "date", title: dayLabel(day), meta: day, group: "Date", ref: { kind: "date", target: day, title: dayLabel(day) } }] : [];

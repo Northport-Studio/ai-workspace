@@ -176,7 +176,7 @@
 			<a href="/design-system" class="rounded-(--r-3) px-[10px] py-[6px] text-(length:--text-sm)/(--lh) {!pickedName && !sectionId ? 'bg-(--press) text-fg' : 'text-(--text-2) hover:bg-(--hover) hover:text-fg'}">Overview</a>
 			{#each filtered as { section, items } (section.id)}
 				<div class="mt-2 flex flex-col gap-px">
-					<a href="/design-system?section={section.id}" class="px-[10px] py-1 text-(length:--text-sm)/(--lh) font-medium {sectionId === section.id && !pickedName ? 'text-fg' : 'text-(--text-2) hover:text-fg'}">{section.title}</a>
+					<a href="/design-system?section={section.id}" class="flex min-h-7 items-center px-[10px] text-(length:--text-sm)/(--lh) font-medium {sectionId === section.id && !pickedName ? 'text-fg' : 'text-(--text-2) hover:text-fg'}">{section.title}</a>
 					{#each items as item (item.name)}
 						<a
 							href="/design-system?c={encodeURIComponent(item.name)}"

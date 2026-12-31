@@ -1,11 +1,17 @@
 <script lang="ts">
-	/* Org → Machines (O20): the machines table, the policy, the backup strip, or one machine's detail. Stateless: the system is `./machines.svelte.ts`. */
+	/*
+	 * Org → Machines (O20; Pane round-3 settings-machines.html): low-space alerts with what to do, the machines table
+	 * (owner, storage, what it keeps, live status, a row menu), the policy, the backup strip with its price, or one
+	 * machine's detail. Stateless: the system is `./machines.svelte.ts`.
+	 */
 	import { onMount } from "svelte";
-	import { Alert, Badge, Button, ConfirmDialog, Icon, Meter, Select, Skeleton, StatusDot, Switch } from "@yard/shared/ui";
+	import { Alert, Badge, Button, ConfirmDialog, Icon, IconButton, Menu, MenuDivider, MenuItem, Meter, Select, Skeleton, StatusDot, Switch } from "@yard/shared/ui";
+	import { goto } from "$app/navigation";
+	import { relativeTime } from "#lib/workspace/time.ts";
 	import AddMachineDialog from "./AddMachineDialog.svelte";
 	import KeepProjectsDialog from "./KeepProjectsDialog.svelte";
 	import MachineDetail from "./MachineDetail.svelte";
-	import { diskText, diskUsed, FILL_OPTIONS, KEEP_DAYS_OPTIONS, MODE_OPTIONS, type MachinesSystem, STATUS, WARN_OPTIONS, whoseText } from "./machines.svelte.ts";
+	import { diskText, diskUsed, FILL_OPTIONS, KEEP_DAYS_OPTIONS, MODE_OPTIONS, type MachineRow, type MachinesSystem, STATUS, WARN_OPTIONS, whoseText } from "./machines.svelte.ts";
 
 	interface Props {
 		system: MachinesSystem;
@@ -18,6 +24,10 @@
 	$effect(() => system.land());
 
 	const icon = (kind: string) => (kind === "phone" ? "smartphone" : kind === "box" ? "box" : "monitor");
+	// ui-state: which row's menu is open, and the button it hangs off
+	let menu = $state<{ machine: MachineRow; anchor: HTMLElement } | null>(null);
+	/** The Status column: the state, and when an offline machine was last seen. */
+	const statusText = (m: MachineRow) => (!m.online && m.lastSeenAt && m.status === "offline" ? `Seen ${relativeTime(m.lastSeenAt)}` : STATUS[m.status].label);
 </script>
 
 <div class="p-settings" data-org-section="machines">
@@ -40,45 +50,67 @@
 		{/if}
 		{#each system.lowSpace as m (m.id)}
 			<Alert tone={m.status === "stopped" ? "danger" : "warning"} title={m.status === "stopped" ? `${m.name} stopped taking copies` : `${m.name} is low on space`} data-low-space={m.name}>
-				{diskText(m)}, below the {system.policy?.warnGb} GB the organization warns at.{m.status === "stopped" ? " New copies wait until there is space." : ""}
+				{diskText(m)}, below the {system.policy?.warnGb} GB the organization warns at.{m.primary ? " It is a primary, so it keeps a full copy." : ""}{m.status === "stopped" ? " New copies wait until there is space." : ""}
+				{#snippet action()}
+					<Button size="sm" href={system.filesHref}>Show largest files</Button>
+					{#if m.canManage && m.mode !== "on_demand"}<Button size="sm" disabled={system.busy === `mode:${m.id}`} onclick={() => system.setMode(m, "on_demand")} data-make-on-demand>Make on demand</Button>{/if}
+				{/snippet}
 			</Alert>
 		{/each}
 
 		<section class="p-setgroup" aria-labelledby="mc-machines">
 			<div class="p-setgroup-head">
 				<h2 id="mc-machines">Machines</h2>
-				<span class="p-c3">{system.primaries.length ? `${system.primaries.length} keep${system.primaries.length === 1 ? "s" : ""} a copy of every project` : "None keeps a copy yet: set one to Full copy"}</span>
-				<span class="p-ml-auto"><Button size="sm" variant="primary" icon="plus" onclick={system.openAdd} data-add-machine>Add a machine</Button></span>
+				<span class="p-c3">{system.machines.length} {system.machines.length === 1 ? "machine" : "machines"} · {system.primaries.length ? "a primary always keeps a full copy, the rest download files when someone opens them" : "none keeps a full copy yet: set one to Full copy"}</span>
+				<span class="p-ml-auto"><Button variant="primary" icon="plus" onclick={system.openAdd} data-add-machine>Add a machine</Button></span>
 			</div>
-			<div class="p-setgroup-body" data-machines-table>
-				{#if system.machines.length === 0}
+			{#if system.machines.length === 0}
+				<div class="p-setgroup-body" data-machines-table>
 					<div class="p-setting"><div class="p-setting-text"><span class="p-setting-label">No machines yet</span><div class="p-setting-desc">Add a computer or a server with a one-time code; it keeps your projects and runs work.</div></div></div>
-				{/if}
-				{#each system.machines as m (m.id)}
-					{@const st = STATUS[m.status]}
-					<div class={["p-setting", !m.online && "is-off"]} data-machine={m.name}>
-						<div class="p-setting-text mc-row">
-							<Icon name={icon(m.kind)} class="p-i" />
-							<span class="p-machine-name">
-								<span>
-									<a class="mc-name" href={system.detailHref(m)}>{m.name}</a>
-									{#if m.primary}<Badge tone="accent" data-primary>Primary</Badge>{/if}
-									<StatusDot tone={st.tone} label={st.label} /><span class="p-c3">{st.label}</span>
-								</span>
-								<span>{whoseText(m)}{m.region ? ` · ${m.region}` : ""}{m.keepProjectIds.length ? ` · keeps ${m.keepProjectIds.length} in full` : ""}</span>
-							</span>
-						</div>
-						<div class="p-setting-ctl mc-ctl">
-							<span class="mc-disk"><Meter label={`${m.name} disk used`} value={diskUsed(m)} text={diskText(m)} /></span>
-							{#if m.kind === "phone"}
-								<Badge tone="neutral">Upload source</Badge>
-							{:else}
-								<Select size="sm" label={`What ${m.name} keeps`} hideLabel value={m.mode} options={MODE_OPTIONS} disabled={!m.canManage || system.busy === `mode:${m.id}`} onchange={(v) => system.setMode(m, v)} />
-							{/if}
-						</div>
-					</div>
-				{/each}
-			</div>
+				</div>
+			{:else}
+				<div class="mc-scroll">
+					<table class="p-table mc-table" data-machines-table>
+						<thead>
+							<tr><th>Machine</th><th class="mc-owner">Owner</th><th>Storage</th><th>Keeps</th><th class="mc-status">Status</th><th class="mc-menu" aria-label="Options"></th></tr>
+						</thead>
+						<tbody>
+							{#each system.machines as m (m.id)}
+								{@const st = STATUS[m.status]}
+								<tr class={[!m.online && "is-off"]} data-machine={m.name}>
+									<td>
+										<div class="mc-row">
+											<Icon name={icon(m.kind)} class="p-i" />
+											<span class="p-machine-name">
+												<span>
+													<a class="mc-name" href={system.detailHref(m)}>{m.name}</a>
+													{#if m.primary}<Badge tone="accent" data-primary>Primary</Badge>{/if}
+													{#if system.isMine(m)}<Badge tone="outline" data-mine>Yours</Badge>{/if}
+													<span class="mc-dot-inline"><StatusDot tone={st.tone} label={st.label} /></span>
+												</span>
+												<span>{whoseText(m)}{m.region ? ` · ${m.region}` : ""}{m.keepProjectIds.length ? ` · keeps ${m.keepProjectIds.length} in full` : ""}</span>
+											</span>
+										</div>
+									</td>
+									<td class="mc-owner" data-machine-owner>{system.ownerOf(m)}</td>
+									<td><span class="mc-disk"><Meter label={`${m.name} disk used`} value={diskUsed(m)} text={diskText(m)} /></span></td>
+									<td>
+										{#if m.kind === "phone"}
+											<Badge tone="neutral">Upload source</Badge>
+										{:else}
+											<Select size="sm" label={`What ${m.name} keeps`} hideLabel value={m.mode} options={MODE_OPTIONS} disabled={!m.canManage || system.busy === `mode:${m.id}`} onchange={(v) => system.setMode(m, v)} />
+										{/if}
+									</td>
+									<td class="mc-status" data-machine-status={m.status}><span class="mc-st"><StatusDot tone={st.tone} label={st.label} /><span class="p-c3 p-sm">{statusText(m)}</span></span></td>
+									<td class="mc-menu">
+										<span data-machine-menu={m.name}><IconButton label={`Options for ${m.name}`} variant="bare" haspopup="menu" expanded={menu?.machine.id === m.id} onclick={(e) => (menu = { machine: m, anchor: e.currentTarget as HTMLElement })}><Icon name="ellipsis" /></IconButton></span>
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
 		</section>
 
 		{#if system.policy}
@@ -113,10 +145,22 @@
 				<div class="p-setgroup-body">
 					<div class={["p-setting", !backup.available && "is-disabled"]}>
 						<div class="p-setting-text">
-							<span class="p-setting-label">{backup.status === "active" ? `On · ${backup.sizeGb} GB` : "Off"}</span>
-							<div class="p-setting-desc">{backup.available ? "Turn it on under Billing" : "Not available on this server"}</div>
+							<span class="p-setting-label">Yard Cloud backup <Badge tone="outline">Add-on</Badge>{#if backup.status === "active"}<Badge tone="success">On</Badge>{/if}</span>
+							<div class="p-setting-desc" data-backup-price>
+								{#if !backup.available}Not available on this server{:else}A third full copy off your machines, kept {backup.retentionDays} days after delete.{#if system.backupLine}&nbsp;{system.backupLine}.{/if} Sync between your own machines stays free.{/if}
+							</div>
 						</div>
-						{#if backup.available}<div class="p-setting-ctl"><Button size="sm" href="./billing">Open Billing</Button></div>{/if}
+						{#if backup.available}
+							<div class="p-setting-ctl mc-backup-ctl">
+								{#if backup.status === "active"}
+									<Button size="sm" href="./billing">Open Billing</Button>
+								{:else if system.canManage}
+									<Button size="sm" loading={system.busy === "backup"} onclick={system.addBackup} data-backup-add>Add to plan</Button>
+								{:else}
+									<span class="p-c3 p-sm">Admins add it</span>
+								{/if}
+							</div>
+						{/if}
 					</div>
 				</div>
 			</section>
@@ -124,6 +168,16 @@
 	{/if}
 </div>
 
+{#if menu}
+	{@const m = menu.machine}
+	<Menu anchor={menu.anchor} placement="bottom-end" label={`Options for ${m.name}`} onclose={() => (menu = null)}>
+		<MenuItem icon="settings-2" onselect={() => void goto(system.detailHref(m))}>Open settings</MenuItem>
+		<MenuItem icon="folder-open" onselect={() => void goto(system.filesHref)}>Show in Files</MenuItem>
+		{#if m.kind !== "phone"}<MenuItem icon="hard-drive" disabled={!m.canManage} onselect={() => system.openKeep(m)}>Choose projects to keep…</MenuItem>{/if}
+		<MenuDivider />
+		<MenuItem icon="unlink" tone="danger" disabled={!m.canManage} onselect={() => (system.removing = m)}>Remove from org…</MenuItem>
+	</Menu>
+{/if}
 {#if system.adding}
 	<AddMachineDialog {system} />
 {/if}
@@ -144,11 +198,51 @@
 {/if}
 
 <style>
+	.mc-scroll {
+		overflow-x: auto;
+		min-width: 0;
+	}
+	.mc-table td {
+		height: 52px;
+		vertical-align: middle;
+	}
+	.mc-menu {
+		width: 44px;
+	}
+	.mc-st {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		white-space: nowrap;
+	}
+	.mc-dot-inline {
+		display: none;
+	}
 	.mc-row {
 		display: flex;
 		align-items: center;
 		gap: 10px;
 		min-width: 0;
+	}
+	.mc-backup-ctl {
+		flex-direction: column;
+		align-items: flex-end;
+	}
+	@media (max-width: 900px) {
+		.mc-owner {
+			display: none;
+		}
+	}
+	@media (max-width: 640px) {
+		.mc-status {
+			display: none;
+		}
+		.mc-dot-inline {
+			display: inline-flex;
+		}
+		.mc-disk {
+			width: 120px;
+		}
 	}
 	.mc-name {
 		font-weight: 500;
@@ -158,9 +252,7 @@
 	.mc-name:hover {
 		text-decoration: underline;
 	}
-	.mc-ctl {
-		gap: 12px;
-	}
+
 	.mc-disk {
 		width: 180px;
 	}

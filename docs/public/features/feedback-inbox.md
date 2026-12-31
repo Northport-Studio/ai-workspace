@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a project, through a hoste
 section: How-to
 group: Work together
 order: 18
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -14,10 +14,8 @@ covers:
   - apps/api/src/db/schema/feedback.ts
   - apps/api/src/lib/containers.ts
   - packages/shared/src/contract/feedback.ts
-  - mods/feedback/mod.json
-  - mods/feedback/lib/**
-  - mods/feedback/pages/**
-  - apps/web/src/lib/feedback/made.ts
+  - apps/web/src/lib/feedback/**
+  - apps/web/src/routes/(app)/[[]org]/[[]scope]/feedback/**
   - apps/web/src/lib/library/make-prototype.svelte.ts
 ---
 
@@ -32,18 +30,21 @@ itself, see [feedback](feedback.md).
 
 ## Open it
 
-In a project, choose **Feedback** in the sidebar (it shows how many entries
-are new). Everyone who can open the project can read the entries. Marking,
+In a project, choose **Feedback** on the rail, at `/<org>/<KEY>/feedback`
+(the sidebar shows how many entries are new). Everyone who can open the project can read the entries. Marking,
 archiving, deleting, making something from an entry and the setup need edit
 access.
 
 Rest the pointer on **Feedback** in the sidebar for its peek: the new and the
 open entries. Click one to open it here.
 
-The inbox is the **Feedback** [mod by Yard](../mods/by-yard.md). With it
-turned off, the page says so, `yard feedback` stops, and the API routes, the
-hosted form and its submit address answer `404`. Entries already sent stay,
-and are back when it is turned on again.
+Feedback is part of Yard, and can be turned off for the organization or for
+one project in **Settings › Features** (see [Features you can turn
+off](features.md)). With it off, the page says so, its place leaves the rail,
+`yard feedback` and the agent's feedback tool stop, new entries stop
+reaching the Inbox, and the API routes, the hosted form and its submit
+address answer `404`. Entries already sent stay, and are back when it is
+turned on again.
 
 ## Work through the inbox
 

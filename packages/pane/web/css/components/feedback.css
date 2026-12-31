@@ -17,7 +17,7 @@
 .p-alert.warning .p-alert-title { color: var(--warning-text); } .p-alert.danger .p-alert-title { color: var(--danger-text); }
 .p-alert.bar { border-radius: 0; padding: 7px 12px; align-items: center; } .p-alert.bar > .p-i { margin-top: 0; }
 .p-alert.bar .p-alert-actions { margin: 0 0 0 auto; }
-.p-alert.edge { box-shadow: inset 3px 0 0 var(--_edge, var(--line-strong)); }
+.p-alert.edge { border-radius: 0 var(--r-3) var(--r-3) 0; box-shadow: inset 2px 0 0 var(--_edge, var(--line-strong)); }
 .p-alert.edge.info { --_edge: var(--info); } .p-alert.edge.success { --_edge: var(--success); } .p-alert.edge.warning { --_edge: var(--warning); } .p-alert.edge.danger { --_edge: var(--danger); }
 
 /* toasts - container .p-toasts (fixed, bottom left of viewport) - .p-toast.success|danger|warning|info */

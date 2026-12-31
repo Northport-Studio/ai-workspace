@@ -72,12 +72,12 @@ describe("shell", () => {
 			const panel = await panelTab(desk, "Ask");
 			await panel.waitFor(T);
 
-			// Run location: the status bar names where new runs go, and its menu offers Add a computer.
-			const loc = desk.locator("[data-shell='run-location'] button, [data-shell='run-location'] [aria-haspopup]").first();
+			// Run location: the status bar names where new runs go, and its menu offers Manage machines.
+			const loc = desk.locator("[data-shell='run-location']").first();
 			await loc.waitFor(T);
-			await expect(loc.textContent()).resolves.toMatch(/^Runs on /);
+			await expect(loc.getAttribute("aria-label")).resolves.toMatch(/^Runs on /);
 			await loc.click();
-			await desk.getByRole("menu", { name: "Run location" }).getByRole("menuitem", { name: "Add a computer" }).waitFor(T);
+			await desk.getByRole("menu", { name: "Run location" }).getByRole("menuitem", { name: /^Manage machines/ }).waitFor(T);
 			await desk.keyboard.press("Escape");
 			await keepShot(desk, "shell-desk");
 		}),

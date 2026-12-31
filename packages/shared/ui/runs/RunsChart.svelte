@@ -16,6 +16,7 @@
 	// (date, counts, failure rate) per day; Chart / Table switches to the same numbers as rows, today first. Colour is
 	// never alone: the legend names both series and the table carries every number.
 	import Chart from "../data/Chart.svelte";
+	import type { ChartAnnotation } from "../data/chart.ts";
 	import Segmented from "../controls/Segmented.svelte";
 
 	interface Props {
@@ -30,10 +31,14 @@
 		selected?: string | null;
 		loading?: boolean;
 		height?: number;
+		/** What the numbers cover, after the counts ("all projects and machines"). */
+		scope?: string;
+		/** Notes over spans of days ("No runs"), by index into `days`. */
+		annotations?: ChartAnnotation[];
 		class?: string;
 	}
 
-	let { title = "Agent runs per day", days, mode, onmode, onday, selected = null, loading = false, height = 180, class: klass = "" }: Props = $props();
+	let { title = "Agent runs per day", days, mode, onmode, onday, selected = null, loading = false, height = 180, scope, annotations = [], class: klass = "" }: Props = $props();
 
 	const series = $derived([
 		{ id: "succeeded", label: "Succeeded", values: days.map((d) => d.succeeded), color: 7 as const },
@@ -47,12 +52,14 @@
 	};
 	const newestFirst = $derived([...days].reverse());
 	const total = $derived(days.reduce((a, d) => a + d.succeeded + d.failed, 0));
+	const failed = $derived(days.reduce((a, d) => a + d.failed, 0));
+	const summary = $derived([`${total.toLocaleString()} ${total === 1 ? "run" : "runs"}`, failed ? `${failed.toLocaleString()} failed` : "", scope ?? ""].filter(Boolean).join(" · "));
 </script>
 
 <section class="p-card y-runs-chart {klass}" aria-label={title}>
 	<header class="p-card-head">
 		<span class="truncate">{title}</span>
-		<span class="p-c3 p-num">{total.toLocaleString()} runs</span>
+		<span class="p-c3 p-num truncate" data-runs-summary>{summary}</span>
 		<span class="p-card-actions">
 			<Segmented
 				size="sm"
@@ -69,7 +76,7 @@
 	</header>
 	<div class="p-card-body">
 		{#if mode === "chart"}
-			<Chart kind="bar" stacked {series} x={days.map((d) => d.x)} {height} {loading} legend label="{title}: succeeded and failed runs" onSelect={(i) => days[i] && onday?.(days[i].day)}>
+			<Chart kind="bar" stacked integer {annotations} {series} x={days.map((d) => d.x)} {height} {loading} legend label="{title}: succeeded and failed runs" onSelect={(i) => days[i] && onday?.(days[i].day)}>
 				{#snippet tooltip(i)}
 					{@const d = days[i]}
 					{#if d}

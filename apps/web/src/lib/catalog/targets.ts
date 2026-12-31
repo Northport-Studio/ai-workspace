@@ -156,6 +156,20 @@ const PROTO_MOCKS: Mocks = [
 	{ path: "^/v1/objects/obj_bulkbar/file$", query: "grid.html", body: file("round-1/grid.html", protoScreen(0)) },
 	{ path: "^/v1/objects/obj_bulkbar/file$", query: "selected.html", body: file("round-1/selected.html", protoScreen(3)) },
 	{ path: "^/v1/objects/obj_bulkbar/comments$", body: { threads: [], objectId: "obj_bulkbar", projectId: "{projectId}" } },
+	// The bundle's files, for the Details inspector (Inside, Size).
+	{
+		path: "^/v1/objects/obj_bulkbar/tree$",
+		body: {
+			object: object("obj_bulkbar", "proto", ".yard/prototypes/bulk-bar.yproto", "Bulk bar"),
+			files: [
+				{ path: "prototype.json", dir: false, size: 512, mtimeMs: Date.parse(AT), schema: "yard/proto@2", readOnly: false },
+				{ path: "round-1", dir: true, size: 0, mtimeMs: Date.parse(AT), schema: null, readOnly: false },
+				{ path: "round-1/grid.html", dir: false, size: 2140, mtimeMs: Date.parse(AT), schema: null, readOnly: false },
+				{ path: "round-1/selected.html", dir: false, size: 2310, mtimeMs: Date.parse(AT), schema: null, readOnly: false },
+			],
+			truncated: false,
+		},
+	},
 ];
 
 /** The nightly asset check: an automation with four steps, and its last run, where the agent's step failed. */
@@ -207,6 +221,9 @@ const NIGHTLY = {
 };
 const AUTOMATION_MOCKS: Mocks = [
 	{ path: "^/v1/automations/auto_nightly$", body: NIGHTLY },
+	// The editor reads the last runs and the agent's unsaved bundle changes; the real API answers both for a known automation.
+	{ path: "^/v1/automations/auto_nightly/runs$", body: { runs: [] } },
+	{ path: "^/v1/automations/auto_nightly/changes$", body: { files: [], flowYaml: null, flow: null, problems: [], version: 1 } },
 	{ path: "^/v1/objects/auto_nightly/tree$", body: { object: object("auto_nightly", "flow", NIGHTLY.path, NIGHTLY.title), files: [{ path: "flow.yaml", dir: false, size: 920, mtimeMs: Date.parse(AT), schema: null, readOnly: false }], truncated: false } },
 	{
 		path: "^/v1/automation-runs/run_nightly_30$",
@@ -244,25 +261,26 @@ const SHEETS: [id: string, waitFor: string][] = [
 /** A signed-in page of the seeded workspace: `[id, path, waitFor]`. */
 const PAGES: [id: string, path: string, waitFor: string][] = [
 	["setup", "/setup", "form[data-setup-step='1'] input[name='slug']"],
-	["org-workspaces", "/:org", "[data-page='workspaces'] h1"],
-	["org-runners", "/:org/runners", "[data-runner-list]"],
-	["org-settings-general", "/:org/settings/general", "[data-page='settings-general'] h2"],
-	["org-settings-members", "/:org/settings/members", "[data-page='settings-members'] ul li"],
-	["org-settings-storage", "/:org/settings/storage", "[data-page='settings-storage'] [role='radiogroup']"],
-	["org-settings-usage", "/:org/settings/usage", "[data-page='settings-usage'] [data-usage-table]"],
+
+	["org-settings-general", "/:org/settings/general", "[data-page='settings'][data-section='general'] .p-setgroup"],
+	["org-settings-members", "/:org/settings/members", "[data-page='settings'][data-section='members'] [data-person]"],
+	["org-settings-storage", "/:org/settings/storage", "[data-page='settings'][data-section='storage'] [role='radiogroup']"],
+	["org-settings-usage", "/:org/settings/usage", "[data-page='settings'][data-section='usage'] .p-setgroup"],
 	["org-settings-api-keys", "/:org/settings/api-keys", "[data-api-keys='organization']"],
-	["settings-models", "/:org/settings/models", "[data-page='settings-models'] [data-agent-catalog] li"],
-	["account", "/account", "[data-page='account'] input[name='name']"],
-	["account-email", "/account/email", "[data-account-section='email'] [data-email-category='security'] [role='switch']"],
-	["account-api-keys", "/account/api-keys", "[data-api-keys='personal']"],
-	["account-connections", "/account/agents", "[data-page='account'] [data-agent-list] li"],
-	["account-github", "/account/github", "[data-account-section='github'] >> text=@alexkim"],
-	["account-appearance", "/account/appearance", "[data-account-section='appearance'] input[type='radio']"],
+	["settings-models", "/:org/settings/models", "[data-page='settings'][data-section='models'] [data-roster-account], [data-page='settings'][data-section='models'] .p-setgroup"],
+	// The old Account pages are the You sections of Settings now (the old `/:org` and `/:org/runners` pages are
+	// `org-home` and `settings-machines`).
+	["account", "/:org/settings/account", "[data-page='settings'][data-section='account'] input[name='name']"],
+	["account-email", "/:org/settings/notifications", "[data-page='settings'][data-section='notifications'] [data-notif-event]"],
+	["account-api-keys", "/:org/settings/personal-api-keys", "[data-page='settings'][data-section='personal-api-keys'] [data-api-keys='personal']"],
+	["account-connections", "/:org/settings/agents", "[data-page='settings'][data-section='agents'] :is([data-agent-account], [data-agent-group])"],
+	["account-github", "/:org/settings/github-accounts", "[data-page='settings'][data-section='github-accounts'] .p-setgroup"],
+	["account-appearance", "/:org/settings/appearance", "[data-page='settings'][data-section='appearance'] input[type='radio']"],
 	// What the old workspace pages (`/:org/w/:workspace/…`, now redirects) showed, at the places they moved to. Home,
 	// the canvas, Everything, Projects, Apps, Runners and the spec tab are the project's home, `a-canvas`, `w-items`,
 	// `a-apps`, `settings-machines` and the item page (wave 10) already.
 	["mods", "/:org/mods", "[data-view='mods']"],
-	["mod-page", "/:org/mods/checklist", "[data-view='mod'] h1"],
+	["mod-page", "/:org/mods/studio", "[data-view='mod'] h1"],
 	["insights", "/:org/:project/insights", "[data-view='insights'] h1"],
 	["studio-pipeline", "/:org/:project/studio", "[data-view='studio'] [data-studio-showcase]"],
 	["studio-videos", "/:org/:project/studio?tab=videos", "[data-view='studio'] [data-studio-video-row]"],
@@ -277,7 +295,7 @@ const PAGES: [id: string, path: string, waitFor: string][] = [
 	["project-settings-resources", "/:org/:project/settings/resources", "[data-project-section='resources'] [data-storage] [data-legend]"],
 	["project-settings-processes", "/:org/:project/settings/processes", "[data-project-section='processes'] :is([data-processes], [data-processes-unsupported], [data-processes-empty])"],
 	["project-settings-items", "/:org/:project/settings/items", "[data-project-section='projects'] [data-closed-projects]"],
-	["project-settings-members", "/:org/:project/settings/members", "[data-project-section='access'] [data-access-members] [data-member]"],
+	["project-settings-members", "/:org/:project/settings/members", "[data-project-section='members'] [data-access-members] [data-member]"],
 	["item-tab-plan", "/:org/:project/items/:item?tab=plan", "[data-item-page] [data-item-tab='plan']"],
 	["item-tab-context", "/:org/:project/items/:item?tab=context", "[data-item-page] [data-item-tab]"],
 	["item-tab-files", "/:org/:project/items/:item?tab=files", "[data-item-page] [data-item-tab]"],
@@ -372,11 +390,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace]", needsStack: true, as: "alex" },
 	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin'] h1", needsStack: true, as: "alex" },
 	// ── Wave 9: the mod editor in the new shell (O33) ──
-	{ id: "mod-editor", path: "/:org/mods/checklist/edit", waitFor: "[data-view='mod-editor'] [data-mod-editor-chat], [data-view='mod-editor'] [data-mod-editor-phone]", needsStack: true, as: "alex" },
+	{ id: "mod-editor", path: "/:org/mods/studio/edit", waitFor: "[data-view='mod-editor'] [data-mod-editor-chat], [data-view='mod-editor'] [data-mod-editor-phone]", needsStack: true, as: "alex" },
 	// ── Wave 9: the org home (O3) and New project (O5) ──
 	// With its New menu open: what can be made from the org's home.
 	{ id: "org-home", path: "/:org/all", waitFor: ":is([menu='m-new'], [role='menu'][aria-label='New'])", steps: [{ waitFor: "[data-page='org-home'] [data-project], [data-page='org-home'] [data-home-empty]" }, { click: "[data-home-new]" }], needsStack: true, as: "alex" },
-	{ id: "new-project", path: "/:org/all?new=project", waitFor: "[data-dialog='new-project'] [data-create-project]", needsStack: true, as: "alex" },
+	{ id: "new-project", path: "/:org/all?new=project", waitFor: "[data-dialog='new-project'] :is([data-create-project], [data-new-project-steps])", needsStack: true, as: "alex" },
 	// ── Wave 10: every W page (work: items, inbox, chat, runs, people) and A page (apps of a project), under the seeded project's key (`:project`) or the org ──
 	...(
 		[
@@ -475,6 +493,9 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Settings: a project's repos, and the org's machines.
 	{ id: "settings-repos", path: "/:org/:project/settings/repos", waitFor: "[data-project-section='repositories'] :is([data-repositories], [data-repositories-empty])", needsStack: true, as: "alex" },
 	{ id: "settings-machines", path: "/:org/settings/machines", waitFor: "[data-machines-table] [data-machine], [data-add-machine]", needsStack: true, as: "alex" },
+	// Settings › Features (D5): calendar, insights, feedback and preview, for the org and for a project.
+	{ id: "settings-features", path: "/:org/settings/features", waitFor: "[data-features-section='org'] [data-feature='calendar']", needsStack: true, as: "alex" },
+	{ id: "project-settings-features", path: "/:org/:project/settings/features", waitFor: "[data-features-section='project'] [data-feature='calendar']", needsStack: true, as: "alex" },
 	// Automations: the flow editor, the org's integrations, and a failed run on a phone.
 	{ id: "automation-editor", path: "/:org/:project/automations/auto_nightly/edit", waitFor: "[data-flow-editor] [data-flow-steps]", mocks: AUTOMATION_MOCKS, needsStack: true, as: "alex", only: "desktop" },
 	{ id: "automation-integrations", path: "/:org/automations/integrations", waitFor: ".p-empty-title, [data-mount='main'] table", needsStack: true, as: "alex" },

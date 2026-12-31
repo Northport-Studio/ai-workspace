@@ -1,6 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { RawEditState, rawTreeRows, type RawEditIO } from "./raw.svelte.ts";
+import { changedLines, RawEditState, rawTreeRows, type RawEditIO } from "./raw.svelte.ts";
+import { rawCrumbs } from "./object-page.svelte.ts";
 
 const META = JSON.stringify({ schema: "yard/doc@1", id: "doc_abcdefgh12", title: "Recorder spec" }, null, 2);
 
@@ -79,5 +80,35 @@ describe("raw edit", () => {
 		expect(await state.save()).toBe(false);
 		expect(state.refused).toContain("changed since");
 		expect(state.isDirty("index.md")).toBe(true);
+	});
+});
+
+describe("raw tree, gutter and crumbs", () => {
+	test("folders carry their entry count, and .meta is named as Yard's", () => {
+		const rows = rawTreeRows([
+			{ path: ".meta", dir: true, size: 0, schema: null },
+			{ path: ".meta/meta.json", dir: false, size: 10, schema: "yard/doc@1" },
+			{ path: ".meta/comments.json", dir: false, size: 4, schema: null },
+			{ path: "assets", dir: true, size: 0, schema: null },
+			{ path: "index.md", dir: false, size: 3, schema: null },
+		]);
+		expect(rows.find((r) => r.path === ".meta")).toMatchObject({ children: 2, note: "Yard meta" });
+		expect(rows.find((r) => r.path === "assets")).toMatchObject({ children: 0 });
+		expect(rows.find((r) => r.path === "assets")?.note).toBeUndefined();
+		expect(rows.find((r) => r.path === "index.md")?.children).toBeUndefined();
+	});
+
+	test("changed lines: only the edited span, not everything after an insert", () => {
+		expect(changedLines("a\nb\nc", "a\nb\nc")).toEqual([]);
+		expect(changedLines("a\nb\nc", "a\nB\nc")).toEqual([2]);
+		expect(changedLines("a\nb\nc", "a\nx\ny\nb\nc")).toEqual([2, 3]);
+		expect(changedLines("a\nb\nc", "a\nc")).toEqual([2]);
+		expect(changedLines("a\nb", "a\nb\nc")).toEqual([3]);
+	});
+
+	test("raw crumbs go on to the open file", () => {
+		const crumbs = [{ label: "Shed", href: "/o/shed" }, { label: "recorder-spec.ydoc" }];
+		expect(rawCrumbs(crumbs, ".meta/meta.json").map((c) => c.label)).toEqual(["Shed", "recorder-spec.ydoc", ".meta", "meta.json"]);
+		expect(rawCrumbs(crumbs, null)).toEqual(crumbs);
 	});
 });

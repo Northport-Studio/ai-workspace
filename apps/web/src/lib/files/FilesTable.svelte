@@ -1,16 +1,25 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { formatBytes } from "@yard/shared";
-	import { BulkBar, EmptyState, Icon, SearchField, Skeleton, Table, type Selection, type TableColumn } from "@yard/shared/ui";
-	import type { IconName } from "@yard/shared/ui/icons.ts";
+	import { BulkBar, EmptyState, Icon, Skeleton, Table, type Selection, type TableColumn } from "@yard/shared/ui";
 	import { isHidden } from "./hidden.ts";
 	import InlineRename from "./InlineRename.svelte";
-	import type { FilesSort, FolderRow } from "./listing.ts";
+	import type { FolderRow } from "./listing.ts";
+	import type { TreeRow } from "./peek.ts";
+	import { bundleType, iconOf, modifiedText, nameSplit } from "./row-look.ts";
+	import type { SyncLook } from "./sync.ts";
+
+	/** A repository's folder (`repos/<slug>`): drawn as a Repository with its branch. */
+	export interface RepoMark {
+		branch: string | null;
+	}
 
 	/**
-	 * One folder of a project as Pane's table (A6): Name, Kind, Size, Modified, a box per row. A folder's name links
-	 * into it, a Yard object's bundle to its page; dot entries show only with Hidden files on and are drawn muted
-	 * (`.is-meta`). Stateless: the rows come sorted and filtered from `FolderState`, every change goes out.
+	 * One folder of a project as Pane's table (A6): Name, Kind, Size, Modified, Sync, a box per row. A folder's name
+	 * links into it, a Yard object's bundle to its page; its chevron opens it in place, a level deeper (`--lvl`), with a
+	 * few words of what is in it at the end of its name. Dot entries show only with Hidden files on and are drawn muted;
+	 * with them off, the foot tells where Yard keeps its objects. Stateless: the rows come sorted, filtered and expanded
+	 * from `FolderState` and `FolderPeek`, every change goes out. The toolbar is the page's (`FilesToolbar`).
 	 */
 	let {
 		rows,
@@ -18,16 +27,19 @@
 		sort,
 		filter,
 		showHidden,
-		hidden,
 		loading = false,
 		busy = false,
 		error = null,
-		truncated = false,
 		empty = false,
 		href,
+		expanded = new Set(),
+		summary = () => null,
+		sync = null,
+		repoOf = () => null,
+		hint = null,
 		onselectionchange,
 		onsort,
-		onfilter,
+		ontoggle = () => {},
 		ontogglehidden,
 		ontrash,
 		onclear,
@@ -35,25 +47,33 @@
 		onrenamecommit = () => {},
 		onrenamecancel = () => {},
 		bulkbar,
+		onask,
 	}: {
-		rows: FolderRow[];
+		rows: TreeRow[];
 		selection: Selection;
-		sort: FilesSort;
+		sort: { key: string; dir: "asc" | "desc" };
 		filter: string;
 		showHidden: boolean;
-		/** How many entries Hidden files would add here. */
-		hidden: number;
 		loading?: boolean;
 		busy?: boolean;
 		error?: string | null;
-		truncated?: boolean;
 		/** The folder has nothing in it at all (not only nothing shown). */
 		empty?: boolean;
 		/** Where a row opens: a folder's address, a bundle's object page; null for a file (the inspector's, A9). */
 		href: (row: FolderRow) => string | null;
+		/** The folders opened in place. */
+		expanded?: ReadonlySet<string>;
+		/** A folder's few words ("logo, icons, fonts"), once read; null before. */
+		summary?: (row: FolderRow) => string | null;
+		/** Where the open folder is kept: the same for each of its entries (`sync.ts`). */
+		sync?: SyncLook | null;
+		/** The repository a folder holds, if any. */
+		repoOf?: (row: FolderRow) => RepoMark | null;
+		/** The foot under the rows while `.yard` is hidden: its apps' links. */
+		hint?: { links: { label: string; href: string }[] } | null;
 		onselectionchange: (selection: Selection) => void;
 		onsort: (key: string) => void;
-		onfilter: (value: string) => void;
+		ontoggle?: (path: string) => void;
 		ontogglehidden: () => void;
 		ontrash: () => void;
 		onclear: () => void;
@@ -63,6 +83,8 @@
 		/** The page's own bar over a selection (A11: zip, copy, attach, trash), in place of Move to Trash alone. */
 		bulkbar?: Snippet;
 		onrenamecancel?: () => void;
+		/** "Ask about these" on the default bar: the Ask panel, looking at the selection. */
+		onask?: () => void;
 	} = $props();
 
 	const columns: TableColumn[] = [
@@ -70,41 +92,14 @@
 		{ key: "kind", label: "Kind", width: "110px", sortable: true },
 		{ key: "size", label: "Size", width: "80px", align: "end", sortable: true },
 		{ key: "modified", label: "Modified", width: "130px", align: "end", sortable: true },
+		{ key: "sync", label: "Sync", width: "112px" },
 	];
 
-	const BUNDLE_ICON: Record<string, IconName> = { Item: "circle-dot", Doc: "file-text", Prototype: "frame", Canvas: "layout-template", Automation: "workflow", App: "app-window", Album: "images" };
-	const BUNDLE_TYPE: Record<string, string> = { Item: "item", Doc: "doc", Prototype: "proto", Automation: "flow" };
-
-	function iconOf(row: FolderRow): IconName {
-		if (row.bundle) return BUNDLE_ICON[row.kind] ?? "box";
-		if (row.dir) return row.name.startsWith(".") ? "folder-cog" : "folder";
-		if (row.kind === "Image" || row.kind === "SVG") return "file-image";
-		if (row.kind === "JSON") return "file-json";
-		if (row.kind === "Markdown" || row.kind === "Text") return "file-text";
-		if (["TypeScript", "JavaScript", "Python", "HTML", "CSS"].includes(row.kind)) return "file-code";
-		if (row.kind === "Archive") return "file-archive";
-		return "file";
-	}
-
-	const dateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-	const modified = (ms: number) => (ms > 0 ? dateFormat.format(ms) : "—");
-	const stem = (row: FolderRow) => {
-		const dot = row.name.lastIndexOf(".");
-		return row.bundle && dot > 0 ? [row.name.slice(0, dot), row.name.slice(dot)] : [row.name, ""];
-	};
+	const folderish = (row: FolderRow) => row.dir && !row.bundle;
 </script>
 
 <div class="files-table">
-	<div class="p-toolbar sm bar">
-		<SearchField value={filter} onchange={onfilter} placeholder="Filter this folder" />
-		<span class="p-vsep"></span>
-		<button type="button" class="p-tbtn" aria-pressed={showHidden} title="Show dotfiles and .yard (⇧⌘.)" onclick={ontogglehidden} data-files-hidden>
-			<Icon name={showHidden ? "eye" : "eye-off"} size="sm" />Hidden files{#if hidden > 0}<span class="p-c3 p-num">{hidden}</span>{/if}
-		</button>
-		{#if truncated}<span class="p-c3">Showing the first entries of a large folder</span>{/if}
-	</div>
-
-	{#if bulkbar}{@render bulkbar()}{:else}<BulkBar count={selection.ids.length} actions={[{ id: "trash", label: "Move to Trash", icon: "trash-2", danger: true, disabled: busy }]} onaction={(id) => id === "trash" && ontrash()} {onclear} />{/if}
+	{#if bulkbar}{@render bulkbar()}{:else}<BulkBar count={selection.ids.length} actions={[...(onask ? [{ id: "ask", label: "Ask about these", icon: "bot" as const }] : []), { id: "trash", label: "Move to Trash", icon: "trash-2", danger: true, disabled: busy }]} onaction={(id) => (id === "trash" ? ontrash() : id === "ask" && onask?.())} {onclear} />{/if}
 
 	{#if error}
 		<div class="p-alert danger" role="alert"><div class="p-alert-title">This folder could not be read</div><div>{error}</div></div>
@@ -120,30 +115,71 @@
 		<Table {columns} {rows} {sort} {selection} {onselectionchange} {onsort} checkable multi label="Files" data-files-table>
 			{#snippet cell(row, column)}
 				{#if column.key === "name" && renaming?.path === row.path}
-					<span class="p-tname"><Icon name={iconOf(row)} size="sm" /><InlineRename name={row.name} dir={row.dir} error={renaming.error} {busy} onsubmit={onrenamecommit} oncancel={onrenamecancel} /></span>
+					<span class="p-tname" style:--lvl={row.depth}><span class="p-tw"></span><Icon name={iconOf(row)} size="sm" /><InlineRename name={row.name} dir={row.dir} error={renaming.error} {busy} onsubmit={onrenamecommit} oncancel={onrenamecancel} /></span>
 				{:else if column.key === "name"}
 					{@const to = href(row)}
-					{@const [name, ext] = stem(row)}
-					<span class="p-tname" class:meta={isHidden(row.path)}>
+					{@const [name, ext] = nameSplit(row)}
+					{@const open = expanded.has(row.path)}
+					{@const aux = folderish(row) && !open ? summary(row) : null}
+					{@const repo = folderish(row) ? repoOf(row) : null}
+					<span class="p-tname" class:meta={isHidden(row.path)} style:--lvl={row.depth} data-files-depth={row.depth}>
+						{#if folderish(row)}
+							<button
+								type="button"
+								class="p-tw tw"
+								class:open
+								aria-expanded={open}
+								aria-label={open ? `Close ${row.name}` : `Open ${row.name} here`}
+								onclick={(e) => {
+									e.stopPropagation();
+									ontoggle(row.path);
+								}}
+								ondblclick={(e) => e.stopPropagation()}
+								data-files-expand={row.path}><Icon name="chevron-right" size="sm" /></button
+							>
+						{:else}
+							<span class="p-tw"></span>
+						{/if}
 						{#if row.bundle}
-							<span class="p-bundle" data-type={BUNDLE_TYPE[row.kind] ?? "repo"}>
+							<span class="p-bundle" data-type={bundleType(row)}>
 								<Icon name={iconOf(row)} size="sm" />
 								{#if to}<a class="p-bundle-name" href={to}>{name}</a>{:else}<span class="p-bundle-name">{name}</span>{/if}<span class="p-ext">{ext}</span>
 							</span>
+						{:else if repo}
+							<span class="p-bundle" data-type="repo">
+								<Icon name="git-branch" size="sm" />
+								{#if to}<a class="p-bundle-name" href={to}>{row.name}</a>{:else}<span class="p-bundle-name">{row.name}</span>{/if}
+							</span>
+							{#if repo.branch}<span class="p-chip" data-files-branch><Icon name="git-branch" size="sm" />{repo.branch}</span>{/if}
 						{:else}
 							<Icon name={iconOf(row)} size="sm" class={row.dir ? "folder" : ""} />
 							{#if to}<a class="p-ell" href={to}>{row.name}</a>{:else}<span class="p-ell">{row.name}</span>{/if}
 						{/if}
+						{#if aux && !repo}<span class="p-tname-aux" data-files-summary>{aux}</span>{/if}
 					</span>
 				{:else if column.key === "kind"}
-					{row.kind}
+					{folderish(row) && repoOf(row) ? "Repository" : row.kind}
 				{:else if column.key === "size"}
 					{row.dir ? "—" : formatBytes(row.size, "0 B")}
+				{:else if column.key === "modified"}
+					{modifiedText(row.mtimeMs)}
+				{:else if sync}
+					<span class="p-where {sync.where}" data-files-row-sync={sync.where}><Icon name={sync.icon} size="sm" />{sync.label}</span>
 				{:else}
-					{modified(row.mtimeMs)}
+					<span class="p-c3">—</span>
 				{/if}
 			{/snippet}
 		</Table>
+		{#if hint && !showHidden && !filter}
+			<div class="p-tree-hint-row hint" data-files-tree-hint>
+				<Icon name="eye-off" size="sm" />
+				<span>Docs, prototypes, items and automations live in <span class="p-mono">.yard</span>, hidden here. Open them in their apps.</span>
+				<span class="p-tree-hint-links">
+					{#each hint.links as link (link.href)}<a href={link.href}>{link.label}</a>{/each}
+				</span>
+				<button type="button" class="p-tree-hint-show bare" onclick={ontogglehidden} data-files-show-yard>Show .yard <span class="p-kbd">⇧⌘.</span></button>
+			</div>
+		{/if}
 	{/if}
 </div>
 
@@ -154,14 +190,6 @@
 		min-height: 0;
 		height: 100%;
 		overflow: auto;
-	}
-	.bar {
-		gap: 8px;
-		padding: 6px 12px;
-		border-bottom: 1px solid var(--line);
-	}
-	.bar :global(.p-search) {
-		width: 200px;
 	}
 	.pad {
 		padding: 12px 16px;
@@ -178,5 +206,36 @@
 	}
 	.p-tname.meta {
 		color: var(--text-3);
+	}
+	/* The shared table puts no aria-expanded on its rows: a folder's chevron is a button of its own. */
+	.files-table :global(.p-tname > .p-tw.tw) {
+		visibility: visible;
+		border: 0;
+		padding: 0;
+		background: none;
+		cursor: pointer;
+		border-radius: var(--r-1);
+	}
+	.files-table :global(.p-tname > .p-tw.tw:hover) {
+		background: var(--hover);
+	}
+	.files-table :global(.p-tname > .p-tw.tw.open) {
+		transform: rotate(90deg);
+	}
+	.hint {
+		margin: 6px 12px;
+		/* Pane's --text-3 on --sunken is under 4.5:1 in the dark theme. */
+		color: var(--text-2);
+	}
+	/* In a selected row the tag sits on the accent itself: a lighter wash under white text is under 4.5:1. */
+	.files-table :global(tbody tr.is-selected .p-where) {
+		background: none;
+	}
+	.bare {
+		border: 0;
+		background: none;
+		padding: 0;
+		font: inherit;
+		cursor: pointer;
 	}
 </style>

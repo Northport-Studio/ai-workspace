@@ -4,7 +4,9 @@
  * settings routes, `/[org]/settings/[[section]]` (You and Org) and `/[org]/[KEY]/settings/[[section]]` (a project).
  */
 import { untrack } from "svelte";
-import type { SettingsForm, SettingsNavGroup } from "@yard/shared/ui";
+import { isLowSpace } from "@yard/shared/contract";
+import type { SettingsForm, SettingsNavGroup, SettingsNavLink } from "@yard/shared/ui";
+import { api, unwrap } from "#lib/api.ts";
 import { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
 import { OrgUsageState } from "#lib/settings/org-usage.svelte.ts";
 import { appearance } from "#lib/state/appearance.svelte.ts";
@@ -47,9 +49,18 @@ export function noteSettingsReturn(from: URL | null | undefined): void {
 	if (from && !/\/settings(\/|$)/.test(from.pathname)) returnTo = `${from.pathname}${from.search}`;
 }
 
+/** What the nav shows beside an org section: how many machines and repos, and which machines are low on space. */
+export interface NavFacts {
+	machines: number;
+	lowSpace: string[];
+	repos: number;
+}
+
 export class SettingsPageState {
 	/** Find a setting. */
 	query = $state("");
+	/** The nav's counts and the Machines warning; null until read (and when they could not be). */
+	facts = $state.raw<NavFacts | null>(null);
 	/** A section's form with unsaved changes, while one registers it (`register`). */
 	form = $state.raw<{ form: SettingsForm<Record<string, unknown>>; write: SectionWrite } | null>(null);
 
@@ -107,6 +118,47 @@ export class SettingsPageState {
 		return searchSettings(all, this.query);
 	}
 
+	/** The nav's count after a section's name, and its dot: a field in error in the open section (red), machines low on space (amber). */
+	navExtras(s: SettingsSectionDef): Pick<SettingsNavLink, "count" | "alert" | "alertTone"> {
+		const facts = this.facts;
+		const out: Pick<SettingsNavLink, "count" | "alert" | "alertTone"> = {};
+		if (s.level === "org" && s.id === "members" && this.#d.orgState.members.length) out.count = this.#d.orgState.members.length;
+		if (s.level === "org" && s.id === "machines" && facts?.machines) out.count = facts.machines;
+		if (s.level === "org" && s.id === "repos" && facts?.repos) out.count = facts.repos;
+		if (s.level === "org" && s.id === "machines" && facts?.lowSpace.length) {
+			out.alert = facts.lowSpace.length === 1 ? `${facts.lowSpace[0]} is low on space` : `${facts.lowSpace.length} machines are low on space`;
+			out.alertTone = "warning";
+		}
+		if (this.section === s && this.form?.form.invalid) {
+			out.alert = "A field here needs fixing";
+			out.alertTone = "danger";
+		}
+		return out;
+	}
+
+	#factsFor: string | null = null;
+	/** Read the nav's counts once the org is known, and again for another org. The routes call it from an effect. */
+	syncFacts = (): void => {
+		const id = this.#d.orgState.org?.id;
+		if (!id || id === this.#factsFor) return;
+		this.#factsFor = id;
+		void untrack(() => this.#loadFacts(id));
+	};
+
+	async #loadFacts(id: string): Promise<void> {
+		try {
+			const [machines, repos] = await Promise.all([
+				unwrap(api.GET("/v1/orgs/{org}/machines", { params: { path: { org: id } } })).catch(() => null),
+				unwrap(api.GET("/v1/orgs/{org}/repos", { params: { path: { org: id } } })).catch(() => null),
+			]);
+			const own = machines?.machines.filter((m) => m.kind !== "phone") ?? [];
+			const warn = machines?.policy?.warnGb ?? 50;
+			this.facts = { machines: own.length, lowSpace: own.filter((m) => isLowSpace(m.disk?.freeBytes, warn)).map((m) => m.name), repos: repos?.repos.length ?? 0 };
+		} catch {
+			this.facts = null;
+		}
+	}
+
 	get groups(): SettingsNavGroup[] {
 		const listed = this.listed;
 		const ctx = { isAdmin: this.isAdmin, orgName: this.orgName };
@@ -118,7 +170,7 @@ export class SettingsPageState {
 				.filter((s) => s.level === level)
 				.map((s) => {
 					const access = sectionAccess(s, ctx);
-					return { id: `${s.level}:${s.id}`, label: s.title, href: this.href(s), icon: s.icon, count: access.disabled ? "Admins" : undefined };
+					return { id: `${s.level}:${s.id}`, label: s.title, href: this.href(s), icon: s.icon, ...(access.disabled ? { count: "Admins" } : this.navExtras(s)) };
 				}),
 		});
 		const user = auth.user;

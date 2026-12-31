@@ -27,6 +27,8 @@ export interface FlowStepLike {
 	if?: string;
 	alwaysRun?: boolean;
 	timeoutMs?: number;
+	/** Tries again this many times while the step fails; the last try is its outcome. */
+	retries?: number;
 }
 
 export interface FlowStepOutcome {
@@ -175,21 +177,28 @@ export async function runFlowSteps<S extends FlowStepLike>(steps: readonly S[], 
 			}
 		}
 		const started = now();
-		let result: HandlerResult & { health?: FlowHealth };
-		try {
-			if (step.type === "branch") {
-				const c = evaluateFlowCondition(step.if ?? "true", state);
-				result = c.error ? { status: "error", error: c.error } : { status: "passed", output: { taken: c.value }, log: [c.explanation] };
-				if (!c.error && !c.value) branchedOff = true;
-			} else {
-				const builtin = BUILTINS[step.type];
-				const handler = opts.handlers[step.type];
-				if (handler) result = await handler(step, state, (text) => resolveFlowTemplate(text, state));
-				else if (builtin) result = builtin(step as S & Record<string, unknown>, state);
-				else result = { status: "error", error: `no handler for ${step.type} steps on this runner` };
+		let result: HandlerResult & { health?: FlowHealth } = { status: "error", error: "not run" };
+		const tries = 1 + Math.max(0, Math.min(step.retries ?? 0, 5));
+		for (let attempt = 1; attempt <= tries; attempt++) {
+			try {
+				if (step.type === "branch") {
+					const c = evaluateFlowCondition(step.if ?? "true", state);
+					result = c.error ? { status: "error", error: c.error } : { status: "passed", output: { taken: c.value }, log: [c.explanation] };
+					if (!c.error && !c.value) branchedOff = true;
+				} else {
+					const builtin = BUILTINS[step.type];
+					const handler = opts.handlers[step.type];
+					if (handler) result = await handler(step, state, (text) => resolveFlowTemplate(text, state));
+					else if (builtin) result = builtin(step as S & Record<string, unknown>, state);
+					else result = { status: "error", error: `no handler for ${step.type} steps on this runner` };
+				}
+			} catch (err) {
+				result = { status: "error", error: err instanceof Error ? err.message : String(err) };
 			}
-		} catch (err) {
-			result = { status: "error", error: err instanceof Error ? err.message : String(err) };
+			if (result.status === "passed" || result.waiting || attempt === tries || opts.stopped?.()) {
+				if (attempt > 1) result = { ...result, log: [...(result.log ?? []), `Try ${attempt} of ${tries}`] };
+				break;
+			}
 		}
 		const outcome: FlowStepOutcome = {
 			id: step.id,

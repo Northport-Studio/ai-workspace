@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { areaPath, barLayout, chartKey, colorClass, donutArcs, hoverIndex, linearScale, linePath, pointX, stackValues, yDomain, type ChartKind, type ChartSeries } from "./chart.ts";
+	import { areaPath, barLayout, chartKey, colorClass, donutArcs, hoverIndex, linearScale, linePath, pointX, stackValues, yDomain, type ChartAnnotation, type ChartKind, type ChartSeries } from "./chart.ts";
 
 	interface Props {
 		kind?: ChartKind;
@@ -24,6 +24,10 @@
 		highlight?: number[];
 		/** Shows a loading state instead of the plot. */
 		loading?: boolean;
+		/** The values are counts: the y axis ticks whole numbers only. */
+		integer?: boolean;
+		/** Notes over a span of columns ("Studio closed"): a rule above them with the label. */
+		annotations?: ChartAnnotation[];
 		onHover?: (index: number | null) => void;
 		onSelect?: (index: number) => void;
 		/** The tip's body for the hovered column. */
@@ -45,6 +49,8 @@
 		markedLabel = "flagged",
 		highlight = [],
 		loading = false,
+		integer = false,
+		annotations = [],
 		onHover,
 		onSelect,
 		tooltip,
@@ -61,7 +67,7 @@
 	const plotW = $derived(Math.max(1, width - PAD.left - PAD.right));
 	const plotH = $derived(Math.max(1, height - PAD.top - PAD.bottom));
 	const stack = $derived(stacked && (kind === "bar" || kind === "area"));
-	const scale = $derived(yDomain(series, stack));
+	const scale = $derived(yDomain(series, stack, 4, integer));
 	const y = $derived(linearScale(scale.domain, [PAD.top + plotH, PAD.top]));
 	const tops = $derived(stack ? stackValues(series) : null);
 	const xAt = (i: number) => pointX(i, n, PAD.left, plotW);
@@ -73,6 +79,21 @@
 	const total = $derived(series.reduce((a, s) => a + s.values.reduce<number>((b, v) => b + (v ?? 0), 0), 0));
 	const colX = (i: number) => (kind === "bar" ? PAD.left + (i + 0.5) * bars.slot : xAt(i));
 	const tipLeft = $derived(hover === null ? 0 : Math.min(Math.max((colX(hover) / width) * 100, 12), 88));
+	// Each note sits a little above the tallest column it spans, kept inside the plot.
+	const notes = $derived(
+		annotations
+			.filter((a) => a.from >= 0 && a.to >= a.from && a.to < n)
+			.map((a) => {
+				const x1 = kind === "bar" ? PAD.left + a.from * bars.slot + 2 : xAt(a.from);
+				const x2 = kind === "bar" ? PAD.left + (a.to + 1) * bars.slot - 2 : xAt(a.to);
+				let top = 0;
+				for (let i = a.from; i <= a.to; i++) top = Math.max(top, tops ? (tops.at(-1)?.[i] ?? 0) : Math.max(0, ...series.map((s) => s.values[i] ?? 0)));
+				const yLine = Math.max(PAD.top + 14, y(top) - 10);
+				return { ...a, x1, x2, y: yLine };
+			})
+			// A note narrower than its label would lie over the bars beside it: left out (a phone's 30 days).
+			.filter((a) => a.x2 - a.x1 >= a.label.length * 6),
+	);
 
 	function setHover(i: number | null) {
 		if (i === hover) return;
@@ -147,6 +168,14 @@
 							{#if n > 1}<text class="tick" x={width - PAD.right} y={height - 4} text-anchor="end">{xFormat(x[n - 1]!)}</text>{/if}
 						{/if}
 					{/if}
+					{#if !spark && !empty}
+						{#each notes as a (`${a.from}-${a.to}`)}
+							<g class="y-ann" data-annotation={a.label}>
+								<line x1={a.x1} x2={a.x2} y1={a.y} y2={a.y} />
+								<text class="lbl" x={(a.x1 + a.x2) / 2} y={a.y - 5} text-anchor="middle">{a.label}</text>
+							</g>
+						{/each}
+					{/if}
 					{#if empty}
 						<text class="lbl" x={width / 2} y={height / 2} text-anchor="middle">No data</text>
 					{:else if kind === "bar"}
@@ -208,3 +237,14 @@
 		{/if}
 	</figure>
 {/if}
+
+<style>
+	.y-ann line {
+		stroke: var(--text-3);
+		stroke-width: 1;
+		shape-rendering: crispEdges;
+	}
+	.y-ann text {
+		pointer-events: none;
+	}
+</style>

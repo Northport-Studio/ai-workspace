@@ -2,6 +2,7 @@
 	import type { HTMLButtonAttributes } from "svelte/elements";
 	import Icon from "../Icon.svelte";
 	import Menu from "../controls/Menu.svelte";
+	import MenuDivider from "../controls/MenuDivider.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
 	import AgentMark from "./AgentMark.svelte";
 	import { agentMarkFor, agentName, byAccount } from "./agent-mark.ts";
@@ -19,10 +20,16 @@
 		showAccount?: boolean;
 		align?: "start" | "end";
 		onchange?: (value: AgentAccountChoice) => void;
+		/** "Connect another account…" at the foot of the menu. */
+		onconnect?: () => void;
+		/** "Project default…": the project's settings, where its default agent is chosen. */
+		ondefault?: () => void;
+		/** The row of the project's default, marked "default" (`agent` and `account`). */
+		projectDefault?: AgentAccountChoice | null;
 		class?: string;
 	}
 
-	let { value, accounts, showAccount = false, align = "start", onchange, class: klass = "", ...rest }: Props = $props();
+	let { value, accounts, showAccount = false, align = "start", onchange, onconnect, ondefault, projectDefault = null, class: klass = "", ...rest }: Props = $props();
 
 	// ui-state: the button the menu hangs off, and whether it is open.
 	let anchor = $state<HTMLButtonElement | null>(null);
@@ -53,6 +60,8 @@
 			{#each g.choices as c (c.agent)}
 				<MenuItem
 					checked={same(c)}
+					disabled={c.expired}
+					hint={c.expired ? "key expired" : projectDefault && projectDefault.agent === c.agent && projectDefault.account === c.account ? "default" : undefined}
 					onselect={() => {
 						open = false;
 						onchange?.(c);
@@ -63,5 +72,10 @@
 				</MenuItem>
 			{/each}
 		{/each}
+		{#if onconnect || ondefault}
+			<MenuDivider />
+			{#if onconnect}<MenuItem icon="plus" onselect={() => ((open = false), onconnect())}>Connect another account…</MenuItem>{/if}
+			{#if ondefault}<MenuItem icon="settings" onselect={() => ((open = false), ondefault())}>Project default…</MenuItem>{/if}
+		{/if}
 	</Menu>
 {/if}

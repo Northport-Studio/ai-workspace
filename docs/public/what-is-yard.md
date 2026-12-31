@@ -36,9 +36,10 @@ ends with pull requests for someone to review, or with files.
   inside containers. An agent can call another agent, also on another
   machine, and its work streams into the same chat ([Agents calling
   agents](projects/agents-calling-agents.md)).
-- **Mods** are everything past the core: you can turn one on, add one from
-  GitHub, have an agent make one, or keep one in a project's `.yard/mods`
-  folder. See [What a mod is](mods/mods.md).
+- **Mods** are add-ons: integrations such as Jira, and custom additions
+  anyone can make. Turn one on, add one from GitHub, have an agent make one,
+  or keep one in a project's `.yard/mods` folder. See [What a mod
+  is](mods/mods.md).
 
 ## The apps
 
@@ -69,9 +70,10 @@ Each app is on the rail, for one project or for all of them:
 - **Apps**: what a project hosts, with its deploys and logs. See
   [apps](features/apps.md).
 
-**People** and **Agents** list who works in the organization. What used to be
-the Plan, Everything, Hosting, Actions, Health checks, Prototypes, Docs and
-Running mods is part of these apps now.
+**People** and **Agents** list who works in the organization.
+**Calendar**, **Insights** and **Feedback** are apps too, and with
+**Preview** they can be turned off in Settings › Features. See [Features
+you can turn off](features/features.md).
 
 On a phone, Home, Inbox, Items and Chat are tabs at the bottom and the rest
 are under **More**. See [Yard on your phone](install/phone.md).

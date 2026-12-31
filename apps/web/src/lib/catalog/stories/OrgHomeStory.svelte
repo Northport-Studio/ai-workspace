@@ -37,6 +37,7 @@
 		onretry={noop}
 		onmove={noop}
 		onnew={noop}
+		ondropfiles={noop}
 		onarchive={noop}
 		onduplicate={noop}
 		onarchivedopen={noop}

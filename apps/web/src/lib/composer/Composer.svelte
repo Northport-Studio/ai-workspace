@@ -24,6 +24,8 @@
 		/** Send's word, and Enter or ⌘↵ to send. */
 		submitLabel?: string;
 		submitIcon?: IconName;
+		/** Send steps back to secondary when another button holds the view's one primary (a split detail beside it). */
+		submitVariant?: "primary" | "secondary";
 		sendOn?: "enter" | "mod-enter";
 		/** Send is pressed (a spinner). */
 		busy?: boolean;
@@ -69,6 +71,7 @@
 		onSubmit,
 		submitLabel = "Send",
 		submitIcon = "arrow-up",
+		submitVariant = "primary",
 		sendOn = "enter",
 		busy = false,
 		ready,
@@ -161,6 +164,12 @@
 			onescape?.();
 			return;
 		}
+		// ⌘U: Upload file…
+		if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "u" && canUpload) {
+			e.preventDefault();
+			picker?.click();
+			return;
+		}
 		if (e.key !== "Enter" || e.isComposing) return;
 		const mod = e.metaKey || e.ctrlKey;
 		if (sendOn === "enter" ? !e.shiftKey : mod) {
@@ -202,6 +211,31 @@
 		else finding = source;
 	}
 
+	// The paperclip's rows that can work here: Upload needs `onfiles`, From Files and Link object their pickers.
+	const canUpload = $derived(sources.includes("upload") && !!onfiles);
+	const canFiles = $derived(sources.includes("files") && !!files);
+	const canLink = $derived(sources.includes("link") && !!objects);
+	const canPasteShot = $derived(canUpload && typeof navigator !== "undefined" && typeof navigator.clipboard?.read === "function");
+	const canAttach = $derived(canUpload || canFiles || canLink);
+
+	/** "Paste screenshot": the images on the clipboard, attached as files (the browser asks to read it). */
+	async function pasteScreenshot() {
+		attachAnchor = null;
+		try {
+			const out: File[] = [];
+			for (const item of await navigator.clipboard.read()) {
+				const type = item.types.find((t) => t.startsWith("image/"));
+				if (!type) continue;
+				const blob = await item.getType(type);
+				out.push(new File([blob], `screenshot-${out.length + 1}.${type.slice(6) || "png"}`, { type }));
+			}
+			if (out.length) onfiles?.(out);
+		} catch {
+			// Refused or empty: ⌘V in the field still pastes.
+		}
+		field?.focus();
+	}
+
 	const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 	const objectRows = $derived((objects?.items ?? []).map((o) => ({ id: o.ref, label: o.key ? `${o.key} ${o.title}` : o.title, icon: OBJ_ICON[o.type] ?? "link", type: o.type })));
 	const OBJ_ICON: Partial<Record<string, IconName>> = { issue: "circle-dot", doc: "file-text", file: "file", prototype: "app-window", canvas: "layout-dashboard", flow: "workflow", run: "play", app: "app-window", person: "user", message: "message-square" };
@@ -224,7 +258,7 @@
 		<div class="p-composer-files" data-composer-files>
 			{#each uploads as a (a.id)}
 				<span class={["p-attach", a.kind === "upload" && !a.path && !a.error && "is-uploading"]} data-attach={a.kind} title={a.kind === "upload" && a.error ? a.error : a.name}>
-					{#if a.kind === "upload" && a.preview}<img src={a.preview} alt="" />{:else}<Icon name={a.kind === "file" ? "file" : a.kind === "upload" && a.error ? "triangle-alert" : "paperclip"} class="p-i" />{/if}
+					{#if a.kind === "upload" && a.preview}<img class="p-attach-thumb" src={a.preview} alt="" />{:else}<Icon name={a.kind === "file" ? "file" : a.kind === "upload" && a.error ? "triangle-alert" : "paperclip"} class="p-i" />{/if}
 					<span class="p-attach-name">{a.name}</span>
 					{#if a.kind === "upload"}
 						<span class="p-attach-size">{a.error ? "failed" : a.path ? size(a.size) : `${Math.round(a.progress * 100)}%`}</span>
@@ -270,8 +304,8 @@
 	</div>
 	{#if error}<div class="err p-c3" role="alert"><Icon name="triangle-alert" class="p-i xs" />{error}</div>{/if}
 	<div class="p-composer-bar">
-		{#if sources.length}
-			<IconButton label="Attach" size={24} haspopup="menu" expanded={!!attachAnchor} onclick={(e) => (attachAnchor = attachAnchor ? null : (e.currentTarget as HTMLElement))} data-composer-attach><Icon name="paperclip" class="p-i" /></IconButton>
+		{#if canAttach}
+			<IconButton label="Attach (⌘U)" size={24} haspopup="menu" expanded={!!attachAnchor} onclick={(e) => (attachAnchor = attachAnchor ? null : (e.currentTarget as HTMLElement))} data-composer-attach><Icon name="paperclip" class="p-i" /></IconButton>
 		{/if}
 		<IconButton label="Mention (@)" size={24} onclick={() => insert("@")}><Icon name="at-sign" class="p-i" /></IconButton>
 		<IconButton label="Link an object (#)" size={24} onclick={() => insert("#")}><Icon name="hash" class="p-i" /></IconButton>
@@ -279,7 +313,7 @@
 		<span class="p-grow"></span>
 		{#if model}<ModelPicker value={model.value} accounts={model.accounts} showAccount={model.showAccount} align="end" onchange={model.onchange} />{/if}
 		{#if actions}{@render actions()}{:else}
-			<Button variant="primary" size="sm" icon={submitIcon} loading={busy} disabled={!canSend} onclick={onSubmit} data-composer-send>{submitLabel}</Button>
+			<Button variant={submitVariant} size="sm" icon={submitIcon} loading={busy} disabled={!canSend} onclick={onSubmit} data-composer-send>{submitLabel}</Button>
 		{/if}
 	</div>
 	<input bind:this={picker} type="file" multiple hidden onchange={(e) => { const list = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ""; if (list.length) onfiles?.(list); }} />
@@ -287,9 +321,10 @@
 
 {#if attachAnchor}
 	<Menu anchor={attachAnchor} label="Attach" placement="top-start" onclose={() => (attachAnchor = null)}>
-		{#if sources.includes("upload")}<MenuItem icon="upload" hint="or drop, or paste" onselect={() => chooseSource("upload")}>Upload</MenuItem>{/if}
-		{#if sources.includes("files") && files}<MenuItem icon="folder" onselect={() => chooseSource("files")}>From Files</MenuItem>{/if}
-		{#if sources.includes("link") && objects}<MenuItem icon="link" hint="#" onselect={() => chooseSource("link")}>Link object</MenuItem>{/if}
+		{#if canUpload}<MenuItem icon="upload" shortcut="⌘U" onselect={() => chooseSource("upload")}>Upload file…</MenuItem>{/if}
+		{#if canPasteShot}<MenuItem icon="clipboard" shortcut="⌘V" onselect={() => void pasteScreenshot()}>Paste screenshot</MenuItem>{/if}
+		{#if canFiles}<MenuItem icon="folder" onselect={() => chooseSource("files")}>Add from Files…</MenuItem>{/if}
+		{#if canLink}<MenuItem icon="link" shortcut="#" onselect={() => chooseSource("link")}>Link an object…</MenuItem>{/if}
 	</Menu>
 {/if}
 

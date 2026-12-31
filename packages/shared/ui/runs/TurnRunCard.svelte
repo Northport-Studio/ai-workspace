@@ -28,6 +28,7 @@
 	import type { AgentMarkData } from "../objects/types.ts";
 	import ToolCallRow from "./ToolCallRow.svelte";
 	import TestSummary from "./TestSummary.svelte";
+	import RunMenu, { type RunMenuActions } from "./RunMenu.svelte";
 
 	interface Props {
 		agent: AgentMarkData;
@@ -45,10 +46,12 @@
 		/** The run's own page. */
 		href?: string;
 		actions?: Snippet;
+		/** The ⋯ menu in the head (`RunMenu`): Retry failed step, Show changes, Open logs, Cancel run… */
+		menu?: RunMenuActions | null;
 		class?: string;
 	}
 
-	let { agent, title, status, sub, tools = [], max = 6, tests = null, subagents = [], error = null, onmore, href, actions, class: klass = "" }: Props = $props();
+	let { agent, title, status, sub, tools = [], max = 6, tests = null, subagents = [], error = null, onmore, href, actions, menu = null, class: klass = "" }: Props = $props();
 
 	const STATUS: Record<TurnRunStatus, { icon: "loader-circle" | "circle-check" | "circle-x" | "circle-pause"; word: string }> = {
 		running: { icon: "loader-circle", word: "Running" },
@@ -73,6 +76,7 @@
 			<Icon name={STATUS[status].icon} class={status === "running" ? "p-i sm spin" : "p-i sm"} />
 			{STATUS[status].word}
 		</span>
+		{#if menu}<RunMenu {...menu} {status} {title} />{/if}
 	</header>
 
 	{#if tools.length}

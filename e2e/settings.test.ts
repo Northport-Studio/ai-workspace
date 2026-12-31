@@ -221,7 +221,7 @@ describe("the old workspace tabs, as project sections", () => {
 			await memory.locator("input").fill("3");
 			await memory.locator("input").press("Enter");
 			expect(await memory.innerText()).toContain("Type checks of larger repositories need about 4 GB.");
-			await resources.locator("[data-limit='Check runs may use up to']").getByRole("button", { name: "8 GB", exact: true }).click();
+			await resources.locator("[data-limit='Check run limit']").getByRole("button", { name: "8 GB", exact: true }).click();
 			await apply.click();
 			await toast(alex, "Limits saved").waitFor(T);
 			await until("the limits are stored", workspace, (ws) => ws.limits.cpus === 2.5 && ws.limits.memoryMb === 3072 && ws.limits.checkMemoryMb === 8192);
@@ -328,7 +328,7 @@ describe("the old workspace tabs, as project sections", () => {
 				await row.waitFor(T);
 				expect(await row.innerText()).toContain("Cloning 45%");
 				await row.getByRole("button", { name: `Actions for ${fullName}` }).click();
-				await alex.locator(`[data-repository-menu-open='${fullName}']`).getByRole("menuitem", { name: "Remove from workspace…" }).click();
+				await alex.locator(`[data-repository-menu-open='${fullName}']`).getByRole("menuitem", { name: "Remove from project…" }).click();
 				const confirm = alex.getByRole("dialog", { name: `Remove ${fullName}?` });
 				await confirm.waitFor(T);
 				await confirm.getByRole("button", { name: "Remove" }).click();
@@ -422,6 +422,36 @@ describe("the old workspace tabs, as project sections", () => {
 			expect(await access.locator("[data-member='alex@northport.dev']").innerText()).toContain("Owner");
 			// Hannah edits through what the organization gives everyone (or a grant of her own): either way she can edit.
 			expect(await access.locator("[data-member='hannah@northport.dev']").innerText()).toMatch(/Editor|can edit/);
+		}),
+		60_000,
+	);
+
+	test(
+		"Settings › Features turns calendar off for the org and keeps it; a project follows the org or sets its own (D5)",
+		journey("settings-features", pages, async () => {
+			type States = { features: { key: string; enabled: boolean; org: boolean; project: boolean | null }[] };
+			const calendar = async (project?: string) => (await e2e.api<States>("alex", `/v1/orgs/${e2e.seeded.org.id}/features${project ? `?project=${project}` : ""}`)).features.find((f) => f.key === "calendar")!;
+			await alex.goto(`${e2e.baseUrl}/${org}/settings/features`, { waitUntil: "domcontentloaded" });
+			const orgRows = alex.locator("[data-features-section='org']");
+			const row = orgRows.locator("[data-feature='calendar']");
+			await row.waitFor({ timeout: 20_000 });
+			expect(await orgRows.locator("[data-feature]").evaluateAll((els) => els.map((e) => e.getAttribute("data-feature")))).toEqual(["calendar", "insights", "feedback", "preview"]);
+			// The composer, sidebar, messages and checklist are always on: not switches.
+			expect(await orgRows.locator("[data-feature='composer'], [data-feature='checklist']").count()).toBe(0);
+			await row.getByRole("switch").click();
+			await until("calendar is off for the org", () => calendar(), (f) => !f.enabled && !f.org);
+			await alex.locator("[data-features-section='org'] [data-feature='calendar'][data-feature-on='false']").waitFor(T);
+
+			// The project follows the org until it says otherwise.
+			await alex.goto(`${e2e.baseUrl}/${org}/${key}/settings/features`, { waitUntil: "domcontentloaded" });
+			const projectRow = alex.locator("[data-features-section='project'] [data-feature='calendar']");
+			await projectRow.waitFor({ timeout: 20_000 });
+			expect(await projectRow.getAttribute("data-feature-on")).toBe("false");
+			expect((await calendar(workspaceId)).project).toBeNull();
+
+			// Back on for the org: nothing it kept was removed.
+			await e2e.api("alex", `/v1/orgs/${e2e.seeded.org.id}/features/calendar`, { method: "PUT", json: { enabled: true } });
+			expect((await calendar()).enabled).toBe(true);
 		}),
 		60_000,
 	);

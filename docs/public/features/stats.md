@@ -5,7 +5,7 @@ description: Ask your database a question on a canvas, approve the query an agen
 section: How-to
 group: Plan in docs
 order: 22
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts
@@ -14,11 +14,8 @@ covers:
   - apps/web/src/lib/canvas/blocks/Stat.svelte
   - packages/shared/ui/canvas/StatBlock.svelte
   - packages/shared/ui/canvas/StatForm.svelte
-
-  - mods/insights/pages/**
-  - mods/insights/lib/**
-  - mods/health-checks/pages/monitors/insights/**
-  - mods/insights/api/insights.ts
+  - apps/web/src/routes/(app)/[[]org]/[[]scope]/insights/**
+  - apps/api/src/v1/insights.ts
   - apps/api/src/lib/monitors/insights.ts
   - apps/web/src/lib/insights/**
   - apps/web/src/lib/settings/FieldAccessTab.svelte
@@ -100,7 +97,7 @@ of an insight board opens its canvas.
 
 ## The Insights page {#insights}
 
-**Insights** (a [mod by Yard](../mods/by-yard.md)) shows the project's stats as cards, each with
+**Insights** shows the project's stats as cards, at `/<org>/<KEY>/insights`, each with
 the tables its query reads and when it last ran. The cards are every stat of
 the project on a canvas you can open. **Add source** connects a PostgreSQL database
 (its address is sealed), and the sources are listed under the cards with
@@ -113,6 +110,12 @@ A card's **…** menu on this page has **Edit the query**, **What the AI may
 read** (below) and **All tables in Settings**. The rest of a stat's menu
 (Change the question, Show as, Run again, Refresh, Delete) is on its block
 on the canvas.
+
+Insights is part of Yard, and can be turned off for the organization or for
+one project in **Settings › Features** (see [Features you can turn
+off](features.md)). Off, the page leaves the rail, `yard insight` and the
+agent's insight tools stop, and its routes answer `404`. Sources, boards and
+stats are kept until it is on again.
 
 The chat is part of the page. From a window 1150px wide it is a fixed column
 at the right, headed **Ask about Insights**: it cannot be floated or

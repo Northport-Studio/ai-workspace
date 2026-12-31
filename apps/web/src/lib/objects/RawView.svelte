@@ -6,7 +6,7 @@
 	 */
 	import { Banner, Button, DocTabs, Icon, Spinner, StatusBar, StatusItem, type DocTab } from "@yard/shared/ui";
 	import CodeEditor from "#lib/code/CodeEditor.svelte";
-	import { formatOf, formatSize, rawTreeRows, type RawEditState } from "./raw.svelte.ts";
+	import { changedLines, formatOf, formatSize, rawTreeRows, type RawEditState } from "./raw.svelte.ts";
 
 	interface Props {
 		raw: RawEditState;
@@ -19,11 +19,13 @@
 	let { raw, name, viewAs = "the object" }: Props = $props();
 
 	let folded = $state<string[]>([]); // ui-state: folded folders of the bundle's tree; all open at first (bundles are small)
+	let cursor = $state<{ line: number; col: number } | null>(null); // ui-state: where the editor's caret is
 
 	const rows = $derived(rawTreeRows(raw.entries).filter((row) => !folded.some((f) => row.path.startsWith(`${f}/`))));
 	const tabs = $derived<DocTab[]>(raw.tabs.map((path) => ({ id: path, title: path.slice(path.lastIndexOf("/") + 1), icon: path.endsWith(".json") ? "braces" : "file-text", dirty: raw.isDirty(path) })));
 	const buffer = $derived(raw.current);
 	const issues = $derived(raw.issues);
+	const edited = $derived(buffer ? changedLines(buffer.base, buffer.text) : []);
 	const suffix = $derived(name.includes(".") ? name.slice(name.lastIndexOf(".")) : "");
 	const base = $derived(suffix ? name.slice(0, -suffix.length) : name);
 
@@ -57,8 +59,9 @@
 						<Icon name={row.name.endsWith(".json") ? "braces" : row.name.endsWith(".md") ? "file-text" : "file"} class="p-i" />
 					{/if}
 					<span class="p-row-title">{row.name}</span>
+					{#if row.note}<span class="p-row-meta" data-raw-note>{row.note}</span>{/if}
 					{#if !row.dir && raw.isDirty(row.path)}<span class="p-dot-c dirty" aria-label="edited"></span>{/if}
-					{#if !row.dir}<span class="p-row-meta">{formatSize(row.size)}</span>{/if}
+					{#if row.dir}<span class="p-row-meta p-num" aria-label="{row.children} {row.children === 1 ? 'entry' : 'entries'}">{row.children}</span>{:else}<span class="p-row-meta">{formatSize(row.size)}</span>{/if}
 				</button>
 			{/each}
 		</div>
@@ -77,7 +80,7 @@
 			{#if buffer.locked}<div class="note"><Banner tone="info">{buffer.locked}</Banner></div>{/if}
 			{#if raw.refused}<div class="note"><Banner tone="red">{raw.refused}</Banner></div>{/if}
 			<div class="editor">
-				<CodeEditor value={buffer.text} path={buffer.path} readOnly={!!buffer.locked} onchange={(text) => raw.edit(text)} onsave={() => void raw.save()} />
+				<CodeEditor value={buffer.text} path={buffer.path} readOnly={!!buffer.locked} minimap changed={edited} oncursor={(at) => (cursor = at)} onchange={(text) => raw.edit(text)} onsave={() => void raw.save()} />
 			</div>
 			{#if raw.isDirty(buffer.path)}
 				<div class="editbar" data-raw-editbar>
@@ -98,6 +101,7 @@
 				{/if}
 				<StatusItem label={formatOf(buffer.path)} />
 				{#snippet right()}
+					{#if cursor}<StatusItem label="Ln {cursor.line}, Col {cursor.col}" data-raw-cursor />{/if}
 					<StatusItem label="Spaces: 2" />
 					<StatusItem label="UTF-8" />
 				{/snippet}

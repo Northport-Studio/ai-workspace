@@ -1,31 +1,24 @@
-import { projectHref, slugify, workspaceHref } from "@yard/shared";
-import { featureMods } from "@yard/shared/mod";
+import { slugify } from "@yard/shared";
 import { api, unwrap } from "#lib/api.ts";
 import { AgentAccountsState, type AgentProvider } from "./agent-accounts.svelte.ts";
 import { auth } from "./auth.svelte.ts";
-import { GithubState } from "./github.svelte.ts";
-import { copyText, errorText } from "#lib/format/nav.ts";
-import { OrgState, type Invite, type InviteRole } from "./orgs.svelte.ts";
-import { type GithubRepo, ReposState } from "./repos.svelte.ts";
+import { errorText } from "#lib/format/nav.ts";
+import { OrgState } from "./orgs.svelte.ts";
 import { RunnersState } from "./runners.svelte.ts";
-import { WorkspacesState } from "./workspaces.svelte.ts";
-import type { WorkspaceDto } from "./workspace.svelte.ts";
-import type { CreateContainerInput } from "./containers.svelte.ts";
-import { checkTask, codeChoice, customTools, emptyPicks, pickedMods, taskKind, type ToolPicks } from "#lib/onboarding/tools.ts";
 
 /**
- * Onboarding (plan 11): Workspace → Your tools → Computer → AI → Check custom tools → Set up mods → First project.
- * Sign up comes before it. The computer comes before the AI because signing in to an AI runs on a computer.
+ * New organization (`/setup`, docs/public/getting-started.md): Organization → This computer → Agent, then the first
+ * project opens. Nothing else is needed to start: no GitHub, no hosting, no cloud. Repos, hosting, backups and
+ * integrations are turned on later, each from its one settings section.
+ * The computer comes before the agent because signing in to an agent runs on a computer.
  */
-export const SETUP_STEPS = ["Workspace", "Your tools", "Computer", "AI", "Custom tools", "Set up mods", "First project"];
+export const SETUP_STEPS = ["Organization", "This computer", "Agent"];
 
-export const STEP = { workspace: 0, tools: 1, computer: 2, ai: 3, custom: 4, mods: 5, project: 6 } as const;
+export const STEP = { org: 0, computer: 1, agent: 2 } as const;
 
-/** Where the wizard was when the browser left for GitHub, so the way back lands on the same step. */
+/** Where the wizard was when the browser left for GitHub (settings → GitHub app sends it back here). */
 const STEP_KEY = "yard.setup.step";
 const ORG_KEY = "yard.setup.org";
-/** The tools picked, kept across a reload or a visit to GitHub until the workspace has them. */
-const TOOLS_KEY = "yard.setup.tools";
 /** Where the wizard is once the organization exists, so a reload (or a new tab) does not start it over. */
 const PROGRESS_KEY = "yard.setup.progress";
 /** While no computer of its own is online, the list is read this often too, in case a `runner.status` event was missed. */
@@ -36,6 +29,8 @@ export interface SetupProgress {
 	step: number;
 	/** Who it belongs to: another person signed in on the same browser does not pick it up. */
 	user: string | null;
+	/** The first project's name, kept until it is made at the end. */
+	project?: string;
 }
 
 /** The setup this browser left part-way for this person, if any. */
@@ -47,7 +42,7 @@ export function savedProgress(user: string | null): SetupProgress | null {
 		const step = Number(parsed.step);
 		if (!Number.isInteger(step) || step < 0 || step >= SETUP_STEPS.length) return null;
 		if ((parsed.user ?? null) !== user) return null;
-		return { org: parsed.org, step, user };
+		return { org: parsed.org, step, user, ...(typeof parsed.project === "string" ? { project: parsed.project } : {}) };
 	} catch {
 		return null;
 	}
@@ -70,76 +65,28 @@ export function pendingSetup(): { step: number; org: string } | null {
 	return org && Number.isInteger(step) && step > 0 && step < SETUP_STEPS.length ? { step, org } : null;
 }
 
-function readPicks(): ToolPicks {
-	try {
-		const raw = localStorage.getItem(TOOLS_KEY);
-		const parsed = raw ? (JSON.parse(raw) as Partial<ToolPicks>) : null;
-		return parsed ? { ...emptyPicks(), ...parsed } : emptyPicks();
-	} catch {
-		return emptyPicks();
-	}
-}
-
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const SLUG_MAX = 40;
+const PROJECT_MAX = 60;
 
-export type ProjectStart = "task" | "repo" | "folder";
-export interface TaskItem {
-	id: string;
-	title: string;
-}
-export interface CustomCheck {
-	status: "idle" | "starting" | "started" | "error";
-	href?: string;
-	error?: string;
-}
-
-/** The onboarding flow. One instance per visit to `/setup`. */
+/** The new-organization flow. One instance per visit to `/setup`. */
 export class SetupWizard {
 	step = $state(0);
 	busy = $state(false);
 	error = $state<string | null>(null);
 
-	// Workspace step: the organization, the workspace's name and who joins.
+	// Organization step: its name, its URL and the first project's name.
 	name = $state("");
 	slug = $state("");
 	#slugEdited = false;
-	workspaceName = $state("");
-	inviteEmail = $state("");
-	inviteRole = $state<InviteRole>("member");
-	/** Invites added during this visit, newest last. */
-	added = $state<Invite[]>([]);
-
-	// Your tools
-	picks = $state<ToolPicks>(readPicks());
-
-	/** The workspace: made at the Computer step, once there is a computer for it. */
-	workspace = $state.raw<WorkspaceDto | null>(null);
-
-	// Check custom tools: one small project per tool, where the agent answers and the person says yes or no.
-	checks = $state<Record<string, CustomCheck>>({});
-
-	// Set up mods
-	modsApplied = $state(false);
-	modsError = $state<string | null>(null);
-
-	// First project
-	start = $state<ProjectStart>("folder");
-	instructions = $state("");
-	tasks = $state.raw<TaskItem[]>([]);
-	tasksLoaded = $state(false);
-	taskId = $state<string | null>(null);
-	repoId = $state<string | null>(null);
+	projectName = $state("");
 
 	readonly orgState = new OrgState();
 	readonly runners = new RunnersState(() => this.org?.id);
 	#stopRunners: (() => void) | null = null;
-	readonly github = new GithubState(() => this.org?.id);
-	readonly repos = new ReposState(() => this.org?.id);
 	readonly agents = new AgentAccountsState();
-	readonly workspaces = new WorkspacesState(() => this.org?.id);
 
-	/** Coming back from GitHub or a reload: the org is being read again before the step shows. */
+	/** After a reload: the org is being read again before the step shows. */
 	resuming = $state(pendingSetup() !== null || savedProgress(auth.user?.id ?? null) !== null);
 	/** The poll that backs up the live runner events on the steps that need a computer. */
 	#runnerPoll: ReturnType<typeof setInterval> | null = null;
@@ -148,48 +95,24 @@ export class SetupWizard {
 		return this.orgState.org;
 	}
 
-	/** A computer of this organization or of the person is online. */
-	get runnerReady(): boolean {
-		return this.runners.online.some((r) => r.kind === "org" || r.kind === "personal");
-	}
-
-	/** Where the workspace goes: the person's or the org's own computer, else Yard's cloud computer when one is online. */
+	/** The person's own computer (or one of the org's), online: where the first project runs. */
 	get computer() {
-		const online = this.runners.online;
-		return online.find((r) => r.kind === "org" || r.kind === "personal") ?? online.find((r) => r.kind === "official" || r.kind === "official-pro") ?? null;
+		return this.runners.online.find((r) => r.kind === "personal") ?? this.runners.online.find((r) => r.kind === "org") ?? null;
 	}
 
-	get githubReady(): boolean {
-		return this.github.installations.length > 0 || !!this.github.me?.connected;
+	get runnerReady(): boolean {
+		return !!this.computer;
 	}
 
-	/** At least one AI is signed in. */
+	/** At least one agent account is signed in. */
 	get agentReady(): boolean {
 		return this.agents.accounts.some((a) => a.status === "active");
-	}
-
-	get custom() {
-		return customTools(this.picks);
-	}
-
-	get mods() {
-		return pickedMods(this.picks);
-	}
-
-	get code() {
-		return codeChoice(this.picks);
-	}
-
-	/** Custom tools are only checked once a computer, an AI and the workspace are there. */
-	get canCheck(): boolean {
-		return !!this.workspace && !!this.computer && this.agentReady;
 	}
 
 	/** Continue reads "Skip for now" until the step has what it is for. */
 	get skippable(): boolean {
 		if (this.step === STEP.computer) return !this.computer;
-		if (this.step === STEP.ai) return !this.agentReady;
-		if (this.step === STEP.custom) return !this.custom.every((t) => this.checks[t.name]?.status === "started");
+		if (this.step === STEP.agent) return !this.agentReady;
 		return false;
 	}
 
@@ -197,10 +120,13 @@ export class SetupWizard {
 		return this.step === SETUP_STEPS.length - 1;
 	}
 
+	/** What the first project is called: the name typed, else one made from the organization's. */
+	get firstProjectName(): string {
+		return (this.projectName.trim() || `${this.name.trim() || "First"} project`).slice(0, PROJECT_MAX);
+	}
+
 	setName(value: string): void {
-		const follows = !this.workspaceName || this.workspaceName === this.name;
 		this.name = value;
-		if (follows) this.workspaceName = value;
 		// The URL follows the name until the user types one of their own.
 		if (!this.#slugEdited) this.slug = slugify(value, SLUG_MAX);
 	}
@@ -208,15 +134,6 @@ export class SetupWizard {
 	setSlug(value: string): void {
 		this.#slugEdited = true;
 		this.slug = value.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, SLUG_MAX);
-	}
-
-	setPicks(picks: ToolPicks): void {
-		this.picks = picks;
-		try {
-			localStorage.setItem(TOOLS_KEY, JSON.stringify(picks));
-		} catch {
-			// Kept for this visit only.
-		}
 	}
 
 	/** Earlier steps can be revisited from the step list. */
@@ -227,55 +144,45 @@ export class SetupWizard {
 	}
 
 	back(): void {
-		let to = this.step - 1;
-		if (to === STEP.custom && this.custom.length === 0) to--;
-		this.goTo(to);
+		this.goTo(this.step - 1);
 	}
 
-	/** Continue: saves what the current step collected, then advances. Custom tools is skipped when there are none. */
+	/** Continue: saves what the current step collected, then advances. */
 	async next(): Promise<void> {
 		if (this.busy || this.isLast) return;
 		this.busy = true;
 		this.error = null;
-		const ok = this.step === STEP.workspace ? await this.#createOrg() : this.step === STEP.computer ? await this.#ensureWorkspace() : true;
+		const ok = this.step === STEP.org ? await this.#createOrg() : true;
 		this.busy = false;
-		if (!ok) return;
-		let to = this.step + 1;
-		if (to === STEP.custom && this.custom.length === 0) to++;
-		this.#enter(to);
+		if (ok) this.#enter(this.step + 1);
 	}
 
 	/** Shows a step and reads what it needs. */
 	#enter(index: number): void {
-		// A sign-in left half-way does not survive leaving the AI step.
-		if (this.step === STEP.ai && index !== STEP.ai) void this.agents.cancel();
+		// A sign-in left half-way does not survive leaving the agent step.
+		if (this.step === STEP.agent && index !== STEP.agent) void this.agents.cancel();
 		this.step = index;
-		if (this.org) saveProgress({ org: this.org.slug, step: index, user: auth.user?.id ?? null });
-		if (index === STEP.computer || index === STEP.ai || index === STEP.custom) {
+		this.#save();
+		if (index === STEP.computer || index === STEP.agent) {
 			void this.runners.loadReleases();
+			void this.runners.load();
 			if (!this.#stopRunners) this.#stopRunners = this.runners.watch();
 			if (!this.#runnerPoll)
 				this.#runnerPoll = setInterval(() => {
 					if (!this.runnerReady) void this.runners.load();
 				}, RUNNER_POLL_MS);
 		} else this.#unwatchRunners();
-		if (index === STEP.ai || index === STEP.custom) void this.agents.load();
-		if (index === STEP.mods) {
-			void this.#applyMods();
-			if (this.code === "github") {
-				void this.github.load();
-				void this.repos.load();
-			}
-		}
-		if (index === STEP.project) void this.#loadProjectChoices();
+		if (index === STEP.agent) void this.agents.load();
 	}
 
-	/**
-	 * Picks the wizard up after GitHub sent the browser back, or after a reload once the organization was made.
-	 * False when there was nothing to resume.
-	 */
+	#save(): void {
+		if (this.org) saveProgress({ org: this.org.slug, step: this.step, user: auth.user?.id ?? null, project: this.projectName });
+	}
+
+	/** Picks the wizard up after a reload once the organization was made. False when there was nothing to resume. */
 	async resume(): Promise<boolean> {
 		const pending = pendingSetup() ?? savedProgress(auth.user?.id ?? null);
+		const project = savedProgress(auth.user?.id ?? null)?.project ?? "";
 		this.forget();
 		if (!pending) {
 			this.resuming = false;
@@ -293,41 +200,17 @@ export class SetupWizard {
 		}
 		this.name = org.name;
 		this.slug = org.slug;
-		await this.workspaces.load();
-		this.workspace = this.workspaces.workspaces[0] ?? null;
-		if (this.workspace) this.workspaceName = this.workspace.name;
+		this.projectName = project;
 		this.resuming = false;
 		this.#enter(pending.step);
 		return true;
 	}
 
-	/** Call right before the browser leaves for GitHub. */
-	remember(): void {
-		if (!this.org) return;
-		sessionStorage.setItem(STEP_KEY, String(this.step));
-		sessionStorage.setItem(ORG_KEY, this.org.slug);
-	}
-
-	/** The browser did not leave after all, or it is back. */
+	/** Forgets a GitHub round trip an older version of these steps left behind. */
 	forget(): void {
 		if (typeof sessionStorage === "undefined") return;
 		sessionStorage.removeItem(STEP_KEY);
 		sessionStorage.removeItem(ORG_KEY);
-	}
-
-	async installGithub(): Promise<boolean> {
-		this.error = null;
-		this.remember();
-		if (await this.github.install("/setup")) return true;
-		this.forget();
-		return this.#fail(this.github.error);
-	}
-
-	async toggleRepo(repo: GithubRepo): Promise<boolean> {
-		this.error = null;
-		const connected = this.repos.repos.find((r) => r.fullName === repo.fullName);
-		const ok = connected ? await this.repos.disconnect(connected.id) : await this.repos.connect(repo.fullName);
-		return ok || this.#fail(this.repos.error);
 	}
 
 	async connectAgent(provider: AgentProvider): Promise<boolean> {
@@ -347,11 +230,9 @@ export class SetupWizard {
 	dispose(): void {
 		this.#unwatchRunners();
 		this.agents.dispose();
-		this.repos.dispose();
 	}
 
 	async #createOrg(): Promise<boolean> {
-		if (!this.workspaceName.trim()) this.workspaceName = this.name.trim();
 		if (this.org) return true;
 		const name = this.name.trim();
 		if (!name) return this.#fail("Give the organization a name.");
@@ -361,177 +242,36 @@ export class SetupWizard {
 		this.name = org.name;
 		this.slug = org.slug;
 		// Made: a reload from here on comes back to this organization instead of asking for a new one.
-		saveProgress({ org: org.slug, step: this.step, user: auth.user?.id ?? null });
+		this.#save();
 		// The new org must show up in the switcher and in `/app`.
 		await auth.refresh();
 		return true;
 	}
 
-	/** Makes the workspace on the computer that is online. Without one the step can be left and the workspace made later. */
-	async #ensureWorkspace(): Promise<boolean> {
-		if (this.workspace) return true;
+	/**
+	 * Finish: makes the first project on the computer (`POST /v1/orgs/{org}/projects`) and returns its Items, or the
+	 * org home when no computer is connected yet (its checklist says what is left). Null with `error` when it failed.
+	 */
+	async finish(): Promise<string | null> {
+		const org = this.org;
+		if (!org || this.busy) return null;
 		const computer = this.computer;
-		if (!computer) return true;
-		try {
-			this.workspace = await this.workspaces.create(this.workspaceName.trim().slice(0, 60) || this.name || "Workspace", computer.id, false);
-			return true;
-		} catch (err) {
-			return this.#fail(errorText(err));
+		if (!computer) {
+			saveProgress(null);
+			return `/${org.slug}/all`;
 		}
-	}
-
-	/** Turns the picked mods on in the workspace and Yard's features switched off, off. Runs again on a retry. */
-	async #applyMods(): Promise<void> {
-		const ws = this.workspace;
-		if (!ws || this.modsApplied) return;
-		this.modsError = null;
-		const failed: string[] = [];
-		// A feature switched off is every mod here that is it (its `feature`), whatever it is called.
-		let here: { id: string; feature?: string | null; source?: string }[] = [];
-		if (this.picks.featuresOff.length) {
-			try {
-				here = (await unwrap(api.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws: ws.id }, query: {} } }))).mods;
-			} catch (err) {
-				failed.push(errorText(err));
-			}
-		}
-		const turns = [...this.mods.map((mod) => [mod, true] as const), ...this.picks.featuresOff.flatMap((f) => featureMods(here, f).map((mod) => [mod.id, false] as const))];
-		for (const [mod, enabled] of turns) {
-			try {
-				await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: ws.id, mod } }, body: enabled ? { scope: "workspace", enabled, withNeeded: true } : { scope: "workspace", enabled, confirm: true } }));
-			} catch (err) {
-				failed.push(`${mod}: ${errorText(err)}`);
-			}
-		}
-		if (failed.length) this.modsError = failed.join(" · ");
-		else this.modsApplied = true;
-	}
-
-	retryMods(): void {
-		this.modsApplied = false;
-		void this.#applyMods();
-	}
-
-	/** Starts the agent's check of a custom tool, as a small project whose chat holds its answer. */
-	async checkTool(tool: { group: string; name: string }): Promise<void> {
-		const ws = this.workspace;
-		const org = this.org;
-		if (!ws || !org || !this.canCheck) return;
-		this.checks = { ...this.checks, [tool.name]: { status: "starting" } };
-		try {
-			const created = await unwrap(api.POST("/v1/workspaces/{ws}/containers", { params: { path: { ws: ws.id } }, body: { title: `Check ${tool.name}`.slice(0, 80), instructions: checkTask(tool), flow: "direct", start: true, blockIds: [], repos: [], attachments: [] } }));
-			this.checks = { ...this.checks, [tool.name]: { status: "started", href: projectHref(org.slug, ws.slug, created.slug) } };
-		} catch (err) {
-			this.checks = { ...this.checks, [tool.name]: { status: "error", error: errorText(err) } };
-		}
-	}
-
-	async #loadProjectChoices(): Promise<void> {
-		const ws = this.workspace;
-		if (!ws) return;
-		void this.repos.load();
-		const kind = taskKind(this.picks);
-		if (kind && !this.tasksLoaded) {
-			try {
-				const { entities } = await unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: ws.id }, query: { kind } } }));
-				this.tasks = entities.slice(0, 50).map((e) => ({ id: e.id.slice(e.id.indexOf(":") + 1), title: String((e.components.Title?.data as { text?: string } | undefined)?.text ?? e.id) }));
-			} catch {
-				this.tasks = [];
-			}
-			this.tasksLoaded = true;
-			if (this.tasks.length) this.start = "task";
-		}
-		if (this.start === "folder" && this.code !== "folder" && this.repos.repos.length) this.start = "repo";
-	}
-
-	/** Starts the first project and returns its page; null with `error` set when it could not. */
-	async createProject(): Promise<string | null> {
-		const ws = this.workspace;
-		const org = this.org;
-		if (!ws || !org || this.busy) return null;
-		const kind = taskKind(this.picks);
-		if (this.start === "task" && (!kind || !this.taskId)) return this.#fail("Pick a task to start from."), null;
-		if (this.start === "repo" && !this.repoId) return this.#fail("Pick a repository."), null;
-		if (this.start !== "task" && !this.instructions.trim()) return this.#fail("Say what the agent should make."), null;
 		this.busy = true;
 		this.error = null;
 		try {
-			const body: CreateContainerInput = {
-				instructions: this.instructions.trim(),
-				start: true,
-				flow: "spec",
-				blockIds: [],
-				attachments: [],
-				repos: this.start === "repo" && this.repoId ? [{ repoId: this.repoId, mode: "worktree" }] : [],
-				...(this.start === "task" && kind && this.taskId ? { from: { kind, id: this.taskId } } : {}),
-			};
-			const created = await unwrap(api.POST("/v1/workspaces/{ws}/containers", { params: { path: { ws: ws.id } }, body }));
-			this.#finished();
-			return projectHref(org.slug, ws.slug, created.slug);
+			const created = await unwrap(api.POST("/v1/orgs/{org}/projects", { params: { path: { org: org.id } }, body: { name: this.firstProjectName, runnerId: computer.id, repos: [], grants: { machines: [], agentAccounts: [], secrets: [] } } }));
+			saveProgress(null);
+			return created.project.key ? `/${org.slug}/${created.project.key}/items` : `/${org.slug}/all`;
 		} catch (err) {
 			this.#fail(errorText(err));
 			return null;
 		} finally {
 			this.busy = false;
 		}
-	}
-
-	/** Where "Finish" goes without a project: the workspace, else the organization. */
-	finishHref(): string | null {
-		const org = this.org;
-		if (!org) return null;
-		this.#finished();
-		return this.workspace ? workspaceHref(org.slug, this.workspace.slug) : `/${org.slug}`;
-	}
-
-	#finished(): void {
-		try {
-			localStorage.removeItem(TOOLS_KEY);
-		} catch {
-			// Nothing kept.
-		}
-		saveProgress(null);
-	}
-
-	async addInvite(): Promise<void> {
-		const email = this.inviteEmail.trim();
-		if (!email || this.busy) return;
-		this.busy = true;
-		this.error = null;
-		// Invites need the organization: the first one creates it.
-		const ready = await this.#createOrg();
-		const created = ready ? await this.orgState.invite(email, this.inviteRole) : null;
-		this.busy = false;
-		if (!ready) return;
-		if (!created) {
-			this.#fail(this.orgState.error);
-			return;
-		}
-		this.added = [...this.added, created.invite];
-		this.inviteEmail = "";
-	}
-
-	async removeInvite(id: string): Promise<void> {
-		this.error = null;
-		if (await this.orgState.revokeInvite(id)) this.added = this.added.filter((i) => i.id !== id);
-		else this.#fail(this.orgState.error);
-	}
-
-	/** Creates a shareable link invite and copies it. Returns the URL and whether the copy worked. */
-	async copyInviteLink(): Promise<{ url: string; copied: boolean } | null> {
-		if (this.busy) return null;
-		this.busy = true;
-		this.error = null;
-		const ready = await this.#createOrg();
-		const created = ready ? await this.orgState.invite(undefined, this.inviteRole) : null;
-		this.busy = false;
-		if (!ready) return null;
-		if (!created) {
-			this.#fail(this.orgState.error);
-			return null;
-		}
-		this.added = [...this.added, created.invite];
-		return { url: created.url, copied: await copyText(created.url) };
 	}
 
 	#fail(message: string | null): false {

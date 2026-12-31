@@ -371,7 +371,7 @@ export class WorkDraft {
 		this.origin = task ? { task } : null;
 		this.suggested = opts.suggested ?? [];
 		if (opts.agent && this.agent.agents.some((agent) => agent.id === opts.agent!.provider)) this.agent.select(opts.agent.provider, opts.agent.model ?? "");
-		// The ticket's "Runs on"; unset, the workspace's machine.
+		// The item's "Runs on"; unset, the workspace's machine.
 		this.machine.pick(opts.runnerId ?? null);
 		const made = new Promise<TaskStarted>((resolve) => (this.#taskWaiter = resolve));
 		this.start({ mode: "work", specFirst: opts.specFirst, text: opts.text, refs: opts.refs });
@@ -661,8 +661,8 @@ export class WorkDraft {
 		// Ask is gone from the menu: a question is written in the workspace chat (or a doc's chat column). The canvas's
 		// "Ask the agent" still sends as `ask`, which goes there.
 		const all: WorkMode[] = this.#options.modes ?? (this.place?.refine ? ["work", "prototype", "investigate", "refine"] : ["work", "prototype", "investigate"]);
-		// Prototype is the Prototypes mod's: with it off here, the menu and `/prototype` leave it out.
-		return this.session.featuresOff?.().has("prototypes") ? all.filter((mode) => mode !== "prototype") : all;
+		// Prototypes are core (spec D5): the mode is always offered.
+		return all;
 	}
 
 	get placeholder(): string {
@@ -960,7 +960,7 @@ export class WorkDraft {
 		// Started on a ticket: the project is the task's, and the ticket hears which one it is.
 		if (origin?.task) {
 			const linked = await api.PATCH("/v1/tasks/{id}", { params: { path: { id: origin.task } }, body: { containerId: container.id } }).catch(() => null);
-			if (!linked || linked.error) session.toast("The project was made, but the ticket could not be linked to it.", "error");
+			if (!linked || linked.error) session.toast("The project was made, but the item could not be linked to it.", "error");
 		}
 		// A frame that started it (`yard.start`) hears which project it made.
 		this.#taskDone({ id: container.id, slug: container.slug });

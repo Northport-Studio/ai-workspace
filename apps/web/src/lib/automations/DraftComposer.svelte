@@ -1,10 +1,10 @@
 <script lang="ts">
 	/*
-	 * The draft composer under the automations list (A60): a sentence for an agent, which writes the flow to the
-	 * project's `.yard/automations/` folder. "Draft the flow" starts it; nothing runs until someone turns it on.
-	 * Stateless: `draft.svelte.ts`.
+	 * The draft composer under the automations list (A60, round 3): the shared Composer with a sentence for an agent,
+	 * which writes the flow to the project's `.yard/automations/` folder. "Draft the flow" (⌘↵) starts it; nothing
+	 * runs until someone turns it on. Stateless: `draft.svelte.ts`.
 	 */
-	import { Button, Icon } from "@yard/shared/ui";
+	import Composer from "#lib/composer/Composer.svelte";
 
 	interface Props {
 		value: string;
@@ -18,60 +18,50 @@
 	}
 
 	let { value, folder, busy = false, last = null, oninput, ondraft }: Props = $props();
-	const empty = $derived(!value.trim());
+	const ready = $derived(!!value.trim() && !busy);
 </script>
 
-<div class="p-card composer" data-automation-draft>
-	<div class="head p-c2"><Icon name="bot" size="sm" />Describe an automation and Claude drafts it. It writes to <code class="p-mono">{folder}</code></div>
-	<textarea
-		class="p-input input"
-		rows="2"
-		placeholder="Every morning at 9, check the site is up and post in #shed if it is not"
-		aria-label="Describe the automation"
+<div class="draft" data-automation-draft>
+	<Composer
 		{value}
-		oninput={(e) => oninput(e.currentTarget.value)}
-		onkeydown={(e) => {
-			if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !empty) {
-				e.preventDefault();
-				ondraft();
-			}
-		}}
-	></textarea>
-	<div class="p-hstack gap-2 foot">
-		<span class="p-c3 hint">Nothing runs until you turn it on</span>
-		{#if last}<a class="p-chip" data-type="issue" href={last.href}><span class="p-chip-id">{last.key}</span></a>{/if}
-		<span class="grow"></span>
-		<Button variant="primary" size="sm" icon="bot" disabled={empty || busy} loading={busy} onclick={ondraft} data-automation-draft-send>Draft the flow</Button>
-	</div>
+		placeholder="Describe an automation, e.g. every Friday collect playtest feedback into a doc"
+		label="Describe the automation"
+		sources={[]}
+		model={null}
+		submitLabel="Draft the flow"
+		submitIcon="bot"
+		sendOn="mod-enter"
+		{busy}
+		{ready}
+		oninput={(v) => oninput(v)}
+		onSubmit={() => ready && ondraft()}
+	>
+		{#snippet tools()}
+			<span class="p-c3 p-sm p-ell where">writes to <span class="p-mono">{folder}</span></span>
+			{#if last}<a class="p-chip" data-type="issue" href={last.href} title="The last draft"><span class="p-chip-id">{last.key}</span></a>{/if}
+		{/snippet}
+	</Composer>
+	<div class="p-c3 p-sm note">The agent writes flow.yaml and its scripts into the project folder. Nothing runs until you turn it on.</div>
 </div>
 
 <style>
-	.composer {
+	.draft {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
-		padding: 12px;
 	}
-	.head {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: var(--text-sm);
+	.draft :global(.p-composer) {
+		margin: 0;
 	}
-	.input {
-		resize: vertical;
-		min-height: 56px;
-		height: auto;
-		padding: 8px 10px;
-		font: inherit;
+	.where {
+		min-width: 0;
 	}
-	.foot {
-		align-items: center;
+	.note {
+		margin: 6px 2px 0;
 	}
-	.hint {
-		font-size: var(--text-sm);
-	}
-	.grow {
-		flex: 1;
+	/* On a phone the send is the view's one primary: a 44px touch target. */
+	@media (max-width: 599px) {
+		.draft :global([data-composer-send]) {
+			min-height: 44px;
+		}
 	}
 </style>

@@ -1,8 +1,18 @@
 <script lang="ts">
-	import { AskPanel, LookingAtRow, type LookingAtChip } from "@yard/shared/ui";
+	import { AskPanel, LookingAtRow, agentMarkFor, type AgentAccountChoice, type AskLine, type LookingAtChip } from "@yard/shared/ui";
 
-	/** The Ask panel (W39): what it is looking at, the question and the answer, and Open in Chat. */
-	let { part = "panel", answered = true }: { part?: "panel" | "row"; answered?: boolean } = $props();
+	/**
+	 * The Ask panel (W39): what it is looking at, the question and the answer (with the objects it names, the run it
+	 * started and its buttons), Open in Chat, the model picker and Close. `agentpanel`: a run's agent panel.
+	 */
+	let { part = "panel", answered = true, variant = "ask" }: { part?: "panel" | "row"; answered?: boolean; variant?: "ask" | "agentpanel" } = $props();
+
+	const accounts: AgentAccountChoice[] = [
+		{ agent: "claude", account: "Work" },
+		{ agent: "codex", account: "Work" },
+	];
+	// ui-state: the story's picked agent
+	let value = $state<AgentAccountChoice>(accounts[0]!);
 
 	// ui-state: the story's chips as they are dropped and restored
 	let chips = $state<LookingAtChip[]>([
@@ -11,7 +21,28 @@
 	]);
 	const drop = (ref: string) => (chips = chips.map((c) => (c.ref === ref ? { ...c, dropped: true } : c)));
 	const restore = (ref: string) => (chips = chips.map((c) => (c.ref === ref ? { ...c, dropped: false } : c)));
-	const lines = $derived(answered ? [{ id: "1", agent: false, who: "Ada Lind", text: "What is left on this?" }, { id: "2", agent: true, who: "Claude", text: "Two things: the retry test and the docs note." }] : []);
+	const lines: AskLine[] = $derived(
+		answered
+			? [
+					{ id: "1", agent: false, who: "Ada Lind", text: "What is left on this?" },
+					{
+						id: "2",
+						agent: true,
+						who: "Claude",
+						text: "Two things: the retry test and the docs note. I started on the test.",
+						chips: [
+							{ type: "file", title: "retry.test.ts" },
+							{ type: "paragraph", title: "plan.md ¶ Docs" },
+						],
+						runs: [{ agent: agentMarkFor("claude"), title: "Fix the retry test", status: "running", sub: "3 tool calls" }],
+						actions: [
+							{ label: "Make item", icon: "circle-dot", onclick: () => {} },
+							{ label: "Open diff", icon: "git-compare", primary: true, onclick: () => {} },
+						],
+					},
+				]
+			: [],
+	);
 </script>
 
 {#if part === "row"}
@@ -21,6 +52,17 @@
 {:else}
 	<!-- The panel as it sits in the right panel: its own ground and edge, the composer at the bottom. -->
 	<div style="width: 380px; height: 560px; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-3); overflow: hidden">
-		<AskPanel agent="claude" {chips} {lines} canOpen={answered} ondrop={drop} onrestore={restore} />
+		<AskPanel
+			agent={value.agent}
+			{chips}
+			{lines}
+			canOpen={answered}
+			ondrop={drop}
+			onrestore={restore}
+			{variant}
+			subtitle={variant === "agentpanel" ? "Run 14 · Fix the retry test" : "About ENG-12"}
+			model={{ value, accounts, onchange: (v) => (value = v), onconnect: () => {} }}
+			onclose={() => {}}
+		/>
 	</div>
 {/if}

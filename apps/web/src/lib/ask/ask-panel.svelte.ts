@@ -49,8 +49,11 @@ export interface AskDeps {
 	/** The project the page is in (a new conversation lives there); null: the org's first. */
 	projectId: () => string | null;
 	client?: AskClient;
-	/** The agent asked (`@claude`). */
-	agent?: string;
+	/**
+	 * The agent asked (`@claude`): a handle, or a getter read on each question (the project's default agent, else the
+	 * org's, from `askAgent` in `#lib/state/agent-defaults.ts`); `null` falls back to `claude`.
+	 */
+	agent?: string | (() => string | null | undefined);
 	/** What pages registered; tests pass their own. */
 	registry?: AskContextRegistry;
 	/** Where "Open in Chat" goes. */
@@ -98,6 +101,8 @@ export class AskSession {
 	/** Moving it into Chat. */
 	promoting = $state(false);
 	error = $state<string | null>(null);
+	/** The agent picked in the panel's model picker: asked instead of the default until the page reloads. */
+	chosen = $state<string | null>(null);
 
 	readonly #deps: AskDeps;
 	readonly #client: AskClient;
@@ -111,8 +116,20 @@ export class AskSession {
 		this.registry = deps.registry ?? askContext;
 	}
 
+	/** Who is asked: the picked agent, else the `agent` dep (the project's default), else `claude`. */
 	get agent(): string {
-		return this.#deps.agent ?? "claude";
+		if (this.chosen) return this.chosen;
+		return this.defaultAgent;
+	}
+
+	/** The `agent` dep: the project's or org's default agent. */
+	get defaultAgent(): string {
+		const a = this.#deps.agent;
+		return (typeof a === "function" ? a() : a) || "claude";
+	}
+
+	choose(agent: string | null): void {
+		this.chosen = agent;
 	}
 
 	/** "Looking at": the page's object first, then what the page registered (dropped ones too, shown struck). */

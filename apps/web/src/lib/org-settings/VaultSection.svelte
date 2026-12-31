@@ -101,7 +101,7 @@
 	{#if names.error}<Banner tone="red">{names.error}</Banner>{/if}
 	<SecretsCard secrets={names.secrets} loading={!names.loaded} canManage={!!vault.data?.canManage} form={names.secret} formError={names.secretError} busy={names.busy} onopen={(s) => names.openSecret(s)} onedit={(patch) => names.editSecret(patch)} onsave={() => void names.saveSecret()} onclose={() => names.closeSecret()} onvisibility={(id, v) => void names.setVisibility(id, v)} />
 	{#if !names.loginsHidden}
-		<LoginsCard logins={names.logins} loading={!names.loaded} form={names.login} formError={names.loginError} busy={names.busy} onopen={() => names.openLogin()} onedit={(patch) => names.editLogin(patch)} onadd={() => void names.addLogin()} onclose={() => names.closeLogin()} onremove={(id) => void names.removeLogin(id)} />
+		<LoginsCard logins={names.logins} loading={!names.loaded} form={names.login} formError={names.loginError} busy={names.busy} onopen={() => names.openLogin()} onedit={(patch) => names.editLogin(patch)} onadd={() => void names.addLogin()} onclose={() => names.closeLogin()} onremove={(id) => void names.removeLogin(id)} relogin={names.relogin} reloginError={names.reloginError} onrelogin={(id) => names.openRelogin(id)} oneditrelogin={(patch) => names.editRelogin(patch)} onsaverelogin={() => void names.saveRelogin()} oncloserelogin={() => names.closeRelogin()} />
 	{/if}
 </div>
 

@@ -228,7 +228,9 @@ export interface RunRowFacts {
 export function runRow(run: Run, facts: RunRowFacts) {
 	const machine = run.machineId ? facts.machines.get(run.machineId) : undefined;
 	const where = run.location ?? (machine ? "remote" : null);
-	const ranOn = where === "web" ? { where, label: "Web" } : where && machine ? { where, label: machine.name, offline: !machine.online } : null;
+	// A machine no longer listed still says which kind of place it was.
+	const ranOn =
+		where === "web" ? { where, label: "Web" } : where && machine ? { where, label: machine.name, offline: !machine.online } : where ? { where, label: where === "local" ? "Local" : "Remote" } : null;
 	const tests = run.kind === "test" && (run.testsPassed !== null || run.testsFailed !== null) ? `${run.testsPassed ?? 0} passed${run.testsFailed ? ` · ${run.testsFailed} failed` : ""}` : undefined;
 	return {
 		id: run.id,
@@ -248,4 +250,68 @@ export function diskGauge(disk: { totalBytes: number; freeBytes: number } | null
 	if (!disk || disk.totalBytes <= 0) return null;
 	const used = Math.round(((disk.totalBytes - disk.freeBytes) / disk.totalBytes) * 100);
 	return { label: "Disk", value: used, text: `${used}%` };
+}
+
+/** "Nov 30 – Dec 29": the days the range covers, ending today (UTC, as the series). */
+export function rangeLabel(days: number, now: Date): string {
+	const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+	return `${fmt(new Date(now.getTime() - (days - 1) * DAY))} – ${fmt(now)}`;
+}
+
+/**
+ * Stretches of two or more days with no runs, as the chart's notes ("No runs"): not today, which is still going, and
+ * not when the quiet is most of the range (the chart then says so itself).
+ */
+export function quietSpans(rows: readonly DayRow[], today: string): { from: number; to: number; label: string }[] {
+	if (!rows.some((r) => r.total > 0)) return [];
+	const spans: { from: number; to: number; label: string }[] = [];
+	let start = -1;
+	rows.forEach((r, i) => {
+		const quiet = r.total === 0 && r.day !== today;
+		if (quiet && start < 0) start = i;
+		if ((!quiet || i === rows.length - 1) && start >= 0) {
+			const end = quiet ? i : i - 1;
+			if (end - start >= 1 && end - start + 1 <= rows.length / 2) spans.push({ from: start, to: end, label: "No runs" });
+			start = -1;
+		}
+	});
+	return spans;
+}
+
+/** CPU or memory as a Machines card gauge. */
+export function loadGauge(label: "CPU" | "Mem", percent: number | null): { label: string; value: number; text: string } | null {
+	if (percent === null || !Number.isFinite(percent)) return null;
+	const value = Math.max(0, Math.min(100, Math.round(percent)));
+	return { label, value, text: `${value}%` };
+}
+
+/**
+ * Failing tests now: each test suite's (project and title) latest run, newest first as the API lists them, counted
+ * when it failed: its failed tests, or one when it does not say. Per project too, for the sidebar's dots.
+ */
+export function failingTests(runs: readonly Run[]): { total: number; byProject: Map<string, number> } {
+	const seen = new Set<string>();
+	const byProject = new Map<string, number>();
+	let total = 0;
+	for (const r of runs) {
+		if (r.kind !== "test") continue;
+		const key = `${r.projectId ?? ""}\u0000${r.title ?? ""}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		if (r.status !== "failed") continue;
+		const n = Math.max(1, r.testsFailed ?? 0);
+		total += n;
+		if (r.projectId) byProject.set(r.projectId, (byProject.get(r.projectId) ?? 0) + n);
+	}
+	return { total, byProject };
+}
+
+/** "1 test failing", "3 tests failing". */
+export const failingText = (n: number): string => `${n} ${n === 1 ? "test" : "tests"} failing`;
+
+/** Runs per project in what was read; only a full read (no older page left) counts them. */
+export function runsByProject(runs: readonly Run[]): Map<string, number> {
+	const by = new Map<string, number>();
+	for (const r of runs) if (r.projectId) by.set(r.projectId, (by.get(r.projectId) ?? 0) + 1);
+	return by;
 }

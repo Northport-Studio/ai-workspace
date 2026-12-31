@@ -15,10 +15,8 @@ import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowBundle, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { createEntity } from "../lib/entities/store.ts";
-import { byYardMods } from "../lib/mods/catalog.ts";
-import { FEATURE_DEFS, FEATURES, featureOfSheet, type FeatureKey } from "@yard/shared/mod";
+import { FEATURE_DEFS, FEATURES, type FeatureKey } from "@yard/shared/mod";
 import { featureOfApiRoute } from "../lib/features.ts";
-import { featuresWithModRoutes } from "../lib/mods/routes.ts";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
 type Policy =
@@ -192,6 +190,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/admin/migrations": { policy: "instance.admin" },
 	// The rollout (DM44): rollout.test.ts covers what an instance admin gets.
 	"GET /v1/admin/migrations/dry-run": { policy: "instance.admin" },
+	"GET /v1/admin/migrations/check": { policy: "instance.admin" },
 	"PUT /v1/admin/migrations/orgs/{org}/flag": { policy: "instance.admin", body: { state: "on" } },
 	"POST /v1/admin/migrations/orgs/{org}/rollback": { policy: "instance.admin", body: { reason: "authz" } },
 	"GET /v1/admin/migrations/soak": { policy: "instance.admin" },
@@ -866,6 +865,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/mods/reload": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/mods": { policy: "ws.edit", body: { id: "authz-new", name: "Authz new" } },
 	"PUT /v1/workspaces/{ws}/mods/{mod}/enabled": { policy: "ws.edit", body: { scope: "workspace", enabled: true } },
+	// Settings › Features (spec D5): members read; org admins switch for the org (a project's owners switch for it).
+	"GET /v1/orgs/{org}/features": { policy: "org.member" },
+	"PUT /v1/orgs/{org}/features/{feature}": { policy: "org.admin", body: { enabled: true } },
 	// Undo is idempotent and leaves nothing behind here (mods-fold.test.ts folds for real).
 	"POST /v1/orgs/{org}/mods/fold": { policy: "org.admin", body: { mods: ["everything"], undo: true } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/drafts": { policy: "ws.edit", body: { summary: "Kinder rules", files: { "rules.md": "Be kind." } } },
@@ -1139,6 +1141,9 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/conversations/{id}/agents": { policy: "mine" },
 	"POST /v1/conversations/{id}/agents": { policy: "mine" },
 	"DELETE /v1/conversations/{id}/agents/{account}": { policy: "mine" },
+	"PATCH /v1/conversations/{id}/me": { policy: "mine", body: { muted: false } },
+	// Leaving takes the member out of the channel later rows read.
+	"DELETE /v1/conversations/{id}/me": { policy: "mine", skipAllowed: true },
 	// Items (plan W, W2): read with the project, written by its editors; a key resolves only inside the org.
 	"GET /v1/orgs/{org}/items": { policy: "org.member" },
 	"GET /v1/projects/{project}/items": { policy: "ws.view" },
@@ -1277,6 +1282,7 @@ const ROUTES: Record<string, Route> = {
 	// The login vault (DM39): org admins, never with a key.
 	"GET /v1/orgs/{org}/vault/logins": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/vault/logins": { policy: "org.admin", body: { domain: "app.example.com", label: "Authz login" } },
+	"POST /v1/vault/logins/{id}/session": { policy: "org.admin", body: { sealed: { id: "sec_authzsession", sealed: "not-an-envelope" } } },
 	"DELETE /v1/vault/logins/{id}": { policy: "org.admin" },
 };
 
@@ -1470,6 +1476,7 @@ beforeAll(async () => {
 		"system@systems": "inbound",
 		"provider@oauth": "github",
 		"action@mod-actions": "checklist.open",
+		"feature@features": "preview",
 	});
 	const gl = await add(goal, { workspaceId: ws, slug: "build-my-own-discord", title: "Build my own Discord", statement: "Build my own Discord" });
 	ids["id@goals"] = gl;
@@ -1622,52 +1629,34 @@ describe("authorization matrix", () => {
 });
 
 /**
- * Plan 17: a By Yard feature that is off answers 404 on every route of it, whoever calls; on again, the same calls get
- * what they got before. Which routes are whose is the mod that added them (`mods/<mod>/api/`), else
- * `FEATURE_DEFS[…].routes`; the sample requests are the ones above.
+ * Spec D5: a switchable feature turned off in Settings › Features answers 404 on every route of it, whoever calls; on
+ * again, the same calls get what they got before. Which routes are whose is `FEATURE_DEFS[…].routes`; the sample
+ * requests are the ones above.
  */
 describe("a feature that is off", () => {
 	const routesOf = (feature: FeatureKey) =>
 		Object.entries(ROUTES).filter(([key]) => {
 			const [method, path] = key.split(" ") as [string, string];
-			// The sheet in the samples is a `tab`: its routes are Docs'.
-			return (featureOfApiRoute(method, path) ?? (path.startsWith("/v1/sheets/") ? featureOfSheet("tab") : null)) === feature;
+			return featureOfApiRoute(method, path) === feature;
 		});
 	const callerOf = (route: Route): Actor | null => {
 		if (route.policy === "public") return "anon";
 		const ok = (["admin", "member", "viewer", "outsider"] as Actor[]).find((a) => EXPECT[route.policy as Exclude<Policy, "public">][a] === "ok");
 		return ok ?? null;
 	};
-	// The By Yard mod that claims the feature (its `feature` field): no table names it.
-	const modOf = (feature: FeatureKey) => [...byYardMods().values()].find((mod) => mod.checked.manifest?.feature === feature)!.id;
 	const turn = async (feature: FeatureKey, enabled: boolean) => {
-		const res = await people.admin.put(`/v1/workspaces/${ids.ws}/mods/${modOf(feature)}/enabled`, { scope: "org", enabled });
+		const res = await people.admin.put(`/v1/orgs/${ids.org}/features/${feature}`, { enabled });
 		expect(res.status).toBe(200);
 	};
 
 	test("every feature with routes has some in the table", () => {
-		const fromMods = featuresWithModRoutes();
-		// The mods' own routes went in (`mods/<mod>/api/`), each its mod's feature (Docs' moved into the API when the mod was folded, A36).
-		for (const feature of ["actions", "insights", "health", "hosting", "plan"] as const) expect(fromMods.has(feature)).toBe(true);
-		for (const feature of FEATURES) if (FEATURE_DEFS[feature].routes.length || fromMods.has(feature)) expect(routesOf(feature).length).toBeGreaterThan(0);
+		for (const feature of ["calendar", "insights", "feedback"] as const) expect(FEATURE_DEFS[feature].routes.length).toBeGreaterThan(0);
+		for (const feature of FEATURES) if (FEATURE_DEFS[feature].routes.length) expect(routesOf(feature).length).toBeGreaterThan(0);
 	});
 
 	for (const feature of FEATURES) {
-		// A folded mod's feature (plan O59: plan into Items, everything into Files) can't be turned off: its routes stay on.
-		const folded = () => Boolean(byYardMods().get(modOf(feature))?.checked.manifest?.foldedInto);
-		test(`${feature}: off answers 404 on each of its routes, on brings them back (folded: always on)`, async () => {
+		test(`${feature}: off answers 404 on each of its routes, on brings them back`, async () => {
 			const routes = routesOf(feature);
-			if (folded()) {
-				const wrong: string[] = [];
-				for (const [key, route] of routes) {
-					const actor = callerOf(route);
-					if (!actor) continue;
-					const got = await call(key, route, actor);
-					if (got.code === "feature_off") wrong.push(`${key} as ${actor}: ${got.status} ${got.code}`);
-				}
-				expect(wrong).toEqual([]);
-				return;
-			}
 			await turn(feature, false);
 			const wrong: string[] = [];
 			const off = new Map<string, string>();

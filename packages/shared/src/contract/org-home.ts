@@ -14,6 +14,8 @@ export const OrgHomeMachine = z
 		kind: z.enum(["computer", "box", "phone"]),
 		online: z.boolean(),
 		lastSeenAt: z.string().nullable(),
+		/** CPU in use, 0 to 100, from its last reading; absent while it is offline or has not reported. */
+		cpuPercent: z.number().nullable().optional(),
 	})
 	.meta({ id: "OrgHomeMachine" });
 export type OrgHomeMachine = z.infer<typeof OrgHomeMachine>;
@@ -37,7 +39,17 @@ export const OrgHomeProject = z
 			docs: z.number().int(),
 			runsToday: z.number().int(),
 			running: z.number().int(),
+			prototypes: z.number().int().optional(),
+			automations: z.number().int().optional(),
+			apps: z.number().int().optional(),
+			repos: z.number().int().optional(),
 		}),
+		/** The cycle running today, for the card's foot ("Cycle 8 · ends 9 Jan"). */
+		cycle: z.object({ name: z.string(), endsOn: z.string() }).nullable().optional(),
+		/** Tests failing in its latest test run. */
+		failingTests: z.number().int().optional(),
+		/** Its apps that are live now. */
+		liveApps: z.number().int().optional(),
 		updatedAt: z.string(),
 	})
 	.meta({ id: "OrgHomeProject" });
@@ -51,22 +63,61 @@ export const OrgHomeShared = z
 		agents: z.number().int(),
 		integrations: z.number().int(),
 		machines: z.object({ online: z.number().int(), total: z.number().int() }),
+		/** Chat channels the caller's org has: org-wide ones and project ones. */
+		chat: z.object({ org: z.number().int(), project: z.number().int() }).optional(),
+		/** Saved logins, and how many have expired or need signing in again. */
+		logins: z.object({ total: z.number().int(), expired: z.number().int() }).optional(),
+		secrets: z.number().int().optional(),
+		/** Org members who are guests (clients). */
+		guests: z.number().int().optional(),
 	})
 	.meta({ id: "OrgHomeShared" });
 export type OrgHomeShared = z.infer<typeof OrgHomeShared>;
 
-export const OrgHomeAgent = z.object({ id: z.string(), name: z.string(), provider: z.string(), model: z.string() }).meta({ id: "OrgHomeAgent" });
+export const OrgHomeAgent = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		provider: z.string(),
+		model: z.string(),
+		/** The item it is working on now (assigned and running), with where it runs; null when idle. */
+		task: z.object({ ref: z.string(), title: z.string(), projectKey: z.string(), machine: z.string().nullable() }).nullable().optional(),
+	})
+	.meta({ id: "OrgHomeAgent" });
 export type OrgHomeAgent = z.infer<typeof OrgHomeAgent>;
 
 /** An automation's next run. */
 export const OrgHomeNextRun = z
-	.object({ automationId: z.string(), slug: z.string(), title: z.string(), projectKey: z.string().nullable(), at: z.string() })
+	.object({
+		automationId: z.string(),
+		slug: z.string(),
+		title: z.string(),
+		projectKey: z.string().nullable(),
+		at: z.string(),
+		/** Its first trigger's type. */
+		trigger: z.enum(["manual", "schedule", "webhook", "ping", "event", "tag", "files"]).nullable().optional(),
+		/** How its last runs went. */
+		health: z.enum(["up", "degraded", "down", "unknown"]).nullable().optional(),
+		/** The machine it runs on, by name. */
+		machine: z.string().nullable().optional(),
+	})
 	.meta({ id: "OrgHomeNextRun" });
 export type OrgHomeNextRun = z.infer<typeof OrgHomeNextRun>;
 
 /** Something that changed lately: an item, by its `KEY-n`. */
 export const OrgHomeActivity = z
-	.object({ kind: z.literal("item"), ref: z.string(), title: z.string(), projectKey: z.string(), status: z.string(), at: z.string() })
+	.object({
+		kind: z.literal("item"),
+		/** The item's id, for dragging its chip. */
+		id: z.string().optional(),
+		ref: z.string(),
+		title: z.string(),
+		projectKey: z.string(),
+		status: z.string(),
+		at: z.string(),
+		/** Who last moved it: the person who set its status, else its agent, else who made it. */
+		actor: z.object({ name: z.string(), agent: z.boolean() }).nullable().optional(),
+	})
 	.meta({ id: "OrgHomeActivity" });
 export type OrgHomeActivity = z.infer<typeof OrgHomeActivity>;
 
@@ -84,6 +135,16 @@ export const OrgHome = z
 		activity: z.array(OrgHomeActivity),
 		/** Items over every project the caller can open that wait for a person. */
 		needsYou: z.number().int(),
+		/** The GitHub account the org's app is installed on, and its connected repos; null when there is none. */
+		github: z.object({ login: z.string(), repos: z.number().int() }).nullable().optional(),
+		/** The org's people, for the head's avatars (at most 8). */
+		members: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
+		/** The org's project templates, for New › From template. */
+		templates: z.array(z.object({ slug: z.string(), name: z.string() })).optional(),
+		/** Enabled automations over the caller's projects ("All 9"). */
+		automations: z.number().int().optional(),
+		/** Where new work runs by default (`org.runDefault`). */
+		runDefault: z.enum(["own_machine", "remote_box"]).optional(),
 	})
 	.meta({ id: "OrgHome" });
 export type OrgHome = z.infer<typeof OrgHome>;

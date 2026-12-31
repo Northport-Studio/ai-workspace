@@ -8,6 +8,8 @@ export const covers = [
 	"Divider",
 	"EmptyState",
 	"Field",
+	"FormGrid",
+	"ButtonGroup",
 	"Kbd",
 	"Menu",
 	"MenuDivider",

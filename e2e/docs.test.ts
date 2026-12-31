@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, seededProject } from "./helpers.ts";
+import { caretToEnd, journey, keepShot, seededProject } from "./helpers.ts";
 
 /**
  * The Docs app (`/<org>/<KEY>/docs`): the project's docs listed in the app and its column, New doc making an Untitled
@@ -110,6 +110,7 @@ describe("the Docs app", () => {
 				await phone.goto(docUrl, { waitUntil: "domcontentloaded" });
 				const last = phone.locator("[data-doc-page] p", { hasText: "Written in the file." });
 				await last.waitFor(T);
+				await keepShot(phone, "docs-phone");
 				await last.scrollIntoViewIfNeeded();
 				const box = (await last.boundingBox())!;
 				expect(box.y + box.height).toBeLessThanOrEqual(844);
@@ -119,6 +120,94 @@ describe("the Docs app", () => {
 			}
 		}),
 		60_000,
+	);
+
+	test(
+		"a new doc offers templates; the editor's toolbar, / menu, outline, word count and ? sheet work, and a callout lands in the file",
+		journey("docs-editor", both, async () => {
+			await alex.goto(docsUrl(), { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-docs-app] .p-main").getByRole("button", { name: "New doc" }).first().click();
+			await alex.waitForURL(new RegExp(`/${key}/docs/[^/?]+$`), T);
+			await editorOf(alex).waitFor(T);
+			await alex.locator("[data-doc-toolbar], .p-edtoolbar").first().waitFor(T);
+			// An empty doc offers templates; the brief fills in its headings, to-dos and a note callout.
+			await keepShot(alex, "docs-templates");
+			await alex.locator("[data-doc-templates] [data-doc-template='brief']").click();
+			await until("the template is in", () => editorOf(alex).innerText().catch(() => ""), (text) => text.includes("Acceptance criteria"), 20_000);
+			await alex.locator("[data-doc-templates]").waitFor({ state: "detached", ...T });
+			expect(await editorOf(alex).locator("[data-callout]").count()).toBeGreaterThan(0);
+			expect(await editorOf(alex).locator("ul[data-type='taskList']").count()).toBeGreaterThan(0);
+			// The outline lists the headings; words and reading time are under the title.
+			const outline = alex.locator("[data-doc-outline]");
+			for (const heading of ["Goal", "Context", "Acceptance criteria", "Open questions"]) await outline.getByText(heading, { exact: true }).waitFor(T);
+			await until("the word count shows", () => alex.locator("[data-doc-stats]").innerText().catch(() => ""), (text) => /\d+ words · \d+ min read/.test(text), 10_000);
+			// The page scrolls to its end: Linked from is wholly in view at the bottom.
+			await alex.locator("[data-doc-page] [data-doc-backlinks]").waitFor(T);
+			const shown = await alex.locator("[data-doc-page]").evaluate((scroller) => {
+				scroller.scrollTop = scroller.scrollHeight;
+				const links = scroller.querySelector("[data-doc-backlinks]")!.getBoundingClientRect();
+				const view = scroller.getBoundingClientRect();
+				const result = view.bottom <= innerHeight && links.bottom <= view.bottom + 1 && links.top >= view.top;
+				scroller.scrollTop = 0;
+				return result;
+			});
+			expect(shown).toBe(true);
+
+			// The / menu offers every block kind, embeds and mentions; a callout goes in from it.
+			await caretToEnd(alex, editorOf(alex).locator("p", { hasText: "Why now, and what we know." }));
+			// The editor reads the click's caret from the page's selectionchange, a moment after the click.
+			await alex.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+			await alex.keyboard.press("Enter");
+			await alex.keyboard.type("/");
+			const menu = alex.locator("[data-slash-menu]");
+			await menu.waitFor(T);
+			for (const option of ["heading1", "bulletList", "taskList", "blockquote", "callout", "codeBlock", "table", "divider", "ref-object", "mention"])
+				await menu.locator(`[data-slash-option='${option}']`).waitFor(T);
+			await alex.keyboard.type("callout");
+			await menu.locator("[data-slash-option='callout']").click();
+			await alex.keyboard.type("Ship it behind a flag.");
+			await until("the callout is there", () => editorOf(alex).locator("[data-callout]", { hasText: "Ship it behind a flag." }).count(), (n) => n === 1, 10_000);
+			// The toolbar is one row; its block control reads the callout, and its menu's tone rows turn it into a warning.
+			const toolbar = alex.locator("[data-doc-toolbar] [role='toolbar']");
+			const rows = await toolbar.evaluate((bar) => new Set([...bar.querySelectorAll("button")].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size);
+			expect(rows).toBe(1);
+			const block = alex.locator("[data-doc-toolbar] [data-doc-block]");
+			await until("the control reads the callout", () => block.getAttribute("data-doc-block"), (kind) => kind === "callout", 10_000);
+			await block.click();
+			const blockMenu = alex.locator("[data-doc-block-menu]");
+			await blockMenu.getByText("Callout tone").waitFor(T);
+			await blockMenu.getByRole("menuitemradio", { name: "Warning" }).click();
+			await editorOf(alex).locator("[data-callout].warning", { hasText: "Ship it behind a flag." }).waitFor(T);
+			await blockMenu.waitFor({ state: "detached", ...T });
+			await until("the control reads the tone", () => block.innerText(), (text) => text.includes("Warning"), 10_000);
+			await keepShot(alex, "docs-editor");
+			// Raw round-trips: the callout is Markdown in the doc's file, and Hannah sees it.
+			await until("the callout is in the file", () => bundles().find((b) => b.text.includes("> [!WARNING]\n> Ship it behind a flag.")) ?? null, Boolean, 30_000);
+			await hannah.goto(alex.url(), { waitUntil: "domcontentloaded" });
+			await editorOf(hannah).locator("[data-callout]", { hasText: "Ship it behind a flag." }).waitFor(T);
+
+			// A row of the outline takes the caret to its heading.
+			await outline.getByText("Open questions", { exact: true }).click();
+			await until("the caret is in the heading", () => alex.evaluate(() => {
+						const node = getSelection()?.focusNode;
+						return (node instanceof Element ? node : node?.parentElement)?.closest("h2")?.textContent ?? "";
+					}), (text) => text === "Open questions", 10_000);
+
+			// ? opens the shortcuts sheet when the caret is not in a field.
+			await alex.locator("[data-doc-stats]").click();
+			await alex.keyboard.press("?");
+			const sheet = alex.locator("[data-doc-shortcuts-sheet]");
+			await sheet.waitFor(T);
+			await sheet.getByText("Bold").first().waitFor(T);
+			await keepShot(alex, "docs-shortcuts");
+			// Its last button opens the app's own sheet, the keys that work on every page.
+			await sheet.locator("[data-doc-shortcuts-all]").click();
+			await sheet.waitFor({ state: "detached", ...T });
+			await alex.getByRole("dialog", { name: "Keyboard shortcuts" }).getByText("Command palette").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await alex.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor({ state: "detached", ...T });
+		}),
+		90_000,
 	);
 });
 

@@ -1,15 +1,23 @@
 /**
- * The Automations page (A57, A61): a project's automations (the index, and what the migration has not indexed
- * yet), the selected one with its last runs, Run now with its inputs (or as a test), Pause, and Move to another
- * runner. Made by `routes/(app)/[org]/[scope]/automations/+page.svelte` and handed to `AutomationsList`,
+ * The Automations page (A57, A61, round 3): a project's automations, or at All projects every project's, grouped by
+ * project (the index, and what the migration has not indexed yet); filtered by trigger, owner and state, sorted by
+ * next run, last run or name; the selected one with its flow, its files, its last runs and their median; Run now
+ * with its inputs (or as a test), Pause, Duplicate, Move to another runner, and Delete (to the project's Trash, with
+ * Undo). Made by `routes/(app)/[org]/[scope]/automations/+page.svelte` and handed to `AutomationsList`,
  * `AutomationInspector` and `RunInputsForm`.
  */
-import type { ActionInput, AutomationList, AutomationRun, AutomationRunList, AutomationSummary } from "@yard/shared/contract";
+import type { ActionInput, AutomationDetail, AutomationList, AutomationRun, AutomationRunList, AutomationSummary, FlowBundle } from "@yard/shared/contract";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 
-export type Notice = (text: string, tone?: "default" | "error") => void;
+const readTree = (id: string) => unwrap(api.GET("/v1/objects/{id}/tree", { params: { path: { id } } }));
+/** An automation's folder as `GET /v1/objects/{id}/tree` lists it. */
+export type BundleTree = Awaited<ReturnType<typeof readTree>>;
+export type BundleFile = BundleTree["files"][number];
+
+/** A toast; `action` is its button (Undo). */
+export type Notice = (text: string, tone?: "default" | "error", action?: { label: string; run: () => void; icon?: IconName }) => void;
 
 export interface AutomationsClient {
 	list(project: string): Promise<AutomationList>;
@@ -18,6 +26,11 @@ export interface AutomationsClient {
 	setEnabled(id: string, enabled: boolean): Promise<unknown>;
 	move(id: string, runnerId: string | null): Promise<AutomationSummary>;
 	runners(org: string): Promise<RunnerChoice[]>;
+	detail(id: string): Promise<AutomationDetail>;
+	files(id: string): Promise<BundleTree>;
+	create(project: string, flow: FlowBundle): Promise<{ automation: AutomationDetail }>;
+	trash(id: string): Promise<unknown>;
+	restore(id: string): Promise<unknown>;
 }
 
 /** A runner an automation can be pinned to. */
@@ -34,9 +47,127 @@ export const automationsApi: AutomationsClient = {
 	setEnabled: (id, enabled) => unwrap(api.POST("/v1/automations/{id}/enabled", { params: { path: { id } }, body: { enabled } })),
 	move: (id, runnerId) => unwrap(api.POST("/v1/automations/{id}/move", { params: { path: { id } }, body: { runnerId } })),
 	runners: async (org) => (await unwrap(api.GET("/v1/orgs/{org}/runners", { params: { path: { org } } }))).runners.map((r) => ({ id: r.id, name: r.name, online: r.online })),
+	detail: (id) => unwrap(api.GET("/v1/automations/{id}", { params: { path: { id } } })) as Promise<AutomationDetail>,
+	files: readTree,
+	create: (project, flow) => unwrap(api.POST("/v1/projects/{project}/automations", { params: { path: { project } }, body: { flow } })) as Promise<{ automation: AutomationDetail }>,
+	trash: (id) => unwrap(api.POST("/v1/objects/{id}/trash", { params: { path: { id } } })),
+	restore: (id) => unwrap(api.POST("/v1/objects/{id}/restore", { params: { path: { id } } })),
 };
 
 export type KindFilter = "all" | AutomationSummary["kind"];
+/** The Trigger filter: what starts it. */
+export type TriggerFilter = "any" | "schedule" | "webhook" | "event" | "manual";
+/** The Owner filter: agents (an owner who is not a member, or none), people (members), mine (the signed-in user's). */
+export type OwnerFilter = "all" | "agents" | "people" | "mine";
+/** The + Filter menu's flags. */
+export type FlagFilter = "failing" | "paused" | "drafts";
+export type GroupBy = "project" | "none";
+export type SortBy = "next" | "last" | "name";
+
+export const TRIGGER_FILTERS: { value: TriggerFilter; label: string }[] = [
+	{ value: "any", label: "Any" },
+	{ value: "schedule", label: "Schedule" },
+	{ value: "webhook", label: "Webhook" },
+	{ value: "event", label: "Event" },
+	{ value: "manual", label: "Manual" },
+];
+export const OWNER_FILTERS: { value: OwnerFilter; label: string }[] = [
+	{ value: "all", label: "Agents and people" },
+	{ value: "agents", label: "Agents" },
+	{ value: "people", label: "People" },
+	{ value: "mine", label: "Mine" },
+];
+export const FLAG_WORDS: Record<FlagFilter, string> = { failing: "Failing", paused: "Paused", drafts: "Drafts" };
+
+/** Whether it starts on that kind of trigger (a ping counts as a schedule; tags and files as events). */
+export function hasTrigger(a: Pick<AutomationSummary, "triggers">, t: TriggerFilter): boolean {
+	if (t === "any") return true;
+	if (t === "manual") return !a.triggers.length || a.triggers.some((x) => x.type === "manual");
+	const of: Record<string, TriggerFilter> = { schedule: "schedule", ping: "schedule", webhook: "webhook", event: "event", tag: "event", files: "event" };
+	return a.triggers.some((x) => of[x.type] === t);
+}
+
+const time = (at: string | null) => (at ? Date.parse(at) : NaN);
+
+/** The list's order: next run soonest first (none last), last run newest first (never last), or by title. */
+export function sortAutomations<T extends Pick<AutomationSummary, "title" | "nextRunAt" | "lastRunAt">>(list: readonly T[], by: SortBy): T[] {
+	const byTitle = (a: T, b: T) => a.title.localeCompare(b.title);
+	const out = [...list];
+	if (by === "name") return out.sort(byTitle);
+	const key = by === "next" ? (a: T) => time(a.nextRunAt) : (a: T) => -time(a.lastRunAt);
+	return out.sort((a, b) => {
+		const x = key(a);
+		const y = key(b);
+		if (Number.isNaN(x) || Number.isNaN(y)) return Number.isNaN(x) === Number.isNaN(y) ? byTitle(a, b) : Number.isNaN(x) ? 1 : -1;
+		return x - y || byTitle(a, b);
+	});
+}
+
+/** How long a run took, in seconds; null while it runs. */
+export const runSeconds = (r: Pick<AutomationRun, "startedAt" | "finishedAt">): number | null => (r.finishedAt ? Math.max(0, (Date.parse(r.finishedAt) - Date.parse(r.startedAt)) / 1000) : null);
+
+/** The median time of the finished runs, in seconds; null when none has finished. */
+export function medianSeconds(runs: readonly Pick<AutomationRun, "startedAt" | "finishedAt">[]): number | null {
+	const s = runs.flatMap((r) => {
+		const x = runSeconds(r);
+		return x == null ? [] : [x];
+	});
+	if (!s.length) return null;
+	s.sort((a, b) => a - b);
+	const m = s.length >> 1;
+	return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+}
+
+/** Plain words for a time in seconds: "42 s", "2 min 10 s", "1 h 5 min". */
+export function durationText(seconds: number): string {
+	const s = Math.round(seconds);
+	if (s < 60) return `${s} s`;
+	if (s < 3600) return `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`;
+	const m = Math.round(s / 60);
+	return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+
+/** One bar of Pane's `.p-runbars`, oldest first: its height against the slowest, failed (`d`), slow (`w`), running. */
+export interface RunBar {
+	id: string;
+	h: number;
+	tone: "" | "d" | "w";
+	cur: boolean;
+}
+
+/** The last runs as bars: failed ones red, ones over twice the median amber, the newest marked. */
+export function runBars(runs: readonly AutomationRun[], n = CHART_RUNS): RunBar[] {
+	const last = runs.slice(0, n).reverse();
+	const secs = last.map(runSeconds);
+	const max = Math.max(1, ...secs.map((s) => s ?? 0));
+	const median = medianSeconds(last);
+	return last.map((r, i) => {
+		const s = secs[i];
+		const failed = r.status === "failed" || r.status === "error";
+		const slow = s != null && median != null && median > 0 && s > median * 2;
+		return { id: r.id, h: s == null ? 100 : Math.max(6, Math.round((s / max) * 100)), tone: failed ? "d" : slow ? "w" : "", cur: i === last.length - 1 };
+	});
+}
+
+/** Who a notify step posts to, each once, in flow order. */
+export function postsTo(flow: Pick<FlowBundle, "steps"> | null | undefined): string[] {
+	const out = new Set<string>();
+	for (const s of flow?.steps ?? []) if (s.type === "notify") for (const to of s.to) out.add(to);
+	return [...out];
+}
+
+/** The copy Duplicate makes: a free-ish folder name (the API makes it free if taken) and "… copy". */
+export function copyOf(flow: FlowBundle): FlowBundle {
+	const name = `${flow.name.slice(0, 58)}-copy`;
+	const { legacy: _legacy, ...rest } = flow;
+	return { ...rest, name, title: `${flow.title} copy`.slice(0, 200), ...(flow.button ? { button: { ...flow.button, label: `${flow.button.label} copy`.slice(0, 100), toolName: undefined } } : {}) };
+}
+
+/** A group of the list: a project's automations (its id; null is the org's own, which has none yet). */
+export interface AutomationGroup {
+	project: string | null;
+	automations: AutomationSummary[];
+}
 
 /** How many runs the inspector's chart shows. */
 export const CHART_RUNS = 14;
@@ -108,7 +239,20 @@ export class AutomationsState {
 	selected = $state<string | null>(null);
 	query = $state("");
 	kind = $state<KindFilter>("all");
+	trigger = $state<TriggerFilter>("any");
+	owner = $state<OwnerFilter>("all");
+	flags = $state.raw<FlagFilter[]>([]);
+	/** The sidebar's Runs on filter: a runner's id, "" for the project's own computer, null for any. */
+	runner = $state<string | null>(null);
+	groupBy = $state<GroupBy>("project");
+	sort = $state<SortBy>("next");
 	busy = $state<string | null>(null);
+	/** At All projects: which project each automation was read from. */
+	projectOf = $state.raw<Record<string, string>>({});
+
+	/** The selected automation's flow (its steps' targets) and its folder's files. */
+	detail = $state.raw<AutomationDetail | null>(null);
+	files = $state.raw<BundleTree["files"] | null>(null);
 
 	/** The selected automation's last runs, newest first. */
 	runs = $state.raw<AutomationRun[]>([]);
@@ -128,21 +272,117 @@ export class AutomationsState {
 	readonly #client: AutomationsClient;
 	readonly #notify: Notice;
 	readonly #ontestrun: (run: AutomationRun, a: AutomationSummary) => void;
+	readonly #isPerson: (id: string) => boolean;
+	readonly #me: () => string | null;
 	#seq = 0;
 	#runsSeq = 0;
 
+	/**
+	 * `project` is the scope's project; at All projects it is null and `projects` lists the org's, each read in turn
+	 * (in that order, which the groups keep).
+	 */
 	constructor(
-		private readonly scope: () => { project: string | null; org: string | null },
-		deps: { client?: AutomationsClient; notify?: Notice; ontestrun?: (run: AutomationRun, a: AutomationSummary) => void } = {},
+		private readonly scope: () => { project: string | null; org: string | null; projects?: readonly string[] },
+		deps: { client?: AutomationsClient; notify?: Notice; ontestrun?: (run: AutomationRun, a: AutomationSummary) => void; isPerson?: (id: string) => boolean; me?: () => string | null } = {},
 	) {
 		this.#client = deps.client ?? automationsApi;
 		this.#notify = deps.notify ?? (() => {});
 		this.#ontestrun = deps.ontestrun ?? (() => {});
+		this.#isPerson = deps.isPerson ?? (() => true);
+		this.#me = deps.me ?? (() => null);
+	}
+
+	/** Whether any filter but the search is on (the empty state says "nothing matches"). */
+	get filtered(): boolean {
+		return this.kind !== "all" || this.trigger !== "any" || this.owner !== "all" || this.runner !== null || this.flags.length > 0 || this.query.trim() !== "";
+	}
+
+	/** Whether `a` passes the Owner filter `o`. */
+	ownedBy(a: AutomationSummary, o: OwnerFilter): boolean {
+		if (o === "all") return true;
+		if (o === "mine") return !!a.ownerId && a.ownerId === this.#me();
+		return (o === "people") === (!!a.ownerId && this.#isPerson(a.ownerId));
 	}
 
 	get shown(): AutomationSummary[] {
 		const q = this.query.trim().toLowerCase();
-		return this.automations.filter((a) => (this.kind === "all" || a.kind === this.kind) && (!q || a.title.toLowerCase().includes(q) || a.slug.includes(q) || a.description.toLowerCase().includes(q)));
+		const flags = this.flags;
+		const list = this.automations.filter(
+			(a) =>
+				(this.kind === "all" || a.kind === this.kind) &&
+				hasTrigger(a, this.trigger) &&
+				this.ownedBy(a, this.owner) &&
+				(this.runner === null || (a.runsOn ?? "") === this.runner) &&
+				(!flags.includes("failing") || a.health === "down" || a.health === "degraded") &&
+				(!flags.includes("paused") || !a.enabled) &&
+				(!flags.includes("drafts") || a.draft) &&
+				(!q || a.title.toLowerCase().includes(q) || a.slug.includes(q) || a.description.toLowerCase().includes(q) || a.steps.some((s) => s.name.toLowerCase().includes(q))),
+		);
+		return sortAutomations(list, this.sort);
+	}
+
+	/** The shown automations by project, in the projects' order; one group of all when not grouped or in one project. */
+	get groups(): AutomationGroup[] {
+		const shown = this.shown;
+		const { project, projects } = this.scope();
+		if (this.groupBy === "none" || project) return [{ project, automations: shown }];
+		const by = new Map<string, AutomationSummary[]>();
+		for (const a of shown) {
+			const p = this.projectOf[a.id] ?? "";
+			by.set(p, [...(by.get(p) ?? []), a]);
+		}
+		return (projects ?? [...by.keys()]).flatMap((p) => (by.get(p)?.length ? [{ project: p, automations: by.get(p)! }] : []));
+	}
+
+	/** The head's counts: all, failing (down), and warning (degraded). */
+	get summary(): { total: number; failing: number; warning: number } {
+		const a = this.automations;
+		return { total: a.length, failing: a.filter((x) => x.health === "down").length, warning: a.filter((x) => x.health === "degraded").length };
+	}
+
+	/** The soonest next run of an automation that is on: the status bar's "next 02:00". */
+	get nextRun(): string | null {
+		let best: string | null = null;
+		for (const a of this.automations) if (a.enabled && a.nextRunAt && (!best || Date.parse(a.nextRunAt) < Date.parse(best))) best = a.nextRunAt;
+		return best;
+	}
+
+	/** The selected one's median run, its bars, and who its notify steps post to. */
+	get median(): number | null {
+		return medianSeconds(this.runs.slice(0, CHART_RUNS));
+	}
+	get bars(): RunBar[] {
+		return runBars(this.runs);
+	}
+	get postsTo(): string[] {
+		return this.detail?.id === this.selected ? postsTo(this.detail?.flow) : [];
+	}
+
+	setTrigger(t: TriggerFilter): void {
+		this.trigger = t;
+	}
+	setOwner(o: OwnerFilter): void {
+		this.owner = o;
+	}
+	toggleFlag(f: FlagFilter): void {
+		this.flags = this.flags.includes(f) ? this.flags.filter((x) => x !== f) : [...this.flags, f];
+	}
+	setGroupBy(g: GroupBy): void {
+		this.groupBy = g;
+	}
+	setSort(s: SortBy): void {
+		this.sort = s;
+	}
+	setRunner(r: string | null): void {
+		this.runner = r;
+	}
+	clearFilters(): void {
+		this.runner = null;
+		this.kind = "all";
+		this.trigger = "any";
+		this.owner = "all";
+		this.flags = [];
+		this.query = "";
 	}
 
 	get selectedAutomation(): AutomationSummary | null {
@@ -155,27 +395,22 @@ export class AutomationsState {
 		return kind === "all" ? this.automations.length : this.automations.filter((a) => a.kind === kind).length;
 	}
 
-	/** The chart's last runs, oldest first: seconds each took, and which failed. */
-	get chart(): { x: string[]; seconds: (number | null)[]; failed: number[] } {
-		const last = this.runs.slice(0, CHART_RUNS).reverse();
-		return {
-			x: last.map((r) => r.startedAt),
-			seconds: last.map((r) => (r.finishedAt ? Math.max(0, (Date.parse(r.finishedAt) - Date.parse(r.startedAt)) / 1000) : null)),
-			failed: last.flatMap((r, i) => (r.status === "failed" || r.status === "error" ? [i] : [])),
-		};
-	}
-
 	async load(): Promise<void> {
-		const { project } = this.scope();
-		if (!project) return;
+		const { project, projects } = this.scope();
+		const read = project ? [project] : (projects ?? []);
+		if (!project && !projects) return;
 		const seq = ++this.#seq;
 		this.loading = true;
 		try {
-			const list = await this.#client.list(project);
+			// At All projects each project is read on its own; one that cannot be read (no access, its computer away)
+			// leaves its group out rather than the page.
+			const lists = await Promise.all(read.map((p) => this.#client.list(p).then((l) => ({ p, list: l.automations }), (err: unknown) => (read.length === 1 ? Promise.reject(err) : { p, list: [] as AutomationSummary[] }))));
 			if (seq !== this.#seq) return;
-			this.automations = list.automations;
+			const all = lists.flatMap((l) => l.list);
+			this.automations = all;
+			this.projectOf = Object.fromEntries(lists.flatMap((l) => l.list.map((a) => [a.id, l.p])));
 			this.error = null;
-			if (this.selected && !list.automations.some((a) => a.id === this.selected)) this.select(null);
+			if (this.selected && !all.some((a) => a.id === this.selected)) this.select(null);
 		} catch (err) {
 			if (seq === this.#seq) this.error = errorText(err);
 		} finally {
@@ -190,7 +425,77 @@ export class AutomationsState {
 		if (id === this.selected) return;
 		this.selected = id;
 		this.runs = [];
-		if (id) void this.loadRuns();
+		this.detail = null;
+		this.files = null;
+		if (id) {
+			void this.loadRuns();
+			void this.#loadDetail(id);
+		}
+	}
+
+	/** The selected one's flow (for Posts to) and its folder's files, each on its own: either may be away. */
+	async #loadDetail(id: string): Promise<void> {
+		const a = this.selectedAutomation;
+		if (!a?.indexed) return;
+		await Promise.all([
+			this.#client.detail(id).then(
+				(d) => void (this.selected === id && (this.detail = d)),
+				() => {},
+			),
+			this.#client.files(id).then(
+				(t) => void (this.selected === id && (this.files = t.files)),
+				() => void (this.selected === id && (this.files = [])),
+			),
+		]);
+	}
+
+	/** Duplicate: a copy of its flow in the same project, paused so the two do not both run, then selected. */
+	async duplicate(a: AutomationSummary): Promise<void> {
+		const project = this.scope().project ?? this.projectOf[a.id];
+		if (this.busy || !a.indexed || !project) return;
+		this.busy = a.id;
+		try {
+			const flow = this.detail?.id === a.id ? this.detail.flow : (await this.#client.detail(a.id)).flow;
+			const { automation } = await this.#client.create(project, copyOf(flow));
+			await this.#client.setEnabled(automation.id, false).catch(() => {});
+			this.busy = null;
+			await this.load();
+			this.select(automation.id);
+			this.#notify(`Made ${automation.title}, paused`);
+		} catch (err) {
+			this.#notify(errorText(err), "error");
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** Delete: paused, then its folder to the project's Trash; Undo brings it back as it was. */
+	async remove(a: AutomationSummary): Promise<void> {
+		if (this.busy || !a.indexed) return;
+		this.busy = a.id;
+		try {
+			if (a.enabled) await this.#client.setEnabled(a.id, false);
+			await this.#client.trash(a.id);
+			this.automations = this.automations.filter((x) => x.id !== a.id);
+			if (this.selected === a.id) this.select(null);
+			this.#notify(`Moved ${a.title} to the Trash`, "default", { label: "Undo", icon: "undo-2", run: () => void this.#restore(a) });
+		} catch (err) {
+			this.#notify(errorText(err), "error");
+			void this.load();
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	async #restore(a: AutomationSummary): Promise<void> {
+		try {
+			await this.#client.restore(a.id);
+			if (a.enabled) await this.#client.setEnabled(a.id, true);
+			await this.load();
+			this.#notify(`${a.title} is back`);
+		} catch (err) {
+			this.#notify(errorText(err), "error");
+		}
 	}
 
 	setQuery(q: string): void {
@@ -269,6 +574,11 @@ export class AutomationsState {
 		if (!a.indexed) return;
 		this.moving = a;
 		this.moveTo = a.runsOn ?? "";
+		await this.loadRunners();
+	}
+
+	/** The org's runners, once: the Move dialog's choices and the sidebar's Runs on names. */
+	async loadRunners(): Promise<void> {
 		const { org } = this.scope();
 		if (org && !this.runners.length) {
 			try {

@@ -6,6 +6,7 @@
  */
 import type { OrgHome, OrgHomeProject } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
+import { uploadFile } from "#lib/uploads.ts";
 import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 import type { UndoEntry } from "#lib/undo/undo.svelte.ts";
 import { RecoverFlow, unarchiveWorkspace } from "#lib/workspace/recover.svelte.ts";
@@ -13,6 +14,10 @@ import { RecoverFlow, unarchiveWorkspace } from "#lib/workspace/recover.svelte.t
 export interface OrgHomeDeps {
 	/** The app's undo system (`undo`): an archive goes on it, with a toast. */
 	undo?: { push(entry: UndoEntry, opts?: { toast?: boolean }): void };
+	/** A toast: what a drop on a card uploaded, or why it did not. */
+	notify?: (text: string, tone?: "default" | "error") => void;
+	/** Puts a file into a project (`uploadFile`); tests pass their own. */
+	upload?: (projectId: string, file: File) => Promise<{ path: string }>;
 }
 
 const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
@@ -29,6 +34,13 @@ export class OrgHomeState {
 	/** The project being archived right now. */
 	archiving = $state<string | null>(null);
 	archiveError = $state<string | null>(null);
+	/** The project files dropped on its card are going into right now. */
+	uploading = $state<string | null>(null);
+	/**
+	 * What the first-run checklist reads besides the home: a machine of the caller's that is online (their own
+	 * counts too, which the home's org machines leave out) and whether they signed in to an agent. Null until read.
+	 */
+	facts = $state.raw<{ machine: string | null; agentSignedIn: boolean } | null>(null);
 	readonly recover: RecoverFlow;
 
 	readonly #org: string;
@@ -42,6 +54,33 @@ export class OrgHomeState {
 			() => this.home?.org.id,
 			() => void this.#refresh(),
 		);
+	}
+
+	/**
+	 * Files dropped from the computer on a project's card go into its `uploads/` folder, one by one, as Upload on its
+	 * Files page does. Resolves to how many arrived.
+	 */
+	async upload(project: Pick<OrgHomeProject, "id" | "name">, files: readonly File[]): Promise<number> {
+		if (!files.length || this.uploading) return 0;
+		const put = this.#deps.upload ?? uploadFile;
+		this.uploading = project.id;
+		let arrived = 0;
+		let last = "";
+		try {
+			for (const file of files) {
+				try {
+					await put(project.id, file);
+					arrived++;
+					last = file.name || "1 file";
+				} catch (e) {
+					this.#deps.notify?.(message(e, `${file.name || "The file"} could not be uploaded to ${project.name}.`), "error");
+				}
+			}
+			if (arrived) this.#deps.notify?.(arrived === 1 ? `Added ${last} to ${project.name}` : `Added ${arrived} files to ${project.name}`);
+			return arrived;
+		} finally {
+			this.uploading = null;
+		}
 	}
 
 	get projects(): OrgHomeProject[] {
@@ -61,11 +100,24 @@ export class OrgHomeState {
 		try {
 			const home = await unwrap(api.GET("/v1/orgs/{org}/home", { params: { path: { org: this.#org } } }));
 			if (seq === this.#seq) this.home = home;
+			if (seq === this.#seq && !home.guest) void this.#loadFacts(home.org.id, seq);
 		} catch (e) {
 			if (seq === this.#seq) this.error = message(e, "The org home did not load");
 		} finally {
 			if (seq === this.#seq) this.loading = false;
 		}
+	}
+
+	/** The checklist's facts; a reading that fails leaves the checklist to the home's own machines. */
+	async #loadFacts(orgId: string, seq: number): Promise<void> {
+		const [runners, accounts] = await Promise.all([
+			unwrap(api.GET("/v1/orgs/{org}/runners", { params: { path: { org: orgId } } })).catch(() => null),
+			unwrap(api.GET("/v1/agent-accounts")).catch(() => null),
+		]);
+		if (seq !== this.#seq) return;
+		const online = runners?.runners.find((r) => r.online && (r.kind === "personal" || r.kind === "org")) ?? null;
+		const homeMachine = this.home?.machines.find((m) => m.online) ?? null;
+		this.facts = { machine: online?.name ?? homeMachine?.name ?? null, agentSignedIn: !!accounts?.accounts.some((a) => a.status === "active") };
 	}
 
 	async loadArchived(): Promise<void> {

@@ -53,7 +53,7 @@
 		<span><Icon name="laptop" class="p-i" />macOS</span>
 		<span><Icon name="monitor" class="p-i" />Windows and Linux</span>
 		<span><Icon name="globe" class="p-i" />Web</span>
-		<a href={status.href} style:margin-left="auto" onclick={() => onclose(false)} data-site-status={status.tone}>
+		<a href={status.href} role="menuitem" tabindex="-1" style:margin-left="auto" onclick={() => onclose(false)} data-site-status={status.tone}>
 			<span class={["p-status", status.tone]}></span>
 			{status.label}
 		</a>

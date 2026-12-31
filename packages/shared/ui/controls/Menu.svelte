@@ -53,7 +53,8 @@
 	let typed = "";
 	let typedAt = 0;
 
-	const items = () => (panel ? [...panel.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled]):not([aria-disabled="true"])')] : []);
+	// A submenu's rows (MenuItem `submenu`) are its own: they are not this menu's to move among.
+	const items = () => (panel ? [...panel.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled]):not([aria-disabled="true"])')].filter((el) => el.closest('[role="menu"]') === panel) : []);
 
 	onMount(() => {
 		if (inline) return;

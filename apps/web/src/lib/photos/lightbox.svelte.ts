@@ -9,7 +9,7 @@
  * and call its methods. A photo's comments are its file's object's (`/files/object`), so they are the same threads
  * the Files page shows for that file.
  */
-import type { FileObject, FileVersions, Photo, PhotoEdit } from "@yard/shared/contract";
+import type { FileCopy, FileObject, FileVersions, Photo, PhotoEdit } from "@yard/shared/contract";
 import { anchorGroups, anchorKey, pointAnchor, type AnchorGroup } from "#lib/comments/anchors.ts";
 import { ObjectComments } from "#lib/comments/object-comments.svelte.ts";
 import { aspectRatio, type AspectId, clampRect, type CropHandle, type CropRect, dragCrop, editOf, fitAspect, FULL, nextTurn, type QuarterTurn, STRAIGHTEN_MAX, turnedSize } from "./crop.ts";
@@ -24,6 +24,8 @@ export const ZOOMS = [1, 1.5, 2, 3, 4] as const;
 export interface LightboxFiles {
 	object(project: string, path: string): Promise<FileObject>;
 	versions(project: string, path: string, limit?: number): Promise<FileVersions>;
+	/** The machines with a copy of the file (Info's "Stored on"); left out, Info shows none. */
+	copies?(project: string, path: string): Promise<{ copies: FileCopy[] }>;
 }
 
 export interface LightboxDeps {
@@ -80,6 +82,8 @@ export class LightboxState {
 	full = $state.raw<ReadonlyMap<string, string>>(new Map());
 	versions = $state.raw<FileVersions["versions"]>([]);
 	versionsLoading = $state(false);
+	/** Info's "Stored on": the machines with a copy of the photo's file. */
+	copies = $state.raw<FileCopy[]>([]);
 	/** The crop tool is open. */
 	cropping = $state(false);
 	crop = $state.raw<CropRect>(FULL);
@@ -282,6 +286,7 @@ export class LightboxState {
 		for (const p of stripWindow(this.list, this.index).items) this.#deps.photos.want(p.id);
 		if (this.tab === "history") void this.#loadVersions();
 		if (!project) return;
+		void this.#loadCopies(project, photo, seq);
 		let objectId = this.#objectOf.get(photo.id);
 		if (!objectId) {
 			try {
@@ -294,6 +299,17 @@ export class LightboxState {
 			}
 		}
 		if (seq === this.#seq) await this.comments.load(objectId);
+	}
+
+	async #loadCopies(project: string, photo: Photo, seq: number): Promise<void> {
+		this.copies = [];
+		if (!this.#deps.files.copies) return;
+		try {
+			const read = await this.#deps.files.copies(project, photo.path);
+			if (seq === this.#seq) this.copies = read.copies;
+		} catch {
+			// No copies to tell of (offline, a guest): Info leaves "Stored on" out.
+		}
 	}
 
 	async #loadVersions(): Promise<void> {

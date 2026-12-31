@@ -101,8 +101,16 @@ export class ConversationAgents {
 	 * agent of the writer's that is in it answers, `@`ed or not (an agent DM is a conversation with it). Never throws: a
 	 * failed ask is posted.
 	 */
-	async onMessage(conv: ConversationRow, row: MessageRow, writer: UserRow): Promise<void> {
-		const asks: { provider: string; accountId?: string }[] = agentHandlesIn(row.body).map((provider) => ({ provider }));
+	async onMessage(conv: ConversationRow, row: MessageRow, writer: UserRow, chosenAccountId?: string): Promise<void> {
+		// The composer's model picker: an `@agent` of that account's provider goes to that account (the writer's own only).
+		const [chosen] = chosenAccountId
+			? await this.deps.db
+					.select({ id: agentAccount.id, provider: agentAccount.provider })
+					.from(agentAccount)
+					.where(and(eq(agentAccount.id, chosenAccountId), eq(agentAccount.userId, writer.id)))
+					.catch(() => [])
+			: [];
+		const asks: { provider: string; accountId?: string }[] = agentHandlesIn(row.body).map((provider) => ({ provider, accountId: chosen?.provider === provider ? chosen.id : undefined }));
 		for (const member of await this.dmAgentsOf(conv, writer.id).catch(() => [])) if (!asks.some((a) => a.provider === member.provider)) asks.push(member);
 		for (const { provider, accountId } of asks) {
 			await this.ask(conv, row, writer, provider, accountId).catch(async (err) => {

@@ -78,6 +78,8 @@ const StepBase = {
 	/** Logins (`lgn_…`) whose session the step's script gets as a cookie jar; never the password. */
 	logins: z.array(LoginId).max(10).default([]),
 	timeoutMs: z.number().int().min(100).max(6 * 3_600_000).optional(),
+	/** Runs it again this many times while it fails (not when it waits); the last try is its outcome. */
+	retries: z.number().int().min(0).max(5).optional(),
 	/** Cleanup step: runs even after an earlier step failed. */
 	alwaysRun: z.boolean().default(false),
 };

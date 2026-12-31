@@ -3,7 +3,7 @@
  * machines, saved views and pins, and per repository the test config and baseline. The systems take these as a
  * dependency, so their tests hand in fakes.
  */
-import type { MachineRow, Pin, RunDetail, RunFixBody, RunFixResult, RunKind, RunKpis, RunList, RunQuery, SavedView, SavedViewCreate, TestBaselineView, TestConfig, WorkspaceRepo } from "@yard/shared/contract";
+import type { MachineRow, Pin, RunDetail, RunFixBody, RunFixResult, RunKind, RunKpis, RunList, RunMinutes, RunQuery, SavedView, SavedViewCreate, TestBaselineView, TestConfig, WorkspaceRepo } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { API_URL } from "#lib/env.ts";
 
@@ -18,6 +18,15 @@ export interface RunsApi {
 	pins(org: string): Promise<Pin[]>;
 	/** The CSV export of a query, as an address a link downloads. */
 	exportUrl(org: string, query: KpiQuery): string;
+	/** A machine's CPU and memory as its runner last said (`GET …/runners/{id}/queue`); null while it does not say. */
+	load?(org: string, machine: string): Promise<MachineLoad | null>;
+	/** The web runners' minutes this month (`GET …/usage/run-minutes`, admins only). */
+	minutes?(org: string): Promise<RunMinutes | null>;
+}
+
+export interface MachineLoad {
+	cpu: number | null;
+	mem: number | null;
 }
 
 export interface TestsApi {
@@ -41,6 +50,11 @@ export function httpRuns(): RunsApi {
 		saveView: (org, body) => unwrap(api.POST("/v1/orgs/{org}/views", { params: { path: { org } }, body })),
 		pins: async (org) => (await unwrap(api.GET("/v1/orgs/{org}/pins", { params: { path: { org } } }))).pins,
 		exportUrl: (org, query) => `${API_URL}/v1/orgs/${encodeURIComponent(org)}/runs/export?${new URLSearchParams(clean(query) as Record<string, string>)}`,
+		load: async (org, id) => {
+			const host = (await unwrap(api.GET("/v1/orgs/{org}/runners/{id}/queue", { params: { path: { org, id } } }))).host;
+			return host ? { cpu: host.cpuPercent, mem: host.memPercent } : null;
+		},
+		minutes: async (org) => (await unwrap(api.GET("/v1/orgs/{org}/usage/run-minutes", { params: { path: { org } } }))).periods[0] ?? null,
 	};
 }
 

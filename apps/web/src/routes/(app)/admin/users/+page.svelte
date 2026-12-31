@@ -137,7 +137,7 @@
 								{@const active = row.active[i]}
 								<td class="h-11 px-0.5 py-1">
 									{#if active !== undefined && row.people > 0}
-										<span class="flex h-9 items-center justify-center rounded-(--r-2) tabular-nums text-accent-contrast" style={shade(ratio(active, row.people))} title="{active} of {row.people}">{pct(ratio(active, row.people))}</span>
+										<span class="flex h-9 items-center justify-center rounded-(--r-2) tabular-nums {ratio(active, row.people) < 0.6 ? 'text-fg' : 'text-accent-contrast'}" style={shade(ratio(active, row.people))} title="{active} of {row.people}">{pct(ratio(active, row.people))}</span>
 									{/if}
 								</td>
 							{/each}

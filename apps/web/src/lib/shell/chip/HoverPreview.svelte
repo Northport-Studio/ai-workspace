@@ -37,6 +37,21 @@
 	const follow = (ref: unknown) => {
 		if (typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string") void goto(ref.href);
 	};
+
+	// ui-state: "Copied" after Copy link, for a moment
+	let copied = $state(false);
+	async function copyLink() {
+		if (!model.href) return;
+		try {
+			await navigator.clipboard.writeText(new URL(model.href, location.origin).href);
+			copied = true;
+			setTimeout(() => (copied = false), 1500);
+		} catch {
+			copied = false;
+		}
+	}
+	// Open and Copy link: only when there is something to open.
+	const actions = $derived(!!model.href && (model.state === "ok" || model.state === "archived"));
 </script>
 
 <div
@@ -44,13 +59,16 @@
 	class="p-preview"
 	class:static={inPlace}
 	class:is-open={!inPlace}
-	role="tooltip"
+	role={actions ? "dialog" : "tooltip"}
+	aria-label={actions ? model.title : undefined}
+	data-kind={model.kind}
 	style:left={inPlace ? undefined : `${left ?? 0}px`}
 	style:top={inPlace ? undefined : `${top ?? 0}px`}
 	data-state={model.state}
 	{onpointerenter}
 	{onpointerleave}
 >
+	{#if model.thumb}<div class="p-scene" style:background-image="url({JSON.stringify(model.thumb)})" aria-hidden="true"></div>{/if}
 	<div class="p-preview-head"><Icon name={model.icon} class="p-i {model.state === 'loading' ? 'animate-spin' : ''}" /><span class="p-ell">{model.head}</span></div>
 	<div class="p-preview-title">
 		{#if model.href}<a class="p-link" href={model.href}>{model.title}</a>{:else}{model.title}{/if}
@@ -68,6 +86,12 @@
 			{#each model.meta as m, i (i)}<span class="p-ell">{m}</span>{/each}
 		</div>
 	{/if}
+	{#if actions}
+		<div class="p-preview-meta acts" data-preview="actions">
+			<a class="p-btn sm ghost" href={model.href}><Icon name="external-link" class="p-i sm" />Open</a>
+			<button type="button" class="p-btn sm ghost" onclick={() => void copyLink()}><Icon name={copied ? "check" : "link"} class="p-i sm" />{copied ? "Copied" : "Copy link"}</button>
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -77,5 +101,17 @@
 	}
 	.hover-views:empty {
 		display: none;
+	}
+	.p-scene {
+		background-size: cover;
+		background-position: center;
+	}
+	.acts {
+		gap: 4px;
+		padding: 4px 8px;
+		background: var(--raised);
+	}
+	.p-preview-meta + .acts {
+		border-top: 0;
 	}
 </style>

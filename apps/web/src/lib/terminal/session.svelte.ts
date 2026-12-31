@@ -88,6 +88,9 @@ export class TerminalSession {
 	#noticeTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The browser lets this page read the clipboard without asking. Otherwise the paste keys are left to the browser's own paste. */
 	#mayRead = false;
+	/** Text typed for the person (`type`) before the shell was open: sent once it is. */
+	#pending: string[] = [];
+	#open = false;
 
 	constructor(
 		private readonly workspaceId: string,
@@ -175,6 +178,7 @@ export class TerminalSession {
 
 	#state(state: "connecting" | "open" | "waiting" | "ended", detail?: string): void {
 		if (this.#disposed) return;
+		this.#open = state === "open";
 		if (state === "open") {
 			// Every attach replays the shell's recent output, and after a runner restart it is a new shell: start from a
 			// blank screen, or each reconnect stacks the replay (a prompt per restart) on what is already there. Written
@@ -183,6 +187,8 @@ export class TerminalSession {
 			this.direct = this.#directNow;
 			this.message = null;
 			this.canReconnect = false;
+			// After the replay's reset, so the command is not wiped from the screen.
+			for (const text of this.#pending.splice(0)) this.#client?.write(text);
 		} else if (state === "connecting") {
 			// A reconnect keeps what is on screen visible unless a message is already up.
 			if (this.message !== null) this.message = this.message === "The shell exited." ? "Starting shell…" : this.message;
@@ -296,6 +302,12 @@ export class TerminalSession {
 	activate(focus = true): void {
 		this.#measure();
 		if (focus) this.#term?.focus();
+	}
+
+	/** Types `text` into the shell as if the person had (the Code app's Run tests); held until the shell is open. */
+	type(text: string): void {
+		if (this.#open && this.#client) this.#client.write(text);
+		else this.#pending.push(text);
 	}
 
 	reconnect(): void {

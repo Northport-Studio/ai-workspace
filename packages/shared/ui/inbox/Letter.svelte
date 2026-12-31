@@ -19,6 +19,8 @@
 		from: string;
 		/** "mo@example.com to Ada Lind". */
 		to?: string | null;
+		/** The copied: "cc ops@example.com". */
+		cc?: string | null;
 		time: string;
 		body: string;
 		attachments?: readonly LetterAttachment[];
@@ -31,7 +33,7 @@
 		onreply?: () => void;
 	}
 
-	let { from, to = null, time, body, attachments = [], collapsed = false, outgoing = false, scheduled = null, ontoggle, onreply }: Props = $props();
+	let { from, to = null, cc = null, time, body, attachments = [], collapsed = false, outgoing = false, scheduled = null, ontoggle, onreply }: Props = $props();
 	const snippet = $derived(body.replace(/\s+/g, " ").slice(0, 140));
 </script>
 
@@ -48,6 +50,7 @@
 			<Avatar name={from} size={24} />
 			<span class="p-letter-from">{from}</span>
 			{#if to}<span class="p-letter-to">{to}</span>{/if}
+			{#if cc}<span class="p-letter-to">cc {cc}</span>{/if}
 			<span class="p-letter-time">{scheduled ?? time}</span>
 			{#if onreply}<button type="button" class="p-ib sm" aria-label="Reply" title="Reply" onclick={onreply}><Icon name="reply" class="p-i" /></button>{/if}
 			{#if ontoggle}<button type="button" class="p-ib sm" aria-label="Collapse" title="Collapse" onclick={ontoggle}><Icon name="chevron-up" class="p-i" /></button>{/if}

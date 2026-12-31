@@ -244,7 +244,8 @@ function ladder(container: ContainerDto, openCriteria: number, criteria: Contain
 		};
 	}
 	if (withWork.length === 0) {
-		return { kind: "no-commits", head: "Done", text: `Nothing was committed in ${names(worktrees)}, so there is nothing to push. What was made is in this project's files.`, actions: [take, { ...close, primary: true }] };
+		const where = `the ${names(worktrees)} ${worktrees.length === 1 ? "repo" : "repos"}`;
+		return { kind: "no-commits", head: "Done", text: `Nothing was committed in ${where}, so there is nothing to push. What was made is in this project's files.`, actions: [take, { ...close, primary: true }] };
 	}
 	if (step === "push") {
 		const unpushed = worktrees.filter(hasUnpushed);

@@ -20,11 +20,13 @@ let secret: string;
 
 interface Home {
 	guest: boolean;
-	projects: { id: string; key: string; position: number; machine: { name: string; online: boolean } | null; counts: { openItems: number; needsYou: number; docs: number } }[];
+	projects: { id: string; key: string; position: number; machine: { name: string; online: boolean } | null; counts: Record<string, number> }[];
 	shared: { people: number; machines: { total: number } } | null;
 	machines: unknown[];
 	activity: { ref: string }[];
 	needsYou: number;
+	members?: { name: string }[];
+	templates?: unknown[];
 }
 
 beforeAll(async () => {
@@ -62,6 +64,11 @@ describe("GET /orgs/{org}/home", () => {
 		expect(home.shared?.people).toBe(3);
 		expect(home.machines).toHaveLength(1);
 		expect(home.activity.map((a) => a.ref)).not.toContain("SEC-1");
+		// The fuller card counts, the people strip and the templates for New.
+		expect(card.counts).toMatchObject({ prototypes: 0, automations: 0, apps: 0, repos: 0 });
+		expect(home.members?.map((m) => m.name)).toEqual(expect.arrayContaining(["Alex Kim", "Sam", "Vic"]));
+		expect(Array.isArray(home.templates)).toBe(true);
+		expect(home.activity[0]).toHaveProperty("id");
 	});
 
 	test("an admin sees every project", async () => {

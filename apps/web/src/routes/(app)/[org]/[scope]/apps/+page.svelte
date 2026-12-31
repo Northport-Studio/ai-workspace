@@ -11,10 +11,17 @@
 	import { onDestroy } from "svelte";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
-	import { BottomSheet, Button, EmptyState, PageShell } from "@yard/shared/ui";
+	import { BottomSheet, Button, ConfirmDelete, EmptyState, Icon, Menu, MenuItem, PageShell } from "@yard/shared/ui";
+	import AppLogs from "#lib/apps/AppLogs.svelte";
 	import AppPanel from "#lib/apps/AppPanel.svelte";
 	import AppsList from "#lib/apps/AppsList.svelte";
 	import MoveDialog from "#lib/apps/MoveDialog.svelte";
+	import RecentDeploys from "#lib/apps/RecentDeploys.svelte";
+	import type { HostedApp } from "@yard/shared/contract";
+	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
+	import { appsChrome } from "#lib/apps/apps-chrome.ts";
+	import { hueOfColour } from "#lib/project-home/project-home.ts";
 	import { AppLogsState } from "#lib/apps/app-logs.svelte.ts";
 	import { commands } from "#lib/commands/registry.svelte.ts";
 	import DeployPanel from "#lib/apps/DeployPanel.svelte";
@@ -42,11 +49,52 @@
 
 	const logs = new AppLogsState();
 	const panelApp = $derived(deploy.open ? null : hosted.selectedApp);
+	const panel = getPanelState();
 
 	const ready = $derived(scopes.loaded && project !== undefined);
 	const phone = $derived(viewport.phone);
 	const appHref = (app: { id: string }) => `/${page.params.org}/${scope}/apps/${encodeURIComponent(app.id)}`;
 	const hostingRunners = $derived(hosted.runners.filter((r) => r.hosting));
+	/**
+	 * Whose log shows: the open panel's app, else (the Logs card under the list) the selected app or the first one
+	 * running. On a phone the card is not drawn; an app's sheet has its log.
+	 */
+	const cardApp = $derived(phone || panelApp ? null : (hosted.selectedApp ?? hosted.shown.find((a) => a.status === "crashing") ?? hosted.shown.find((a) => a.status === "live") ?? null));
+	const logApp = $derived(panelApp ?? cardApp);
+	const canMove = (app: HostedApp) => hostingRunners.some((r) => r.id !== app.runsOn?.id);
+
+	// The "Add runner" menu's button while it is open; "Use this computer" only in the desktop app.
+	let addAnchor = $state<HTMLElement | null>(null); // ui-state: the Add runner menu's button while it is open
+	const desktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+	const addRunnerHref = $derived(`/${page.params.org}/settings/machines?connect`);
+
+	// The sidebar's Status, Runners and By project sections, the CPU foot row and "2 live · 1 crashing" (round-3).
+	pageChrome("apps", () =>
+		appsChrome({
+			apps: hosted.apps,
+			runners: hosted.runners,
+			groups: hosted.groups,
+			group: hosted.groupFilter,
+			runner: hosted.runnerFilter,
+			projects: project === null ? scopes.projects.filter((p) => p.key).map((p) => ({ id: p.id, href: `/${page.params.org}/${p.key}/apps`, hue: hueOfColour(p.colour) })) : null,
+			crashingOf: (id) => hosted.counts(id).crashing,
+			onGroup: (g) => hosted.filterGroup(g),
+			onRunner: (id) => hosted.filterRunner(id),
+		}),
+	);
+
+	function askWhy(app: HostedApp) {
+		const where = app.runsOn ? ` on ${app.runsOn.name}` : "";
+		const why = app.error ? ` Its last error: ${app.error}` : "";
+		panel?.askAbout(`Why did the hosted app ${app.title} (${app.url ?? app.subdomain})${where} restart?${why}`);
+	}
+	function askWhyDeploy(app: HostedApp, error: string | null) {
+		panel?.askAbout(`Why did the last deploy of ${app.title} (${app.url ?? app.subdomain}) fail?${error ? ` It said: ${error}` : ""}`);
+	}
+	function showLogs(app: HostedApp) {
+		hosted.select(app.id);
+		logs.setView("app");
+	}
 
 	$effect(() => {
 		if (org.org?.id) void scopes.load();
@@ -56,12 +104,18 @@
 		void project;
 		void hosted.load();
 	});
-	$effect(() => logs.open(panelApp?.id ?? null));
+	$effect(() => logs.open(logApp?.id ?? null));
 	// After a restart, start or move the app changes: read its log again so new lines show at once.
 	$effect(() => {
-		void panelApp?.status;
-		void panelApp?.runsOn?.id;
+		void logApp?.status;
+		void logApp?.runsOn?.id;
 		void logs.refresh();
+	});
+	// "Recent deploys · all apps": read again when the list is read or an app in it changes.
+	$effect(() => {
+		if (!hosted.loaded) return;
+		void hosted.apps;
+		void hosted.loadRecent();
 	});
 	onDestroy(() => logs.destroy());
 
@@ -82,7 +136,7 @@
 	});
 
 	function download() {
-		const app = panelApp;
+		const app = logApp;
 		if (!app) return;
 		const url = URL.createObjectURL(new Blob([logs.text()], { type: "text/plain" }));
 		const a = document.createElement("a");
@@ -123,7 +177,8 @@
 <div class="apps-page" class:with-panel={!phone && (deploy.open || panelApp)} class:phone data-apps-page>
 	<PageShell title="Hosted apps">
 		{#snippet actions()}
-			{#if !phone}<span class="p-c3">demos and previews, served by your own runners</span>{/if}
+			{#if !phone}<span class="p-c3 subtitle">Demos and previews, served by your own runners.</span>{/if}
+			<Button variant="ghost" icon="server" haspopup="menu" expanded={!!addAnchor} onclick={(e: MouseEvent) => (addAnchor = addAnchor ? null : (e.currentTarget as HTMLElement))} data-runner-add>{phone ? "Runner" : "Add runner"}</Button>
 			{#if project}
 				<Button variant="primary" icon="rocket" onclick={openDeploy} disabled={deploy.open} data-deploy-open>{phone ? "Deploy" : "Deploy demo"}</Button>
 			{/if}
@@ -143,7 +198,7 @@
 					error={hosted.error}
 					busy={hosted.busy}
 					noRunner={hosted.loaded && !hostingRunners.length}
-					filtered={hosted.runnerFilter !== null}
+					filtered={hosted.runnerFilter !== null || hosted.groupFilter !== null}
 					showProject={project === null}
 					href={appHref}
 					compact={phone}
@@ -151,9 +206,29 @@
 					onredeploy={(app) => deploy.start(app)}
 					onstop={(app) => void hosted.stop(app)}
 					ondeploy={project ? openDeploy : undefined}
+					onlogs={showLogs}
+					onrestart={(app) => void hosted.restart(app)}
+					{canMove}
+					onmove={(app) => hosted.openMove(app)}
+					onask={panel ? askWhy : undefined}
+					ondelete={(app) => hosted.askDelete(app)}
 				/>
 				{#if project === null && hosted.loaded}
 					<p class="p-c3">Open a project to deploy a demo of it.</p>
+				{/if}
+				{#if cardApp}
+					<div class="p-card" data-apps-logs-card>
+						<div class="p-card-head">
+							<Icon name="scroll-text" />Logs
+							<span class="p-c3">{cardApp.title}{#if cardApp.runsOn} · <span class="p-where remote" class:off={!cardApp.runsOn.online}><Icon name="server" size="sm" />{cardApp.runsOn.name}</span>{/if}</span>
+						</div>
+						<div class="card-body">
+							<AppLogs view={logs.view} lines={logs.shown} deploys={logs.deploys} online={logs.online} loading={logs.loading} error={logs.error} follow={logs.follow} query={logs.query} onview={(v) => logs.setView(v)} onfollow={(on) => logs.setFollow(on)} onquery={(q) => logs.setQuery(q)} ondownload={download} />
+						</div>
+					</div>
+				{/if}
+				{#if hosted.loaded && hosted.apps.length}
+					<RecentDeploys deploys={hosted.recent} loading={hosted.recentLoading} onselect={(id) => hosted.select(id)} onask={panel ? (row) => askWhyDeploy(row.app, row.entry.error) : undefined} />
 				{/if}
 			</div>
 		{/if}
@@ -210,6 +285,15 @@
 			onstopafter={(on) => deploy.setStopAfter(on)}
 			onsubmit={() => void deploy.submit()}
 			onclose={closeDeploy}
+			repos={deploy.repos.map((r) => r.slug)}
+			repo={deploy.repo}
+			branches={deploy.branches}
+			branch={deploy.ref}
+			build={deploy.build}
+			keepsSource={!!deploy.app && !deploy.sourceTouched}
+			sourceLoading={deploy.sourceLoading}
+			onrepo={(slug) => void deploy.setRepo(slug)}
+			onbranch={(name) => deploy.setRef(name)}
 		/>
 {/snippet}
 
@@ -241,6 +325,22 @@
 		/>
 {/snippet}
 
+{#if addAnchor}
+	<Menu anchor={addAnchor} label="Add runner" placement="bottom-end" onclose={() => (addAnchor = null)} data={{ "data-runner-add-menu": "" }}>
+		<MenuItem icon="terminal" onselect={() => ((addAnchor = null), void goto(addRunnerHref))}>Install the host runner on a machine…</MenuItem>
+		{#if desktop}<MenuItem icon="laptop" onselect={() => ((addAnchor = null), void goto(addRunnerHref))}>Use this computer</MenuItem>{/if}
+	</Menu>
+{/if}
+
+<ConfirmDelete
+	open={!!hosted.deleting}
+	name={hosted.deleting?.title ?? ""}
+	detail="It stops, its address is freed and its saves go with it. The app goes to the trash; Restore brings back its settings."
+	busy={!!hosted.deleting && hosted.busy === hosted.deleting.id}
+	onconfirm={() => void hosted.remove()}
+	oncancel={() => hosted.askDelete(null)}
+/>
+
 {#if hosted.moving}
 	<MoveDialog app={hosted.moving} runners={hosted.moveTargets} value={hosted.moveTo} busy={hosted.busy === hosted.moving.id} onpick={(id) => hosted.pickMove(id)} onmove={() => void hosted.move()} onclose={() => hosted.closeMove()} />
 {/if}
@@ -267,5 +367,18 @@
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
+		padding: 20px 24px;
+	}
+	.phone .stack {
+		padding: 12px 16px;
+	}
+	.card-body {
+		padding: 10px 14px 12px;
+	}
+	/* Tablet: the subtitle gives way before the buttons do. */
+	@media (max-width: 900px) {
+		.subtitle {
+			display: none;
+		}
 	}
 </style>

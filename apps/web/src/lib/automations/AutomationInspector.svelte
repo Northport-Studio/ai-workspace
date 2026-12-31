@@ -1,27 +1,40 @@
 <!--
-	The selected automation (A57): Pane's `.p-deploy` beside the list with its flow chip, what it does, Run now, a
-	test run, Pause, Move, Show in Files; its triggers, owner, where it runs and its button (A61); the step strip;
-	and its last 14 runs as a chart with the newest runs listed. Stateless: the page passes `AutomationsState`'s
-	selected automation and runs.
+	The selected automation (A57, round 3): Pane's `.p-deploy` beside the list with its flow chip, what it does, Run
+	now, a test run, Edit and a ⋯ menu (Pause, Duplicate, Move…, Delete); its trigger, steps, the project it belongs
+	to, owner, where it runs, who it posts to and its button (A61); its folder's files with Open folder; its last 14
+	runs as Pane's run bars with their median, the newest listed. Stateless: the page passes `AutomationsState`'s
+	selected automation, its runs, files and flow targets.
 -->
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import type { AutomationRun, AutomationSummary } from "@yard/shared/contract";
 	import { automationToolName } from "@yard/shared/contract";
 	import { timeAgo } from "@yard/shared";
-	import { Alert, Button, Chart, Icon, KeyValue, Skeleton } from "@yard/shared/ui";
+	import { goto } from "$app/navigation";
+	import { Alert, Button, Icon, KeyValue, Menu, MenuDivider, MenuItem, Skeleton, type KeyValueRow } from "@yard/shared/ui";
 	import { HEALTH_LOOK, timeUntil } from "./health.ts";
-	import { KIND_ICON, KIND_WORDS, triggerIcon, triggerText } from "./automations.svelte.ts";
+	import { durationText, KIND_ICON, KIND_WORDS, runSeconds, triggerIcon, triggerText, type BundleFile, type RunBar } from "./automations.svelte.ts";
 
 	interface Props {
 		automation: AutomationSummary;
 		runs: readonly AutomationRun[];
 		runsLoading?: boolean;
-		chart: { x: string[]; seconds: (number | null)[]; failed: number[] };
+		/** The last runs as bars, oldest first, and their median in seconds. */
+		bars?: readonly RunBar[];
+		median?: number | null;
 		busy?: boolean;
 		ownerName?: string | null;
 		runnerName: string;
+		/** The project it lives in (Belongs to); null for the org's own. */
+		project?: { name: string; hue: number | null } | null;
+		/** Who its notify steps post to (`#channel`, a person, `inbox`). */
+		postsTo?: readonly string[];
+		/** Its folder's files (null while read), and the folder as the project shows it. */
+		files?: readonly BundleFile[] | null;
+		folder?: string;
 		filesHref?: string | null;
+		onduplicate?: () => void;
+		onremove?: () => void;
 		/** The flow editor (A58), for an indexed automation. */
 		editHref?: string | null;
 		now?: number;
@@ -38,6 +51,9 @@
 
 	let p: Props = $props();
 
+	// ui-state: the ⋯ menu's button while it is open
+	let moreAnchor = $state<HTMLElement | null>(null);
+
 	const RUN_LOOK: Record<AutomationRun["status"], { icon: "circle-check" | "circle-x" | "loader-circle" | "circle-pause" | "circle-dashed" | "octagon-alert"; tone: string; label: string }> = {
 		passed: { icon: "circle-check", tone: "p-t-success", label: "Passed" },
 		failed: { icon: "circle-x", tone: "p-t-danger", label: "Failed" },
@@ -50,17 +66,34 @@
 	const STEP_KIND: Record<string, string> = { script: "k-script", agent: "k-agent", notify: "k-notify", action: "k-http", approval: "k-people", wait: "k-trigger", if: "k-format" };
 
 	const a = $derived(p.automation);
-	const rows = $derived([
-		{ key: "Kind", value: KIND_WORDS[a.kind] },
-		{ key: "Triggers", value: a.triggers.length ? a.triggers.map((t) => triggerText({ triggers: [t] })).join(" · ") : "Manual only" },
+	const rows = $derived<KeyValueRow[]>([
+		{ key: "Trigger", value: a.triggers.length ? a.triggers.map((t) => triggerText({ triggers: [t] })).join(" · ") : "Manual only" },
 		{ key: "Next run", value: a.enabled ? timeUntil(a.nextRunAt, p.now ?? Date.now()) || "—" : "Paused" },
+		{ key: "Kind", value: KIND_WORDS[a.kind] },
+		...(p.project !== undefined ? [{ key: "Belongs to", value: p.project?.name ?? "Org-wide" }] : []),
 		{ key: "Owner", value: p.ownerName ?? "—" },
 		{ key: "Runs on", value: p.runnerName },
+		...(p.postsTo?.length ? [{ key: "Posts to", value: p.postsTo.join(", ") }] : []),
 		...(a.button ? [{ key: "Button", value: `${a.button.label}${a.button.palette ? " · in ⌘K" : ""}` }] : []),
 		...(a.button?.agentTool ? [{ key: "Agent tool", value: automationToolName(a), mono: true }] : []),
 	]);
-	const hasChart = $derived(p.chart.seconds.some((s) => s !== null));
-	const dur = (r: AutomationRun) => (r.finishedAt ? `${Math.max(0, Math.round((Date.parse(r.finishedAt) - Date.parse(r.startedAt)) / 1000))} s` : "");
+	const dur = (r: AutomationRun) => {
+		const s = runSeconds(r);
+		return s == null ? "" : durationText(s);
+	};
+	/** A target's chip: a channel, the inbox, or a person. */
+	const targetIcon = (t: string) => (t.startsWith("#") ? "hash" : t === "inbox" ? "inbox" : "user");
+	/** The folder's files, `.meta/` (runs and state) folded into one hidden row. */
+	const shownFiles = $derived((p.files ?? []).filter((f) => !f.dir && !f.path.startsWith(".meta/")).slice(0, 12));
+	const hasMeta = $derived((p.files ?? []).some((f) => f.path.startsWith(".meta/")));
+	const kb = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
+	function more(e: MouseEvent) {
+		moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement);
+	}
+	function pick(run: (() => void) | undefined) {
+		moreAnchor = null;
+		run?.();
+	}
 </script>
 
 <aside class="p-deploy" aria-label={a.title} data-automation-inspector={a.id}>
@@ -83,13 +116,35 @@
 		<div class="p-hstack gap-2 wrap" data-automation-actions>
 			<Button variant="primary" size="sm" icon="play" disabled={p.busy || !a.indexed} onclick={p.onrun} data-automation-run-now>{a.inputs.length ? "Run now…" : "Run now"}</Button>
 			<Button variant="ghost" size="sm" icon="flask-conical" disabled={p.busy || !a.indexed} onclick={p.ontest} title="Notify steps post only to you">Test run</Button>
-			<Button variant="ghost" size="sm" icon={a.enabled ? "circle-pause" : "circle-play"} disabled={p.busy || !a.indexed} onclick={() => p.ontoggle(!a.enabled)}>{a.enabled ? "Pause" : "Resume"}</Button>
-			<Button variant="ghost" size="sm" icon="arrow-right-left" disabled={p.busy || !a.indexed} onclick={p.onmove} data-automation-move>Move…</Button>
 			{#if p.editHref && a.indexed}<Button variant="ghost" size="sm" icon="pencil" href={p.editHref} data-automation-edit>Edit</Button>{/if}
-			{#if p.filesHref}<Button variant="ghost" size="sm" icon="folder-open" href={p.filesHref}>Show in Files</Button>{/if}
+			<button type="button" class="p-ib sm" aria-label="More for {a.title}" title="More" aria-haspopup="menu" aria-expanded={!!moreAnchor} onclick={more} data-automation-more><Icon name="ellipsis" size="sm" /></button>
 		</div>
+		{#if moreAnchor}
+			<Menu anchor={moreAnchor} placement="bottom-end" label="More for {a.title}" onclose={() => (moreAnchor = null)}>
+				<MenuItem icon={a.enabled ? "circle-pause" : "circle-play"} disabled={p.busy || !a.indexed} onselect={() => pick(() => p.ontoggle(!a.enabled))}>{a.enabled ? "Pause" : "Resume"}</MenuItem>
+				{#if p.onduplicate}<MenuItem icon="copy" disabled={p.busy || !a.indexed} onselect={() => pick(p.onduplicate)}>Duplicate</MenuItem>{/if}
+				<MenuItem icon="arrow-right-left" disabled={p.busy || !a.indexed} onselect={() => pick(p.onmove)}>Move to another runner…</MenuItem>
+				{#if p.filesHref}<MenuItem icon="folder-open" onselect={() => pick(() => p.filesHref && void goto(p.filesHref))}>Show in Files</MenuItem>{/if}
+				{#if p.onremove}
+					<MenuDivider />
+					<MenuItem icon="trash-2" tone="danger" disabled={p.busy || !a.indexed} onselect={() => pick(p.onremove)}>Delete</MenuItem>
+				{/if}
+			</Menu>
+		{/if}
 
-		<KeyValue {rows} keyWidth={96} />
+		<KeyValue {rows} keyWidth={96}>
+			{#snippet value(row)}
+				{#if row.key === "Belongs to"}
+					<span class="p-proj"><span class="p-pdot {p.project ? `p-hue${p.project.hue ?? 1}` : 'all'}" aria-hidden="true"></span>{row.value}</span>{#if !p.project}<span class="p-c3"> not tied to a project</span>{/if}
+				{:else if row.key === "Posts to"}
+					<span class="targets">{#each p.postsTo ?? [] as t (t)}<span class="p-chip" data-type={t.startsWith("#") ? "channel" : t === "inbox" ? "inbox" : "person"}><Icon name={targetIcon(t)} size="sm" /><span class="p-chip-title">{t.replace(/^#/, "")}</span></span>{/each}</span>
+				{:else if row.key === "Trigger"}
+					<span class="p-trig"><Icon name={triggerIcon(a)} size="sm" />{row.value}</span>
+				{:else}
+					<span class:p-mono={row.mono}>{row.value}</span>
+				{/if}
+			{/snippet}
+		</KeyValue>
 
 		<section class="p-vstack gap-2">
 			<h3 class="p-field-label">Steps</h3>
@@ -109,15 +164,42 @@
 			</div>
 		</section>
 
+		{#if p.files !== undefined && a.indexed}
+			<section class="p-vstack gap-1" data-automation-files>
+				<div class="p-hstack between">
+					<h3 class="p-field-label">Files</h3>
+					{#if p.filesHref}<Button variant="ghost" size="sm" icon="folder-tree" href={p.filesHref}>Open folder</Button>{/if}
+				</div>
+				<div class="p-c3 p-sm p-mono p-ell">{p.folder ?? a.path}/</div>
+				{#if p.files === null}
+					<Skeleton width="100%" height="56px" />
+				{:else if !shownFiles.length}
+					<p class="p-c3 p-sm">Its folder could not be read; its computer may be away.</p>
+				{:else}
+					<div class="p-tree tree">
+						{#each shownFiles as f (f.path)}
+							<div class="p-row" style="--lvl:0"><span class="p-tw"></span><Icon name="file-code" size="sm" /><span class="p-row-title">{f.path}</span><span class="p-row-meta">{f.path === "flow.yaml" ? `${a.steps.length} steps · ` : ""}{kb(f.size)}</span></div>
+						{/each}
+						{#if hasMeta}<div class="p-row is-meta" style="--lvl:0"><span class="p-tw"></span><Icon name="eye-off" size="sm" /><span class="p-row-title">.meta/ runs, state.json</span><span class="p-row-meta">hidden</span></div>{/if}
+					</div>
+				{/if}
+			</section>
+		{/if}
+
 		<section class="p-vstack gap-2">
-			<h3 class="p-field-label">Last {Math.max(p.chart.x.length, 1)} runs</h3>
+			<div class="p-hstack between">
+				<h3 class="p-field-label">Last {Math.max(p.bars?.length ?? 0, 1)} runs</h3>
+				{#if p.median != null}<span class="p-c3 p-sm" data-automation-median>median {durationText(p.median)}</span>{/if}
+			</div>
 			{#if p.runsLoading && !p.runs.length}
-				<Skeleton width="100%" height="96px" />
+				<Skeleton width="100%" height="44px" />
 			{:else if !p.runs.length}
 				<p class="p-c3">{a.indexed ? "It has not run yet." : "Its runs are on its old page."}</p>
 			{:else}
-				{#if hasChart}
-					<Chart kind="bar" series={[{ id: "seconds", label: "Seconds", values: p.chart.seconds }]} x={p.chart.x} xFormat={(x) => new Date(x).toLocaleDateString(undefined, { month: "short", day: "numeric" })} yFormat={(v) => `${Math.round(v)} s`} marked={p.chart.failed} markedLabel="failed" height={96} label="How long each of the last runs took" />
+				{#if p.bars?.length}
+					<div class="p-runbars" role="img" aria-label="How long each of the last runs took; red failed, amber slow" data-automation-bars>
+						{#each p.bars as b (b.id)}<i class="{b.tone} {b.cur ? 'cur' : ''}" style:--h="{b.h}%"></i>{/each}
+					</div>
 				{/if}
 				<ul class="p-steps" data-automation-runs>
 					{#each p.runs.slice(0, 5) as r (r.id)}
@@ -159,6 +241,17 @@
 		margin: 0;
 	}
 	.strip {
+		gap: 4px;
+	}
+	.between {
+		justify-content: space-between;
+	}
+	.tree {
+		margin: 0 -6px;
+	}
+	.targets {
+		display: inline-flex;
+		flex-wrap: wrap;
 		gap: 4px;
 	}
 	h3 {

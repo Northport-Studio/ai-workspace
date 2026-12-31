@@ -84,7 +84,7 @@ Four slots were renamed. A view that still says the old name fits the new slot, 
 | `project.tab` | `item.tab` |
 | `project.overview.card` | `item.overview.card` |
 
-A mod that is [part of Yard now](mods.md#part-of-yard-now) adds nothing to any slot.
+An old mod id that is [part of Yard now](mods.md#part-of-yard-now) adds nothing to any slot.
 
 On a phone the same slots use the phone layout. There is no phone slot: a `nav` row marked `phone: true` is listed in the **More** sheet. Turn on Inspect (⌥I) to see which part of the page each slot is and which mod fills it.
 
@@ -247,7 +247,7 @@ When the elements aren't enough, such as a 3D viewer, a map or a whole board, a 
 
   ```js
   await yard.compose({
-    heading: "New ticket", submit: "Add ticket",
+    heading: "New item", submit: "Add item",
     title: { placeholder: "What needs doing?" }, body: { placeholder: "Details, files, context" },
     fields: [{ name: "flow", label: "Flow", type: "choice", value: "spec", options: [{ value: "spec", label: "Plan first" }, { value: "direct", label: "Straight to work" }] }],
   }, async ({ title, body, fields }) => {
@@ -273,13 +273,13 @@ When the elements aren't enough, such as a 3D viewer, a map or a whole board, a 
 
 ## Yard's modules {#modules}
 
-`module: { src: "yard:calendar" }` draws a page that ships with Yard: the `.svelte` files in `mods/calendar/pages/`. This is how the [By Yard mods](by-yard.md#page-view) draw their pages: Calendar's `views/page.json` is
+`module: { src: "yard:studio" }` draws a page that ships with Yard: the `.svelte` files in `mods/studio/pages/`. This is how the [By Yard mods](by-yard.md#page-view) draw their pages: Studio's `views/page.json` is
 
 ```json
-{ "id": "page", "title": "Calendar", "slot": "pane.tab", "body": [{ "module": { "src": "yard:calendar" } }] }
+{ "id": "page", "title": "Studio", "slot": "pane.tab", "body": [{ "module": { "src": "yard:studio" } }] }
 ```
 
-The page's code is loaded only when a view draws it, so a mod that is off loads none of it. Each file under `pages/` is a part of the module, at the address of its path: `pages/calendar.svelte` is `/calendar`, Studio's `pages/studio.svelte` is `/studio`, and a `[name]` folder or file takes any one segment, passed to the page as `params.name`. A module draws the part for the address it is open at, or its first part (the file named like the folder) anywhere else. It is also given the view's mod (`mod.id`, `mod.kv`, `mod.run`), so a copy of the mod under another name keeps its own data. A copy of the mod can put its own elements around the module, or leave it out and draw the page from elements alone.
+The page's code is loaded only when a view draws it, so a mod that is off loads none of it. Each file under `pages/` is a part of the module, at the address of its path: Studio's `pages/studio.svelte` is `/studio`, and a `[name]` folder or file takes any one segment, passed to the page as `params.name`. A module draws the part for the address it is open at, or its first part (the file named like the folder) anywhere else. It is also given the view's mod (`mod.id`, `mod.kv`, `mod.run`), so a copy of the mod under another name keeps its own data. A copy of the mod can put its own elements around the module, or leave it out and draw the page from elements alone.
 
 Only the folders that ship with Yard are modules: `src` is `yard:` and the name of a folder in Yard's `mods/` that has `pages/`, and the manifest check refuses any other. They are compiled into Yard when it is built. A mod added at runtime (from GitHub, a project, or made in Yard) can draw them, but its own code runs in a [frame](#custom-elements), never in Yard's page. So a mod you add can change your own project, but cannot run code in Yard's page or reach another organization's data.
 

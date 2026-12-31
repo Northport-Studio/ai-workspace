@@ -70,9 +70,90 @@
 	box-shadow: 0 0 0 3px var(--accent-subtle);
 }
 
+/* A callout: a tinted surface in its tone, no side edge (Pane's .p-doc-callout is a flex row; here it holds blocks). */
+.paper-doc .doc-callout {
+	display: block;
+	margin: 0.75em 0;
+	border-radius: var(--r-3);
+	background: var(--info-soft);
+	padding: 10px 14px;
+}
+.paper-doc .doc-callout.tip {
+	background: var(--success-soft);
+}
+.paper-doc .doc-callout.important {
+	background: var(--accent-soft);
+}
+.paper-doc .doc-callout.warning {
+	background: var(--warning-soft);
+}
+.paper-doc .doc-callout.caution {
+	background: var(--danger-soft);
+}
+.paper-doc .doc-callout > :first-child {
+	margin-top: 0;
+}
+.paper-doc .doc-callout > :last-child {
+	margin-bottom: 0;
+}
+
+/* A doc's to-dos (`.p-doc`): Pane's checkbox (`.p-box`, 14px), centred on the first line of its text, each row as
+   tall and as far apart as the other lists' items. The label around the box gives it a 24px hit area. */
+.p-doc .paper-doc ul[data-type="taskList"] {
+	padding-left: 0;
+}
+.p-doc .paper-doc ul[data-type="taskList"] > li {
+	gap: 8px;
+	margin: 2px 0;
+	line-height: inherit;
+	align-items: flex-start;
+}
+.p-doc .paper-doc ul[data-type="taskList"] > li > label {
+	display: inline-grid;
+	place-items: center;
+	margin: calc((1lh - 24px) / 2) -5px 0;
+	width: 24px;
+	height: 24px;
+	cursor: pointer;
+}
+.p-doc .paper-doc ul[data-type="taskList"] > li > div > :is(p, ul, ol) {
+	margin: 0;
+}
+.p-doc .paper-doc ul[data-type="taskList"] input[type="checkbox"] {
+	width: 14px;
+	height: 14px;
+	border: 0;
+	border-radius: var(--r-2);
+	background: var(--raised);
+	box-shadow: inset 0 0 0 1px var(--line-strong);
+	transition:
+		background var(--t-fast),
+		box-shadow var(--t-fast);
+}
+.p-doc .paper-doc ul[data-type="taskList"] > li > label:hover input[type="checkbox"]:not(:checked) {
+	box-shadow: inset 0 0 0 1px var(--text-3);
+}
+.p-doc .paper-doc ul[data-type="taskList"] input[type="checkbox"]:focus-visible {
+	outline: none;
+	box-shadow: inset 0 0 0 1px var(--line-strong), var(--focus);
+}
+.p-doc .paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked {
+	background: var(--accent);
+	box-shadow: inset 0 0 0 1px var(--accent-press);
+}
+.p-doc .paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked::after {
+	width: 8px;
+	height: 4px;
+	margin-top: 0;
+	border: 1.75px solid var(--white);
+	border-top: 0;
+	border-right: 0;
+	transform: translateY(-1px) rotate(-45deg);
+}
+
 /* A passage a conversation discusses: its block has an accent bar on the left, and its pill after the text. */
 .paper-doc .discussed-block {
-	border-left: 3px solid var(--accent);
+	border-left: 2px solid var(--warning);
 	padding-left: 12px;
 }
 .paper-doc .discussed-pill {
@@ -201,7 +282,7 @@
 }
 /* A pick written in place of the agent's question: a bar at its left, and where it came from under it. */
 .paper-doc > p.doc-answered {
-	border-left: 3px solid var(--color-accent-text);
+	border-left: 2px solid var(--accent);
 	padding-left: 14px;
 }
 .paper-doc .doc-answered-note {

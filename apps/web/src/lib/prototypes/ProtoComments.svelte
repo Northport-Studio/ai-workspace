@@ -5,7 +5,7 @@
 	drafts and the picks.
 -->
 <script lang="ts">
-	import { Avatar, Button, Checkbox, EmptyState, Icon } from "@yard/shared/ui";
+	import { Avatar, Button, Checkbox, CommentComposer, EmptyState, Icon } from "@yard/shared/ui";
 	import type { ProtoNote } from "./proto-review.svelte.ts";
 	import { clock } from "./prototypes-list.svelte.ts";
 
@@ -72,12 +72,7 @@
 	const allPicked = $derived(open.length > 0 && open.every((n) => picked.includes(n.thread.id)));
 	const draft = $derived(drafts["new:time"] ?? "");
 
-	function send(e: KeyboardEvent, go: () => void) {
-		if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-			e.preventDefault();
-			go();
-		}
-	}
+
 </script>
 
 <section class="p-thread proto-comments" aria-label="Comments" data-proto-comments>
@@ -126,9 +121,8 @@
 						</div>
 					{/each}
 					{#if focused === id && !note.thread.resolved}
-						<div class="p-composer reply">
-							<textarea rows="1" placeholder="Reply" aria-label="Reply" value={drafts[id] ?? ""} oninput={(e) => ondraft?.(id, e.currentTarget.value)} onkeydown={(e) => send(e, () => onreply?.(id))}></textarea>
-							<div class="p-composer-bar"><Button size="sm" variant="primary" disabled={!(drafts[id] ?? "").trim()} loading={busy === `reply:${id}`} onclick={() => onreply?.(id)}>Reply</Button></div>
+						<div class="reply" data-proto-reply>
+							<CommentComposer draft={drafts[id] ?? ""} sendLabel="Reply" placeholder="Reply, @ to ask an agent" busy={busy === `reply:${id}`} ondraft={(text) => ondraft?.(id, text)} onsend={() => onreply?.(id)} />
 						</div>
 					{/if}
 				</li>
@@ -137,12 +131,12 @@
 			{/each}
 		</ol>
 		{#if error}<div class="p-alert danger" role="alert">{error}</div>{/if}
-		<div class="p-composer" data-proto-composer>
-			<textarea rows="2" placeholder="Comment at {clock(t)}" aria-label="Comment at {clock(t)}" value={draft} oninput={(e) => ondraft?.("new:time", e.currentTarget.value)} onkeydown={(e) => send(e, () => oncomment?.())}></textarea>
-			<div class="p-composer-bar">
-				<button type="button" class="p-tbtn" class:on={pinning} aria-pressed={pinning} title="Drop a pin on the screen (P)" onclick={() => onpin?.(!pinning)} data-proto-pin><Icon name="map-pin" size="sm" />Pin</button>
-				<Button size="sm" variant="primary" disabled={!draft.trim()} loading={busy === "start:new:time"} onclick={() => oncomment?.()} data-proto-comment>Comment at {clock(t)}</Button>
-			</div>
+		<div class="composer" data-proto-composer>
+			<CommentComposer {draft} sendLabel="Comment at {clock(t)}" placeholder="Comment at {clock(t)}, @ to ask an agent" busy={busy === "start:new:time"} ondraft={(text) => ondraft?.("new:time", text)} onsend={() => oncomment?.()}>
+				{#snippet extra()}
+					<button type="button" class="p-tbtn" class:on={pinning} aria-pressed={pinning} title="Drop a pin on the screen (P)" onclick={() => onpin?.(!pinning)} data-proto-pin><Icon name="map-pin" size="sm" />Pin</button>
+				{/snippet}
+			</CommentComposer>
 		</div>
 	{/if}
 </section>
@@ -197,7 +191,11 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.reply {
-		margin-top: 0;
+		margin-top: 8px;
+	}
+	.composer {
+		padding: 10px 12px;
+		border-top: 1px solid var(--line);
 	}
 	.empty {
 		padding: 12px;

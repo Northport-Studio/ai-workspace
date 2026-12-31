@@ -18,6 +18,17 @@ export default [
 		presets: { Done: {}, Running: { status: "running" }, Failed: { status: "failed" } },
 	}),
 	defineStory({
+		component: "RunMenu",
+		title: "RunMenu",
+		section,
+		note: "a run's ⋯ menu (TurnRunCard's `menu`, Pane's run patterns): Retry failed step (failed), Show changes, Open logs, Run elsewhere… / Move to local (live), Cancel run (running or waiting)",
+		render: RunDetailPartsStory,
+		surface: "paper",
+		argTypes: { status: { control: "select", label: "Status", options: ["running", "done", "failed", "waiting"] } },
+		args: { kind: "RunMenu", status: "running" },
+		presets: { Running: {}, Failed: { status: "failed" }, Done: { status: "done" } },
+	}),
+	defineStory({
 		component: "ToolCallRow",
 		title: "ToolCallRow",
 		section,

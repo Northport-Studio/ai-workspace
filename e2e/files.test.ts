@@ -32,6 +32,11 @@ const table = () => page.locator("[data-files-table]");
 const row = (path: string) => table().locator(`tr[data-id="${path}"]`);
 const rowIds = () => table().locator("tbody tr[data-id]").evaluateAll((els) => els.map((el) => el.getAttribute("data-id") ?? ""));
 const inspector = () => page.locator("[data-files-inspector]");
+/** Move to Trash from the inspector's ⋯ menu. */
+async function trashFromInspector(): Promise<void> {
+	await inspector().locator("[data-files-inspector-menu]").click();
+	await page.locator("[data-files-inspector-actions]").getByRole("menuitem", { name: "Move to Trash" }).click();
+}
 
 async function openFiles(path = ""): Promise<void> {
 	await page.goto(`${e2e.baseUrl}/${e2e.seeded.org.slug}/${key}/files${path ? `/${path}` : ""}`, { waitUntil: "domcontentloaded" });
@@ -129,7 +134,7 @@ describe("the Files app", () => {
 			await openFiles();
 			await row("doomed.md").waitFor(T);
 			await pick("doomed.md");
-			await inspector().getByRole("button", { name: "Move to Trash" }).click();
+			await trashFromInspector();
 			const moved = toast(page, "Moved doomed.md to Trash");
 			await moved.waitFor(T);
 			await until("off the disk", () => existsSync(join(home, "doomed.md")), (there) => !there);
@@ -141,7 +146,7 @@ describe("the Files app", () => {
 
 			// Again, and back from the Trash page this time.
 			await pick("doomed.md");
-			await inspector().getByRole("button", { name: "Move to Trash" }).click();
+			await trashFromInspector();
 			await until("off the disk again", () => existsSync(join(home, "doomed.md")), (there) => !there);
 			await openTrash();
 			const restore = page.locator("[data-trash-table] tr", { hasText: "doomed.md" }).locator("[data-trash-restore]");

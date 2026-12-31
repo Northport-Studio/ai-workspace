@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { nameParts, planMove, renamed, renameRefusal, untitledName } from "./rename.ts";
+import { nameParts, planMove, renamed, renameHint, renameRefusal, untitledName } from "./rename.ts";
 
 /* Rename keeps a bundle's suffix whatever is typed, and a file's extension unless a new one is typed (A8). */
 
@@ -14,11 +14,15 @@ describe("the suffix lock", () => {
 		expect(renamed(nameParts("ENG-12.item", true), "ENG-13")).toBe("ENG-13.item");
 	});
 
-	test("a file's extension stays unless another is typed", () => {
+	test("a file's extension stays, whatever is typed", () => {
 		const parts = nameParts("notes.md", false);
 		expect(parts).toEqual({ stem: "notes", suffix: ".md", locked: false });
 		expect(renamed(parts, "draft")).toBe("draft.md");
-		expect(renamed(parts, "draft.txt")).toBe("draft.txt");
+		expect(renamed(parts, "draft.md")).toBe("draft.md");
+		expect(renamed(parts, "v1.2 draft")).toBe("v1.2 draft.md");
+		expect(renameHint(parts)).toBe("Enter to rename · the .md extension stays");
+		expect(renameHint(nameParts("plan.ydoc", true))).toBe("Enter to rename · the .ydoc ending stays");
+		expect(renameHint(nameParts("src", true))).toBe("Enter to rename · Esc to cancel");
 	});
 
 	test("a folder, a dotfile and a name with no dot are edited whole", () => {

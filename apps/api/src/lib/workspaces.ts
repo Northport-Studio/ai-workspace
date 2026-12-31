@@ -143,6 +143,7 @@ export class Workspaces {
 			useKvm: row.useKvm,
 			deleteWorktreesWhenDone: row.deleteWorktreesWhenDone,
 			checkoutMode: row.checkoutMode,
+			editRequiresOwnAccess: row.editRequiresOwnAccess,
 			closedProjectRetentionDays: row.closedProjectRetentionDays,
 			autoApproveSpec: row.autoApproveSpec,
 			autoPush: row.autoPush,

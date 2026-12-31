@@ -81,7 +81,7 @@ describe("the project home", () => {
 			// Items: the open count, and the item made above, linking to its page.
 			expect(home.items.rows.map((r) => r.ref)).toContain(item.key);
 			await expect(card("items").locator(".p-card-head").innerText()).resolves.toContain(`${home.items.count} open`);
-			const row = card("items").locator("a.p-row", { hasText: ITEM_TITLE });
+			const row = card("items").locator("a.p-row, .p-row > a.row-link", { hasText: ITEM_TITLE });
 			await expect(row.innerText()).resolves.toContain(item.key);
 			await expect(row.getAttribute("href")).resolves.toBe(`/${e2e.seeded.org.slug}/${project.key}/items/${item.key}`);
 			await expect(card("items").getByRole("link", { name: "New item" }).getAttribute("href")).resolves.toBe(`/${e2e.seeded.org.slug}/${project.key}/items?new=1`);
@@ -229,7 +229,7 @@ describe("the project home", () => {
 			await alex.waitForURL((url) => url.pathname === `/${e2e.seeded.org.slug}/${project.key}/items` && url.searchParams.get("new") === "1", T);
 
 			await openHome();
-			await card("items").locator("a.p-row", { hasText: ITEM_TITLE }).click();
+			await card("items").locator("a.p-row, .p-row > a.row-link", { hasText: ITEM_TITLE }).click();
 			await alex.locator(`[data-item-page='${item.key}']`).waitFor(T);
 			expect(new URL(alex.url()).pathname).toBe(`/${e2e.seeded.org.slug}/${project.key}/items/${item.key}`);
 		}),

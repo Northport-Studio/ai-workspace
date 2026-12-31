@@ -17,13 +17,17 @@
 		card?: Snippet<[C]>;
 		/** Buttons at the end of a column's head. */
 		columnActions?: Snippet<[KanbanColumn]>;
+		/** Drawn before a card in its column (a sub-header such as "Queued"); gets the card and its index. */
+		before?: Snippet<[C, number]>;
+		/** Drawn after a column's cards (a "Show more" button). */
+		columnFoot?: Snippet<[KanbanColumn]>;
 		/** The selected card (accent ring). */
 		selected?: string;
 		label?: string;
 		class?: string;
 	}
 
-	let { columns, cards, canDrop, onMove, onCollapse, onOpen, card, columnActions, selected, label = "Board", class: klass = "" }: Props = $props();
+	let { columns, cards, canDrop, onMove, onCollapse, onOpen, card, columnActions, before, columnFoot, selected, label = "Board", class: klass = "" }: Props = $props();
 
 	const DRAG = "application/x-yard-kanban-card";
 
@@ -140,21 +144,23 @@
 						<Icon name={col.collapsed ? "chevron-right" : "chevron-down"} size={14} class="p-i" />
 					</button>
 				{/if}
+				{#if col.icon}<Icon name={col.icon} size={14} class="p-i" />{/if}
 				{col.title}
-				{#if col.wip !== undefined}<span class="p-col-wip">{n} / {col.wip}{full ? " over limit" : ""}</span>{:else}<span class="p-c3">{n}</span>{/if}
+				{#if col.wip !== undefined}<span class="p-col-wip">{n} / {col.wip}{full ? " over limit" : ""}{col.note ? ` · ${col.note}` : ""}</span>{:else}<span class="p-c3">{n}{col.note ? ` · ${col.note}` : ""}</span>{/if}
 				{@render columnActions?.(col)}
 			</div>
 			<div class="p-col-body">
 				{#each list as c, i (c.id)}
+					{@render before?.(c, i)}
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<div
 						class="p-kcard"
 						class:is-selected={c.id === selected || c.id === lifted?.id}
 						class:is-dragging={c.id === dragging}
-						role="button"
+						role="group"
 						tabindex={focus.column === ci && focus.index === i ? 0 : -1}
-						aria-pressed={c.id === lifted?.id ? "true" : undefined}
-						aria-roledescription="card"
+						aria-label={text(c, "title") ?? c.id}
+						aria-roledescription={c.id === lifted?.id ? "card, lifted" : "card"}
 						data-card={c.id}
 						data-spot="{ci}:{i}"
 						draggable="true"
@@ -176,7 +182,9 @@
 						{/if}
 					</div>
 				{/each}
+				{@render columnFoot?.(col)}
 			</div>
+			{#if col.hint}<span class="p-drop-hint" aria-hidden="true"><Icon name="hand" size={14} class="p-i" />{col.hint}</span>{/if}
 		</div>
 	{/each}
 	<div class="sr-only" aria-live="assertive">{said}</div>

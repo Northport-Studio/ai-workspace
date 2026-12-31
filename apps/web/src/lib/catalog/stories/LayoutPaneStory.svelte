@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The F22 layout sheets with demo data: each story picks one with `kind`. State here is the catalog's
 	// stand-in for the host that owns it.
-	import { BottomPanel, Inspector, KeyValue, PageShell, PhoneShell, Resize, RightPanel, SplitView, type KeyValueRow } from "@yard/shared/ui";
+	import { BottomPanel, Icon, Inspector, KeyValue, PageShell, PhoneShell, Resize, RightPanel, SplitView, type KeyValueRow } from "@yard/shared/ui";
 
 	interface Props {
 		kind: "Resize" | "SplitView" | "BottomPanel" | "RightPanel" | "Inspector" | "KeyValue" | "PhoneShell" | "PageShell";
@@ -22,6 +22,8 @@
 	let rightWidth = $state(300); // ui-state: catalog demo
 	let rightTab = $state("details"); // ui-state: catalog demo
 	let phoneTab = $state("home"); // ui-state: catalog demo
+	let phoneItem = $state<string | null>(null); // ui-state: catalog demo
+	let phoneLast = $state(""); // ui-state: catalog demo (the page stays drawn while it slides away)
 	let rows = $state<KeyValueRow[]>([
 		{ key: "Status", value: "In progress" },
 		{ key: "Owner", value: "Mira" },
@@ -128,25 +130,32 @@
 		<KeyValue {rows} {layout} onEdit={(key, value) => (rows = rows.map((r) => (r.key === key ? { ...r, value } : r)))} />
 	</div>
 {:else if kind === "PhoneShell"}
-	<div class="h-[560px] w-[360px] overflow-hidden rounded-(--r-3) border border-(--line)">
-	<PhoneShell
-		title="Inbox"
-		sub="3 new"
-		tab={phoneTab}
-		ontab={(v) => (phoneTab = v)}
-		tabs={[
-			{ value: "home", label: "Home", icon: "house" },
-			{ value: "inbox", label: "Inbox", icon: "inbox" },
-			{ value: "search", label: "Search", icon: "search" },
-		]}
-	>
-		<div class="flex flex-col gap-2 p-3">
-			{#each ["Review bulk select", "Ship release notes", "Answer Mira"] as t (t)}
-				<div class="p-card p-3 text-(length:--text-sm)/(--lh)">{t}</div>
-			{/each}
+		<div class="h-[560px] w-[360px] overflow-hidden rounded-(--r-3) border border-(--line)">
+		<PhoneShell
+			title={phoneItem ?? "Inbox"}
+			sub={phoneItem ? undefined : "3 new"}
+			tab={phoneTab}
+			ontab={(v) => (phoneTab = v)}
+			tabs={[
+				{ value: "home", label: "Home", icon: "house" },
+				{ value: "inbox", label: "Inbox", icon: "inbox" },
+				{ value: "search", label: "Search", icon: "search" },
+			]}
+			showDetail={phoneItem !== null}
+		>
+			{#snippet leading()}
+				{#if phoneItem}<button type="button" class="p-back" onclick={() => (phoneItem = null)}><Icon name="chevron-left" class="p-i" />Inbox</button>{/if}
+			{/snippet}
+			<div class="flex flex-col gap-2 p-3">
+				{#each ["Review bulk select", "Ship release notes", "Answer Mira"] as t (t)}
+					<button type="button" class="p-card p-3 text-left text-(length:--text-sm)/(--lh)" onclick={() => (phoneItem = phoneLast = t)}>{t}</button>
+				{/each}
+			</div>
+			{#snippet detail()}
+				<div class="p-3 text-(length:--text-sm)/(--lh) text-(--text-2)">{phoneLast}: opened from the list, Back slides it away.</div>
+			{/snippet}
+		</PhoneShell>
 		</div>
-	</PhoneShell>
-	</div>
 {:else}
 	<div class="h-[280px] w-[720px] overflow-hidden rounded-(--r-3) border border-(--line)">
 		<PageShell title="Projects">

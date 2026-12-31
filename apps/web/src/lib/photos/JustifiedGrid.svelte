@@ -2,12 +2,13 @@
 	/*
 	 * The photos grid (A39, §2.5): one group per day ("Today", Select all), justified rows of tiles at the slider's
 	 * height (Pane's `.p-jgrid`, `.p-jrow`, `.p-photo`). A tile has its checkbox, the heart and ⋯ on hover, a video's
-	 * length or a Mockup badge. On a phone: three square columns and sticky day heads.
+	 * length or a Mockup badge. A tile drags out as its file (`setItemDrag`: a chat, a doc, an item take it; with the
+	 * selection, all of it). On a phone: three square columns and sticky day heads.
 	 * Stateless: the days, the selection and the thumbnails in; what was clicked out. `onwant` asks for a tile's
 	 * thumbnail when it comes near the screen.
 	 */
 	import type { Photo } from "@yard/shared/contract";
-	import { Icon } from "@yard/shared/ui";
+	import { Icon, setItemDrag } from "@yard/shared/ui";
 	import { durationText, justify, type PhotoDay } from "./photos.svelte.ts";
 
 	interface Props {
@@ -69,6 +70,16 @@
 	}
 
 	const name = (p: Photo) => p.caption || p.path.split("/").pop() || p.path;
+	const fileName = (p: Photo) => p.path.split("/").pop() || p.path;
+
+	/** A tile dragged: its file, or every selected one's when it is in the selection. */
+	function dragstart(e: DragEvent, photo: Photo) {
+		const all = selected.has(photo.id) ? days.flatMap((d) => d.photos).filter((p) => selected.has(p.id)) : [photo];
+		setItemDrag(
+			e.dataTransfer,
+			all.map((p) => ({ type: "file", id: p.path, label: fileName(p), source: { path: p.path }, data: { photo: p.id } })),
+		);
+	}
 	const allOf = (day: PhotoDay) => day.photos.every((p) => selected.has(p.id));
 </script>
 
@@ -77,7 +88,18 @@
 	{@const src = thumbs.get(photo.id)}
 	{@const length = photo.kind === "video" ? durationText(photo.durationMs) : null}
 	<!-- The tile is a group; its press is the open button that covers it, so the checkbox, the heart and ⋯ are beside that button, not inside it. -->
-	<div class={["p-photo", { "is-selected": on }]} style:--ar={ar} style:flex={fixed ? `0 0 ${fixed}px` : undefined} role="group" aria-label={name(photo)} data-photo={photo.id} use:near={photo.id}>
+	<div
+		class={["p-photo", { "is-selected": on }]}
+		style:--ar={ar}
+		style:flex={fixed ? `0 0 ${fixed}px` : undefined}
+		role="group"
+		aria-label={name(photo)}
+		data-photo={photo.id}
+		draggable={!deleted}
+		data-obj-label={fileName(photo)}
+		ondragstart={(e) => dragstart(e, photo)}
+		use:near={photo.id}
+	>
 		{#if src}<img {src} alt="" loading="lazy" draggable="false" />{:else}<span class="ph" aria-hidden="true"><Icon name={photo.kind === "video" ? "film" : "image"} class="p-i" /></span>{/if}
 		<button
 			type="button"

@@ -2,6 +2,7 @@ import { escapeSections, SCRATCH_DIR, SCREENSHOTS_DIR, SOURCES_DIR, untrustedBlo
 import { COMPACT_PROMPT } from "@yard/shared/chat";
 import type { ActionToolSpec, TestRun } from "@yard/shared/contract";
 import { sameMarkdown } from "@yard/shared/doc";
+import { isCoreFeatureMod } from "@yard/shared/mod";
 import { failureLine, testRunBaseText, testRunLine } from "@yard/shared/tests";
 import type { BuiltContext, DefaultContext } from "./context.ts";
 
@@ -180,9 +181,11 @@ export interface PromptMods {
  */
 export function modsSection(input: PromptMods): string {
 	if (!input.mods.length) return "";
-	const lines = ["# Mods", "", `Mods on here: ${input.mods.map((m) => `${m.name} (${m.id})`).join(", ")}. A mod's data is entities of its kinds (\`yard entity list --kind <kind>\`).`, ""];
+	// The checklist is Yard's own (spec D5), on the mod runtime: its tools are listed here, but it is not a mod.
+	const addOns = input.mods.filter((m) => !isCoreFeatureMod(m.id));
+	const lines = [addOns.length ? "# Mods" : "# Yard's own tools", "", addOns.length ? `Mods on here: ${addOns.map((m) => `${m.name} (${m.id})`).join(", ")}. A mod's data is entities of its kinds (\`yard entity list --kind <kind>\`).` : "No mods are on here, only Yard's own tools below.", ""];
 	if (input.tools.length) {
-		lines.push("Their actions, which you call with `yard mod run <action> --param k=v` (or `POST /v1/workspaces/<ws>/mod-actions/<action>/run`). An action marked *asks first* changes data: it waits for a person to approve it, so say what it will do and that it waits.", "");
+		lines.push("These actions, which you call with `yard mod run <action> --param k=v` (or `POST /v1/workspaces/<ws>/mod-actions/<action>/run`). An action marked *asks first* changes data: it waits for a person to approve it, so say what it will do and that it waits.", "");
 		for (const t of input.tools) {
 			const params = t.params.map((p) => `${p.name}${p.required ? "" : "?"}: ${p.type}${p.options ? ` [${p.options.join("|")}]` : ""}`).join(", ");
 			lines.push(`- \`${t.name}(${params})\`${t.description ? `: ${t.description}` : ""}${t.write ? " (asks first)" : ""}`);
@@ -190,7 +193,7 @@ export function modsSection(input: PromptMods): string {
 		lines.push("");
 	}
 	for (const m of input.mods) if (m.rules?.trim()) lines.push(`## ${m.name}`, "", m.rules.trim(), "");
-	lines.push("To change a mod, propose a draft (`yard mod draft <mod> <dir> --summary \"…\"`): a person approves, refines or rejects it. Never claim a change to a mod is live.");
+	if (addOns.length) lines.push("To change a mod, propose a draft (`yard mod draft <mod> <dir> --summary \"…\"`): a person approves, refines or rejects it. Never claim a change to a mod is live.");
 	return lines.join("\n");
 }
 
@@ -1620,19 +1623,20 @@ export function buildPrompt(input: PromptInput): string {
 	const history = [handoff, familySection(input.family), madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns), usageSection(input.usage)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
-	// A feature turned off (its mod is off here) is not described: the agent's `yard` commands for it are refused.
+	// A feature switched off in Settings › Features (spec D5) is not described: the agent's `yard` commands for it are
+	// refused. Prototypes, docs, monitors, apps and actions are core and always described.
 	const off = new Set(input.featuresOff ?? []);
 	const on = (feature: string, text: string): string[] => (off.has(feature) ? [] : [text]);
-	const prototypes = input.block?.prototype ? [] : on("prototypes", PROTOTYPES);
-	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : []), ...(input.actionTools && !off.has("actions") ? [actionToolsSection(input.actionTools)] : []), ...(input.mods?.mods.length ? [modsSection(input.mods)] : [])];
+	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
+	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : []), ...(input.actionTools ? [actionToolsSection(input.actionTools)] : []), ...(input.mods?.mods.length ? [modsSection(input.mods)] : [])];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
-	const canvas = !input.container && input.where?.library ? on("docs", filingSection(input.where.library)) : on("canvas", CANVAS);
-	const monitors = on("health", MONITORS_ACTION);
+	const canvas = !input.container && input.where?.library ? [filingSection(input.where.library)] : [CANVAS];
+	const monitors = [MONITORS_ACTION];
 	const declined = modSuggestSection(input.modSuggest);
 	const ACTIONS = declined ? `${ACTIONS_TEXT}\n\n${declined}` : ACTIONS_TEXT;
 	const parts: string[] = input.container
 		? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, ...monitors, ...on("feedback", FEEDBACK_CONNECT), environment, ...crew]
-		: [head, layout, tools(false), ...canvas, DATA_MODELS, ...prototypes, ACTIONS, VIEWS, environment, SPEC_ACTION, ...on("hosting", APPS_ACTION), ...monitors, ...crew];
+		: [head, layout, tools(false), ...canvas, DATA_MODELS, ...prototypes, ACTIONS, VIEWS, environment, SPEC_ACTION, APPS_ACTION, ...monitors, ...crew];
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
 		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.

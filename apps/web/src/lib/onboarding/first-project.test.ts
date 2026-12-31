@@ -8,9 +8,12 @@ describe("first project step", () => {
 		expect(defaultStart("/northport")).toBe("continue");
 	});
 
-	test("the second choice says where it goes", () => {
-		expect(firstProjectChoices("/app").map((c) => c.label)).toEqual(["Start a new organization", "Look around first"]);
+	test("without a link a new organization is the only start; with one, the second choice says where it goes", () => {
+		expect(firstProjectChoices("/app").map((c) => c.label)).toEqual(["Start a new organization"]);
 		expect(firstProjectChoices("/northport")[1]?.label).toBe("Join where I was going");
+		// Yard for desktop opened the sign-up: the machine is confirmed first.
+		expect(defaultStart("/connect?code=K7QM-4P2X")).toBe("continue");
+		expect(firstProjectChoices("/connect?code=K7QM-4P2X")[0]?.label).toBe("Connect this computer");
 	});
 
 	test("setup goes to the wizard, continue to where the person was going", () => {

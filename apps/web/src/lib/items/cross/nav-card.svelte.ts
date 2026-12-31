@@ -1,5 +1,5 @@
 /**
- * The Items rail entry's hover card (W24, `nav.hover`; it replaces the tickets mod's `views/hover.json`): Needs you,
+ * The Items rail entry's hover card (W24, `nav.hover`): Needs you,
  * In progress and Backlog, each with its count and its latest items. One list call grouped by status gives all three.
  */
 import type { ItemList, ItemQuery, ItemStatus, ItemSummary } from "@yard/shared/contract";

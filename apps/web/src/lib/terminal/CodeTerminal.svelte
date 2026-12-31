@@ -16,9 +16,11 @@
 		active: boolean;
 		onadd: () => void;
 		onselect: (key: string) => void;
+		/** Text to type into the shell shown (Run tests). A new object types it again. */
+		send?: { text: string } | null;
 	}
 
-	let { list, title, active, onadd, onselect }: Props = $props();
+	let { list, title, active, onadd, onselect, send = null }: Props = $props();
 </script>
 
 <div class="cterm" data-code-terminal>
@@ -34,7 +36,7 @@
 	<div class="body">
 		{#each list.tabs as tab (tab.key)}
 			<div class="shell" hidden={tab.key !== list.current?.key}>
-				<Terminal workspaceId={list.workspaceId} container={list.container} terminalId={() => list.idFor(tab.key)} active={active && tab.key === list.current?.key} takeFocus={false} agent={!!tab.agent} />
+				<Terminal workspaceId={list.workspaceId} container={list.container} terminalId={() => list.idFor(tab.key)} active={active && tab.key === list.current?.key} takeFocus={false} agent={!!tab.agent} send={tab.key === list.current?.key ? send : null} />
 			</div>
 		{/each}
 	</div>

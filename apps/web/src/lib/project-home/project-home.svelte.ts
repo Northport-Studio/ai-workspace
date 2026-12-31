@@ -5,9 +5,11 @@
  * Stop stops it. The runner hosts it either way; the API never runs anything itself.
  */
 import type { HostedApp, ProjectHome, ProjectHomeApp, ProjectHomeMachine } from "@yard/shared/contract";
+import { readProtoManifest } from "@yard/shared/objects";
 import { api, unwrap } from "#lib/api.ts";
 import { hostingApi } from "#lib/apps/hosted-client.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { dataUrl, mimeOf, prototypesApi } from "#lib/prototypes/client.ts";
 import { runningOn, targetProblem, type RunChoice } from "./project-home.ts";
 
 export interface ProjectHomeClient {
@@ -15,6 +17,18 @@ export interface ProjectHomeClient {
 	move(app: string, runnerId: string): Promise<HostedApp>;
 	wake(app: string): Promise<HostedApp>;
 	stop(app: string): Promise<HostedApp>;
+	/** A prototype's poster (its newest round's first screen) as an address an `<img>` loads; null when it has none. */
+	poster(prototype: string): Promise<string | null>;
+}
+
+/** The poster of a prototype bundle, read as the Prototypes list reads it. */
+async function posterOf(id: string): Promise<string | null> {
+	const read = readProtoManifest(JSON.parse((await prototypesApi.file(id, "prototype.json")).content));
+	if (!read.ok) return null;
+	const current = read.manifest.rounds.toSorted((a, b) => b.round - a.round)[0];
+	const first = current?.tracks.find((t) => t.kind === "screen")?.clips[0];
+	const poster = first ? (first.kind === "image" ? first.src : first.image) : undefined;
+	return poster ? dataUrl(await prototypesApi.file(id, poster), mimeOf(poster)) : null;
 }
 
 export const projectHomeApi: ProjectHomeClient = {
@@ -22,10 +36,11 @@ export const projectHomeApi: ProjectHomeClient = {
 	move: (app, runnerId) => hostingApi.move(app, runnerId),
 	wake: (app) => hostingApi.wake(app),
 	stop: (app) => hostingApi.stop(app),
+	poster: posterOf,
 };
 
 /** The run card's app from what the hosting routes answer. */
-const asHomeApp = (a: HostedApp): ProjectHomeApp => ({ id: a.id, title: a.title, subdomain: a.subdomain, url: a.url, status: a.status, runsOn: a.runsOn });
+const asHomeApp = (a: HostedApp): ProjectHomeApp => ({ id: a.id, title: a.title, subdomain: a.subdomain, url: a.url, status: a.status, runsOn: a.runsOn, uptime: a.uptime.days });
 
 export class ProjectHomeState {
 	home = $state.raw<ProjectHome | null>(null);
@@ -39,6 +54,8 @@ export class ProjectHomeState {
 	playtest = $state(false);
 	/** The playtest link was just copied. */
 	copied = $state(false);
+	/** The prototype cards' posters, by prototype id, as they are read (a card without one shows its icon). */
+	posters = $state.raw<Record<string, string>>({});
 
 	readonly #client: ProjectHomeClient;
 	#project: string;
@@ -58,6 +75,7 @@ export class ProjectHomeState {
 		if (project === this.#project) return;
 		this.#project = project;
 		this.home = null;
+		this.posters = {};
 		void this.load();
 	}
 
@@ -67,7 +85,10 @@ export class ProjectHomeState {
 		this.error = null;
 		try {
 			const home = await this.#client.home(this.#project);
-			if (seq === this.#seq) this.home = home;
+			if (seq === this.#seq) {
+				this.home = home;
+				void this.#posters(seq, home);
+			}
 		} catch (e) {
 			if (seq === this.#seq) this.error = errorText(e);
 		} finally {
@@ -109,6 +130,18 @@ export class ProjectHomeState {
 		}
 	}
 
+	/**
+	 * A chat run card's Playtest (`?playtest=<run>`): the sheet opens on the live app's link; when the app is not
+	 * running it is started on the org's box, so the link works. No app: the sheet offers to build one.
+	 */
+	async openPlaytest(): Promise<void> {
+		this.playtest = true;
+		const app = this.app;
+		if (!app || (app.status === "live" && app.url) || this.busy) return;
+		if (targetProblem(this.home?.run.box ?? null, "box")) return;
+		await this.run("box");
+	}
+
 	/** Copies the playtest link; "Copied" shows for a moment. */
 	async copy(url: string, write: (text: string) => Promise<void> = (t) => navigator.clipboard.writeText(t)): Promise<void> {
 		try {
@@ -134,6 +167,13 @@ export class ProjectHomeState {
 		} finally {
 			this.busy = null;
 		}
+	}
+
+	/** Reads the shown prototypes' posters; one that cannot be read keeps its icon. */
+	async #posters(seq: number, home: ProjectHome): Promise<void> {
+		const read = await Promise.all(home.prototypes.rows.map(async (p) => [p.id, await this.#client.poster(p.id).catch(() => null)] as const));
+		if (seq !== this.#seq) return;
+		this.posters = Object.fromEntries(read.filter((r): r is readonly [string, string] => !!r[1]));
 	}
 
 	#setApp(app: ProjectHomeApp): void {

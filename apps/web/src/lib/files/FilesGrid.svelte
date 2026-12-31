@@ -6,6 +6,7 @@
 	import type { FolderRow } from "./listing.ts";
 	import { bundleType, extLabel, iconOf, modifiedText, nameSplit } from "./row-look.ts";
 	import { FILES_DRAG, dragPaths } from "./move-drag.ts";
+	import type { SyncLook } from "./sync.ts";
 
 	/**
 	 * One folder as Pane's thumbnail grid (A7): a tile per entry, an image's thumbnail from the runner's cache
@@ -26,8 +27,11 @@
 		onrenamecommit,
 		onrenamecancel,
 		onmove,
+		sync = null,
 	}: {
 		rows: FolderRow[];
+		/** Where the open folder is kept: on each tile's meta line (`sync.ts`). */
+		sync?: SyncLook | null;
 		selection: Selection;
 		/** The image's thumbnail as a URL, once there is one. */
 		thumb: (row: FolderRow) => string | null;
@@ -61,6 +65,12 @@
 
 	function click(event: MouseEvent, row: FolderRow) {
 		onselectionchange(selectionClick(selection, row.id, { shift: event.shiftKey, mod: event.metaKey || event.ctrlKey }, order, true));
+	}
+
+	/** The tile's box: adds or takes it from the selection, as ⌘-click does. */
+	function check(row: FolderRow, on: boolean) {
+		const ids = on ? order.filter((id) => id === row.id || selection.ids.includes(id)) : selection.ids.filter((id) => id !== row.id);
+		onselectionchange({ ids, anchor: row.id, cursor: row.id });
 	}
 
 	function open(row: FolderRow) {
@@ -136,6 +146,21 @@
 			ondrop={(e) => drop(e, row)}
 			data-files-tile={row.path}
 		>
+			<!-- The tile is the option (aria-selected says it): its tick is a picture that toggles it, not a second control inside it. -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<span
+				class="p-check"
+				aria-hidden="true"
+				onclick={(e) => {
+					e.stopPropagation();
+					check(row, !picked);
+				}}
+				ondblclick={(e) => e.stopPropagation()}
+				data-files-tile-check
+			>
+				<span class="p-box" class:on={picked}></span>
+			</span>
+			{#if row.bundle}<span class="p-badge" data-files-tile-kind>{row.kind}</span>{/if}
 			<div class="p-tile-thumb">
 				{#if src}
 					<img src={src} alt="" loading="lazy" draggable="false" />
@@ -154,7 +179,7 @@
 				<InlineRename name={row.name} dir={row.dir} error={renaming.error} {busy} onsubmit={onrenamecommit} oncancel={onrenamecancel} />
 			{:else}
 				<span class="p-tile-name">{name}{#if ext}<span class="p-ext">{ext}</span>{/if}</span>
-				<span class="p-tile-meta">{row.kind}{#if !row.dir}<span>·</span>{formatBytes(row.size, "0 B")}{:else if row.mtimeMs > 0}<span>·</span>{modifiedText(row.mtimeMs)}{/if}</span>
+				<span class="p-tile-meta">{#if sync}<span class="p-where {sync.where}" title={sync.label} data-files-tile-sync={sync.where}><Icon name={sync.icon} size="sm" />{sync.where === "local" ? "" : sync.label}</span>{/if}{row.kind}{#if !row.dir}<span>·</span>{formatBytes(row.size, "0 B")}{:else if row.mtimeMs > 0}<span>·</span>{modifiedText(row.mtimeMs)}{/if}</span>
 			{/if}
 		</div>
 	{/each}

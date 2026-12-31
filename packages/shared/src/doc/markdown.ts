@@ -178,6 +178,38 @@ function attachmentOf(inline: Token): { type: string; attrs: Record<string, unkn
 	return { type: "note_file", attrs: { path, title, size: bytes ? Number(bytes[1]) : null } };
 }
 
+const CALLOUT = /^\[!(note|tip|important|warning|caution)\][ \t]*/i;
+
+/**
+ * A callout is GitHub's alert: a quote whose first line is `[!NOTE]` (or TIP, IMPORTANT, WARNING, CAUTION).
+ * The quote becomes the callout and the marker line goes; the rest of the quote is its content.
+ */
+md.core.ruler.push("callouts", (state) => {
+	const tokens = state.tokens;
+	for (let i = 0; i + 2 < tokens.length; i++) {
+		const [open, para, inline] = [tokens[i]!, tokens[i + 1]!, tokens[i + 2]!];
+		if (open.type !== "blockquote_open" || para.type !== "paragraph_open" || inline.type !== "inline") continue;
+		const first = inline.children?.[0];
+		const marker = first?.type === "text" ? CALLOUT.exec(first.content) : null;
+		if (!first || !marker || !CALLOUT.test(inline.content)) continue;
+		let close = i + 1;
+		while (close < tokens.length && !(tokens[close]!.type === "blockquote_close" && tokens[close]!.level === open.level)) close++;
+		if (close >= tokens.length) continue;
+		open.type = "callout_open";
+		open.meta = { tone: marker[1]!.toLowerCase() };
+		tokens[close]!.type = "callout_close";
+		const children = inline.children!;
+		first.content = first.content.slice(marker[0].length);
+		if (!first.content) {
+			children.shift();
+			if (children[0]?.type === "softbreak" || children[0]?.type === "hardbreak") children.shift();
+		}
+		inline.content = inline.content.replace(CALLOUT, "").replace(/^\n/, "");
+		// The marker was the whole first paragraph: it goes, unless it was all the callout had.
+		if (!children.length && tokens[i + 3]?.type === "paragraph_close" && i + 4 < close) tokens.splice(i + 1, 3);
+	}
+});
+
 md.core.ruler.push("attachments", (state) => {
 	const tokens = state.tokens;
 	for (let i = 0; i + 2 < tokens.length; i++) {
@@ -359,6 +391,7 @@ const cellAttrs = (tok: Token) => ({ align: ALIGN.exec(tok.attrGet("style") ?? "
 
 const parser = new MarkdownParser(docSchema, md, {
 	blockquote: { block: "blockquote" },
+	callout: { block: "callout", getAttrs: (tok) => tok.meta },
 	paragraph: { block: "paragraph" },
 	list_item: { block: "listItem" },
 	bullet_list: { block: "bulletList" },
@@ -581,6 +614,8 @@ let bareLink = false;
 const serializer = new MarkdownSerializer(
 	{
 		blockquote: (state, node) => state.wrapBlock("> ", null, node, () => state.renderContent(node)),
+		callout: (state, node) =>
+			state.wrapBlock("> ", `> [!${String(node.attrs.tone ?? "note").toUpperCase()}]\n`, node, () => state.renderContent(node)),
 		codeBlock: (state, node) => {
 			state.write(`\`\`\`${(node.attrs.language as string | null) ?? ""}\n`);
 			state.text(node.textContent, false);

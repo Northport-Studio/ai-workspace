@@ -24,25 +24,27 @@
 		detail?: string;
 		online?: boolean;
 		gauges?: MachineGauge[];
+		/** One gauge across both gauge columns (the web runners' "Minutes 212 of 600 min"). */
+		wide?: boolean;
 		href?: string;
 		class?: string;
 	}
 
-	let { name, kind = "box", detail, online = true, gauges = [], href, class: klass = "" }: Props = $props();
+	let { name, kind = "box", detail, online = true, gauges = [], wide = false, href, class: klass = "" }: Props = $props();
 
 	const ICON: Record<"computer" | "box" | "web", IconName> = { computer: "laptop", box: "server", web: "globe" };
 	const shown = $derived(gauges.slice(0, 2));
 	const tone = (v: number) => (v >= 90 ? "danger" : v >= 75 ? "warning" : "accent");
 </script>
 
-<svelte:element this={href ? "a" : "div"} {href} class={cx("p-machine", shown.length < 2 && "p-machine-3", !online && "is-off", klass)} data-machine={name}>
+<svelte:element this={href ? "a" : "div"} {href} class={cx("p-machine", shown.length < 2 && !(wide && shown.length) && "p-machine-3", !online && "is-off", klass)} data-machine={name}>
 	<Icon name={ICON[kind]} class="p-i" />
 	<span class="p-machine-name">
 		<span><span class="truncate">{name}</span><span class={cx("p-status", online ? "ok" : "idle")} aria-hidden="true"></span>{#if !online}<span class="p-c3">Offline</span>{/if}</span>
 		{#if detail}<span>{detail}</span>{/if}
 	</span>
 	{#each shown as g (g.label)}
-		<span class="p-gauge"><span>{g.label} <b>{g.text}</b></span><Progress value={g.value} tone={tone(g.value)} label="{name} {g.label}" /></span>
+		<span class={cx("p-gauge", wide && shown.length === 1 && "y-wide")}><span>{g.label} <b>{g.text}</b></span><Progress value={g.value} tone={tone(g.value)} label="{name} {g.label}" /></span>
 	{/each}
 </svelte:element>
 
@@ -50,5 +52,8 @@
 	a.p-machine {
 		color: inherit;
 		text-decoration: none;
+	}
+	.y-wide {
+		grid-column: span 2;
 	}
 </style>

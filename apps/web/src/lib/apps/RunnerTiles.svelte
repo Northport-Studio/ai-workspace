@@ -61,3 +61,21 @@
 		{/each}
 	</div>
 {/if}
+
+<style>
+	/* A phone: one tile a row and a narrower gauge, so the machine's name and line stay readable. */
+	@media (max-width: 639px) {
+		.p-runners {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.p-runner {
+			grid-template-columns: 16px minmax(0, 1fr) 88px;
+			height: auto;
+			min-height: 50px;
+			padding-block: 6px;
+		}
+		.p-machine-name > :first-child {
+			overflow: visible;
+		}
+	}
+</style>

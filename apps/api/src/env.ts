@@ -115,9 +115,9 @@ export const EnvSchema = z.object({
 	INTERNAL_URL: optional({ description: "How the other API processes reach this one (http://10.0.0.5:8787). Required with CLUSTER.", example: "http://10.0.0.5:8787" }),
 	CLUSTER_GROUP: text("default", { description: "CLUSTER=memory: processes with the same group talk to each other (tests run several stacks).", internal: true }),
 
-	LAYOUT_V2_MOVE: z.enum(["off", "rehearse", "on"]).default("off").meta({
+	LAYOUT_V2_MOVE: z.enum(["off", "rehearse", "on"]).default("on").meta({
 		description:
-			"Moving project folders to the new layout (DM24): off (only when a project's owner asks), rehearse (each project's move is tried on a copy, the folder untouched), on (rehearsed, then moved, a project at a time).",
+			"Moving project folders to the new layout (DM24): on (the default: an upgraded install moves by itself, each project rehearsed, backed up, then moved, a project at a time, as soon as its computer is connected), rehearse (each project's move is tried on a copy, the folder untouched), off (only when a project's owner asks).",
 		set: true,
 	}),
 	AUTOMATIONS_ENGINE: z.enum(["off", "on"]).default("off").meta({
@@ -135,9 +135,9 @@ export const EnvSchema = z.object({
 		description:
 			"Comma-separated agents whose turns in a person's own chat start the chat's terminal session, so Open in terminal attaches to the session that does the work. None by default: turns run headless.",
 	}),
-	NEW_WORKSPACE_MODS: csv("hosting,composer,docs,prototypes,running,sidebar", {
+	NEW_WORKSPACE_MODS: csv("", {
 		description:
-			"Comma-separated By Yard mods a new workspace starts with on; every other By Yard mod starts off there, unless the org turned it on or off for itself. `all` starts a new workspace with every mod on. Workspaces made before keep their mods.",
+			"Comma-separated ids of By Yard add-ons (the Mods page lists them) a new workspace starts with on; every other one starts off there, unless the org turned it on or off for itself. None by default. `all` starts a new workspace with every add-on on. Workspaces made before keep their mods. Yard's own features are not mods: they are switched in Settings › Features.",
 	}),
 	YARD_ENABLE_FAKE_AGENT: bool(false, { description: "Test-only switch. Never set in production.", internal: true }),
 	YARD_TEST_ENDPOINTS: bool(false, { description: "Test-only switch. Never set in production.", internal: true }),

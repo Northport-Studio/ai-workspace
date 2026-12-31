@@ -15,7 +15,7 @@ covers:
 
 # Items
 
-An **item** is one piece of work in a project: a feature, a bug, a question for an agent. Each has a key made of the project's key and a number (`AL-12`), a status, a priority and someone who works on it, a person or an agent. Items replace the Tickets board and the old Projects page: their addresses open **Items** now.
+An **item** is one piece of work in a project: a feature, a bug, a question for an agent. Each has a key made of the project's key and a number (`AL-12`), a status, a priority and someone who works on it, a person or an agent. Items replace the old task board and Projects page: their addresses open **Items** now, and an old task number such as `T-42` opens the item it became.
 
 Open **Items** from the rail, or press `G T`. Under a project (`/<org>/AL/items`) you see that project's items; under **All projects** (`/<org>/all/items`) every project's, each row with its project.
 

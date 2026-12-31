@@ -1,7 +1,7 @@
 import { notFound } from "@yard/shared";
 import { SYNC_V2_PROTOCOL } from "@yard/shared/protocol";
 import type { TopicPayloads } from "@yard/shared/realtime";
-import { and, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { item, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { RunnerCallError } from "./link-registry.ts";
@@ -108,14 +108,33 @@ export async function migrateProjectLayout(deps: LayoutDeps, workspaceId: string
 	// The copy had nothing to move (a v2 home with nothing new): no pause at all.
 	if (rehearsal.moved === 0 && ws.layoutVersion === 2) return { outcome: "nothing", moved: 0, layoutVersion: 2 };
 
-	// 2. Pause: new turns wait; running ones get a while to end.
-	await setState(deps, workspaceId, { migrationState: "pausing" }, "pause");
-	const until = Date.now() + (options.drainMs ?? DRAIN_MS);
-	while (deps.chats && deps.chats.busyIn(workspaceId) > 0 && Date.now() < until) await sleep(Math.min(POLL_MS, Math.max(0, until - Date.now())));
-	await setState(deps, workspaceId, { migrationState: "paused" }, "pause");
+	inFlight.add(workspaceId);
+	try {
+		// 2. Pause: new turns wait; running ones get a while to end.
+		await setState(deps, workspaceId, { migrationState: "pausing" }, "pause");
+		const until = Date.now() + (options.drainMs ?? DRAIN_MS);
+		while (deps.chats && deps.chats.busyIn(workspaceId) > 0 && Date.now() < until) await sleep(Math.min(POLL_MS, Math.max(0, until - Date.now())));
+		await setState(deps, workspaceId, { migrationState: "paused" }, "pause");
 
-	// 3. Move (the runner backs up first and journals every step).
-	await setState(deps, workspaceId, { migrationState: "moving" }, "move");
+		// 3. Move (the runner backs up first and journals every step).
+		await setState(deps, workspaceId, { migrationState: "moving" }, "move");
+		return await moveAndFollow(deps, ws, items);
+	} finally {
+		inFlight.delete(workspaceId);
+	}
+}
+
+/** Projects whose move runs in this process now: an interrupted move is one in a moving state that is not here. */
+const inFlight = new Set<string>();
+
+/**
+ * Steps 3–5 of a move: the runner moves (or finishes a journalled move cut off before), the rows follow; on a failure
+ * the folder goes back from the runner's backup and the rows to layout 1.
+ */
+async function moveAndFollow(deps: LayoutDeps, ws: NonNullable<Awaited<ReturnType<typeof projectRow>>>, items: Awaited<ReturnType<typeof layoutItems>>): Promise<LayoutMoveResult> {
+	const { db, links } = deps;
+	const workspaceId = ws.id;
+	const runnerId = ws.runnerId!;
 	let moved = 0;
 	try {
 		const result = await links.call(runnerId, "layout.migrate", { workspaceId, items }, { timeoutMs: 30 * 60_000 });
@@ -153,8 +172,55 @@ export async function migrateProjectLayout(deps: LayoutDeps, workspaceId: string
 	}
 }
 
+/** How long a move may sit in a moving state before another API process counts it as cut off (its calls time out at 30 minutes). */
+export const STUCK_MS = 40 * 60_000;
+
+/**
+ * A move cut off by an API restart (or crash) leaves its project paused (`pausing`, `paused` or `moving`): new turns
+ * wait and no pass looks at it again. This finds those, once the project's computer is online, and ends them the way
+ * the move would have: a runner that journalled a move (or finished it) is asked to finish it from its saved plan
+ * (`layout.migrate` resumes, never plans again) and the rows follow; a runner that never started one leaves the
+ * project live on layout 1, for the next pass to rehearse and move from the start. A failure goes back from the
+ * backup, as in a move. Not for a move this process is making; with several API processes, only one older than
+ * `STUCK_MS`.
+ */
+export async function resumeInterruptedMoves(deps: LayoutDeps & Pick<AppDeps, "env">, now = Date.now()): Promise<LayoutMoveResult[]> {
+	const rows = await deps.db
+		.select({ id: workspace.id, updatedAt: workspace.updatedAt })
+		.from(workspace)
+		.where(and(inArray(workspace.migrationState, ["pausing", "paused", "moving"]), isNotNull(workspace.runnerId)));
+	const out: LayoutMoveResult[] = [];
+	for (const r of rows) {
+		if (inFlight.has(r.id)) continue;
+		if (deps.env.CLUSTER !== "off" && now - new Date(r.updatedAt).getTime() < STUCK_MS) continue;
+		const ws = await projectRow(deps, r.id);
+		if (!ws || moveBlocker(deps, ws.runnerId)) continue;
+		inFlight.add(ws.id);
+		try {
+			const status = await deps.links.call(ws.runnerId!, "layout.status", { workspaceId: ws.id });
+			const started = status.version === 2 || (status.state !== null && status.state !== "rolled-back" && status.state !== "done");
+			if (!started) {
+				await setState(deps, ws.id, { migrationState: "live", layoutVersion: status.version }, "rollback", "The move was cut off before it began; it starts again.");
+				out.push({ outcome: "rolled_back", moved: 0, layoutVersion: status.version, error: "interrupted" });
+				continue;
+			}
+			await setState(deps, ws.id, { migrationState: "moving" }, "move");
+			const result = await moveAndFollow(deps, ws, await layoutItems(deps, ws.id, ws.key));
+			console.log(JSON.stringify({ tag: "layout_v2_resumed", workspaceId: ws.id, outcome: result.outcome, moved: result.moved, error: result.error }));
+			out.push(result);
+		} catch (err) {
+			console.error(JSON.stringify({ tag: "layout_v2_resume_failed", workspaceId: ws.id, error: message(err) }));
+		} finally {
+			inFlight.delete(ws.id);
+		}
+	}
+	return out;
+}
+
 /** Attempts per project before the automatic pass leaves it to its owner (the route retries at any time). */
 export const MAX_ATTEMPTS = 3;
+/** How soon a kicked pass runs. */
+const KICK_MS = 5_000;
 const BACKOFF_MS = [0, 30 * 60_000, 4 * 60 * 60_000];
 
 /**
@@ -171,20 +237,36 @@ export class LayoutMoves {
 	private running: Promise<number> | null = null;
 	/** Per project: attempts and when the next may start (this process; a restart starts the count again). */
 	private readonly attempts = new Map<string, { n: number; next: number }>();
+	private kicked: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(
-		private readonly deps: LayoutDeps & Pick<AppDeps, "env" | "scheduler">,
+		private readonly deps: LayoutDeps & Pick<AppDeps, "env" | "scheduler"> & { dataMigrations?: Pick<AppDeps["dataMigrations"], "kick"> },
 		private readonly perPass = 3,
 	) {}
 
 	start(): void {
 		if (this.timer || this.deps.env.LAYOUT_V2_MOVE === "off") return;
-		this.timer = this.deps.scheduler.every("layout-v2-move", 10 * 60_000, () => this.pass(), { firstMs: 120_000 });
+		this.timer = this.deps.scheduler.every("layout-v2-move", 10 * 60_000, () => this.pass(), { firstMs: 30_000 });
 	}
 
 	stop(): void {
 		this.timer?.();
 		this.timer = null;
+		if (this.kicked) clearTimeout(this.kicked);
+		this.kicked = null;
+	}
+
+	/**
+	 * A pass soon, when a computer connects (`ws/runner-link.ts`): its projects were waiting for it. Only once started;
+	 * kicks close together are one. Leader only, like the timer's pass.
+	 */
+	kick(): void {
+		if (!this.timer || this.kicked) return;
+		this.kicked = setTimeout(() => {
+			this.kicked = null;
+			void this.deps.scheduler.runOnce("layout-v2-move", () => this.pass()).catch((err) => console.error(JSON.stringify({ tag: "job_failed", job: "layout-v2-move", error: String(err) })));
+		}, KICK_MS);
+		this.kicked.unref?.();
 	}
 
 	/** Projects to look at: on layout 1, or on 2 with an item that has a folder and no bundle yet. */
@@ -206,6 +288,8 @@ export class LayoutMoves {
 		this.running ??= (async () => {
 			if (this.deps.env.LAYOUT_V2_MOVE === "off") return 0;
 			let done = 0;
+			// First what a restart cut off: those projects are paused until their move ends.
+			for (const r of await resumeInterruptedMoves(this.deps)) if (r.outcome === "moved" || r.outcome === "nothing") done++;
 			const flags = await orgFlags(this.deps);
 			for (const id of (await this.candidates()).slice(0, this.perPass)) {
 				const mode = moveMode(this.deps.env.LAYOUT_V2_MOVE, flags.get((await orgOf(this.deps, id)) ?? "")?.state ?? null);
@@ -218,6 +302,8 @@ export class LayoutMoves {
 				console.log(JSON.stringify({ tag: "layout_v2_move", workspaceId: id, mode, outcome: result.outcome, moved: result.moved, error: result.error }));
 				if (ok) done++;
 			}
+			// The jobs that write files (bundles, archive) wait for a project on v2: their pass need not wait 10 minutes.
+			if (done > 0) this.deps.dataMigrations?.kick();
 			return done;
 		})().finally(() => {
 			this.running = null;

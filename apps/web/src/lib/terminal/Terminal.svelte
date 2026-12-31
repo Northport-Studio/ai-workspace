@@ -17,9 +17,11 @@
 		relayOnly?: boolean;
 		/** An agent's CLI (Claude Code, Codex): its TUI draws boxes and logos that need rows without gaps. */
 		agent?: boolean;
+		/** Text to type into the shell for the person (Run tests). A new object types it again. */
+		send?: { text: string } | null;
 	}
 
-	let { workspaceId, container, terminalId, active, takeFocus = true, relayOnly = false, agent = false }: Props = $props();
+	let { workspaceId, container, terminalId, active, takeFocus = true, relayOnly = false, agent = false, send = null }: Props = $props();
 
 	let session = $state.raw<TerminalSession | null>(null); // ui-state: the shell attached to this element, made and disposed with it
 	let host = $state<HTMLDivElement>(); // ui-state: the element the terminal is mounted in
@@ -55,6 +57,15 @@
 		menuAt = null;
 		session?.focus();
 	}
+
+	// Typed once per request, into the shell attached now.
+	let sent: { text: string } | null = null;
+	$effect(() => {
+		const request = send;
+		if (!session || !request || request === sent) return;
+		sent = request;
+		session.type(request.text);
+	});
 
 	// Fit and focus once the shell is attached, and again whenever the tab is shown.
 	$effect(() => {

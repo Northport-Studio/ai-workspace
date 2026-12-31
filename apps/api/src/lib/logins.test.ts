@@ -84,6 +84,27 @@ describe("login vault", () => {
 		expect(await dropStaleSessions(t.deps)).toBe(0);
 	});
 
+	test("re-login stores a new sealed session for an admin and marks it signed in; members and strangers cannot", async () => {
+		const body = { sealed: { id: "sec_relogin", sealed: "envelope" }, expiresAt: new Date(Date.now() + 29 * 86_400_000).toISOString() };
+		expect((await member.post(`/v1/vault/logins/${id}/session`, body)).status).toBe(403);
+		expect((await stranger.post(`/v1/vault/logins/${id}/session`, body)).status).toBe(404);
+		const { vaults, sealed } = t.deps;
+		const [requireVault, put] = [vaults.requireVault, sealed.put];
+		const stored: unknown[] = [];
+		vaults.requireVault = (async () => ({ id: "vlt_test" })) as never;
+		sealed.put = (async (...args: unknown[]) => void stored.push(args)) as never;
+		try {
+			const res = await owner.post(`/v1/vault/logins/${id}/session`, body);
+			expect(res.status).toBe(200);
+			expect(((await res.json()) as Entry).state).toBe("ok");
+			expect(stored).toEqual([["org", orgId, `login:${id}`, "vlt_test", body.sealed]]);
+		} finally {
+			vaults.requireVault = requireVault;
+			sealed.put = put;
+		}
+		expect(keyRefusal({ ownerKind: "user", scopes: ["read", "write", "admin"] } as never, true, "POST", `/v1/vault/logins/${id}/session`)?.code).toBe("key_not_allowed");
+	});
+
 	test("an admin removes it", async () => {
 		expect((await member.delete(`/v1/vault/logins/${id}`)).status).toBe(403);
 		expect((await owner.delete(`/v1/vault/logins/${id}`)).status).toBe(200);

@@ -112,7 +112,7 @@ export function tabOf(href: string): Omit<OpenTab, "href"> | null {
 		const id = url.searchParams.get("c")!;
 		return { key: `conversation:${id}`, ref: { kind: "conversation", id, label: "Conversation" }, icon: "message-square", label: "Conversation" };
 	}
-	// A mod's own page (Tickets, Studio, Running…) is a tab like any other, so every screen can go in a pane.
+	// A mod's own page (Studio, Jira…) is a tab like any other, so every screen can go in a pane.
 	if (first === "mods" && second && second !== "add") return { key: `page:mods/${second}`, icon: "puzzle", label: wordsOf(second) };
 	const page = PAGES[first];
 	if (page) return { key: `page:${first}`, icon: page.icon, label: page.label };

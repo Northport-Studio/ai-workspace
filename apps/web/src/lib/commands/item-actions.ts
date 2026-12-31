@@ -1,5 +1,5 @@
 /**
- * The tickets mod's actions as ⌘K commands (W24), now that it folds into Items: Add an item (the list's quick add),
+ * Items' actions as ⌘K commands (W24): Add an item (the list's quick add),
  * Items from notes (Ask, with the notes to read) and Find an agent or rule (the project's Agents settings). The org
  * layout registers them while a project is open. Pure: the layout hands in where to go and how to ask.
  */
@@ -25,8 +25,8 @@ export function itemActionCommands(deps: ItemActionDeps): Command[] {
 		if (href) deps.goto(href);
 	};
 	return [
-		{ id: "item.add", title: "Add an item…", group: "Items", icon: "plus", keywords: "new task ticket issue create", run: () => go(`${deps.itemsHref()}?${NEW_PARAM}=1`) },
-		{ id: "item.from-notes", title: "Items from notes…", group: "Items", icon: "notebook-pen", keywords: "meeting notes list tickets tasks", run: () => deps.ask(NOTES_DRAFT) },
+		{ id: "item.add", title: "Add an item…", group: "Items", icon: "plus", keywords: "new task issue create", run: () => go(`${deps.itemsHref()}?${NEW_PARAM}=1`) },
+		{ id: "item.from-notes", title: "Items from notes…", group: "Items", icon: "notebook-pen", keywords: "meeting notes list items tasks", run: () => deps.ask(NOTES_DRAFT) },
 		{ id: "item.find-agent", title: "Find an agent or rule…", group: "Items", icon: "bot", keywords: "agent crew rule hand assign", run: () => go(deps.settingsHref("agents")) },
 	];
 }

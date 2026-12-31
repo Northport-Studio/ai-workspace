@@ -6,6 +6,7 @@
 	import { type DocsPlace, getDocsApp } from "#lib/library/docs.svelte.ts";
 	import { shortAgo } from "#lib/items/format.ts";
 	import { getShareHost } from "#lib/share/share.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	const app = getDocsApp();
 	const share = getShareHost();
@@ -41,7 +42,7 @@
 <PageShell>
 	{#snippet lead()}<Breadcrumbs items={[{ label: where, href: `/${page.params.org}/${page.params.scope}` }, { label: title }]} label="Location" />{/snippet}
 	{#snippet actions()}
-		{#if app.newDoc}<Button variant="primary" size="sm" icon="square-pen" onclick={app.newDoc}>New doc</Button>{/if}
+		{#if app.newDoc}<Button variant="primary" size={viewport.phone ? "md" : "sm"} icon="square-pen" onclick={app.newDoc}>New doc</Button>{/if}
 	{/snippet}
 	{#if app.docs.error}
 		<div class="p-empty"><div class="p-empty-title">Docs could not be read</div><div class="p-empty-text">{app.docs.error}</div></div>

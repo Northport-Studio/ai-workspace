@@ -67,9 +67,14 @@ export interface EditorReferences {
 	failed?(error: unknown): void;
 	/** A file was uploaded and is now referenced. */
 	uploaded?(path: string, size: number): void;
+	/**
+	 * What "/" offers to reference. Without it: blocks and repositories (a spec beside its canvas). The Docs app offers
+	 * objects of the org (`kind:object`, an embed with a live preview) and people and agents (`kind:person`) instead.
+	 */
+	readonly offers?: { blocks?: boolean; repos?: boolean; objects?: boolean; people?: boolean };
 }
 
-const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code", doc: "Doc", project: "Project", prototype: "Prototype", canvas: "Canvas", research: "Research project", branch: "Branch", pr: "Pull request", issue: "Issue", task: "Task", cycle: "Cycle", "calendar-entry": "Calendar entry", conversation: "Conversation", "conversation-message": "Message", person: "Person", date: "Date" };
+const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code", doc: "Doc", project: "Project", prototype: "Prototype", canvas: "Canvas", research: "Research project", branch: "Branch", pr: "Pull request", issue: "Issue", task: "Task", cycle: "Cycle", "calendar-entry": "Calendar entry", conversation: "Conversation", "conversation-message": "Message", person: "Person", date: "Date", object: "Object" };
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 /** What a reference shows where nothing can look its target up (a note on the canvas): its own words. */
@@ -89,6 +94,9 @@ export function plainReference(ref: Reference, files: EditorFiles | null): Refer
 			const meta = `${code.repo}/${code.path}${range}`;
 			return at && !at.known ? { kind: "code", title, label: KIND_LABEL.code, meta: `${meta}, not in this workspace`, missing: true } : { kind: "code", title, label: KIND_LABEL.code, meta };
 		}
+		case "object":
+			// Only a host that looks objects up (the Docs app) knows what it is: alone it reads as its label.
+			return { kind: "doc", title, label: KIND_LABEL.object };
 		default:
 			return { kind: ref.kind, title, label: KIND_LABEL[ref.kind], meta: ref.target };
 	}

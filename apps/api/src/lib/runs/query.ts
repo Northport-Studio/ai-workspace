@@ -46,6 +46,7 @@ function filters(scope: { orgId: string; projectIds: string[] }, q: Omit<RunQuer
 		...(q.kind ? [eq(run.kind, q.kind)] : []),
 		...(q.status ? [eq(run.status, q.status)] : []),
 		...(q.item ? [eq(run.itemId, q.item)] : []),
+		...(q.machine ? [q.machine === "web" ? eq(run.location, "web") : eq(run.machineId, q.machine)] : []),
 		...(q.since ? [gte(at, new Date(q.since))] : []),
 		...(q.until ? [lt(at, new Date(q.until))] : []),
 	];

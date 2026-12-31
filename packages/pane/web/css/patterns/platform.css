@@ -134,10 +134,10 @@
 .p-plan-head:first-child { padding-top: 0; }
 
 /* object embedded in a message (shared inbox item, run, file) */
-.p-embed { margin: 6px 0 2px; max-width: 560px; border-radius: var(--r-3); background: var(--raised); box-shadow: 0 0 0 1px var(--line), inset 3px 0 0 var(--_e, var(--line-strong));
-  padding: 8px 10px 8px 13px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.p-embed { margin: 6px 0 2px; max-width: 560px; border-radius: var(--r-3); background: var(--raised); box-shadow: 0 0 0 1px var(--line);
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .p-embed-head { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--text-3); white-space: nowrap; }
-.p-embed-head .p-i { width: 13px; height: 13px; }
+.p-embed-head .p-i { width: 13px; height: 13px; color: var(--_e, var(--text-3)); }
 .p-embed-title { font-weight: 500; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .p-embed.run { --_e: var(--o-run); } .p-embed.inbox { --_e: var(--accent); } .p-embed.file { --_e: var(--o-file); }
 

@@ -10,15 +10,15 @@
 import type { OrgRole } from "@yard/shared";
 import type { Counts } from "@yard/shared/contract";
 import { parseTopic } from "@yard/shared/realtime";
-import { and, count, eq, inArray, lte, isNull, ne, or, type SQL } from "drizzle-orm";
+import { and, count, eq, gte, inArray, lte, isNull, ne, or, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { inboxEntry, inboxThread, item, project, run } from "../db/schema/index.ts";
+import { feedbackEntry, inboxEntry, inboxThread, item, project, run } from "../db/schema/index.ts";
 import type { Broker } from "../ws/broker.ts";
 import { publishOrg } from "./realtime.ts";
 import { visibleProjects } from "./object-search.ts";
 
 /** Every place the rail can show (`apps/web/src/lib/shell/places.ts`); the ones without a counter here count 0. */
-export const COUNTED_PLACES = ["home", "inbox", "items", "chat", "docs", "files", "runs", "automations", "apps", "code", "photos", "prototypes", "canvas"] as const;
+export const COUNTED_PLACES = ["home", "inbox", "items", "chat", "docs", "files", "runs", "automations", "apps", "code", "photos", "prototypes", "canvas", "feedback"] as const;
 
 export interface CountsCaller {
 	orgId: string;
@@ -61,14 +61,26 @@ const inbox: Counter = async (db, caller, ids, scoped) => {
 	return { "": unread };
 };
 
-/** Runs going now. */
+/** How far back a failed run still puts the rail's red dot on Runs. */
+export const FAILED_RUNS_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Runs going now, and the ones that failed in the last day (the rail's red dot on Runs). */
 const runs: Counter = async (db, caller, ids) => {
-	if (!ids.length) return { "": 0, running: 0 };
-	const running = await n(db.select({ n: count() }).from(run).where(and(eq(run.orgId, caller.orgId), inArray(run.projectId, ids), inArray(run.status, ["queued", "running"]))));
-	return { "": running, running };
+	if (!ids.length) return { "": 0, running: 0, failed: 0 };
+	const of = (extra: SQL) => n(db.select({ n: count() }).from(run).where(and(eq(run.orgId, caller.orgId), inArray(run.projectId, ids), extra)));
+	const since = new Date(Date.now() - FAILED_RUNS_WINDOW_MS);
+	const [running, failed] = await Promise.all([of(inArray(run.status, ["queued", "running"])), of(and(eq(run.status, "failed"), gte(run.createdAt, since))!)]);
+	return { "": running, running, failed };
 };
 
-const COUNTERS: Partial<Record<(typeof COUNTED_PLACES)[number], Counter>> = { items, inbox, runs };
+/** Feedback nobody looked at yet (new, in the inbox): the rail's Feedback badge. A project's id is its workspace's. */
+const feedback: Counter = async (db, caller, ids) => {
+	if (!ids.length) return { "": 0, new: 0 };
+	const fresh = await n(db.select({ n: count() }).from(feedbackEntry).where(and(eq(feedbackEntry.orgId, caller.orgId), inArray(feedbackEntry.workspaceId, ids), eq(feedbackEntry.status, "new"), isNull(feedbackEntry.archivedAt))));
+	return { "": fresh, new: fresh };
+};
+
+const COUNTERS: Partial<Record<(typeof COUNTED_PLACES)[number], Counter>> = { items, inbox, runs, feedback };
 
 /** The projects a scope covers for this caller: one (null when the caller cannot open it), or all they can. */
 export async function scopeProjects(db: Db, caller: CountsCaller, scope: string): Promise<string[] | null> {

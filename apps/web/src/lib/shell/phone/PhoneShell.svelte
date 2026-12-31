@@ -6,6 +6,11 @@
 	 * aside while the body scrolls down and while the keyboard is up (`phone.svelte.ts`). The sidebar opens as a
 	 * drawer from the left. Every edge keeps clear of the notch and the home indicator (the safe areas). Stateless:
 	 * `chrome` holds the bars' state and the install offer, the layout gives the rest.
+	 *
+	 * Below an app's own page (round 3's phone screens): Back names where it goes ("‹ Inbox"), the title is the page's
+	 * (else the scope), and the bar ends in a compact Ask (`ask`, which takes the floating button's place there) and
+	 * ⋯ (`onmenu`, the page's actions). Going from an app's list to one of its pages and back slides like Pane's push
+	 * views (`.p-push` › `.p-view.list|detail`); with reduced motion it does not move.
 	 */
 	import type { Snippet } from "svelte";
 	import { Icon, type IconName } from "@yard/shared/ui";
@@ -20,6 +25,10 @@
 		sub?: string;
 		/** Where Back goes; null on an app's own page (the sidebar button is there instead). */
 		back: string | null;
+		/** What Back says: where it goes. The app's name (`title`) when not given. */
+		backLabel?: string;
+		/** Below an app's page: the page's own name (an item's key, a doc's title). The scope when not given. */
+		pageTitle?: string;
 		/** The tab bar, More excluded. */
 		tabs: PhoneTabLink[];
 		/** The tab that is current (`more` while a More place is open). */
@@ -36,6 +45,10 @@
 		onsearch?: () => void;
 		/** The floating button: what it does here. */
 		fab?: { label: string; icon: IconName; run: () => void } | null;
+		/** The compact Ask in the top bar below an app's page (the floating button steps aside there). */
+		ask?: { label: string; icon: IconName; run: () => void } | null;
+		/** ⋯ in the top bar below an app's page: the page's actions, from the button. */
+		onmenu?: (anchor: HTMLElement) => void;
 
 		/** Inside a catalog frame: the frame's box, not the window's. */
 		contained?: boolean;
@@ -44,7 +57,7 @@
 		children: Snippet;
 	}
 
-	let { title, sub, back, tabs, current, more, chrome, moreOpen, onmore, sidebarOpen, onsidebar, onsearch, fab, contained = false, sidebar, children }: Props = $props();
+	let { title, sub, back, backLabel, pageTitle, tabs, current, more, chrome, moreOpen, onmore, sidebarOpen, onsidebar, onsearch, fab, ask, onmenu, contained = false, sidebar, children }: Props = $props();
 
 	$effect(() => {
 		if (typeof window === "undefined" || contained) return;
@@ -55,22 +68,55 @@
 			install();
 		};
 	});
+
+	const inner = $derived(!!back);
+	const backText = $derived(backLabel ?? title);
+	const heading = $derived(inner ? (pageTitle ?? sub ?? "") : title);
+	const headingSub = $derived(inner ? (pageTitle ? sub : undefined) : sub);
+	/** Below a page with Ask in its bar the floating button steps aside; it stays on an app's list. */
+	const fabShown = $derived(fab && !(inner && ask) ? fab : null);
+
+	// The push views: the depth is the list (an app's own page) or a page under it. A change of depth slides the new
+	// view in, from the right going in and from the left coming back; the first page drawn does not move.
+	const depth = $derived(inner ? "detail" : "list");
+	// ui-state: the view that slides in, set before the change is drawn; null while nothing moves
+	let entering = $state<"list" | "detail" | null>(null);
+	let drawn: "list" | "detail" | null = null;
+	$effect.pre(() => {
+		const now = depth;
+		if (drawn !== null && drawn !== now) entering = now;
+		drawn = now;
+	});
+
+	/** The page's scroller (the pane's body, else the view) moved: the bars follow it. Scroll events do not bubble. */
+	function scrolled(event: Event) {
+		const el = event.target as HTMLElement | null;
+		if (!el || !(el.parentElement === event.currentTarget || el.hasAttribute?.("data-pane-body"))) return;
+		chrome.scrolled(el.scrollTop);
+	}
 </script>
 
 <div class={["p-phone", "phone", { contained, "hide-top": chrome.hideTop, "hide-tabs": chrome.hideTabs }]} data-shell="phone">
 	<header class="p-topbar" data-tap-region="top bar">
 		{#if back}
-			<a class="p-back" href={back} aria-label="Back"><Icon name="chevron-left" class="p-i" />Back</a>
+			<a class="p-back" href={back} aria-label="Back to {backText}"><Icon name="chevron-left" class="p-i" /><span class="back-label">{backText}</span></a>
 		{:else if sidebar}
 			<button type="button" class="p-ib" aria-label="Open the sidebar" aria-expanded={sidebarOpen} onclick={() => onsidebar(true)}><Icon name="panel-left" class="p-i" /></button>
 		{:else}
 			<span class="spacer"></span>
 		{/if}
-		<h1 class="p-topbar-title">{title}{#if sub}<small>{sub}</small>{/if}</h1>
-		{#if onsearch}
+		<h1 class="p-topbar-title">{heading}{#if headingSub}<small>{headingSub}</small>{/if}</h1>
+		{#if onsearch && !(inner && (ask || onmenu))}
 			<button type="button" class="p-ib" aria-label="Search" onclick={onsearch}><Icon name="search" class="p-i" /></button>
-		{:else}
+		{:else if !inner || !(ask || onmenu)}
 			<span class="spacer"></span>
+		{/if}
+		{#if inner && ask}
+			<!-- Pane draws the compact label itself (`.p-topbar .p-ask::after`, "Ask", at 15px); the full name is the button's name. -->
+			<button type="button" class="p-btn ghost p-ask" aria-label={ask.label} data-tip="Ask about what is on this page, with it attached" onclick={ask.run}><Icon name={ask.icon} class="p-i" /></button>
+		{/if}
+		{#if inner && onmenu}
+			<button type="button" class="p-ib" aria-label="Actions" aria-haspopup="menu" onclick={(event) => onmenu(event.currentTarget)}><Icon name="ellipsis" class="p-i" /></button>
 		{/if}
 	</header>
 
@@ -78,13 +124,18 @@
 		<InstallPrompt kind={chrome.install.kind} busy={chrome.install.busy} oninstall={() => void chrome.install.install()} ondismiss={() => chrome.install.dismiss()} />
 	{/if}
 
-	<!-- With the floating button, the page ends above it, so its last card is never under the button. -->
-	<div class={["p-phone-body", { "fab-clear": fab && !chrome.hideTabs }]} data-mount="main" onscroll={(event) => chrome.scrolled(event.currentTarget.scrollTop)}>
-		{@render children()}
+	<!-- With the floating button, the page's scroller ends its content above it, so its last card is never under the
+	     button, while the page itself still runs down to the tab bar. -->
+	<div class={["p-phone-body", "p-push", { "fab-clear": fabShown && !chrome.hideTabs, "show-detail": inner }]} data-mount="main" onscrollcapture={scrolled}>
+		{#key depth}
+			<div class={["p-view", depth, { entering: entering === depth }]} onanimationend={() => (entering = null)}>
+				{@render children()}
+			</div>
+		{/key}
 	</div>
 
-	{#if fab}
-		<button type="button" class="p-fab" aria-label={fab.label} data-tip={fab.label} onclick={fab.run}><Icon name={fab.icon} class="p-i" /></button>
+	{#if fabShown}
+		<button type="button" class="p-fab" aria-label={fabShown.label} data-tip={fabShown.label} onclick={fabShown.run}><Icon name={fabShown.icon} class="p-i" /></button>
 	{/if}
 
 	<PhoneTabBar {tabs} {current} {moreOpen} onmore={() => onmore(true)} />
@@ -122,9 +173,21 @@
 		margin: 0;
 	}
 	.p-topbar .p-back,
-	.p-topbar .p-ib {
+	.p-topbar .p-ib,
+	.p-topbar .p-ask {
 		min-width: 44px;
 		min-height: 44px;
+	}
+	/* Back names where it goes, but gives the title the room: a long app name is cut, not the title. */
+	.p-topbar .p-back {
+		flex: none;
+		max-width: 38%;
+	}
+	.back-label {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.hide-top .p-topbar {
 		margin-top: calc(-48px - env(safe-area-inset-top, 0px));
@@ -137,9 +200,12 @@
 		margin-bottom: -82px;
 		transform: translateY(100%);
 	}
-	/* The button sits 14px to 66px above the tab bar (Pane's phone.css): the body's end clears it. */
-	.fab-clear {
+	/* The button sits 14px to 66px above the tab bar (Pane's phone.css). The page runs down to the tab bar; its
+	   scroller (the pane's body, else the view itself) ends its content 76px lower, so the last card clears it. */
+	.fab-clear :global([data-pane-body]),
+	.fab-clear .p-view:not(:has(:global([data-pane-body]))) {
 		padding-bottom: 76px;
+		scroll-padding-bottom: 76px;
 	}
 	.hide-tabs .p-fab {
 		display: none;
@@ -147,6 +213,34 @@
 	.p-phone-body {
 		padding-left: env(safe-area-inset-left, 0px);
 		padding-right: env(safe-area-inset-right, 0px);
+	}
+	/* The views fill the body; a page without its own scroller scrolls in its view. */
+	.p-phone-body > .p-view {
+		overflow: auto;
+		left: env(safe-area-inset-left, 0px);
+		right: env(safe-area-inset-right, 0px);
+	}
+	/* Only the view that came in moves (the other is gone): going in from the right, coming back from the left. */
+	.p-view.detail.entering {
+		animation: push-in 240ms var(--ease);
+	}
+	.p-view.list.entering {
+		animation: pop-in 240ms var(--ease);
+	}
+	@keyframes push-in {
+		from {
+			transform: translateX(100%);
+		}
+	}
+	@keyframes pop-in {
+		from {
+			transform: translateX(-28%);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.p-view.entering {
+			animation: none;
+		}
 	}
 	.p-fab {
 		right: max(16px, calc(env(safe-area-inset-right, 0px) + 8px));

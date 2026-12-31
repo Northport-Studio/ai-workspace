@@ -19,6 +19,8 @@
 		active?: boolean;
 		/** A project's colour, 1 to 8, in place of the icon. */
 		dot?: Hue;
+		/** A status dot (Pane's `p-status`) in place of the icon: a run going, a check failing. */
+		status?: "ok" | "warn" | "danger" | "accent" | "run";
 		/** Indented one step under the item above. */
 		sub?: boolean;
 		href?: string;
@@ -27,11 +29,14 @@
 		onpress?: () => void;
 	}
 
-	let { label, icon, count, strong = false, active = false, dot, sub = false, href, show, onpress, class: klass, ...rest }: Props = $props();
+	// Pane's `p-status` tones; a run going pulses.
+	const STATUS = { ok: "ok", warn: "warning", danger: "danger", accent: "accent", run: "accent pulse" } as const;
+
+	let { label, icon, count, strong = false, active = false, dot, status, sub = false, href, show, onpress, class: klass, ...rest }: Props = $props();
 </script>
 
 {#snippet body()}
-	{#if dot}<span class="p-pdot p-hue{dot}" style:margin="0 var(--s0)" aria-hidden="true"></span>{:else if icon}<Icon name={icon} class="p-i" />{/if}
+	{#if dot}<span class="p-pdot p-hue{dot}" style:margin="0 var(--s0)" aria-hidden="true"></span>{:else if status}<span class={["p-status", STATUS[status]]} style:margin="0 var(--s0)" aria-hidden="true"></span>{:else if icon}<Icon name={icon} class="p-i" />{/if}
 	<span class="p-nav-label">{label}</span>
 	{#if count !== undefined}<span class={["p-nav-count", { strong }]}>{count}</span>{/if}
 {/snippet}

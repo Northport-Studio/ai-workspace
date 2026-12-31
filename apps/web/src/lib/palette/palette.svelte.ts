@@ -78,8 +78,8 @@ export interface PaletteContext {
 	inspect?: () => { on: boolean; toggle: () => void };
 }
 
-/** Rows of one kind that are a feature's: its docs and prototypes. */
-const KIND_FEATURE: Partial<Record<string, FeatureKey>> = { doc: "docs", prototype: "prototypes" };
+/** Rows of one kind that are a switchable feature's (spec D5): calendar entries go with Calendar. */
+const KIND_FEATURE: Partial<Record<string, FeatureKey>> = { "calendar-entry": "calendar" };
 const commandFeature = (id: string): FeatureKey | undefined => KIND_FEATURE[id.slice(0, id.indexOf(":"))];
 
 /** At most this many files by name while searching (workspace files, uploads, project folders). */

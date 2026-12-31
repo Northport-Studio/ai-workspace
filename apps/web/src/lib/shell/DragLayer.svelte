@@ -5,6 +5,7 @@
 	 * Mod+L "Link to…" picker opens here too. Stateless: `drag` is the org layout's.
 	 */
 	import { AttachPicker, Icon } from "@yard/shared/ui";
+	import { dropHint } from "@yard/shared/ui/dnd/zones.ts";
 	import type { DragLink } from "#lib/links/drag-link.svelte.ts";
 
 	interface Props {
@@ -45,13 +46,13 @@
 		style="left:{over.rect.left}px;top:{over.rect.top}px;width:{over.rect.width}px;height:{over.rect.height}px"
 		data-drop-layer={over.refusal ? "refused" : "takes"}
 	>
-		<span class="p-drop-hint mid" role="status"><Icon name={over.refusal ? "ban" : "link"} class="p-i" />{over.refusal ?? `Link to ${over.label}`}</span>
+		<span class="p-drop-hint mid" role="status"><Icon name={over.refusal ? "ban" : "link"} class="p-i" />{over.refusal ?? dropHint(over)}</span>
 	</div>
 {/if}
 
 {#if drag.ghost}
 	<div class={["p-drag-ghost", { contained }]} style="left:{drag.ghost.x + 12}px;top:{drag.ghost.y + 12}px" aria-hidden="true">
-		<span class="p-chip"><Icon name="link" class="p-i" />{drag.ghost.label}</span>
+		<span class="p-chip lg"><Icon name="link" class="p-i" />{drag.ghost.label}</span>
 		{#if drag.ghost.count > 1}<span class="p-count p-drag-badge">{drag.ghost.count}</span>{/if}
 	</div>
 {/if}

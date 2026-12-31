@@ -10,8 +10,10 @@
 		icon?: IconName;
 		/** After the label: "6", "2 linked", "northport-studio". */
 		count?: number | string;
-		/** A problem in the section (a field with an error, a machine offline): a red dot with this as its title. */
+		/** A problem in the section (a field with an error, a machine low on space): a dot with this as its title. */
 		alert?: string;
+		/** The dot's colour: red for an error (the default), amber for a warning. */
+		alertTone?: "danger" | "warning";
 	}
 
 	/** A level of settings: You, Org, a project. */
@@ -56,7 +58,7 @@
 				<a class={["p-nav-item", on && "is-current"]} href={item.href} aria-current={on ? "page" : undefined} data-settings-nav={item.id}>
 					{#if item.icon}<Icon name={item.icon} size="md" />{/if}
 					<span class="p-nav-label">{item.label}</span>
-					{#if item.alert}<span class="p-status danger p-ml-auto" title={item.alert} role="img" aria-label={item.alert}></span>{:else if item.count !== undefined && item.count !== ""}<span class="p-nav-count">{item.count}</span>{/if}
+					{#if item.alert}<span class={["p-status p-ml-auto", item.alertTone ?? "danger"]} data-nav-alert={item.alertTone ?? "danger"} title={item.alert} role="img" aria-label={item.alert}></span>{:else if item.count !== undefined && item.count !== ""}<span class="p-nav-count">{item.count}</span>{/if}
 				</a>
 			{/each}
 		</nav>

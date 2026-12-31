@@ -60,9 +60,11 @@
 		onopen?: () => void;
 		oncheck?: (on: boolean) => void;
 		onact?: (id: string) => void;
+		/** Given, the row drags (onto a link zone, a folder): it sets the drag's data. */
+		ondragstart?: (event: DragEvent) => void;
 	}
 
-	let { id, from, kind, agent = "claude", icon = "bell", tone = "neutral", badge = null, via = null, project = null, time, subject, preview = null, chips = [], acts = [], unread = false, selected = false, checked = false, focused = false, onopen, oncheck, onact }: Props = $props();
+	let { id, from, kind, agent = "claude", icon = "bell", tone = "neutral", badge = null, via = null, project = null, time, subject, preview = null, chips = [], acts = [], unread = false, selected = false, checked = false, focused = false, onopen, oncheck, onact, ondragstart }: Props = $props();
 
 	function key(e: KeyboardEvent) {
 		if (e.target !== e.currentTarget) return;
@@ -80,6 +82,8 @@
 	aria-selected={selected}
 	data-thread={id}
 	data-unread={unread || undefined}
+	draggable={ondragstart ? "true" : undefined}
+	{ondragstart}
 	onclick={onopen}
 	onkeydown={key}
 >

@@ -25,6 +25,10 @@ export interface ShellDeps {
 	frame: ShellFrame;
 	org: () => ShellOrg | null;
 	userId: () => string | null;
+	/** The person's orgs, for the org menu's list; absent in stories and tests. */
+	orgs?: () => readonly { slug: string; name: string }[];
+	/** The person signed in, for the rail's avatar; absent in stories and tests. */
+	me?: () => { name: string; seed: string } | null;
 	pathname: () => string;
 	search: () => string;
 	goto: (href: string) => void;
@@ -118,7 +122,7 @@ export class ShellState {
 
 	/** The rail's apps, with their counts: Yard's places less the hidden ones. */
 	get rail(): Place[] {
-		return railPlaces(this.frame.hiddenRail);
+		return railPlaces(this.frame.hiddenRail, this.frame.featuresOff);
 	}
 
 	count(app: string, view = ""): number {
@@ -167,6 +171,19 @@ export class ShellState {
 	setScope(scope: Scope | null): void {
 		this.scope = scope;
 		if (scope && this.org) this.frame.rememberScope(this.org.id, scope);
+	}
+
+	get orgs(): readonly { slug: string; name: string }[] {
+		return this.#deps.orgs?.() ?? [];
+	}
+
+	get me(): { name: string; seed: string } | null {
+		return this.#deps.me?.() ?? null;
+	}
+
+	/** Navigates within the app (the rail's "More apps", page chrome). */
+	goto(href: string): void {
+		this.#deps.goto(href);
 	}
 
 	pickScope(scope: Scope): void {

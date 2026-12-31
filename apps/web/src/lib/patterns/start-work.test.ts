@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { AgentAccount, StartWork, WorkResult } from "@yard/shared/contract";
-import { DEFAULT_PLACE, startBody, startChoices, StartWorkState } from "./start-work.svelte.ts";
+import { DEFAULT_PLACE, menuChoices, startBody, startChoices, StartWorkState } from "./start-work.svelte.ts";
 
 const account = (id: string, provider: AgentAccount["provider"], over: Partial<AgentAccount> = {}): AgentAccount => ({
 	id,
@@ -22,10 +22,12 @@ const account = (id: string, provider: AgentAccount["provider"], over: Partial<A
 });
 
 describe("start work", () => {
-	test("choices: active accounts only, the one in use first, with the agent's default model", () => {
-		const choices = startChoices([account("a1", "codex"), account("a2", "claude", { isActive: true }), account("a3", "claude", { status: "expired" })]);
-		expect(choices.map((c) => c.accountId)).toEqual(["a2", "a1"]);
+	test("choices: active accounts, the one in use first, with the agent's default model; expired last and flagged", () => {
+		const choices = startChoices([account("a3", "claude", { status: "expired" }), account("a1", "codex"), account("a2", "claude", { isActive: true }), account("a4", "codex", { status: "pending" })]);
+		expect(choices.map((c) => c.accountId)).toEqual(["a2", "a1", "a3"]);
 		expect(choices[0]).toMatchObject({ agent: "claude", model: "opus", owner: "Yours" });
+		expect(choices.map((c) => !!c.expired)).toEqual([false, false, true]);
+		expect(menuChoices(choices)[2]).toMatchObject({ account: choices[2]!.account, expired: true });
 	});
 
 	test("the body: account, Plan first, where it runs", () => {

@@ -229,7 +229,7 @@ export const dark = {
 	"--line-strong": "#3d3c39",
 	"--text": "#ecebe8",
 	"--text-2": "#a6a39c",
-	"--text-3": "#928f87",
+	"--text-3": "#a29f97",
 	"--text-inv": "#141414",
 	"--accent": "#3366e0",
 	"--accent-hover": "#3d70ec",

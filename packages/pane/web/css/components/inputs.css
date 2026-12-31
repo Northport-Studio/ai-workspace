@@ -28,7 +28,7 @@
 .p-input.sunken:focus-within, .p-input.sunken.is-focus { background: var(--raised); box-shadow: var(--focus-in); }
 .p-input.sm { height: var(--row-sm); font-size: var(--text-sm); }
 .p-input.lg { height: var(--row-lg); }
-.p-input .p-affix { color: var(--text-3); white-space: nowrap; }
+.p-input .p-affix { color: var(--text-2); white-space: nowrap; }
 .p-input .p-ib { margin-right: -6px; }
 .p-input.area { height: auto; align-items: stretch; padding: 6px var(--s2); }
 .p-input.area textarea { resize: none; line-height: var(--lh); min-height: 60px; font-family: inherit; }

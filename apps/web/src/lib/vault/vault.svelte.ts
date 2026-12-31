@@ -8,6 +8,10 @@ import { LOGIN_RETAIN_DAYS, type LoginVaultEntry, type SecretNameView } from "@y
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { sealForOrg, withSealed } from "#lib/vault.ts";
+import { sessionOf, type ReloginForm } from "./login-session.ts";
+
+/** The Re-login route is new: the generated client knows it after codegen, so it is called untyped until then. */
+type LooseSession = { POST(path: "/v1/vault/logins/{id}/session", init: { params: { path: { id: string } }; body: unknown }): Promise<never> };
 
 /** The new-login form. */
 export interface LoginForm {
@@ -43,6 +47,9 @@ export class VaultNamesState {
 	loginError = $state<string | null>(null);
 	secret = $state<SecretForm | null>(null);
 	secretError = $state<string | null>(null);
+	/** Re-login: the login a new session is being entered for. */
+	relogin = $state<ReloginForm | null>(null);
+	reloginError = $state<string | null>(null);
 
 	constructor(
 		private readonly org: () => string | null | undefined,
@@ -100,6 +107,45 @@ export class VaultNamesState {
 			this.notify(`Added ${(entry as LoginVaultEntry).label ?? f.domain}. Its first sign-in stores the session.`);
 		} catch (err) {
 			this.loginError = errorText(err);
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	openRelogin(id: string): void {
+		this.relogin = { id, username: "", password: "", cookies: "" };
+		this.reloginError = null;
+	}
+
+	editRelogin(patch: Partial<Omit<ReloginForm, "id">>): void {
+		if (this.relogin) this.relogin = { ...this.relogin, ...patch };
+		this.reloginError = null;
+	}
+
+	closeRelogin(): void {
+		this.relogin = null;
+		this.reloginError = null;
+	}
+
+	/** Seals the new session to the org vault in the browser and sends only the envelope; the form is gone after. */
+	async saveRelogin(): Promise<void> {
+		const org = this.org();
+		const f = this.relogin;
+		if (!org || !f) return;
+		const session = sessionOf(f);
+		if ("error" in session) return void (this.reloginError = session.error);
+		this.busy = f.id;
+		try {
+			const loose = api as unknown as LooseSession;
+			const entry = (await withSealed(
+				(fresh) => sealForOrg(org, session.json, { fresh }),
+				async (sealed) => await unwrap(loose.POST("/v1/vault/logins/{id}/session", { params: { path: { id: f.id } }, body: { sealed, ...(session.expiresAt ? { expiresAt: session.expiresAt } : {}) } })),
+			)) as LoginVaultEntry;
+			this.logins = this.logins.map((l) => (l.id === entry.id ? entry : l));
+			this.relogin = null;
+			this.notify(`Signed in to ${entry.label ?? entry.domain} again`);
+		} catch (err) {
+			this.reloginError = errorText(err);
 		} finally {
 			this.busy = null;
 		}

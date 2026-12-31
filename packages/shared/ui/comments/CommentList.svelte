@@ -25,10 +25,15 @@
 		/** The comment whose words are being changed: `editor` is drawn in their place. */
 		editing?: string | null;
 		editor?: Snippet<[CommentItem]>;
+		/** A reaction pressed on a comment of a `thread` (it toggles the reader's); with it, each comment offers 👍. */
+		onreact?: (id: string, reaction: string) => void;
+		/** "Make item" on a comment of a `thread`: an item from its words. */
+		onmakeitem?: (id: string) => void;
 		class?: string;
 	}
 
-	let { comments, variant = "thread", onreply, ondelete, onedit, editing = null, editor, class: klass = "" }: Props = $props();
+	let { comments, variant = "thread", onreply, ondelete, onedit, editing = null, editor, onreact, onmakeitem, class: klass = "" }: Props = $props();
+	const reactionsOf = (c: CommentItem) => c.reactions ?? (onreact ? [{ id: "thumbs-up", icon: "thumbs-up" as const, label: "Thumbs up", count: 0 }] : []);
 
 	const who = (c: CommentItem) => (c.agent ? "Agent" : c.author || "Someone");
 	const link = "self-start border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) hover:text-fg hover:underline";
@@ -48,6 +53,22 @@
 					</span>
 					{#if editing === c.id && editor}{@render editor(c)}{:else if c.text}<p class="m-0 whitespace-pre-wrap break-words text-(length:--text-md)/(--lh) text-fg">{c.text}</p>{/if}
 					{#if c.attachments.length}<div class="pt-1"><CommentAttachments items={c.attachments} /></div>{/if}
+					{#if reactionsOf(c).length || onmakeitem}
+						<div class="p-comment-actions" data-comment-actions>
+							{#each reactionsOf(c) as r (r.id)}
+								<button
+									type="button"
+									class={["p-react", r.mine && "on"]}
+									aria-pressed={!!r.mine}
+									aria-label="{r.label}{r.count ? `, ${r.count}` : ''}"
+									disabled={!onreact}
+									data-comment-react={r.id}
+									onclick={() => onreact?.(c.id, r.id)}><Icon name={r.icon} class="p-i sm" />{#if r.count}{r.count}{/if}</button
+								>
+							{/each}
+							{#if onmakeitem}<button type="button" class="p-tbtn" data-comment-make-item onclick={() => onmakeitem(c.id)}><Icon name="circle-dot" class="p-i sm" />Make item</button>{/if}
+						</div>
+					{/if}
 				</div>
 			</div>
 		{/each}

@@ -4,7 +4,8 @@
 	 * messages (`.p-msg`), handover lines between them, shared chat summaries as cards, the turn in progress, and the
 	 * composer at the foot with "To the agent / To the team". Stateless: `ItemConversation` and `ComposerState` hold it.
 	 */
-	import type { Snippet } from "svelte";
+	import type { ComponentProps, Snippet } from "svelte";
+	import { plural } from "@yard/shared";
 	import { Alert, Avatar, Button, EmptyState, Icon, Segmented, Skeleton, Spinner } from "@yard/shared/ui";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { referenceChipOf } from "#lib/chat/message-mentions.ts";
@@ -18,7 +19,7 @@
 	import type { Audience, StreamEntry } from "./conversation.svelte.ts";
 	import ItemRunCard from "./ItemRunCard.svelte";
 	import RefHover from "#lib/shell/chip/RefHover.svelte";
-	import { getShellState } from "#lib/shell/shell.svelte.ts";
+
 
 	interface Props {
 		entries: StreamEntry[];
@@ -58,6 +59,8 @@
 		onsend: () => void;
 		files?: { query: string; groups: FileFinderGroup[]; loading?: boolean; onquery: (q: string) => void; onpick: (path: string) => void } | null;
 		objects?: { query: string; items: ComposerObject[]; loading?: boolean; onquery: (q: string) => void; onpick: (obj: ComposerObject) => void } | null;
+		/** The model picker in the composer: shown while the message goes to the agent. */
+		model?: ComponentProps<typeof Composer>["model"];
 		/** Over the stream: the storage box, plan summary, outputs. */
 		head?: Snippet;
 		phone?: boolean;
@@ -68,10 +71,9 @@
 		onfollowup?: (card: RunCardView) => void;
 	}
 
-	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", me = null, fileHref, workspaceId = null, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, head, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent"), onfollowup }: Props = $props();
-	// The project's Composer mod off (plan 05): read only. No shell (the catalog): on.
-	const shellFrame = getShellState()?.frame ?? null;
-	const composerOff = $derived(shellFrame ? !shellFrame.parts.composer : false);
+	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", me = null, fileHref, workspaceId = null, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, model = null, head, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent"), onfollowup }: Props = $props();
+	// The composer is always on (spec D5).
+	const composerOff = false;
 
 	let unfolded = $state(false); // ui-state: "n earlier" was opened
 	let log = $state<HTMLElement | null>(null); // ui-state: the scrolled log, kept at its end as entries come
@@ -136,7 +138,7 @@
 								{#if entry.kind === "turn" && entry.role === "user"}<span class="p-c3">to {agentName}</span>{/if}
 								{#if entry.kind === "message" && entry.agent}<span class="p-c3">{entry.agent}</span>{/if}
 								<span class="p-c3">{clockTime(entry.at)}</span>
-								{#if entry.kind === "turn" && entry.steps > 0}<span class="p-c3">· {entry.steps} steps</span>{/if}
+								{#if entry.kind === "turn" && entry.steps > 0}<span class="p-c3">· {plural(entry.steps, "step")}</span>{/if}
 							</div>
 							<div class="text">{@html html(entry.text)}</div>
 							{#if entry.kind === "turn" && entry.card}
@@ -178,6 +180,7 @@
 		{placeholder}
 		{files}
 		{objects}
+		model={audience === "agent" ? model : null}
 		compact={phone}
 		label={audience === "agent" ? `Message to ${agentName}` : "Message to the team"}
 		submitLabel={audience === "agent" ? "Send" : "Post"}
@@ -199,6 +202,15 @@
 				/>
 				<span class="p-c3 hint">{audience === "agent" ? "Queues a turn on your account" : "People only: no turn"}</span>
 			</div>
+		{/snippet}
+		{#snippet tools()}
+			{#if phone}
+				<!-- A phone takes a photo straight into the message. -->
+				<label class="p-btn ghost sm photo" title="Add photo" data-conv-photo>
+					<Icon name="image-plus" class="p-i" />
+					<input type="file" accept="image/*" capture="environment" aria-label="Add photo" onchange={(e) => { const list = e.currentTarget.files; if (list?.length) composer.onfiles([...list]); e.currentTarget.value = ""; }} />
+				</label>
+			{/if}
 		{/snippet}
 	</Composer>
 	{/if}
@@ -283,6 +295,18 @@
 	}
 	.phone .hint {
 		display: none;
+	}
+	.photo {
+		position: relative;
+		min-width: 44px;
+		min-height: 44px;
+		justify-content: center;
+	}
+	.photo input {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		cursor: pointer;
 	}
 	.phone :global(.foot) {
 		margin: 0 var(--s2) var(--s2);

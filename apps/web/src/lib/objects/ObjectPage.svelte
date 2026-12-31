@@ -9,7 +9,7 @@
 	import { AvatarStack, Breadcrumbs, Icon, IconButton, ViewRawToggle, type Crumb } from "@yard/shared/ui";
 	import ObjectMenu from "./ObjectMenu.svelte";
 	import RawView from "./RawView.svelte";
-	import { saveLabel, type ObjectMenuId, type ObjectSaveState } from "./object-page.svelte.ts";
+	import { rawCrumbs, saveLabel, type ObjectMenuId, type ObjectSaveState } from "./object-page.svelte.ts";
 	import type { RawEditState } from "./raw.svelte.ts";
 
 	interface Props {
@@ -39,13 +39,16 @@
 
 	let { crumbs, raw = null, bundleName = "", viewAs, save = null, saveTip, people = [], comments = null, actions, menu = [], menuLabel, onmenu, aside, asideLabel = "Comments", children }: Props = $props();
 
+	// In Raw the crumbs go on to the open file in the bundle.
+	const shownCrumbs = $derived(raw?.raw ? rawCrumbs(crumbs, raw.path) : crumbs);
+
 	const saved = $derived(save ? saveLabel(save) : null);
 	const isRaw = $derived(!!raw?.raw);
 </script>
 
 <div class="object-page" data-object-page={isRaw ? "raw" : "view"}>
 	<div class="p-main-head head">
-		<div class="where"><Breadcrumbs items={crumbs} label="Location" /></div>
+		<div class="where"><Breadcrumbs items={shownCrumbs} label="Location" /></div>
 		{#if raw}
 			<ViewRawToggle class="sm" raw={raw.raw} keys="⌥R" disabled={!raw.objectId} onchange={(on) => void raw.toggle(on)} />
 		{/if}
@@ -63,7 +66,7 @@
 			{#if menu.length && onmenu}<ObjectMenu offered={menu} label={menuLabel} onselect={onmenu} />{/if}
 		</div>
 	</div>
-	<div class="phone-where"><Breadcrumbs items={crumbs} label="Location" /></div>
+	<div class="phone-where"><Breadcrumbs items={shownCrumbs} label="Location" /></div>
 	<div class="body">
 		{#if raw && isRaw}
 			<RawView {raw} name={bundleName} {viewAs} />

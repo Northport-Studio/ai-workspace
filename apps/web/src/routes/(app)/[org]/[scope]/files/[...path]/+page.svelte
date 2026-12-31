@@ -8,7 +8,16 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { BUNDLE_KINDS, kindOfBundleName } from "@yard/shared/objects";
-	import { Button, Modal, Segmented } from "@yard/shared/ui";
+	import { Button, Icon, IconButton, Modal, Segmented, type Selection } from "@yard/shared/ui";
+	import FilesToolbar from "#lib/files/FilesToolbar.svelte";
+	import { inYard, metaFileOf, storageRows } from "#lib/files/meta-file.ts";
+	import { folderCount, folderSummary, treeRows } from "#lib/files/peek.ts";
+	import { FolderPeek } from "#lib/files/peek.svelte.ts";
+	import { objectGroups, ProjectObjects } from "#lib/files/project-objects.svelte.ts";
+	import { FileProvenance } from "#lib/files/provenance.svelte.ts";
+	import { nameParts, renameHint } from "#lib/files/rename.ts";
+	import { folderSync, syncMachines, syncStatus } from "#lib/files/sync.ts";
+	import { ProjectCopies } from "#lib/files/sync.svelte.ts";
 	import FileInspector from "#lib/files/FileInspector.svelte";
 	import FilesCanvasView from "#lib/files/FilesCanvasView.svelte";
 	import FilesCollection from "#lib/files/FilesCollection.svelte";
@@ -71,6 +80,7 @@
 	import { askContext } from "#lib/ask/ask-context.svelte.ts";
 	import { FILES_ASK_SOURCE, filesAskChips } from "#lib/files/ask-feed.ts";
 	import { fileSlotContext } from "#lib/files/file-views.ts";
+	import { syncFeedbackFileView } from "#lib/feedback/file-view.ts";
 	import SlotHost from "#lib/views/slots/SlotHost.svelte";
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 
@@ -100,20 +110,62 @@
 	const thumbs = new ThumbsState();
 	const columns = new ColumnsState(projectId, () => folderPath, () => folder.showHidden);
 
-	/** The inspector's entry: the one selected (several selected show their count). */
+	// Folders looked into without opening them (A6): their few words, their counts, their entries expanded in place.
+	const peek = new FolderPeek(projectId);
+	const listRows = $derived(treeRows(folder.rows, peek.expanded, peek.children, folder.showHidden, folder.sort));
+	$effect(() => {
+		if (!project) return;
+		const paths = [...folder.rows, ...root.all].filter((row) => row.dir && !row.bundle).map((row) => row.path);
+		untrack(() => void peek.want(paths));
+	});
+	const summaryOf = (row: FolderRow) => (peek.children[row.path] ? folderSummary(peek.children[row.path]!, folder.showHidden) : null);
+	// The project's machines (DM·sync): one read gives the Sync column, the toolbar's line and "Synced to".
+	const copies = new ProjectCopies(projectId);
+	$effect(() => {
+		if (project) void copies.load(root.all[0]?.path ?? folder.all[0]?.path ?? null);
+	});
+	const sync = $derived(folderSync(copies.copies));
+	// The column's "Yard objects" and its items to drop files on.
+	const objects = new ProjectObjects(projectId);
+	$effect(() => {
+		if (project) void objects.load();
+	});
+	// The page's own: whether the inspector shows beside the list (the head's toggle).
+	let inspectorOn = $state(true); // ui-state: the head's Inspector toggle
+
+	/** The inspector's entry: the one selected (several selected show their count); one under an expanded folder too. */
 	const target = $derived.by((): FolderRow | null => {
 		const ids = folder.selection.ids;
-		return ids.length === 1 ? (folder.all.find((row) => row.path === ids[0]) ?? null) : null;
+		return ids.length === 1 ? (folder.all.find((row) => row.path === ids[0]) ?? peek.rowOf(ids[0]!)) : null;
 	});
 	const inspector = new FileInspectorState(projectId, () => target, { notify });
-	// The mods' views for the entry (the `files.view` slot), under the inspector's comments.
-	const slotContext = $derived(fileSlotContext(target, project?.id ?? null));
-	// Ask looks at the selection, or the open folder (A15).
+	// The mods' views for the entry (the `files.view` slot), under the inspector's comments; Feedback's own (core) while it is on.
 	$effect(() => {
-		const picked = folder.selected.map((path) => ({ path, dir: folder.all.find((row) => row.path === path)?.dir ?? false }));
-		const chips = view.view === "folder" ? filesAskChips(picked, folderPath || null) : [];
+		const on = !shell?.frame.featuresOff.has("feedback");
+		untrack(() => syncFeedbackFileView(on));
+		return () => untrack(() => syncFeedbackFileView(false));
+	});
+	const slotContext = $derived(fileSlotContext(target, project?.id ?? null));
+	// Recent, Starred and Tray select their tiles (A14); the selection is the page's, gone when the list changes.
+	let collectionPick = $state<Selection>({ ids: [], anchor: null, cursor: null }); // ui-state: the tiles picked in a gathered list
+	$effect(() => {
+		void view.view;
+		collectionPick = { ids: [], anchor: null, cursor: null };
+	});
+	// Ask looks at the selection, or the open folder (A15); in Recent, Starred and Tray at the tiles picked.
+	$effect(() => {
+		const inList = view.view === "recent" || view.view === "starred" || view.view === "tray";
+		const picked = inList ? collectionPick.ids.map((path) => ({ path, dir: false })) : folder.selected.map((path) => ({ path, dir: (folder.all.find((row) => row.path === path) ?? peek.rowOf(path))?.dir ?? false }));
+		const chips = view.view === "folder" ? filesAskChips(picked, folderPath || null) : inList ? filesAskChips(picked, null) : [];
 		return untrack(() => askContext.set(FILES_ASK_SOURCE, chips));
 	});
+	// Where the selected file came from and where it went (A9): its object's makers and the items it is attached to.
+	const provenance = new FileProvenance(() => slug || null, () => fileObject);
+	$effect(() => {
+		void fileObject;
+		untrack(() => void provenance.load());
+	});
+	const metaFile = $derived(target && !target.dir ? metaFileOf(target.path) : null);
 	// All versions (A34), over the inspector's last five: the path whose history is open.
 	let allVersionsOf = $state<string | null>(null);
 	const allVersions = new DocHistoryState(projectId, () => allVersionsOf, { notify });
@@ -324,6 +376,7 @@
 	function onnew(kind: NewKind) {
 		if (kind === "folder") void folder.newFolder();
 		else if (kind === "upload") uploadInput?.click();
+		else if (kind === "repo") void goto(`/${slug}/${scope}/settings/repos`);
 		else void goto(`/${slug}/${scope}/${APP_OF[kind]}?new=1&in=${encodeURIComponent(folderPath)}`);
 	}
 
@@ -345,7 +398,8 @@
 	function onbulk(action: string) {
 		const paths = folder.selected;
 		const rows = folder.all.filter((row) => paths.includes(row.path));
-		if (action === "download") void bulk.download(rows, folderPath, folderName);
+		if (action === "ask") panel?.ask();
+		else if (action === "download") void bulk.download(rows, folderPath, folderName);
 		else if (action === "copy") void bulk.copyPaths(paths);
 		else if (action === "attach") bulk.chooseItem(paths);
 		else if (action === "trash") void folder.trash(paths).then(() => trash.load());
@@ -371,6 +425,37 @@
 	const folderName = $derived(folderPath.split("/").pop() || (project?.name ?? "Files"));
 	const thumb = (row: FolderRow) => thumbs.of(projectId(), row.path);
 	const visible = (row: FolderRow) => thumbs.want(projectId(), row.path, row.name);
+	// The column's head, objects, machines and org (A6).
+	const repoBySlug = $derived(new Map(repos.repos.map((r) => [repoFolder(r.repo.slug), r.branch])));
+	const sideMore = $derived({
+		onsearch: project ? () => void find.show() : undefined,
+		onnewfolder: project && view.view === "folder" ? () => void folder.newFolder() : undefined,
+		starredCount: starredPaths.size,
+		folderCounts: Object.fromEntries(root.all.filter((row) => row.dir && peek.children[row.path]).map((row) => [href(row.path), folderCount(peek.children[row.path]!, folder.showHidden)])),
+		objects: project && objects.loaded ? objectGroups(objects.objects, repos.repos.length, (app) => `/${slug}/${scope}/${app}`, `/${slug}/${scope}/settings/repos`) : [],
+		yardPath: project ? `${project.key ?? project.name}/.yard` : undefined,
+		items: objects.items.map((item) => ({ ...item, href: `/${slug}/${scope}/items/${encodeURIComponent(item.key)}` })),
+		ondropitem: (item: { id: string; key: string; title: string }, paths: string[]) => void bulk.attachPaths(item, paths),
+		machines: syncMachines(copies.copies),
+		manageHref: `/${slug}/settings/machines`,
+		orgName: project ? (org.org?.name ?? null) : null,
+		orgHref: project ? filesHref(slug, "all", "") : null,
+		orgProjects: scopes.loaded ? Math.max(0, scopes.projects.length - 1) : null,
+	});
+	const hint = $derived({
+		links: [
+			{ label: "Docs", href: `/${slug}/${scope}/docs` },
+			{ label: "Prototypes", href: `/${slug}/${scope}/prototypes` },
+			{ label: "Items", href: `/${slug}/${scope}/items` },
+			{ label: "Automations", href: `/${slug}/${scope}/automations` },
+			{ label: "Repos", href: `/${slug}/${scope}/settings/repos` },
+		],
+	});
+	const renamingHint = $derived.by(() => {
+		const at = folder.renaming?.path;
+		const row = at ? folder.all.find((r) => r.path === at) : null;
+		return row ? renameHint(nameParts(row.name, row.dir)) : null;
+	});
 
 	function onkeydown(event: KeyboardEvent) {
 		if (view.view !== "folder" || !project) return;
@@ -405,6 +490,9 @@
 	{#if project && view.view === "folder"}
 		<Segmented items={FILES_VIEW_ITEMS} value={mode.mode} onchange={(value) => mode.set(value)} size="sm" role="radio" compact label="View" />
 		<NewMenu folder={folderName} disabled={folder.busy} {onnew} />
+		{#if !viewport.phone && mode.mode !== "columns"}
+			<IconButton label="Inspector" toggle active={inspectorOn} onclick={() => (inspectorOn = !inspectorOn)} data-files-inspector-toggle><Icon name="panel-right" size="sm" /></IconButton>
+		{/if}
 		<input bind:this={uploadInput} type="file" multiple hidden onchange={(e) => {
 			upload(e.currentTarget.files);
 			e.currentTarget.value = "";
@@ -437,6 +525,13 @@
 		onconfirm={() => void inspector.history.restore().then(() => folder.load())}
 		oncancel={() => inspector.history.cancelRestore()}
 		{onclose}
+		org={slug}
+		madeBy={provenance.madeBy}
+		attachedTo={provenance.attachedTo}
+		meta={metaFile}
+		rawHref={metaFile && inspector.row ? `${href(inspector.row.path)}?edit` : null}
+		storage={inspector.row && inYard(inspector.row.path) ? storageRows(project?.key ?? project?.name ?? "project") : null}
+		onattach={() => inspector.row && bulk.chooseItem([inspector.row.path])}
 		comments={fileObject ? fileThreads : undefined}
 		views={slotContext && viewRegistry.forSlot("files.view").length ? fileViews : undefined}
 	/>
@@ -470,6 +565,7 @@
 	trayHref={project ? href("~tray") : null}
 	{trayCount}
 	phone={viewport.phone}
+	more={sideMore}
 	{actions}
 >
 	{#if project === undefined}
@@ -539,7 +635,16 @@
 	{:else if view.view === "conflicts"}
 		<ConflictsView rows={conflictList} href={(id) => `${href("~conflicts")}?id=${encodeURIComponent(id)}`} loading={!conflicts?.loaded} error={conflicts?.error ?? null} />
 	{:else if view.view === "recent" || view.view === "starred" || view.view === "tray"}
-		<FilesCollection kind={view.view} rows={collection} loading={view.view === "starred" && !shell?.pins.loaded} onremove={view.view === "tray" ? (row) => tray.remove({ kind: "file", id: row.id }) : undefined} />
+		<FilesCollection
+			kind={view.view}
+			rows={collection}
+			loading={view.view === "starred" && !shell?.pins.loaded}
+			selection={collectionPick}
+			onselectionchange={(s) => (collectionPick = s)}
+			thumb={(row) => thumbs.of(projectId(), row.id)}
+			onvisible={(row) => thumbs.want(projectId(), row.id, row.name)}
+			onremove={view.view === "tray" ? (row) => tray.remove({ kind: "file", id: row.id }) : undefined}
+		/>
 	{:else if view.view === "trash"}
 		<TrashView
 			rows={trash.rows}
@@ -581,10 +686,28 @@
 	{:else}
 		<div class={["split", { phone: viewport.phone }]} data-files-view={mode.mode}>
 			<div class="main">
+				{#if mode.mode !== "canvas"}
+					<FilesToolbar
+						filter={folder.filter}
+						sort={folder.sort}
+						showHidden={folder.showHidden}
+						hidden={folder.hidden}
+						selected={folder.selected.length}
+						total={folder.rows.length}
+						truncated={folder.listing?.truncated ?? false}
+						renameHint={renamingHint}
+						{sync}
+						syncText={syncStatus(copies.copies)}
+						onfilter={(value) => folder.setFilter(value)}
+						onsort={(key) => folder.setSort(key)}
+						ontogglehidden={() => folder.toggleHidden()}
+					/>
+				{/if}
 				{#if mode.mode === "grid"}
 					<FilesGrid
 						rows={folder.rows}
 						selection={folder.selection}
+						{sync}
 						{thumb}
 						renaming={folder.renaming}
 						busy={folder.busy}
@@ -600,22 +723,25 @@
 					<FilesCanvasView rows={folder.rows} selection={folder.selection} {thumb} onselectionchange={(s) => folder.select(s)} onopen={open} onvisible={visible} />
 				{:else}
 					<FilesTable
-						rows={folder.rows}
+						rows={listRows}
 						selection={folder.selection}
 						sort={folder.sort}
 						filter={folder.filter}
 						showHidden={folder.showHidden}
-						hidden={folder.hidden}
 						loading={folder.loading}
 						busy={folder.busy}
 						error={folder.error}
-						truncated={folder.listing?.truncated ?? false}
 						empty={folder.empty}
 						href={rowHref}
+						expanded={peek.expanded}
+						summary={summaryOf}
+						{sync}
+						repoOf={(row) => (repoBySlug.has(row.path) ? { branch: repoBySlug.get(row.path) ?? null } : null)}
+						hint={folderPath === "" && folder.hidden > 0 ? hint : null}
 						renaming={folder.renaming}
 						onselectionchange={(s) => folder.select(s)}
 						onsort={(key) => folder.setSort(key)}
-						onfilter={(value) => folder.setFilter(value)}
+						ontoggle={(path) => void peek.toggle(path)}
 						ontogglehidden={() => folder.toggleHidden()}
 						ontrash={() => void folder.trash().then(() => trash.load())}
 						onclear={() => folder.clearSelection()}
@@ -626,7 +752,9 @@
 				{/if}
 				{#if mode.mode !== "list" && folder.selected.length > 1}{@render bulkbar()}{/if}
 			</div>
-			{#if folder.selected.length}
+			{#if !inspectorOn && !viewport.phone}
+				<!-- The head's Inspector toggle is off: the list takes the width. -->
+			{:else if folder.selected.length}
 				{@render insp(() => folder.clearSelection())}
 			{:else if openRepo}
 				<RepoInspector
@@ -655,6 +783,11 @@
 {#snippet bulkbar()}
 	<BulkBar {bulk} count={folder.selected.length} busy={folder.busy} onaction={onbulk} onclear={() => folder.clearSelection()} />
 {/snippet}
+
+{#if folder.selected.length < 2 || view.view !== "folder"}
+	<!-- The item finder without the bar: Attach to an item… from the inspector, files dropped on nothing. -->
+	<BulkBar {bulk} count={0} bar={false} onaction={() => {}} onclear={() => {}} />
+{/if}
 
 <UploadProgress entries={uploads.entries} progress={uploads.progress} active={uploads.active} oncancel={(id) => uploads.cancel(id)} onretry={(id) => uploads.retry(id)} ondismiss={(id) => uploads.dismiss(id)} onclear={() => uploads.clear()} />
 <FilePicker picker={fileComments.picker} />

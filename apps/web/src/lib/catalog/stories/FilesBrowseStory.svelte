@@ -12,7 +12,7 @@
 	import { fileSlotContext } from "#lib/files/file-views.ts";
 	import { ViewRenderer, type ViewHost } from "@yard/shared/ui";
 	import { normalizeView } from "@yard/shared/view";
-	import FEEDBACK_FILE_VIEW from "../../../../../../mods/feedback/views/file.json";
+	import FEEDBACK_FILE_VIEW from "#lib/feedback/views/file.json";
 
 	/* Fixtures for the Files views (A7, A8, A9, A34): one folder of a project, its images' thumbnails, a doc's versions. */
 	let { kind = "FilesGrid", renaming = false, state = "doc" }: { kind?: string; renaming?: boolean; state?: string } = $props();

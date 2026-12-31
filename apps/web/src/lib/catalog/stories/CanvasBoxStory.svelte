@@ -167,7 +167,7 @@
 		{:else if a.state === "viewer"}
 			<CommentThread comments={[{ id: "c4", author: "Hannah Lee", when: "1h ago", text: "Viewers read threads but do not answer.", state: "open" as const, replies: [], attachments: [] }]} draft="" ondraft={none} onreply={none} />
 		{:else}
-			<CommentThread {comments} canWrite draft={draft} ondraft={(v) => (draft = v)} onreply={() => (draft = "")} onresolve={none} ondelete={none} />
+			<CommentThread {comments} canWrite draft={draft} ondraft={(v) => (draft = v)} onreply={() => (draft = "")} onresolve={none} ondelete={none} oncopylink={none} onmakeitem={none} onmute={none} onreact={none} />
 		{/if}
 	</div>
 {:else if kind === "CommentList"}

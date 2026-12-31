@@ -161,3 +161,9 @@ export function withTemplate(draft: Draft, template: ProjectTemplate | null): Dr
 export function toggle<T>(list: readonly T[], value: T, on: boolean): T[] {
 	return on ? (list.includes(value) ? [...list] : [...list, value]) : list.filter((v) => v !== value);
 }
+
+/** Whether an org repo matches the attach picker's search: its name or `owner/name`, any case. */
+export function repoMatches(repo: Pick<RepoRow, "name" | "fullName">, query: string): boolean {
+	const q = query.trim().toLowerCase();
+	return !q || repo.name.toLowerCase().includes(q) || repo.fullName.toLowerCase().includes(q);
+}

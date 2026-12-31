@@ -6,7 +6,7 @@ import ObjectChipStory from "./ObjectChipStory.svelte";
 import RunCardStory from "./RunCardStory.svelte";
 
 const section = "objects";
-const OBJECT_TYPES = ["issue", "doc", "file", "message", "prototype", "person", "run", "test", "canvas", "flow", "app", "photo"];
+const OBJECT_TYPES = ["issue", "doc", "file", "folder", "message", "channel", "prototype", "screen", "person", "agent", "run", "branch", "paragraph", "test", "canvas", "flow", "app", "photo"];
 const AGENTS = ["claude", "codex", "cursor", "grok", "zed"];
 
 const stories: Story[] = [
@@ -26,8 +26,10 @@ const stories: Story[] = [
 			selected: { control: "boolean" },
 			removable: { control: "boolean" },
 			show: { control: "select", options: ["", "hover", "pressed", "focus"] },
+			size: { control: "select", options: ["md", "lg"] },
+			dragging: { control: "boolean", label: "Being dragged" },
 		},
-		args: { type: "issue", id: "YRD-128", title: "Fix the sync badge", state: "ok", project: "", hue: 3, selected: false, removable: false, show: "" },
+		args: { type: "issue", id: "YRD-128", title: "Fix the sync badge", state: "ok", project: "", hue: 3, selected: false, removable: false, show: "", size: "md", dragging: false },
 		presets: {
 			Default: {},
 			"Other project": { project: "OPS", hue: 5 },
@@ -36,6 +38,14 @@ const stories: Story[] = [
 			Archived: { state: "archived" },
 			Loading: { state: "loading", id: "" },
 			Removable: { removable: true, type: "doc", id: "", title: "Launch plan" },
+			Large: { size: "lg" },
+			Dragging: { size: "lg", dragging: true },
+			Agent: { type: "agent", id: "", title: "Claude" },
+			Folder: { type: "folder", id: "", title: "assets/logo" },
+			Channel: { type: "channel", id: "", title: "design" },
+			Branch: { type: "branch", id: "", title: "fix/sync-badge" },
+			Paragraph: { type: "paragraph", id: "", title: "Launch plan ¶ Rollout" },
+			Screen: { type: "screen", id: "", title: "Checkout · Payment" },
 		},
 	}),
 	defineStory({

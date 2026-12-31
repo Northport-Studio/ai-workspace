@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { ProjectTemplate } from "@yard/shared/contract";
-import { blankDraft, blocker, counts, countsLine, deriveKey, keyProblem, laterRepos, nextFreeKey, suggestedKey, toInput, withTemplate, type Draft } from "./new-project.ts";
+import { blankDraft, blocker, counts, countsLine, deriveKey, keyProblem, laterRepos, nextFreeKey, repoMatches, suggestedKey, toInput, withTemplate, type Draft } from "./new-project.ts";
 
 const template = (over: Partial<ProjectTemplate> = {}): ProjectTemplate => ({
 	id: "t1",
@@ -84,5 +84,15 @@ describe("the draft", () => {
 		expect(withTemplate(draft, null).parts).toEqual(["items", "docs", "files", "channel"]);
 		expect(laterRepos(t)).toEqual([{ kind: "new", name: "gull" }]);
 		expect(laterRepos(null)).toEqual([]);
+	});
+});
+
+describe("repoMatches", () => {
+	const repo = { name: "ferry-api", fullName: "north/ferry-api" };
+	test("an empty search matches every repo", () => expect(repoMatches(repo, "  ")).toBe(true));
+	test("matches the name or owner/name, any case", () => {
+		expect(repoMatches(repo, "FERRY")).toBe(true);
+		expect(repoMatches(repo, "north/")).toBe(true);
+		expect(repoMatches(repo, "shed")).toBe(false);
 	});
 });

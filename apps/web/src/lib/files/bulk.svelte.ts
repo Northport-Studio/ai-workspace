@@ -26,6 +26,7 @@ export interface ItemChoice {
 }
 
 export const BULK_ACTIONS = (busy: boolean): BulkAction[] => [
+	{ id: "ask", label: "Ask about these", icon: "bot" },
 	{ id: "download", label: "Download zip", icon: "download", disabled: busy },
 	{ id: "copy", label: "Copy paths", icon: "copy" },
 	{ id: "attach", label: "Attach to item", icon: "paperclip", disabled: busy },
@@ -132,6 +133,13 @@ export class FilesBulk {
 		} finally {
 			if (seq === this.#seq) this.choicesLoading = false;
 		}
+	}
+
+	/** Files dropped on an item (the column's item rows): attached to it straight away, no finder. */
+	attachPaths(item: ItemChoice, paths: readonly string[]): Promise<boolean> {
+		if (!paths.length) return Promise.resolve(false);
+		this.#paths = [...paths];
+		return this.attach(item);
 	}
 
 	/** Attaches the remembered files to `item`; the notice's Undo takes back the links made now. */

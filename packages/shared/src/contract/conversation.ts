@@ -77,6 +77,10 @@ export const ConversationPatch = z
 	.meta({ id: "ConversationPatch" });
 export type ConversationPatch = z.infer<typeof ConversationPatch>;
 
+/** My own settings in a conversation (Notifications in the channel menu): muted mutes its unread counts and alerts. */
+export const ConversationMePatch = z.object({ muted: z.boolean() }).meta({ id: "ConversationMePatch" });
+export type ConversationMePatch = z.infer<typeof ConversationMePatch>;
+
 export const AddConversationAgentBody = z.object({ agentAccountId: z.string() }).meta({ id: "AddConversationAgentBody" });
 export const ConversationAgentList = z.object({ agents: z.array(ConversationAgent) }).meta({ id: "ConversationAgentList" });
 
@@ -120,6 +124,8 @@ export const PostMessageBody = z
 		attachments: z.array(z.string().max(1000)).max(20).default([]),
 		threadRootId: z.string().optional(),
 		alsoInChannel: z.boolean().default(false),
+		/** The composer's model picker: the writer's agent account an `@agent` in this message goes to (else their active one). */
+		agentAccountId: z.string().optional(),
 	})
 	.refine((body) => body.body.trim() !== "" || body.attachments.length > 0, "A message needs text or a file.")
 	.meta({ id: "PostMessageBody" });

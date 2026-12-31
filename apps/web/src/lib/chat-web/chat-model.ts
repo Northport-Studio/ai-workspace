@@ -2,6 +2,7 @@
  * Chat web (plan W36, spec 2.9): what the page draws, worked out from the org's conversations and one conversation's
  * messages. Pure: the system (`chat.svelte.ts`) feeds it, the tests run it without a browser.
  */
+import { AGENT_HANDLES, agentHandlesIn } from "@yard/shared";
 import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
 
 /** A project as the sidebar colours its channels. */
@@ -18,6 +19,8 @@ export interface ChatAgent {
 	accountId: string;
 	provider: string;
 	label: string;
+	/** The account's own name ("Henrik's Max"), for the model picker. */
+	account?: string;
 }
 
 export type SectionId = "org" | "project" | "dm" | "agents";
@@ -141,6 +144,19 @@ export function headTitle(c: Pick<ConversationDto, "kind" | "name">): string {
 export function composerPlaceholder(c: Pick<ConversationDto, "kind" | "name">, thread = false): string {
 	if (thread) return "Reply in thread";
 	return c.kind === "channel" || c.kind === "project" ? `Message #${c.name}` : `Message ${c.name}`;
+}
+
+/**
+ * The composer's hint when the text `@`s an agent (round-3 chat): in a channel the agent gets it as a task, in a
+ * thread or a DM as a question; the files go with it. Null when no agent is named.
+ */
+export function agentHint(c: Pick<ConversationDto, "kind">, text: string, files: number, thread = false): string | null {
+	const provider = agentHandlesIn(text)[0];
+	if (!provider) return null;
+	const handle = AGENT_HANDLES.find((a) => a.provider === provider)?.handle ?? provider;
+	const what = c.kind === "channel" && !thread ? "a task" : "a question";
+	const withFiles = files === 0 ? "" : files === 1 ? ", with the file" : files === 2 ? ", with both files" : `, with ${files} files`;
+	return `@${handle} gets this as ${what}${withFiles}`;
 }
 
 /** ↑ in an empty composer edits my last message (a keydown seen before the composer's own). */

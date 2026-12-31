@@ -23,10 +23,11 @@
 		flex: 1;
 		min-width: 0;
 		overflow: auto;
-		padding: 24px 32px 48px;
+		/* PeopleSection (.p-settings) pads itself; the page only adds room below. */
+		padding: 0 0 24px;
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: 0;
 		max-width: 920px;
 		width: 100%;
 		margin: 0 auto;
@@ -35,6 +36,16 @@
 		display: flex;
 		align-items: baseline;
 		gap: 10px;
+		min-width: 0;
+		padding: 24px 24px 0;
+	}
+	@media (max-width: 600px) {
+		.head {
+			padding: 16px 16px 0;
+		}
+		.page :global(.p-settings) {
+			padding-inline: 16px;
+		}
 	}
 	.head h1 {
 		margin: 0;

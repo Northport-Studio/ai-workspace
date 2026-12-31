@@ -75,6 +75,38 @@ describe("RunsOverview", () => {
 		expect(calls.saved[0]).toMatchObject({ app: "runs", layout: "dashboard", pinnedToSidebar: true, starred: false, query: { q: "range:7d kind:agent" } });
 		expect(o.exportUrl()).toContain("kind=agent");
 	});
+
+	test("Runs on reads the runs there; a status narrows the recent runs; View all shows past twelve; admins read minutes and loads", async () => {
+		const queries: unknown[] = [];
+		const many = Array.from({ length: 15 }, (_, i) => run(`r${i}`, { status: i < 2 ? "running" : i < 5 ? "failed" : "succeeded" }));
+		const { http, calls } = fakeRuns(many);
+		const machine = { id: "m1", name: "gpu-box", kind: "box", online: true } as never;
+		const o = new RunsOverview(
+			{
+				...http,
+				runs: async (org, q) => (queries.push(q), http.runs(org, q)),
+				machines: async () => [machine],
+				load: async () => ({ cpu: 64, mem: 71 }),
+				minutes: async () => ({ period: "2026-12", minutes: 212, boxMinutes: 0, included: 600 }),
+			},
+			() => ({ org: "o", project: null, days: 30, kinds: [], where: "m1", status: "failed", admin: true }),
+			() => NOW,
+		);
+		await o.load();
+		await Promise.resolve();
+		expect(queries[0]).toMatchObject({ machine: "m1" });
+		expect((calls.kpis[0] as { machine?: string }).machine).toBe("m1");
+		expect(o.recent.map((r) => r.id)).toEqual(["r2", "r3", "r4"]);
+		expect(o.running).toBe(2);
+		expect(o.minutes?.included).toBe(600);
+		expect(o.loads.get("m1")).toEqual({ cpu: 64, mem: 71 });
+		expect(o.exportUrl()).toContain("machine=m1");
+		const all = new RunsOverview(http, () => ({ org: "o", project: null, days: 30, kinds: [] }), () => NOW);
+		await all.load();
+		expect([all.recent.length, all.more, all.minutes]).toEqual([12, true, null]);
+		all.toggleExpanded();
+		expect(all.recent.length).toBe(15);
+	});
 });
 
 describe("TestsState", () => {

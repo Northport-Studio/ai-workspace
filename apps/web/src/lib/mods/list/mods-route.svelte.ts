@@ -71,7 +71,7 @@ export class ModsRouteState {
 	get selected() {
 		const list = this.list;
 		if (!list) return null;
-		return list.find(this.picked) ?? list.sections.builtIn[0] ?? list.sections.added[0] ?? null;
+		return list.find(this.picked) ?? list.sections.byYard[0] ?? list.sections.added[0] ?? null;
 	}
 
 	select(id: string | null): void {

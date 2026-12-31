@@ -16,8 +16,8 @@ export interface NameParts {
 }
 
 /**
- * `plan.ydoc` → `plan` + locked `.ydoc`; `notes.md` → `notes` + `.md` (selected out, as in the Finder, but the
- * person may type a new one); a folder or a dotfile → all of it.
+ * `plan.ydoc` → `plan` + locked `.ydoc`; `notes.md` → `notes` + `.md` (shown after the field and kept: "the .md
+ * extension stays"); a folder or a dotfile → all of it.
  */
 export function nameParts(name: string, dir: boolean): NameParts {
 	const kind = dir ? kindOfBundleName(name) : null;
@@ -32,14 +32,19 @@ export function nameParts(name: string, dir: boolean): NameParts {
 }
 
 /**
- * The new name from what was typed: a locked suffix is put back whatever was typed (typing `plan.ydoc` for a doc
- * is not `plan.ydoc.ydoc`); an open one stays unless the text brings its own.
+ * The new name from what was typed: the suffix is put back whatever was typed (typing `plan.ydoc` for a doc is not
+ * `plan.ydoc.ydoc`, `v1.2 cut` for a video is `v1.2 cut.mp4`). Only a name without a suffix is taken whole.
  */
 export function renamed(parts: NameParts, typed: string): string {
 	const text = typed.trim();
-	if (parts.locked) return `${text.endsWith(parts.suffix) ? text.slice(0, -parts.suffix.length) : text}${parts.suffix}`;
 	if (!parts.suffix) return text;
-	return text.includes(".") && text.lastIndexOf(".") > 0 ? text : `${text}${parts.suffix}`;
+	return `${text.endsWith(parts.suffix) ? text.slice(0, -parts.suffix.length) : text}${parts.suffix}`;
+}
+
+/** The rename hint, naming the ending that stays: "Enter to rename · the .mp4 extension stays". */
+export function renameHint(parts: NameParts): string {
+	if (!parts.suffix) return "Enter to rename · Esc to cancel";
+	return `Enter to rename · the ${parts.suffix} ${parts.locked ? "ending" : "extension"} stays`;
 }
 
 const BUNDLE_STEM = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;

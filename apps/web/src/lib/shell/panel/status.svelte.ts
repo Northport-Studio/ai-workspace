@@ -24,6 +24,15 @@ export interface RunLocationOption {
 	hint: string;
 	icon: IconName;
 	online: boolean;
+	/** Pane's `data-loc`, which colours the dot: a person's computer is local, the rest remote. */
+	loc?: "local" | "remote" | "web";
+}
+
+/** How the run location stands (round-3 status bar): fine, waiting for its computer, or not reachable. */
+export interface RunLocationState {
+	tone: "ok" | "warn" | "danger";
+	/** Said in the button in place of the location, when it is not fine. */
+	label: string | null;
 }
 
 export interface StatusDeps {
@@ -109,10 +118,22 @@ export class StatusState {
 	get options(): RunLocationOption[] {
 		const cloud = this.runners.filter((r) => r.kind === "official" || r.kind === "official-pro");
 		return [
-			{ value: null, label: "Automatic", hint: "Yard picks a computer that is online", icon: "route", online: true },
-			{ value: "cloud", label: "Yard cloud", hint: cloud.length ? "Yard's own computers" : "Not set up for this org", icon: "cloud", online: cloud.some((r) => r.online) },
-			...this.computers.map((r) => ({ value: r.id, label: r.name, hint: `${r.kind === "personal" ? "Personal" : "Org"} computer · ${r.online ? "online" : "offline"}`, icon: "server" as IconName, online: r.online })),
+			{ value: null, label: "Automatic", hint: "Yard picks a computer that is online", icon: "route", online: true, loc: "remote" },
+			{ value: "cloud", label: "Yard cloud", hint: cloud.length ? "Yard's own computers" : "Not set up for this org", icon: "cloud", online: cloud.some((r) => r.online), loc: "remote" },
+			...this.computers.map((r) => ({ value: r.id, label: r.name, hint: `${r.kind === "personal" ? "Personal" : "Org"} computer · ${r.online ? "online" : "offline"}`, icon: (r.kind === "personal" ? "laptop" : "server") as IconName, online: r.online, loc: (r.kind === "personal" ? "local" : "remote") as "local" | "remote" })),
 		];
+	}
+
+	/**
+	 * Waiting for <computer> (it is offline: runs queue for it), Not reachable (it is gone, or this browser is
+	 * offline), else fine.
+	 */
+	get locationState(): RunLocationState {
+		const current = this.current;
+		if (!this.online) return { tone: "danger", label: "Not reachable" };
+		if (!this.options.some((o) => o.value === current.value)) return { tone: "danger", label: "Computer not found" };
+		if (!current.online) return { tone: "warn", label: `Waiting for ${current.label}` };
+		return { tone: "ok", label: null };
 	}
 
 	/** The chosen location, as the frame keeps it for this project. */

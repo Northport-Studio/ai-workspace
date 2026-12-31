@@ -89,7 +89,9 @@
 
 <svelte:window onkeydown={onkey} />
 
-<div class="grid h-screen grid-rows-[auto_minmax(0,1fr)] bg-(--bg) text-(--text)" data-desktop>
+<!-- Pane's .p-titlebar names a grid area of the app shell ("title"); this window is a plain two-row grid, so it sits in
+     the first row (a named area this grid lacks would add a column and put the bar bottom-right). -->
+<div class="grid h-screen grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-(--bg) text-(--text)" data-desktop>
 	<header class="p-titlebar" data-titlebar>
 		<Logo size={20} />
 		<span class="flex-1"></span>
@@ -195,3 +197,10 @@
 	{/if}
 	</svelte:boundary>
 </div>
+
+<style>
+	/* See the note above the window's grid: the bar takes the first row, not the shell's "title" area. */
+	[data-desktop] > header {
+		grid-area: auto;
+	}
+</style>

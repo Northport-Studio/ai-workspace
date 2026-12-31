@@ -44,7 +44,14 @@ export interface RawTreeRow {
 	dir: boolean;
 	depth: number;
 	size: number;
+	/** A folder's direct entries. */
+	children?: number;
+	/** What the folder is for, beside its name: `.meta` is Yard's. */
+	note?: string;
 }
+
+/** Folders whose names say what Yard keeps in them. */
+const FOLDER_NOTES: Record<string, string> = { ".meta": "Yard meta" };
 
 /** The bundle's entries as tree rows, folders first at each level, by name. */
 export function rawTreeRows(entries: readonly RawTreeEntry[]): RawTreeRow[] {
@@ -60,7 +67,37 @@ export function rawTreeRows(entries: readonly RawTreeEntry[]): RawTreeRow[] {
 		}
 		return pa.length - pb.length;
 	});
-	return sorted.map((e) => ({ path: e.path, name: e.path.slice(e.path.lastIndexOf("/") + 1), dir: e.dir, depth: e.path.split("/").length - 1, size: e.size }));
+	const counts = new Map<string, number>();
+	for (const e of entries) {
+		const cut = e.path.lastIndexOf("/");
+		if (cut > 0) counts.set(e.path.slice(0, cut), (counts.get(e.path.slice(0, cut)) ?? 0) + 1);
+	}
+	return sorted.map((e) => {
+		const name = e.path.slice(e.path.lastIndexOf("/") + 1);
+		const row: RawTreeRow = { path: e.path, name, dir: e.dir, depth: e.path.split("/").length - 1, size: e.size };
+		if (e.dir) {
+			row.children = counts.get(e.path) ?? 0;
+			if (FOLDER_NOTES[name]) row.note = FOLDER_NOTES[name];
+		}
+		return row;
+	});
+}
+
+/**
+ * The lines (1-based) of `text` edited since `base`: what lies between the lines both share at the start and at the
+ * end. Lines only taken away mark the line where they were.
+ */
+export function changedLines(base: string, text: string): number[] {
+	if (base === text) return [];
+	const a = base.split("\n");
+	const b = text.split("\n");
+	let head = 0;
+	while (head < a.length && head < b.length && a[head] === b[head]) head++;
+	let tail = 0;
+	while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+	const out: number[] = [];
+	for (let line = head + 1; line <= b.length - tail; line++) out.push(line);
+	return out.length ? out : [Math.min(head + 1, b.length)];
 }
 
 /** "3.1 KB": a bundle's or a file's size. */

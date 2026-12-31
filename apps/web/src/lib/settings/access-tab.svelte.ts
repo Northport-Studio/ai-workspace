@@ -1,11 +1,8 @@
 /**
- * Settings → Access: reads who can open the workspace, once per opened tab, and lets the project's owners change a
- * member's own role here (Editor, Viewer, or none: back to what the organization gives everyone). What `AccessTab` draws.
+ * A project member's own role (Editor, Viewer, or none: back to what the organization gives everyone), as Project →
+ * Members (`sections/project-members`) shows and changes it.
  */
-import { untrack } from "svelte";
-import { type GrantChoice, type OrgAccess, ShareState, type ShareMember } from "#lib/state/share.svelte.ts";
-import { toasts } from "#lib/state/toasts.svelte.ts";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { GrantChoice, OrgAccess, ShareMember } from "#lib/state/share.svelte.ts";
 
 /** Org owners and admins always have full access: their role here does not change. */
 export const canChangeGrant = (member: Pick<ShareMember, "orgRole">): boolean => member.orgRole !== "owner" && member.orgRole !== "admin";
@@ -28,30 +25,4 @@ export function grantToast(name: string, choice: GrantChoice, after: ShareMember
 	return after?.role ? `${name} has the organization's access now` : `${name} no longer has access to this project`;
 }
 
-export function accessTab(session: () => WorkspaceSession) {
-	const share = untrack(() => new ShareState(session().workspace!.id));
-	void share.load();
-	const people = $derived((share.share?.members ?? []).filter((member) => member.role));
-	let busy = $state<string | null>(null);
 
-	return {
-		share,
-		get people() {
-			return people;
-		},
-		get busy() {
-			return busy;
-		},
-		async setRole(member: ShareMember, choice: GrantChoice) {
-			if (busy || choice === grantValue(member)) return;
-			busy = member.userId;
-			try {
-				const after = await share.setRole(member.userId, choice);
-				if (share.error) toasts.show(share.error, "error");
-				else toasts.show(grantToast(member.name, choice, after));
-			} finally {
-				busy = null;
-			}
-		},
-	};
-}

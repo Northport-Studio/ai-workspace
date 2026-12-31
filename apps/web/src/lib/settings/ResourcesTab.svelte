@@ -76,7 +76,7 @@
 	const CHECK_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "Off" }, ...[4, 8, 16, 32, 64].filter((n) => n <= maxGb && n > (resources.memoryGb ?? Infinity)).map((n) => ({ value: n, label: `${n} GB` }))]);
 </script>
 
-<SettingsSection title="Usage" description="What this workspace's containers use right now, measured on its computer.">
+<SettingsSection title="Usage" description="What this project's containers use right now, measured on the machine it runs on.">
 	{#snippet aside()}
 		{#if usage}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-usage-measured>{stale ? `Last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "Live" : "Disk only"}</span>{/if}
 	{/snippet}
@@ -122,7 +122,7 @@
 				</div>
 			{:else}
 				<EmptyState title="CPU, memory and network are not measured here">
-					<span data-usage-unsupported>This computer works in direct mode: the workspace runs on the machine itself, without containers around it, so there is nothing to measure or cap per workspace. Storage is still reported below.</span>
+					<span data-usage-unsupported>This machine runs the project straight on itself, without a container around it (direct mode). Yard can only measure and cap work inside a container, so there is nothing to show here. Storage is still reported below.</span>
 				</EmptyState>
 			{/if}
 		</div>
@@ -134,7 +134,7 @@
 </SettingsSection>
 
 {#if usage}
-	<SettingsSection title="Storage" description="Where this workspace's disk space goes. Storage is reported, not limited: it cannot be capped yet.">
+	<SettingsSection title="Storage" description="Where this project's disk space goes. Storage is reported, not limited: it cannot be capped yet.">
 		{#snippet aside()}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-storage-total>{bytes(usage.disk.totalBytes)}</span>{/snippet}
 		<div data-storage>
 			<StackedBar label="Storage by owner" segments={resources.storage} {stale} />
@@ -153,7 +153,7 @@
 		</div>
 		<div data-limit-check>
 			<LimitField
-				label="Check runs may use up to"
+				label="Check run limit"
 				unit="GB"
 				step={0.5}
 				min={resources.memoryGb ?? 0.5}
@@ -169,8 +169,8 @@
 			<LimitField label="/dev/shm" unit="MB" step={64} min={64} max={16384} value={resources.shmMb} emptyLabel="Default" presets={SHM_PRESETS} hint={shmHint} disabled={!resources.canLimit} onchange={(value) => (resources.shmMb = value)} />
 		</div>
 		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-limits-note>
-			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: switch it on the Computers tab.
-			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the computer is online.{:else if usage && !usage.supported}This computer works without containers, so limits have no effect on it.{/if}
+			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: a container gets the whole GPU or none of it. Each machine's GPU and disk are in the org's <a class="p-link" href={`/${session.orgSlug}/settings/machines`}>Machines settings</a>.
+			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the computer is online.{:else if usage && !usage.supported}This machine runs projects without containers (direct mode), so limits have no effect on it.{/if}
 		</p>
 		{#if resources.limitsError}<Banner tone="red">{resources.limitsError}</Banner>{/if}
 		{#if session.isOwner}

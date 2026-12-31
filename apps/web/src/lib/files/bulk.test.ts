@@ -36,4 +36,14 @@ describe("the Files selection bar", () => {
 		await bulk.attach({ id: "itm_1", key: "SHED-12", title: "" });
 		expect(notes).toEqual([{ text: "hero.png was already attached to SHED-12", undo: undefined }]);
 	});
+
+	test("files dropped on an item attach to it without the finder", async () => {
+		const calls: string[] = [];
+		const client = { items: async () => [], attach: async (_p: string, item: string, paths: string[]) => (calls.push(`${item} ${paths.join(",")}`), { links: [{ id: "lnk_1", path: paths[0] }] }), detach: async () => ({ removed: 0 }) } as unknown as FilesClient;
+		const bulk = new FilesBulk(() => "prj_1", { client, urlOf: () => "", notify: () => {} });
+		expect(await bulk.attachPaths({ id: "itm_9", key: "SHED-41", title: "" }, ["a/cut.mp4"])).toBe(true);
+		expect(bulk.choosing).toBe(false);
+		expect(calls).toEqual(["itm_9 a/cut.mp4"]);
+		expect(await bulk.attachPaths({ id: "itm_9", key: "SHED-41", title: "" }, [])).toBe(false);
+	});
 });

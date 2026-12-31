@@ -10,8 +10,12 @@
 		href?: string;
 		/** A count on its corner (unread). */
 		count?: number;
-		/** Something new, without a number: a dot on its corner. */
-		dot?: boolean;
+		/** Something new, without a number: a dot on its corner; `danger`, a red one (a run failed). */
+		dot?: boolean | "danger";
+		/** A line on the rail before it (Pane's `.p-rail-sep`): between the org's apps and the project's. */
+		sep?: boolean;
+		/** Its shortcut, shown in the tooltip's key chip (`data-tip-kbd`). */
+		keys?: string;
 		/** A mod's app: the slot it fills and the mod, as `data-slot`/`data-mod` for the inspect layer. */
 		slot?: string;
 		mod?: string;
@@ -46,14 +50,19 @@
 	let { items, active, home, footItems = [], foot, dense = false, label = "Apps", onselect, class: klass, ...rest }: Props = $props();
 </script>
 
+{#snippet badge(item: RailItem)}
+	{#if item.dot === "danger"}<span class="p-status danger"></span>{:else if item.count}<span class="p-count">{item.count}</span>{:else if item.dot}<span class="p-status accent"></span>{/if}
+{/snippet}
+
 {#snippet link(item: RailItem)}
+	{#if item.sep}<span class="p-rail-sep" aria-hidden="true"></span>{/if}
 	{#if item.href}
-		<a class="p-rail-btn" href={item.href} aria-label={item.label} data-tip={item.label} data-slot={item.slot} data-mod={item.mod} aria-current={item.id === active ? "page" : undefined} onclick={() => onselect?.(item.id)}>
-			<Icon name={item.icon} class="p-i" />{#if item.count}<span class="p-count">{item.count}</span>{:else if item.dot}<span class="p-status accent"></span>{/if}
+		<a class="p-rail-btn" href={item.href} aria-label={item.label} data-tip={item.label} data-tip-kbd={item.keys} data-slot={item.slot} data-mod={item.mod} aria-current={item.id === active ? "page" : undefined} onclick={() => onselect?.(item.id)}>
+			<Icon name={item.icon} class="p-i" />{@render badge(item)}
 		</a>
 	{:else}
-		<button type="button" class="p-rail-btn" aria-label={item.label} data-tip={item.label} data-slot={item.slot} data-mod={item.mod} aria-current={item.id === active ? "page" : undefined} onclick={() => onselect?.(item.id)}>
-			<Icon name={item.icon} class="p-i" />{#if item.count}<span class="p-count">{item.count}</span>{:else if item.dot}<span class="p-status accent"></span>{/if}
+		<button type="button" class="p-rail-btn" aria-label={item.label} data-tip={item.label} data-tip-kbd={item.keys} data-slot={item.slot} data-mod={item.mod} aria-current={item.id === active ? "page" : undefined} onclick={() => onselect?.(item.id)}>
+			<Icon name={item.icon} class="p-i" />{@render badge(item)}
 		</button>
 	{/if}
 {/snippet}

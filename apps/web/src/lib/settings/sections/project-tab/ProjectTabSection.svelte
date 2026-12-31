@@ -1,11 +1,11 @@
 <script lang="ts">
 	/*
-	 * A project section that is an old workspace settings tab (Members, Repos, Agents, …): the tab's component over the
+	 * A project section that is an old workspace settings tab (Repos, Agents, …): the tab's component over the
 	 * project's session. Stateless: the system is `./project-tab.svelte.ts`.
 	 */
 	import { Alert, Button, Skeleton } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
-	import AccessTab from "#lib/settings/AccessTab.svelte";
+
 	import ActionsTab from "#lib/settings/ActionsTab.svelte";
 	import AgentsSettingsTab from "#lib/settings/AgentsSettingsTab.svelte";
 	import FieldAccessTab from "#lib/settings/FieldAccessTab.svelte";
@@ -60,8 +60,6 @@
 				<ActionsTab actions={settings.actions} />
 			{:else if system.tab === "field-access"}
 				{#if system.fieldAccess}<FieldAccessTab {session} access={system.fieldAccess} />{/if}
-			{:else}
-				<AccessTab {session} onshare={() => system.share()} />
 			{/if}
 			{#snippet failed(error, reset)}
 				<div class="p-vstack" data-settings-error>

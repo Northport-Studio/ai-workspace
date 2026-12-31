@@ -1,11 +1,11 @@
 ---
 title: What a mod is
 slug: mods/mods
-description: A mod is a folder of files that adds kinds of things, views, actions and agent rules to Yard. Where mods come from, how you turn one on for yourself or a project, and which mods are part of Yard now.
+description: A mod is an add-on to Yard, an integration or a custom addition anyone can make, from a folder of files that adds kinds of things, views, actions and agent rules. Where mods come from and how you turn one on for yourself or a project.
 section: Reference
 group: Mods
 order: 1
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - mods/**
   - packages/shared/src/contract/mod.ts
@@ -21,51 +21,54 @@ covers:
 
 # What a mod is
 
-A mod is a folder of files that adds to Yard. You do not write front-end code. A mod can add:
+A mod is an add-on to Yard: an integration, such as Jira, or a custom addition anyone can make. It is a folder of files, and you do not write front-end code. A mod can add:
 
-- **Kinds of things**, such as a checklist item or a Jira issue. See [Entities, components, systems](../features/entities.md).
+- **Kinds of things**, such as a Jira issue. See [Entities, components, systems](../features/entities.md).
 - **Views**: a list, a chart, stat boxes, a drawing, a form or buttons. A view can be an app on the rail, a section of the sidebar, a button in the top bar, a tab of the right panel, a tab on every item, a hover card, a block in a doc and more. The AI can draw one in a chat too, and **Save to mod** keeps it. See [View schema](views.md).
 - **Actions**: steps that read or change things. They show in ⌘K, as buttons in views, and as tools your agents can call.
 - **Systems**: steps that run on their own, when a service calls a webhook or on a schedule.
 - **Rules**: text added to the agent's prompt while the mod is on.
 
+Yard's own parts are not mods. Items, Docs, Files, Runs, Automations, Apps, Prototypes, the composer, the sidebar, messages and checklists are always there; Calendar, Insights, Feedback and Preview can be turned off in **Settings › Features** (see [Features you can turn off](../features/features.md)).
+
 ## The Mods page
 
 Open the Mods page from **Settings › Mods** and choose **Open Mods**. The project's Settings have it too, with the settings that mods add to the project under it. The page lives at `/<org>/<project>/mods`, or `/<org>/mods` for every project.
 
-The head counts how many mods are on and off. The switch beside it shows **All**, the ones on for everyone in the org, **Just me** (your own, and the ones you switched for yourself) or **Catalog** (mods to add). **How mods work** opens this page, **Add from GitHub** opens [Add a mod](from-github.md), and **Make a mod** starts a new one with AI (see [Make a mod with AI](make-with-ai.md)).
+The page lists only add-ons: the [Mods by Yard](by-yard.md) (Jira, Local models and Studio) and every mod made here, added from GitHub or kept in a project's repository. The head counts how many mods are on and off. The switch beside it shows **All**, the ones on for everyone in the org, **Just me** (your own, and the ones you switched for yourself) or **Catalog** (mods to add). **How mods work** opens this page, **Add from GitHub** opens [Add a mod](from-github.md), **Make a mod with AI** starts a new one (see [Make a mod with AI](make-with-ai.md)), and a mod's page has **Publish** (see [Publish your mod](publish.md)).
 
-**Everything in Yard is a mod**, even the sidebar and the composer. **Show what's off** lists only the mods that are off; **Show all** lists them all again. The chips under it filter by what a mod adds: **Navigation**, **Header actions**, **Pages**, **Item tabs**, **Panes**, **Components**, **Chat cards**, **Blocks** and **Agents**. Only kinds some mod has are shown.
+**Show what's off** lists only the mods that are off; **Show all** lists them all again. The chips under it filter by what a mod adds: **Navigation**, **Header actions**, **Pages**, **Item tabs**, **Panes**, **Components**, **Chat cards**, **Blocks** and **Agents**. Only kinds some mod has are shown.
 
 The list has these parts:
 
 - **Being made**: mods with a change waiting, marked **Draft to review** or **Sent back**.
-- **Built into Yard**: the [Mods by Yard](by-yard.md), made with the same parts as yours.
+- **By Yard**: the [Mods by Yard](by-yard.md), made with the same parts as yours.
 - **Added**: mods made here, added from GitHub, or kept in a project's repository.
-- **Part of Yard now**: mods whose pages and data moved into Yard's own apps (see [below](#part-of-yard-now)).
+
+With no mod yet, the page says what a mod is: integrations and custom additions anyone can make.
 
 Click a mod to see it beside the list: who has it, where it shows up (such as "An app on the rail" or "A tab on every item"), which other mods it needs, and buttons to **Open** its page, **Open its files** in the editor or **Copy as a new mod**. **Change {name} with AI** asks an agent to change it.
 
 ## The folder
 
-The one file every mod needs is `mod.json`. Here is the Checklist mod, shortened:
+The one file every mod needs is `mod.json`. Here is a small one, a reading list:
 
 ```json
 {
-  "id": "checklist",
-  "name": "Checklist",
+  "id": "reading",
+  "name": "Reading list",
   "version": "1.0.0",
-  "description": "A short checklist on an item, in the sidebar or in a doc.",
-  "entities": { "checklist.item": ["Title", "Status", "Context"] },
+  "description": "Links to read, on an item, in the sidebar or in a doc.",
+  "entities": { "reading.link": ["Title", "Link", "Status"] },
   "actions": {
-    "checklist.add": {
-      "label": "Add a checklist item",
+    "reading.add": {
+      "label": "Add a link to read",
       "params": { "title": { "type": "text", "required": true } },
       "steps": "actions/add.yaml",
       "write": true
     }
   },
-  "views": ["views/checklist.yaml"],
+  "views": ["views/reading.yaml"],
   "rules": "rules.md"
 }
 ```
@@ -107,16 +110,9 @@ Every switch asks first when the change would leave a mod without what it needs:
 
 Through the API, the same refusal is `409 mod_needs_off` or `409 mod_needed_by`. Send `"withNeeded": true` to turn on the needed mods too, or `"confirm": true` to go ahead anyway.
 
-### The app's own parts
+### Yard's own parts
 
-Some parts of the app are mods too, so you can turn them off like any other:
-
-| Mod | When it is off |
-| --- | --- |
-| Sidebar | The column beside the rail goes. The rail and a compact switcher at the top take its place. |
-| Composer | Chats are read only. Agents still post. |
-| Messages | Direct messages, groups and channels go. A project's chat with its agent stays. |
-| Preview | The agent's click-through of your app goes: an item's **Preview** tab and its chat card. Port previews stay in [Apps](../features/apps.md). |
+The sidebar, the composer, messages and checklists are always on. Calendar, Insights, Feedback and Preview are switched in **Settings › Features**, not here. See [Features you can turn off](../features/features.md).
 
 ### Changes an agent makes
 
@@ -126,21 +122,9 @@ An agent's change to a mod is a draft. The project setting **AI changes to mods*
 
 Turning a mod off removes its views, actions, agent tools and rules. The things it made stay, with all their data. Turn the mod on again and they are back.
 
-## Part of Yard now {#part-of-yard-now}
+## Old mod addresses {#part-of-yard-now}
 
-Some mods by Yard became part of Yard's own apps. Their pages open the app, and everything they held is there. They are listed under **Part of Yard now**, and the **All** chip does not count them. They can't be turned on or off: a switch answers `409 mod_folded`.
-
-| Mod | Now part of |
-| --- | --- |
-| Tickets, Plan | [Items](../features/items.md). Plan's calendar is its own mod: [Calendar](../features/calendar.md). |
-| Actions, Health checks | [Automations](../features/automations.md), with [status pages](../features/status-pages.md) |
-| Docs | [Docs](../features/docs.md) |
-| Prototypes | [Prototypes](../features/prototypes.md) |
-| App hosting | [Apps](../features/apps.md) |
-| Running | [Runs](../features/runs.md) |
-| Everything | [Files](../features/files.md) |
-
-Click one to see where it went, and **Open** that app.
+Some parts of Yard were once mods. Their old addresses open the app they are in now, and everything they held is there: work items in [Items](../features/items.md), checks and schedules in [Automations](../features/automations.md), and the rest in [Docs](../features/docs.md), [Prototypes](../features/prototypes.md), [Apps](../features/apps.md), [Runs](../features/runs.md) and [Files](../features/files.md). Through the API, turning one of those old ids on or off answers `409 mod_folded`.
 
 ## Read on
 

@@ -8,6 +8,8 @@ export const DROP_KIND_ATTR = "data-drop-kind";
 export const DROP_TARGET_ATTR = "data-drop-target";
 /** The zone's name, for the hint ("Link to ENG-12"); Pane's `[data-drop]`. */
 export const DROP_LABEL_ATTR = "data-drop";
+/** What the drop does there, for the hint ("Attach to", "Move to"; default "Link to"). */
+export const DROP_VERB_ATTR = "data-drop-verb";
 
 export interface ZoneRect {
 	left: number;
@@ -21,13 +23,18 @@ export interface DropZoneHit {
 	kind: string;
 	targetId: string;
 	label: string;
+	/** The zone's verb (`data-drop-verb`), when it says one. */
+	verb?: string;
 	rect: ZoneRect;
 }
 
-/** The attributes that make an element a zone of target `kind`, instance `targetId`. */
-export function dropZoneAttrs(kind: string, targetId: string, label: string): Record<string, string> {
-	return { [DROP_KIND_ATTR]: kind, [DROP_TARGET_ATTR]: targetId, [DROP_LABEL_ATTR]: label };
+/** The attributes that make an element a zone of target `kind`, instance `targetId`; `verb` is what the drop does. */
+export function dropZoneAttrs(kind: string, targetId: string, label: string, verb?: string): Record<string, string> {
+	return { [DROP_KIND_ATTR]: kind, [DROP_TARGET_ATTR]: targetId, [DROP_LABEL_ATTR]: label, ...(verb ? { [DROP_VERB_ATTR]: verb } : {}) };
 }
+
+/** The drag layer's hint over a zone: its verb and name ("Attach to Ask"), "Link to" by default. */
+export const dropHint = (zone: { label: string; verb?: string }): string => `${zone.verb ?? "Link to"} ${zone.label}`;
 
 interface ZoneElement {
 	closest(selector: string): ZoneElement | null;
@@ -45,7 +52,8 @@ export function dropZoneOf(target: unknown): DropZoneHit | null {
 	const targetId = el.getAttribute(DROP_TARGET_ATTR);
 	if (!kind || !targetId) return null;
 	const { left, top, width, height } = el.getBoundingClientRect();
-	return { kind, targetId, label: el.getAttribute(DROP_LABEL_ATTR) ?? "", rect: { left, top, width, height } };
+	const verb = el.getAttribute(DROP_VERB_ATTR);
+	return { kind, targetId, label: el.getAttribute(DROP_LABEL_ATTR) ?? "", ...(verb ? { verb } : {}), rect: { left, top, width, height } };
 }
 
 /** How a zone looks: `armed` while anything is dragged, `over` under the pointer, `reject` under it but refused. */

@@ -184,13 +184,31 @@ describe("menu bar", () => {
 		const menus = menusFrom(
 			[
 				{ id: "shortcuts", title: "Keyboard shortcuts", group: "General", menu: "Help" },
-				{ id: "ask", title: "Ask", group: "Objects", menu: "Object" },
+				{ id: "ask", title: "Ask", group: "Objects", menu: "Agent" },
+				{ id: "go.settings", title: "Settings", group: "Go to", menu: "Yard" },
 				{ id: "file.print", title: "Print", group: "General", menu: "File" },
 				{ id: "loose", title: "No menu", group: "General" },
 			],
 			(id) => (id === "ask" ? "⌘J" : undefined),
 		);
-		expect(menus.map((m) => m.label)).toEqual(["File", "Object", "Help"]);
-		expect(menus[1]!.items[0]).toMatchObject({ id: "ask", label: "Ask", shortcut: "⌘J" });
+		expect(menus.map((m) => m.label)).toEqual(["Yard", "File", "Agent", "Help"]);
+		expect(menus[2]!.items[0]).toMatchObject({ id: "ask", label: "Ask", shortcut: "⌘J" });
+	});
+});
+
+describe("page chrome", () => {
+	test("pages add sidebar sections, foot rows, status items and the head; each take-back removes only its own", () => {
+		const slots = new ChromeSlots();
+		const head = (() => {}) as unknown as Snippet;
+		const off = slots.set("page:items", { sections: [{ key: "agents", label: "Agents on Shed", rows: [{ key: "claude", label: "Claude", count: "2 running" }] }], foot: [{ key: "folder", label: "Open folder", icon: "folder" }], items: [{ key: "fail", label: "1 test failing", tone: "err" }], head });
+		slots.set("mod-views", { items: [{ key: "m", label: "Mod" }] });
+		expect(slots.sections.map((s) => s.label)).toEqual(["Agents on Shed"]);
+		expect(slots.foot.map((r) => r.key)).toEqual(["folder"]);
+		expect(slots.items.map((i) => i.key)).toEqual(["fail", "m"]);
+		expect(slots.head).toBe(head);
+		off();
+		expect(slots.sections).toEqual([]);
+		expect(slots.head).toBeNull();
+		expect(slots.items.map((i) => i.key)).toEqual(["m"]);
 	});
 });

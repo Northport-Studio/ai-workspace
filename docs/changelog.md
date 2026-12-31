@@ -4,6 +4,36 @@ Finished work and settled decisions taken out of [roadmap.md](roadmap.md). The r
 is left to build or to prove; when a change there finishes something, its entry moves here. The git history has the
 details, and the docs describe how each thing works now.
 
+## 0.74.0: Mods are add-ons (2026-12-31)
+
+Mods are now only add-ons: integrations and custom additions anyone can make. The parts of Yard that used to be mods
+are just Yard, and the ones a team may not want can be switched off.
+
+### Mods
+
+- **Add-ons only.** The Mods page lists Jira, Local models, Studio and any mod you add or make, in the sections Being
+  made, By Yard and Added, with Make a mod with AI, install and publish. Yard's own parts are not listed and are
+  never called mods (docs/public/mods/mods.md, docs/public/mods/by-yard.md).
+- **Old mod addresses.** An old mod id that is part of Yard now answers `409 mod_folded` and its old links open the
+  app it became (docs/public/mods/mods.md#part-of-yard-now).
+
+### Features
+
+- **Switch off Calendar, Insights, Feedback and Preview.** Per organization at `/<org>/settings/features` and per
+  project at `/<org>/<KEY>/settings/features`; the project's switch wins. Off hides their places, commands, agent
+  tools and inbox sources and keeps their data. `yard feature list [--project <KEY>]` and
+  `yard feature on|off <feature> [--project <KEY>]`; `GET /v1/orgs/{org}/features` and
+  `PUT /v1/orgs/{org}/features/{feature}` (docs/public/features/features.md).
+- **Always on.** The composer, sidebar, messages and checklist. The checklist tools keep their names
+  (`checklist.add`, `checklist.toggle`, `checklist.open`; `yard mod run checklist.add` still works).
+- **Nothing lost.** The data those mods kept moved to the apps they are part of, as it was.
+- **Calendar on the phone.** The calendar opens as a list of days with a full-width entry form.
+
+### Items, not tickets
+
+- Tickets are Items everywhere: in the app, commands, palette, CLI help, agent prompts and docs. An old `T-42`
+  reference still opens the item it became.
+
 ## 0.73.0: Yard on Pane (2026-12-30)
 
 Yard is rebuilt on the Pane design system. Every page was redrawn, the data moved to a new model, and many features

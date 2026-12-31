@@ -54,7 +54,7 @@ describe("prototype page", () => {
 			const composer = PAGE().locator("[data-proto-composer]");
 			await composer.waitFor(T);
 			await composer.locator("textarea").fill("The header needs the count");
-			await composer.locator("[data-proto-comment]").click();
+			await composer.locator("[data-comment-send]").click();
 			const note = PAGE().locator("[data-proto-note]", { hasText: "The header needs the count" });
 			await note.waitFor(T);
 			await alex.reload({ waitUntil: "domcontentloaded" });

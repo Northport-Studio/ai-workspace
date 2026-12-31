@@ -42,7 +42,7 @@ describe("workspace chat", () => {
 		const room = roomOf({ workspace: { name: "Acme" }, log: { blockId: "workspace-chat", kind: "chat", title: "Plan the release" } });
 		expect(room.tag).toBe("Workspace chat");
 		expect(room.name).toBe("Plan the release");
-		expect(room.placeholder).toContain("add tickets");
-		expect(room.intro).toContain("tickets, projects, mods or research");
+		expect(room.placeholder).toContain("add items");
+		expect(room.intro).toContain("items, projects, mods or research");
 	});
 });

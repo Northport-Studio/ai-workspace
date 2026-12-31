@@ -220,11 +220,10 @@ export class BoxCli {
 			);
 		};
 
-		// A command of one of Yard's features (plan 05) is refused where that feature's mod is off.
+		// A command of a switchable feature (spec D5) is refused where Settings › Features turned it off.
 		const feature = featureOfOp(request.op);
 		if (feature) {
-			const ctr = params.container ? await this.deps.containers.bySlug(ws.id, params.container) : null;
-			const off = await featuresOff(this.deps.db, { orgId: ws.orgId, workspaceId: ws.id, userId: claims.userId, projectId: ctr?.id ?? null });
+			const off = await featuresOff(this.deps.db, { orgId: ws.orgId, workspaceId: ws.id });
 			if (off.includes(feature)) throw new RequestError(409, "feature_off", featureOffMessage(feature));
 		}
 

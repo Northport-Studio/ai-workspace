@@ -9,7 +9,7 @@
 	import { yUndoPluginKey } from "@tiptap/y-tiptap";
 	import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 	import type * as Y from "yjs";
-	import { deleteBlock, docExtensions, duplicateBlock, editTable, keepUnlinked, referenceNode, referenceOf, stepBlock, toggleLinkCard, toggleReferenceCard, turnInto, type TextKind } from "@yard/shared/doc";
+	import { deleteBlock, docExtensions, duplicateBlock, editTable, keepUnlinked, markdownToNode, referenceNode, referenceOf, stepBlock, toggleLinkCard, toggleReferenceCard, turnInto, type TextKind } from "@yard/shared/doc";
 	import type { DocProvider } from "@yard/shared/realtime";
 	import { cx, Icon, portal } from "@yard/shared/ui";
 	import { attachmentViews, linkClicks, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
@@ -34,6 +34,8 @@
 	import MentionList from "./MentionList.svelte";
 	import ReferencePickerMenu from "./ReferencePickerMenu.svelte";
 	import SelectionBubble from "./SelectionBubble.svelte";
+	import type { Node as PmNode } from "@tiptap/pm/model";
+	import { docEditorState, runDocCommand, type DocCommandId, type DocEditorState } from "./doc-commands.ts";
 	import "./rich-editor.css";
 
 	interface Props {
@@ -90,13 +92,15 @@
 		discussed?: readonly DiscussedPassage[] | null;
 		/** A block was changed through its handle while `editable` was off: the host should start editing here. */
 		onactivate?: () => void;
+		/** After every change of the text or the selection: what a toolbar, an outline or a word count shows. */
+		onstate?: (state: DocEditorState & { doc: PmNode }) => void;
 		/** Files are being dragged over this editor, which will take them. */
 		onfilesover?: () => void;
 		onfocus?: () => void;
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, selectionActions = null, discussed = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, selectionActions = null, discussed = null, onactivate, onstate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -117,7 +121,7 @@
 	let empty = $state(true); // ui-state: the editor shows its placeholder
 	/** Where the bubble menu goes (viewport px), while text is selected. */
 	let bubble = $state.raw<{ left: number; top: number } | null>(null); // ui-state: where the selection bubble shows
-	let marks = $state.raw({ bold: false, italic: false, code: false, link: false }); // ui-state: the marks of the selection, for the bubble's buttons
+	let marks = $state.raw({ bold: false, italic: false, strike: false, code: false, link: false }); // ui-state: the marks of the selection, for the bubble's buttons
 	let linkOpen = $state(false); // ui-state: the link field is open
 	/** A selection action is making its thing: its buttons wait. */
 	let selectionBusy = $state(false); // ui-state: a selection action is under way
@@ -184,7 +188,7 @@
 	 * A selection action: Comment is handed the quote; Create issue and Start a project make their thing, and its card goes on its
 	 * own line under the block the selection ended in, in one transaction, so one Undo takes the card away but not the thing.
 	 */
-	async function selectionAction(kind: "comment" | "quote" | "task" | "project"): Promise<void> {
+	async function selectionAction(kind: "comment" | "quote" | "ask" | "task" | "project"): Promise<void> {
 		const instance = editor;
 		const actions = selectionActions;
 		if (!instance || !actions || selectionBusy) return;
@@ -192,9 +196,9 @@
 		const quote = quoteOf(instance.state.doc.textBetween(from, to, "\n", " "));
 		if (!quote) return;
 		if (kind === "comment") return actions.comment?.(quote);
-		if (kind === "quote") {
+		if (kind === "quote" || kind === "ask") {
 			bubble = null;
-			return actions.quote?.(quote);
+			return actions[kind]?.(quote);
 		}
 		const make = actions[kind];
 		if (!make) return;
@@ -232,12 +236,13 @@
 		handles.measureTicks(instance);
 		menus.slash = menus.slashAt(instance);
 		menus.at = menus.atAt(instance);
+		onstate?.({ ...docEditorState(instance), doc: instance.state.doc });
 		if (!instance.isEditable) {
 			bubble = null;
 			linkOpen = false;
 			return;
 		}
-		marks = { bold: instance.isActive("bold"), italic: instance.isActive("italic"), code: instance.isActive("code"), link: instance.isActive("link") };
+		marks = { bold: instance.isActive("bold"), italic: instance.isActive("italic"), strike: instance.isActive("strike"), code: instance.isActive("code"), link: instance.isActive("link") };
 		if (linkOpen) return;
 		const { from, to, empty: collapsed } = instance.state.selection;
 		// Bold, italic, code and link are for text: a selected card or picture (a reference, an image) has none to format,
@@ -272,6 +277,16 @@
 						// Before the editor's own keys: while the menu is open, Enter chooses and the arrows move in it.
 						propsExtension("slashKeys", { handleKeyDown: (_view, event) => menus.slashKey(event) }, 1000),
 						propsExtension("filePaste", { handlePaste: handles.paste }),
+						// ⌘K on selected text opens the link field over it (or takes the link away).
+						propsExtension("linkKey", {
+							handleKeyDown: (view, event) => {
+								if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return false;
+								if (view.state.selection.empty || !view.editable) return false;
+								event.preventDefault();
+								later(linkPressed);
+								return true;
+							},
+						}),
 						/**
 						 * Files dropped from the computer are uploaded by the drop handler on the wrapper (`filesDropped`): the editor must
 						 * not also type the `file://` addresses the drag carries. A drag that brings only such addresses has no bytes to upload.
@@ -530,12 +545,47 @@
 	/** A drop that landed below the page (the empty space under the content): appended at the end. */
 	export const dropAtEnd = handles.dropAtEnd;
 
-	function toggle(mark: "bold" | "italic" | "code") {
-		const chain = editor?.chain().focus();
-		if (!chain) return;
-		if (mark === "bold") chain.toggleBold().run();
-		else if (mark === "italic") chain.toggleItalic().run();
-		else chain.toggleCode().run();
+	function toggle(mark: "bold" | "italic" | "strike" | "code") {
+		if (editor) runDocCommand(editor, mark);
+	}
+
+	/**
+	 * A toolbar's command (`doc-commands.ts`). Link without an address opens the link field over the selection, or
+	 * takes the link away. Returns whether anything changed.
+	 */
+	export function command(id: DocCommandId, arg?: string): boolean {
+		const instance = editor;
+		if (!instance) return false;
+		if (editable && !instance.isEditable) instance.setEditable(true, false);
+		if (id === "link" && arg === undefined) {
+			if (instance.state.selection.empty && !marks.link) return false;
+			instance.commands.focus();
+			later(linkPressed);
+			return true;
+		}
+		return runDocCommand(instance, id, arg);
+	}
+
+	/** Scrolls a place of the text into view and puts the caret there (an outline's heading). */
+	export function scrollToPos(pos: number): void {
+		const instance = editor;
+		if (!instance) return;
+		const at = Math.max(0, Math.min(pos + 1, instance.state.doc.content.size));
+		const dom = instance.view.nodeDOM(pos);
+		if (dom instanceof HTMLElement) dom.scrollIntoView({ block: "start", behavior: "smooth" });
+		if (instance.isEditable) instance.chain().setTextSelection(at).focus(undefined, { scrollIntoView: false }).run();
+	}
+
+	/** Puts markdown in place of an empty doc (a template): one change, so one undo takes it away. */
+	export function setMarkdown(markdown: string): boolean {
+		const instance = editor;
+		if (!instance || !instance.isEditable) return false;
+		// The shared parser has its own schema instance: rebuild the nodes in the editor's.
+		const doc = instance.state.schema.nodeFromJSON(markdownToNode(markdown).toJSON());
+		const tr = instance.state.tr.replaceWith(0, instance.state.doc.content.size, doc.content);
+		instance.view.dispatch(tr.setSelection(TextSelection.atStart(tr.doc)).scrollIntoView());
+		instance.view.focus();
+		return true;
 	}
 
 	function linkPressed() {

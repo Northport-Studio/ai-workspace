@@ -77,6 +77,16 @@ describe("flows-to-automations", () => {
 		expect(list.length).toBe(3);
 	});
 
+	test("an automation whose bundle is in the trash is left out, its old row too, and comes back on restore", async () => {
+		const db = t.deps.db;
+		const [row] = await db.select().from(automation).where(eq(automation.slug, "backup"));
+		await db.update(object).set({ deletedAt: new Date() }).where(eq(object.id, row!.objectId));
+		const list = await listAutomations(db, ws);
+		expect(list.map((a) => a.slug).sort()).toEqual(["release", "release-2"]);
+		await db.update(object).set({ deletedAt: null }).where(eq(object.id, row!.objectId));
+		expect((await listAutomations(db, ws)).length).toBe(3);
+	});
+
 	test("bundles go to the runner as YAML with the action's scripts, then are marked written", async () => {
 		const runnerId = await t.addRunner(orgId);
 		await t.deps.db.update(workspace).set({ runnerId, layoutVersion: 2 }).where(eq(workspace.id, ws));
