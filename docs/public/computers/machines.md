@@ -65,6 +65,22 @@ Open a machine to see:
 - **What it keeps**: the mode.
 - **Always keeps**: choose **Keep these projects…** to pick projects that stay
   on it in full and are never cleared to make space.
+- **Running work** (machines you manage: the organization's, for admins, and
+  your own personal ones):
+  - **Hosting**: off, or its domain and whether its DNS record is verified.
+    **Set up hosting…** opens the machine's hosting settings; see
+    [Hosting](hosting.md).
+  - **Agents at once**: how many agents run on it at the same time. **The
+    machine's own** uses `RUNNER_AGENT_CONCURRENCY` on the machine (4 unless
+    set); a number chosen here takes precedence.
+  - **Direct address**: the `https://` address browsers use to reach the
+    machine without going through Yard, with its status (**Reachable**,
+    **Unreachable**, **Not checked yet**). **Save** keeps it and Yard checks
+    it; **Check** checks it again; **Clear** sends browsers through Yard.
+  - **Token**: when it was last rotated, and by whom. **Rotate token…** asks
+    first: the old token stops working at once. The new token is shown once.
+    An online machine takes it by itself; an offline one needs the command
+    shown, run on the machine.
 - **Remove…**: "It stops running work and keeping copies for the organization.
   The files already on it stay on it."
 

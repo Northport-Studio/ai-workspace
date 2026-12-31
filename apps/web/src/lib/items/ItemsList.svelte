@@ -31,6 +31,7 @@
 
 	let draft = $state(""); // ui-state: the quick add's text, until it is made
 	let addInput = $state<HTMLInputElement | null>(null); // ui-state: the quick add's field, focused when it opens
+	const rows = $derived(list.loaded && !list.empty && !(list.error && !list.items.length));
 
 	function startAdd(group: ItemStatus = "planned") {
 		if (!canCreate) return;
@@ -60,9 +61,13 @@
 	}
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 {#if head}<div class="head" data-items-head>{@render head()}</div>{/if}
-<div class="items p-list" role="listbox" aria-multiselectable="true" aria-label="Items" tabindex="0" onkeydown={keydown} data-items-list>
+<!--
+	A grid while it has rows (each row holds its own checkbox and Start work, which a listbox's options may not), the
+	group heads and the quick add as rows of their own; a plain region while it is empty or loading.
+-->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="items p-list" role={rows ? "grid" : "region"} aria-multiselectable={rows || undefined} aria-label="Items" tabindex="0" onkeydown={keydown} data-items-list>
 	{#if list.error && !list.items.length}
 		<EmptyState title="The items could not be read" icon="triangle-alert" size="page">
 			{list.error}
@@ -86,8 +91,8 @@
 		{/if}
 	{:else}
 		{#each list.groups as group (group.id)}
-			<section class="group" data-items-group={group.id}>
-				<GroupHead label={group.label} count={group.count}>
+			<section class="group" role="rowgroup" aria-label={group.label} data-items-group={group.id}>
+				<div role="row"><div role="gridcell"><GroupHead label={group.label} count={group.count}>
 					{#snippet trailing()}
 						{#if canCreate && group.id !== "done"}
 							<IconButton label={`New item in ${group.label}`} variant="bare" size={22} onclick={() => startAdd(group.id)}><Icon name="plus" class="p-i" /></IconButton>
@@ -96,12 +101,12 @@
 							<Icon name={group.collapsed ? "chevron-right" : "chevron-down"} class="p-i" />
 						</IconButton>
 					{/snippet}
-				</GroupHead>
+				</GroupHead></div></div>
 				{#if list.adding === group.id}
-					<form class="add" onsubmit={add}>
+					<div role="row"><div role="gridcell"><form class="add" onsubmit={add}>
 						<Icon name="plus" class="p-i" />
 						<input bind:this={addInput} bind:value={draft} class="p-input" placeholder="What needs doing? ↵ to add, Esc to stop" aria-label={`New item in ${group.label}`} onkeydown={(e) => e.key === "Escape" && (list.adding = null)} data-items-add />
-					</form>
+					</form></div></div>
 				{/if}
 				{#if !group.collapsed}
 					{#each group.items as item (item.id)}
@@ -121,13 +126,13 @@
 			</section>
 		{/each}
 		{#if list.adding && !list.groups.some((g) => g.id === list.adding)}
-			<form class="add" onsubmit={add}>
+			<div role="row"><div role="gridcell"><form class="add" onsubmit={add}>
 				<Icon name="plus" class="p-i" />
 				<input bind:this={addInput} bind:value={draft} class="p-input" placeholder="What needs doing? ↵ to add, Esc to stop" aria-label="New item" onkeydown={(e) => e.key === "Escape" && (list.adding = null)} data-items-add />
-			</form>
+			</form></div></div>
 		{/if}
 		{#if list.nextCursor}
-			<div class="more"><Button variant="ghost" loading={list.loading} onclick={() => void list.more()}>Show more ({list.total - list.items.length} more)</Button></div>
+			<div role="row"><div class="more" role="gridcell"><Button variant="ghost" loading={list.loading} onclick={() => void list.more()}>Show more ({list.total - list.items.length} more)</Button></div></div>
 		{/if}
 	{/if}
 </div>

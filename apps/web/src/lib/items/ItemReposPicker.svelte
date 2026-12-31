@@ -11,11 +11,17 @@
 		repos: ItemRepos;
 		/** The org (its id), for a new repository. */
 		org: string;
+		/** Drawn with its menu open (the catalog's picking state). */
+		open?: boolean;
 	}
 
-	let { repos, org }: Props = $props();
+	let { repos, org, open: startOpen = false }: Props = $props();
 
 	let anchor = $state<HTMLElement | null>(null); // ui-state: the button the picker hangs from, while open
+	let wrap = $state<HTMLElement | null>(null); // ui-state: the button's box, for opening it from `open`
+	$effect(() => {
+		if (startOpen && wrap) untrack(() => (anchor = wrap?.querySelector<HTMLElement>("[data-item-repos]") ?? null));
+	});
 	let creating = $state(false); // ui-state: the New repository field is showing
 	let name = $state(""); // ui-state: the new repository's name, until it is made
 
@@ -43,8 +49,9 @@
 {#if repos.fixed}
 	{#if repos.picked.length}<Badge tone="neutral" icon="folder-git-2" data-item-repos>{repos.label}</Badge>{/if}
 {:else}
-	<Button size="md" variant="ghost" icon="folder-git-2" loading={repos.busy === "save"} haspopup="menu" expanded={!!anchor} onclick={open} data-item-repos>{repos.label}</Button>
-	<Menu {anchor} label="Repositories" placement="bottom-end" onclose={() => (anchor = null)}>
+	<span class="wrap" bind:this={wrap}><Button size="md" variant="ghost" icon="folder-git-2" loading={repos.busy === "save"} haspopup="menu" expanded={!!anchor} onclick={open} data-item-repos>{repos.label}</Button></span>
+	<!-- Only while open: on a phone the menu is a bottom sheet, which is drawn whenever it is in the page. -->
+	{#if anchor}<Menu {anchor} label="Repositories" placement="bottom-end" onclose={() => (anchor = null)}>
 		{#if !repos.loaded}
 			<MenuItem disabled onselect={() => {}}>Loading…</MenuItem>
 		{:else if repos.choices.length === 0}
@@ -55,7 +62,7 @@
 		{/each}
 		<MenuDivider />
 		<MenuItem icon="plus" onselect={() => { anchor = null; creating = true; }}>New repository…</MenuItem>
-	</Menu>
+	</Menu>{/if}
 {/if}
 
 {#if creating}
@@ -70,3 +77,9 @@
 		</DialogFooter>
 	</Modal>
 {/if}
+
+<style>
+	.wrap {
+		display: inline-flex;
+	}
+</style>

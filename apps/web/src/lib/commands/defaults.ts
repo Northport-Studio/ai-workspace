@@ -65,7 +65,9 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "chat.object", title: "Chat on this object", group: "Objects", keys: ["Mod+."], menu: "Object", icon: "message-square" },
 	// Not ⌘⇧P (O5): that is the command palette.
 	{ id: "project.new", title: "New project", group: "Objects", keys: ["Mod+Alt+N"], when: "org", menu: "File", icon: "box", keywords: "create project template repos" },
-	{ id: "compose", title: "New in this app", group: "Objects", keys: ["C"], menu: "File", icon: "plus", keywords: "compose create" },
+	// ⌘N reaches the page in the desktop app; a browser keeps it for a new window, and `C` does the same there.
+	// Provided by the org's layout (`shell-commands.ts`): the app's own new page, else a new item.
+	{ id: "compose", title: "New in this app", group: "Objects", keys: ["C", "Mod+N"], menu: "File", icon: "plus", keywords: "compose create" },
 	{ id: "rename", title: "Rename", group: "Objects", keys: ["F2"], menu: "Edit", icon: "pencil" },
 	{ id: "link.to", title: "Link to…", group: "Objects", keys: ["Mod+L"], menu: "Object", icon: "link", keywords: "relate connect" },
 	{ id: "view.raw", title: "View raw", group: "Objects", keys: ["Alt+KeyR", "Mod+Shift+R"], menu: "View", icon: "file-code", keywords: "source file" },
@@ -119,7 +121,8 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "apps.logs", title: "Show the selected app's logs", group: "Apps", menu: "View", icon: "terminal", keywords: "proxy requests" },
 	{ id: "apps.move", title: "Move the selected app to another runner", group: "Apps", menu: "Run", icon: "arrow-right-left", keywords: "runner saves" },
 
-	// Desktop only: the browser keeps its own tab and window keys.
+	// Desktop only: the browser keeps its own tab keys. The rail's apps in order, less the hidden ones (`shell-commands.ts`).
 	...Array.from({ length: 9 }, (_, i): CommandSpec => ({ id: `rail.${i + 1}`, title: `Rail app ${i + 1}`, group: "Go to", keys: [`Mod+Digit${i + 1}`], when: "desktop", menu: "Go" })),
-	{ id: "window.new", title: "New window", group: "General", keys: ["Mod+N"], when: "desktop", menu: "Window", icon: "app-window" },
+	// The desktop app's own: its menu gives it ⇧⌘N (⌘N is New in this app).
+	{ id: "window.new", title: "New window", group: "General", when: "desktop", menu: "Window", icon: "app-window" },
 ];

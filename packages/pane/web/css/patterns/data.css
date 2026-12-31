@@ -228,6 +228,16 @@ tr:not([aria-expanded]) .p-tname > .p-tw { visibility: hidden; }
 .p-setting-ctl.col > .p-input, .p-setting-ctl.col > .p-select { flex: none; }
 .p-setting.wide { grid-template-columns: minmax(0, 1fr); }
 .p-setting.is-disabled .p-setting-label, .p-setting.is-disabled .p-setting-desc { color: var(--text-3); }
+/* narrow groups (a phone, a narrow pane): a row stacks - text full width, the control under it, left aligned;
+   a lone switch stays on the right of its label. Measured on the group, not the viewport, so a settings group in a
+   narrow column or dialog stacks too. */
+.p-setgroup-body { container: p-setgroup / inline-size; }
+@container p-setgroup (max-width: 600px) {
+  .p-setting { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .p-setting-ctl { justify-content: flex-start; flex-wrap: wrap; }
+  .p-setting:has(> .p-setting-ctl > .p-switch:only-child) { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; }
+  .p-setting:has(> .p-setting-ctl > .p-switch:only-child) > .p-setting-ctl { justify-content: flex-end; flex-wrap: nowrap; }
+}
 .p-danger-zone .p-setgroup-body { box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 45%, var(--line)); }
 .p-danger-zone .p-setgroup-head h2 { color: var(--danger-text); display: flex; align-items: center; gap: 6px; }
 

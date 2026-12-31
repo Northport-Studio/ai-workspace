@@ -54,10 +54,7 @@ describe("comments", () => {
 	test(
 		"on a doc: a new doc's Comments column takes a comment, which stays after a reload",
 		journey("comments-doc", pages, async () => {
-			// A doc's page is its own live document: the project's docs are moved to docs, then to live documents, first
-			// (as an owner does once; no page of the app does it yet).
-			await e2e.api("alex", `/v1/workspaces/${project.id}/migrate-docs`, { method: "POST" });
-			await e2e.api("alex", `/v1/workspaces/${project.id}/docs/move-to-live`, { json: {} });
+			// A new doc is a live document from the start: its page opens straight away.
 			await gotoScope(e2e, alex, project.key, "/docs");
 			// The column's New doc (C): the page head, the project's list and its "+" offer the same.
 			await alex.locator("[data-docs-new]").click();

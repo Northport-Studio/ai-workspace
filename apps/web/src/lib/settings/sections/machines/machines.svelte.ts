@@ -13,6 +13,7 @@ import { copyText, errorText } from "#lib/format/nav.ts";
 import type { OrgState } from "#lib/state/orgs.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import type { SectionContext } from "../../registry.ts";
+import { MachineRunSystem } from "./machine-run.svelte.ts";
 
 export type MachineList = components["schemas"]["MachineList"];
 export type MachineRow = components["schemas"]["MachineRow"];
@@ -82,8 +83,12 @@ export class MachinesSystem {
 	keeping = $state<MachineRow | null>(null);
 	keepPicked = $state<string[]>([]); // ui-state: the dialog's checkboxes
 	removing = $state<MachineRow | null>(null);
+	/** One machine's run settings: hosting, agents at once, its direct address, its token. */
+	readonly run: MachineRunSystem;
 
-	constructor(readonly orgState: OrgState) {}
+	constructor(readonly orgState: OrgState) {
+		this.run = new MachineRunSystem(() => this.orgId);
+	}
 
 	get orgId(): string {
 		return this.orgState.org?.id ?? "";
@@ -129,6 +134,7 @@ export class MachinesSystem {
 
 	mount = () => {
 		void this.load();
+		void this.run.load();
 	};
 
 	async load() {

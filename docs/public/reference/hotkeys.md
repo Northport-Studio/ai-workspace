@@ -7,6 +7,7 @@ order: 3
 updated: 2026-12-30
 covers:
   - apps/web/src/lib/commands/defaults.ts
+  - apps/web/src/lib/commands/shell-commands.ts
   - apps/web/src/lib/commands/keys.ts
   - apps/web/src/lib/commands/palette.svelte.ts
   - apps/web/src/lib/commands/CommandsRoot.svelte
@@ -46,7 +47,9 @@ Inside a terminal, `Ctrl+K`, `Ctrl+P` and `Ctrl+O` stay the terminal's.
 | `⌘J` or `⇧⌘J` | **Ask**: open the right panel's chat about what is on screen; again closes it. Also while typing. |
 | `⌘.` | Chat on the object you are looking at. |
 | `⌥⌘N` | New project. |
-| `C` | New in this app: a new item in Items, a new doc in Docs. |
+| `C`, or `⌘N` in Yard for desktop | New in this app: a new item in Items, a new doc in Docs, a new automation in Automations; a new item in the other apps. A browser keeps `⌘N` for a new window. |
+| `⌘\` | Show or hide the sidebar. |
+| `Esc` | Close the item opened beside the list (in Items and the other apps that open one there). |
 | `F2` | Rename what is open: an item, a doc. |
 | `⌘L` | Link what is open to something else. |
 | `⌥R` or `⇧⌘R` | View raw: the file behind what you are looking at. |
@@ -98,6 +101,12 @@ palette (`⇧⌘P`) and the menus.
 
 [Yard for desktop](../install/desktop.md) has a menu bar of its own (Yard,
 File, Edit, View, Item, Agent, Window, Help) that runs the same commands.
+
+| Keys | What they do |
+| --- | --- |
+| `⌘1` … `⌘9` | Open the first to ninth app of the rail, in the rail's order. A browser keeps these keys for its tabs. |
+| `⌘N` | New in this app (**File**, **New in this app**). |
+| `⇧⌘N` | New window. |
 
 ## On a canvas
 

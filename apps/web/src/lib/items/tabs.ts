@@ -57,3 +57,23 @@ export function tabValue(choice: TabChoice): string | null {
 	if (choice.tab === "more") return choice.more ?? "more";
 	return choice.tab === "conversation" ? null : choice.tab;
 }
+
+/**
+ * The tabs a strip too narrow for them all leaves to its overflow menu (Pane's tabs overflow): the first ones that fit
+ * in `room` (the strip's width less the menu's button) stay, the chosen tab always among them, and the rest go to the
+ * menu in their order. Every tab fitting leaves none out. `widths` are the tabs' drawn widths, gaps included.
+ */
+export function overflowTabs(order: readonly string[], widths: ReadonlyMap<string, number>, width: number, button: number, current: string): string[] {
+	const w = (v: string) => widths.get(v) ?? 0;
+	if (order.reduce((sum, v) => sum + w(v), 0) <= width) return [];
+	const room = width - button;
+	let used = order.includes(current) ? w(current) : 0;
+	const kept = new Set([current]);
+	for (const v of order) {
+		if (v === current) continue;
+		if (used + w(v) > room) break;
+		used += w(v);
+		kept.add(v);
+	}
+	return order.filter((v) => !kept.has(v));
+}

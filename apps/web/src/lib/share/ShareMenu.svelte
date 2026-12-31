@@ -37,6 +37,10 @@
 		<MenuItem icon="globe" toggle checked={share.linkOn} disabled={!share.canLink || share.busy} hint={share.linkOn ? `${share.link.share?.viewCount ?? 0} views` : "view only"} onselect={() => void share.setLink(!share.linkOn)}>
 			Anyone with the link
 		</MenuItem>
+	{:else if share.link}
+		<!-- The organization turned public doc links off (Settings → General → Public doc links): say so instead of hiding it. -->
+		<MenuDivider />
+		<MenuItem icon="globe" toggle checked={false} disabled hint="off for the organization" onselect={() => {}}>Anyone with the link</MenuItem>
 	{/if}
 	<MenuDivider />
 	<MenuItem icon="link" onselect={() => void share.copy()}>Copy link</MenuItem>

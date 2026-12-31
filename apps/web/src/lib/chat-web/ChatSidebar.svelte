@@ -72,7 +72,7 @@
 		{#each sections as section (section.id)}
 			<div class="section" data-section={section.id}>
 				<div class="head">
-					<span class="p-c3 label">{section.title}</span>
+					<span class="p-c2 label">{section.title}</span>
 					{#if section.id === "org" || section.id === "project"}
 						<IconButton label="New channel" size={22} onclick={() => (newChannel = { name: "", description: "", projectId: section.id === "project" ? (projects[0]?.id ?? "") : "", shared: section.id === "project" ? "members" : "org" })}><Icon name="plus" size={14} /></IconButton>
 					{:else if section.id === "dm"}
@@ -100,7 +100,7 @@
 								<span class="p-nav-label">{row.label}</span>
 								{#if row.client}<Badge tone="outline">with client</Badge>{/if}
 								{#if row.unread > 0}<span class="p-nav-count strong">{row.unread}</span>{/if}
-								{#if row.working}<span class="p-c3 working" aria-label="Working">working</span>{/if}
+								{#if row.working}<span class="p-c2 working" aria-label="Working">working</span>{/if}
 							</a>
 						{/each}
 					</div>
@@ -110,7 +110,7 @@
 						{#snippet action()}<Button size="sm" icon="plus" onclick={() => (newChannel = { name: "", description: "", projectId: "", shared: "org" })}>New channel</Button>{/snippet}
 					</EmptyState>
 				{:else if section.id === "agents"}
-					<p class="p-c3 empty">Connect an agent account in Settings to talk to it here.</p>
+					<p class="p-c2 empty">Connect an agent account in Settings to talk to it here.</p>
 				{/if}
 			</div>
 		{/each}

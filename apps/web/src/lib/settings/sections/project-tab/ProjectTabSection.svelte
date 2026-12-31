@@ -13,6 +13,7 @@
 	import ProcessesTab from "#lib/settings/ProcessesTab.svelte";
 	import ProjectsTab from "#lib/settings/ProjectsTab.svelte";
 	import RepositoriesTab from "#lib/settings/RepositoriesTab.svelte";
+	import SessionDialogs from "#lib/workspace/SessionDialogs.svelte";
 	import ResourcesTab from "#lib/settings/ResourcesTab.svelte";
 	import type { SectionContext } from "../../registry.ts";
 	import type { ProjectTabSystem } from "./project-tab.svelte.ts";
@@ -77,6 +78,9 @@
 		{/if}
 	{/if}
 </div>
+
+<!-- The session's confirms (Projects' Close and Delete forever, a canvas's Delete): one mount per session. -->
+{#if session}<SessionDialogs {session} />{/if}
 
 <style>
 	.save {

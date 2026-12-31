@@ -26,7 +26,7 @@
 	import { agentBadge, PRIORITY_MARKS, reasonLabel, STATUS_MARKS } from "./format.ts";
 	import type { ItemRepos } from "./item-repos.svelte.ts";
 	import type { ItemPageState } from "./item.svelte.ts";
-	import { shownTabs, TAB_LABELS, tabValue, type MoreTab as MoreTabId } from "./tabs.ts";
+	import { overflowTabs, shownTabs, TAB_LABELS, tabValue, type MoreTab as MoreTabId } from "./tabs.ts";
 	import { getShellState } from "#lib/shell/shell.svelte.ts";
 
 	interface Props {
@@ -34,6 +34,8 @@
 		start?: StartWorkState | null;
 		/** The repositories its box checks out (`ItemRepos`), made by the page; null leaves them out of the head. */
 		repos?: ItemRepos | null;
+		/** The head's repositories picker drawn open (the catalog). */
+		reposOpen?: boolean;
 		/** In the list's split detail: a compact head with Open full page and Close. */
 		split?: boolean;
 		fullHref?: string;
@@ -73,7 +75,7 @@
 		phone?: boolean;
 	}
 
-	let { page, start = null, repos = null, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false }: Props = $props();
+	let { page, start = null, repos = null, reposOpen = false, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false }: Props = $props();
 	let startSheet = $state(false); // ui-state: the phone's Start work sheet is open
 	const planView = $derived(plan ?? readOnlyPlan(page.container));
 
@@ -96,7 +98,33 @@
 			count: id === "changes" && page.diffStat && page.diffStat.add + page.diffStat.del > 0 ? `+${page.diffStat.add} −${page.diffStat.del}` : id === "more" && item && page.detail?.children.length ? page.detail.children.length : undefined,
 		})),
 	);
+	// Pane's tabs overflow: a strip too narrow for every tab (the split detail) keeps the first ones that fit, the
+	// chosen one always, and lists the rest in a menu at its end. Widths are kept from when each tab last showed.
+	let strip = $state<HTMLElement | null>(null); // ui-state: the tab strip's box, measured
+	let stripWidth = $state(0); // ui-state: its width, followed
+	let cut = $state<string[]>([]); // ui-state: the tabs in the overflow menu
+	let cutAnchor = $state<HTMLElement | null>(null); // ui-state: the overflow button while its menu is open
+	const tabWidths = new Map<string, number>(); // ui-state: each tab's drawn width, gap included
+	const OVERFLOW_BUTTON = 40;
+	$effect(() => {
+		const width = stripWidth;
+		const order = tabs.map((t) => t.value);
+		const current = page.tab;
+		const list = strip?.querySelector<HTMLElement>("[role='tablist']");
+		if (!list || !width) return;
+		const buttons = [...list.querySelectorAll<HTMLElement>(":scope > .p-tab")];
+		buttons.forEach((b, i) => {
+			if (!b.hidden && order[i]) tabWidths.set(order[i]!, b.offsetWidth + 2);
+		});
+		const style = getComputedStyle(list);
+		const room = list.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+		const next = overflowTabs(order, tabWidths, room, OVERFLOW_BUTTON, current);
+		buttons.forEach((b, i) => (b.hidden = next.includes(order[i] ?? "")));
+		if (next.join() !== cut.join()) cut = next;
+	});
 	const working = $derived(item?.agentState === "running" || item?.agentState === "background");
+	// One primary per view: with a box, the next step bar holds it, so Start work steps back.
+	const startPrimary = $derived(!(nextStep && page.container));
 
 	// The box's use and the crew are read when their tab first shows.
 	$effect(() => {
@@ -157,10 +185,10 @@
 					{#if agent}<Badge tone={agent.tone} icon={agent.pulse ? "loader-circle" : "bot"}>{agent.label}</Badge>{/if}
 					{#if priority?.icon}<Badge tone={priority.tone === "danger" ? "danger" : priority.tone === "warning" ? "warning" : "neutral"} icon={priority.icon}>{priority.label}</Badge>{/if}
 					<span class="grow"></span>
-					{#if repos && !page.deleted}<ItemReposPicker {repos} org={shellState?.org?.id ?? ""} />{/if}
+					{#if repos && !page.deleted}<ItemReposPicker {repos} org={shellState?.org?.id ?? ""} open={reposOpen} />{/if}
 					{#if !page.deleted}
 						{#if start && !page.closed && !working && phone}
-							<Button size="md" variant="primary" icon={start.planFirst ? "list-checks" : "play"} loading={start.starting} onclick={() => (startSheet = true)} data-item-start>
+							<Button size="md" variant={startPrimary ? "primary" : "secondary"} icon={start.planFirst ? "list-checks" : "play"} loading={start.starting} onclick={() => (startSheet = true)} data-item-start>
 								{start.planFirst ? "Plan" : "Start"} with {agentName(start.choice?.agent ?? "claude")}
 							</Button>
 						{:else if start && !page.closed && !working}
@@ -168,7 +196,7 @@
 								agent={start.choice?.agent ?? "claude"}
 								account={start.choice?.account ?? ""}
 								accounts={start.choices.map((c) => ({ agent: c.agent, account: c.account, owner: c.owner }))}
-								primary
+								primary={startPrimary}
 								planFirst={start.planFirst}
 								places={start.places}
 								place={start.place.id}
@@ -214,7 +242,22 @@
 		{#if rawOpen && raw}
 			{@render raw()}
 		{:else}
-		<TabBar items={tabs} value={page.tab} label="Item" onchange={pick} class="tabs" data-item-tabs />
+		<div class="strip" bind:this={strip} bind:clientWidth={stripWidth}>
+			<TabBar items={tabs} value={page.tab} label="Item" onchange={pick} class="tabs" data-item-tabs />
+			{#if cut.length}
+				{@const names = cut.map((v) => tabs.find((t) => t.value === v)?.label ?? v).join(", ")}
+				<button type="button" class="p-tab overflow" aria-haspopup="menu" aria-expanded={!!cutAnchor} aria-label={`More tabs: ${names}`} title={names} onclick={(e) => (cutAnchor = cutAnchor ? null : e.currentTarget)} data-item-tabs-overflow>
+					<Icon name="chevron-down" class="p-i" />
+				</button>
+			{/if}
+		</div>
+		{#if cutAnchor}
+			<Menu anchor={cutAnchor} label="More tabs" placement="bottom-end" onclose={() => (cutAnchor = null)}>
+				{#each tabs.filter((t) => cut.includes(t.value)) as t (t.value)}
+					<MenuItem icon={t.icon} hint={t.count !== undefined ? String(t.count) : undefined} onselect={() => { cutAnchor = null; pick(t.value); }}>{t.label}</MenuItem>
+				{/each}
+			</Menu>
+		{/if}
 
 		<div class="tab" data-item-tab={page.tab}>
 			{#if page.tab === "conversation"}
@@ -340,11 +383,22 @@
 	.grow {
 		flex: 1;
 	}
-	.item :global(.tabs) {
+	.strip {
+		position: relative;
 		flex: none;
+		min-width: 0;
+	}
+	.item :global(.tabs) {
 		padding: 0 var(--s3);
-		overflow-x: auto;
-		scrollbar-width: none;
+		overflow: hidden;
+	}
+	.overflow {
+		position: absolute;
+		right: var(--s2);
+		bottom: 1px;
+		width: 32px;
+		justify-content: center;
+		padding: 0;
 	}
 	.tab {
 		display: flex;
@@ -360,9 +414,7 @@
 		.top {
 			flex-wrap: wrap;
 		}
-		.item :global(.tabs) {
-			overflow-x: auto;
-		}
+
 		/* W20: a thumb's targets. */
 		.head :global(.p-btn),
 		.head :global(.p-ib),
@@ -371,6 +423,10 @@
 		}
 		.head :global(.p-ib) {
 			min-width: 44px;
+		}
+		.overflow {
+			width: 44px;
+			min-height: 44px;
 		}
 		.meta :global(.p-btn) {
 			flex: 1;

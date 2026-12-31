@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { gitTarget, scopeOf, stepFile } from "./changes.svelte.ts";
 import { bytes, COLUMN_MOVES, itemHref, queryOf, shortAgo, statusAfterMove, STATUS_ORDER, viewOf } from "./format.ts";
-import { ITEM_TABS, shownTabs, tabOf, tabValue } from "./tabs.ts";
+import { ITEM_TABS, overflowTabs, shownTabs, tabOf, tabValue } from "./tabs.ts";
 
 describe("item status", () => {
 	test("every column's move shows the item in that column", () => {
@@ -80,5 +80,19 @@ describe("changes scope", () => {
 		expect(stepFile(["a", "b"], null, -1)).toBe("b");
 		expect(stepFile(["a", "b"], "b", 1)).toBe("a");
 		expect(stepFile(["a", "b"], "a", -1)).toBe("b");
+	});
+});
+
+describe("the tab strip's overflow", () => {
+	const order = ["a", "b", "c", "d", "e"];
+	const widths = new Map(order.map((v) => [v, 100]));
+	test("every tab fitting leaves none to the menu", () => {
+		expect(overflowTabs(order, widths, 500, 40, "a")).toEqual([]);
+	});
+	test("the ones past the room go to the menu, in order", () => {
+		expect(overflowTabs(order, widths, 360, 40, "a")).toEqual(["d", "e"]);
+	});
+	test("the chosen tab stays on the strip", () => {
+		expect(overflowTabs(order, widths, 360, 40, "e")).toEqual(["c", "d"]);
 	});
 });

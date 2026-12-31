@@ -7,7 +7,8 @@
 	import type { ModSummary } from "@yard/shared/contract";
 	import { Alert, Button, EmptyState, Icon, Segmented, Skeleton } from "@yard/shared/ui";
 	import MakeModDialog from "../MakeModDialog.svelte";
-	import type { MakeModState } from "../make-mod-dialog.svelte.ts";
+	import AskModAi from "../AskModAi.svelte";
+	import type { MakeHow, MakeModState } from "../make-mod-dialog.svelte.ts";
 	import ModSwitchAskDialog from "../ModSwitchAskDialog.svelte";
 	import ModPanel from "./ModPanel.svelte";
 	import ModRow from "./ModRow.svelte";
@@ -30,13 +31,17 @@
 		canOrg: boolean;
 		onmake: () => void;
 		onmakeclose: () => void;
+		/** "Make a mod with AI" (what it should do, to the editor's chat or a project) and a panel's "Change it with AI" and "Copy as a new mod". */
+		onask?: (text: string, how: MakeHow) => void;
+		onchange?: (mod: ModSummary, text: string, how: MakeHow) => Promise<unknown> | void;
+		oncopy?: (mod: ModSummary) => void;
 		/** On All projects: the other projects to see the mods from. */
 		switcher?: import("svelte").Snippet;
 		onselect: (id: string | null) => void;
 		oncatalog: () => void;
 	}
 
-	let { list, orgName, projectName, base, canEdit, selected, picked, addHref, making, canOrg, onmake, onmakeclose, switcher, onselect, oncatalog }: Props = $props();
+	let { list, orgName, projectName, base, canEdit, selected, picked, addHref, making, canOrg, onmake, onmakeclose, onask, onchange, oncopy, switcher, onselect, oncatalog }: Props = $props();
 
 	const scopes = $derived([
 		{ value: "all", label: "All" },
@@ -78,6 +83,10 @@
 					<p class="p-c2 p-sm"><b>Everything in Yard is a mod</b>, even the sidebar and the composer. All are on unless you switch them off; your data stays.</p>
 					<Button size="sm" onclick={() => (list.offOnly = !list.offOnly)} data-mods-off>{list.offOnly ? "Show all" : "Show what's off"}</Button>
 				</div>
+
+				{#if canEdit && onask}
+					<AskModAi label="Make a mod with AI" placeholder="Say what it should do: a card for Stripe payouts in chats, a Linear sync, a checklist before every release…" onchat={(text) => onask(text, "chat")} onproject={(text) => onask(text, "project")} />
+				{/if}
 
 				{#if switcher}<div class="mods-from">{@render switcher()}</div>{/if}
 
@@ -176,7 +185,7 @@
 						</div>
 					</div>
 				{:else}
-					<ModPanel {mod} {base} {canEdit} workspaceName={projectName} onturn={(scope, on) => turn(mod, scope, on)} onclose={() => onselect(null)} />
+					<ModPanel {mod} {base} {canEdit} workspaceName={projectName} onturn={(scope, on) => turn(mod, scope, on)} onclose={() => onselect(null)} onask={onchange && ((text, how) => onchange(mod, text, how))} oncopy={oncopy && (() => oncopy(mod))} />
 				{/if}
 			</aside>
 		{/if}

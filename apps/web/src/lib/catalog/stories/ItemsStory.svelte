@@ -32,7 +32,7 @@
 	{/if}
 	{#if view === "item" || view === "split"}
 		<div class="item" class:side={view === "split"}>
-			<ItemView page={item} {repos} split={view === "split"} fullHref="#" childHref={() => "#"} ontab={(v) => item.setTab(v)} onclose={() => {}} {phone} />
+			<ItemView page={item} {repos} reposOpen={reposView === "pick"} split={view === "split"} fullHref="#" childHref={() => "#"} ontab={(v) => item.setTab(v)} onclose={() => {}} {phone} />
 		</div>
 	{/if}
 </div>

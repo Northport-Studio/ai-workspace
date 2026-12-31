@@ -24,6 +24,8 @@ interface ItemDto {
 	key: string;
 	title: string;
 	status: string;
+	repoIds?: string[];
+	containerId?: string | null;
 }
 const itemsOf = () => e2e.api<{ items: ItemDto[] }>("alex", `/v1/projects/${project.id}/items?limit=200`);
 const made = () => until(`the item "${TITLE}"`, async () => (await itemsOf()).items.find((i) => i.title === TITLE), Boolean, 20_000) as Promise<ItemDto>;
@@ -112,6 +114,39 @@ describe("items", () => {
 			await alex!.locator(`[data-item-page='${item.key}']`).waitFor(T);
 		}),
 		90_000,
+	);
+
+	test(
+		"the Repositories picker: a project repository picked before work starts is the box's worktree",
+		journey("items-repos", () => [alex], async () => {
+			const atlas = e2e.seeded.repos!.atlas!;
+			const item = await makeItem(e2e, project.id, `Repos picker ${stamp}`);
+			await gotoScope(e2e, alex!, project.key, `/items/${item.key}`);
+			const pageOf = alex!.locator(`[data-item-page='${item.key}']`);
+			await pageOf.waitFor(T);
+
+			// Before work starts the head's button opens the project's repositories; picking one saves it on the item.
+			await pageOf.locator("button[data-item-repos]").click();
+			const menu = alex!.getByRole("menu", { name: "Repositories" });
+			await menu.getByRole("menuitemcheckbox", { name: new RegExp(atlas.slug) }).click();
+			await until("the item to have the repository", () => byRef(item.key), (i) => (i.repoIds ?? []).includes(atlas.id), 20_000);
+			await alex!.keyboard.press("Escape");
+			await until("the head to name it", () => pageOf.locator("[data-item-repos]").innerText(), (text) => text.includes(atlas.slug), 20_000);
+			await keepShot(alex!, "items-repos");
+
+			// Start work makes the box: its worktree is that repository, and the head's choice is fixed.
+			await pageOf.locator("[data-item-start] button").first().click();
+			await until("the box to be made", () => byRef(item.key), (i) => !!i.containerId, 60_000);
+			const trees = await until(
+				"the box's worktree",
+				async () => (await e2e.api<{ worktrees: { repo: string; itemRef: string }[] }>("alex", `/v1/projects/${project.id}/home`)).worktrees.filter((w) => w.itemRef === item.key),
+				(rows) => rows.length > 0,
+				60_000,
+			);
+			expect(trees.map((w) => w.repo)).toEqual([atlas.slug]);
+			await pageOf.locator("button[data-item-repos]").waitFor({ state: "detached", timeout: 20_000 });
+		}),
+		150_000,
 	);
 
 	test(

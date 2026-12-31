@@ -9,6 +9,7 @@
 	import { CHECKOUT_CHOICES, RETENTION_CHOICES, type ProjectsSettings } from "./projects.svelte.ts";
 	import type { ResourcesState } from "./resources.svelte.ts";
 
+
 	interface Props {
 		session: WorkspaceSession;
 		projects: ProjectsSettings;
@@ -28,6 +29,7 @@
 	/** What has to be typed before every closed project is deleted. */
 	const PHRASE = "delete closed projects";
 	let typed = $state(""); // ui-state: the confirmation phrase being typed
+
 </script>
 
 <SettingsSection title="Checkout" description="How a new project gets each repository it changes. Each project keeps the choice it was made with.">
@@ -98,6 +100,7 @@
 		</div>
 	{/if}
 </SettingsSection>
+
 
 {#if projects.confirmingPurge}
 	{@const count = projects.closed.length}

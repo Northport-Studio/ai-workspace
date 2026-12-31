@@ -28,8 +28,9 @@
 </script>
 
 {#snippet diffActions()}
-	{#if onapprovediff}<Button size="sm" variant="primary" icon="check" onclick={onapprovediff}>Approve diff</Button>
-	{:else}<Button size="sm" variant="primary" icon="check" href={diffHref}>Approve diff</Button>{/if}
+	<!-- Not primary: the page's one primary is its next step bar (or Start work); a thread holds many cards. -->
+	{#if onapprovediff}<Button size="sm" variant="secondary" icon="check" onclick={onapprovediff}>Approve diff</Button>
+	{:else}<Button size="sm" variant="secondary" icon="check" href={diffHref}>Approve diff</Button>{/if}
 	{#if onrequestchanges}<Button size="sm" variant="ghost" icon="message-square" onclick={onrequestchanges}>Request changes</Button>{/if}
 {/snippet}
 

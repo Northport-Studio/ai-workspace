@@ -12,6 +12,7 @@ covers:
   - apps/web/src/lib/apps/DeployPanel.svelte
   - apps/web/src/lib/apps/MoveDialog.svelte
   - apps/runner/src/cli/hosting.ts
+  - apps/web/src/lib/settings/sections/machines/HostingDialog.svelte
 ---
 
 Hosting lets one of your machines run your team's apps, each at its own web address. Hosting is a setting of a machine, not of a project. Yard's own machines never run your apps: they run on a machine of yours.
@@ -20,7 +21,16 @@ What an app is and how to set one up is in [Apps](../features/apps.md). The mach
 
 ## Turn it on
 
-The web app does not offer turning hosting on yet: **Settings → Machines** has no hosting settings, and neither has the `yard` CLI. A machine whose hosting was turned on earlier keeps it, with its domain, TLS mode and limit on apps, and still runs apps.
+Open **Settings → Machines**, pick the machine and choose **Set up hosting…** (**Hosting settings…** once it is on). The dialog has:
+
+- **Serve apps**: turns hosting on or off.
+- **Domain**: the machine's own domain; each app gets a name under it. Its DNS records are listed with **Check DNS**.
+- **TLS**: how the certificate is made.
+- **Most apps at once**: empty for no limit.
+- **Free subdomain**: a name under Yard's edge domain, and **How the edge reaches it**: a tunnel (no open port) or a proxy to its address.
+- **Takes workspaces**: off for a machine that only hosts apps.
+
+**Save** applies it. You need to manage the machine: an admin for the organization's machines, the owner for a personal one.
 
 The machine needs Docker. The domain records, TLS choices, the limit on apps and the live state are in [Apps](../features/apps.md#turn-on-hosting).
 

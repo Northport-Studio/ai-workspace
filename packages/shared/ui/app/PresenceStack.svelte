@@ -92,7 +92,7 @@
 {#if phone}
 	<button
 		type="button"
-		class="flex h-11 min-w-11 flex-none items-center justify-center gap-1.5 rounded-full border-none bg-transparent px-1 hover:bg-(--hover)"
+		class="flex h-(--row-touch) min-w-(--row-touch) flex-none items-center justify-center gap-1.5 rounded-full border-none bg-transparent px-1 hover:bg-(--hover)"
 		aria-label="{people.length} here now"
 		aria-haspopup="dialog"
 		aria-expanded={open}

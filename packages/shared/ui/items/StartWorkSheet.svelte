@@ -66,7 +66,7 @@
 	</div>
 	{#snippet foot()}
 		<button type="button" class="p-btn primary start" disabled={busy} aria-busy={busy || undefined} onclick={onstart} data-start-work-go>
-			<Icon name={planFirst ? "list-checks" : "play"} class="p-i" />{planFirst ? "Plan" : "Start"} with {agentName(agent)}<span class="p-c3 acct"> · {account}</span>
+			<Icon name={planFirst ? "list-checks" : "play"} class="p-i" />{planFirst ? "Plan" : "Start"} with {agentName(agent)}<span class="p-acct"> · {account}</span>
 		</button>
 	{/snippet}
 </BottomSheet>
@@ -121,8 +121,5 @@
 		margin: 0 var(--s3);
 		justify-content: center;
 	}
-	.acct {
-		color: inherit;
-		opacity: 0.75;
-	}
+
 </style>

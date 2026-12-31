@@ -1,7 +1,10 @@
 <script lang="ts">
-	/* One machine (O20): its state, disk, what it keeps and the keep list, and Remove. Stateless. */
-	import { Alert, Badge, Button, Meter, Select, StatusDot } from "@yard/shared/ui";
+	/* One machine (O20): its state, disk, what it keeps and the keep list, its run settings (hosting, agents at once, direct address, token), and Remove. Stateless. */
+	import { Alert, Badge, Button, ConfirmDialog, Meter, Select, StatusDot } from "@yard/shared/ui";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import HostingDialog from "./HostingDialog.svelte";
+	import MachineRunSettings from "./MachineRunSettings.svelte";
+	import RotatedTokenDialog from "./RotatedTokenDialog.svelte";
 	import { diskText, diskUsed, MODE_HINT, MODE_LABEL, MODE_OPTIONS, type MachineRow, type MachinesSystem, STATUS, whoseText } from "./machines.svelte.ts";
 
 	interface Props {
@@ -12,6 +15,8 @@
 	let { system, machine }: Props = $props();
 
 	const st = $derived(STATUS[machine.status]);
+	const run = $derived(system.run);
+	const runner = $derived(run.runnerOf(machine));
 </script>
 
 <div class="p-hstack md-back"><Button size="sm" variant="ghost" icon="arrow-left" href={system.listHref}>Machines</Button></div>
@@ -52,6 +57,41 @@
 		{/if}
 	</div>
 </section>
+
+{#if runner}
+	<MachineRunSettings
+		{runner}
+		busy={run.busy}
+		directValue={run.directValue(runner)}
+		directDirty={run.directDirty(runner)}
+		onhosting={() => run.openHosting(runner)}
+		onagents={(v) => void run.setAgents(runner, v)}
+		ondirect={(v) => run.typeDirect(runner, v)}
+		onsavedirect={() => void run.saveDirect(runner)}
+		oncheckdirect={() => void run.checkDirect(runner)}
+		oncleardirect={() => void run.clearDirect(runner)}
+		onrotate={() => run.askRotate(runner)}
+	/>
+	{#if run.hostingFor === runner.id && run.hosting}
+		{@const hosting = run.hosting}
+		<HostingDialog name={machine.name} hosting={hosting.hosting} form={hosting.form} busy={hosting.busy} error={hosting.error} oncopy={(t) => void run.copy(t)} onsave={() => void run.saveHosting().then((ok) => ok && run.closeHosting())} onverify={() => void run.verifyHosting()} onclose={run.closeHosting} />
+	{/if}
+	{#if run.confirming === runner.id}
+		<ConfirmDialog
+			tone="danger"
+			title={`Rotate the token of ${machine.name}?`}
+			body={runner.online ? "It gets a new token now and stays connected. The old token stops working at once." : "It is offline: the old token stops working at once, and it connects again only with the new one, run on the machine."}
+			confirmLabel="Rotate token"
+			busy={run.busy === "rotate"}
+			onconfirm={() => void run.rotate()}
+			oncancel={run.cancelRotate}
+			data-rotate-confirm=""
+		/>
+	{/if}
+	{#if run.rotated && run.rotated.runner.id === runner.id}
+		<RotatedTokenDialog rotated={run.rotated} oncopy={(t) => void run.copy(t)} ondone={run.closeRotated} />
+	{/if}
+{/if}
 
 {#if machine.status === "low_space" || machine.status === "stopped"}
 	<Alert tone={machine.status === "stopped" ? "danger" : "warning"} title={machine.status === "stopped" ? "It stopped taking copies" : "It is low on space"}>Free space on it, or set it to keep less.</Alert>

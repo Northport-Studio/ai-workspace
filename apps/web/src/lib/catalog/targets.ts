@@ -268,17 +268,19 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			["a-apps", "/:org/:project/apps", "[data-apps-page]"],
 		] as const
 	).map(([id, path, waitFor]): CaptureTarget => ({ id, path, waitFor, needsStack: true, as: "alex" })),
-	{ id: "w-item-page", path: "/:org/:project/items", waitFor: "[data-item-page] [data-item-tabs]", steps: [{ click: "[data-items-list] [data-item-row]" }, { click: "[data-item-full]" }], needsStack: true, as: "alex" },
+	// A phone opens the row's page straight away (no split detail, no Open full page): the second click lands on its open tab.
+	{ id: "w-item-page", path: "/:org/:project/items", waitFor: "[data-item-page] [data-item-tabs]", steps: [{ click: "[data-items-list] [data-item-row]" }, { click: "[data-item-full], [data-shell='phone'] [data-item-page] [data-item-tabs] [aria-selected='true']" }], needsStack: true, as: "alex" },
 	{ id: "w-run-page", path: "/:org/all/runs", waitFor: ".y-run[data-run], section[aria-label='Recent runs']", steps: [{ clickIfPresent: "section[aria-label='Recent runs'] [data-run] a" }], needsStack: true, as: "alex" },
 	{ id: "a-doc-page", path: "/:org/:project/docs", waitFor: "[data-doc-page]", steps: [{ click: "[data-docs-list] a" }], needsStack: true, as: "alex" },
 	// ── Wave 10: the phone (O54, O55), at 390 × 844 on a touch screen; the tap-target check runs on each ──
 	{ id: "phone-shell", path: "/:org/inbox", waitFor: "[data-shell='phone'] .p-tabbar", needsStack: true, as: "alex", only: "mobile", touch: true },
 	{ id: "phone-more", path: "/:org/inbox", waitFor: "[data-phone-more] nav a", steps: [{ click: "[data-shell='phone'] .p-tabbar button[aria-haspopup='dialog']" }], needsStack: true, as: "alex", only: "mobile", touch: true },
 	{ id: "phone-inbox", path: "/:org/inbox", waitFor: "[data-shell='phone'] [data-inbox-list], [data-shell='phone'] .p-empty", needsStack: true, as: "alex", only: "mobile", touch: true },
-	{ id: "phone-items", path: "/:org/all/items", waitFor: "[data-shell='phone'] [data-items-list], [data-shell='phone'] .p-empty", needsStack: true, as: "alex", only: "mobile", touch: true },
+	// A project's items: All items (/all/items) is its own cross-project table, drawn without the items list.
+	{ id: "phone-items", path: "/:org/:project/items", waitFor: "[data-shell='phone'] [data-items-list], [data-shell='phone'] .p-empty", needsStack: true, as: "alex", only: "mobile", touch: true },
 	{
 		id: "phone-start-work",
-		path: "/:org/all/items",
+		path: "/:org/:project/items",
 		waitFor: "[data-start-work-sheet] [data-start-work-go]",
 		steps: [{ click: "[data-items-list] [data-item-row]" }, { click: "[data-item-start]" }],
 		needsStack: true,

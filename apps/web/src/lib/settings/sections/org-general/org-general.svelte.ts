@@ -11,6 +11,7 @@ import { auth } from "#lib/state/auth.svelte.ts";
 import type { Org, OrgState } from "#lib/state/orgs.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import type { SectionContext } from "../../registry.ts";
+import { LeaveFlow, leaveBlocked } from "../people/leave.svelte.ts";
 
 export type GeneralValues = {
 	name: string;
@@ -20,12 +21,14 @@ export type GeneralValues = {
 	timeZone: string;
 	agentFeedback: boolean;
 	publicReadableNames: boolean;
+	/** Docs may be shared by a public link (Share → Anyone with the link); off turns every such link off. */
+	allowPublicDocLinks: boolean;
 };
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 
 function valuesOf(org: Org): GeneralValues {
-	return { name: org.name, slug: org.slug, description: org.description, startMembersIn: org.startMembersIn ?? "", timeZone: org.timeZone, agentFeedback: org.agentFeedback, publicReadableNames: org.publicReadableNames };
+	return { name: org.name, slug: org.slug, description: org.description, startMembersIn: org.startMembersIn ?? "", timeZone: org.timeZone, agentFeedback: org.agentFeedback, publicReadableNames: org.publicReadableNames, allowPublicDocLinks: org.allowPublicDocLinks };
 }
 
 /** Every IANA zone the browser knows, the org's own kept even when it does not. */
@@ -50,10 +53,14 @@ export class OrgGeneralSystem {
 	deleting = $state(false);
 	deleteError = $state<string | null>(null);
 
+	/** Leave organization, in the danger zone. */
+	readonly leave: LeaveFlow;
+
 	constructor(ctx: SectionContext) {
 		this.#ctx = ctx;
+		this.leave = new LeaveFlow(() => this.#ctx.orgState);
 		const org = ctx.orgState.org;
-		this.form = new SettingsForm<GeneralValues>(org ? valuesOf(org) : { name: "", slug: "", description: "", startMembersIn: "", timeZone: "UTC", agentFeedback: false, publicReadableNames: false });
+		this.form = new SettingsForm<GeneralValues>(org ? valuesOf(org) : { name: "", slug: "", description: "", startMembersIn: "", timeZone: "UTC", agentFeedback: false, publicReadableNames: false, allowPublicDocLinks: true });
 	}
 
 	get orgState(): OrgState {
@@ -80,6 +87,11 @@ export class OrgGeneralSystem {
 	get heirs(): { value: string; label: string; hint: string }[] {
 		const me = auth.user?.id;
 		return this.orgState.members.filter((m) => m.userId !== me && m.role !== "guest").map((m) => ({ value: m.userId, label: m.name, hint: m.email }));
+	}
+
+	/** Why you cannot leave (the only owner), or null. */
+	get leaveReason(): string | null {
+		return leaveBlocked(auth.user?.id, this.orgState.members);
 	}
 
 	mount = (): (() => void) => {

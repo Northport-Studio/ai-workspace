@@ -35,7 +35,7 @@ export const DESKTOP_MENU: MenuGroup[] = [
 	},
 	{
 		name: "File",
-		entries: [item("compose", "New in this app"), item("window.new", "New window", "CmdOrCtrl+N"), sep, item("palette.files", "Go to file…", "CmdOrCtrl+O"), item("palette.projects", "Switch project…", "CmdOrCtrl+P"), sep, item("file.print", "Print…")],
+		entries: [item("compose", "New in this app", "CmdOrCtrl+N"), item("window.new", "New window", "CmdOrCtrl+Shift+N"), sep, item("palette.files", "Go to file…", "CmdOrCtrl+O"), item("palette.projects", "Switch project…", "CmdOrCtrl+P"), sep, item("file.print", "Print…")],
 	},
 	{
 		name: "Edit",

@@ -58,6 +58,21 @@ the select on their row, and **Remove** takes them out of the organization:
 they lose access to every project, and their chats and work stay. Only an
 owner can make someone an owner or change an owner's role.
 
+**Projects…** on the row of a member, viewer or guest opens their project
+roles: each project they were given, with **Editor**, **Viewer** or **Remove
+from project**, and **Add to project** (**As editor** or **As viewer**) for
+another one. Each change saves at once. Owners and admins have every project
+in full, so their rows have no **Projects…**.
+
+### Leave an organization {#leave}
+
+Choose **Leave…** on your own row on the People page, or **Leave
+organization** at the bottom of the organization's **Settings**, **General**.
+You lose access to its projects; your chats and work stay with the
+organization. Coming back takes a new invite. The only owner cannot leave:
+the button is off and says "You are its only owner. Transfer ownership before
+leaving."
+
 ## Invite people to the organization
 
 Admins choose **Invite** on the People page (or on the org home):
@@ -159,10 +174,12 @@ an owner) opens the **Share** menu for the project.
   **Invite people** and pick the project under **Start in project
   (optional)**. Someone already in the organization gets access at once;
   anyone else gets an invite link, shown once.
-- **Change a role**: the new Settings pages show roles but do not change
-  them yet. A project owner changes them through [the API](../api.md):
-  `PUT /v1/workspaces/{ws}/share/members/{userId}` for one person, and
-  `GET /v1/workspaces/{ws}/share` to read the list. New projects start with
+- **Change a role**: a project owner picks **Editor** or **Viewer** in the
+  select on a person's row, or **As the organization** (**No access** when
+  the organization gives everyone none) to take their own role away. It saves
+  at once. Organization owners and admins always have full access, so their
+  rows show a role only. Admins can also change a person's roles across
+  projects from the People page (**Projects…**). New projects start with
   **Can edit** for everyone in the organization.
 
 Only project owners can change who has access; everyone else sees the list.
@@ -207,9 +224,11 @@ make or stop links.
 
 ### Turn public links off {#public-links-off}
 
-When the organization does not allow public links, **Anyone with the link**
-is not in the Share menu. The **Settings** pages have no switch for it yet:
-an organization admin turns it off through [the API](../api.md), with
-`PATCH /v1/orgs/{org}` and `{"allowPublicDocLinks": false}`. Turning it off
-ends every link in the organization at once. Turning it on again does not bring old links
-back.
+An organization admin turns them off in the organization's **Settings**,
+**General**, **Sharing**: switch off **Public doc links** and choose **Save**.
+Turning it off ends every link in the organization at once. Turning it on
+again does not bring old links back. While it is off, **Anyone with the link**
+in a doc's Share menu is greyed out and says "off for the organization".
+
+To end the link of one doc only, turn **Anyone with the link** off in that
+doc's Share menu.

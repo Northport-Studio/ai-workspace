@@ -95,7 +95,7 @@
 			aria-pressed={tool.pressed}
 			class={cx(
 				"p-tbtn font-medium",
-				large ? "h-11 min-w-11" : "h-(--row) min-w-(--row)",
+				large ? "h-(--row-touch) min-w-(--row-touch)" : "h-(--row) min-w-(--row)",
 				tool.iconOnly && "px-2",
 				tool.primary && "on",
 			)}

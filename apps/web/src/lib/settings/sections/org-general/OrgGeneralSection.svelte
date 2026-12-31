@@ -2,6 +2,7 @@
 	/* Org → General and Danger zone (O15). Stateless: the system is `./org-general.svelte.ts`. */
 	import { onMount } from "svelte";
 	import { ConfirmDialog, DangerZone, Select, Switch, TextField, type DangerAction } from "@yard/shared/ui";
+	import { leaveBody } from "../people/leave.svelte.ts";
 	import type { OrgGeneralSystem } from "./org-general.svelte.ts";
 
 	interface Props {
@@ -22,6 +23,15 @@
 			icon: "arrow-right-left",
 			disabled: !system.isOwner || system.heirs.length === 0,
 			reason: !system.isOwner ? "Only the owner can transfer it" : "No other member to hand it to",
+		},
+		{
+			id: "leave",
+			label: "Leave organization",
+			description: `You lose access to ${org?.name ?? "the organization"} and its projects. Your chats and work stay with it.`,
+			action: "Leave…",
+			icon: "log-out",
+			disabled: !!system.leaveReason,
+			reason: system.leaveReason ?? undefined,
 		},
 		{
 			id: "delete",
@@ -82,11 +92,31 @@
 					<div class="p-setting-text"><span class="p-setting-label">Readable app names</span><div class="p-setting-desc">New free subdomains read app-repo-org instead of a random id</div></div>
 					<div class="p-setting-ctl"><Switch label="Readable app names" checked={form.draft.publicReadableNames} disabled={!system.canEdit} onchange={(on) => system.set("publicReadableNames", on)} /></div>
 				</div>
+				<div class={["p-setting", !system.canEdit && "is-disabled"]} data-public-doc-links>
+					<div class="p-setting-text">
+						<span class="p-setting-label">Public doc links</span>
+						<div class="p-setting-desc">{form.draft.allowPublicDocLinks ? "A doc can be shared with anyone who has its link, without signing in" : "Off: no doc opens without signing in. Turning it off ends every link made so far; turning it on again does not bring them back"}</div>
+					</div>
+					<div class="p-setting-ctl"><Switch label="Public doc links" checked={form.draft.allowPublicDocLinks} disabled={!system.canEdit} onchange={(on) => system.set("allowPublicDocLinks", on)} /></div>
+				</div>
 			</div>
 		</section>
 
-		<DangerZone {actions} onaction={(id) => (id === "transfer" ? system.openTransfer() : system.openDelete())} />
+		<DangerZone {actions} onaction={(id) => (id === "transfer" ? system.openTransfer() : id === "leave" ? system.leave.ask() : system.openDelete())} />
 	</div>
+
+	{#if system.leave.open}
+		<ConfirmDialog
+			tone="danger"
+			title={`Leave ${org.name}?`}
+			body={system.leave.error ?? leaveBody(org.name, org.role)}
+			confirmLabel="Leave"
+			busy={system.leave.busy}
+			onconfirm={system.leave.confirm}
+			oncancel={system.leave.cancel}
+			data-leave-confirm=""
+		/>
+	{/if}
 
 	{#if system.transferOpen}
 		<ConfirmDialog

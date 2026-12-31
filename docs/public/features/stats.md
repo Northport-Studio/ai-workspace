@@ -10,6 +10,7 @@ covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts
   - apps/web/src/lib/canvas/StatFormHost.svelte
+  - apps/web/src/lib/canvas/StatDialogs.svelte
   - apps/web/src/lib/canvas/blocks/Stat.svelte
   - packages/shared/ui/canvas/StatBlock.svelte
   - packages/shared/ui/canvas/StatForm.svelte

@@ -420,7 +420,8 @@ describe("the old workspace tabs, as project sections", () => {
 			await access.locator("[data-access-members] [data-member]").first().waitFor(T);
 			expect(await access.locator("[data-access-org]").innerText()).toContain("Anyone in Northport");
 			expect(await access.locator("[data-member='alex@northport.dev']").innerText()).toContain("Owner");
-			expect(await access.locator("[data-member='hannah@northport.dev']").innerText()).toContain("Editor");
+			// Hannah edits through what the organization gives everyone (or a grant of her own): either way she can edit.
+			expect(await access.locator("[data-member='hannah@northport.dev']").innerText()).toMatch(/Editor|can edit/);
 		}),
 		60_000,
 	);

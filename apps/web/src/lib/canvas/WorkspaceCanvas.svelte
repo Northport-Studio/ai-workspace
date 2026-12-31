@@ -58,6 +58,7 @@
 	import { canvasSettings } from "./aids.svelte.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import GatherDialog from "./GatherDialog.svelte";
+	import StatDialogs from "./StatDialogs.svelte";
 	import { MONITOR_KINDS } from "./monitor-blocks.svelte.ts";
 
 	interface Props {
@@ -728,6 +729,9 @@
 {#if canvas.gatherOpen}
 	<GatherDialog {canvas} />
 {/if}
+
+<!-- "Add", then "Stat": the form, a stat's "Show as" and "Refresh" menus, and "Connect a database". -->
+<StatDialogs {canvas} {phone} />
 
 {#if repoMenu.open}
 	<Popover anchor={repoAnchor} placement="bottom-start" width={420} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>

@@ -4,10 +4,14 @@
  * mod editor opens with the agent asked there, O33). `?make=<what>&name=&for=user` opens the dialog (a chat's "This
  * could be a mod" card).
  */
+import type { ModSummary } from "@yard/shared/contract";
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
+import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import { MakeModState, type MakeFor } from "../make-mod-dialog.svelte.ts";
+import { toasts } from "#lib/state/toasts.svelte.ts";
+import { changeModMessage, modChatTitle } from "../make-mod.ts";
+import { MakeModState, type CopySource, type MakeFor, type MakeHow } from "../make-mod-dialog.svelte.ts";
 import { ModsListState } from "./mods-list.svelte.ts";
 
 export interface ModsRouteProject {
@@ -80,8 +84,11 @@ export class ModsRouteState {
 	/** The Make a mod dialog while it is open. */
 	making = $state.raw<MakeModState | null>(null); // ui-state: the dialog is open
 
-	/** Opens Make a mod; making it opens the mod editor, where its chat is asked what was written (`?ask=`). */
-	startMaking(what = "", name = "", forWhom: MakeFor = "workspace"): void {
+	/**
+	 * Opens Make a mod; making it opens the mod editor, where its chat is asked what was written (`?ask=`), or, "As a
+	 * project", starts a project that writes a spec first. `copyOf` is "Copy as a new mod": it starts from those files.
+	 */
+	startMaking(what = "", name = "", forWhom: MakeFor = "workspace", how: MakeHow = "chat", copyOf: CopySource | null = null): void {
 		const p = this.#project();
 		if (!p) return;
 		let ask = "";
@@ -89,13 +96,48 @@ export class ModsRouteState {
 			{
 				workspaceId: p.id,
 				startChat: async (text) => void (ask = text),
+				startProject: (id, instructions) => this.#startProject(id, instructions),
 				open: (id) => goto(`${this.base}/mods/${id}/edit${ask ? `?ask=${encodeURIComponent(ask)}` : ""}`),
 			},
 			what,
 		);
 		model.name = name;
 		model.forWhom = forWhom;
+		model.how = how;
+		model.copyOf = copyOf;
 		this.making = model;
+	}
+
+	/** "Change it with AI" on a mod: its editor with the question asked there, or a project for it. */
+	async changeWithAi(mod: ModSummary, text: string, how: MakeHow): Promise<unknown> {
+		if (how === "project") return this.#startProject(mod.id, changeModMessage(mod.id, text));
+		return goto(`${this.base}/mods/${mod.id}/edit?ask=${encodeURIComponent(text)}`);
+	}
+
+	/** "Copy as a new mod": the dialog, starting from the mod's files. */
+	async copy(mod: ModSummary): Promise<void> {
+		const p = this.#project();
+		if (!p) return;
+		try {
+			const detail = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}", { params: { path: { ws: p.id, mod: mod.id } } }));
+			this.startMaking("", "", "workspace", "chat", { id: mod.id, name: mod.name, files: detail.files });
+		} catch (err) {
+			toasts.show((err as Error).message || "The mod's files could not be read.", "error");
+		}
+	}
+
+	/** A project of its own for the mod ("Mod: <id>", so the editor shows its chat) that writes a spec first; the items open. */
+	async #startProject(modId: string, instructions: string): Promise<boolean> {
+		const p = this.#project();
+		if (!p) return false;
+		try {
+			await unwrap(api.POST("/v1/workspaces/{ws}/containers", { params: { path: { ws: p.id } }, body: { instructions, title: modChatTitle(modId), start: true, flow: "spec", blockIds: [], repos: [], attachments: [] } }));
+		} catch (err) {
+			toasts.show((err as Error).message || "The project could not be made.", "error");
+			return false;
+		}
+		await goto(`${this.base}/items`);
+		return true;
 	}
 
 	/** `?make=<what>&name=&for=user` opens the dialog once the project is known (for people who can edit). */

@@ -82,6 +82,9 @@ Marked F for "fundamental": should also go upstream as is.
 - Fonts: `web/fonts-a11y.css`; `assets/fonts/` gains Atkinson Hyperlegible Next and Mono (latin, latin-ext,
   400/500/600) and OpenDyslexic (400, 700) from `@fontsource` 5.3.0, with their OFL licence files.
   `web/fonts.css` adds `unicode-range` and Geist subset faces. `data-scale` / `data-font` in `tokens.css`.
+- (F) `web/css/patterns/data.css`: settings rows stack in a narrow group. `.p-setgroup-body` is an inline-size
+  container (`p-setgroup`); at 600px or less a `.p-setting` is one column (text full width, the control under it,
+  left aligned and wrapping), except a row whose only control is a `.p-switch`, which keeps it on the right.
 - Icons: 11 symbols appended to `assets/icons/icons.svg` (path data from Yard's `packages/shared/ui/icons.ts`,
   Lucide ISC; `window-maximize` and `window-restore` are Yard's own); `assets/icons/names.json`;
   `assets/icons/icons.test.ts`; `docs/icons.md` Yard name map.

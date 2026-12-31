@@ -26,6 +26,7 @@
 	import { navRows } from "#lib/workspace/mod-nav.ts";
 	import { AutomationButtons } from "#lib/commands/automation-buttons.svelte.ts";
 	import { itemActionCommands } from "#lib/commands/item-actions.ts";
+	import { provideShellCommands } from "#lib/commands/shell-commands.ts";
 	import DragLayer from "#lib/shell/DragLayer.svelte";
 	import { dragLink } from "#lib/links/drag-link-app.svelte.ts";
 	import BottomHost from "#lib/shell/bottom/BottomHost.svelte";
@@ -126,6 +127,21 @@
 	// Mod+L "Link to…" (F49): the page's object, linked to what is picked.
 	$effect(() => {
 		return dragLink.provide(commands);
+	});
+	// ⌘\ the sidebar, C and ⌘N new in this app, ⌘1–⌘9 the rail's apps.
+	$effect(() => {
+		const at = slug;
+		return untrack(() =>
+			provideShellCommands(commands, {
+				org: at,
+				app: () => shell.app,
+				scope: () => shell.linkScope,
+				rail: () => shell.rail,
+				hrefOf: (app) => shell.hrefOf(app),
+				toggleSidebar: () => shell.frame.toggleSidebar(),
+				goto: (href) => void goto(href),
+			}),
+		);
 	});
 	$effect(() => {
 		if (!org.org?.id) return;

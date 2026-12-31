@@ -9,6 +9,7 @@
 	import { Button, EmptyState, Icon, Skeleton } from "@yard/shared/ui";
 	import WorkspaceCanvas from "./WorkspaceCanvas.svelte";
 	import CanvasesList from "./CanvasesList.svelte";
+	import SessionDialogs from "#lib/workspace/SessionDialogs.svelte";
 	import type { CanvasEntry, CanvasPage } from "./canvas-page.svelte.ts";
 
 	interface Props {
@@ -66,6 +67,9 @@
 		{/if}
 	</div>
 </div>
+
+<!-- The session's confirms (a project's Close and Delete forever, a canvas's Delete), whichever menu asked: one mount per session. -->
+{#if page.session}<SessionDialogs session={page.session} />{/if}
 
 <style>
 	.canvas-app {

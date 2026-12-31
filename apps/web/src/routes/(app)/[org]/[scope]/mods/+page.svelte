@@ -38,6 +38,9 @@
 		canOrg={org.isAdmin}
 		onmake={() => mods.startMaking()}
 		onmakeclose={() => (mods.making = null)}
+		onask={(text, how) => mods.startMaking(text, "", "workspace", how)}
+		onchange={(mod, text, how) => mods.changeWithAi(mod, text, how)}
+		oncopy={(mod) => void mods.copy(mod)}
 		onselect={(id) => mods.select(id)}
 		oncatalog={() => void goto(addHref)}
 	/>

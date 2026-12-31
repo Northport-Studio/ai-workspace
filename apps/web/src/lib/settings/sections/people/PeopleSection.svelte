@@ -3,7 +3,9 @@
 	import { onMount } from "svelte";
 	import { Alert, Avatar, Badge, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, Select, Skeleton, TabBar, TextField } from "@yard/shared/ui";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { INVITE_ROLES, ROLE_OPTIONS, type PeopleSystem, type PeopleTab } from "./people.svelte.ts";
+	import { hasProjectRoles, INVITE_ROLES, projectsToAdd, ROLE_OPTIONS, type PeopleSystem, type PeopleTab } from "./people.svelte.ts";
+	import ProjectRolesDialog from "./ProjectRolesDialog.svelte";
+	import { leaveBody } from "./leave.svelte.ts";
 
 	interface Props {
 		system: PeopleSystem;
@@ -76,14 +78,21 @@
 								<span class="p-c3">
 									{person.email} · {person.lastActiveAt ? `active ${relativeTime(person.lastActiveAt)}` : "not seen yet"}{#if person.projects.length} · {person.projects.map((p) => p.name).join(", ")}{/if}
 								</span>
+								{#if person.userId === system.me && system.leaveReason}<span class="p-c3" data-leave-reason="">{system.leaveReason}</span>{/if}
 							</span>
 						</div>
 						<div class="p-setting-ctl">
+							{#if system.isAdmin && hasProjectRoles(person)}
+								<Button size="sm" variant="ghost" disabled={!!system.busy} onclick={() => system.openRoles(person)} data-person-projects={person.email}>Projects…</Button>
+							{/if}
 							{#if system.isAdmin && person.userId !== system.me}
 								<Select size="sm" label={`Role of ${person.name}`} hideLabel value={person.role} options={system.roleOptions(person)} disabled={!!system.busy} onchange={(v) => system.setRole(person, v)} />
 								<Button size="sm" variant="danger-ghost" disabled={!!system.busy || person.role === "owner"} onclick={() => (system.removing = person)}>Remove</Button>
 							{:else}
 								<Badge tone={person.role === "owner" ? "accent" : "neutral"}>{roleLabel(person.role)}</Badge>
+							{/if}
+							{#if person.userId === system.me}
+								<Button size="sm" variant="danger-ghost" disabled={!!system.busy || !!system.leaveReason} title={system.leaveReason ?? undefined} onclick={system.leave.ask} data-leave-org="">Leave…</Button>
 							{/if}
 						</div>
 					</div>
@@ -155,6 +164,32 @@
 			</DialogFooter>
 		</form>
 	</Modal>
+{/if}
+
+{#if system.rolesPerson}
+	{@const person = system.rolesPerson}
+	<ProjectRolesDialog
+		{person}
+		toAdd={projectsToAdd(person, system.projects)}
+		addTo={system.addTo}
+		busy={system.busy}
+		onrole={(id, choice) => void system.setProjectRole(person, id, choice)}
+		onpick={(id) => (system.addTo = id)}
+		onclose={system.closeRoles}
+	/>
+{/if}
+
+{#if system.leave.open && system.orgState.org}
+	<ConfirmDialog
+		tone="danger"
+		title={`Leave ${system.orgState.org.name}?`}
+		body={system.leave.error ?? leaveBody(system.orgState.org.name, system.orgState.org.role)}
+		confirmLabel="Leave"
+		busy={system.leave.busy}
+		onconfirm={system.leave.confirm}
+		oncancel={system.leave.cancel}
+		data-leave-confirm=""
+	/>
 {/if}
 
 {#if system.removing}
