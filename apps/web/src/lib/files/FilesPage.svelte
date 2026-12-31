@@ -21,6 +21,8 @@
 		historyHref = null,
 		trashHref = null,
 		trashCount = null,
+		conflictsHref = null,
+		conflictsCount = null,
 		recentHref = null,
 		starredHref = null,
 		trayHref = null,
@@ -40,6 +42,8 @@
 		historyHref?: string | null;
 		trashHref?: string | null;
 		trashCount?: number | null;
+		conflictsHref?: string | null;
+		conflictsCount?: number | null;
 		recentHref?: string | null;
 		starredHref?: string | null;
 		trayHref?: string | null;
@@ -55,7 +59,7 @@
 </script>
 
 {#snippet side()}
-	<FilesSidebar {title} {rootHref} {folders} {projects} {repos} {historyHref} {trashHref} {trashCount} {recentHref} {starredHref} {trayHref} {trayCount} {at} />
+	<FilesSidebar {title} {rootHref} {folders} {projects} {repos} {historyHref} {trashHref} {trashCount} {conflictsHref} {conflictsCount} {recentHref} {starredHref} {trayHref} {trayCount} {at} />
 {/snippet}
 
 <div class={["files-page", { phone }]} data-files-page={at} data-phone={phone || undefined}>

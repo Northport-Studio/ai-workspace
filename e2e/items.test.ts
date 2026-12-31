@@ -117,6 +117,30 @@ describe("items", () => {
 	);
 
 	test(
+		"Items › Conflicts is a built-in view beside Ready to ship, in a project and on a phone",
+		journey("items-conflicts", () => [alex], async () => {
+			await gotoScope(e2e, alex!, project.key, "/items?view=conflicts");
+			const view = alex!.locator("[data-items-view='conflicts'] [data-items-conflicts]");
+			await view.waitFor(T);
+			// The seed has no conflict: the view says so (or lists what an earlier run left open), each row naming its item.
+			await view.locator("[data-conflict-row]").first().or(view.getByText("No conflicts")).waitFor(T);
+			for (const row of await view.locator("[data-conflict-row]").all()) expect(await row.locator("[data-conflict-item]").innerText()).not.toBe("");
+			await keepShot(alex!, "items-conflicts");
+
+			// Picked from the view switch too, and drawn on a phone without spilling.
+			await gotoScope(e2e, alex!, project.key, "/items");
+			await alex!.locator("[data-items-layout]").getByText("Conflicts", { exact: true }).click();
+			await alex!.waitForURL(/[?&]view=conflicts/, T);
+			await alex!.locator("[data-items-conflicts]").waitFor(T);
+			const small = await e2e.open("alex", `/${e2e.seeded.org.slug}/${project.key}/items?view=conflicts`, { width: 390, height: 844 }, { touch: true });
+			await small.locator("[data-items-conflicts]").waitFor(T);
+			expect(await small.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+			await small.close();
+		}),
+		90_000,
+	);
+
+	test(
 		"the Repositories picker: a project repository picked before work starts is the box's worktree",
 		journey("items-repos", () => [alex], async () => {
 			const atlas = e2e.seeded.repos!.atlas!;

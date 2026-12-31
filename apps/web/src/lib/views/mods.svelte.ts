@@ -10,11 +10,15 @@ import { runModWithApproval } from "#lib/mods/run-action.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { viewRegistry, type ViewRegistry } from "./registry.svelte.ts";
 
-const projectId = (project: unknown): string | undefined => {
+/**
+ * The `project` the mods API takes: a container inside the workspace. A slot's context names the project the person
+ * is in, which since projects became workspaces is often the workspace itself (Files' `files.view`): that one is not
+ * sent, as the API answers 404 `project_not_found` for it.
+ */
+const projectId = (project: unknown, workspaceId: string): string | undefined => {
 	if (!project) return undefined;
-	if (typeof project === "string") return project;
-	const id = (project as { id?: unknown }).id;
-	return typeof id === "string" ? id : undefined;
+	const id = typeof project === "string" ? project : (project as { id?: unknown }).id;
+	return typeof id === "string" && id !== workspaceId ? id : undefined;
 };
 
 export class ModLoader {
@@ -101,7 +105,7 @@ export class ModLoader {
 					// The view asked first when it writes (ViewActions): that yes becomes an approval the API issues for
 					// this run. An `ask` step it stops at is asked here, and a yes runs it again with one.
 					run: async (args, ctx) => {
-						const result = await runModWithApproval(ctx.workspaceId, action.name, args, { approved: !!ctx.approved, confirm: ctx.confirm, project: projectId(ctx.project) });
+						const result = await runModWithApproval(ctx.workspaceId, action.name, args, { approved: !!ctx.approved, confirm: ctx.confirm, project: projectId(ctx.project, ctx.workspaceId) });
 						if (result.status === "waiting") throw new Error(result.ask ? `${action.label} did not run: ${result.ask}` : `${action.label} is waiting.`);
 						if (result.status === "failed") throw new Error(result.error ?? `${action.label} failed.`);
 						return result.result;
@@ -118,21 +122,21 @@ export const prefsKey = (viewKey: string): string => `ui.prefs.${viewKey.split("
 
 // With the project, so a project's own mod (`.yard/mods`) is found: without it the API knows no such mod.
 export async function readModPrefs(workspaceId: string, mod: string, viewKey: string, project?: unknown): Promise<Record<string, unknown> | null> {
-	const found = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key: prefsKey(viewKey) }, query: { scope: "member", project: projectId(project) } } }));
+	const found = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key: prefsKey(viewKey) }, query: { scope: "member", project: projectId(project, workspaceId) } } }));
 	return found.value && typeof found.value === "object" ? (found.value as Record<string, unknown>) : null;
 }
 
 export async function writeModPrefs(workspaceId: string, mod: string, viewKey: string, prefs: Record<string, unknown>, project?: unknown): Promise<void> {
-	await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key: prefsKey(viewKey) }, query: { scope: "member", project: projectId(project) } }, body: { value: prefs } }));
+	await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key: prefsKey(viewKey) }, query: { scope: "member", project: projectId(project, workspaceId) } }, body: { value: prefs } }));
 }
 
 /** Keeps a value in the mod's cache (null removes it): a frame's `yard.kv.set`, a module's `mod.kv.set`. The API checks who may write where. */
 export async function writeModKv(workspaceId: string, mod: string, key: string, value: unknown, scope: "member" | "project" | "org", project?: unknown): Promise<void> {
-	await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key }, query: { scope, project: projectId(project) } }, body: { value } }));
+	await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key }, query: { scope, project: projectId(project, workspaceId) } }, body: { value } }));
 }
 
 /** A value the mod keeps (mod.json's `kv`, written by a `kv` step), for a view's `kv:` source: the person's, the project's or the org's. */
 export async function readModKv(workspaceId: string, mod: string, key: string, scope: "member" | "project" | "org", project?: unknown): Promise<unknown> {
-	const found = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key }, query: { scope, project: projectId(project) } } }));
+	const found = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key }, query: { scope, project: projectId(project, workspaceId) } } }));
 	return found.value ?? null;
 }

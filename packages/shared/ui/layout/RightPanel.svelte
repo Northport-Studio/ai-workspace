@@ -55,12 +55,15 @@
 			}
 		}}
 	>
-		<div class="p-tabs" role="tablist">
-			{#each tabs as t (t.id)}
-				<button type="button" class="p-tab" role="tab" aria-selected={t.id === active} onclick={() => onSelect?.(t.id)}>
-					{#if t.icon}<Icon name={t.icon} size={14} class="p-i" />{/if}{t.label}
-				</button>
-			{/each}
+		<!-- A tablist holds only tabs: the bar lays out the tabs and the actions, and the list inside it (no box of its own) is the tablist. -->
+		<div class="p-tabs">
+			<div class="contents" role="tablist" aria-label={label}>
+				{#each tabs as t (t.id)}
+					<button type="button" class="p-tab" role="tab" aria-selected={t.id === active} onclick={() => onSelect?.(t.id)}>
+						{#if t.icon}<Icon name={t.icon} size={14} class="p-i" />{/if}{t.label}
+					</button>
+				{/each}
+			</div>
 			<span class="p-right">
 				{@render actions?.()}
 				{#if onToggle}

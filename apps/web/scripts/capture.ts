@@ -100,6 +100,66 @@ const projectKey = seeded?.workspace
 			.catch(() => "")
 	: "";
 
+/** Reads the stack's API as a seeded person (Alex unless `as`). */
+const call = async <T>(path: string, init: { json?: unknown; as?: "alex" | "hannah" } = {}): Promise<T> => {
+	const res = await fetch(`${stack!.apiUrl}${path}`, {
+		method: init.json === undefined ? "GET" : "POST",
+		headers: { cookie: seeded!.cookies[init.as ?? "alex"], origin: new URL(baseUrl!).origin, ...(init.json === undefined ? {} : { "content-type": "application/json" }) },
+		body: init.json === undefined ? undefined : JSON.stringify(init.json),
+	});
+	if (!res.ok) throw new Error(`${path} → ${res.status} ${await res.text()}`);
+	return (await res.json()) as T;
+};
+const wants = (token: string) => targets.some((t) => t.path.includes(token));
+
+/** The seeded container's item (`KEY-n`), for `:item` in a target's path: the item page and the split detail. */
+const itemKey =
+	seeded?.workspace && wants(":item")
+		? await call<{ items: { key: string; title: string }[] }>(`/v1/projects/${seeded.workspace.id}/items`)
+				.then(({ items }) => (items.find((i) => i.title.startsWith("Bulk select")) ?? items[0])?.key ?? "")
+				.catch(() => "")
+		: "";
+
+/**
+ * A project channel with a thread, for `:conversation` and `:thread` (the seed has no chat): Hannah asks, Alex
+ * answers in the thread. Made once per run, as the API makes any channel.
+ */
+const chat =
+	seeded?.workspace && wants(":conversation")
+		? await (async () => {
+				const hannah = await call<{ user: { id: string } }>("/v1/auth/me", { as: "hannah" }).then((me) => [me.user.id]).catch(() => []);
+				const conversation = await call<{ id: string }>(`/v1/workspaces/${seeded!.workspace!.id}/conversations`, { json: { kind: "channel", name: "design-review", members: hannah } }).catch(() => call<{ id: string }>(`/v1/workspaces/${seeded!.workspace!.id}/conversations`, { json: { kind: "channel", name: "design-review", members: [] } }));
+				// Hannah may not be in the channel: then Alex says it.
+				const post = (body: string, as: "alex" | "hannah", threadRootId?: string) => {
+					const json = { body, attachments: [], alsoInChannel: false, ...(threadRootId ? { threadRootId } : {}) };
+					return call<{ id: string }>(`/v1/conversations/${conversation.id}/messages`, { as, json }).catch(() => call<{ id: string }>(`/v1/conversations/${conversation.id}/messages`, { json }));
+				};
+				await post("Morning! The asset grid ships behind a flag today.", "alex");
+				const root = await post("Can someone look at the bulk bar before it goes out? The Undo toast lies over the last row on small screens.", "hannah");
+				await post("Looking now. Moving the toast above the bar fixes it; I'll push it to the item.", "alex", root.id);
+				await post("Thanks. Ping me when it's on the preview and I'll check it on my phone.", "hannah", root.id);
+				await post("On the preview now.", "alex", root.id);
+				await post("Reminder: design review is at 3.", "alex");
+				return { conversation: conversation.id, thread: root.id };
+			})().catch((err: unknown) => {
+				console.error(`chat seed failed: ${String(err)}`);
+				return null;
+			})
+		: null;
+
+/** A target's path with the seeded names put in. */
+const pathOf = (path: string): string =>
+	path
+		.replace(":org", seeded?.org.slug ?? "")
+		.replace(":project", projectKey)
+		.replace(":workspace", seeded?.workspace?.slug ?? "")
+		.replace(":container", seeded?.container?.slug ?? "")
+		.replace(":item", itemKey)
+		.replace(":conversation", chat?.conversation ?? "")
+		.replace(":thread", chat?.thread ?? "")
+		.replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "")
+		.replace(":runner", seeded?.runners.online.id ?? "");
+
 // A page for link blocks to preview, for the targets that put its address (`{fixture}`) on a canvas.
 const fixture = withStack && targets.some((t) => t.steps?.some((step) => step.fill?.[1].includes("{fixture}"))) ? servePreviewFixture() : undefined;
 
@@ -167,15 +227,27 @@ for (const target of targets) {
 			consoleErrors.push(failedPath ? `${msg.text()}: ${failedPath}` : msg.text());
 		});
 		page.on("pageerror", (err) => consoleErrors.push(String(err)));
-		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":project", projectKey).replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "").replace(":runner", seeded?.runners.online.id ?? "");
+		const path = pathOf(target.path);
+		// A page that needs no stack (the public site) is ready once it has loaded and its `waitFor` shows: its status
+		// line and session check may keep the network busy, so "network idle" may never come.
+		const settled = target.needsStack ? "networkidle" : "load";
+		// The site's status line reads Yard's own status page, which a seeded stack has none of: answered here, so the
+		// browser logs no 404 (without an answer the site shows a plain "Status" link). Registered before the target's
+		// mocks, so a target's own answer for it wins.
+		await page.route(
+			(url) => /^\/v1\/status\/[^/]+\/summary\.json$/.test(url.pathname),
+			(route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "operational" }), headers: { "access-control-allow-origin": "*" } }),
+		);
 		// Stand-in API answers (see `mocks` in targets.ts), with the CORS headers a credentialed cross-origin call needs.
+		// `{projectId}` in an answer is the seeded project's id, so what the page looks up by it is found.
 		for (const mock of target.mocks ?? []) {
 			const pattern = new RegExp(mock.path);
+			const body = JSON.stringify(mock.body).replaceAll("{projectId}", seeded?.workspace?.id ?? "").replaceAll("{orgId}", seeded?.org.id ?? "");
 			await page.route(
 				(url) => pattern.test(url.pathname) && (mock.query === undefined || (mock.query === "" ? url.search === "" : url.search.includes(mock.query))),
 				(route) =>
 					route.request().method() === (mock.method ?? "GET")
-						? route.fulfill({ status: mock.status ?? 200, contentType: "application/json", body: JSON.stringify(mock.body), headers: { "access-control-allow-origin": new URL(baseUrl!).origin, "access-control-allow-credentials": "true" } })
+						? route.fulfill({ status: mock.status ?? 200, contentType: "application/json", body, headers: { "access-control-allow-origin": new URL(baseUrl!).origin, "access-control-allow-credentials": "true" } })
 						: route.fallback(),
 			);
 		}
@@ -183,7 +255,7 @@ for (const target of targets) {
 		// What `{viewport}` in a step stands for: unique per shot, so the light and the dark run do not collide.
 		const shot = `${viewport.id}-${theme}`;
 		try {
-			await page.goto(baseUrl + path, { waitUntil: "networkidle" });
+			await page.goto(baseUrl + path, { waitUntil: settled });
 			type Step = NonNullable<typeof target.steps>[number];
 			// `unless`: its steps only when nothing matches its selector when it is reached (an earlier shot made it already).
 			const run = async (list: readonly Step[]): Promise<void> => {
@@ -212,7 +284,7 @@ for (const target of targets) {
 						sessionStorage.setItem(mark, "1");
 						localStorage.setItem(key, value);
 					}, [key, value, mark] as const);
-					await page.reload({ waitUntil: "networkidle" });
+					await page.reload({ waitUntil: settled });
 				}
 				if (step.click) await page.click(step.click.replace("{viewport}", shot));
 				if (step.clickIfPresent && (await page.locator(step.clickIfPresent).count()) > 0) await page.click(step.clickIfPresent);
@@ -270,7 +342,7 @@ for (const target of targets) {
 			if (target.pane) {
 				await page.evaluate((name) => (window.name = name), SPLIT_FRAME);
 				await page.setViewportSize({ width: viewport.width, height: viewport.height });
-				await page.reload({ waitUntil: "networkidle" });
+				await page.reload({ waitUntil: settled });
 				await run(target.paneSteps ?? []);
 			}
 			await page.waitForSelector(target.waitFor, { timeout: target.marketing ? 120_000 : 15_000 });
@@ -340,7 +412,8 @@ for (const target of targets) {
 			const accent = getComputedStyle(probe).color;
 			probe.remove();
 			// The current place in navigation is a lichen fill too (`aria-current`, a selected tab): it is where you are, not an action.
-			const controls = [...document.querySelectorAll("button, a, [role='button'], summary")].filter((el) => visible(el) && !el.matches("[aria-current], [aria-selected='true']"));
+			// So is a menu's highlighted or checked item (the scope menu's current project): the menu's place, not a primary.
+			const controls = [...document.querySelectorAll("button, a, [role='button'], summary")].filter((el) => visible(el) && !el.matches("[aria-current], [aria-selected='true'], [role^='menuitem'], [role='option']"));
 			// With a modal dialog open, the view is the topmost dialog: what is behind it does not count towards its one accent.
 			const zOf = (el: Element) => {
 				let z = 0;

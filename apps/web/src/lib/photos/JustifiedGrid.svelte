@@ -61,7 +61,11 @@
 		if (e.key === " ") {
 			e.preventDefault();
 			ontoggle(photo.id);
-		} else if (e.key === "Enter") onopen?.(photo);
+		} else if (e.key === "Enter") {
+			// A button's Enter also clicks it: the open is this one, not a second toggle.
+			e.preventDefault();
+			onopen?.(photo);
+		}
 	}
 
 	const name = (p: Photo) => p.caption || p.path.split("/").pop() || p.path;
@@ -72,25 +76,22 @@
 	{@const on = selected.has(photo.id)}
 	{@const src = thumbs.get(photo.id)}
 	{@const length = photo.kind === "video" ? durationText(photo.durationMs) : null}
-	<div
-		class={["p-photo", { "is-selected": on }]}
-		style:--ar={ar}
-		style:flex={fixed ? `0 0 ${fixed}px` : undefined}
-		role="button"
-		tabindex="0"
-		aria-label={name(photo)}
-		aria-pressed={on}
-		data-photo={photo.id}
-		use:near={photo.id}
-		onclick={(e) => click(e, photo)}
-		onkeydown={(e) => key(e, photo)}
-		oncontextmenu={(e) => {
-			if (!onmenu) return;
-			e.preventDefault();
-			onmenu(photo, { x: e.clientX, y: e.clientY });
-		}}
-	>
+	<!-- The tile is a group; its press is the open button that covers it, so the checkbox, the heart and ⋯ are beside that button, not inside it. -->
+	<div class={["p-photo", { "is-selected": on }]} style:--ar={ar} style:flex={fixed ? `0 0 ${fixed}px` : undefined} role="group" aria-label={name(photo)} data-photo={photo.id} use:near={photo.id}>
 		{#if src}<img {src} alt="" loading="lazy" draggable="false" />{:else}<span class="ph" aria-hidden="true"><Icon name={photo.kind === "video" ? "film" : "image"} class="p-i" /></span>{/if}
+		<button
+			type="button"
+			class="p-photo-open"
+			aria-label={name(photo)}
+			aria-pressed={on}
+			onclick={(e) => click(e, photo)}
+			onkeydown={(e) => key(e, photo)}
+			oncontextmenu={(e) => {
+				if (!onmenu) return;
+				e.preventDefault();
+				onmenu(photo, { x: e.clientX, y: e.clientY });
+			}}
+		></button>
 		<label class="p-check" onclick={(e) => e.stopPropagation()}>
 			<input type="checkbox" checked={on} aria-label="Select {name(photo)}" onchange={(e) => ontoggle(photo.id, e.currentTarget.checked)} /><span class="p-box"></span>
 		</label>

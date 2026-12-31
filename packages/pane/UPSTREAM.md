@@ -88,6 +88,18 @@ Marked F for "fundamental": should also go upstream as is.
 - Icons: 11 symbols appended to `assets/icons/icons.svg` (path data from Yard's `packages/shared/ui/icons.ts`,
   Lucide ISC; `window-maximize` and `window-restore` are Yard's own); `assets/icons/names.json`;
   `assets/icons/icons.test.ts`; `docs/icons.md` Yard name map.
+- Contrast (WCAG 2.2 AA, 4.5:1 for text in both themes): `tokens.json` light `label-3` `#198a7b` -> `#16806f`, and
+  a new `label.ink` (`--label-ink`: `#ffffff` light, `#141414` dark); the legacy `hue.3` follows `label-3`. Regenerated into `web/css/tokens.css`,
+  `tokens-auto.css`, `web/tokens.ts` and `web/themes`. `components/feedback.css`: `.p-avatar[class*="p-hue"]` text
+  is `--label-ink`. `layout/shell.css`: `.p-scope-key` and `.p-acct` use `--text-2` (was `--text-3`).
+  `components/collections.css`: in a focused list or table, a selected row's text (`.p-c2`, `.p-c3`,
+  `.p-row-meta`, `.p-row-sub`, `.p-shortcut`) is full `--select-text` / `--on-accent`; only its icons stay at 82%.
+  `components/inputs.css`: `.p-inline-hint` in a focused selected list or table row is `--select-text`.
+  `docs/color.md` notes `--label-ink`.
+- `patterns/data.css`: `.p-photo > .p-photo-open`, a transparent button over the tile (its open/select target,
+  `--focus-in` ring), so the tile is a `role="group"` and its check and actions are not nested in a control;
+  they show on `:focus-within`. `.p-photo-acts` buttons are 28px with a 4px gap (were 24px and 2px), the control
+  height and clear of the 24px target size.
 
 ## Missing binaries and open items
 

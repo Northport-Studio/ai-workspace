@@ -4,11 +4,13 @@
 	 * (`bottom.toggle`, provided while it is on the page). Open and height are the shell frame's. The terminal is the
 	 * caller's (it needs a workspace session); without one the tab says where a terminal can be opened.
 	 */
-	import type { Snippet } from "svelte";
+	import { untrack, type Snippet } from "svelte";
+	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
 	import { BottomPanel, Icon, type BottomPanelTab, type IconName } from "@yard/shared/ui";
 	import type { CommandRegistry } from "#lib/commands/registry.svelte.ts";
 	import { BOTTOM, clampBottom } from "#lib/shell/frame.svelte.ts";
-	import { BOTTOM_TABS, type BottomView, type BottomFrame, type OutputLog, type ProblemList, type ProblemSeverity } from "./bottom.svelte.ts";
+	import { BOTTOM_TABS, bottomTabOf, type BottomView, type BottomFrame, type OutputLog, type ProblemList, type ProblemSeverity, withoutBottomParams } from "./bottom.svelte.ts";
 
 	interface Props {
 		frame: BottomFrame;
@@ -32,6 +34,17 @@
 		info: { icon: "info", tone: "p-t-info" },
 	};
 	const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour12: false });
+
+	// An address that asks for a tab (`?terminal`, where the old `/w/<ws>/terminal` lands): open on it, then take the
+	// param out, so closing the panel stays closed.
+	$effect(() => {
+		const tab = bottomTabOf(page.url.searchParams);
+		if (!tab) return;
+		untrack(() => {
+			view.open(frame, tab);
+			void goto(withoutBottomParams(page.url), { replace: true, reset: false });
+		});
+	});
 
 	$effect(() => {
 		if (!registry) return;

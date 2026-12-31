@@ -67,7 +67,7 @@
   .p-site-compare th { position: static; }
   .p-site-nav-end .p-btn.lg { height: var(--row-touch); padding: 0 12px; }
   .p-site-nav-end .site-signin { display: none; }
-  .p-site-actions .p-btn.xl { width: 100%; justify-content: center; }
+  .p-site-actions .p-btn.xl { width: 100%; height: var(--row-touch); justify-content: center; }
   .p-site-faq summary { min-height: 56px; }
   .p-site-msheet-foot { position: sticky; bottom: 0; }
 }

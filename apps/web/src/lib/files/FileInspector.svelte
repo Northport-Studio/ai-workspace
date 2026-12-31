@@ -125,7 +125,7 @@
 				</div>
 			{/if}
 			<div class="acts">
-				{#if openHref}<Button size="sm" variant="primary" icon="arrow-up-right" href={openHref}>Open</Button>{/if}
+				{#if openHref}<Button size="sm" icon="arrow-up-right" href={openHref}>Open</Button>{/if}
 				{#if url}<Button size="sm" icon="download" href={url}>Download</Button>{/if}
 				<Button size="sm" icon="pencil" onclick={onrename}>Rename</Button>
 				<Button size="sm" icon="link" onclick={oncopypath}>Copy path</Button>

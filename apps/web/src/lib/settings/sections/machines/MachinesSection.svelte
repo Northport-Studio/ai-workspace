@@ -13,7 +13,9 @@
 
 	let { system }: Props = $props();
 
-	onMount(system.mount);
+	onMount(() => system.mount());
+	// The address's ask (`?connect`, `?tab=`), where the old addresses land: applied once it can be.
+	$effect(() => system.land());
 
 	const icon = (kind: string) => (kind === "phone" ? "smartphone" : kind === "box" ? "box" : "monitor");
 </script>
@@ -30,6 +32,12 @@
 			<Alert tone="warning" title="This machine is not in the organization">It may have been removed. <a href={system.listHref}>Back to Machines</a></Alert>
 		{/if}
 	{:else}
+		{#if system.askingHost}
+			<Alert tone="info" title="Which machine hosts the apps?" data-hosting-pick>
+				Hosting moved into each machine's settings. Open one:
+				{#each system.hostable as m, i (m.id)}{i ? ", " : " "}<a href={system.hostingHref(m)} data-hosting-link={m.name}>{m.name}</a>{/each}.
+			</Alert>
+		{/if}
 		{#each system.lowSpace as m (m.id)}
 			<Alert tone={m.status === "stopped" ? "danger" : "warning"} title={m.status === "stopped" ? `${m.name} stopped taking copies` : `${m.name} is low on space`} data-low-space={m.name}>
 				{diskText(m)}, below the {system.policy?.warnGb} GB the organization warns at.{m.status === "stopped" ? " New copies wait until there is space." : ""}

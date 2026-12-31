@@ -96,6 +96,7 @@ export const PLACES: readonly Place[] = [
 			{ id: "cycles", label: "Cycles", icon: "refresh-cw", query: "?view=cycles" },
 			{ id: "projects", label: "Projects", icon: "table", query: "?view=projects" },
 			{ id: "ready", label: "Ready to ship", icon: "rocket", query: "?view=ready" },
+			{ id: "conflicts", label: "Conflicts", icon: "git-merge", query: "?view=conflicts" },
 		],
 	},
 	{ id: "chat", label: "Chat", icon: "messages-square", level: "org", href: (scope, org) => (scope === ALL ? `/${org}/chat` : `/${org}/chat?project=${scope}`), count: true, phone: "tab", keys: "g c", built: true },

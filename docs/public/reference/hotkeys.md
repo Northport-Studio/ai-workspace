@@ -39,7 +39,7 @@ Inside a terminal, `Ctrl+K`, `Ctrl+P` and `Ctrl+O` stay the terminal's.
 | Keys | What they do |
 | --- | --- |
 | `⌘K` | Search: projects, commands, and everything in the organization (items, docs, files, people, chats). Also while typing. |
-| `⌘P` | Switch project: pick the project the apps show, or all projects. Also while typing. It takes the browser's Print while Yard has focus; Print is in the **File** menu. |
+| `⌘P` | Switch project: opens the project menu at the top of the sidebar, to pick the project the apps show or all projects (with the sidebar folded away, or on a phone, the palette's Projects mode). Also while typing. It takes the browser's Print while Yard has focus; Print is in the **File** menu. |
 | `⇧⌘P` | Command palette: every command that can run here, with its keys. Also while typing. |
 | `⌘O` | Go to a file of the project in view. Also while typing. |
 | `⇧⌘F` | Search in the project's files. Also while typing. |

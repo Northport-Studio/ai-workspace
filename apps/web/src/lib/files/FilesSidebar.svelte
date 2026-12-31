@@ -21,7 +21,7 @@
 		active: boolean;
 	}
 
-	export type FilesAt = "folder" | "history" | "trash" | "recent" | "starred" | "tray";
+	export type FilesAt = "folder" | "history" | "trash" | "conflicts" | "recent" | "starred" | "tray";
 </script>
 
 <script lang="ts">
@@ -40,6 +40,8 @@
 		historyHref = null,
 		trashHref = null,
 		trashCount = null,
+		conflictsHref = null,
+		conflictsCount = null,
 		recentHref = null,
 		starredHref = null,
 		trayHref = null,
@@ -56,6 +58,9 @@
 		historyHref?: string | null;
 		trashHref?: string | null;
 		trashCount?: number | null;
+		/** The open conflicts (`~conflicts`), and how many; the count is drawn strong while any wait. */
+		conflictsHref?: string | null;
+		conflictsCount?: number | null;
 		/** The gathered lists folded in from Everything (A14). */
 		recentHref?: string | null;
 		starredHref?: string | null;
@@ -99,6 +104,7 @@
 	{#if historyHref || trashHref}
 		<SidebarGroup>
 			{#if historyHref}<SidebarItem label="History" icon="history" href={historyHref} active={at === "history"} />{/if}
+			{#if conflictsHref}<SidebarItem label="Conflicts" icon="git-merge" href={conflictsHref} active={at === "conflicts"} count={conflictsCount || undefined} strong={!!conflictsCount} data-files-conflicts-link />{/if}
 			{#if trashHref}<SidebarItem label="Trash" icon="trash-2" href={trashHref} active={at === "trash"} count={trashCount ?? undefined} />{/if}
 		</SidebarGroup>
 	{/if}

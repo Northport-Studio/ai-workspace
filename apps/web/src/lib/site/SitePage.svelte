@@ -15,14 +15,16 @@
 		ontheme: (theme: Theme) => void;
 		/** `data-page` of the main element. */
 		page?: string;
+		/** The page's hero has a Download of its own (the home page): the bar's is a plain button, one primary a view. */
+		heroDownload?: boolean;
 		children: Snippet;
 	}
 
-	let { current, signedIn, status, theme, ontheme, page, children }: Props = $props();
+	let { current, signedIn, status, theme, ontheme, page, heroDownload = false, children }: Props = $props();
 </script>
 
 <div class="p-site" style:min-height="100dvh" style:display="flex" style:flex-direction="column">
-	<SiteHeader {signedIn} {current} {theme} {ontheme} {status} />
+	<SiteHeader {signedIn} {current} {theme} {ontheme} {status} {heroDownload} />
 	<main data-page={page} style:flex="1">
 		{@render children()}
 	</main>

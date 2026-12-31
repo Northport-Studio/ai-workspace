@@ -103,8 +103,8 @@ tr:not([aria-expanded]) .p-tname > .p-tw { visibility: hidden; }
   opacity: 0; white-space: nowrap; text-shadow: 0 1px 2px color-mix(in srgb, var(--black) 40%, transparent); }
 .p-photo-cap > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
 .p-photo-cap .p-i { width: 13px; height: 13px; stroke-width: 2; }
-.p-photo-acts { position: absolute; top: 5px; right: 5px; z-index: 2; display: flex; gap: 2px; opacity: 0; }
-.p-photo-acts .p-ib { width: 24px; height: 24px; color: var(--white); background: color-mix(in srgb, var(--media-bg) 45%, transparent); }
+.p-photo-acts { position: absolute; top: 4px; right: 4px; z-index: 2; display: flex; gap: 4px; opacity: 0; }
+.p-photo-acts .p-ib { width: 28px; height: 28px; color: var(--white); background: color-mix(in srgb, var(--media-bg) 45%, transparent); }
 .p-photo-acts .p-ib:hover { background: color-mix(in srgb, var(--media-bg) 70%, transparent); color: var(--white); }
 .p-photo-tag { position: absolute; z-index: 2; left: 7px; bottom: 7px; }
 .p-photo .p-photo-tag .p-badge { background: color-mix(in srgb, var(--media-bg) 62%, transparent); color: var(--on-accent); }
@@ -115,6 +115,11 @@ tr:not([aria-expanded]) .p-tname > .p-tw { visibility: hidden; }
 .p-photo.is-selected > svg:not(.p-i) { transform: scale(.9); }
 .p-photo.is-selected { background: var(--select-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .p-photo:focus-visible { box-shadow: var(--focus); outline: none; }
+/* The tile's press: a bare button over it (the checkbox and the actions lie above it), so no control sits inside another. */
+.p-photo > .p-photo-open { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; margin: 0; border: 0; border-radius: inherit;
+  background: none; cursor: pointer; opacity: 1; }
+.p-photo > .p-photo-open:focus-visible { box-shadow: var(--focus-in); outline: none; }
+.p-photo:focus-within > :is(.p-check, .p-photo-acts) { opacity: 1; }
 
 /* lightbox viewer - <div class="p-scrim p-lightbox" id="lb" [data-open] data-static> .p-lb-stage + .p-lb-side */
 .p-scrim.p-lightbox { padding: 0; align-items: stretch; justify-content: stretch; background: var(--media-deep); color: var(--media-strong); z-index: 85; }

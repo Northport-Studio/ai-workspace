@@ -32,7 +32,7 @@
 
 <Seo title={PAGES.home.title} description={PAGES.home.description} path={PAGES.home.path} {schema} />
 
-<SitePage current="/" signedIn={site.signedIn} status={site.status.line} theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} page="home">
+<SitePage current="/" heroDownload signedIn={site.signedIn} status={site.status.line} theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} page="home">
 	<Hero version={YARD_MINOR} {pill} signedIn={site.signedIn} theme={appearance.theme} />
 	<LogoStrip />
 	<LinkedObjects theme={appearance.theme} />

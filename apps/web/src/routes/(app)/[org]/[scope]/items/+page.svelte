@@ -10,12 +10,17 @@
 	 * `?new=1` (⌘K Add an item…, W24) opens the quick add and leaves the address.
 	 * `?view=projects` and `?view=ready` (W22, in a project and in `all`) are the Projects table (`ItemsTable` over
 	 * `views/projects.svelte.ts`) and Ready to ship (`ReadyToShipView`, with the merge queue of `#lib/runs`).
+	 * `?view=conflicts` (W15) is Conflicts (`ConflictsView`): the open conflicts of the scope's items, newest first,
+	 * each opening its item's Changes tab (`views/conflicts.svelte.ts` over `#lib/conflicts`).
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Button, EmptyState, Icon, IconButton, ItemsTable, Menu, MenuItem, PageShell, Segmented, ViewsSheet } from "@yard/shared/ui";
 	import ReadyToShipView from "#lib/items/views/ReadyToShipView.svelte";
+	import ConflictsView from "#lib/items/views/ConflictsView.svelte";
+	import { itemConflicts } from "#lib/items/views/conflicts.ts";
+	import { ScopeConflicts } from "#lib/items/views/conflicts.svelte.ts";
 	import { ProjectsWork } from "#lib/items/views/projects.svelte.ts";
 	import { httpProjectsWork } from "#lib/items/views/views-api.ts";
 	import { MergeQueues } from "#lib/runs/merge-queue.svelte.ts";
@@ -79,9 +84,10 @@
 	const WORK_VIEWS: readonly ItemsView[] = [
 		{ id: "projects", label: "Projects table", q: "", layout: "list" },
 		{ id: "ready", label: "Ready to ship", q: "", layout: "list" },
+		{ id: "conflicts", label: "Conflicts", q: "", layout: "list" },
 	];
 	const view = $derived(viewOf(page.url.searchParams.get("view"), [...CYCLE_VIEWS, ...WORK_VIEWS]));
-	const workView = $derived<"projects" | "ready" | null>(view.id === "projects" || view.id === "ready" ? view.id : null);
+	const workView = $derived<"projects" | "ready" | "conflicts" | null>(view.id === "projects" || view.id === "ready" || view.id === "conflicts" ? view.id : null);
 	const isAll = $derived(ready && project === null && !workView);
 	const cycleView = $derived<"cycles" | "backlog" | null>(project && (view.id === "cycles" || view.id === "backlog") ? view.id : null);
 	const listing = $derived(ready && !isAll && !cycleView && !workView);
@@ -115,6 +121,14 @@
 		untrack(() => void queues.load());
 		return untrack(() => queues.follow());
 	});
+	// W15: the open conflicts of the scope's projects; their items are named from `projectsWork`'s containers.
+	const scopeConflicts = new ScopeConflicts(() => workProjects);
+	$effect(() => {
+		if (!ready || workView !== "conflicts") return;
+		void workProjects;
+		return untrack(() => scopeConflicts.follow());
+	});
+	const conflictRows = $derived(workView === "conflicts" ? itemConflicts({ org: slug, projects: workProjects, conflicts: scopeConflicts.byProject, containers: projectsWork.byProject }) : []);
 	/** A project opens in Code on its first worktree. */
 	function workHref(projectId: string, containerId: string): string {
 		const key = workProjects.find((p) => p.id === projectId)?.key ?? scope;
@@ -249,6 +263,7 @@
 			: [{ value: "all", label: "Items", icon: "list" as const }]),
 		{ value: "projects", label: phone ? "Table" : "Projects", icon: "table" as const },
 		{ value: "ready", label: phone ? "Ship" : "Ready to ship", icon: "upload" as const },
+		{ value: "conflicts", label: "Conflicts", icon: "git-merge" as const },
 	]);
 	const viewValue = $derived(workView ?? (project ? shown : "all"));
 	function setLayout(value: "list" | "board") {
@@ -260,7 +275,7 @@
 			setParam("view", null);
 			return;
 		}
-		if (value === "cycles" || value === "backlog" || value === "projects" || value === "ready") {
+		if (value === "cycles" || value === "backlog" || value === "projects" || value === "ready" || value === "conflicts") {
 			const url = new URL(page.url.href);
 			url.searchParams.set("view", value);
 			url.searchParams.delete("layout");
@@ -376,6 +391,12 @@
 							onresume={(p) => void queues.resume(p)}
 						/>
 					{/if}
+				</div>
+			</div>
+		{:else if workView === "conflicts"}
+			<div class="body">
+				<div class="main" data-items-view="conflicts">
+					<ConflictsView rows={conflictRows} titled={!project} {phone} loading={!scopeConflicts.loaded} error={scopeConflicts.error} />
 				</div>
 			</div>
 		{:else if isAll}

@@ -132,6 +132,8 @@ body:has(.p-phone) .p-toasts:not(.static) { left: 12px; right: 12px; bottom: 96p
 .p-dot-c { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; background: var(--c, var(--text-3)); }
 .p-avatar { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 600; color: var(--on-accent);
   flex: none; letter-spacing: -.2px; background: var(--c, var(--avatar-bg)); position: relative; line-height: 1; }
+/* A hued avatar's initials: white on the deep light-theme hues, near-black on the pale dark-theme ones. */
+.p-avatar[class*="p-hue"] { color: var(--label-ink); }
 .p-avatar.sm { width: 18px; height: 18px; font-size: 9px; } .p-avatar.lg { width: 32px; height: 32px; font-size: 12px; }
 .p-avatar.xl { width: 40px; height: 40px; font-size: 14px; }
 .p-avatar.agent { border-radius: var(--r-2); background: var(--o-run); }

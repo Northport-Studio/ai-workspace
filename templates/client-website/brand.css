@@ -63,7 +63,8 @@
 	.np-site .p-site-nav > .p-site-wrap { gap: 8px; }
 	.np-site .p-site-brand-sub, .np-site .np-wide { display: none; }
 	.np-site .np-narrow { display: inline; }
-	.np-site .p-site-nav-end .p-btn.lg { height: 36px; padding: 0 12px; }
+	/* Still a thumb's size (44px): the bar's one primary. */
+	.np-site .p-site-nav-end .p-btn.lg { height: var(--row-touch); padding: 0 12px; }
 
 	.np-site .p-site-section { padding-top: 56px; padding-bottom: 56px; }
 	.np-site .p-site-display.xl { font-size: 40px; letter-spacing: -.035em; }

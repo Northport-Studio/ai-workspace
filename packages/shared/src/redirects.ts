@@ -191,6 +191,9 @@ function query(pairs: [string, string | null | undefined][]): string {
 	return s ? `?${s}` : "";
 }
 
+/** A project key as the first part of a new-shape address (`/[org]/ACME/…`). */
+const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,5}$/;
+
 const enc = (s: string) => encodeURIComponent(s);
 const encPath = (p: string) => p.split("/").filter(Boolean).map(enc).join("/");
 
@@ -218,8 +221,13 @@ async function dialogRedirect(org: string, params: URLSearchParams, path: string
 		const key = path[0] === "w" && path[1] ? await lookups.projectKey(path[1]) : null;
 		return { href: settings("projects", [["project", key], ["tab", wsSettings || null]]), row: "dialog-settings", place: "settings" };
 	}
-	if (params.has("connect-repos") || params.has("github")) return { href: settings("github"), row: "dialog-github", place: "settings" };
-	if (params.has("connect")) return { href: settings("machines", [["connect", params.get("connect") || null]]), row: "dialog-connect", place: "settings" };
+	if (params.has("connect-repos")) {
+		// A workspace's Connect a repository dialog: its project's Repos when the address names a project, else the org's GitHub.
+		const key = path[0] === "w" && path[1] ? await lookups.projectKey(path[1]) : path[0] && PROJECT_KEY.test(path[0]) ? path[0] : null;
+		return { href: key ? `/${org}/${key}/settings/repos` : settings("github"), row: "dialog-github", place: "settings" };
+	}
+	if (params.has("github")) return { href: settings("github"), row: "dialog-github", place: "settings" };
+	if (params.has("connect")) return { href: settings("machines", [["connect", params.get("connect") ?? ""]]), row: "dialog-connect", place: "settings" };
 	const runner = params.get("runner");
 	if (runner) return { href: settings("machines", [["machine", runner], ["tab", params.get("runner-tab")]]), row: "dialog-runner", place: "settings" };
 	if (params.has("runners")) return { href: settings("machines"), row: "dialog-runners", place: "settings" };
@@ -391,7 +399,8 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 			return go("inbox", "inbox", `/${org}/inbox${query(q)}`);
 		}
 		case "pinned":
-			return go("pinned", "home", at("", "", "?pinned"));
+			// Pinned is org-wide now (`/[org]/pinned`, every pin, this project's among them).
+			return go("pinned", "home", `/${org}/pinned`);
 		case "repos": {
 			const base = ".yard/repos";
 			const ref = query([["ref", params.get("ref")]]);

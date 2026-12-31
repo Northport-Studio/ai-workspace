@@ -4,6 +4,7 @@
  * Cloud backup strip, adding a machine with a one-time code, the keep list, and one machine's detail
  * (`?machine=<id>`). The section's system: its component is stateless.
  */
+import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import type { components } from "@yard/shared/client";
@@ -13,6 +14,7 @@ import { copyText, errorText } from "#lib/format/nav.ts";
 import type { OrgState } from "#lib/state/orgs.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import type { SectionContext } from "../../registry.ts";
+import { machineLanding, withoutKeys } from "./machine-landing.ts";
 import { MachineRunSystem } from "./machine-run.svelte.ts";
 
 export type MachineList = components["schemas"]["MachineList"];
@@ -128,6 +130,51 @@ export class MachinesSystem {
 		url.searchParams.delete("machine");
 		return `${url.pathname}${url.search}`;
 	}
+	/** The machines whose Hosting dialog the caller can open. */
+	get hostable(): MachineRow[] {
+		return this.machines.filter((m) => this.run.runnerOf(m));
+	}
+	/** The list asks which machine to host on (`?tab=hosting`, where the old `/[org]/hosters` lands). */
+	get askingHost(): boolean {
+		return !this.detailId && page.url.searchParams.get("tab") === "hosting" && this.hostable.length > 1;
+	}
+	hostingHref(m: MachineRow): string {
+		const url = new URL(page.url.href);
+		url.searchParams.set("machine", m.id);
+		url.searchParams.set("tab", "hosting");
+		return `${url.pathname}${url.search}`;
+	}
+
+	/**
+	 * Do what the address asks (`./machine-landing.ts`), once what it needs has loaded, then take the params out of
+	 * it. The section calls it from an effect: it reads the address, the list and the runners.
+	 */
+	land = () => {
+		const params = page.url.searchParams;
+		const facts = this.list && this.run.runners.loaded ? { machineId: this.detail?.id ?? null, hostable: this.hostable.map((m) => m.id) } : null;
+		const ask = machineLanding(params, facts);
+		if (!ask) return;
+		untrack(() => {
+			if (ask.kind === "pick") return;
+			if (ask.kind === "go") {
+				const m = this.machines.find((x) => x.id === ask.machineId);
+				if (m) void goto(this.hostingHref(m), { replace: true, reset: false });
+				return;
+			}
+			if (ask.kind === "add") this.openAdd();
+			if (ask.kind === "hosting") {
+				const m = this.machines.find((x) => x.id === ask.machineId);
+				const runner = m ? this.run.runnerOf(m) : null;
+				if (runner) this.run.openHosting(runner);
+			}
+			if (ask.kind === "row" && typeof document !== "undefined") {
+				const selector = ask.selector;
+				requestAnimationFrame(() => document.querySelector(selector)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+			}
+			void goto(withoutKeys(page.url, ask.drop), { replace: true, reset: false });
+		});
+	};
+
 	projectName(id: string): string {
 		return this.projects.find((p) => p.id === id)?.name ?? id;
 	}

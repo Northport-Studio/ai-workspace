@@ -1,7 +1,8 @@
 /**
  * Pages the screenshot capture knows about: the marketing shots, each design-system section, and one shot per page of
- * the app. In `path`, `:org` becomes the seeded org slug, `:workspace` the seeded workspace slug, `:container` the
- * seeded project and `:inviteToken` a valid invite token.
+ * the app. In `path`, `:org` becomes the seeded org slug, `:project` the seeded project's key, `:item` its container's
+ * item (`KEY-n`), `:conversation` and `:thread` a channel and a thread made for the run, `:workspace` the seeded
+ * workspace slug, `:container` the seeded container and `:inviteToken` a valid invite token.
  * Plain data so bun scripts can import it.
  */
 import { DEMO_HOME_MOCKS } from "./home-demo.ts";
@@ -85,6 +86,151 @@ const MARKETING_LIBRARY: Mocks[number] = {
 	},
 };
 
+/** When the mocked objects last changed. In a mock's answer `{projectId}` becomes the seeded project's id (`capture.ts`). */
+const AT = "2026-12-30T10:00:00.000Z";
+
+/** One object of the project, as `GET /v1/projects/{p}/objects` lists it. */
+const object = (id: string, bundleKind: "doc" | "proto" | "flow", path: string, title: string, refId = path) => ({ id, projectId: "{projectId}", kind: bundleKind === "proto" ? "prototype" : bundleKind === "flow" ? "automation" : "doc", refId, bundleKind, path, name: path.slice(path.lastIndexOf("/") + 1), title, madeBy: null, updatedAt: AT, broken: false, deleted: false });
+
+/** A file of a bundle, as `GET /v1/objects/{id}/file` reads it. */
+const file = (path: string, content: string, schema: string | null = null) => ({ path, content, encoding: "utf8", size: content.length, truncated: false, mtimeMs: Date.parse(AT), schema });
+
+/** The Photos shots' library: eight pictures of the asset grid's shoot, each a flat landscape drawn as an SVG. */
+const PHOTO_SKIES: [id: string, w: number, h: number, sky: string, ground: string, caption: string][] = [
+	["ph_dock", 1600, 1067, "#9cc3e4", "#3f6b4e", "The dock at seven"], // tokens-allow: photo fixture colours
+	["ph_crane", 1067, 1600, "#f0b87a", "#5a4636", "Crane over the yard"], // tokens-allow: photo fixture colours
+	["ph_stack", 1600, 1200, "#c9d6df", "#7a8794", "Container stacks"], // tokens-allow: photo fixture colours
+	["ph_dusk", 1600, 900, "#e58f6f", "#2e3a59", "Dusk from the quay"], // tokens-allow: photo fixture colours
+	["ph_fog", 1200, 1600, "#dfe4e8", "#9aa5ad", "Fog on berth 4"], // tokens-allow: photo fixture colours
+	["ph_rail", 1600, 1067, "#b5d3ea", "#6b5a45", "Rail spur"], // tokens-allow: photo fixture colours
+	["ph_night", 1600, 1067, "#1d2742", "#0d121f", "Night shift"], // tokens-allow: photo fixture colours
+	["ph_gulls", 1600, 1200, "#a9d2f0", "#d9c9a3", "Gulls on the breakwater"], // tokens-allow: photo fixture colours
+];
+const svgPhoto = (w: number, h: number, sky: string, ground: string) =>
+	btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${sky}"/><circle cx="${w * 0.72}" cy="${h * 0.3}" r="${Math.min(w, h) * 0.08}" fill="#fff6d8" opacity="0.8"/><path d="M0 ${h * 0.68} L${w * 0.3} ${h * 0.55} L${w * 0.55} ${h * 0.64} L${w} ${h * 0.5} V${h} H0 Z" fill="${ground}"/></svg>`); // tokens-allow: photo fixture colours
+const PHOTO_MOCKS: Mocks = [
+	{
+		path: "^/v1/projects/[^/]+/photos$",
+		body: {
+			photos: PHOTO_SKIES.map(([id, width, height, , , caption], i) => ({ id, projectId: "{projectId}", path: `photos/shoot/${id.slice(3)}.jpg`, kind: "photo", takenAt: `2026-12-${i < 5 ? 28 : 27}T${String(16 - i).padStart(2, "0")}:15:00.000Z`, width, height, durationMs: null, shotBy: null, caption, exif: null, favourite: i === 1, favourites: i === 1 ? 1 : 0, deleted: false, addedAt: AT })),
+			nextCursor: null,
+		},
+	},
+	// Recently deleted has none (the later mock answers first).
+	{ path: "^/v1/projects/[^/]+/photos$", query: "trashed=true", body: { photos: [], nextCursor: null } },
+	{ path: "^/v1/projects/[^/]+/albums$", body: { albums: [] } },
+	...PHOTO_SKIES.map(([id, w, h, sky, ground]): Mocks[number] => ({ path: `^/v1/photos/${id}/thumb$`, body: { mime: "image/svg+xml", content: svgPhoto(w, h, sky, ground) } })),
+];
+
+/** A doc kept as a bundle (layout v2), for its Raw view: its Markdown and its identity file. */
+const DOC_BUNDLE_MOCKS: Mocks = [
+	{ path: "^/v1/projects/[^/]+/objects$", query: "kind=doc", body: { objects: [object("obj_relnotes", "doc", ".yard/docs/release-notes.ydoc", "Release notes", "")], truncated: false } },
+	{
+		path: "^/v1/objects/obj_relnotes/tree$",
+		body: {
+			object: object("obj_relnotes", "doc", ".yard/docs/release-notes.ydoc", "Release notes", ""),
+			files: [
+				{ path: "index.md", dir: false, size: 412, mtimeMs: Date.parse(AT), schema: null, readOnly: false },
+				{ path: ".meta", dir: true, size: 0, mtimeMs: Date.parse(AT), schema: null, readOnly: false },
+				{ path: ".meta/meta.json", dir: false, size: 96, mtimeMs: Date.parse(AT), schema: "yard/doc@1", readOnly: false },
+			],
+			truncated: false,
+		},
+	},
+	{ path: "^/v1/objects/obj_relnotes/file$", query: "meta", body: file(".meta/meta.json", `{\n  "schema": "yard/doc@1",\n  "id": "doc_relnotes01",\n  "title": "Release notes",\n  "madeBy": { "item": "ASSET-3" }\n}\n`, "yard/doc@1") },
+	{ path: "^/v1/objects/obj_relnotes/file$", query: "index.md", body: file("index.md", "# Release notes\n\n## Asset library 1.4\n\n- Bulk select: Shift-click a range of assets, then tag, move or delete them at once.\n- Undo: the last bulk change can be undone from its toast for ten seconds.\n- The grid keeps its scroll position when you come back from an asset.\n\n## Known issues\n\n- On small screens the Undo toast can cover the last row. Fixed in 1.4.1.\n") },
+];
+
+/** A prototype kept as a bundle, opened on its first round: two HTML screens. */
+const PROTO_MANIFEST = {
+	schema: "yard/proto@2",
+	title: "Bulk bar",
+	rounds: [{ round: 1, tracks: [{ id: "screen", kind: "screen", clips: [{ id: "grid", kind: "html", src: "round-1/grid.html", startMs: 0, durationMs: 5000 }, { id: "selected", kind: "html", src: "round-1/selected.html", startMs: 5000, durationMs: 5000 }] }] }],
+	madeBy: { item: "ASSET-3" },
+};
+const protoScreen = (selected: number) =>
+	`<!doctype html><html><body style="margin:0;font:14px system-ui;background:#f7f7f5;color:#1f1f1f"><div style="padding:16px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${Array.from({ length: 12 }, (_, i) => `<div style="aspect-ratio:4/3;border-radius:8px;background:${i < selected ? "#d6e4ff" : "#e6e6e3"};outline:${i < selected ? "2px solid #3b6fe0" : "none"}"></div>`).join("")}</div>${selected ? `<div style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#1f1f1f;color:#fff;border-radius:10px;padding:8px 14px">${selected} selected · Tag · Move · Delete</div>` : ""}</body></html>`; // tokens-allow: prototype fixture page
+const PROTO_MOCKS: Mocks = [
+	{ path: "^/v1/projects/[^/]+/objects$", query: "kind=proto", body: { objects: [object("obj_bulkbar", "proto", ".yard/prototypes/bulk-bar.yproto", "Bulk bar")], truncated: false } },
+	{ path: "^/v1/objects/obj_bulkbar/file$", query: "prototype.json", body: file("prototype.json", JSON.stringify(PROTO_MANIFEST), "yard/proto@2") },
+	{ path: "^/v1/objects/obj_bulkbar/file$", query: "grid.html", body: file("round-1/grid.html", protoScreen(0)) },
+	{ path: "^/v1/objects/obj_bulkbar/file$", query: "selected.html", body: file("round-1/selected.html", protoScreen(3)) },
+	{ path: "^/v1/objects/obj_bulkbar/comments$", body: { threads: [], objectId: "obj_bulkbar", projectId: "{projectId}" } },
+];
+
+/** The nightly asset check: an automation with four steps, and its last run, where the agent's step failed. */
+const NIGHTLY_STEPS = [
+	{ id: "export", name: "Export the asset index", type: "script" },
+	{ id: "review", name: "Review broken thumbnails", type: "agent" },
+	{ id: "approve", name: "Approve the fixes", type: "approval" },
+	{ id: "tell", name: "Tell #design-review", type: "notify" },
+];
+const NIGHTLY = {
+	id: "auto_nightly",
+	indexed: true,
+	slug: "nightly-asset-check",
+	title: "Nightly asset check",
+	kind: "workflow",
+	enabled: true,
+	triggers: [{ type: "schedule", cron: "0 3 * * *", timezone: "UTC" }, { type: "manual" }],
+	path: ".yard/automations/nightly-asset-check.flow",
+	bundleState: "written",
+	legacy: {},
+	health: null,
+	nextRunAt: "2026-12-31T03:00:00.000Z",
+	description: "Rebuilds the asset index every night, has an agent fix broken thumbnails and posts what changed.",
+	draft: false,
+	steps: NIGHTLY_STEPS,
+	inputs: [],
+	button: null,
+	ownerId: null,
+	runsOn: null,
+	lastRunAt: "2026-12-30T03:00:00.000Z",
+	version: 3,
+	flow: {
+		schema: "yard/flow@1",
+		name: "nightly-asset-check",
+		title: "Nightly asset check",
+		description: "Rebuilds the asset index every night, has an agent fix broken thumbnails and posts what changed.",
+		kind: "workflow",
+		triggers: [{ type: "schedule", cron: "0 3 * * *", timezone: "UTC" }, { type: "manual" }],
+		inputs: [],
+		steps: [
+			{ id: "export", name: "Export the asset index", type: "script", run: "bun run assets:index --out index.json", secrets: [], logins: [], alwaysRun: false, tools: [], reads: [], writes: ["index.json"] },
+			{ id: "review", name: "Review broken thumbnails", type: "agent", prompt: "Open index.json, find assets whose thumbnail is missing or blank, and regenerate them.", optional: false, secrets: [], logins: [], alwaysRun: false, tools: [], reads: ["index.json"], writes: [] },
+			{ id: "approve", name: "Approve the fixes", type: "approval", approvers: [], secrets: [], logins: [], alwaysRun: false, tools: [], reads: [], writes: [] },
+			{ id: "tell", name: "Tell #design-review", type: "notify", message: "Nightly asset check: {{steps.review.summary}}", to: [], secrets: [], logins: [], alwaysRun: true, tools: [], reads: [], writes: [] },
+		],
+		outputs: [],
+		repos: [],
+	},
+};
+const AUTOMATION_MOCKS: Mocks = [
+	{ path: "^/v1/automations/auto_nightly$", body: NIGHTLY },
+	{ path: "^/v1/objects/auto_nightly/tree$", body: { object: object("auto_nightly", "flow", NIGHTLY.path, NIGHTLY.title), files: [{ path: "flow.yaml", dir: false, size: 920, mtimeMs: Date.parse(AT), schema: null, readOnly: false }], truncated: false } },
+	{
+		path: "^/v1/automation-runs/run_nightly_30$",
+		body: {
+			id: "run_nightly_30",
+			automationId: "auto_nightly",
+			status: "failed",
+			health: null,
+			test: false,
+			trigger: "schedule",
+			waitingFor: null,
+			error: "Review broken thumbnails: 2 thumbnails could not be regenerated (assets/brand/hero@2x.png, assets/ui/empty.svg).",
+			steps: [
+				{ id: "export", name: "Export the asset index", type: "script", status: "passed", durationMs: 4200, error: null },
+				{ id: "review", name: "Review broken thumbnails", type: "agent", status: "failed", durationMs: 96_000, error: "2 thumbnails could not be regenerated." },
+				{ id: "approve", name: "Approve the fixes", type: "approval", status: "skipped", durationMs: null, error: null, skipReason: "An earlier step failed" },
+				{ id: "tell", name: "Tell #design-review", type: "notify", status: "passed", durationMs: 300, error: null },
+			],
+			startedAt: "2026-12-30T03:00:00.000Z",
+			finishedAt: "2026-12-30T03:01:41.000Z",
+		},
+	},
+];
+
 /** The design system's sections made of stories (`catalog/registry.ts`, round 3), each drawn whole under `?section=`. */
 const SECTIONS = ["actions", "menus", "inputs", "collections", "navigation", "feedback", "objects", "layout", "data", "code", "rich"];
 /** The sections that are sheets of their own, with what each waits for. */
@@ -112,36 +258,30 @@ const PAGES: [id: string, path: string, waitFor: string][] = [
 	["account-connections", "/account/agents", "[data-page='account'] [data-agent-list] li"],
 	["account-github", "/account/github", "[data-account-section='github'] >> text=@alexkim"],
 	["account-appearance", "/account/appearance", "[data-account-section='appearance'] input[type='radio']"],
-	["workspace-home", "/:org/w/:workspace", "[data-view='home'] h1"],
-	["workspace", "/:org/w/:workspace/canvases/main", "[data-bid]"],
-	["everything", "/:org/w/:workspace/everything", "[data-view='everything']"],
-	["mods", "/:org/w/:workspace/mods", "[data-view='mods']"],
-	["mod-page", "/:org/w/:workspace/mods/checklist", "[data-view='mod'] h1"],
-	["computers", "/:org/w/:workspace/computers", "[data-view='computers']"],
-	["workspace-projects", "/:org/w/:workspace/projects", "[data-view='projects'] [data-projects-list]"],
-	["workspace-insights", "/:org/w/:workspace/insights", "[data-view='insights'] h1"],
-	["workspace-apps", "/:org/w/:workspace/apps", "[data-view='apps'] h1"],
-	["studio-pipeline", "/:org/w/:workspace/studio", "[data-view='studio'] [data-studio-showcase]"],
-	["studio-videos", "/:org/w/:workspace/studio?tab=videos", "[data-view='studio'] [data-studio-video-row]"],
-	["studio-templates", "/:org/w/:workspace/studio?tab=templates", "[data-view='studio'] [data-studio-template]"],
-	["studio-library", "/:org/w/:workspace/studio?tab=library", "[data-view='studio'] [data-studio-phrase]"],
-	["studio-brief", "/:org/w/:workspace/studio?tab=brief", "[data-view='studio'] [data-studio-brief] [data-studio-swatch]"],
-	["workspace-conflicts-empty", "/:org/w/:workspace/conflicts", "[data-view='conflicts'] [data-conflicts-empty]"],
-	["workspace-feedback-empty", "/:org/w/:workspace/feedback", "[data-view='feedback'][data-feedback-loaded='true'] [data-feedback-settings]"],
-	["monitors-empty", "/:org/w/:workspace/monitors", "[data-view='monitors'] [data-monitors-list] [data-monitors-state='empty']"],
-	["workspace-files-repo", "/:org/w/:workspace/files?root=repo:atlas&path=README.md", "[data-repo-file='atlas/README.md'] [data-file-preview][data-preview-state='ready']"],
-	["search-results", "/:org/w/:workspace/search?q=asset", "[data-search-list] [data-search-result], [data-search-empty='']"],
-	["workspace-settings-runner", "/:org/w/:workspace?settings=runner", "[data-dialog='workspace-settings'] [data-settings-panel='runner'] [data-runner-card] [data-runner-item]"],
-	["workspace-settings-resources", "/:org/w/:workspace?settings=resources", "[data-dialog='workspace-settings'] [data-storage] [data-legend]"],
-	["workspace-settings-processes", "/:org/w/:workspace?settings=processes", "[data-dialog='workspace-settings'] :is([data-processes], [data-processes-unsupported], [data-processes-empty])"],
-	["workspace-settings-projects", "/:org/w/:workspace?settings=projects", "[data-dialog='workspace-settings'] [data-closed-projects]"],
-	["workspace-settings-access", "/:org/w/:workspace?settings=access", "[data-dialog='workspace-settings'] [data-access-members] [data-member]"],
-	["workspace-settings-repositories", "/:org/w/:workspace/projects?settings=repositories", "[data-settings-panel='repositories'] [data-repositories], [data-settings-panel='repositories'] [data-repositories-empty]"],
-	["container-draft", "/:org/w/:workspace/c/:container?tab=spec", "[data-spec-pane] [data-spec-editor] .paper-doc h1"],
-	["container-tab-plan", "/:org/w/:workspace/c/:container?tab=plan", "[data-plan-tab] [data-plan-steps]"],
-	["container-tab-context", "/:org/w/:workspace/c/:container?tab=context", "[data-project-context-tab] [data-project-card='context']"],
-	["container-tab-files", "/:org/w/:workspace/c/:container?tab=files", "[data-project-panel='files'] [data-file-workbench]"],
-	["container-git", "/:org/w/:workspace/c/:container?tab=changes", "[data-git-view] [data-worktree] [role='listbox']"],
+	// What the old workspace pages (`/:org/w/:workspace/…`, now redirects) showed, at the places they moved to. Home,
+	// the canvas, Everything, Projects, Apps, Runners and the spec tab are the project's home, `a-canvas`, `w-items`,
+	// `a-apps`, `settings-machines` and the item page (wave 10) already.
+	["mods", "/:org/mods", "[data-view='mods']"],
+	["mod-page", "/:org/mods/checklist", "[data-view='mod'] h1"],
+	["insights", "/:org/:project/insights", "[data-view='insights'] h1"],
+	["studio-pipeline", "/:org/:project/studio", "[data-view='studio'] [data-studio-showcase]"],
+	["studio-videos", "/:org/:project/studio?tab=videos", "[data-view='studio'] [data-studio-video-row]"],
+	["studio-templates", "/:org/:project/studio?tab=templates", "[data-view='studio'] [data-studio-template]"],
+	["studio-library", "/:org/:project/studio?tab=library", "[data-view='studio'] [data-studio-phrase]"],
+	["studio-brief", "/:org/:project/studio?tab=brief", "[data-view='studio'] [data-studio-brief] [data-studio-swatch]"],
+	["files-conflicts-empty", "/:org/:project/files/~conflicts", "[data-files-conflicts]"],
+	["feedback-empty", "/:org/:project/feedback", "[data-view='feedback'][data-feedback-loaded='true'] [data-feedback-settings]"],
+	["checks-empty", "/:org/:project/automations/checks", "[data-automations-health]"],
+	["search-results", "/:org/:project/files?q=asset", "[data-files-page]"],
+	["project-settings-access", "/:org/:project/settings/access", "[data-project-section='access'] [data-project-machines]"],
+	["project-settings-resources", "/:org/:project/settings/resources", "[data-project-section='resources'] [data-storage] [data-legend]"],
+	["project-settings-processes", "/:org/:project/settings/processes", "[data-project-section='processes'] :is([data-processes], [data-processes-unsupported], [data-processes-empty])"],
+	["project-settings-items", "/:org/:project/settings/items", "[data-project-section='projects'] [data-closed-projects]"],
+	["project-settings-members", "/:org/:project/settings/members", "[data-project-section='access'] [data-access-members] [data-member]"],
+	["item-tab-plan", "/:org/:project/items/:item?tab=plan", "[data-item-page] [data-item-tab='plan']"],
+	["item-tab-context", "/:org/:project/items/:item?tab=context", "[data-item-page] [data-item-tab]"],
+	["item-tab-files", "/:org/:project/items/:item?tab=files", "[data-item-page] [data-item-tab]"],
+	["item-tab-changes", "/:org/:project/items/:item?tab=changes", "[data-item-page] [data-item-tab='changes']"],
 ];
 
 export const CAPTURE_TARGETS: CaptureTarget[] = [
@@ -202,15 +342,15 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// ── The app: need the API and the seeded Northport org ──
 	{ id: "invite", path: "/invite/:inviteToken", waitFor: "[data-page='invite'] h1", needsStack: true },
 	{ id: "admin-claim", path: "/admin", waitFor: "[data-page='admin-claim']", needsStack: true, as: "sam" },
-	...PAGES.map(([id, path, waitFor]): CaptureTarget => ({ id, path, waitFor, needsStack: true, as: "alex", ...(id === "workspace-home" ? { home: true } : {}), ...(id === "container-git" ? { only: "desktop" as const } : {}) })),
-	{ id: "studio-video", path: "/:org/w/:workspace/studio?tab=videos", waitFor: "[data-studio-outputs] [data-needs-look]", steps: [{ click: "[data-studio-video-row]:has-text('Devlog #12')" }], needsStack: true, as: "alex" },
-	{ id: "studio-uses", path: "/:org/w/:workspace/c/:container?tab=mod:studio/uses", waitFor: "table >> text=Bulk select and Undo", needsStack: true, as: "alex", only: "desktop" },
-	{ id: "studio-music", path: "/:org/w/:workspace/studio?tab=library", waitFor: "[data-view='studio'] [data-studio-clip-panel]", steps: [{ click: "[data-studio-filter='music']" }, { waitFor: "[data-studio-clip-panel]" }], needsStack: true, as: "alex", only: "desktop" },
-	{ id: "studio-make", path: "/:org/w/:workspace/studio?tab=templates", waitFor: "[data-view='studio'] [data-studio-plan]", steps: [{ click: "[data-studio-make]" }], needsStack: true, as: "alex", only: "desktop" },
-	{ id: "studio-suggestions", path: "/:org/w/:workspace/studio", waitFor: "[data-view='studio'] [data-studio-showcase]", steps: [{ click: "[data-studio-suggest]" }, { waitFor: "[data-studio-suggestions] [data-studio-suggestion]" }], needsStack: true, as: "alex" },
+	...PAGES.map(([id, path, waitFor]): CaptureTarget => ({ id, path, waitFor, needsStack: true, as: "alex", ...(id === "item-tab-changes" ? { only: "desktop" as const } : {}) })),
+	{ id: "studio-video", path: "/:org/:project/studio?tab=videos", waitFor: "[data-studio-outputs] [data-needs-look]", steps: [{ click: "[data-studio-video-row]:has-text('Devlog #12')" }], needsStack: true, as: "alex" },
+	{ id: "studio-uses", path: "/:org/:project/items/:item?tab=mod:studio/uses", waitFor: "table >> text=Bulk select and Undo", needsStack: true, as: "alex", only: "desktop" },
+	{ id: "studio-music", path: "/:org/:project/studio?tab=library", waitFor: "[data-view='studio'] [data-studio-clip-panel]", steps: [{ click: "[data-studio-filter='music']" }, { waitFor: "[data-studio-clip-panel]" }], needsStack: true, as: "alex", only: "desktop" },
+	{ id: "studio-make", path: "/:org/:project/studio?tab=templates", waitFor: "[data-view='studio'] [data-studio-plan]", steps: [{ click: "[data-studio-make]" }], needsStack: true, as: "alex", only: "desktop" },
+	{ id: "studio-suggestions", path: "/:org/:project/studio", waitFor: "[data-view='studio'] [data-studio-showcase]", steps: [{ click: "[data-studio-suggest]" }, { waitFor: "[data-studio-suggestions] [data-studio-suggestion]" }], needsStack: true, as: "alex" },
 	// ── Wave 7: calendar, onboarding, connect a machine and the admin sections ──
-	{ id: "calendar", path: "/:org/w/:workspace/calendar", waitFor: "[data-calendar]", needsStack: true, as: "alex" },
-	{ id: "calendar-month", path: "/:org/w/:workspace/calendar", waitFor: "[data-calendar]", steps: [{ clickIfPresent: "button:text-is('Month')" }, { waitFor: "[data-calendar-month]" }], needsStack: true, as: "alex" },
+	{ id: "calendar", path: "/:org/:project/calendar", waitFor: "[data-calendar]", needsStack: true, as: "alex" },
+	{ id: "calendar-month", path: "/:org/:project/calendar", waitFor: "[data-calendar]", steps: [{ clickIfPresent: "button:text-is('Month')" }, { waitFor: "[data-calendar-month]" }], needsStack: true, as: "alex" },
 	...([1, 2, 3] as const).map(
 		(step): CaptureTarget => ({
 			id: `onboarding-${step}`,
@@ -234,7 +374,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// ── Wave 9: the mod editor in the new shell (O33) ──
 	{ id: "mod-editor", path: "/:org/mods/checklist/edit", waitFor: "[data-view='mod-editor'] [data-mod-editor-chat], [data-view='mod-editor'] [data-mod-editor-phone]", needsStack: true, as: "alex" },
 	// ── Wave 9: the org home (O3) and New project (O5) ──
-	{ id: "org-home", path: "/:org/all", waitFor: "[data-page='org-home'] [data-project], [data-page='org-home'] [data-home-empty]", needsStack: true, as: "alex" },
+	// With its New menu open: what can be made from the org's home.
+	{ id: "org-home", path: "/:org/all", waitFor: ":is([menu='m-new'], [role='menu'][aria-label='New'])", steps: [{ waitFor: "[data-page='org-home'] [data-project], [data-page='org-home'] [data-home-empty]" }, { click: "[data-home-new]" }], needsStack: true, as: "alex" },
 	{ id: "new-project", path: "/:org/all?new=project", waitFor: "[data-dialog='new-project'] [data-create-project]", needsStack: true, as: "alex" },
 	// ── Wave 10: every W page (work: items, inbox, chat, runs, people) and A page (apps of a project), under the seeded project's key (`:project`) or the org ──
 	...(
@@ -257,7 +398,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			["w-runs-running", "/:org/:project/runs/running", "nav[aria-label='Runs'] a[aria-current='page']"],
 			["w-runs-tests", "/:org/:project/runs/tests", "nav[aria-label='Runs'] a[aria-current='page']"],
 			["w-runs-merge-queue", "/:org/:project/runs/merge-queue", "[data-runs-merge-queue]"],
-			["w-project-home", "/:org/:project", "[data-project-head] ~ [data-page='project-home']"],
 			["a-files", "/:org/:project/files", "[data-files-view]"],
 			["a-docs", "/:org/:project/docs", "[data-docs-list], [data-mount='main'] .p-empty"],
 			["a-code", "/:org/:project/code", "[data-code-app]"],
@@ -290,4 +430,63 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	{ id: "phone-doc", path: "/:org/all/docs", waitFor: "[data-shell='phone'] [data-doc-page]", steps: [{ click: "[data-docs-list] a" }], needsStack: true, as: "alex", only: "mobile", touch: true },
 	{ id: "phone-automations", path: "/:org/all/automations", waitFor: "[data-shell='phone'] [data-automations-page]", needsStack: true, as: "alex", only: "mobile", touch: true },
+
+	// ── Round 3: the states the design's screens draw, reached by their steps ──
+	// The project's home with Ask open beside it; a phone has no Ask in its bar, so it shows the home.
+	{ id: "w-project-home", path: "/:org/:project", waitFor: "[data-panel='ask'], [data-shell='phone'] [data-page='project-home']", steps: [{ waitFor: "[data-page='project-home']" }, { clickIfVisible: "[data-shell='ask']" }], needsStack: true, as: "alex" },
+	// A channel with a thread open beside it (the seed has no chat: `capture.ts` makes #design-review).
+	{ id: "chat-thread", path: "/:org/chat/:conversation?thread=:thread", waitFor: "[data-thread-panel] [data-message], [data-thread-panel] li", needsStack: true, as: "alex" },
+	// Items with one open in the split detail, in both themes.
+	// Opened by a click, as `?item=` in the address keeps the network busy (the detail follows the item) past `goto`'s idle.
+	{ id: "items-split", path: "/:org/:project/items", waitFor: "[data-items-detail] [data-item-full]", steps: [{ click: "[data-items-list] [data-item-row]" }], needsStack: true, as: "alex", only: "desktop" },
+	// The built-in Items › Conflicts view.
+	{ id: "w-items-conflicts", path: "/:org/:project/items?view=conflicts", waitFor: "[data-items-conflicts]", needsStack: true, as: "alex" },
+	// The project switcher (the scope picker), open.
+	{ id: "project-switcher", path: "/:org/:project/items", waitFor: ".p-scope-menu", steps: [{ waitFor: "[data-items-list]" }, { click: ".p-scope" }], needsStack: true, as: "alex", only: "desktop" },
+	// Files: a row renamed in place (F2), in the dark.
+	{ id: "files-dark-rename", path: "/:org/:project/files", waitFor: "[data-files-rename]", steps: [{ click: "[data-files-table] tbody tr >> nth=0 >> td >> nth=-1" }, { press: "F2" }], needsStack: true, as: "alex", only: "desktop", theme: "dark" },
+	// Files as a grid, a folder held over another mid-drag (the seeded project's top level is folders only).
+	{
+		id: "files-grid-drag",
+		path: "/:org/:project/files",
+		waitFor: "[data-files-grid] [data-files-tile].is-hover",
+		steps: [{ click: "button[data-files-view='grid']" }, { waitFor: "[data-files-grid] [data-files-tile]" }, { dragHold: ["[data-files-grid] [data-files-tile='uploads']", "[data-files-grid] [data-files-tile='prototypes']"] }],
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+	},
+	// Files with hidden files shown (⇧⌘.; the toggle when the chord is read as ">").
+	{
+		id: "files-hidden",
+		path: "/:org/:project/files",
+		waitFor: "[data-files-hidden][aria-pressed='true']",
+		steps: [{ waitFor: "[data-files-table], [data-files-empty]" }, { press: "ControlOrMeta+Shift+Period" }, { unless: ["[data-files-hidden][aria-pressed='true']", [{ click: "[data-files-hidden]" }]] }],
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+	},
+	// A doc bundle in Raw: its files and the Markdown open.
+	{ id: "files-raw", path: "/:org/:project/docs/release-notes", waitFor: "[data-object-page='raw'] [data-raw-view] >> text=Asset library 1.4", steps: [{ click: "[role='group'][aria-label='View or raw'] button:text-is('Raw')" }, { click: "[data-raw-view] :text-is('index.md') >> nth=0" }], mocks: DOC_BUNDLE_MOCKS, needsStack: true, as: "alex", only: "desktop" },
+	// A prototype opened from Files, its first screen live.
+	{ id: "files-open", path: "/:org/:project/prototypes/bulk-bar", waitFor: "[data-proto-player] [data-proto-frame]", steps: [{ waitFor: "[data-proto-player]" }, { clickIfVisible: "[data-proto-live]" }], mocks: PROTO_MOCKS, needsStack: true, as: "alex" },
+	// Photos: a range picked with Shift (the bulk bar), and one open in the lightbox.
+	{ id: "photos-bulk", path: "/:org/:project/photos", waitFor: "[data-photos-bulk]", steps: [{ shiftClick: "[data-photo='ph_dock']" }, { shiftClick: "[data-photo='ph_stack']" }, { shiftClick: "[data-photo='ph_dusk']" }], mocks: PHOTO_MOCKS, needsStack: true, as: "alex" },
+	{ id: "photos-lightbox", path: "/:org/:project/photos", waitFor: "[data-lightbox='ph_crane'] [data-lightbox-image]", steps: [{ click: "[data-photo='ph_crane']" }], mocks: PHOTO_MOCKS, needsStack: true, as: "alex" },
+	// Settings: a project's repos, and the org's machines.
+	{ id: "settings-repos", path: "/:org/:project/settings/repos", waitFor: "[data-project-section='repositories'] :is([data-repositories], [data-repositories-empty])", needsStack: true, as: "alex" },
+	{ id: "settings-machines", path: "/:org/settings/machines", waitFor: "[data-machines-table] [data-machine], [data-add-machine]", needsStack: true, as: "alex" },
+	// Automations: the flow editor, the org's integrations, and a failed run on a phone.
+	{ id: "automation-editor", path: "/:org/:project/automations/auto_nightly/edit", waitFor: "[data-flow-editor] [data-flow-steps]", mocks: AUTOMATION_MOCKS, needsStack: true, as: "alex", only: "desktop" },
+	{ id: "automation-integrations", path: "/:org/automations/integrations", waitFor: ".p-empty-title, [data-mount='main'] table", needsStack: true, as: "alex" },
+	{ id: "automations-phone-run", path: "/:org/:project/automations/auto_nightly/runs/run_nightly_30", waitFor: "[data-run-detail] [data-run-steps] [data-run-step]", mocks: AUTOMATION_MOCKS, needsStack: true, as: "alex", only: "mobile", touch: true },
+	// The site: the Northport story in the dark, the phone's menu sheet, and the docs' search.
+	{ id: "site-home-alt", path: "/stories/northport", waitFor: "[data-page='stories-northport']", theme: "dark" },
+	{ id: "site-home-phone", path: "/", waitFor: "[data-phone-menu].is-open", steps: [{ click: "[data-phone-menu-button]" }], only: "mobile", touch: true },
+	{ id: "site-docs", path: "/docs/computers/remote-box", waitFor: "article h1" },
+	{
+		id: "site-docs-search",
+		path: "/docs/computers/remote-box",
+		waitFor: "[role='dialog'][aria-label='Search the docs'] [role='option']",
+		steps: [{ waitFor: "article h1" }, { clickIfVisible: "[data-docs-search]" }, { unless: ["[role='dialog'][aria-label='Search the docs']", [{ press: "/" }]] }, { fill: ["[role='dialog'][aria-label='Search the docs'] [role='combobox']", "remote"] }],
+	},
 ];

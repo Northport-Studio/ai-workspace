@@ -64,9 +64,12 @@
 	const GO: Record<string, string> = { home: "home", inbox: "inbox", items: "items", chat: "chat", docs: "docs", files: "files", runs: "runs", automations: "automations" };
 
 	$effect(() => {
-		const modes: PaletteMode[] = ["search", "projects", "commands", "files", "people", "items"];
+		const modes: PaletteMode[] = ["search", "commands", "files", "people", "items"];
 		const offs = [
 			...modes.map((mode) => commands.provide(`palette.${mode}`, () => palette.toggle(mode))),
+			// ⌘P is the project switcher: while the sidebar's scope picker shows, the org layout's handler opens it
+			// (provided before or after this one, so this one passes to it rather than opening the Projects mode).
+			commands.provide("palette.projects", () => (document.querySelector(".p-sidebar .p-scope")?.checkVisibility() ? false : palette.toggle("projects"))),
 			commands.provide("shortcuts", () => void (sheet = !sheet)),
 		];
 		return () => offs.forEach((off) => off());

@@ -64,7 +64,10 @@
 	import { FilesEditState } from "#lib/code/files-edit.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import ConflictView from "#lib/conflicts/ConflictView.svelte";
+	import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
 	import { ConflictReview } from "#lib/conflicts/review.svelte.ts";
+	import ConflictsView from "#lib/files/ConflictsView.svelte";
+	import { conflictOf, conflictRows, filesAsk, withoutParams } from "#lib/files/landing.ts";
 	import { askContext } from "#lib/ask/ask-context.svelte.ts";
 	import { FILES_ASK_SOURCE, filesAskChips } from "#lib/files/ask-feed.ts";
 	import { fileSlotContext } from "#lib/files/file-views.ts";
@@ -126,14 +129,21 @@
 		void [project.id, folderPath, editAsk.ref, viewport.phone];
 		untrack(() => void editor.load());
 	});
-	// Conflict mode (A23): `files/…?conflict=<id>` settles that conflict in the three-way view instead of the folder.
-	const conflictId = $derived(page.url.searchParams.get("conflict"));
-	const closeConflict = () => {
-		const query = new URLSearchParams(page.url.search);
-		query.delete("conflict");
-		const search = query.toString();
-		void goto(`${page.url.pathname}${search ? `?${search}` : ""}`, { replace: true, reset: false });
-	};
+	// The project's open conflicts, kept current from its channel: `~conflicts` lists them, the column counts them.
+	const conflicts = $derived.by(() => {
+		const ws = project?.id;
+		return ws ? untrack(() => new ConflictsState(ws)) : null;
+	});
+	$effect(() => {
+		const current = conflicts;
+		if (!current) return;
+		return untrack(() => current.start());
+	});
+	const conflictList = $derived(conflicts ? conflictRows(conflicts.list) : []);
+	// Conflict mode (A23): `files/…?conflict=<id>` settles that conflict in the three-way view instead of the folder;
+	// `~conflicts?id=<id>` (where the old `/conflicts?id=` lands) opens it from the list.
+	const conflictId = $derived(conflictOf(page.url.searchParams, view.view === "conflicts"));
+	const closeConflict = () => void goto(withoutParams(page.url, ["conflict", "id"]), { replace: true, reset: false });
 	const conflict = $derived.by(() => {
 		const id = conflictId;
 		const ws = project?.id;
@@ -142,6 +152,7 @@
 			() =>
 				new ConflictReview(ws, id, {
 					onresolved: ({ keptAs }) => {
+						conflicts?.settled(id);
 						notify(keptAs ? `Kept both. The incoming version is ${keptAs}, saved to history.` : "Conflict resolved and saved to history");
 						closeConflict();
 						void folder.load();
@@ -264,6 +275,21 @@
 		if (place) search.setPlace(place);
 		search.show();
 	}
+	// An address's ask (A77, `#lib/files/landing.ts`): `?kind=&q=` fill the filter bar, `?q=` on the top searches the
+	// contents. Applied once, then taken out of the address.
+	$effect(() => {
+		if (!project || view.view !== "folder" || editing) return;
+		const ask = filesAsk(page.url.searchParams, folderPath);
+		if (!ask.used.length) return;
+		untrack(() => {
+			if (ask.filter !== null) folder.setFilter(ask.filter);
+			if (ask.search !== null) {
+				search.show();
+				search.type(ask.search);
+			}
+			void goto(withoutParams(page.url, ask.used), { replace: true, reset: false });
+		});
+	});
 	$effect(() => {
 		if (!project) return;
 		return untrack(() => {
@@ -334,7 +360,7 @@
 		}
 	}
 
-	const SIDE_TITLES = { history: "History", trash: "Trash", recent: "Recent", starred: "Starred", tray: "Tray" } as const;
+	const SIDE_TITLES = { history: "History", trash: "Trash", conflicts: "Conflicts", recent: "Recent", starred: "Starred", tray: "Tray" } as const;
 	const crumbs = $derived(view.view === "folder" ? crumbsOf(folderPath, href) : [{ label: "Files", href: href("") }, { label: SIDE_TITLES[view.view] }]);
 	const topFolders = $derived(
 		visibleEntries(root.all, folder.showHidden)
@@ -437,6 +463,8 @@
 	historyHref={project ? href("~history") : null}
 	trashHref={project ? href("~trash") : null}
 	trashCount={project && trash.loaded ? trash.entries.length : null}
+	conflictsHref={project ? href("~conflicts") : null}
+	conflictsCount={conflicts?.loaded ? conflictList.length : null}
 	recentHref={project ? href("~recent") : null}
 	starredHref={project ? href("~starred") : null}
 	trayHref={project ? href("~tray") : null}
@@ -462,7 +490,7 @@
 	{:else if conflict}
 		<section class="conflict-mode" data-files-conflict={conflict.id}>
 			<div class="conflict-bar">
-				<Button size="sm" variant="ghost" onclick={closeConflict}>Back to files</Button>
+				<Button size="sm" variant="ghost" icon="arrow-left" onclick={closeConflict}>{view.view === "conflicts" ? "Back to conflicts" : "Back to files"}</Button>
 			</div>
 			{#key conflict}
 				<ConflictView review={conflict} canEdit phone={viewport.phone} onasked={() => panel?.ask()} />
@@ -508,6 +536,8 @@
 			onconfirm={() => void history.confirmRevert()}
 			oncancel={() => history.cancelRevert()}
 		/>
+	{:else if view.view === "conflicts"}
+		<ConflictsView rows={conflictList} href={(id) => `${href("~conflicts")}?id=${encodeURIComponent(id)}`} loading={!conflicts?.loaded} error={conflicts?.error ?? null} />
 	{:else if view.view === "recent" || view.view === "starred" || view.view === "tray"}
 		<FilesCollection kind={view.view} rows={collection} loading={view.view === "starred" && !shell?.pins.loaded} onremove={view.view === "tray" ? (row) => tray.remove({ kind: "file", id: row.id }) : undefined} />
 	{:else if view.view === "trash"}

@@ -11,6 +11,7 @@
 	import ConflictEditor from "#lib/code/ConflictEditor.svelte";
 	import ConflictView from "#lib/conflicts/ConflictView.svelte";
 	import type { CommentThread } from "#lib/comments/comments.svelte.ts";
+	import { untrack } from "svelte";
 	import { NEW_THREAD, SCOPES, type ChangesScope, type ItemChanges } from "./changes.svelte.ts";
 
 	interface Props {
@@ -18,9 +19,18 @@
 		/** Viewers read the diff and its comments; they do not write. */
 		canEdit?: boolean;
 		phone?: boolean;
+		/** `?conflict=<id>` (Items › Conflicts): open that conflict once it is in the list. */
+		focusConflict?: string | null;
 	}
 
-	let { changes, canEdit = true, phone = false }: Props = $props();
+	let { changes, canEdit = true, phone = false, focusConflict = null }: Props = $props();
+
+	let focused: string | null = null;
+	$effect(() => {
+		if (!focusConflict || focused === focusConflict || !changes.conflicts.some((c) => c.id === focusConflict)) return;
+		focused = focusConflict;
+		untrack(() => changes.openConflict(focusConflict));
+	});
 	const review = $derived(changes.review);
 
 	let pickerAnchor = $state<HTMLElement | null>(null); // ui-state: the commit picker's button while it is open

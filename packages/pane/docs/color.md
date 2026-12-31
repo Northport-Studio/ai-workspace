@@ -114,12 +114,14 @@ colours come from `--provider-*` (`claude`, `openai`, `cursor`, `x`). A data-dri
 
 `.p-hue1` to `.p-hue10` set `--c` from `--label-1..10` for avatars, project dots (`.p-pdot`), label tags and
 colour dots. Labels have a lighter dark-theme value; the JSON `hue` group keeps the 8 light values for old code.
+Text on a hue fill (a `.p-avatar.p-hueN`) is `--label-ink`: white in light, near black in dark, where the hues are
+light; every hue meets 4.5:1 against it.
 
 | Hue | Value | Sample use |
 |---|---|---|
 | 1 | `#c2418b` | Project Ferry |
 | 2 | `#2c74d6` | Ada Lind (AL) |
-| 3 | `#198a7b` | Mo Berg (MB) |
+| 3 | `#16806f` | Mo Berg (MB) |
 | 4 | `#6b4fd8` | Ines Ruiz (IR) |
 | 5 | `#b4532a` | Project Shed, org mark Northport Studio (NS) |
 | 6 | `#23824f` | Project Yard |

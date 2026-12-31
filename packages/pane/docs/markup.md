@@ -249,6 +249,8 @@ Thumbnail grids (files grid, photos) select like lists:
 
 - Items are `.p-tile`, `.p-photo` or any `[data-grid-item]`. Click, Cmd+click, Shift+click, the item checkbox, Cmd+A,
   Escape, Left/Right.
+- A `.p-photo` with its own controls (`.p-check`, `.p-photo-acts`) is `role="group"`; the photo itself is a
+  `button.p-photo-open` laid over the tile under them, so no control sits inside another.
 - `data-grid-open` is a dialog id (opened with `Pane.openDialog`) or a URL; double-click or Enter opens it.
 - `.p-filmstrip > button` clicks mark the button current and show its picture in the `.p-lb-img` of the same `.p-lb`.
 

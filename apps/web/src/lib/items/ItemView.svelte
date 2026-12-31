@@ -5,6 +5,7 @@
 	 * Changes, Outputs, Preview, Terminals, Runs, Canvas, More). The head is a link zone: drop a thing on it to link it.
 	 * Loading, not found, deleted (with Restore) and a setup failure are drawn here too. The page makes the systems.
 	 */
+	import { page as appPage } from "$app/state";
 	import type { Snippet } from "svelte";
 	import { Alert, agentName, Badge, Button, ConfirmDelete, DropTarget, EmptyState, Icon, IconButton, InlineEdit, Menu, MenuDivider, MenuItem, Skeleton, StartWork, StartWorkSheet, TabBar, type DropState } from "@yard/shared/ui";
 	import type { AppsView } from "#lib/apps/apps.svelte.ts";
@@ -267,7 +268,7 @@
 			{:else if page.tab === "plan"}
 				<PlanTab plan={planView} {onanswer} />
 			{:else if page.tab === "changes"}
-				{#if page.changes}<ChangesTab changes={page.changes} canEdit={!page.deleted} {phone} />{:else}<EmptyState title="No worktree" icon="git-compare">This item has no box with a repository, so there are no changes to show.</EmptyState>{/if}
+				{#if page.changes}<ChangesTab changes={page.changes} canEdit={!page.deleted} {phone} focusConflict={appPage.url.searchParams.get("conflict")} />{:else}<EmptyState title="No worktree" icon="git-compare">This item has no box with a repository, so there are no changes to show.</EmptyState>{/if}
 			{:else if page.tab === "outputs"}
 				<OutputsTab outputs={page.detail?.outputs ?? null} {fileHref} view={outputs} {tests} canEdit={!page.deleted} {onfollowup} />
 			{:else if page.tab === "preview" && !previewOn}

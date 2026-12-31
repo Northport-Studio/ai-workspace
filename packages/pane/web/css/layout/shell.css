@@ -61,7 +61,7 @@
 [data-theme="dark"] .p-scope { box-shadow: 0 0 0 1px var(--line); }
 .p-scope .p-pdot { width: 10px; height: 10px; }
 .p-scope-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.p-scope-key { color: var(--text-3); font-size: var(--text-sm); font-weight: 400; }
+.p-scope-key { color: var(--text-2); font-size: var(--text-sm); font-weight: 400; }
 .p-scope > .p-i { margin-left: auto; color: var(--text-3); width: 14px; height: 14px; flex: none; }
 .p-scope-menu { min-width: 240px; }
 .p-mi .p-pdot { width: 9px; height: 9px; }
@@ -90,7 +90,7 @@
 .p-askpanel-body { flex: 1; min-height: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 14px; }
 .p-askpanel .p-composer { margin: 0 10px 10px; flex: none; }
 /* agent accounts: several of one model (Claude - Personal Max, Claude - Team) */
-.p-acct { color: var(--text-3); font-weight: 400; }
+.p-acct { color: var(--text-2); font-weight: 400; }
 /* ---- Ask: end ---- */
 /* ---- shell: end ---- */
 .p-side-foot { margin-top: auto; padding-top: 6px; display: flex; flex-direction: column; gap: 1px; }

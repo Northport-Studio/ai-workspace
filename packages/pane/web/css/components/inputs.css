@@ -131,7 +131,8 @@ input:disabled + .p-box, input:disabled + .p-dot, input:disabled + .p-track { op
 .p-inline.block { display: block; }
 .p-inline-hint { font: var(--text-xs)/1 var(--font-mono); color: var(--text-3); white-space: nowrap; }
 .p-row.is-selected .p-inline.is-editing { color: var(--text); }
-:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected .p-inline-hint { color: color-mix(in srgb, var(--white) 78%, transparent); }
+:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected .p-inline-hint,
+.p-table:is(:focus-within, .is-focus) tbody tr.is-selected .p-inline-hint { color: var(--select-text); }
 
 /* form layout */
 .p-form { display: flex; flex-direction: column; gap: var(--s3); }

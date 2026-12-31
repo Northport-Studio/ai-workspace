@@ -265,6 +265,12 @@
 			commands.provide("help.feedback", () => feedback.show({ orgId: org.org?.id })),
 			commands.provide("help.docs", () => void window.open("/docs", "_blank", "noopener")),
 			commands.provide("help.whatsNew", () => void window.open("/", "_blank", "noopener")),
+			// ⌘P (Switch project) opens the sidebar's scope picker, the project switcher, while the sidebar shows;
+			// folded away or on a phone it passes to the palette's Projects mode (CommandsRoot).
+			commands.provide("palette.projects", () => {
+				if (!document.querySelector(".p-sidebar .p-scope")?.checkVisibility()) return false;
+				shell.pickerOpen = !shell.pickerOpen;
+			}),
 		]);
 		notifications.opener = follow;
 		return () => {

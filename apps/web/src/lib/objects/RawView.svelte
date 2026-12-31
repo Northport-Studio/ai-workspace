@@ -137,11 +137,14 @@
 	.tree .p-row {
 		width: 100%;
 		border: 0;
-		background: none;
 		text-align: left;
 		font: inherit;
-		color: inherit;
 		cursor: pointer;
+	}
+	/* Only a row Pane does not fill: the selected row keeps Pane's colours (the accent, its text on it). */
+	.tree .p-row:not(:global(.is-selected)):not(:hover) {
+		background: none;
+		color: inherit;
 	}
 	.dirty {
 		--c: var(--accent);

@@ -37,7 +37,7 @@ them), a key, or a prefix typed at the start:
 | --- | --- | --- | --- |
 | Search | `⌘K` | | Everything |
 | **Commands** | `⌘⇧P` | `>` | Commands that can run here, with their keys |
-| **Projects** | `⌘P` | | Switch the project in view |
+| **Projects** | | | Switch the project in view (`⌘P` opens the sidebar's project menu; with the sidebar hidden, this mode) |
 | **Files** | `⌘O` | | Files of the project in view, by name |
 | **People** | | `@` | People and agents |
 | **Items** | | `#` | Items by title or key |

@@ -35,8 +35,9 @@
   --o-person: #8a5a00; --o-run: #b4532a; --o-test: #23824f; --o-canvas: #3d7d93; --o-flow: #8a5a00; --o-app: #0b7a85;
   --o-photo: #b0560f; --o-folder: #b07a10;
   /* label */
-  --label-1: #c2418b; --label-2: #2c74d6; --label-3: #198a7b; --label-4: #6b4fd8; --label-5: #b4532a;
+  --label-1: #c2418b; --label-2: #2c74d6; --label-3: #16806f; --label-4: #6b4fd8; --label-5: #b4532a;
   --label-6: #23824f; --label-7: #8a5a00; --label-8: #5f6b7a; --label-9: #6f7d1c; --label-10: #3d52c9;
+  --label-ink: #ffffff;
   /* chart */
   --chart-1: #418dfa; --chart-2: #c2418b; --chart-3: #0d9296; --chart-4: #c43b10; --chart-5: #734749;
   --chart-6: #8a5a00; --chart-7: #23824f; --chart-8: #5f6b7a;
@@ -89,6 +90,7 @@
   /* label */
   --label-1: #ec7ab8; --label-2: #6aa5f5; --label-3: #4cc2b0; --label-4: #a08cff; --label-5: #f08a5a;
   --label-6: #6fd59b; --label-7: #e3b04a; --label-8: #9aa5b3; --label-9: #b5c45a; --label-10: #8f9dff;
+  --label-ink: #141414;
   /* chart */
   --chart-1: #016df0; --chart-2: #f266a0; --chart-3: #039d9e; --chart-4: #a85203; --chart-5: #a446d5;
   --chart-6: #be9a0a; --chart-7: #23bb6d; --chart-8: #929dab;

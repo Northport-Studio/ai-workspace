@@ -118,7 +118,7 @@ export const TOPICS: readonly DocTopic[] = [
 		label: "Computers",
 		icon: "monitor",
 		blurb: "Where agents run: Yard Desktop on your own machine, or a server.",
-		slugs: ["computers/what-a-computer-is", "computers/machines", "computers/another-computer", "features/run-locally", "install/desktop", "install/phone", "install/runner", "computers/hosting", "features/apps", "install/cli"],
+		slugs: ["computers/what-a-computer-is", "computers/machines", "computers/another-computer", "computers/remote-box", "features/run-locally", "install/desktop", "install/phone", "install/runner", "computers/hosting", "features/apps", "install/cli"],
 	},
 	{
 		id: "self-hosting",

@@ -47,7 +47,7 @@
 	}
 </script>
 
-<div {...rest} class={["p-tabs", klass]} role="tablist" aria-label={label} tabindex="-1" {onkeydown}>
+{#snippet tabList()}
 	{#each items as tab (tab.value)}
 		<button
 			type="button"
@@ -63,10 +63,22 @@
 			{#if tab.count !== undefined}<span class="p-count">{tab.count}</span>{/if}
 		</button>
 	{/each}
-	{#if trailing}<span class="p-right">{@render trailing()}</span>{/if}
-</div>
+{/snippet}
+
+<!-- A tablist holds only tabs: with actions after them, the bar lays out both and the list inside it (no box of its own) is the tablist. -->
+{#if trailing}
+	<div {...rest} class={["p-tabs", klass]}>
+		<div class="p-tablist" role="tablist" aria-label={label} tabindex="-1" {onkeydown}>{@render tabList()}</div>
+		<span class="p-right">{@render trailing()}</span>
+	</div>
+{:else}
+	<div {...rest} class={["p-tabs", klass]} role="tablist" aria-label={label} tabindex="-1" {onkeydown}>{@render tabList()}</div>
+{/if}
 
 <style>
+	.p-tablist {
+		display: contents;
+	}
 	.p-right {
 		margin-left: auto;
 		display: flex;

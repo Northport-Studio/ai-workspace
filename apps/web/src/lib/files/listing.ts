@@ -6,10 +6,13 @@ import { BUNDLE_KINDS, kindOfBundleName } from "@yard/shared/objects";
 import type { FolderEntry } from "@yard/shared/contract";
 import { datePasses, parseFileFilter, type RowKind } from "./filters.ts";
 
-/** A folder, or one of the places beside it: `~history`, `~trash`, and the gathered lists `~recent`, `~starred`, `~tray` (A14). */
-export type FilesView = { view: "folder"; path: string } | { view: "history" } | { view: "trash" } | { view: "recent" } | { view: "starred" } | { view: "tray" };
+/**
+ * A folder, or one of the places beside it: `~history`, `~trash`, `~conflicts` (the open conflicts, A23), and the
+ * gathered lists `~recent`, `~starred`, `~tray` (A14).
+ */
+export type FilesView = { view: "folder"; path: string } | { view: "history" } | { view: "trash" } | { view: "conflicts" } | { view: "recent" } | { view: "starred" } | { view: "tray" };
 
-const SIDE_VIEWS = ["history", "trash", "recent", "starred", "tray"] as const;
+const SIDE_VIEWS = ["history", "trash", "conflicts", "recent", "starred", "tray"] as const;
 
 /** The `[...path]` param as the page reads it: `docs/specs` is a folder, `~history` and `~trash` the two side views. */
 export function parseFilesPath(param: string | undefined): FilesView {

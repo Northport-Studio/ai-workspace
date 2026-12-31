@@ -108,7 +108,7 @@ describe("redirects (DM40)", () => {
 	});
 	test("doc: a doc by its slug, the comment kept", () => goes("/north/w/main/docs/doc_1?sheet=sht_1&comment=c9", "/north/ACME/docs/launch-plan?comment=c9", "doc"));
 	test("inbox: the org's inbox for the project, its params kept", () => goes("/north/w/main/inbox?t=th1&m=m2", "/north/inbox?project=ACME&t=th1&m=m2", "inbox"));
-	test("pinned: the project's Home, pinned", () => goes("/north/w/main/pinned", "/north/ACME?pinned", "pinned"));
+	test("pinned: the org's Pinned page", () => goes("/north/w/main/pinned", "/north/pinned", "pinned"));
 	test("repos: under .yard/repos in Files", async () => {
 		await goes("/north/w/main/repos", "/north/ACME/files/.yard/repos", "repos");
 		await goes("/north/w/main/repos/web", "/north/ACME/files/.yard/repos/web", "repos");
@@ -177,12 +177,33 @@ describe("redirects (DM40)", () => {
 		await goes("/north?org-settings=", "/north/settings/general", "dialog-org-settings");
 	});
 	test("dialog-github: connect repositories", async () => {
-		await goes("/north/w/main?connect-repos=1", "/north/settings/github", "dialog-github");
+		// A workspace's dialog: its project's Repos (O's table, Project → Repos); with no project, the org's GitHub.
+		await goes("/north/w/main?connect-repos=1", "/north/ACME/settings/repos", "dialog-github");
+		await goes("/north/w/main/files?connect-repos=1", "/north/ACME/settings/repos", "dialog-github");
+		await goes("/north/ACME/files?connect-repos=1", "/north/ACME/settings/repos", "dialog-github");
+		await goes("/north?connect-repos=1", "/north/settings/github", "dialog-github");
+		await goes("/north/w/unknown?connect-repos=1", "/north/settings/github", "dialog-github");
 		await goes("/north?github=installed", "/north/settings/github", "dialog-github");
 	});
-	test("dialog-connect: connect a machine", () => goes("/north?connect=ws1", "/north/settings/machines?connect=ws1", "dialog-connect"));
+	test("dialog-connect: connect a machine, the dialog asked for even with no workspace", async () => {
+		await goes("/north?connect=ws1", "/north/settings/machines?connect=ws1", "dialog-connect");
+		await goes("/north/w/main?connect", "/north/settings/machines?connect", "dialog-connect");
+	});
 	test("dialog-runners: the runners panel", () => goes("/north/w/main?runners", "/north/settings/machines", "dialog-runners"));
-	test("dialog-runner: one runner's settings", () => goes("/north?runner=rn1&runner-tab=logs", "/north/settings/machines?machine=rn1&tab=logs", "dialog-runner"));
+	test("dialog-runner: one runner's settings", async () => {
+		await goes("/north?runner=rn1&runner-tab=logs", "/north/settings/machines?machine=rn1&tab=logs", "dialog-runner");
+		await goes("/north/w/main?runner=rn1&runner-tab=hosting", "/north/settings/machines?machine=rn1&tab=hosting", "dialog-runner");
+		await goes("/north?runner=rn1", "/north/settings/machines?machine=rn1", "dialog-runner");
+	});
+	test("a landing's own address is not old again", async () => {
+		// The pages these rows land on read their query; resolving them again must not move them on.
+		await goes("/north/settings/machines?connect", "/north/settings/machines?connect", "dialog-connect");
+		await stays("/north/settings/machines?machine=rn1&tab=hosting");
+		await stays("/north/ACME/files/~conflicts?id=cf1");
+		await stays("/north/ACME/files?terminal");
+		await stays("/north/ACME/files/src/app?kind=doc&q=plan");
+		await stays("/north/pinned");
+	});
 	test("dialog-account: account settings, AI accounts under Agents", async () => {
 		await goes("/north?account=agents", "/north/settings/agents", "dialog-account");
 		await goes("/north?account=security", "/north/settings/account?tab=security", "dialog-account");

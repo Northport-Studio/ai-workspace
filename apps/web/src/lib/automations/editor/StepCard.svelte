@@ -23,7 +23,9 @@
 	const info = $derived(stepTypeInfo(step.type));
 </script>
 
-<div class="p-pstep card" class:is-selected={selected} class:is-failed={problems > 0} role="button" tabindex="0" aria-pressed={selected} aria-label="{step.name}, {info.label} step" onclick={onselect} onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onselect(); } }} data-flow-step={step.id}>
+<!-- The card is a group; its press is the button that covers it, so the move and remove buttons are beside that button, not inside it. -->
+<div class="p-pstep card" class:is-selected={selected} class:is-failed={problems > 0} role="group" aria-label="{step.name}, {info.label} step" data-flow-step={step.id}>
+	<button type="button" class="pick" aria-pressed={selected} aria-label="{step.name}, {info.label} step" onclick={onselect}></button>
 	<span class="p-kind {info.kind}"><Icon name={info.icon} size="sm" /></span>
 	<span class="p-pstep-title">{step.name}<span class="p-c3">{info.label}</span>{#if step.alwaysRun}<span class="p-badge outline">Always runs</span>{/if}</span>
 	<span class="p-pstep-sub" class:p-mono={step.type === "script" || step.type === "http"}>{stepSummary(step)}</span>
@@ -39,7 +41,23 @@
 	.card {
 		cursor: pointer;
 	}
+	.card:has(.pick:focus-visible) {
+		box-shadow: var(--focus);
+	}
+	.pick {
+		position: absolute;
+		inset: 0;
+		padding: 0;
+		margin: 0;
+		border: 0;
+		border-radius: inherit;
+		background: none;
+		cursor: pointer;
+		outline: none;
+	}
 	.tools {
+		position: relative;
+		z-index: 1;
 		gap: 2px;
 	}
 	.err {

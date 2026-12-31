@@ -16,6 +16,25 @@ export const BOTTOM_TABS: { id: BottomTabId; label: string }[] = [
 	{ id: "problems", label: "Problems" },
 ];
 
+/**
+ * The tab an address opens the panel on: `?terminal` (where the old `/w/<ws>/terminal` lands, A77), or
+ * `?bottom=<tab>`; null when it asks for none. The host opens it, then takes the param out of the address.
+ */
+export function bottomTabOf(params: Pick<URLSearchParams, "get" | "has">): BottomTabId | null {
+	if (params.has("terminal")) return "terminal";
+	const asked = params.get("bottom");
+	return BOTTOM_TABS.find((t) => t.id === asked)?.id ?? null;
+}
+
+/** The address without the params `bottomTabOf` reads, everything else kept as it was written. */
+export function withoutBottomParams(url: Pick<URL, "pathname" | "search" | "hash">): string {
+	const kept = url.search
+		.replace(/^\?/, "")
+		.split("&")
+		.filter((part) => part && !["terminal", "bottom"].includes(decodeURIComponent(part.split("=")[0] ?? "")));
+	return `${url.pathname}${kept.length ? `?${kept.join("&")}` : ""}${url.hash}`;
+}
+
 /** What the bottom panel reads off the shell frame. */
 export interface BottomFrame {
 	bottomOpen: boolean;
@@ -46,6 +65,12 @@ export class BottomView {
 		const open = !untrack(() => frame.bottomOpen);
 		frame.setBottom({ open });
 		if (!open) this.maximized = false;
+	}
+
+	/** Open on that tab, open already or not (an address asked for it). */
+	open(frame: BottomFrame, tab: BottomTabId): void {
+		this.active = tab;
+		frame.setBottom({ open: true });
 	}
 
 	/** `bottom.terminal` and the like: open on that tab (a second press on the open tab closes the panel). */

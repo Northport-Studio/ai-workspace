@@ -23,9 +23,11 @@
 		ontheme?: (theme: Theme) => void;
 		/** The status line for the mega menu's foot and Resources → Status. */
 		status?: StatusLine;
+		/** The page's hero has its own Download (the home page): the bar's is a plain button, so a view has one primary. */
+		heroDownload?: boolean;
 	}
 
-	let { signedIn = false, current = "", theme, ontheme, status = statusLine(null) }: Props = $props();
+	let { signedIn = false, current = "", theme, ontheme, status = statusLine(null), heroDownload = false }: Props = $props();
 
 	type MenuId = "product" | "resources";
 	let open = $state<MenuId | null>(null); // ui-state: which of the bar's menus is open
@@ -102,7 +104,7 @@
 			{:else}
 				<a class="p-btn lg ghost site-signin" href={SIGN_IN.href}>{SIGN_IN.label}</a>
 			{/if}
-			<a class="p-btn lg primary" href={DOWNLOAD.href}><Icon name="download" class="p-i" />{DOWNLOAD.label}</a>
+			<a class={["p-btn lg", !heroDownload && "primary"]} href={DOWNLOAD.href}><Icon name="download" class="p-i" />{DOWNLOAD.label}</a>
 			<button type="button" class="p-ib site-menu-btn" aria-label="Menu" aria-expanded={phoneOpen} onclick={() => (phoneOpen = true)} data-phone-menu-button><Icon name="menu" class="p-i" /></button>
 		</div>
 	</div>
