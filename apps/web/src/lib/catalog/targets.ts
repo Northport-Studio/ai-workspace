@@ -31,6 +31,8 @@ export interface CaptureTarget {
 	steps?: Step[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
+	/** The desktop shot is taken at this width (× 1024) instead of 1440 × 900: a tablet or a narrow window. */
+	narrow?: number;
 	/**
 	 * Captured as a split pane of this size (`[width, height]`, its tab strip aside) shows the page the steps reached,
 	 * in place of the two viewports (`capture.ts`).
@@ -454,9 +456,14 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "w-project-home", path: "/:org/:project", waitFor: "[data-panel='ask'], [data-shell='phone'] [data-page='project-home']", steps: [{ waitFor: "[data-page='project-home']" }, { clickIfVisible: "[data-shell='ask']" }], needsStack: true, as: "alex" },
 	// A channel with a thread open beside it (the seed has no chat: `capture.ts` makes #design-review).
 	{ id: "chat-thread", path: "/:org/chat/:conversation?thread=:thread", waitFor: "[data-thread-panel] [data-message], [data-thread-panel] li", needsStack: true, as: "alex" },
+	// The same on a tablet (768 wide): the shell folds the sidebar into the rail and the thread takes the list's place.
+	{ id: "tablet-chat", path: "/:org/chat/:conversation?thread=:thread", waitFor: "[data-thread-panel] [data-message], [data-thread-panel] li", needsStack: true, as: "alex", only: "desktop", narrow: 768 },
 	// Items with one open in the split detail, in both themes.
 	// Opened by a click, as `?item=` in the address keeps the network busy (the detail follows the item) past `goto`'s idle.
 	{ id: "items-split", path: "/:org/:project/items", waitFor: "[data-items-detail] [data-item-full]", steps: [{ click: "[data-items-list] [data-item-row]" }], needsStack: true, as: "alex", only: "desktop" },
+	// The same on a tablet and a small laptop: the row's title still shows, its Start folds to an icon, the toolbar fits.
+	{ id: "items-split-768", path: "/:org/:project/items", waitFor: "[data-items-detail] [data-item-full]", steps: [{ click: "[data-items-list] [data-item-row]" }], needsStack: true, as: "alex", only: "desktop", narrow: 768 },
+	{ id: "items-split-1024", path: "/:org/:project/items", waitFor: "[data-items-detail] [data-item-full]", steps: [{ click: "[data-items-list] [data-item-row]" }], needsStack: true, as: "alex", only: "desktop", narrow: 1024 },
 	// The built-in Items › Conflicts view.
 	{ id: "w-items-conflicts", path: "/:org/:project/items?view=conflicts", waitFor: "[data-items-conflicts]", needsStack: true, as: "alex" },
 	// The project switcher (the scope picker), open.

@@ -17,7 +17,7 @@
 	let { chat, kind, onback }: Props = $props();
 </script>
 
-<section class="list" aria-label={kind === "threads" ? "Threads" : "Mentions"} data-chat-list={kind}>
+<section class="p-ld-main list" aria-label={kind === "threads" ? "Threads" : "Mentions"} data-chat-list={kind}>
 	<header class="head">
 		{#if onback}<IconButton label="Back to conversations" onclick={onback}><Icon name="arrow-left" size={16} /></IconButton>{/if}
 		<Icon name={kind === "threads" ? "messages-square" : "at-sign"} size={16} />
@@ -50,13 +50,7 @@
 </section>
 
 <style>
-	.list {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		min-height: 0;
-	}
+	/* Pane's list/detail (`.p-ld-main`) lays it out. */
 	.head {
 		display: flex;
 		align-items: center;

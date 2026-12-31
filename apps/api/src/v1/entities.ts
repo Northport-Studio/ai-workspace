@@ -1,8 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { ComponentTypeList, CreateStoredEntity, EmbeddedEntity, EmbedStoredEntity, SearchResults, SetStoredComponent, StoredComponent, StoredEntity, StoredEntityList } from "@yard/shared/contract";
-import { registeredComponentTypes } from "@yard/shared/entity";
-import { z as zod } from "zod";
+import { CreateStoredEntity, EmbeddedEntity, EmbedStoredEntity, SearchResults, SetStoredComponent, StoredComponent, StoredEntity, StoredEntityList } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -15,7 +13,6 @@ import { mayRead } from "@yard/shared/mod";
 import { deliverOutbox, useRealtimeBroker } from "../lib/entities/systems.ts";
 import { registerSearchIndexers } from "../lib/search-index.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireAuth } from "../middleware/auth.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["entities"];
@@ -68,7 +65,6 @@ const remove = createRoute({ method: "delete", path: "/workspaces/{ws}/entities/
 const setOne = createRoute({ method: "patch", path: "/workspaces/{ws}/entities/{entity}/components/{type}", tags, summary: "Set one component; a stale version is refused with 409", request: { params: ComponentParam, body: jsonBody(SetStoredComponent) }, responses: { 200: jsonRes(StoredComponent), ...errorResponses } });
 const removeOne = createRoute({ method: "delete", path: "/workspaces/{ws}/entities/{entity}/components/{type}", tags, summary: "Take a component off an entity", request: { params: ComponentParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const embed = createRoute({ method: "post", path: "/workspaces/{ws}/entities/{entity}/embed", tags, summary: "Put an entity into a place, live or as a dated snapshot; the entity's UsedIn lists the place", request: { params: EntityParam, body: jsonBody(EmbedStoredEntity) }, responses: { 200: jsonRes(EmbeddedEntity), ...errorResponses } });
-const types = createRoute({ method: "get", path: "/component-types", tags, summary: "The registered component types with their schemas", responses: { 200: jsonRes(ComponentTypeList), ...errorResponses } });
 
 /**
  * A mod's view or frame reads only what its mod may: its own kinds, and the kinds it lists as `read: <kind>`, which an
@@ -188,15 +184,5 @@ export function registerEntityRoutes(v1: App, deps: AppDeps): void {
 		await deleteEntity(db, scope.workspace.id, params.entity, scope.auth.user.id);
 		await deliverOutbox(ctx, { entityIds: [params.entity] });
 		return c.json({ ok: true as const }, 200);
-	});
-
-	v1.openapi(types, async (c) => {
-		requireAuth(c);
-		return c.json(
-			{
-				types: registeredComponentTypes().map((def) => ({ type: def.type, ownerMod: def.ownerMod, storage: def.storage, indexed: [...def.indexed], about: def.about, personal: def.personal ?? false, schema: zod.toJSONSchema(def.schema, { unrepresentable: "any" }) })),
-			},
-			200,
-		);
 	});
 }

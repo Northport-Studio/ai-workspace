@@ -115,7 +115,6 @@ const MOVED: Record<string, string> = {
 	Kbd: "actions",
 	Modal: "menus",
 	Divider: "layout",
-	ResizeHandle: "layout",
 	WindowHeader: "layout",
 	RemovedRow: "collections",
 	ListRow: "collections",
@@ -124,14 +123,11 @@ const MOVED: Record<string, string> = {
 	ListTableGroup: "collections",
 	Tabs: "navigation",
 	Sidebar: "navigation",
-	TopNav: "navigation",
 	NavMenu: "navigation",
 	DiffLines: "code",
 	TerminalFrame: "code",
 	CommandPalette: "menus",
-	ActionSheet: "menus",
 	Sheet: "menus",
-	Drawer: "menus",
 	Card: "layout",
 };
 

@@ -10,7 +10,7 @@ import * as Y from "yjs";
 import { api, unwrap } from "#lib/api.ts";
 import { pickerHost } from "#lib/container/picker-host.ts";
 import { MiniBoard } from "#lib/container/mini-board.svelte.ts";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 import { CanvasState } from "./canvas.svelte.ts";
 import type { CanvasHost } from "./host.ts";
 
@@ -43,7 +43,7 @@ export class CanvasSummaries {
 	readonly #summaries = new SvelteMap<string, CanvasSummary | "loading" | "none">();
 	readonly #live = new Map<string, { doc: Y.Doc; provider: DocProvider }>();
 
-	constructor(readonly session: WorkspaceSession) {}
+	constructor(readonly session: ProjectContext) {}
 
 	/** Read reactively: undefined until something is known. */
 	of(sheetId: string): CanvasSummary | undefined {
@@ -64,7 +64,7 @@ export class CanvasSummaries {
 	}
 
 	async #read(sheetId: string): Promise<void> {
-		const workspaceId = this.session.workspace?.id;
+		const workspaceId = this.session.project?.id;
 		if (!workspaceId) return;
 		const snapshot = await loadSheetSnapshot(workspaceId, sheetId);
 		if (snapshot) {
@@ -111,18 +111,18 @@ export class CanvasPreviewState {
 	missing = $state(false);
 
 	constructor(
-		readonly session: WorkspaceSession,
+		readonly session: ProjectContext,
 		readonly sheetId: string,
 	) {
 		const base = session.canvasHost;
 		const offline = base.runnerOffline === true;
-		const inner = pickerHost(base, docIds.sheet(session.workspace!.id, sheetId));
+		const inner = pickerHost(base, docIds.sheet(session.project!.id, sheetId));
 		const host = new Proxy(inner, {
 			get: (target, key, receiver) => (key === "snapshot" ? this.snapshot : key === "selectionChanged" || key === "sendPresence" ? () => {} : Reflect.get(target, key, receiver)),
 		}) as CanvasHost;
 		this.canvas = new CanvasState(host);
 		if (offline)
-			void loadSheetSnapshot(session.workspace!.id, sheetId).then((snapshot) => {
+			void loadSheetSnapshot(session.project!.id, sheetId).then((snapshot) => {
 				if (snapshot) this.snapshot = snapshot;
 				else this.missing = true;
 			});

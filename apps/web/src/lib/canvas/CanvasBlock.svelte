@@ -21,7 +21,7 @@
 	import Report from "./blocks/Report.svelte";
 	import Goal from "./blocks/Goal.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
-	import { startResize } from "./gestures.ts";
+	import { startResize } from "./resize-gesture.ts";
 
 	interface Props {
 		canvas: CanvasState;

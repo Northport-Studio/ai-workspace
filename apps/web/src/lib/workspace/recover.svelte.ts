@@ -1,10 +1,10 @@
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { RunnersState } from "#lib/state/runners.svelte.ts";
-import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+import type { ProjectDto } from "#lib/project/project-context.svelte.ts";
 
 /** Brings an archived workspace back (`POST /v1/workspaces/{ws}/unarchive`). Resolves to the row, now `provisioning`. */
-export async function unarchiveWorkspace(id: string, runnerId?: string): Promise<WorkspaceDto> {
+export async function unarchiveWorkspace(id: string, runnerId?: string): Promise<ProjectDto> {
 	return unwrap(api.POST("/v1/workspaces/{ws}/unarchive", { params: { path: { ws: id } }, body: runnerId ? { runnerId } : {} }));
 }
 
@@ -14,7 +14,7 @@ export async function unarchiveWorkspace(id: string, runnerId?: string): Promise
  */
 export class RecoverFlow {
 	/** The workspace the dialog is open for. */
-	target = $state.raw<WorkspaceDto | null>(null);
+	target = $state.raw<ProjectDto | null>(null);
 	/** The one being recovered right now. */
 	busyId = $state<string | null>(null);
 	error = $state<string | null>(null);
@@ -23,12 +23,12 @@ export class RecoverFlow {
 
 	constructor(
 		orgId: () => string | undefined,
-		private readonly onrecovered: (workspace: WorkspaceDto) => void,
+		private readonly onrecovered: (workspace: ProjectDto) => void,
 	) {
 		this.runners = new RunnersState(orgId);
 	}
 
-	async start(workspace: WorkspaceDto): Promise<void> {
+	async start(workspace: ProjectDto): Promise<void> {
 		if (this.busyId) return;
 		this.error = null;
 		this.busyId = workspace.id;
@@ -41,7 +41,7 @@ export class RecoverFlow {
 		this.#stopWatch = this.runners.watch();
 	}
 
-	async recover(workspace: WorkspaceDto, runnerId: string): Promise<boolean> {
+	async recover(workspace: ProjectDto, runnerId: string): Promise<boolean> {
 		this.busyId = workspace.id;
 		this.error = null;
 		try {

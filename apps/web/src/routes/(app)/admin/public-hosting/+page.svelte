@@ -2,7 +2,8 @@
 	import { onMount } from "svelte";
 	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, EmptyState, Meter, Modal, Skeleton, Status, Table, type TableColumn, TextField } from "@yard/shared/ui";
 	import { appStateInfo } from "@yard/shared/ui";
-	import { bytesText, LIMIT_FIELDS, type PublicLabel, PublicHostingState } from "#lib/admin/public-hosting.svelte.ts";
+	import { formatBytes } from "@yard/shared";
+	import { LIMIT_FIELDS, type PublicLabel, PublicHostingState } from "#lib/admin/public-hosting.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
 	const hosting = new PublicHostingState();
@@ -123,7 +124,7 @@
 							{:else if c.key === "requests"}
 								{org.usage.requests.toLocaleString("en-US")}
 							{:else if c.key === "traffic"}
-								<Meter label="Traffic this month" value={org.usage.limitBytes ? Math.min(1, org.usage.bytes / org.usage.limitBytes) : null} text="{bytesText(org.usage.bytes)} of {bytesText(org.usage.limitBytes)}" />
+								<Meter label="Traffic this month" value={org.usage.limitBytes ? Math.min(1, org.usage.bytes / org.usage.limitBytes) : null} text="{formatBytes(org.usage.bytes)} of {formatBytes(org.usage.limitBytes)}" />
 							{:else if org.suspendedAt}
 								<Button variant="secondary" size="sm" disabled={!!hosting.busy} loading={hosting.busy === `org:${org.id}`} onclick={() => void unsuspendOrg(org.id, org.name)}>Lift</Button>
 							{:else}

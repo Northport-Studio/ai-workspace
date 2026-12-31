@@ -3,7 +3,6 @@ import MiscBoards from "./MiscBoards.svelte";
 
 const section = "boards";
 const embeds = ["note", "image", "link", "file", "code", "project", "prototype", "linked file", "repo", "doc", "research", "gone", "canvas", "canvas gone"];
-const openArg = { open: { control: "action", target: "open", label: "Open" } } as const;
 
 export default [
 	defineStory({
@@ -38,36 +37,5 @@ export default [
 		argTypes: { answerAge: { control: "text", label: "Age" }, canChange: { control: "boolean", label: "Can change" } },
 		args: { kind: "DocAnswered", answerAge: "just now", canChange: true },
 		presets: { "Can change": {}, "Read-only": { canChange: false, answerAge: "yesterday" } },
-	}),
-	defineStory({
-		component: "FiledCard",
-		title: "FiledCard",
-		section,
-		note: "under a reply that filed things: the board's rules it followed, Open the write-up, Link it in the open doc",
-		render: MiscBoards,
-		surface: "deep",
-		argTypes: {},
-		args: { kind: "FiledCard" },
-	}),
-	defineStory({
-		component: "FilingRulesDialog",
-		title: "FilingRulesDialog",
-		section,
-		note: "a board's filing rules, edited in a dialog",
-		render: MiscBoards,
-		surface: "deep",
-		argTypes: openArg,
-		args: { kind: "FilingRulesDialog", open: false },
-	}),
-	defineStory({
-		component: "LinkedWorkBand",
-		title: "LinkedWorkBand",
-		section,
-		note: "the projects started from a doc, the active ones first: a band, or inline as the doc's Used by lines",
-		render: MiscBoards,
-		surface: "deep",
-		argTypes: { tone: { control: "select", options: ["info", "warn"], label: "Second item tone" }, inline: { control: "boolean", label: "Used by (in the doc)" } },
-		args: { kind: "LinkedWorkBand", tone: "warn", inline: false },
-		presets: { Band: {}, "Used by": { inline: true } },
 	}),
 ];

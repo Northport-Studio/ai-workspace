@@ -15,9 +15,9 @@ export interface QueueProject {
 
 export interface MergeQueueApi {
 	load(project: string): Promise<MergeQueue>;
-	order(project: string, containerIds: string[]): Promise<MergeQueue>;
-	retry(project: string, containerId: string): Promise<MergeQueue>;
-	remove(project: string, containerId: string): Promise<void>;
+	order(project: string, runIds: string[]): Promise<MergeQueue>;
+	retry(project: string, runId: string): Promise<MergeQueue>;
+	remove(project: string, runId: string): Promise<void>;
 	pause(project: string): Promise<MergeQueue>;
 	resume(project: string): Promise<MergeQueue>;
 	/** Calls `onchange` when a project of the queue changes (its row is announced); returns the unsubscribe. */
@@ -61,7 +61,7 @@ export class MergeQueues {
 	loading = $state(false);
 	loaded = $state(false);
 	error = $state<string | null>(null);
-	/** The project id an action waits on, with the item's container id (`<project>:<container>`). */
+	/** The project id an action waits on, with the item's run id (`<project>:<run>`). */
 	busy = $state<string | null>(null);
 	#seq = 0;
 
@@ -122,24 +122,24 @@ export class MergeQueues {
 		};
 	}
 
-	/** Drag and drop: `containerId` goes before `before` (the end when null) among the project's waiting items. */
-	async move(project: string, containerId: string, before: string | null): Promise<void> {
+	/** Drag and drop: `runId` goes before `before` (the end when null) among the project's waiting items. */
+	async move(project: string, runId: string, before: string | null): Promise<void> {
 		const queue = this.queues[project];
 		if (!queue) return;
 		const order = waiting(queue).map((i) => i.containerId);
-		if (!order.includes(containerId) || containerId === before) return;
-		const rest = order.filter((id) => id !== containerId);
+		if (!order.includes(runId) || runId === before) return;
+		const rest = order.filter((id) => id !== runId);
 		const at = before === null ? rest.length : rest.indexOf(before);
 		if (at < 0) return;
-		const next = [...rest.slice(0, at), containerId, ...rest.slice(at)];
+		const next = [...rest.slice(0, at), runId, ...rest.slice(at)];
 		if (next.every((id, n) => id === order[n])) return;
 		await this.reorder(project, next);
 	}
 
 	/** Moves a waiting item one place up or down (the keyboard's way to reorder). */
-	async step(project: string, containerId: string, by: -1 | 1): Promise<void> {
+	async step(project: string, runId: string, by: -1 | 1): Promise<void> {
 		const order = waiting(this.queues[project]).map((i) => i.containerId);
-		const at = order.indexOf(containerId);
+		const at = order.indexOf(runId);
 		const to = at + by;
 		if (at < 0 || to < 0 || to >= order.length) return;
 		const next = [...order];
@@ -160,16 +160,16 @@ export class MergeQueues {
 		}
 	}
 
-	async retry(project: string, containerId: string): Promise<void> {
-		await this.#act(project, containerId, async () => {
-			this.queues = { ...this.queues, [project]: await this.api.retry(project, containerId) };
+	async retry(project: string, runId: string): Promise<void> {
+		await this.#act(project, runId, async () => {
+			this.queues = { ...this.queues, [project]: await this.api.retry(project, runId) };
 			this.api.toast?.("Back in the merge queue, at the end");
 		});
 	}
 
-	async remove(project: string, containerId: string): Promise<void> {
-		await this.#act(project, containerId, async () => {
-			await this.api.remove(project, containerId);
+	async remove(project: string, runId: string): Promise<void> {
+		await this.#act(project, runId, async () => {
+			await this.api.remove(project, runId);
 			await this.refresh(project);
 			this.api.toast?.("Taken out of the merge queue");
 		});
@@ -187,9 +187,9 @@ export class MergeQueues {
 		});
 	}
 
-	async #act(project: string, containerId: string, run: () => Promise<void>): Promise<void> {
+	async #act(project: string, runId: string, run: () => Promise<void>): Promise<void> {
 		if (this.busy) return;
-		this.busy = `${project}:${containerId}`;
+		this.busy = `${project}:${runId}`;
 		try {
 			await run();
 		} catch (err) {

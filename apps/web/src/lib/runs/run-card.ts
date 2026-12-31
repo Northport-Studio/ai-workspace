@@ -4,6 +4,7 @@
  * fetch, with `+x −y` for edits), the tests it ran, its subagents, and whether there is a diff to approve. Every
  * shape a message ever kept goes through `normalizeChatMeta` first; rows it cannot read are skipped, not thrown.
  */
+import { plural } from "@yard/shared";
 import type { ChatActivity } from "@yard/shared/contract";
 import { editTotals, toolStep, type ToolStep } from "@yard/shared/chat";
 import { normalizeChatMeta } from "@yard/shared/normalize";
@@ -105,7 +106,7 @@ function subagentOf(x: unknown, live: boolean): RunCardSubagent | null {
 	const label = typeof x.description === "string" && x.description ? x.description : typeof x.agentType === "string" ? x.agentType : "Subagent";
 	const s = x.status;
 	const status: SubagentRowStatus = s === "completed" ? "done" : s === "failed" ? "failed" : s === "stopped" ? "failed" : s === "running" ? (live ? "running" : "done") : "pending";
-	const parts = [typeof x.toolUses === "number" ? `${x.toolUses} tool${x.toolUses === 1 ? "" : "s"}` : null, typeof x.durationMs === "number" ? seconds(x.durationMs) : null].filter(Boolean);
+	const parts = [typeof x.toolUses === "number" ? plural(x.toolUses, "tool") : null, typeof x.durationMs === "number" ? seconds(x.durationMs) : null].filter(Boolean);
 	return { id: x.id, label, status, time: parts.join(" · ") };
 }
 
@@ -132,9 +133,9 @@ export function runCard(turn: TurnShape): RunCardView | null {
 	const tests = testsOf(activity);
 	const status: RunCardStatus = live || steps.some((s) => s.status === "running") ? "running" : error ? "failed" : meta.cancelled === true ? "failed" : tests?.failed ? "failed" : "done";
 	const sub = [
-		`${tools.length} tool call${tools.length === 1 ? "" : "s"}`,
+		plural(tools.length, "tool call"),
 		editSteps.length ? `+${totals.added} −${totals.removed}` : null,
-		subagents.length ? `${subagents.length} subagent${subagents.length === 1 ? "" : "s"}` : null,
+		subagents.length ? plural(subagents.length, "subagent") : null,
 		meta.cancelled === true ? "stopped" : null,
 	]
 		.filter(Boolean)

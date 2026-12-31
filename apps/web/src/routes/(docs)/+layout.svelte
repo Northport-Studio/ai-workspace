@@ -10,7 +10,7 @@
 	import DocsSidebar from "#lib/docs/DocsSidebar.svelte";
 	import { DOCS_CHROME, DocFeedback, type DocsChrome } from "#lib/docs/feedback.svelte.ts";
 	import { DOCS_SEARCH, DocsSearch } from "#lib/docs/search.svelte.ts";
-	import { isTyping } from "#lib/hotkeys.svelte.ts";
+	import { isTyping } from "#lib/hotkey-match.ts";
 	import { CHANGES } from "#lib/site/changelog-source.ts";
 	import { SiteSession } from "#lib/site/site-session.svelte.ts";
 	import SitePage from "#lib/site/SitePage.svelte";

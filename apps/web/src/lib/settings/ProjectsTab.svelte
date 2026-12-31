@@ -2,7 +2,7 @@
 	/* Projects: the open ones with what can be done to each, and the closed ones: reopen, delete one, or delete them all. */
 	import { untrack } from "svelte";
 	import { Banner, Button, ConfirmDialog, EmptyState, Select, SettingRow, SettingsSection, Status, TextField, containerStatusInfo, worktreePrs } from "@yard/shared/ui";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import { statusCriteria, statusShip } from "#lib/container/progress.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { bytes } from "./format.ts";
@@ -11,7 +11,7 @@
 
 
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		projects: ProjectsSettings;
 		resources: ResourcesState;
 	}
@@ -54,7 +54,7 @@
 					{#snippet actions()}
 						{#if projects.canEdit}
 							{#if container.agentState === "running" || container.agentState === "background"}<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.stop(container)}>Stop agent</Button>{/if}
-							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.closeContainer(container.id, container.slug)}>Close</Button>
+							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.closeRun(container.id, container.slug)}>Close</Button>
 						{/if}
 					{/snippet}
 				</SettingRow>
@@ -81,7 +81,7 @@
 					{#snippet actions()}
 						{#if projects.canEdit}
 							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.reopen(container)}>Reopen</Button>
-							<Button variant="danger" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.deleteContainer(container.id, container.slug)}>Delete forever</Button>
+							<Button variant="danger" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.deleteRun(container.id, container.slug)}>Delete forever</Button>
 						{/if}
 					{/snippet}
 				</SettingRow>

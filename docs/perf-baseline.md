@@ -102,7 +102,7 @@ is `88395ad96`.
 
 | Item | Measured by | Before | After |
 | --- | --- | ---: | ---: |
-| Windowed chat feed | Message nodes in the DOM for a chat of 2,000 messages, all pages loaded (`e2e/chat-long.test.ts`; before: the feed drew every loaded message) | 2000 | ≤ 100 |
+| Windowed chat feed | Message nodes in the DOM for a chat of 2,000 messages, all pages loaded (measured by the old `chat-long` journey, since removed; before: the feed drew every loaded message) | 2000 | ≤ 100 |
 | One shared clock, socket events instead of polling | Web timers under 10 s that run on an open, idle workspace (`setInterval`/poll audit of `apps/web/src`) | ≥ 1 (the socket-health clock, every 1 s; the resources meter's 5 s poll while it shows) | 0 |
 | | Timer and poll sites in `apps/web/src` | 45 | 31 |
 | Lazy editor (not done: Yjs is imported by core workspace state) | Workspace route, first JS (KB) | 3535 | 3112 |

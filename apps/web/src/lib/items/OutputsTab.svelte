@@ -10,7 +10,7 @@
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { downloadUrl } from "#lib/files/download.ts";
 	import type { RunCardTests } from "#lib/runs/run-card.ts";
-	import { shortAgo } from "./format.ts";
+	import { timeAgo } from "@yard/shared";
 	import { VIEWPORTS, type ItemOutputsView } from "./outputs.svelte.ts";
 
 	interface Props {
@@ -49,7 +49,7 @@
 			<OutputReport
 				title={view.reportParts?.title ?? "Report"}
 				html={reportHtml}
-				at={outputs?.reportAt ? `${shortAgo(outputs.reportAt)} ago` : null}
+				at={outputs?.reportAt ? timeAgo(outputs.reportAt, { round: Math.round }) : null}
 				state={view.reportState === "error" ? "error" : view.reportState === "loading" ? "loading" : "read"}
 				folded={view.folded}
 				long={view.longReport}
@@ -100,7 +100,7 @@
 			</section>
 		{/if}
 		{#if outputs?.reportAt && !view}
-			<p class="p-c3">Report written {shortAgo(outputs.reportAt)} ago.</p>
+			<p class="p-c3">Report written {timeAgo(outputs.reportAt, { round: Math.round })}.</p>
 		{/if}
 	{/if}
 </div>

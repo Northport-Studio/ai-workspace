@@ -5,7 +5,7 @@ import { effortOptions, loadAgentCatalog, modelOptions, modelValue, pickModel, t
 import { errorText } from "#lib/format/nav.ts";
 import { ReposState } from "#lib/state/repos.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
-import type { WorkspaceDto, WorkspacePatch, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { ProjectContext, ProjectDto, ProjectPatch } from "#lib/project/project-context.svelte.ts";
 
 /**
  * What the General and Runner tabs edit before "Save": the name, the default model, and the two switches.
@@ -53,10 +53,10 @@ export class SettingsForm {
 	readonly accounts: AgentAccountsState;
 	pinning = $state(false);
 
-	constructor(private readonly session: WorkspaceSession) {
-		this.storage = new WorkspaceStorageState(() => session.workspace?.id ?? null);
+	constructor(private readonly session: ProjectContext) {
+		this.storage = new WorkspaceStorageState(() => session.project?.id ?? null);
 		void this.storage.load();
-		const workspace = session.workspace!;
+		const workspace = session.project!;
 		this.name = workspace.name;
 		this.deleteWorktrees = workspace.deleteWorktreesWhenDone;
 		this.autoApproveSpec = workspace.autoApproveSpec;
@@ -70,7 +70,7 @@ export class SettingsForm {
 		this.useDocker = workspace.useDocker;
 		this.useKvm = workspace.useKvm;
 		this.historyRemote = workspace.historyRemote ?? null;
-		this.repos = new ReposState(() => session.workspace?.orgId);
+		this.repos = new ReposState(() => session.project?.orgId);
 		// Only someone who may change the remote needs the list; it also tells the host GitHub is on.
 		if (session.isOwner) void this.repos.loadAvailable();
 		this.agentDefaults = { defaultAgent: workspace.defaultAgent, defaultModel: workspace.defaultModel, defaultEffort: workspace.defaultEffort };
@@ -120,7 +120,7 @@ export class SettingsForm {
 
 	/** "Default (<the account in use elsewhere>)", then each of the person's accounts of that agent. */
 	accountChoices(provider: string): SelectOption[] {
-		const wsId = this.session.workspace!.id;
+		const wsId = this.session.project!.id;
 		const fallback = this.accounts.activeFor(provider);
 		const options: SelectOption[] = [{ value: "", label: fallback ? `Default (${fallback.label})` : "Default (none signed in)" }];
 		for (const a of this.accounts.accounts) {
@@ -132,12 +132,12 @@ export class SettingsForm {
 	}
 
 	pinnedValue(provider: string): string {
-		return this.accounts.pinnedIn(provider, this.session.workspace!.id)?.id ?? "";
+		return this.accounts.pinnedIn(provider, this.session.project!.id)?.id ?? "";
 	}
 
 	/** Pins `accountId` here for its agent, or (empty) goes back to the default. Says how it went in a toast. */
 	async pinAccount(provider: string, accountId: string): Promise<void> {
-		const wsId = this.session.workspace!.id;
+		const wsId = this.session.project!.id;
 		const current = this.accounts.pinnedIn(provider, wsId);
 		if (this.pinning || (current?.id ?? "") === accountId) return;
 		this.pinning = true;
@@ -223,9 +223,9 @@ export class SettingsForm {
 	}
 
 	/** What differs from the workspace as it is. */
-	get patch(): WorkspacePatch {
-		const workspace = this.session.workspace;
-		const patch: WorkspacePatch = {};
+	get patch(): ProjectPatch {
+		const workspace = this.session.project;
+		const patch: ProjectPatch = {};
 		if (!workspace) return patch;
 		const trimmed = this.name.trim();
 		if (trimmed && trimmed !== workspace.name) patch.name = trimmed;
@@ -251,7 +251,7 @@ export class SettingsForm {
 	}
 
 	/** Saves what changed. Resolves to the workspace as it is afterwards, or null with `error` set. */
-	async save(): Promise<WorkspaceDto | null> {
+	async save(): Promise<ProjectDto | null> {
 		const patch = this.patch;
 		this.saving = true;
 		this.error = null;

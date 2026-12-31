@@ -8,7 +8,8 @@
 	import type { CrewOverview, ItemSummary } from "@yard/shared/contract";
 	import { Badge, EmptyState, GroupHead, Icon, Segmented, Skeleton } from "@yard/shared/ui";
 	import ItemStatusIcon from "./ItemStatusIcon.svelte";
-	import { bytes, shortAgo } from "./format.ts";
+	import { formatBytes } from "@yard/shared";
+	import { shortAgo } from "./format.ts";
 	import type { ItemContainer } from "./item.svelte.ts";
 	import { MORE_LABELS, MORE_TABS, type MoreTab } from "./tabs.ts";
 
@@ -58,7 +59,7 @@
 					<div class="p-row row">
 						<Icon name="paperclip" class="p-i" />
 						{#if href}<a class="p-link" {href}>{file.name}</a>{:else}<span>{file.name}</span>{/if}
-						<span class="p-c3 p-num">{bytes(file.size)}</span>
+						<span class="p-c3 p-num">{formatBytes(file.size, "–")}</span>
 						<span class="p-c3">{file.attachedBy?.name ?? "Someone"} · {shortAgo(file.attachedAt)}</span>
 					</div>
 				{/each}

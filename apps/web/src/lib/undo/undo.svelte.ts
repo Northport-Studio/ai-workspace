@@ -101,7 +101,7 @@ export interface UndoToasts {
 	show(text: string, tone?: "default" | "error", action?: { label: string; run: () => void; icon?: IconName }): string;
 }
 
-/** A row bound while a delete waits (the shape `hotkeys.register` takes). */
+/** A row bound while a delete waits: ⌘Z runs it first. */
 export interface WaitingRow {
 	run(event?: KeyboardEvent): void | boolean;
 }

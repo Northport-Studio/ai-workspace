@@ -48,7 +48,6 @@ import { registerBucketRoutes } from "./buckets.ts";
 import { registerCommentRoutes } from "./comments.ts";
 import { registerLinkRoutes } from "./links.ts";
 import { registerSubscriptionRoutes } from "./subscriptions.ts";
-import { registerSearchRoutes } from "./search.ts";
 import { registerConversationRoutes } from "./conversations.ts";
 
 
@@ -98,7 +97,6 @@ import { registerLiveDocRoutes } from "./live-docs.ts";
 import { registerContextRoutes } from "./context.ts";
 import { registerEntityRoutes } from "./entities.ts";
 import { registerModHookRoutes } from "./mod-hooks.ts";
-import { registerModFileRoutes } from "./mod-files.ts";
 import { registerModRoutes } from "./mods.ts";
 import { installModRoutes } from "../lib/mods/routes.ts";
 // Once By Yard mods' own routes (`mods/<mod>/api/`); the core's now (spec D5).
@@ -159,7 +157,6 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerEntityRoutes(v1, deps);
 	registerContextRoutes(v1, deps);
 	registerModRoutes(v1, deps);
-	registerModFileRoutes(v1, deps);
 	registerModReauthRoutes(v1, deps);
 	registerModHookRoutes(v1, deps);
 	registerInvestigationRoutes(v1, deps);
@@ -205,7 +202,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerCommentRoutes(v1, deps);
 	registerLinkRoutes(v1, deps);
 	registerSubscriptionRoutes(v1, deps);
-	registerSearchRoutes(v1, deps);
+
 	registerConversationRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
 	registerFeedbackRoutes(v1, deps);

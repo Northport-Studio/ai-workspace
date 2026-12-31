@@ -5,12 +5,11 @@
 	 * clicked, and the pill at the bottom with Done. The page under it keeps working. The project's tab row opens its
 	 * own popover (ProjectWork). State: `inspect.svelte.ts`, made once and given by the layout that mounts it.
 	 *
-	 * Its key: the command registry's `inspect` when `registry` is given (the new shell), else a row of the older
-	 * hotkeys table (`register`). Escape leaves it either way.
+	 * Its keys: the command registry's `inspect` (⌥I) and `inspect.leave` (Escape, which passes on while Inspect is off).
 	 */
 	import { Kbd, Popover } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
-	import { formatKeys, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
+	import { formatKeys, KEYS } from "#lib/hotkey-match.ts";
 	import type { Inspect } from "./inspect.svelte.ts";
 	import { slotLabel } from "./slots.ts";
 	import SlotPopover from "./SlotPopover.svelte";
@@ -20,27 +19,17 @@
 		inspect: Inspect;
 		/** The views registered now: a part's own title for its popover. */
 		views: readonly { mod: string; view: { title: string; slots: readonly string[] } }[];
-		/** Adds Inspect's keys to the app's hotkeys (`hotkeys.register`); returns what takes them away. */
-		register: (rows: Hotkey[]) => () => void;
-		/** The command registry: Inspect provides its `inspect` command there instead of a hotkey row. */
-		registry?: { provide(id: string, run: () => void): () => void };
+		/** The command registry: Inspect provides its `inspect` and `inspect.leave` commands there. */
+		registry: { provide(id: string, run: () => void | boolean): () => void };
 	}
-	let { inspect, views, register, registry }: Props = $props();
+	let { inspect, views, registry }: Props = $props();
 
 	/** The label buttons, by region: where a popover opens. */
 	const anchors: Record<string, HTMLButtonElement | null> = $state({}); // ui-state: the label elements the popovers anchor to
 
 	$effect(() => {
-		const leave: Hotkey = { keys: "Escape", label: "Leave Inspect", group: "General", hidden: true, whileTyping: true, when: () => inspect.on, run: () => inspect.back() };
-		if (registry) {
-			const offCommand = registry.provide("inspect", () => inspect.toggle());
-			const offKeys = register([leave]);
-			return () => {
-				offCommand();
-				offKeys();
-			};
-		}
-		return register([{ keys: KEYS.inspect, label: "Inspect: which mod fills each part", group: "General", whileTyping: true, run: () => inspect.toggle() }, leave]);
+		const offs = [registry.provide("inspect", () => inspect.toggle()), registry.provide("inspect.leave", () => (inspect.on ? inspect.back() : false))];
+		return () => offs.forEach((off) => off());
 	});
 	$effect(() => {
 		if (inspect.on) return inspect.watch();

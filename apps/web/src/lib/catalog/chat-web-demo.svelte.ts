@@ -6,7 +6,8 @@ import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contr
 import type { ChatController } from "#lib/chat/chat.svelte.ts";
 import { AgentDmSystem } from "#lib/chat-web/agent-dm.svelte.ts";
 import { ChannelSearch } from "#lib/chat-web/channel-search.svelte.ts";
-import { ChatSystem, MessageStream } from "#lib/chat-web/chat.svelte.ts";
+import { ChatSystem } from "#lib/chat-web/chat.svelte.ts";
+import { MessageStream } from "#lib/chat-web/message-stream.svelte.ts";
 
 const ME = { id: "u-me", name: "Mira Holm", image: null };
 const HANNAH = { id: "u-h", name: "Hannah Lee", image: null };
@@ -119,7 +120,7 @@ export function demoAgentDm(working = false): AgentDmSystem {
 		storage: null,
 	});
 	dm.chatId = "dm-1";
-	dm.workspaceId = "p1";
+	dm.projectId = "p1";
 	dm.history = [
 		{ id: "dm-1", workspaceId: "p1", title: "Shed materials list", detail: "3 messages · just now · Garden shed", working },
 		{ id: "dm-2", workspaceId: "p1", title: "Gutter quotes", detail: "8 messages · Monday · Garden shed", working: false },

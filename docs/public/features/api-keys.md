@@ -13,10 +13,9 @@ covers:
   - apps/web/src/lib/account/ApiKeysTab.svelte
   - apps/web/src/lib/format/api-keys.ts
   - apps/web/src/lib/state/api-keys.svelte.ts
-  - apps/web/src/lib/state/cli-login.svelte.ts
 
   - apps/web/src/lib/org-settings/ApiKeysSection.svelte
-  - apps/web/src/routes/(app)/cli/login/**
+
   - apps/api/src/lib/api-keys.ts
   - apps/api/src/v1/api-keys.ts
   - apps/api/src/v1/cli-login.ts

@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, t
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/lib/settings/sections/agent-accounts/**
   - apps/web/src/lib/settings/sections/org-agents/**
@@ -21,7 +21,6 @@ covers:
   - packages/shared/ui/app/AgentAddPanel.svelte
   - packages/shared/ui/app/AgentLoginPanel.svelte
   - packages/shared/ui/resource/Picker.svelte
-  - apps/web/src/lib/chat/AgentPickerPopover.svelte
   - apps/api/src/lib/crew.ts
   - apps/api/src/lib/chat/delegation.ts
   - apps/api/src/lib/chat/remote-sessions.ts
@@ -44,7 +43,6 @@ covers:
   - apps/api/src/lib/diff-reviewer.ts
   - apps/runner/src/agent/background.ts
   - apps/runner/src/agent/adapters/**
-  - apps/web/src/lib/chat/FeedBackground.svelte
   - packages/shared/ui/app/BackgroundWorkList.svelte
 ---
 

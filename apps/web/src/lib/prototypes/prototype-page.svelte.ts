@@ -1,8 +1,8 @@
 /**
  * A prototype's page (`…/prototypes/<block>`): its rounds, the grid of screens with what each round did to
  * them, Kept / Not kept, the comments of a screen (numbered, with replies, and pins on its picture when it is shown
- * large with `?screen=`), where it is used, and Refine from the composer. Built on the library's parts (`LibraryParts`):
- * the prototype is a block of the document that keeps the docs, so everything here is live for everyone there.
+ * large with `?screen=`), where it is used, and Refine from the composer. Built on the canvas the prototype is a
+ * block of, so everything here is live for everyone there.
  */
 import { goto } from "$app/navigation";
 import { type Block, type BlockOf, type CommentAttachment, commentState, isKept, NO_CHANGES, PROTOTYPE_COMMENT_MAX, type PrototypeChanges, type PrototypeComment, type PrototypeScreen, refinable, ROUND_COMMENTS, specLinks } from "@yard/shared/canvas";
@@ -12,30 +12,18 @@ import { attachables } from "#lib/chat/attachables.ts";
 import { pasteTextRule } from "#lib/chat/paste-text.ts";
 import { plural, type PasteTextRule } from "@yard/shared";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
-import type { DocChatsState } from "#lib/library/doc-chats.svelte.ts";
-import { blockContextChip, type LibraryState } from "#lib/library/library.svelte.ts";
-import type { LibraryParts } from "#lib/library/screen.svelte.ts";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { blockContextChip } from "#lib/library/block-chip.ts";
+import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { CanvasProject } from "#lib/canvas/host.ts";
-import { NavItemActions } from "#lib/workspace/nav-items.svelte.ts";
+import { contextEntityOf } from "@yard/shared/contract";
+import { entityOfFlat } from "@yard/shared/entity";
+import type { DocChoice, DocInsert } from "./doc-insert.svelte.ts";
 import { wordsOfPage } from "./page-words.ts";
 import { prototypeProjects } from "./projects.ts";
 import { prototypeStage } from "./stage.ts";
 
 type PrototypeBlock = BlockOf<"prototype">;
-
-/**
- * Where a prototype's review is open: its own page in the library (the library and its chats column around it), or a
- * dialog over a board or in a project, where there is only the canvas the prototype is a block of.
- */
-export interface PrototypeReviewPlace {
-	canvas: CanvasState;
-	/** The library around the prototype's page; null over a board or in a project. */
-	library: LibraryState | null;
-	/** The chats column beside the page; null: the prototype's chat opens as its log. */
-	chats: DocChatsState | null;
-}
 
 export interface PrototypePageNav {
 	/** The screen shown large (`?screen=`), or null for the grid. */
@@ -78,9 +66,9 @@ export class PrototypePageState {
 	/** The viewer's own comment or reply being edited, with its text as it is being changed. */
 	editing = $state.raw<{ id: string; text: string } | null>(null);
 	/** What the comments field attaches to the comment it saves. */
-	readonly #pinFiles = new CommentAttachments({ workspaceId: () => this.session.workspace?.id, toast: (text) => this.session.toast(text), self: () => this.blockId, sheetId: () => this.#sheet.id });
+	readonly #pinFiles = new CommentAttachments({ workspaceId: () => this.session.project?.id, toast: (text) => this.session.toast(text), self: () => this.blockId, sheetId: () => this.#sheet.id });
 	/** What the field under a screen shown large attaches to its comment on the whole screen. */
-	readonly #screenFiles = new CommentAttachments({ workspaceId: () => this.session.workspace?.id, toast: (text) => this.session.toast(text), self: () => this.blockId, sheetId: () => this.#sheet.id });
+	readonly #screenFiles = new CommentAttachments({ workspaceId: () => this.session.project?.id, toast: (text) => this.session.toast(text), self: () => this.blockId, sheetId: () => this.#sheet.id });
 
 	get attached(): DraftAttachment[] {
 		return this.#pinFiles.items;
@@ -90,35 +78,17 @@ export class PrototypePageState {
 		return this.#screenFiles.items;
 	}
 
-	readonly place: PrototypeReviewPlace;
-
 	constructor(
-		parts: LibraryParts | PrototypeReviewPlace,
-		readonly session: WorkspaceSession,
+		readonly canvas: CanvasState,
+		readonly session: ProjectContext,
 		readonly blockId: string,
 		readonly nav: PrototypePageNav,
-	) {
-		this.place = "page" in parts ? { canvas: parts.library.canvas, library: parts.library, chats: parts.chats } : parts;
-	}
-
-	/** The library around the page; null in a dialog over a board or in a project. */
-	get library(): LibraryState | null {
-		return this.place.library;
-	}
-
-	get canvas(): CanvasState {
-		return this.place.canvas;
-	}
-
-	/** Its own page in the library, rather than a dialog over a board or in a project. */
-	get onPage(): boolean {
-		return !!this.place.library;
-	}
+		/** "Insert into a doc"; null where a doc's embed could not show the prototype (another sheet, a run's canvas). */
+		readonly docInsert: DocInsert | null = null,
+	) {}
 
 	/** The sheet the prototype's blocks are on, and what it is called. */
 	get #sheet(): { id: string | null; name: string } {
-		const library = this.library;
-		if (library) return { id: library.host.homeId(), name: library.host.homeName() };
 		const id = this.canvas.blockChats.sheetId;
 		return { id, name: (id ? this.session.sheets?.byId(id)?.name : undefined) ?? "This board" };
 	}
@@ -184,10 +154,7 @@ export class PrototypePageState {
 
 	/** "Answer" and "Open its log": the prototype's own chat, beside the page, where the question form is. */
 	showChat(): void {
-		const chatId = this.canvas.blockChats.of(this.blockId)?.chatId ?? null;
-		const chats = this.place.chats;
-		if (chats) chats.show({ kind: "block", id: this.blockId, chatId });
-		else if (this.block) this.canvas.prototypes.openLog(this.block);
+		if (this.block) this.canvas.prototypes.openLog(this.block);
 	}
 
 	/** The round on screen. */
@@ -273,14 +240,14 @@ export class PrototypePageState {
 
 	#label(a: CommentAttachment): string {
 		if (a.kind === "file") return attachmentName(a, a.path);
-		if (a.kind === "doc") return a.name || this.library?.docs.find((d) => d.id === a.id)?.title || "Doc";
+		if (a.kind === "doc") return a.name || "Doc";
 		const block = this.canvas.byId.get(a.id);
 		return a.name || (block ? this.canvas.titleOf(block) : "") || "Block";
 	}
 
 	/** A comment's attachments as its chips: a file opens from Files, a doc on its page. */
 	#shown(list: readonly CommentAttachment[] | undefined): CommentAttachmentChip[] {
-		return attachmentChips(list, (a) => this.#label(a), (a) => (a.kind === "file" ? this.canvas.host.fileUrl(a.path) : a.kind === "doc" ? this.library?.host.href({ doc: a.id }) : undefined));
+		return attachmentChips(list, (a) => this.#label(a), (a) => (a.kind === "file" ? this.canvas.host.fileUrl(a.path) : undefined));
 	}
 
 	pins(screenId: string): ScreenPin[] {
@@ -383,12 +350,9 @@ export class PrototypePageState {
 		return chips;
 	}
 
-	/** A chip of the Context row: a block opens as it does anywhere in the library (a file or a page opens by its link). */
+	/** A chip of the Context row: a block opens on the canvas (a file or a page opens by its link). */
 	openContext(id: string): void {
-		if (this.canvas.byId.has(id)) {
-			if (this.library) this.library.openFile(id);
-			else this.canvas.activate(id);
-		}
+		if (this.canvas.byId.has(id)) this.canvas.activate(id);
 	}
 
 	get subtitle(): string {
@@ -436,11 +400,10 @@ export class PrototypePageState {
 	get usedIn(): PrototypeUsedIn[] {
 		const block = this.block;
 		if (!block) return [];
-		const docs = (this.library?.placedIn(block.id) ?? []).map((doc) => ({ id: `doc:${doc.id}`, kind: "doc" as const, label: doc.title || "Untitled" }));
 		const specs = specLinks(this.canvas.connectors, block.id).flatMap((id) => this.canvas.byId.get(id) ?? []).filter((b): b is BlockOf<"spec"> => b.type === "spec");
 		// A project's chip is tinted in its tone (a neutral one, a draft, as info), so it reads apart from a doc.
 		const projects = this.projects.map((p) => ({ id: `project:${p.slug}`, kind: "project" as const, label: p.title || "Project", tone: p.tone && p.tone !== "neutral" ? p.tone : ("info" as const) }));
-		return [...docs, ...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.canvas.titleOf(s as Block) || "Spec" })), ...projects];
+		return [...specs.map((s) => ({ id: `spec:${s.id}`, kind: "spec" as const, label: this.canvas.titleOf(s as Block) || "Spec" })), ...projects];
 	}
 
 	/**
@@ -461,42 +424,51 @@ export class PrototypePageState {
 		const at = id.indexOf(":");
 		const kind = id.slice(0, at);
 		const target = id.slice(at + 1);
-		const library = this.library;
-		if (kind === "doc" && library) void goto(library.host.href({ doc: target }));
-		else if (kind === "spec") {
-			if (library) library.openFile(target);
-			else this.canvas.specs.open(target);
-		}
-		else if (kind === "project") void goto(`/${this.session.orgSlug}/w/${this.session.workspace!.slug}/c/${target}`);
+		if (kind === "spec") this.canvas.specs.open(target);
+		else if (kind === "project") void goto(`/${this.session.orgSlug}/w/${this.session.project!.slug}/c/${target}`);
 	}
 
 	/** The open projects it could be linked to: every one of the workspace it is not in yet. */
 	get linkable(): { id: string; title: string }[] {
 		const ids = new Set(this.projects.map((p) => p.id));
-		return this.session.containers.filter((c) => !ids.has(c.id)).map((c) => ({ id: c.id, title: c.title || c.slug }));
+		return this.session.runs.filter((c) => !ids.has(c.id)).map((c) => ({ id: c.id, title: c.title || c.slug }));
 	}
 
-	/** "Link to a project": the prototype goes into the project, as when it is dropped on the project's row. */
-	async linkTo(project: { id: string; title: string }): Promise<void> {
-		const base = `/${this.session.orgSlug}/w/${this.session.workspace!.slug}`;
-		const items = new NavItemActions(this.session, base, (href) => goto(href));
-		await items.attach({ kind: "project", id: project.id, label: project.title }, { kind: "prototype", id: this.blockId, label: this.title || "Prototype", sheetId: this.#sheet.id });
+	/**
+	 * "Link to a project": the prototype goes into the project's context with everything it depends on, as when it
+	 * is dropped on the project's row; Undo takes exactly that out again.
+	 */
+	async linkTo(target: { id: string; title: string }): Promise<void> {
+		const { session } = this;
+		const state = session.runState;
+		const project = session.runs.find((c) => c.id === target.id);
+		if (!state || !project) return;
+		const label = this.title || "Prototype";
+		const entity = entityOfFlat({ kind: "block", blockType: "prototype", id: this.blockId, label, sheetId: this.#sheet.id });
+		if (!entity) return void session.toast(`${label} cannot be attached to a project`, "error");
+		const before = new Set(project.links ?? []);
+		const given = new Set((project.context ?? []).map((entry) => entry.key));
+		if (!(await state.linkThings(project.id, [contextEntityOf(entity)]))) return void session.toast("Could not attach to the project", "error");
+		await state.refresh(project.id);
+		const now = session.runs.find((c) => c.id === project.id);
+		const added = (now?.links ?? []).filter((id) => !before.has(id));
+		const keys = (now?.context ?? []).map((entry) => entry.key).filter((key) => !given.has(key));
+		const undo = async () => {
+			for (const id of added) await state.unlink(project.id, id);
+			if (keys.length) await state.forget(project.id, keys);
+			await state.refresh(project.id);
+		};
+		session.toast(`${label} added to the context of ${target.title}.`, "default", added.length || keys.length ? { label: "Undo", run: () => void undo() } : undefined);
 	}
 
-	/** The doc "Insert into a doc" places it in: the last open doc. */
-	get insertDoc(): { id: string; title: string } | null {
-		const library = this.library;
-		const doc = library ? (library.current ?? library.docs[0]) : undefined;
-		return doc ? { id: doc.id, title: doc.title || "Untitled" } : null;
+	/** The doc "Insert into a doc" places it in without asking: the one last opened in the project, when known. */
+	get insertDoc(): DocChoice | null {
+		return this.docInsert?.last ?? null;
 	}
 
+	/** "Insert into a doc": at the end of the last doc opened, else of the one picked (`docInsert.picking`). */
 	insert(): void {
-		const doc = this.insertDoc;
-		if (!doc) return this.session.toast("This library has no doc to put it in yet.");
-		const library = this.library;
-		if (!library) return;
-		if (library.placedIn(this.blockId).some((d) => d.id === doc.id)) return this.session.toast(`It is in ${doc.title} already.`);
-		if (library.place([this.blockId], "end", doc.id)) this.session.toast(`Placed ${this.title} at the end of ${doc.title}.`);
+		if (this.docInsert) void this.docInsert.start();
 	}
 
 	/** "Files": the folder of the round shown, in Files; null where Files cannot be opened. */
@@ -538,12 +510,10 @@ export class PrototypePageState {
 			this.session.toast("The first round is not in yet. Refine once its screens are here.");
 			return false;
 		}
-		const chats = this.place.chats;
-		const ok = await this.canvas.prototypes.refineKept(block, { overall, attachments, run: chats ? { onchat: (chatId) => chats.show({ kind: "block", id: block.id, chatId }) } : undefined });
+		const ok = await this.canvas.prototypes.refineKept(block, { overall, attachments });
 		if (!ok) return false;
 		this.round = null;
 		this.closePopovers();
-		chats?.show({ kind: "block", id: block.id, chatId: null });
 		return true;
 	}
 
@@ -575,7 +545,7 @@ export class PrototypePageState {
 	#find(to: AttachTarget): ComposerAttachFind {
 		const sheet = this.#sheet;
 		const found = attachables({ kind: "project", id: null }, {
-			docs: this.library?.docs ?? [],
+			docs: [],
 			blocks: { entries: this.canvas.blocks.filter((b) => b.id !== this.blockId).map((block) => ({ block, title: this.canvas.titleOf(block) })), sheetId: sheet.id, sheetName: sheet.name },
 			projects: [],
 		});

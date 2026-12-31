@@ -5,7 +5,6 @@ import CtlNavForm from "./CtlNavForm.svelte";
 import CtlNavList from "./CtlNavList.svelte";
 import CtlNavMenu from "./CtlNavMenu.svelte";
 import CtlNavOverlay from "./CtlNavOverlay.svelte";
-import CtlNavPane from "./CtlNavPane.svelte";
 import MenuSheetStory from "./MenuSheetStory.svelte";
 
 const controls = "controls";
@@ -253,23 +252,6 @@ const stories: Story[] = [
 			Error: { text: "Computer northport-gpu-01 is offline. Changes were not saved.", toastTone: "error" },
 		},
 	}),
-	// Panes
-	defineStory({
-		component: "ResizeHandle",
-		title: "ResizeHandle",
-		section: controls,
-		note: "drag, or focus and use the arrow keys (16px steps)",
-		render: CtlNavPane,
-		argTypes: {
-			direction: { control: "select", options: ["horizontal", "vertical"] },
-			size: { control: "range", min: 60, max: 520, step: 10, label: "Start size" },
-			min: { control: "number", min: 0, max: 400, step: 10 },
-			max: { control: "number", min: 100, max: 800, step: 10 },
-			strong: { control: "boolean" },
-		},
-		args: { kind: "ResizeHandle", direction: "horizontal", size: 250, min: 180, max: 520, strong: false },
-		presets: { Horizontal: {}, Vertical: { direction: "vertical", size: 90, min: 50, max: 140 }, Strong: { strong: true } },
-	}),
 	// Navigation and lists
 	defineStory({
 		component: "ListRow",
@@ -311,17 +293,6 @@ const stories: Story[] = [
 		presets: { Open: {}, Folded: { open: false }, Empty: { label: "Monitors", count: 0, open: false } },
 	}),
 	defineStory({
-		component: "InvestigationBar",
-		title: "InvestigationBar",
-		section: navigation,
-		note: "the bar over an investigation's tab: Investigating with the agent's last step; Finished with the number of blocks posted and what they can be used for; stopped with what happened and Ask again",
-		render: CtlNavList,
-		surface: "deep",
-		argTypes: { barState: { control: "select", options: ["running", "finished", "failed"], label: "State" }, step: { control: "text" }, blocks: { control: "number", min: 0, max: 50, step: 1 }, error: { control: "text" } },
-		args: { kind: "InvestigationBar", barState: "running", step: "Reading apps/api/src/auth/session.ts", blocks: 6, error: "The computer went offline while the agent was reading the repository." },
-		presets: { Running: {}, Finished: { barState: "finished" }, Stopped: { barState: "failed" } },
-	}),
-	defineStory({
 		component: "ProjectStateCard",
 		title: "ProjectStateCard",
 		section: navigation,
@@ -331,18 +302,6 @@ const stories: Story[] = [
 		argTypes: { projectState: { control: "select", options: ["Working", "Needs input", "Done"], label: "Status" } },
 		args: { kind: "ProjectStateCard", projectState: "Working" },
 		presets: { Working: {}, "Needs input": { projectState: "Needs input" }, Done: { projectState: "Done" } },
-	}),
-	defineStory({
-		component: "SectionOverview",
-		title: "SectionOverview",
-		section: navigation,
-		note: "the overview page of a sidebar section (Docs, Prototypes, Projects, Investigate): its items as cards, a search field once there is more than one, a New button and an empty state",
-		render: CtlNavList,
-		surface: "deep",
-		frame: { height: 460 },
-		argTypes: { sectionTitle: { control: "text", label: "Title" }, items: { control: "range", min: 0, max: 3, step: 1 }, loading: { control: "boolean" } },
-		args: { kind: "SectionOverview", sectionTitle: "Docs", items: 2, loading: false },
-		presets: { Items: {}, One: { items: 1 }, Empty: { items: 0 }, Loading: { loading: true } },
 	}),
 	// Overlays
 	defineStory({

@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import "#lib/testing/runes.ts";
 import type { ChatSummaryDto } from "#lib/chat/chat.svelte.ts";
 import { roomOf } from "#lib/chat/chat-room.ts";
-import { placeOf } from "./places.ts";
 import { chatTitleOf, workspaceChatsOf } from "./workspace-chat.svelte.ts";
 
 const now = Date.parse("2026-12-12T12:00:00Z");
@@ -37,8 +36,7 @@ describe("workspace chat", () => {
 		expect(chatTitleOf("x".repeat(120))).toHaveLength(80);
 	});
 
-	test("its page is a place, and its room says what the agent does", () => {
-		expect(placeOf("/o/w/acme/chat", "/o/w/acme")).toBe("chat");
+	test("its room says what the agent does", () => {
 		const room = roomOf({ workspace: { name: "Acme" }, log: { blockId: "workspace-chat", kind: "chat", title: "Plan the release" } });
 		expect(room.tag).toBe("Workspace chat");
 		expect(room.name).toBe("Plan the release");

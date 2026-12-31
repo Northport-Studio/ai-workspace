@@ -1,16 +1,14 @@
 <script lang="ts">
-	/* Home's parts on the design system: the start composer (empty, with context, while a doc is dragged over it, in a new workspace), its agent menu, a picker of its bar, and the Home lists. */
-	import { AgentMenu, Composer, ComposerPicker, HomeList, ResourceChip, type ComposerChip, type HomeListRow, type WorkMode } from "@yard/shared/ui";
-	import { AGENTS } from "./fixtures.ts";
+	/* Home's parts on the design system: the start composer (empty, with context, while a doc is dragged over it, in a new workspace), a picker of its bar, and the Home lists. */
+	import { Composer, ComposerPicker, HomeList, ResourceChip, type ComposerChip, type HomeListRow, type WorkMode } from "@yard/shared/ui";
 
 	let {
 		kind = "Composer",
 		look = "empty",
 		open = false,
-		multiple = true,
 		list = "needs",
 		loading = false,
-	}: { kind?: string; look?: string; open?: boolean; multiple?: boolean; list?: string; loading?: boolean } = $props();
+	}: { kind?: string; look?: string; open?: boolean; list?: string; loading?: boolean } = $props();
 
 	const CHIPS: ComposerChip[] = [
 		{ id: "doc:doc_mainspec", label: "Main spec" },
@@ -29,12 +27,6 @@
 	const empty = $derived(look === "new workspace");
 	const repository = $derived(empty ? { label: "Choose a repository", onpick: () => (note = "pick a repository") } : { label: "atlas", detail: "main", onpick: () => (note = "pick a repository") });
 	const hint = $derived(empty ? "Project: works on a new branch of the repository you choose in its own container." : "Project: works on a new branch of atlas in its own container.");
-
-	let anchor = $state<HTMLElement | null>(null);
-	let selected = $state<string[]>(["claude", "codex"]);
-	$effect(() => {
-		anchor = open ? (document.querySelector("[data-story-agent-anchor]") as HTMLElement | null) : null;
-	});
 
 	const NEEDS: HomeListRow[] = [
 		{ key: "a", icon: "layers", label: "Bulk select for assets", href: "#", status: { label: "Asks a question", tone: "warn" }, who: "Claude Code", action: { label: "Answer", onclick: () => (note = "answer") } },
@@ -57,15 +49,7 @@
 	const rows = $derived(list === "files" ? FILES : list === "start" ? START : list === "empty" ? [] : NEEDS);
 </script>
 
-{#if kind === "AgentMenu"}
-	<div class="flex flex-col items-start gap-2">
-		<span data-story-agent-anchor><ComposerPicker label={selected.length > 1 ? "Claude Code and Codex" : "Claude Code"} open={open} onpick={() => (note = "toggle")} /></span>
-		{#if anchor}
-			<AgentMenu {anchor} agents={AGENTS} {selected} model="opus" efforts={["low", "medium", "high"]} effort="high" {multiple} roles={{ text: "Claude Code builds, Codex reviews", onchange: () => (note = "change roles") }} onpick={(id) => (selected = [id])} ontoggle={(id) => (selected = selected.includes(id) ? selected.filter((one) => one !== id) : [...selected, id])} oneffort={() => {}} onconnect={(id) => (note = `connect ${id}`)} onclose={() => (anchor = null)} />
-		{/if}
-		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">last: {note}</p>
-	</div>
-{:else if kind === "ComposerPicker"}
+{#if kind === "ComposerPicker"}
 	<div class="flex flex-wrap items-center gap-2">
 		<ComposerPicker label="Project" icon="layers" onpick={() => (note = "mode")} />
 		<ComposerPicker label="atlas" detail="main" icon="book-marked" ariaLabel="Repository: atlas main" {open} onpick={() => (note = "repository")} />

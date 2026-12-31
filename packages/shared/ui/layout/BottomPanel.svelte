@@ -48,12 +48,17 @@
 	{#if onResize && open && !maximized}
 		<Resize orientation="horizontal" value={height} {min} {max} dir={-1} label="Resize panel" onChange={onResize} />
 	{/if}
-	<div class="p-tabs" role={list.length ? "tablist" : undefined}>
-		{#each list as t (t.id)}
-			<button type="button" class="p-tab" role="tab" aria-selected={t.id === active} onclick={() => onSelect?.(t.id)}>
-				{t.label}{#if t.count}<span class="p-count">{t.count}</span>{/if}
-			</button>
-		{/each}
+	<div class="p-tabs">
+		{#if list.length}
+			<!-- The tabs get their own tablist so the action buttons after them stay outside it (axe aria-required-children). -->
+			<div class="contents" role="tablist">
+				{#each list as t (t.id)}
+					<button type="button" class="p-tab" role="tab" aria-selected={t.id === active} onclick={() => onSelect?.(t.id)}>
+						{t.label}{#if t.count}<span class="p-count">{t.count}</span>{/if}
+					</button>
+				{/each}
+			</div>
+		{/if}
 		{@render head?.()}
 		<span class="p-right">
 			{@render actions?.()}

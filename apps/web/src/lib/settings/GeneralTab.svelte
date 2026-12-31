@@ -5,11 +5,11 @@
 	import { page } from "$app/state";
 	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 	import { WorkspaceLogo } from "./logo.svelte.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
 
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		form: SettingsForm;
 		/** Enter in the name field: save. */
 		onsave: () => void;
@@ -18,7 +18,7 @@
 
 	let { session, form, onsave, onarchived }: Props = $props();
 
-	const workspace = $derived(session.workspace!);
+	const workspace = $derived(session.project!);
 	const canManage = $derived(session.isOwner);
 	const remote = $derived(form.remoteShown);
 	// The organization settings dialog, on Repositories, over this one.

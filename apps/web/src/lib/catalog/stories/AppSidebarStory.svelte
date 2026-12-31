@@ -1,23 +1,16 @@
 <script lang="ts">
 	import {
 		Button,
-		ChatMessage,
 		Icon,
 		PageHeader,
 		QueuedMessages,
-		SavePanel,
 		Sheet,
-		SidebarContainerRow,
 		SubagentList,
 		type SubagentRow,
-		SubagentThread,
-		type ActivityStep,
-		type ContainerAgentState,
-		type ContainerStatus,
 	} from "@yard/shared/ui";
 
 	let {
-		kind = "SidebarContainerRow",
+		kind = "SubagentList",
 		title = "Undo for bulk delete",
 		closed = "2 days ago",
 		active = false,
@@ -40,7 +33,6 @@
 		settingUp = false,
 		queue = false,
 		subagentMode = "mixed",
-		threadState = "running",
 		queued = "three",
 		changes = "three",
 		message = "",
@@ -73,7 +65,6 @@
 		settingUp?: boolean;
 		queue?: boolean;
 		subagentMode?: string;
-		threadState?: string;
 		queued?: string;
 		changes?: string;
 		message?: string;
@@ -87,11 +78,6 @@
 	let event = $state("None");
 	let expanded = $state(false);
 	let stopping = $state<string[]>(["a2"]);
-	let stepsOpen = $state(true);
-	let saveMessage = $state("");
-	$effect(() => {
-		saveMessage = message;
-	});
 	$effect(() => {
 		expanded = expandable;
 	});
@@ -104,47 +90,15 @@
 		{ id: "a4", description: "Slow count", agentType: "general-purpose", status: "stopped", startedAt: "2026-10-05T09:50:00Z", endedAt: "2026-10-05T09:50:41Z", canStop: false },
 		{ id: "a5", description: "Migrate the fixtures", status: "failed", startedAt: "2026-10-05T09:40:00Z", endedAt: "2026-10-05T09:42:13Z", canStop: false },
 	];
-	const steps: ActivityStep[] = [
-		{ id: "t1", kind: "search", label: "Searched useSelection", detail: "northport/atlas" },
-		{ id: "t2", kind: "read", label: "Read AssetGrid.tsx", detail: "apps/web/src/assets/AssetGrid.tsx", href: "#SubagentThread" },
-		{ id: "t3", kind: "run", label: "Ran rg -n useSelection", input: '{\n  "command": "rg -n useSelection"\n}', output: "src/assets/AssetGrid.tsx:12\nsrc/assets/BulkActionBar.tsx:4" },
-	];
 	const queuedAll = [
 		{ id: "a", text: "Also keep Undo working after a bulk delete", steerable: true, editable: true },
 		{ id: "b", text: "Then run the tests", editing: true },
 		{ id: "c", text: "Sam: and the empty state", removable: false, editable: false, steerable: false },
 	];
 	const queuedShown = $derived(queued === "one" ? queuedAll.slice(0, 1) : queued === "editing" ? queuedAll.slice(0, 2) : queuedAll);
-	const changeList = $derived(
-		changes === "one" ? ["Edited note “Bulk select”"] : changes === "two" ? ["Moved 2 blocks", "Edited note “Bulk select”"] : ["Edited note “Bulk select”", "Moved 2 blocks", "Added link block"],
-	);
-	const progress = $derived(progressTotal > 0 ? { done: progressDone, total: progressTotal } : undefined);
 </script>
 
-{#if kind === "SidebarContainerRow"}
-	<div class="flex w-[230px] flex-col gap-px">
-		<SidebarContainerRow
-			compact
-			{title}
-			status={status as ContainerStatus}
-			agentState={agentState as ContainerAgentState}
-			{additions}
-			{deletions}
-			{active}
-			{selected}
-			{blocked}
-			{peek}
-			{settingUp}
-			{progress}
-			caption={caption || undefined}
-			queue={queue ? { label: "Resolving conflicts", tone: "warn" } : undefined}
-			onselect={() => (event = "select")}
-			onclose={() => (event = "close")}
-			onmenu={() => (event = "menu")}
-		/>
-	</div>
-	<span class="mt-2 block text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {event}</span>
-{:else if kind === "SubagentList"}
+{#if kind === "SubagentList"}
 	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-(--r-3) bg-(--panel) p-[14px]">
 		{#if subagentMode === "mixed"}
 			<SubagentList subagents={rows} {now} title="Running agents (2)" {stopping} onopen={(id) => (event = id)} onstop={(id) => (stopping = [...stopping, id])} />
@@ -155,23 +109,9 @@
 		{/if}
 		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Opened: {event}</span>
 	</div>
-{:else if kind === "SubagentThread"}
-	<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-(--r-3) bg-(--panel)">
-		{#if threadState === "running"}
-			<SubagentThread subagent={{ ...rows[0]!, prompt: "Find every place that calls useSelection in northport/atlas and list the files with line numbers.", background: true }} {steps} {now} {stepsOpen} onsteps={() => (stepsOpen = !stepsOpen)} onback={() => (event = "back")} onstop={() => (event = "stop")} />
-		{:else}
-			<SubagentThread subagent={{ ...rows[2]!, prompt: "Run `ls /etc | wc -l` and report the number.", summary: "104" }} steps={[{ id: "u1", kind: "run", label: "Ran ls /etc | wc -l", output: "104" }]} {now} stepsOpen={false} onsteps={() => {}} onback={() => (event = "back")}>
-				{#snippet reply()}<ChatMessage role="assistant" html={"<p>There are <strong>104</strong> entries in <code>/etc</code>.</p>"} />{/snippet}
-			</SubagentThread>
-		{/if}
-	</div>
 {:else if kind === "QueuedMessages"}
 	<div class="w-[420px] max-w-full">
 		<QueuedMessages queued={queuedShown} onremovequeued={() => {}} onclearqueued={() => {}} onsteerqueued={() => {}} oneditqueued={() => {}} />
-	</div>
-{:else if kind === "SavePanel"}
-	<div class="w-[340px] max-w-full self-start rounded-(--r-3) border border-line-strong bg-(--panel) p-[12px] shadow-overlay">
-		<SavePanel changes={changeList} message={saveMessage} {busy} blocked={blockedReason || undefined} oninput={(v) => (saveMessage = v)} onsave={() => (saveMessage = "")} />
 	</div>
 {:else if kind === "Sheet"}
 	<div class="h-[320px] w-[390px] max-w-full overflow-hidden rounded-(--r-3) border border-line">

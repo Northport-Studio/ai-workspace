@@ -14,7 +14,8 @@
 	import { composerLinks } from "#lib/composer/sources.svelte.ts";
 	import ChatMessage from "./ChatMessage.svelte";
 	import { agentHint, composerPlaceholder, editLastKey, headTitle, linkedRefs, repliesLabel, streamLines } from "./chat-model.ts";
-	import type { ChatSystem, MessageStream } from "./chat.svelte.ts";
+	import type { ChatSystem } from "./chat.svelte.ts";
+	import type { MessageStream } from "./message-stream.svelte.ts";
 	import { messageActions } from "./message-actions.ts";
 
 	interface Props {
@@ -58,7 +59,7 @@
 	});
 </script>
 
-<aside class="p-thread panel" aria-label="Thread in {where}" data-thread-panel={thread.thread}>
+<aside class="p-thread p-ld-aside panel" aria-label="Thread in {where}" data-thread-panel={thread.thread}>
 	<div class="p-thread-head">
 		<IconButton label="Back to the conversation" class="phone-back" onclick={onclose}><Icon name="arrow-left" size={16} /></IconButton>
 		<Icon name="message-square-text" size={16} />
@@ -108,8 +109,9 @@
 			{#snippet tools()}{#if hint}<span class="p-c3 p-sm p-ell" data-agent-hint>{hint}</span>{/if}{/snippet}
 		</Composer>
 		{#if conv.kind !== "dm"}
-			<label class="also p-c3">
+			<label class="p-check also p-c3">
 				<input type="checkbox" checked={thread.alsoInChannel} onchange={(e) => (thread.alsoInChannel = e.currentTarget.checked)} />
+				<span class="p-box"></span>
 				Also send to {where}
 			</label>
 		{/if}
@@ -121,14 +123,8 @@
 {/if}
 
 <style>
-	.panel {
-		width: 360px;
-		flex: none;
-		border-left: 1px solid var(--line);
-		display: flex;
-		flex-direction: column;
-		min-height: 0;
-	}
+	/* Pane's list/detail (`.p-ld-aside`) gives the panel its width, display and border, and lets it take the
+	   conversation's place where there is no room for both. */
 	.where {
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -146,35 +142,34 @@
 		flex: none;
 		padding: 0 12px 12px;
 	}
+	/* The whole row is the target: 24px tall (WCAG 2.2 target size), its label included. */
 	.also {
 		display: flex;
-		align-items: center;
-		gap: 6px;
-		margin-top: 6px;
+		min-height: 24px;
+		margin-top: 4px;
 		font-size: var(--text-sm);
 	}
 	.panel :global(.phone-back) {
 		display: none;
 	}
-	@media (max-width: 760px) {
-		/* The phone (W38): the thread is its own screen, Back returns to the conversation; 44px tap targets. */
-		.panel {
-			position: fixed;
-			inset: 0;
-			width: auto;
-			z-index: 20;
-			border-left: 0;
-		}
+	/* Where the thread has taken the conversation's place (Pane's `.p-ld` under 680px), Back returns to it. */
+	@container p-ld (max-width: 679px) {
 		.panel :global(.phone-back) {
 			display: inline-grid;
 		}
 		.panel :global(.desk-close) {
 			display: none;
 		}
-		.panel :global(.p-ib),
-		.panel :global(.p-btn) {
-			min-width: 44px !important;
-			min-height: 44px !important;
-		}
+	}
+	/* The phone (W38): the thread is its own screen; 44px tap targets. */
+	:global(.p-phone) .panel {
+		position: fixed;
+		inset: 0;
+		z-index: 20;
+	}
+	:global(.p-phone) .panel :global(.p-ib),
+	:global(.p-phone) .panel :global(.p-btn) {
+		min-width: 44px !important;
+		min-height: 44px !important;
 	}
 </style>

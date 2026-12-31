@@ -10,6 +10,8 @@ import type { ReferenceKind } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { shortAgo } from "#lib/items/format.ts";
 import { objectHref } from "#lib/shell/chip/objects.ts";
+import { previewModel } from "#lib/shell/chip/preview.ts";
+import type { ProjectBlocks } from "./doc-blocks.svelte.ts";
 import type { ObjectCache, ObjectEntry } from "#lib/shell/chip/resolve.svelte.ts";
 import type { EditorFiles } from "#lib/editor/attachments.svelte.ts";
 import { plainReference, type EditorReferences, type ReferenceOption, type ReferencePrompt, type ReferenceScope, type ReferenceShown } from "#lib/editor/reference-shown.ts";
@@ -53,8 +55,10 @@ export function objectShown(ref: Reference, entry: ObjectEntry, now = Date.now()
 	if (entry.state === "missing" || entry.state === "no-access") return { kind: "doc", title: ref.title || "Object", label: "Object", meta: entry.state === "missing" ? "Deleted or moved" : "You cannot open this", missing: true };
 	if (!object) return { kind: "doc", title: ref.title || "Object", label: "Object" };
 	const ago = object.updatedAt ? shortAgo(object.updatedAt, now) : "";
-	const meta = [object.key, object.projectKey && object.projectKey !== object.key ? object.projectKey : null, ago ? (ago === "now" ? "updated just now" : `updated ${ago} ago`) : null, entry.state === "archived" ? "archived" : null].filter(Boolean).join(" · ");
-	return { kind: shownKind(object.kind), title: object.title || ref.title || object.refId, label: kindName(object.kind), ...(meta ? { meta } : {}) };
+	const meta = [object.key, object.projectKey && object.projectKey !== object.key ? object.projectKey : null, object.kind === "file" ? object.path : null, ago ? (ago === "now" ? "updated just now" : `updated ${ago} ago`) : null].filter(Boolean).join(" · ");
+	// What the hover preview says of it (`previewModel`): on a line of its own the card reads as the preview does.
+	const text = previewModel(entry, "", {}, now).body;
+	return { kind: shownKind(object.kind), title: object.title || ref.title || object.refId, label: kindName(object.kind), ...(meta ? { meta } : {}), ...(text ? { text } : {}), ...(entry.state === "archived" ? { status: "Archived" } : {}) };
 }
 
 export type SearchFn = (org: string, q: string, kinds: string[], limit: number) => Promise<ObjectSearchHit[]>;
@@ -72,6 +76,8 @@ export interface DocReferencesOpts {
 	failed?: (error: unknown) => void;
 	/** The doc's workspace files: what an uploaded picture or file shows. */
 	files?: () => EditorFiles | null;
+	/** The doc's project's canvas blocks: what a block embedded from the library (`[[block:…]]`) shows, and where it opens. */
+	blocks?: () => { blocks: ProjectBlocks; canvasHref: string } | null;
 	search?: SearchFn;
 	/** How long typing must pause before a search goes out. */
 	wait?: number;
@@ -94,6 +100,10 @@ export class DocReferences implements EditorReferences {
 	}
 
 	show(ref: Reference): ReferenceShown {
+		if (ref.kind === "block") {
+			const at = this.#opts.blocks?.();
+			if (at) return at.blocks.shown(ref.target, ref.title ?? "");
+		}
 		// An uploaded picture or file, a link: shown by its own words (and the picture's address).
 		if (ref.kind !== "object") return plainReference(ref, this.#opts.files?.() ?? null);
 		return objectShown(ref, this.#opts.cache.get(this.#opts.org(), ref.target));
@@ -104,6 +114,13 @@ export class DocReferences implements EditorReferences {
 		if (ref.kind === "image" || ref.kind === "file") {
 			const url = this.#opts.files?.()?.url(ref.target);
 			if (url) window.open(url, "_blank", "noopener");
+			return;
+		}
+		if (ref.kind === "block") {
+			const at = this.#opts.blocks?.();
+			const target = at?.blocks.target(ref.target, at.canvasHref);
+			if (target?.external) window.open(target.href, "_blank", "noopener");
+			else if (target) this.#opts.open(target.href);
 			return;
 		}
 		if (ref.kind !== "object") return;

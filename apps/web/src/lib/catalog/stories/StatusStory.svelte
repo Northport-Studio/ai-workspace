@@ -1,19 +1,14 @@
 <script lang="ts">
-	import { IncidentCard, type IncidentCardData, MaintenanceCard, StatusComponentRow } from "@yard/shared/ui";
-	import type { DayState } from "@yard/shared/status";
+	import { IncidentCard, type IncidentCardData, MaintenanceCard } from "@yard/shared/ui";
 
 	let {
-		kind = "StatusComponentRow",
-		state = "operational",
+		kind = "IncidentCard",
 		incidentStatus = "identified",
 		impact = "major",
 		allUpdates = false,
 		maintenance = "in progress",
-	}: { kind?: string; state?: string; incidentStatus?: string; impact?: string; allUpdates?: boolean; maintenance?: string } = $props();
+	}: { kind?: string; incidentStatus?: string; impact?: string; allUpdates?: boolean; maintenance?: string } = $props();
 
-	const today = Date.parse("2026-10-09T00:00:00Z");
-	const day = (i: number) => new Date(today - (89 - i) * 86_400_000).toISOString().slice(0, 10);
-	const days = (bad: Record<number, DayState>): { date: string; state: DayState }[] => Array.from({ length: 90 }, (_, i) => ({ date: day(i), state: bad[i] ?? (i < 60 ? "nodata" : "operational") }));
 	const components = [
 		{ id: "stc_api", name: "API" },
 		{ id: "stc_web", name: "Website" },
@@ -38,12 +33,7 @@
 	};
 </script>
 
-{#if kind === "StatusComponentRow"}
-	<!-- As wide as a status page's list, so the 90 days read as bars rather than a grey smear. -->
-	<div class="w-full max-w-[720px] rounded-(--r-3) border border-line bg-(--panel) px-5 py-4">
-		<StatusComponentRow name="API" description="Public REST API" state={state as "operational"} days={days(state === "operational" ? {} : { 70: "degraded", 84: "down", 89: state as DayState })} uptime30d={state === "unknown" ? null : 99.62} uptime90d={state === "unknown" ? null : 99.62} />
-	</div>
-{:else if kind === "IncidentCard"}
+{#if kind === "IncidentCard"}
 	<div class="rounded-(--r-3) border border-line bg-(--panel)">
 		<IncidentCard {incident} {components} {allUpdates} href={allUpdates ? undefined : "#IncidentCard"} />
 	</div>

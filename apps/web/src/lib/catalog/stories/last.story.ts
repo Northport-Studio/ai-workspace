@@ -2,7 +2,6 @@ import { defineStory } from "../story.ts";
 import LastBoardList from "./LastBoardList.svelte";
 import LastNav from "./LastNav.svelte";
 import ContextTrayStory from "./ContextTrayStory.svelte";
-import OverviewStory from "./OverviewStory.svelte";
 import LastStats from "./LastStats.svelte";
 
 const statStates = ["number", "graph", "bars", "table", "funnel", "customers", "working", "proposal", "proposal over answer", "editing", "error", "error over answer", "missing", "loading", "empty"];
@@ -62,39 +61,6 @@ export default [
 		argTypes: { count: { control: "number", min: 0, max: 3, step: 1, label: "Things in it" }, dragging: { control: "boolean", label: "A drag is on" } },
 		args: { count: 3, dragging: false },
 		presets: { "Three things": {}, "Empty, a drag is on": { count: 0, dragging: true }, "A drag is on": { dragging: true } },
-	}),
-	defineStory({
-		component: "OverviewTiles",
-		title: "OverviewTiles",
-		section: "navigation",
-		note: "the workspace's counts: a tile per state of its projects, each a link; Home says them in one line of links under its name, leaving out what counts nothing",
-		render: OverviewStory,
-		surface: "deep",
-		argTypes: { empty: { control: "boolean", label: "Nothing waits" }, variant: { control: "select", options: ["tiles", "line"], label: "Look" } },
-		args: { part: "tiles", empty: false, variant: "tiles" },
-		presets: { Default: {}, "Nothing waits": { empty: true }, "Home's line": { variant: "line" } },
-	}),
-	defineStory({
-		component: "PinnedGrid",
-		title: "PinnedGrid",
-		section: "navigation",
-		note: "the overview's Pinned: a card per pin (open, unpin from its menu, drag it on) and a last cell that takes drops; anything dropped anywhere on it is pinned where the pointer is",
-		render: OverviewStory,
-		surface: "deep",
-		argTypes: { empty: { control: "boolean", label: "Nothing pinned" }, canEdit: { control: "boolean", label: "Can edit" } },
-		args: { part: "pinned", empty: false, canEdit: true },
-		presets: { Default: {}, "Nothing pinned": { empty: true }, Viewer: { canEdit: false } },
-	}),
-	defineStory({
-		component: "ResourceCards",
-		title: "ResourceCards",
-		section: "navigation",
-		note: "the overview's Resources: a card per kind with its count, newest rows (each a drag source) and All; Files lists the uploads/ folder first",
-		render: OverviewStory,
-		surface: "deep",
-		argTypes: { empty: { control: "boolean", label: "Empty workspace" } },
-		args: { part: "cards", empty: false },
-		presets: { Default: {}, "Empty workspace": { empty: true } },
 	}),
 	defineStory({
 		component: "BoardList",

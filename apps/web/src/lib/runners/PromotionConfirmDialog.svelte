@@ -22,7 +22,7 @@
 	const owner = $derived(p.from.scope === "org" ? (p.from.org?.name ?? "the organization") : (p.from.owner?.name ?? "its owner"));
 	const hint = $derived(HOSTING_CHOICES.find((c) => c.value === form.hosting)?.hint ?? "");
 	const apps = $derived(p.preview.runningApps);
-	const appsLine = $derived(form.hosting === "keep" ? `${apps} running app${apps === 1 ? "" : "s"} keep running` : form.hosting === "off" ? `${apps} running app${apps === 1 ? "" : "s"} stop, data kept` : "runs no apps");
+	const appsLine = $derived(form.hosting === "keep" ? `${plural(apps, "running app")} ${apps === 1 ? "keeps" : "keep"} running` : form.hosting === "off" ? `${plural(apps, "running app")} ${apps === 1 ? "stops" : "stop"}, data kept` : "runs no apps");
 </script>
 
 <Modal label="Make {p.runner.name} official" width={600} onclose={() => !busy && oncancel()}>

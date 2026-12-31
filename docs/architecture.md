@@ -173,14 +173,10 @@ Alone on a line it is a card (`reference` node); inside text it is a chip
 (`mention` node). The form cannot be read as an ordinary link, the target is
 validated by its kind when the markdown is parsed (`BlockPath` rules,
 `isWebUrl`, `BlockId`, the repo-slug pattern) and anything that fails stays
-literal text; the grammar is at the top of `doc/schema.ts`. The editor
-resolves a reference live against the project's canvas document
-(`apps/web/src/lib/container/spec-refs.svelte.ts`): a renamed note is
-renamed in the spec, a block that is gone shows as missing with the label it
-was given. Dragging a canvas block over the spec inserts a reference and
-leaves the block where it is; a workspace block picked from the reference
-picker is linked into the project first, so what the spec names is always
-in the project directory. Project prompts explain the form and where
+literal text; the grammar is at the top of `doc/schema.ts`. A reference
+that no longer resolves shows as missing with the label it was given. The
+item's Plan tab lists what its spec links (`specRefs` in
+`apps/web/src/lib/items/plan.svelte.ts`). Project prompts explain the form and where
 each kind lives (`apps/api/src/lib/chat/prompt.ts`).
 
 When two writers change one file from the same starting point (a project
@@ -421,8 +417,8 @@ Deleting the tab closes its chat.
 Goals were removed. Migration `0140` dropped `goal_change`, `goal_iteration`, `goal_stage` and `container.goal_stage_id`; the `goal` table and `container.goal_id` stay, since a goal's title, slug, state and chat are still read.
 
 **Extra canvases (sheets) are removed.** They were `canvas_sheet` rows of kind
-`canvas`, each its own Yjs document. A workspace now has one canvas, its own
-document (`ws:<workspaceId>`), opened as a page (`CanvasHead`). Old canvas rows
+`canvas`, each its own Yjs document. A project now has one canvas, its own
+document (`ws:<workspaceId>`), opened as a page (the Canvas app, `/[org]/[KEY]/canvas`). Old canvas rows
 stay in the table (and `chat.context_canvases` stays as a column) until a drop
 migration the owner approves; the API skips them everywhere (`sheetAccess`,
 `visibleSheets`), so they, their chats and files read as not found, and a
@@ -442,7 +438,7 @@ of a prompt, stats given as context of a chat message
 (`lib/monitors/context.ts`, which also writes the "Read: … Not read: …"
 line under the answer), and the `insights.list` box operation behind `yard
 insight list` (`lib/monitors/box-ops.ts`). The browser gets the full result
-from `mods/insights/api/insights.ts`. Queries are not checked for the columns they name: a
+from `apps/api/src/v1/insights.ts`. Queries are not checked for the columns they name: a
 person approves every query before it runs.
 
 Nothing waits for a browser. Turns run between the API and the runner;

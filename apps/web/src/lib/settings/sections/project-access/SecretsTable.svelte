@@ -19,7 +19,7 @@
 		<div class="p-setting" data-secret={s.name}>
 			<div class="p-setting-text">
 				<span class="p-setting-label st-name">{s.name} <Badge tone={st.tone}>{st.label}</Badge></span>
-				<div class="p-setting-desc">{s.visibility === "owners" ? "Seen by whoever set it and org admins" : "Seen by every member"}{s.useCount ? ` · used ${s.useCount} time${s.useCount === 1 ? "" : "s"}${s.lastUsedAt ? `, last ${relativeTime(s.lastUsedAt)}` : ""}` : ""}</div>
+				<div class="p-setting-desc">{s.visibility === "owners" ? "Seen by whoever set it and org admins" : "Seen by every member"}{s.useCount ? ` · used ${s.useCount === 1 ? "once" : `${s.useCount} times`}${s.lastUsedAt ? `, last ${relativeTime(s.lastUsedAt)}` : ""}` : ""}</div>
 			</div>
 			{#if canEdit}<div class="p-setting-ctl"><Button size="sm" onclick={() => onset(s)}>{s.state === "set" ? "Replace…" : "Set…"}</Button></div>{/if}
 		</div>

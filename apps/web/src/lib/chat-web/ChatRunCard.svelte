@@ -6,7 +6,7 @@
 	 */
 	import type { Run } from "@yard/shared/contract";
 	import { Button, Icon, type IconName } from "@yard/shared/ui";
-	import { formatDuration } from "#lib/runs/kpis.ts";
+	import { formatDuration } from "@yard/shared";
 	import { runCardModel } from "./message-cards.ts";
 
 	interface Props {
@@ -65,7 +65,8 @@
 		flex: none;
 		font-weight: 400;
 	}
-	@media (max-width: 760px) {
+	/* In a narrow conversation (a phone, or beside an open thread) the title keeps the room. */
+	@container p-ld-pane (max-width: 479px) {
 		.meta {
 			display: none;
 		}

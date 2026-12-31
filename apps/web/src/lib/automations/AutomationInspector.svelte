@@ -9,7 +9,7 @@
 	import type { Snippet } from "svelte";
 	import type { AutomationRun, AutomationSummary } from "@yard/shared/contract";
 	import { automationToolName } from "@yard/shared/contract";
-	import { timeAgo } from "@yard/shared";
+	import { formatBytes, plural, timeAgo } from "@yard/shared";
 	import { goto } from "$app/navigation";
 	import { Alert, Button, Icon, KeyValue, Menu, MenuDivider, MenuItem, Skeleton, type KeyValueRow } from "@yard/shared/ui";
 	import { HEALTH_LOOK, timeUntil } from "./health.ts";
@@ -86,7 +86,7 @@
 	/** The folder's files, `.meta/` (runs and state) folded into one hidden row. */
 	const shownFiles = $derived((p.files ?? []).filter((f) => !f.dir && !f.path.startsWith(".meta/")).slice(0, 12));
 	const hasMeta = $derived((p.files ?? []).some((f) => f.path.startsWith(".meta/")));
-	const kb = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
+
 	function more(e: MouseEvent) {
 		moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement);
 	}
@@ -178,7 +178,7 @@
 				{:else}
 					<div class="p-tree tree">
 						{#each shownFiles as f (f.path)}
-							<div class="p-row" style="--lvl:0"><span class="p-tw"></span><Icon name="file-code" size="sm" /><span class="p-row-title">{f.path}</span><span class="p-row-meta">{f.path === "flow.yaml" ? `${a.steps.length} steps · ` : ""}{kb(f.size)}</span></div>
+							<div class="p-row" style="--lvl:0"><span class="p-tw"></span><Icon name="file-code" size="sm" /><span class="p-row-title">{f.path}</span><span class="p-row-meta">{f.path === "flow.yaml" ? `${plural(a.steps.length, "step")} · ` : ""}{formatBytes(f.size)}</span></div>
 						{/each}
 						{#if hasMeta}<div class="p-row is-meta" style="--lvl:0"><span class="p-tw"></span><Icon name="eye-off" size="sm" /><span class="p-row-title">.meta/ runs, state.json</span><span class="p-row-meta">hidden</span></div>{/if}
 					</div>

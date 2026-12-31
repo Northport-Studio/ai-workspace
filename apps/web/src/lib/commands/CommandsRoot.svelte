@@ -7,23 +7,20 @@
 	import { onMount, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import type { Hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { ALL, placeById, placeOfPath } from "#lib/shell/places.ts";
 	import type { GlobalPalette, PaletteMode } from "./palette.svelte.ts";
 	import PaletteHost from "./PaletteHost.svelte";
 	import { desktopCommandOf } from "./desktop.ts";
 	import type { CommandRegistry } from "./registry.svelte.ts";
-	import ShortcutsSheet, { mergeListings } from "./ShortcutsSheet.svelte";
+	import ShortcutsSheet from "./ShortcutsSheet.svelte";
 
 	interface Props {
 		/** The app's commands. */
 		commands: CommandRegistry;
 		palette: GlobalPalette;
-		/** The older key table, whose rows the sheet lists too. */
-		hotkeys: Pick<Hotkeys, "listing">;
 	}
 
-	let { commands, palette, hotkeys }: Props = $props();
+	let { commands, palette }: Props = $props();
 
 	let sheet = $state(false); // ui-state: the `?` sheet is open
 
@@ -86,16 +83,9 @@
 		return () => offs.forEach((off) => off());
 	});
 
-	// The older table's rows (a canvas's, a workspace's) are on the sheet too until they move into the registry.
-	const groups = $derived(
-		mergeListings(
-			commands.listing,
-			hotkeys.listing.map((g) => ({ group: g.group, items: g.items.map((i) => ({ id: `${i.keys}:${i.label}`, ...i })) })),
-		),
-	);
 </script>
 
 <PaletteHost {palette} />
 {#if sheet}
-	<ShortcutsSheet {groups} onclose={() => (sheet = false)} />
+	<ShortcutsSheet groups={commands.listing} onclose={() => (sheet = false)} />
 {/if}

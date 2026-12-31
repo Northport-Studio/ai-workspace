@@ -2,6 +2,7 @@
  * The project home's pure parts (plan O, O7 and O53): what `#m-run`, `#m-tree` and `#m-branch-new` offer, the cycle's
  * progress, where each row links, and what a run target says. No state; `project-home.svelte.ts` holds that.
  */
+import { plural } from "@yard/shared";
 import { PROJECT_COLOURS, type ProjectHome, type ProjectHomeApp, type ProjectHomeMachine, type ProjectHomeWorktree } from "@yard/shared/contract";
 import type { IconName } from "@yard/shared/ui/icons.ts";
 import type { ChromeEntries, SidebarRow } from "#lib/shell/panel/slots.svelte.ts";
@@ -167,8 +168,6 @@ export function activityVerb(a: Pick<Activity, "kind" | "actor">): string {
 export function objectMeta(o: { author: { name: string } | null; madeFor: string | null }, ago: string): string {
 	return [o.author?.name, o.madeFor ? `for ${o.madeFor}` : null, ago].filter(Boolean).join(" · ");
 }
-
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /**
  * The project home's part of the chrome (round-3 project, cross-screen gaps 1 and 2): the sidebar's counts per app,

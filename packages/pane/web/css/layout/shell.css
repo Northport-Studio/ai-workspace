@@ -131,6 +131,33 @@ button.p-status-item:hover, a.p-status-item:hover { background: var(--hover); co
 .p-splitview > :not(.p-resize) { min-width: 0; min-height: 0; overflow: hidden; }
 .p-splitview > .is-focus-pane { box-shadow: inset 0 2px 0 var(--accent); }
 
+/* list / detail - a list beside what is open in it, and an optional aside beside that (a thread, details).
+   <div class="p-ld [is-open]"> .p-ld-list, .p-ld-detail (holding .p-ld-main and, when open, .p-ld-aside) </div>
+   .is-open: something from the list is open in the detail. It sizes from its own width, not the window's, so it
+   fits wherever the shell puts it (beside a rail, a docked sidebar or a right panel column):
+   under 1000px an open aside takes the list's room; under 680px it takes the main's too (Back returns);
+   under 560px one shows at a time: the list, else what is open. Container queries take no variables, so the
+   widths are written out: 260 list + 380 main + 360 aside = 1000. The parts own their width, display and
+   borders (a component's own rule would beat this layer): --ld-list and --ld-aside set the widths.
+   .p-ld-main and .p-ld-aside are containers too (p-ld-pane), so what is in them can fold its own head. */
+.p-ld { container: p-ld / inline-size; display: flex; height: 100%; min-width: 0; min-height: 0; }
+.p-ld-list { width: var(--ld-list, 260px); flex: none; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+.p-ld-detail { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.p-ld-main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; container: p-ld-pane / inline-size; }
+.p-ld-aside { width: var(--ld-aside, 360px); flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line);
+  container: p-ld-pane / inline-size; }
+@container p-ld (max-width: 999px) {
+  .p-ld-list:has(~ .p-ld-detail > .p-ld-aside) { display: none; }
+}
+@container p-ld (max-width: 679px) {
+  .p-ld-main:has(~ .p-ld-aside) { display: none; }
+  .p-ld-aside { flex: 1; width: auto; border-left: 0; }
+}
+@container p-ld (max-width: 559px) {
+  .p-ld-list { flex: 1; width: auto; border-right: 0; }
+  .p-ld.is-open > .p-ld-list, .p-ld:not(.is-open) > .p-ld-detail { display: none; }
+}
+
 /* resize handle - role="separator" aria-orientation aria-valuenow tabindex="0"; 1px line, 7px hit area.
    keys: arrows step 8px, Shift+arrows 40px, Home/End min/max, Enter resets; double click resets */
 .p-resize { position: relative; flex: none; width: 1px; background: var(--line); cursor: col-resize; outline: none; touch-action: none; }

@@ -191,22 +191,6 @@ export async function messageWritten(db: Db, conv: ConversationRow, row: Message
 	await entityChanged({ db }, { workspaceId: conv.workspaceId, id: key, event: "component.set", search: { title: convName, body: row.body, by: author?.name ?? null, visibleTo: await memberIds(db, conv), updatedAt: row.editedAt ?? row.createdAt } });
 }
 
-/** After members change: every message of the conversation is found by the new members only. */
-export async function reindexVisibility(db: Db, conv: ConversationRow): Promise<void> {
-	const members = await memberIds(db, conv);
-	await db
-		.update(searchDocument)
-		.set({ visibleTo: members })
-		.where(and(eq(searchDocument.workspaceId, conv.workspaceId), inArray(searchDocument.entityKey, db.select({ key: sql<string>`'conversation-message:' || ${conversationMessage.id}` }).from(conversationMessage).where(eq(conversationMessage.conversationId, conv.id)))));
-}
-
-/** Sends an event to everyone who may read the conversation: each member's own channel, or the workspace's for a project. */
-export async function publishToMembers(deps: Pick<AppDeps, "db" | "broker">, conv: ConversationRow, event: "conversation.changed" | "conversation.message" | "conversation.read", payload: (userId: string | null) => unknown): Promise<void> {
-	const members = await memberIds(deps.db, conv);
-	if (members === null) return void deps.broker.publish(`ws:${conv.workspaceId}`, event, payload(null));
-	for (const userId of members) deps.broker.publish(`user:${userId}`, event, payload(userId));
-}
-
 /** The next `seq` of a conversation. Two posts at once: the unique index refuses one, and it is retried. */
 export async function nextSeq(db: Db, conversationId: string): Promise<number> {
 	const [row] = await db.select({ seq: conversationMessage.seq }).from(conversationMessage).where(eq(conversationMessage.conversationId, conversationId)).orderBy(desc(conversationMessage.seq)).limit(1);

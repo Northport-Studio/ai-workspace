@@ -12,8 +12,7 @@ covers:
   - apps/api/src/lib/chat/investigations.ts
   - apps/api/src/lib/chat/prompt.ts
   - apps/api/src/lib/chat/investigation-doc.ts
-  - apps/web/src/lib/workspace/investigations.ts
-  - apps/web/src/lib/files/files-list.svelte.ts
+
   - apps/web/src/lib/shell/panel/Ask.svelte
 ---
 

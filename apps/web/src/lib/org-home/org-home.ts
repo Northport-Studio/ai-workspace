@@ -1,5 +1,5 @@
 /** The org home's pure half (plan O3): what a card's foot says, where a project opens, and the New menu's rows. */
-import { timeAgo } from "@yard/shared";
+import { plural, timeAgo } from "@yard/shared";
 import type { OrgHome, OrgHomeActivity, OrgHomeMachine, OrgHomeNextRun, OrgHomeProject, OrgHomeShared } from "@yard/shared/contract";
 import type { IconName } from "@yard/shared/ui/icons.ts";
 import type { ChromeEntries } from "#lib/shell/panel/slots.svelte.ts";
@@ -10,8 +10,6 @@ export interface Foot {
 	text: string;
 	spin: boolean;
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** A cycle's last day, the way a card says it ("9 Jan"). */
 export const shortDay = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });

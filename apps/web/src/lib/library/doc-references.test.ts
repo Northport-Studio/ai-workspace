@@ -30,7 +30,8 @@ describe("what an object reference shows", () => {
 	const now = Date.parse("2026-12-31T12:00:00.000Z");
 
 	test("the object as it is now: its new title, kind, key and when it changed", () => {
-		expect(objectShown(ref, { state: "ok", object: hit() }, now)).toEqual({ kind: "issue", title: "Fix the shed door", label: "Item", meta: "SHED-41 · SHED · updated 2h ago" });
+		expect(objectShown(ref, { state: "ok", object: hit() }, now)).toEqual({ kind: "issue", title: "Fix the shed door", label: "Item", meta: "SHED-41 · SHED · updated 2h ago", text: "Work in SHED. Open it for its status, people and runs." });
+		expect(objectShown(ref, { state: "archived", object: hit() }, now).status).toBe("Archived");
 	});
 
 	test("its own label while it is looked up, and missing once it is gone", () => {

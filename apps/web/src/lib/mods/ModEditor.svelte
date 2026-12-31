@@ -10,6 +10,7 @@
 	 * `ModWorkbenchState` (preview, bus, keys, install).
 	 */
 	import type { Snippet } from "svelte";
+	import { plural } from "@yard/shared";
 	import { Badge, BottomPanel, Button, EmptyState, Icon, Segmented, Spinner, TextField, Toolbar, ToolbarButton, Tree } from "@yard/shared/ui";
 	import CodeEditor from "#lib/code/CodeEditor.svelte";
 	import BusLog from "./editor/BusLog.svelte";
@@ -116,7 +117,7 @@
 			{#if mod && !mod.pending}<a href={pageHref} class="p-ell">{mod.name}</a>{:else}<span class="p-ell" aria-current="page">{mod?.name ?? "Mod"}</span>{/if}
 		</nav>
 		{#if editor.draft}<Badge tone="warning">Draft · {mod?.pending ? `v${version}` : `on v${version}`}</Badge>{:else if mod && !mod.pending}<Badge tone="outline">v{mod.version}</Badge>{/if}
-		{#if mod && !phone}<span class="p-c3 p-sm p-ell meta" data-mod-editor-files={editor.paths.length}>{origin ? `suggested in ${origin} · ` : ""}{editor.paths.length} file{editor.paths.length === 1 ? "" : "s"}{editor.dirty ? ` · ${editor.changed.length} changed by you` : ""}</span>{/if}
+		{#if mod && !phone}<span class="p-c3 p-sm p-ell meta" data-mod-editor-files={editor.paths.length}>{origin ? `suggested in ${origin} · ` : ""}{plural(editor.paths.length, "file")}{editor.dirty ? ` · ${editor.changed.length} changed by you` : ""}</span>{/if}
 		{#if mod && !phone}
 			<div class="p-main-actions" data-mod-editor-on>
 				{#if ontest}<Button variant="secondary" size="sm" icon="message-square" onclick={ontest} data-mod-editor-test>Test in a chat</Button>{/if}

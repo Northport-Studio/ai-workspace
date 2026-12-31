@@ -4,6 +4,8 @@
  * DiffView draws them (`parseUnified`); what a revert asks before it runs; and what it says once done.
  */
 
+import { plural } from "@yard/shared";
+
 /** The hunks of one file's unified diff, as text: the same cut the API makes (`hunksOf` in `v1/history.ts`). */
 export function hunkTexts(diff: string): string[] {
 	const hunks: string[][] = [];
@@ -45,7 +47,7 @@ export function revertWords(ask: RevertAsk): { title: string; body: string; conf
 export function revertDone(ask: RevertAsk, result: { sha: string | null; skipped?: number }): string {
 	const short = ask.sha.slice(0, 7);
 	if (!result.sha) return "Nothing changed: the project already reads that way.";
-	const kept = result.skipped ? ` (${result.skipped} part${result.skipped === 1 ? "" : "s"} changed since were left)` : "";
+	const kept = result.skipped ? ` (${plural(result.skipped, "part")} changed since ${result.skipped === 1 ? "was" : "were"} left)` : "";
 	switch (ask.mode) {
 		case "restore":
 			return `Restored the project to ${short}`;

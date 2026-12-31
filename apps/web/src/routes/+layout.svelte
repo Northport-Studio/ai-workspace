@@ -7,7 +7,6 @@
 	import CommandsRoot from "#lib/commands/CommandsRoot.svelte";
 	import { setGlobalPalette } from "#lib/commands/palette.svelte.ts";
 	import { commands } from "#lib/commands/registry.svelte.ts";
-	import { hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { objects, setObjectCache } from "#lib/shell/chip/resolve.svelte.ts";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -41,5 +40,5 @@
 
 {@render children()}
 
-<CommandsRoot {commands} {palette} {hotkeys} />
+<CommandsRoot {commands} {palette} />
 <Toaster toasts={toasts.items} ondismiss={(id) => toasts.dismiss(id)} onaction={(id) => toasts.act(id)} onhold={(id, by, held) => toasts.hold(id, by, held)} />

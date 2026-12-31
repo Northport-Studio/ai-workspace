@@ -46,9 +46,6 @@ describe("entity store", () => {
 		expect(made.components.Tags?.version).toBe(1);
 
 		expect(await search(mia, "annual")).toContain(made.id);
-		// The component types are listed with their indexed fields.
-		const listed = await json<{ types: { type: string; indexed: string[] }[] }>(mia.get("/v1/component-types"));
-		expect(listed.types.find((x) => x.type === "Status")?.indexed).toEqual(["state"]);
 
 		expect((await alex.post(base, { kind: "stat", components: { Title: { text: "" } } })).status).toBe(400);
 		expect((await alex.post(base, { kind: "stat", components: { Nope: {} } })).status).toBe(400);
@@ -266,9 +263,7 @@ describe("entity store", () => {
 		expect((await viewer.get(`${base}/${id}`)).status).toBe(404);
 		expect(await search(mia, "launch-room")).toContain(id);
 		expect(await search(viewer, "launch-room")).not.toContain(id);
-		// Someone added finds it too.
-		expect((await alex.post(`/v1/conversations/${channel.id}/members`, { members: [viewer.id] })).status).toBe(200);
-		expect(await search(viewer, "launch-room")).toContain(id);
+
 		// A project's chat is open to the workspace and is in its project.
 		const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "chat-home", title: "Chat home", instructions: "", createdBy: alex.id }).returning();
 		const projectChat = await json<{ id: string }>(mia.get(`/v1/containers/${ctr!.id}/conversation`));
@@ -320,6 +315,6 @@ describe("entity store", () => {
 		expect(heard).toContainEqual(expect.objectContaining({ entityId: `monitor:${cron.id}`, component: "Status" }));
 		expect((await json<StoredEntity>(mia.get(`${base}/monitor:${cron.id}`))).components.Status?.data).toMatchObject({ state: "failed" });
 		// The old path answers with the same search.
-		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=autumn&kinds=project`))).results.map((r) => r.ref)).toEqual([pid]);
+		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/entities/search?q=autumn&kinds=project`))).results.map((r) => r.ref)).toEqual([pid]);
 	});
 });

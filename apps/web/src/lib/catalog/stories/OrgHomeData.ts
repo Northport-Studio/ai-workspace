@@ -5,7 +5,7 @@
 import type { AgentAccount, OrgHome, OrgHomeProject, ProjectTemplate, Repo, SecretNameView } from "@yard/shared/contract";
 import type { NewProjectSources } from "#lib/project-new/new-project.svelte.ts";
 import type { Runner } from "#lib/state/runners.svelte.ts";
-import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+import type { ProjectDto as WorkspaceDto } from "#lib/project/project-context.svelte.ts";
 
 const T0 = Date.UTC(2026, 11, 30, 9, 41, 0);
 const at = (minutes: number) => new Date(T0 + minutes * 60_000).toISOString();

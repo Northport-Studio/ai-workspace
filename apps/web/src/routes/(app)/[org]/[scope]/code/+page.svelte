@@ -30,9 +30,9 @@
 	import { CodeSuggestions, suggestionQuestion } from "#lib/code/suggestions.svelte.ts";
 	import { CommentsState } from "#lib/comments/comments.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { projectSession } from "#lib/state/project-session.svelte.ts";
+	import { projectContext } from "#lib/project/project-context.svelte.ts";
 	import { filesHref } from "#lib/files/listing.ts";
-	import { copyText } from "#lib/format/nav.ts";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import { RunPage } from "#lib/runs/run.svelte.ts";
 	import { httpRun, httpTests } from "#lib/runs/runs-api.ts";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
@@ -63,12 +63,12 @@
 	const roots = $derived(sources ? codeRoots(sources.repos, sources.containers) : []);
 	const base = $derived(`/${slug}/${scope}/code`);
 	// The project's session (no workspace layout is around this page): the titles of its canvas notes, its file actions.
-	const sessionState = projectSession(() => ({
+	const sessionState = projectContext(() => ({
 		org: page.params.org ?? null,
 		project: project?.slug ?? null,
 		user: auth.user ? { id: auth.user.id, name: auth.user.name, email: auth.user.email } : null,
 	}));
-	const session = $derived(sessionState.session);
+	const session = $derived(sessionState.ctx);
 	const files = $derived(session?.files ?? null);
 
 	const notify = (text: string, tone: "default" | "error" = "default") => toasts.show(text, tone);
@@ -98,7 +98,7 @@
 		const root = option?.root;
 		return id && root ? new WorkbenchState({ workspaceId: id, root, toast: notify, initialPath: fileTarget(page.url.searchParams)?.path ?? null }) : null;
 	});
-	const commit = new CodeCommit(() => (project && option && !option.readOnly ? { workspaceId: project.id, root: option.root } : null), { notify, committed: () => bench?.reloadChanges() });
+	const commit = new CodeCommit(() => (project && option && !option.readOnly ? { projectId: project.id, root: option.root } : null), { notify, committed: () => bench?.reloadChanges() });
 
 	// A worktree's menu: Rename branch, Remove worktree. A removed one leaves the column: the page goes to the home.
 	const worktreeActions = new WorktreeActions({
@@ -254,7 +254,7 @@
 
 	const folders = $derived(bench ? changedFolders(bench.changes) : new Set<string>());
 	// A canvas note's file is named for its block (`canvas/blk_….md`): the tree shows the note's title.
-	const blockTitles = $derived(session && session.workspace?.id === project?.id && option?.root.scope === "workspace" ? session.blockIndex : null);
+	const blockTitles = $derived(session && session.project?.id === project?.id && option?.root.scope === "workspace" ? session.blockIndex : null);
 	// The index opens the tabs' documents only when asked to follow the list.
 	$effect(() => {
 		void session?.sheets?.items;

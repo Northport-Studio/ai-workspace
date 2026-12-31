@@ -6,6 +6,7 @@
  */
 import type { HostedApp, ProjectHome, ProjectHomeApp, ProjectHomeMachine } from "@yard/shared/contract";
 import { readProtoManifest } from "@yard/shared/objects";
+import { writeText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { hostingApi } from "#lib/apps/hosted-client.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -143,7 +144,7 @@ export class ProjectHomeState {
 	}
 
 	/** Copies the playtest link; "Copied" shows for a moment. */
-	async copy(url: string, write: (text: string) => Promise<void> = (t) => navigator.clipboard.writeText(t)): Promise<void> {
+	async copy(url: string, write: (text: string) => Promise<void> = writeText): Promise<void> {
 		try {
 			await write(url);
 			this.copied = true;

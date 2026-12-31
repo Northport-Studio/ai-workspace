@@ -263,15 +263,6 @@ export function clock(iso: string, now = new Date()): string {
 	return d.toDateString() === now.toDateString() ? time : `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${time}`;
 }
 
-/** `2m ago`, `3h ago`, `4d ago`: how long since. */
-export function ago(iso: string, now = Date.now()): string {
-	const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
-	if (s < 60) return "just now";
-	if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-	if (s < 86_400) return `${Math.floor(s / 3600)}h ago`;
-	return `${Math.floor(s / 86_400)}d ago`;
-}
-
 /** Whose a key or a cached value is, in the words of the prototype. */
 export const SCOPE_WORD: Record<string, string> = { org: "Org", person: "Each member", "member-optional": "Each member, or the org's", member: "Each member", project: "Project" };
 

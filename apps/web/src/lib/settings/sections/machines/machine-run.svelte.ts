@@ -5,8 +5,9 @@
  * and the caller's own) and write the runner routes, the personal ones under `/v1/me/runners`. Official machines and
  * other people's are not in that list, so the detail shows no run settings for them.
  */
+import { plural } from "@yard/shared";
 import type { MachineRow } from "./machines.svelte.ts";
-import { copyText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { DEFAULT_AGENT_CONCURRENCY, RunnersState, type RotatedRunnerToken, type Runner } from "#lib/state/runners.svelte.ts";
 import { RunnerHostingState, type HostingScope } from "#lib/state/runner-hosting.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -101,7 +102,7 @@ export class MachineRunSystem {
 
 	setAgents = (r: Runner, value: string) => {
 		const n = value === "" ? null : Number(value);
-		return this.#do("agents", () => this.runners.setAgentConcurrency(r.id, n), n === null ? `${r.name} runs as many agents as it says (${DEFAULT_AGENT_CONCURRENCY})` : `${r.name} runs ${n} agent${n === 1 ? "" : "s"} at once`);
+		return this.#do("agents", () => this.runners.setAgentConcurrency(r.id, n), n === null ? `${r.name} runs as many agents as it says (${DEFAULT_AGENT_CONCURRENCY})` : `${r.name} runs ${plural(n, "agent")} at once`);
 	};
 
 	saveDirect = async (r: Runner) => {

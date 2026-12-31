@@ -35,6 +35,7 @@
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	const org = getOrgState();
@@ -282,7 +283,7 @@
 				<h2 class="p-field-label">Health checks</h2>
 				<ChecksView checks={health.checks} {now} busy={health.busy} onrun={(c) => void health.run(c)} ontoggle={(c, on) => void health.setEnabled(c.id, on)} />
 				<h2 class="p-field-label">Heartbeats</h2>
-				<HeartbeatsView heartbeats={health.heartbeats} {now} busy={health.busy} oncopy={(h) => { if (h.pingUrl) void navigator.clipboard?.writeText(h.pingUrl).then(() => notify("Ping URL copied")); }} ontoggle={(h, on) => void health.setEnabled(h.id, on)} />
+				<HeartbeatsView heartbeats={health.heartbeats} {now} busy={health.busy} oncopy={(h) => { if (h.pingUrl) void copyText(h.pingUrl).then((ok) => (ok ? notify("Ping URL copied") : notify("Could not copy the ping URL", "error"))); }} ontoggle={(h, on) => void health.setEnabled(h.id, on)} />
 			</div>
 		{:else}
 			<div class="stack">

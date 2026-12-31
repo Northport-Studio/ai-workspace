@@ -1504,10 +1504,10 @@ They are saved in the `runner` row, sent with `runner.setLoadPolicy` when
 changed (no restart) and with every turn, so a restarted runner has them
 again. Runners older than 0.12.0 have no load gate.
 
-The settings dialog also lists the runner's **queue**: what runs, what waits
+A machine's settings page (Settings → Machines) also lists the runner's **queue**: what runs, what waits
 (for a slot or for load, with its position), what waits for an account's AI
-usage, and what failed, with **Retry all failed**. Workspace members see
-their own workspace's part of it under Settings → Resources.
+usage, and what failed, with **Retry all failed**. Project members see
+their own project's part of it under the project's Settings → Resources.
 
 ## Settings
 

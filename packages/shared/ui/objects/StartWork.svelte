@@ -43,11 +43,13 @@
 	// ui-state: whether the menu is open.
 	let open = $state(false);
 	const groups = $derived(byAccount(accounts));
+	const what = $derived(`${planFirst ? "Plan" : "Start"} with ${agentName(agent)}`);
 </script>
 
+<!-- The words are in spans of their own, so a narrow row (ItemRow) can fold the button to its icon; the name stays. -->
 <div {...rest} class={["p-split sm p-startwork", klass]}>
-	<button type="button" class={["p-btn sm", primary && "primary"]} disabled={busy} aria-busy={busy || undefined} onclick={onstart}>
-		<Icon name={planFirst ? "list-checks" : "play"} class="p-i sm" />{planFirst ? "Plan" : "Start"} with {agentName(agent)}<span class="p-acct"> · {account}</span>
+	<button type="button" class={["p-btn sm", primary && "primary"]} disabled={busy} aria-busy={busy || undefined} aria-label={account ? `${what} · ${account}` : what} title={account ? `${what} · ${account}` : what} onclick={onstart}>
+		<Icon name={planFirst ? "list-checks" : "play"} class="p-i sm" /><span class="p-sw-text">{what}</span><span class="p-acct"> · {account}</span>
 	</button>
 	<button
 		bind:this={anchor}

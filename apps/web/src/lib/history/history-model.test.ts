@@ -39,7 +39,7 @@ describe("what a revert says", () => {
 		expect(revertWords({ sha: "abc1234def", mode: "restore" }).danger).toBe(true);
 	});
 	test("once done, says what changed and what was left", () => {
-		expect(revertDone({ sha: "abc1234def", mode: "file", path: "src/a.ts" }, { sha: "f00", skipped: 1 })).toBe("Reverted src/a.ts from abc1234 (1 part changed since were left)");
+		expect(revertDone({ sha: "abc1234def", mode: "file", path: "src/a.ts" }, { sha: "f00", skipped: 1 })).toBe("Reverted src/a.ts from abc1234 (1 part changed since was left)");
 		expect(revertDone({ sha: "abc1234def", mode: "revert" }, { sha: null })).toBe("Nothing changed: the project already reads that way.");
 	});
 });

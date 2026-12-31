@@ -4,6 +4,8 @@ export { default as AskButton } from "./objects/AskButton.svelte";
 export { default as BundleName } from "./objects/BundleName.svelte";
 export { default as ModelPicker } from "./objects/ModelPicker.svelte";
 export { default as ObjectChip } from "./objects/ObjectChip.svelte";
+export { default as HoverPreview, type HoverPreviewModel } from "./objects/HoverPreview.svelte";
+export { default as Backlinks, type BacklinkGroup, type BacklinkRow } from "./objects/Backlinks.svelte";
 export { default as ProjectTag } from "./objects/ProjectTag.svelte";
 export { default as RunCard } from "./objects/RunCard.svelte";
 export { default as StartWork } from "./objects/StartWork.svelte";

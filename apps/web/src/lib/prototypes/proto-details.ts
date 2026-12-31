@@ -4,7 +4,8 @@
  * inspector (Inside, Size, Edited). Pure: the page reads the manifest and the tree, these only count.
  */
 import type { ClipKind, ProtoClip, ProtoRound, ProtoTrack } from "@yard/shared/objects";
-import { formatSize, type RawTreeEntry } from "#lib/objects/raw.svelte.ts";
+import { formatBytes } from "@yard/shared";
+import type { RawTreeEntry } from "#lib/objects/raw.svelte.ts";
 
 export type KindFilter = "all" | ClipKind;
 
@@ -108,7 +109,7 @@ export function bundleSize(entries: readonly RawTreeEntry[]): BundleSize {
 		by.set(group, (by.get(group) ?? 0) + f.size);
 		if (f.mtimeMs !== undefined && (editedMs === null || f.mtimeMs > editedMs)) editedMs = f.mtimeMs;
 	}
-	const breakdown = [...by].toSorted((a, b) => b[1] - a[1]).map(([g, n]) => `${g} ${formatSize(n)}`).join(" · ");
+	const breakdown = [...by].toSorted((a, b) => b[1] - a[1]).map(([g, n]) => `${g} ${formatBytes(n)}`).join(" · ");
 	return { files: files.length, bytes, breakdown, editedMs };
 }
 

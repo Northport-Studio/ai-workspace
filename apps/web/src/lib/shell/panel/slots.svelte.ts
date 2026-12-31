@@ -69,9 +69,11 @@ export interface ChromeEntries {
 	head?: Snippet | null;
 	/** The git branch the page is on (a worktree, a repo), for the status bar. */
 	branch?: string | null;
+	/** The page's own name (a thread's, a run's), for a phone's top bar below an app's page; its object's title when unset. */
+	title?: string | null;
 }
 
-type Entries = Required<Omit<ChromeEntries, "head" | "branch">> & { head: Snippet | null; branch: string | null };
+type Entries = Required<Omit<ChromeEntries, "head" | "branch" | "title">> & { head: Snippet | null; branch: string | null; title: string | null };
 
 export class ChromeSlots {
 	#by = $state.raw<Record<string, Entries>>({});
@@ -105,6 +107,15 @@ export class ChromeSlots {
 		);
 	}
 
+	/** The last source's page title. */
+	get title(): string | null {
+		return (
+			Object.values(this.#by)
+				.map((e) => e.title)
+				.findLast((t) => !!t) ?? null
+		);
+	}
+
 	/** The last source's head part: one page fills the head at a time. */
 	get head(): Snippet | null {
 		return (
@@ -116,7 +127,7 @@ export class ChromeSlots {
 
 	/** Puts `source`'s entries in, in place of what it gave before. Returns the take-back. */
 	set(source: string, entries: ChromeEntries): () => void {
-		const mine: Entries = { actions: entries.actions ?? [], tabs: entries.tabs ?? [], items: entries.items ?? [], sections: entries.sections ?? [], foot: entries.foot ?? [], head: entries.head ?? null, branch: entries.branch ?? null };
+		const mine: Entries = { actions: entries.actions ?? [], tabs: entries.tabs ?? [], items: entries.items ?? [], sections: entries.sections ?? [], foot: entries.foot ?? [], head: entries.head ?? null, branch: entries.branch ?? null, title: entries.title ?? null };
 		this.#by = { ...this.#by, [source]: mine };
 		return () => {
 			if (this.#by[source] !== mine) return;

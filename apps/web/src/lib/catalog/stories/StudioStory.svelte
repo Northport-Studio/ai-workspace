@@ -1,20 +1,20 @@
 <script lang="ts">
 	import StudioPage from "../../../../../../mods/studio/lib/StudioPage.svelte";
 	import { StudioState } from "../../../../../../mods/studio/lib/studio.svelte.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import type { LibraryFilter, StudioTab } from "#lib/studio/studio.ts";
 	import { BRIEF, ENTITIES, PROJECTS } from "./StudioData.ts";
 
 	/*
 	 * The Studio page (O36) on each tab, drawn from fixtures: nothing is fetched. A minimal session stands in for the
-	 * workspace's: the page only pins its chat, asks for file URLs (none, so posters draw their tinted tile) and reads
+	 * project's: the page only asks for file URLs (none, so posters draw their tinted tile) and reads
 	 * the projects.
 	 */
 	// `page`, not `tab`: the catalog's own `?tab=` picks canvas, states or docs.
 	let { page = "pipeline", filter = "all", open = false, state = "ready", canEdit = true }: { page?: string; filter?: string; open?: boolean; state?: string; canEdit?: boolean } = $props();
 
 	function model(): StudioState {
-		const session = { chatPin: null, canEdit, fileUrl: () => "", containers: PROJECTS, workspace: { id: "ws_demo", name: "Lantern Games" }, setView: () => {} } as unknown as WorkspaceSession;
+		const session = { canEdit, fileUrl: () => "", runs: PROJECTS, project: { id: "ws_demo", name: "Lantern Games" }, setView: () => {} } as unknown as ProjectContext;
 		const s = new StudioState(session, "studio");
 		// Set directly, not with setTab: the Library's tab would run its outdated check against the API.
 		s.tab = page as StudioTab;

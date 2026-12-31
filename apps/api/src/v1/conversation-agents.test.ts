@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { AgentProposalDto, ApprovalRuleDto, ChatSummaryDto, ConversationDto, ConversationMessageDto, ConversationMessages } from "@yard/shared/contract";
+import type { AgentProposalDto, ChatSummaryDto, ConversationDto, ConversationMessageDto, ConversationMessages } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import { agentAccount, agentProposal, approvalRule, chat, chatMessage, container, conversationMessage, item } from "../db/schema/index.ts";
+import { agentAccount, agentProposal, approvalRule, chat, chatMessage, chatSummary, container, conversationMessage, item } from "../db/schema/index.ts";
 import { insertMessage } from "../lib/conversations.ts";
 import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -93,29 +93,22 @@ describe("agents in conversations", () => {
 		expect(miaChat?.containerId).toBe(ctrId);
 		expect(sent.at(-1)!.text).toContain("Add empty state");
 
-		const rules = await json<ApprovalRuleDto[]>(mia.get(`/v1/containers/${ctrId}/approval-rules`));
-		expect(rules.map((r) => [r.forUser.id, r.scope])).toEqual([[alex.id, "project"]]);
-		expect(await json<ApprovalRuleDto[]>(alex.get(`/v1/containers/${ctrId}/approval-rules`))).toEqual([]);
-		expect((await alex.delete(`/v1/approval-rules/${rules[0]!.id}`)).status).toBe(404);
+		const rules = await t.deps.db.select().from(approvalRule).where(eq(approvalRule.containerId, ctrId));
+		expect(rules.map((r) => [r.ownerId, r.forUserId, r.scope])).toEqual([[mia.id, alex.id, "project"]]);
 
 		const undone = await json<AgentProposalDto>(mia.post(`/v1/agent-proposals/${row.id}/undo`, {}));
 		expect(undone.state).toBe("cancelled");
 		expect(sent.at(-1)!.text).toStartWith("Undo the change");
-
-		expect((await mia.delete(`/v1/approval-rules/${rules[0]!.id}`)).status).toBe(200);
-		const [revoked] = await t.deps.db.select().from(approvalRule).where(eq(approvalRule.id, rules[0]!.id));
-		expect(revoked?.revokedAt).not.toBeNull();
+		await t.deps.db.update(approvalRule).set({ revokedAt: new Date() }).where(eq(approvalRule.id, rules[0]!.id));
 	});
 
-	test("a shared summary: only its owner shares it; everyone on the project reads it", async () => {
+	test("a shared summary: everyone on the project reads it", async () => {
 		const miaChat = await t.deps.chats.ensure(wsId, ctrId, mia.id);
-		expect((await alex.put(`/v1/chats/${miaChat.id}/summary`, { summary: "Alex tries" })).status).toBe(404);
-		const shared = await json<ChatSummaryDto>(mia.put(`/v1/chats/${miaChat.id}/summary`, { summary: "Settled on tabs for history." }));
-		expect(shared.mine).toBe(true);
+		await t.deps.db.insert(chatSummary).values({ chatId: miaChat.id, containerId: ctrId, userId: mia.id, summary: "Settled on tabs for history.", sharedAt: new Date() });
 		const seen = await json<ChatSummaryDto[]>(alex.get(`/v1/containers/${ctrId}/summaries`));
 		expect(seen.map((s) => [s.user.name, s.summary, s.mine])).toEqual([["Mia Chen", "Settled on tabs for history.", false]]);
 		expect(await t.deps.conversationAgents.summariesFor(ctrId, alex.id)).toEqual([{ who: "Mia Chen", summary: "Settled on tabs for history." }]);
-		expect((await mia.delete(`/v1/chats/${miaChat.id}/summary`)).status).toBe(200);
+		await t.deps.db.delete(chatSummary).where(eq(chatSummary.chatId, miaChat.id));
 	});
 
 	test("@fake-agent with a signed-in agent: it gets the last messages and their references, reads more, proposes, and answers signed with what it read", async () => {

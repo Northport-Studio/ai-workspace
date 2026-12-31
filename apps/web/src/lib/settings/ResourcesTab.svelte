@@ -3,7 +3,7 @@
 	/* Resources: what the containers use right now, where the disk goes, and the limits each container gets. */
 	import { tick, untrack } from "svelte";
 	import { Banner, Button, EmptyState, LimitField, Meter, SettingsSection, Sparkline, StackedBar, StatTile, UsageRow, type LimitPreset } from "@yard/shared/ui";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { bytes, cores, percent } from "./format.ts";
 	import type { ResourcesState } from "./resources.svelte.ts";
@@ -13,7 +13,7 @@
 	import RunnerQueueList from "#lib/runners/RunnerQueueList.svelte";
 
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		resources: ResourcesState;
 		runner: RunnerSettings;
 		/** This workspace's agent turns on its runner. */

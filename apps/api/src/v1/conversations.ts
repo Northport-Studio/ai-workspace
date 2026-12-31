@@ -1,20 +1,18 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { AddMembersBody, AgentProposalDto, ApprovalRuleDto, ChatSummaryDto, DecideProposalBody, EditProposalBody, ShareSummaryBody, ConversationDto, ConversationMessageDto, ConversationMessages, CreateConversationBody, EditMessageBody, InboxDto, MarkReadBody, MessageFiles, messageUploadDir, Ok, PostMessageBody, ReactBody } from "@yard/shared/contract";
+import { AgentProposalDto, ChatSummaryDto, DecideProposalBody, EditProposalBody, ConversationDto, ConversationMessageDto, ConversationMessages, CreateConversationBody, EditMessageBody, InboxDto, MarkReadBody, MessageFiles, messageUploadDir, Ok, PostMessageBody, ReactBody } from "@yard/shared/contract";
 import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { agentProposal, approvalRule, chat, chatSummary, container, comment, commentThread, conversation, conversationMember, conversationMessage, conversationReaction, entityLink, searchDocument, user } from "../db/schema/index.ts";
+import { agentProposal, chatSummary, container, comment, commentThread, conversation, conversationMember, conversationMessage, conversationReaction, entityLink, searchDocument, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { conversationDtos, itemConversation, messageDtos, messageWritten, nextSeq, projectConversation, projectWide, publishToMembers, readableConversation, registerConversationGuards, reindexVisibility, type ConversationRow, type MessageRow } from "../lib/conversations.ts";
+import { conversationDtos, itemConversation, messageDtos, messageWritten, nextSeq, projectConversation, projectWide, readableConversation, registerConversationGuards, type ConversationRow, type MessageRow } from "../lib/conversations.ts";
 import { entityChanged } from "../lib/entities/systems.ts";
 import { visibleKeys } from "../lib/links.ts";
-import { summaryPrompt } from "../lib/chat/prompt.ts";
-import { askOnce } from "../lib/one-shot.ts";
 import { likeContains } from "../lib/search.ts";
 import { proposalsOfMessages } from "../lib/proposals.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireLive, requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
+import { requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
 import { itemAccess } from "./items.ts";
 
 const tags = ["conversations"];
@@ -50,7 +48,6 @@ const edit = createRoute({ method: "patch", path: "/conversation-messages/{id}",
 const remove = createRoute({ method: "delete", path: "/conversation-messages/{id}", tags, summary: "Delete a message (its author): it keeps its place, not its text", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const react = createRoute({ method: "post", path: "/conversation-messages/{id}/reactions", tags, summary: "Add my reaction, or take it back", request: { params: IdParam, body: jsonBody(ReactBody) }, responses: { 200: jsonRes(ConversationMessageDto), ...errorResponses } });
 const read = createRoute({ method: "post", path: "/conversations/{id}/read", tags, summary: "Mark read up to a message", request: { params: IdParam, body: jsonBody(MarkReadBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const addMembers = createRoute({ method: "post", path: "/conversations/{id}/members", tags, summary: "Add people to a channel", request: { params: IdParam, body: jsonBody(AddMembersBody) }, responses: { 200: jsonRes(ConversationDto), ...errorResponses } });
 const ofProject = createRoute({ method: "get", path: "/containers/{id}/conversation", tags, summary: "A project's shared conversation, made the first time it is asked for", request: { params: IdParam }, responses: { 200: jsonRes(ConversationDto), ...errorResponses } });
 const ProposalParam = z.object({ id: z.string() });
 const proposalRes = { 200: jsonRes(AgentProposalDto), ...errorResponses };
@@ -59,13 +56,8 @@ const confirmProposal = createRoute({ method: "post", path: "/agent-proposals/{i
 const cancelProposal = createRoute({ method: "post", path: "/agent-proposals/{id}/cancel", tags, summary: "Cancel a proposal (the person who asked for it); it stays as a one-line note", request: { params: ProposalParam }, responses: proposalRes });
 const decideProposal = createRoute({ method: "post", path: "/agent-proposals/{id}/decide", tags, summary: "Approve or decline a suggested change to my project, maybe with a standing rule", request: { params: ProposalParam, body: jsonBody(DecideProposalBody) }, responses: proposalRes });
 const undoProposal = createRoute({ method: "post", path: "/agent-proposals/{id}/undo", tags, summary: "Undo an applied change to my project", request: { params: ProposalParam }, responses: proposalRes });
-const listRules = createRoute({ method: "get", path: "/containers/{id}/approval-rules", tags, summary: "My standing approval rules on a project I own", request: { params: IdParam }, responses: { 200: jsonRes(z.array(ApprovalRuleDto)), ...errorResponses } });
-const removeRule = createRoute({ method: "delete", path: "/approval-rules/{id}", tags, summary: "Remove one of my approval rules: that person's changes ask again", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const ofItem = createRoute({ method: "get", path: "/items/{id}/conversation", tags, summary: "An item's people conversation (everyone who can see its project), made the first time it is asked for", request: { params: IdParam }, responses: { 200: jsonRes(ConversationDto), ...errorResponses } });
 const listSummaries = createRoute({ method: "get", path: "/containers/{id}/summaries", tags, summary: "Summaries people shared of their agent sessions on a project", request: { params: IdParam }, responses: { 200: jsonRes(z.array(ChatSummaryDto)), ...errorResponses } });
-const shareSummary = createRoute({ method: "put", path: "/chats/{id}/summary", tags, summary: "Share a summary of my agent session with the project (the session itself stays private)", request: { params: IdParam, body: jsonBody(ShareSummaryBody) }, responses: { 200: jsonRes(ChatSummaryDto), ...errorResponses } });
-const unshareSummary = createRoute({ method: "delete", path: "/chats/{id}/summary", tags, summary: "Stop sharing my session's summary", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const draftSummary = createRoute({ method: "post", path: "/chats/{id}/summary/draft", tags, summary: "A draft summary of my agent session, for me to edit before sharing", request: { params: IdParam }, responses: { 200: jsonRes(ShareSummaryBody), ...errorResponses } });
 const files = createRoute({ method: "get", path: "/workspaces/{ws}/message-files", tags, summary: "Files sent in the conversations I can read, newest first", request: { params: WsParam }, responses: { 200: jsonRes(MessageFiles), ...errorResponses } });
 const inbox = createRoute({
 	method: "get",
@@ -297,24 +289,6 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ ok: true as const }, 200);
 	});
 
-	v1.openapi(addMembers, async (c) => {
-		const { conv, scope } = await open(c, c.req.valid("param").id);
-		if (conv.kind !== "channel") throw new RequestError(409, "not_a_channel", "People are added to channels; start a new direct message instead.");
-		const people = [...new Set(c.req.valid("json").members)];
-		for (const userId of people) {
-			if (!(await workspaceAccess(db, userId, conv.workspaceId))) throw new RequestError(400, "not_a_member", "Everyone in a conversation must be in the workspace.");
-		}
-		await db
-			.insert(conversationMember)
-			.values(people.map((userId) => ({ conversationId: conv.id, userId })))
-			.onConflictDoNothing();
-		await reindexVisibility(db, conv);
-		// Its entity is narrowed to its members: the new ones find it in search now.
-		await entityChanged(deps, { workspaceId: conv.workspaceId, id: `conversation:${conv.id}`, event: "component.set" });
-		await publishToMembers(deps, conv, "conversation.changed", () => ({ conversationId: conv.id }));
-		return c.json(await dto(conv, scope.auth.user.id), 200);
-	});
-
 	v1.openapi(ofProject, async (c) => {
 		const row = await deps.containers.byId(c.req.valid("param").id);
 		if (!row) throw notFound("container_not_found");
@@ -399,30 +373,6 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		return { row, scope };
 	}
 
-	v1.openapi(listRules, async (c) => {
-		const { row, scope } = await openProject(c, c.req.valid("param").id);
-		const me = scope.auth.user.id;
-		const rules = await db
-			.select({ id: approvalRule.id, containerId: approvalRule.containerId, forUserId: approvalRule.forUserId, name: user.name, scope: approvalRule.scope, threadRootId: approvalRule.threadRootId, createdAt: approvalRule.createdAt })
-			.from(approvalRule)
-			.innerJoin(user, eq(user.id, approvalRule.forUserId))
-			.where(and(eq(approvalRule.containerId, row.id), eq(approvalRule.ownerId, me), isNull(approvalRule.revokedAt)))
-			.orderBy(desc(approvalRule.createdAt));
-		return c.json(rules.map((r) => ({ id: r.id, containerId: r.containerId, forUser: { id: r.forUserId, name: r.name, image: null }, scope: r.scope, threadRootId: r.threadRootId, createdAt: r.createdAt.toISOString() })), 200);
-	});
-
-	v1.openapi(removeRule, async (c) => {
-		const [rule] = await db.select().from(approvalRule).where(eq(approvalRule.id, c.req.valid("param").id));
-		if (!rule) throw notFound("rule_not_found");
-		const { scope } = await openProject(c, rule.containerId).catch((err) => {
-			if (err instanceof RequestError && err.status === 404) throw notFound("rule_not_found");
-			throw err;
-		});
-		if (rule.ownerId !== scope.auth.user.id) throw notFound("rule_not_found");
-		await db.update(approvalRule).set({ revokedAt: new Date() }).where(eq(approvalRule.id, rule.id));
-		return c.json({ ok: true as const }, 200);
-	});
-
 	v1.openapi(listSummaries, async (c) => {
 		const { row, scope } = await openProject(c, c.req.valid("param").id);
 		const rows = await db
@@ -435,44 +385,6 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	const summaryDto = (r: { chatId: string; containerId: string; userId: string; name: string; summary: string; sharedAt: Date }, me: string) => ({ chatId: r.chatId, containerId: r.containerId, user: { id: r.userId, name: r.name, image: null }, summary: r.summary, sharedAt: r.sharedAt.toISOString(), mine: r.userId === me });
-
-	/** My own chat of a project: sessions stay private, so anyone else's is a 404. */
-	async function openOwnChat(c: Context<AppEnv>, id: string) {
-		const [row] = await db.select().from(chat).where(eq(chat.id, id));
-		if (!row) throw notFound("chat_not_found");
-		const scope = await requireWorkspace(c, row.workspaceId).catch((err) => {
-			if (err instanceof RequestError && err.status === 404) throw notFound("chat_not_found");
-			throw err;
-		});
-		if (row.userId !== scope.auth.user.id) throw notFound("chat_not_found");
-		if (!row.containerId) throw new RequestError(409, "not_a_project_chat", "Only a project's chat can share a summary with the project.");
-		return { row, containerId: row.containerId, scope };
-	}
-
-	v1.openapi(shareSummary, async (c) => {
-		const { row, containerId, scope } = await openOwnChat(c, c.req.valid("param").id);
-		const { summary } = c.req.valid("json");
-		const [saved] = await db
-			.insert(chatSummary)
-			.values({ chatId: row.id, containerId, userId: scope.auth.user.id, summary, sharedAt: new Date() })
-			.onConflictDoUpdate({ target: chatSummary.chatId, set: { summary, sharedAt: new Date() } })
-			.returning();
-		return c.json(summaryDto({ ...saved!, name: scope.auth.user.name }, scope.auth.user.id), 200);
-	});
-
-	v1.openapi(unshareSummary, async (c) => {
-		const { row } = await openOwnChat(c, c.req.valid("param").id);
-		await db.delete(chatSummary).where(eq(chatSummary.chatId, row.id));
-		return c.json({ ok: true as const }, 200);
-	});
-
-	v1.openapi(draftSummary, async (c) => {
-		const { row, scope } = await openOwnChat(c, c.req.valid("param").id);
-		const runnerId = requireLive(scope, (id) => deps.links.isOnline(id));
-		await deps.limiter.hit(`summary:${scope.auth.user.id}`, { max: 10, windowMs: 60_000 });
-		const answer = await askOnce(deps, { runnerId, workspaceId: row.workspaceId, userId: scope.auth.user.id, prompt: summaryPrompt(await deps.chats.transcript(row)), timeoutMs: 180_000 });
-		return c.json({ summary: answer.text.trim().slice(0, 20_000) }, 200);
-	});
 
 	v1.openapi(files, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);

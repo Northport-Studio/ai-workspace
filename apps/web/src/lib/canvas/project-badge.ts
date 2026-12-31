@@ -2,6 +2,7 @@
  * The badge a workspace block wears for the projects that link it. Plain logic, decided from the projects alone, so it
  * can be tested on its own.
  */
+import { plural } from "@yard/shared";
 import type { CanvasProject } from "./host.ts";
 
 /** How much of a project's title a `Done in "…"` badge spells out. */
@@ -29,7 +30,7 @@ export function projectBadge(blockId: string, projects: readonly BadgeProject[],
 	const linking = projects.filter((project) => ids.some((id) => project.links.includes(id)));
 	const active = linking.filter((project) => project.state === "active");
 	if (active.length > 0) {
-		return { text: `In ${active.length} project${active.length > 1 ? "s" : ""}`, tone: "accent", title: `Linked into ${active.map((project) => `"${project.title}"`).join(", ")}` };
+		return { text: `In ${plural(active.length, "project")}`, tone: "accent", title: `Linked into ${active.map((project) => `"${project.title}"`).join(", ")}` };
 	}
 	if (linking.length === 0) return undefined;
 	const title = `Done in ${linking.map((project) => `"${project.title}" (${project.statusLabel})`).join(", ")}`;

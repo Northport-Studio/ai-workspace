@@ -14,15 +14,15 @@
 	import { MiniBoard } from "#lib/container/mini-board.svelte.ts";
 	import { pickerCanvas } from "#lib/container/picker-canvas.ts";
 	import { BLOCK_KIND } from "#lib/container/project-page.ts";
-	import { blockIcon } from "#lib/library/library.svelte.ts";
+	import { blockIcon } from "#lib/library/block-chip.ts";
 	import { placeName, tabName } from "#lib/format/sheets.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import { intersects, WHOLE_THINGS, type ContextChoice, type WholeThing } from "./context-dialog.svelte.ts";
 	import type { WorkRef } from "@yard/shared/ui";
 	import { blockRef } from "./context-ref.ts";
 
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		choice: ContextChoice;
 		query: string;
 		onlySelected: boolean;
@@ -51,7 +51,7 @@
 	const board = new MiniBoard();
 	$effect(() => {
 		void view;
-		void session.workspace;
+		void session.project;
 		return untrack(() => {
 			const close = choice.openCanvas((sheetId) => pickerCanvas(session, sheetId));
 			board.refit();

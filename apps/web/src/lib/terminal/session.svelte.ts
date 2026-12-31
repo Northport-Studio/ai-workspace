@@ -4,6 +4,7 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { WS_URL } from "#lib/env.ts";
 import { directFailed, directTicket } from "#lib/realtime/direct.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { xtermTheme } from "@yard/shared/ui/editor-themes.ts";
 import { appearance, themeVar } from "#lib/state/appearance.svelte.ts";
 import { TerminalClient } from "./client.ts";
@@ -37,27 +38,23 @@ export const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(na
 
 /** Puts text on the clipboard; where the browser refuses the async clipboard, the old copy command does it. */
 async function writeClipboard(text: string): Promise<boolean> {
+	if (await copyText(text)) return true;
+	const area = document.createElement("textarea");
+	area.value = text;
+	area.setAttribute("readonly", "");
+	area.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+	document.body.appendChild(area);
+	const focused = document.activeElement as HTMLElement | null;
+	area.select();
+	let ok = false;
 	try {
-		await navigator.clipboard.writeText(text);
-		return true;
+		ok = document.execCommand("copy");
 	} catch {
-		const area = document.createElement("textarea");
-		area.value = text;
-		area.setAttribute("readonly", "");
-		area.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
-		document.body.appendChild(area);
-		const focused = document.activeElement as HTMLElement | null;
-		area.select();
-		let ok = false;
-		try {
-			ok = document.execCommand("copy");
-		} catch {
-			ok = false;
-		}
-		area.remove();
-		focused?.focus();
-		return ok;
+		ok = false;
 	}
+	area.remove();
+	focused?.focus();
+	return ok;
 }
 
 /**

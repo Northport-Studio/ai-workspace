@@ -30,6 +30,7 @@
 	 * on the whole screen (`draft`, `oncomment`), when `oncomment` is given.
 	 */
 	import type { Snippet } from "svelte";
+	import { plural } from "../../src/format.ts";
 	import type { PasteTextRule } from "../app/composer/pasted-text.svelte.ts";
 	import Icon from "../Icon.svelte";
 	import Button from "../Button.svelte";
@@ -280,7 +281,7 @@
 {/snippet}
 
 {#snippet actions()}
-	<button type="button" aria-expanded={commentsOpen} aria-label={comments ? `${comments} comment${comments === 1 ? "" : "s"} on ${name}` : `Comment on ${name}`} class={["inline-flex h-8 flex-none items-center gap-1 rounded-(--r-2) border px-2 text-(length:--text-sm)/(--lh) font-medium", commentsOpen ? "border-accent-text bg-(--accent-soft) text-accent-text" : "border-line bg-transparent text-fg hover:bg-(--hover)"]} data-screen-comments-button={currentId} onclick={oncomments}><Icon name="message-square" size={14} />{comments || "+"}</button>
+	<button type="button" aria-expanded={commentsOpen} aria-label={comments ? `${plural(comments, "comment")} on ${name}` : `Comment on ${name}`} class={["inline-flex h-8 flex-none items-center gap-1 rounded-(--r-2) border px-2 text-(length:--text-sm)/(--lh) font-medium", commentsOpen ? "border-accent-text bg-(--accent-soft) text-accent-text" : "border-line bg-transparent text-fg hover:bg-(--hover)"]} data-screen-comments-button={currentId} onclick={oncomments}><Icon name="message-square" size={14} />{comments || "+"}</button>
 	<button type="button" aria-pressed={kept} disabled={!canEdit} title={kept ? "Kept: click to leave it out of the next round" : "Not kept: click to keep it"} class={["inline-flex h-8 flex-none items-center gap-1.5 rounded-(--r-2) border border-line bg-transparent px-2 text-(length:--text-sm)/(--lh) font-medium", kept ? "text-fg" : "text-(--text-2)", canEdit && "hover:bg-(--hover)"]} data-screen-kept={currentId} onclick={() => onkept(!kept)}>
 		{#if kept}<Icon name="check" size={14} class="text-ok-text" />Kept{:else}<Icon name="ban" size={14} />Not kept{/if}
 	</button>

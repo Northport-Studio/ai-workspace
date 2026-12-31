@@ -2,83 +2,27 @@ import { type LoadLevel, RequestError, slugify, type WorkspaceRole } from "@yard
 import { CONTROL_ERRORS } from "@yard/shared/protocol";
 import { docIdOf, parseAnyDocId } from "@yard/shared/doc";
 import type { Workspace } from "@yard/shared/contract";
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
-import { boxOomKill, container, docPending, githubInstallation, orgMember, runner, user, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { and, count, eq, inArray, lt, ne, or } from "drizzle-orm";
+import { container, docPending, githubInstallation, orgMember, runner, user, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { readQuickStart } from "./quick-start.ts";
 
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import { runnerKind, type WorkspaceRow } from "./workspace-scope.ts";
 import { liveSharesOf, revokeShares } from "./doc-share/shares.ts";
-import { requestedBy } from "./requested-by.ts";
 import { isSyncPeer } from "./sync-peers.ts";
+import { CopyInterrupted, interrupted, limitsDto, manifestDiff, MOVE_ATTEMPTS, MOVE_RECONNECT_WAIT_MS, provisionInput, SETUP_TIMEOUT_MS } from "./workspace-provision.ts";
+
+export { containerLimitsOf, limitsDto, limitsOf, manifestDiff, projectLimits, provisionInput, provisionParams, SETUP_STUCK_MS, SETUP_TIMEOUT_MS } from "./workspace-provision.ts";
+export { recentOomKills, withOomKills } from "./box-oom-kills.ts";
 
 /** How the error of a workspace its runner does not know starts; such a workspace turns ready again once the runner has it back. */
 const MISSING_ON_RUNNER = "This workspace's files are not on the computer";
 /** What that error said before runners were called computers: stored errors may still start with it. */
 const MISSING_ON_RUNNER_OLD = "This workspace's files are not on runner";
-/** How long a workspace may stay in setup on an online runner before it is failed with a reason. */
-export const SETUP_TIMEOUT_MS = 10 * 60_000;
-/** After this long in setup, owners are offered Retry and Reset files (the page says it takes longer than usual). */
-export const SETUP_STUCK_MS = 2 * 60_000;
-
 type RunnerRow = typeof runner.$inferSelect;
 
-/** How many times a move copies the home before it gives up, when a runner's link keeps dropping during the copy. */
-const MOVE_ATTEMPTS = 3;
-/** How long a move whose copy was cut short waits for both runners to be connected again. */
-const MOVE_RECONNECT_WAIT_MS = 15 * 60_000;
-
-/** A copy cut short because a runner's link dropped; nothing was wrong with the files. */
-class CopyInterrupted extends Error {}
-
-/** The copy or a call around it failed because a runner went away, not because of what it was asked: worth another try. */
-const interrupted = (err: unknown) => err instanceof CopyInterrupted || ["runner_offline", "timeout"].includes((err as { code?: string }).code ?? "");
-
-/** The paths whose entries differ between two manifests (see `workspace.manifest`), sorted, at most `limit`. */
-export function manifestDiff(source: string[], target: string[], limit = 50): string[] {
-	const pathOf = (entry: string) => {
-		const m = /^[dfl] ("(?:[^"\\]|\\.)*")/.exec(entry);
-		try {
-			return m ? (JSON.parse(m[1]!) as string) : entry;
-		} catch {
-			return entry;
-		}
-	};
-	const theirs = new Set(target);
-	const ours = new Set(source);
-	const paths = new Set<string>();
-	for (const e of source) if (!theirs.has(e)) paths.add(pathOf(e));
-	for (const e of target) if (!ours.has(e)) paths.add(pathOf(e));
-	return [...paths].sort().slice(0, limit);
-}
-
 const RESERVED = new Set(["settings", "runners", "new"]);
-
-export const limitsOf = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb" | "shmMb">) => ({ cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb });
-/** The limits as people see and set them: the runner's ceilings, and what check runs may borrow on top. */
-export const limitsDto = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb" | "checkMemoryMb" | "shmMb">) => ({ ...limitsOf(row), checkMemoryMb: row.checkMemoryMb });
-
-/** What a runner is told about a workspace: who it is for, whether it gets the GPU and Docker, its ceilings, and what its boxes call themselves. */
-export const provisionParams = (row: WorkspaceRow) => ({ workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu, kvm: row.useKvm, docker: row.useDocker, limits: limitsOf(row), hostname: row.slug.slice(0, 63) });
-
-/** A project's own limits for its box, as the contract shows them (null fields: the workspace's). */
-export const containerLimitsOf = (row: { limitCpus: number | null; limitMemoryMb: number | null; shmMb: number | null }) => ({ cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb });
-
-/** The open projects of a workspace whose box has limits of its own, by slug: what `workspace.provision` sends as `projects`. */
-export async function projectLimits(db: AppDeps["db"], workspaceId: string): Promise<Record<string, { cpus: number | null; memoryMb: number | null; shmMb: number | null }>> {
-	const rows = await db
-		.select({ slug: container.slug, limitCpus: container.limitCpus, limitMemoryMb: container.limitMemoryMb, shmMb: container.shmMb })
-		.from(container)
-		.where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt), or(isNotNull(container.limitCpus), isNotNull(container.limitMemoryMb), isNotNull(container.shmMb))));
-	return Object.fromEntries(rows.map((r) => [r.slug, containerLimitsOf(r)]));
-}
-
-/** `provisionParams` with the projects' own limits, read from the database. */
-export async function provisionInput(db: AppDeps["db"], row: WorkspaceRow) {
-	// Who made the workspace: a runner whose owner approves new workspaces on the machine shows the name.
-	return { ...provisionParams(row), projects: await projectLimits(db, row.id), ...(row.createdBy ? { requestedBy: await requestedBy(db, row.createdBy) } : {}) };
-}
 
 /** Everything about workspaces that is not an HTTP handler: DTOs, provisioning, and what runner events mean. */
 export class Workspaces {
@@ -875,34 +819,4 @@ export class Workspaces {
 			}
 		});
 	}
-}
-
-/**
- * Memory kills of the last day per box (`box_oom_kill`), to merge into what the runner measured: the count, and the
- * newest one's command. Keyed by project slug, `""` for the workspace's own box.
- */
-export async function recentOomKills(db: AppDeps["db"], workspaceId: string, projects: { id: string; slug: string }[], now = Date.now()): Promise<Map<string, { count: number; last: { command: string | null; at: string } }>> {
-	const rows = await db
-		.select({ containerId: boxOomKill.containerId, command: boxOomKill.command, at: boxOomKill.at })
-		.from(boxOomKill)
-		.where(and(eq(boxOomKill.workspaceId, workspaceId), gte(boxOomKill.at, new Date(now - 24 * 3600_000))))
-		.orderBy(desc(boxOomKill.at));
-	const slugOf = new Map(projects.map((p) => [p.id, p.slug]));
-	const out = new Map<string, { count: number; last: { command: string | null; at: string } }>();
-	for (const row of rows) {
-		const key = row.containerId ? slugOf.get(row.containerId) : "";
-		if (key === undefined) continue;
-		const seen = out.get(key);
-		if (seen) seen.count++;
-		else out.set(key, { count: 1, last: { command: row.command, at: row.at.toISOString() } });
-	}
-	return out;
-}
-
-/** The runner's boxes with the day's memory kills merged in. */
-export function withOomKills<B extends { container: string | null }>(boxes: B[], kills: Map<string, { count: number; last: { command: string | null; at: string } }>) {
-	return boxes.map((box) => {
-		const k = kills.get(box.container ?? "");
-		return { ...box, oomKills24h: k?.count ?? 0, lastOomKill: k?.last ?? null };
-	});
 }

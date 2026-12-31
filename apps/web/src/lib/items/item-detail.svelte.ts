@@ -10,6 +10,7 @@ import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import type { Item, Project } from "@yard/shared/contract";
 import { agentName } from "@yard/shared/ui";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { api, unwrap } from "#lib/api.ts";
 import type { AppsView } from "#lib/apps/apps.svelte.ts";
 import { canvasPage } from "#lib/canvas/canvas-page.svelte.ts";
@@ -271,12 +272,13 @@ export class ItemDetailState {
 	}
 
 	copyKey(): void {
-		void navigator.clipboard?.writeText(this.item.key).then(() => toast(`Copied ${this.item.key}`));
+		const key = this.item.key;
+		void copyText(key).then((ok) => (ok ? toast(`Copied ${key}`) : toast("Could not copy the key", "error")));
 	}
 
 	copyLink(): void {
 		const href = new URL(itemHref(this.input.org(), this.input.scope(), this.item.key), location.origin).href;
-		void navigator.clipboard?.writeText(href).then(() => toast("Copied the link"));
+		void copyText(href).then((ok) => (ok ? toast("Copied the link") : toast("Could not copy the link", "error")));
 	}
 
 	error(text: string): void {

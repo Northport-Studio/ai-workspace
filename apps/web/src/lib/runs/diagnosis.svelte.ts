@@ -6,7 +6,8 @@
  */
 import type { Run, RunDiagnosis, RunFixBody, RunFixResult } from "@yard/shared/contract";
 import { errorText } from "#lib/format/nav.ts";
-import { formatDuration, KIND_LABEL } from "./kpis.ts";
+import { formatDuration, plural } from "@yard/shared";
+import { KIND_LABEL } from "./kpis.ts";
 import type { RunApi } from "./runs-api.ts";
 
 export type FixKind = RunFixBody["kind"];
@@ -25,7 +26,7 @@ export function fixMessage(fix: Fix, result: RunFixResult | null, machine: strin
 /** The question "Explain" puts in Ask: the run, what failed and what the rules found. */
 export function explainText(run: Run, label: string): string {
 	const d = run.diagnosis;
-	const tests = run.testsFailed ? ` ${run.testsFailed} test${run.testsFailed === 1 ? "" : "s"} failed.` : "";
+	const tests = run.testsFailed ? ` ${plural(run.testsFailed, "test")} failed.` : "";
 	return [`Why did ${label} fail ("${run.title}", ${KIND_LABEL[run.kind].toLowerCase()})?${tests}`, d ? `Yard's diagnosis: ${d.text}` : null, "What should I do next?"].filter(Boolean).join("\n\n");
 }
 
@@ -79,7 +80,7 @@ export function weekSummaryText(w: WeekAggregate, scope: string): string {
 	const lines = [
 		`Summarise this week's runs in ${scope} for me: what went well, what failed and why, and what to fix first.`,
 		"",
-		`Last 7 days: ${w.total} runs, ${w.succeeded} succeeded, ${w.failed} failed${w.medianMs != null ? `, median ${formatDuration(w.medianMs)}` : ""}.`,
+		`Last 7 days: ${plural(w.total, "run")}, ${w.succeeded} succeeded, ${w.failed} failed${w.medianMs != null ? `, median ${formatDuration(w.medianMs)}` : ""}.`,
 		`By kind: ${w.byKind.map((k) => `${KIND_LABEL[k.kind]} ${k.total}${k.failed ? ` (${k.failed} failed)` : ""}`).join(", ")}.`,
 	];
 	if (w.causes.length) lines.push(`Diagnosed causes: ${w.causes.map((c) => `${c.cause} ×${c.count}`).join(", ")}.`);

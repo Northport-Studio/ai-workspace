@@ -17,7 +17,7 @@
 	import { moduleRoutes, matchRoute, routeRank } from "#lib/mods/modules.ts";
 	import { MODULES } from "#lib/mods/shipped.ts";
 	import FeatureOff from "#lib/mods/FeatureOff.svelte";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import type { ViewContext } from "./data.svelte.ts";
 	import type { RegisteredView, ViewRegistry } from "./registry.svelte.ts";
 	import ViewSlot from "./ViewSlot.svelte";
@@ -36,7 +36,7 @@
 		open: (ref: unknown) => void;
 		theme?: "light" | "dark";
 		/** The workspace, for what a page's frame opens in the app (the picker, the start box, a ticket's doc). */
-		session?: WorkspaceSession | null;
+		session?: ProjectContext | null;
 		/** "No page here". */
 		children: Snippet;
 	}

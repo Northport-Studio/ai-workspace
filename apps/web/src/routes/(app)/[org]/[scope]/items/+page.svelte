@@ -14,6 +14,7 @@
 	 * each opening its item's Changes tab (`views/conflicts.svelte.ts` over `#lib/conflicts`).
 	 */
 	import { onDestroy, untrack } from "svelte";
+	import { plural } from "@yard/shared";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ItemSummary } from "@yard/shared/contract";
@@ -129,6 +130,9 @@
 	let newButton = $state<HTMLElement | null>(null); // ui-state: New item's project picker anchor (all projects)
 	let newOpen = $state(false); // ui-state: the project picker is open
 	let sheetRow = $state<ItemSummary | null>(null); // ui-state: the phone's Start work sheet is for this row
+	let pageWidth = $state(0); // ui-state: measured size
+	/** A tablet or a narrow window: the view switch is its icons, so the title and New item fit beside it. */
+	const narrowBar = $derived(pageWidth > 0 && pageWidth < 900);
 
 	// W22: the projects of the scope's projects (one, or every one in `all`) and their merge queues.
 	const workProjects = $derived((project ? [project] : project === null ? scopes.projects : []).map((p) => ({ id: p.id, key: p.key ?? p.name, name: p.name })));
@@ -372,7 +376,7 @@
 
 <svelte:head><title>{view.id ? `${view.label} · ` : ""}Items</title></svelte:head>
 
-<div class="items-page" class:with-detail={!!openKey && !phone && listing} class:phone data-items-page={isAll ? "all" : shown}>
+<div class="items-page" class:with-detail={!!openKey && !phone && listing} class:phone data-items-page={isAll ? "all" : shown} bind:clientWidth={pageWidth}>
 	<PageShell title={isAll ? (view.id ? `${view.label} · All projects` : "All items") : view.id ? view.label : "Items"}>
 		{#snippet actions()}
 			{#if ready && phone}
@@ -381,7 +385,7 @@
 					{current.label}<Icon name="chevron-down" class="p-i" />
 				</Button>
 			{:else if ready}
-				<Segmented items={viewItems} value={viewValue} onchange={setShown} label="View" data-items-layout />
+				<Segmented items={viewItems} value={viewValue} onchange={setShown} label="View" compact={narrowBar} data-items-layout />
 			{/if}
 			{#if canCreate}
 				<Button variant="secondary" icon="plus" onclick={() => { if (cycleView || layout === "board") setShown("list"); list.adding = "planned"; }} data-items-new>{phone ? "New" : "New item"}</Button>
@@ -412,7 +416,7 @@
 				/>
 			</label>
 			{#if list.invalid.length}<span class="p-c3">Not understood: {list.invalid.join(", ")}</span>{/if}
-			<span class="p-c3 p-num count">{list.loaded ? `${list.total} item${list.total === 1 ? "" : "s"}` : ""}</span>
+			<span class="p-c3 p-num count">{list.loaded ? plural(list.total, "item") : ""}</span>
 			{#if layout === "list"}
 				<span bind:this={groupButton}>
 					<Button variant="ghost" size="sm" icon="layers" haspopup="menu" expanded={groupOpen} onclick={() => (groupOpen = !groupOpen)} data-items-group-by={list.groupBy}>

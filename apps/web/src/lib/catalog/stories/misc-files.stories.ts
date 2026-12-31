@@ -1,6 +1,5 @@
 import { defineStory } from "../story.ts";
 import MiscFiles from "./MiscFiles.svelte";
-import FilesMenuStory from "./FilesMenuStory.svelte";
 
 const section = "files";
 
@@ -21,33 +20,6 @@ export default [
 		presets: { Paper: {}, Dark: { tone: "dark" }, "Browse only": { browseOnly: true }, Folded: { folderOpen: false } },
 	}),
 	defineStory({
-		component: "FileTreeSection",
-		title: "FileTreeSection",
-		section,
-		note: "the column of the Files page: the workspace's own files, then its repositories with the branch each is read at; a repository says so while it lists or when it cannot",
-		render: MiscFiles,
-		surface: "paper",
-		argTypes: { repoState: { control: "select", options: ["listed", "cloning", "offline", "all"], label: "Repositories" }, empty: { control: "boolean", label: "No repositories" } },
-		args: { kind: "FileTreeSection", repoState: "listed", empty: false },
-		presets: { Listed: {}, Cloning: { repoState: "cloning" }, Offline: { repoState: "offline" }, "No repositories": { empty: true } },
-	}),
-	defineStory({
-		component: "RepoFileHead",
-		title: "RepoFileHead",
-		section,
-		note: "over a repository file on the Files page: where it is, its branch, that it is only read here; for a viewer without Add to canvas; in a narrow window with the button that opens the tree",
-		render: MiscFiles,
-		surface: "paper",
-		argTypes: {
-			repoState: { control: "select", options: ["short", "long"], label: "Path" },
-			viewer: { control: "boolean", label: "Viewer" },
-			narrow: { control: "boolean" },
-			adding: { control: "boolean" },
-		},
-		args: { kind: "RepoFileHead", repoState: "short", viewer: false, narrow: false, adding: false },
-		presets: { Default: {}, "Long path, adding": { repoState: "long", adding: true }, Viewer: { viewer: true }, Narrow: { narrow: true } },
-	}),
-	defineStory({
 		component: "FileFinder",
 		title: "FileFinder",
 		section,
@@ -57,45 +29,5 @@ export default [
 		argTypes: { finder: { control: "select", options: ["field", "palette"], label: "Variant" }, query: { control: "text" } },
 		args: { kind: "FileFinder", finder: "field", query: "read" },
 		presets: { Field: {}, Palette: { finder: "palette" }, Empty: { query: "" } },
-	}),
-	defineStory({
-		component: "FileDialog",
-		title: "FileDialog",
-		section,
-		note: "a file opened over the page: Preview or Edit, Unsaved and Save (⌘S), the facts beside it, and Use it: for what is open",
-		render: MiscFiles,
-		surface: "deep",
-		argTypes: {
-			open: { control: "action", target: "open", label: "Open" },
-			dialogMode: { control: "select", options: ["preview", "edit"], label: "Mode" },
-			dirty: { control: "boolean", label: "Unsaved" },
-		},
-		args: { kind: "FileDialog", open: false, dialogMode: "preview", dirty: false },
-	}),
-	defineStory({
-		component: "RepoMenu",
-		title: "RepoMenu",
-		section,
-		note: "the menu of a row of a repository on the Files page: read only, so open it on GitHub or copy its path; a file can go on the canvas, and the repository's own row can leave the workspace, for a person who may edit",
-		render: FilesMenuStory,
-		surface: "paper",
-		argTypes: {
-			open: { control: "action", target: "open", label: "Open" },
-			row: { control: "select", options: ["repo", "folder", "file"], label: "Row" },
-			canEdit: { control: "boolean", label: "May edit" },
-		},
-		args: { kind: "RepoMenu", open: false, row: "repo", canEdit: true },
-		presets: { Repository: {}, Folder: { row: "folder" }, File: { row: "file" }, Viewer: { row: "file", canEdit: false } },
-	}),
-	defineStory({
-		component: "FilesViewMenu",
-		title: "FilesViewMenu",
-		section,
-		note: "the ⋯ of a file tree's header: how the tree is shown (hidden files), a setting remembered on this browser; paper on the Files view, dark in the sidebar",
-		render: FilesMenuStory,
-		surface: "paper",
-		argTypes: { tone: { control: "select", options: ["paper", "dark"] }, showHidden: { control: "boolean", label: "Show hidden" } },
-		args: { kind: "FilesViewMenu", tone: "paper", showHidden: false },
-		presets: { Paper: {}, Dark: { tone: "dark" }, "Hidden shown": { showHidden: true } },
 	}),
 ];

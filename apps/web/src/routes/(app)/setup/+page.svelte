@@ -8,7 +8,7 @@
 	import { goto } from "$app/navigation";
 	import { AgentLoginPanel, Alert, AuthShell, Button, Card, Icon, Progress, Skeleton, Spinner, Status, TextField } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
-	import { copyText } from "#lib/format/nav.ts";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import { SETUP_STEPS, SetupWizard, STEP } from "#lib/state/setup.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import AgentLoginTerminal from "#lib/chat/AgentLoginTerminal.svelte";

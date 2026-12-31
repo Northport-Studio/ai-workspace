@@ -56,12 +56,13 @@ describe("the shell's commands", () => {
 		expect(registry.available("compose")).toBe(false);
 	});
 
-	test("no two commands of the table share a key", () => {
+	test("no two commands of the table share a key within one context (a canvas's ⌘Z is the canvas's)", () => {
 		const seen = new Map<string, string>();
 		for (const c of DEFAULT_COMMANDS)
 			for (const k of c.keys ?? []) {
-				expect(seen.get(k) ?? c.id).toBe(c.id);
-				seen.set(k, c.id);
+				const at = `${c.when ?? ""}|${k}`;
+				expect(seen.get(at) ?? c.id).toBe(c.id);
+				seen.set(at, c.id);
 			}
 	});
 });

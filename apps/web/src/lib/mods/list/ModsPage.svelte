@@ -4,6 +4,7 @@
 	 * see (integrations and custom additions; Yard's own parts are not mods), a list beside the selected one's panel. The head says how many are on and off and switches between all, the
 	 * org's and the person's own; chips filter by kind. Stateless: the route makes the list (`ModsListState`).
 	 */
+	import { plural } from "@yard/shared";
 	import type { ModSummary } from "@yard/shared/contract";
 	import { Alert, Button, EmptyState, Icon, Segmented, Skeleton } from "@yard/shared/ui";
 	import MakeModDialog from "../MakeModDialog.svelte";
@@ -109,7 +110,7 @@
 										<span class="p-kind sm k-auto"><Icon name="pencil" size="sm" class="p-i" /></span>
 										<span class="p-row-main"><span class="p-row-title p-ell">{mod.name}</span><span class="p-row-sub p-ell">{mod.summary}{mod.by ? ` · ${mod.by}` : ""}</span></span>
 										<span class={["p-badge", mod.status === "refining" ? "accent" : "warning"]}>{mod.status === "refining" ? "Sent back" : "Draft to review"}</span>
-										{#if mod.problems}<span class="p-badge danger">{mod.problems} problem{mod.problems === 1 ? "" : "s"}</span>{/if}
+										{#if mod.problems}<span class="p-badge danger">{plural(mod.problems, "problem")}</span>{/if}
 									</a>
 								</li>
 							{/each}

@@ -17,7 +17,7 @@
 	import { filesApi } from "#lib/files/client.ts";
 	import { saveFile } from "#lib/files/download.ts";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
-	import { copyText } from "#lib/format/nav.ts";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import { membersOf } from "#lib/library/doc-comments.svelte.ts";
 	import Lightbox from "#lib/photos/Lightbox.svelte";
 	import { LightboxState, photoName } from "#lib/photos/lightbox.svelte.ts";

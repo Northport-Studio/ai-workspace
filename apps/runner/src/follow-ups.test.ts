@@ -58,8 +58,9 @@ describe("deploy order", () => {
 			json: { title: "Two repos", instructions: "Two\n@@write atlas/a.md\na\n@@end\n@@write beta/b.md\nb\n@@end\n@@run cd atlas && git add -A && git commit -q -m a\n@@run cd beta && git add -A && git commit -q -m b", flow: "direct", repos: [{ repoId: atlasId, mode: "worktree" }, { repoId: betaId, mode: "worktree" }] },
 		});
 		await until(async () => (await container(made.id)).status === "done", 40_000, "the project to be done");
-		const ordered = await alex.json<Container>(`/v1/containers/${made.id}/repos/order`, { method: "PUT", json: { repos: ["beta", "atlas"] } });
-		expect(ordered.repos.map((r) => [r.slug, r.deployOrder])).toEqual([["beta", 1], ["atlas", 2]]);
+		// What `yard worktree order beta atlas` does in the box.
+		await stack.api.deps.containers.setRepoOrder((await stack.api.deps.containers.byId(made.id))!, ["beta", "atlas"]);
+		expect((await container(made.id)).repos.map((r) => [r.slug, r.deployOrder])).toEqual([["beta", 1], ["atlas", 2]]);
 		await alex.json(`/v1/workspaces/${wsId}/merge-queue`, { json: { containerIds: [made.id] } });
 		await until(async () => (await container(made.id)).repos.every((r) => r.pr?.state === "merged"), 40_000, "both to merge");
 		const merged = gh.pulls.filter((p) => p.head.startsWith(made.slug) || p.title === "Two repos");

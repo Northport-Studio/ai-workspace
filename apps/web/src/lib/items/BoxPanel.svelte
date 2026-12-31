@@ -4,7 +4,7 @@
 	 * of memory today (the kills the runner counted, with the last command that was stopped).
 	 */
 	import { Alert, Icon, Skeleton } from "@yard/shared/ui";
-	import { bytes } from "./format.ts";
+	import { formatBytes } from "@yard/shared";
 	import { boxNotice, type BoxUsage } from "./item.svelte.ts";
 
 	interface Props {
@@ -27,8 +27,8 @@
 			<span class={["dot", box.running ? "on" : "off"]} aria-hidden="true"></span>
 			<span>{box.running ? "Running" : "Stopped"}</span>
 			<span class="p-c3"><Icon name="cpu" class="p-i" /> CPU {box.cpuPercent != null ? `${Math.round(box.cpuPercent)}%` : "–"}</span>
-			<span class="p-c3" title={box.memPeakBytes != null ? `Peak ${bytes(box.memPeakBytes)}` : undefined}>
-				<Icon name="hard-drive" class="p-i" /> Memory {bytes(box.memBytes)}{box.memLimitBytes ? ` of ${bytes(box.memLimitBytes)}` : ""}
+			<span class="p-c3" title={box.memPeakBytes != null ? `Peak ${formatBytes(box.memPeakBytes)}` : undefined}>
+				<Icon name="hard-drive" class="p-i" /> Memory {formatBytes(box.memBytes, "–")}{box.memLimitBytes ? ` of ${formatBytes(box.memLimitBytes)}` : ""}
 			</span>
 			{#if memPct != null}<span class="meter" aria-hidden="true"><span style:width={`${memPct}%`} class:high={memPct > 90}></span></span>{/if}
 		</div>

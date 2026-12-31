@@ -1,7 +1,7 @@
 /**
  * The project sections that are still the old workspace settings' tabs (Repos, Agents, Resources, Processes,
  * Field access, Items, Automations, API keys): drawn on the settings page by the same tab components, over a
- * `WorkspaceSession` of the project this makes (a project's workspace has the project's slug), as the Canvas page does
+ * `ProjectContext` of the project this makes (a project's workspace has the project's slug), as the Canvas page does
  * (`#lib/canvas/canvas-page.svelte.ts`). The section's system; `ProjectTabSection.svelte` draws it.
  */
 import { untrack } from "svelte";
@@ -9,14 +9,14 @@ import { untrack } from "svelte";
 import { CrewState } from "#lib/crew/crew.svelte.ts";
 import { FieldAccessState } from "#lib/insights/field-access.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
-import { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { ProjectContext } from "#lib/project/project-context.svelte.ts";
 import { WorkspaceSettings } from "#lib/settings/settings.svelte.ts";
 import type { SettingsTab } from "#lib/settings/tabs.ts";
 import type { SectionContext, SectionSystemModule } from "../../registry.ts";
 
 export class ProjectTabSystem {
 	/** The project's session, once the project and the person are known. */
-	session = $state.raw<WorkspaceSession | null>(null);
+	session = $state.raw<ProjectContext | null>(null);
 	/** The tab's models, made once the session has its workspace. */
 	settings = $state.raw<WorkspaceSettings | null>(null);
 	crew = $state.raw<CrewState | null>(null);
@@ -31,7 +31,7 @@ export class ProjectTabSystem {
 	start(project: SectionContext["project"]): (() => void) | void {
 		const user = auth.user;
 		if (!project || !user) return;
-		const session = untrack(() => new WorkspaceSession(this.ctx.org, project.slug, user));
+		const session = untrack(() => new ProjectContext(this.ctx.org, project.slug, user));
 		this.session = session;
 		void session.init();
 		return () => {
@@ -48,7 +48,7 @@ export class ProjectTabSystem {
 	/** The models, made once the session read its workspace. */
 	ready(): void {
 		const session = this.session;
-		const id = session?.workspace?.id;
+		const id = session?.project?.id;
 		if (!session || !id || this.settings?.session === session) return;
 		untrack(() => {
 			this.settings = new WorkspaceSettings(session);

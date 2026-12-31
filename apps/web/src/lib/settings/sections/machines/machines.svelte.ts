@@ -4,13 +4,15 @@
  * Cloud backup strip, adding a machine with a one-time code, the keep list, and one machine's detail
  * (`?machine=<id>`). The section's system: its component is stateless.
  */
+import { plural } from "@yard/shared";
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import type { components } from "@yard/shared/client";
 import { isLowSpace, MACHINE_KEEP_DAYS, MACHINE_WARN_GB, type MachineStorageMode } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
-import { copyText, errorText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import type { OrgState } from "#lib/state/orgs.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -304,7 +306,7 @@ export class MachinesSystem {
 	saveKeep = async () => {
 		const m = this.keeping;
 		if (!m) return;
-		if (await this.#run("keep", () => unwrap(api.PUT("/v1/runners/{id}/keep", { params: { path: { id: m.id } }, body: { org: this.orgId, projectIds: this.keepPicked } })), `${m.name} keeps ${this.keepPicked.length} project${this.keepPicked.length === 1 ? "" : "s"} in full`)) this.keeping = null;
+		if (await this.#run("keep", () => unwrap(api.PUT("/v1/runners/{id}/keep", { params: { path: { id: m.id } }, body: { org: this.orgId, projectIds: this.keepPicked } })), `${m.name} keeps ${plural(this.keepPicked.length, "project")} in full`)) this.keeping = null;
 	};
 
 	confirmRemove = async () => {

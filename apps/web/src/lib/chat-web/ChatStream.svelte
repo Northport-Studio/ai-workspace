@@ -17,7 +17,8 @@
 	import RefHover from "#lib/shell/chip/RefHover.svelte";
 
 	import { agentHint, clock, composerPlaceholder, editLastKey, headTitle, isAgentDm, linkedRefs, searchSnippet, streamLines } from "./chat-model.ts";
-	import { messageFileSrc, type ChatSystem, type MessageStream } from "./chat.svelte.ts";
+	import type { ChatSystem } from "./chat.svelte.ts";
+	import { messageFileSrc, type MessageStream } from "./message-stream.svelte.ts";
 	import { messageActions } from "./message-actions.ts";
 	import { ChannelSearch } from "./channel-search.svelte.ts";
 	import type { Snippet } from "svelte";
@@ -118,7 +119,7 @@
 	}
 </script>
 
-<section class="p-chat stream" aria-label={headTitle(conv)} data-chat-stream={conv.id}>
+<section class="p-chat p-ld-main stream" aria-label={headTitle(conv)} data-chat-stream={conv.id}>
 	<ChannelHead
 		title={kind === "channel" ? headTitle(conv) : conv.name}
 		{kind}
@@ -411,8 +412,8 @@
 	.hint {
 		min-width: 0;
 	}
-	@media (max-width: 760px) {
-		/* The phone: the hint gives the model and Send their room. */
+	/* A narrow conversation (a phone, or beside an open thread): the hint gives the model and Send their room. */
+	@container p-ld-pane (max-width: 479px) {
 		.hint {
 			display: none;
 		}
@@ -455,14 +456,18 @@
 		gap: 12px;
 		padding: 4px 0 12px;
 	}
-	@media (max-width: 760px) {
-		/* The phone (W38): the conversation takes the screen; its head buttons are 44px tap targets. */
-		.stream :global([data-channel-head] .p-ib),
-		.stream :global([data-channel-head] .p-btn),
-		.stream :global(.p-composer .p-ib) {
-			min-width: 44px !important;
-			min-height: 44px !important;
-		}
+	/* The phone (W38): the conversation takes the screen; its head buttons are 44px tap targets. */
+	:global(.p-phone) .stream :global([data-channel-head] .p-ib),
+	:global(.p-phone) .stream :global([data-channel-head] .p-btn),
+	:global(.p-phone) .stream :global(.p-composer .p-ib) {
+		min-width: 44px !important;
+		min-height: 44px !important;
+	}
+	:global(.p-phone) .send {
+		padding: 0 8px calc(8px + env(safe-area-inset-bottom));
+	}
+	/* A narrow conversation (a phone, or beside an open thread). */
+	@container p-ld-pane (max-width: 479px) {
 		/* The title keeps the room: the members and Pinned are in ⋯ and the members popover's own row on a desktop. */
 		.stream :global([data-channel-head] .members),
 		.stream :global([data-channel-head] [data-pinned]),
@@ -474,9 +479,6 @@
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
-		}
-		.send {
-			padding: 0 8px calc(8px + env(safe-area-inset-bottom));
 		}
 		.intro {
 			padding: 12px 16px;

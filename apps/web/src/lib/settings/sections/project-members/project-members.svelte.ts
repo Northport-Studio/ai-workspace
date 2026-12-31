@@ -5,6 +5,7 @@
  * and admins always have full access, so their role here does not change. The section's system.
  */
 import { untrack } from "svelte";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { canChangeGrant, grantOptions, grantToast, grantValue } from "#lib/settings/access-tab.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import type { OrgState } from "#lib/state/orgs.svelte.ts";
@@ -101,8 +102,8 @@ export class ProjectMembersSystem {
 	copyInvite = async () => {
 		const url = this.share?.inviteUrl;
 		if (!url) return;
-		await navigator.clipboard?.writeText(url).catch(() => {});
-		toasts.show("Invite link copied");
+		if (await copyText(url)) toasts.show("Invite link copied");
+		else toasts.show("Could not copy the invite link", "error");
 	};
 }
 

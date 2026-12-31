@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { timeAgo } from "@yard/shared";
 	import { Count, Icon, Popover, Spinner } from "@yard/shared/ui";
 	import type { NotificationDto } from "#lib/state/notifications.svelte.ts";
 	import { BELL_ICON, groupNotifications, type BellGroup } from "./notify/bell.ts";
@@ -25,13 +26,6 @@
 	let anchor = $state<HTMLElement | null>(null);
 
 	const groups = $derived(groupNotifications(items));
-	const ago = (iso: string) => {
-		const min = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-		if (min < 1) return "now";
-		if (min < 60) return `${min}m`;
-		if (min < 60 * 24) return `${Math.round(min / 60)}h`;
-		return `${Math.round(min / 1440)}d`;
-	};
 
 	function pick(group: BellGroup) {
 		if (group.unreadIds.length) onread(group.unreadIds);
@@ -65,7 +59,7 @@
 						{#if group.body}<span class="p-row-sub">{group.body}</span>{/if}
 					</span>
 					{#if group.count > 1}<Count value={group.count} tone="muted" />{/if}
-					<span class="p-row-meta">{ago(group.createdAt)}</span>
+					<span class="p-row-meta">{timeAgo(group.createdAt, { round: Math.round, suffix: "", recent: "now" })}</span>
 					{#if group.unread}<span class="dot" aria-label="Unread"></span>{/if}
 				</button>
 			{/each}

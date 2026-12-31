@@ -162,7 +162,7 @@ describe("mods", () => {
 		const added = await json<ModRunResult>(run(mia, "checklist.add", { with: { title: "Pick a courier" }, approved: true }));
 		const itemId = (added.result as { id: string }).id;
 		// ⌘K asks /search; a result carries the mod's kind.
-		const found = (await json<SearchResults>(mia.get(`${base}/search?q=courier`))).results;
+		const found = (await json<SearchResults>(mia.get(`${base}/entities/search?q=courier`))).results;
 		expect(found.map((r) => [r.ref, r.kind])).toEqual([[itemId, "checklist.item"]]);
 		// Everything lists every kind of the store.
 		expect((await json<StoredEntityList>(mia.get(`${base}/entities?limit=200`))).entities.map((e) => e.id)).toContain(itemId);

@@ -4,6 +4,7 @@
 	import ModDetail from "#lib/mods/page/ModDetail.svelte";
 	import { ModRouteState } from "#lib/mods/page/mod-route.svelte.ts";
 	import { getShellState } from "#lib/shell/shell.svelte.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 
 	// One mod seen from the org's Mods (plan O32), in place. Mods are installed per project, so it is seen from one:
@@ -21,6 +22,7 @@
 	const route = new ModRouteState(page.params.org!, () => project, () => page.params.mod ?? "", () => container, () => page.url);
 	$effect(() => route.follow());
 	const canEdit = $derived(!!org.org && org.org.role !== "viewer");
+	pageChrome("mod", () => ({ title: route.model?.mod?.name ?? null }));
 </script>
 
 <svelte:head><title>{route.model?.mod?.name ?? "Mod"} · Mods · Yard</title></svelte:head>

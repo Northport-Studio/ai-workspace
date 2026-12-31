@@ -128,7 +128,7 @@ const NEVER: Rule[] = [
 	{ writes: true, path: "/v1/github/connections" },
 	// Connecting a mod's OAuth account stores a person's or the org's token (plan 16).
 	{ path: "/v1/workspaces/*/mods/*/oauth" },
-	{ path: "/v1/cli/login" },
+
 	// An inbox source holds the token a mail provider posts with (plan W, W30): created, rotated and removed in the app.
 	{ path: "/v1/orgs/*/inbox/sources" },
 	{ path: "/v1/inbox/sources" },

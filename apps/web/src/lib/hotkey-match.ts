@@ -1,7 +1,8 @@
 /**
- * The pure half of the hotkey registry (`hotkeys.svelte.ts`): which keys the
- * app binds, whether a key press is one of them, and how they are written
- * for people. No runes here, so it is unit-tested on its own.
+ * How one key combination is written and matched, under the command
+ * registry (`commands/keys.ts`, `commands/registry.svelte.ts`): which keys
+ * the app binds, whether a key press is one of them, and how they are
+ * written for people. No runes here, so it is unit-tested on its own.
  */
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -43,7 +44,6 @@ export const KEYS = {
 	open: "Enter",
 	delete: "Delete",
 	deselect: "Escape",
-	views: ["1", "2", "3", "4"],
 } as const;
 
 interface Combo {

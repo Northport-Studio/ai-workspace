@@ -16,9 +16,10 @@
 	import RunDetail from "#lib/automations/RunDetail.svelte";
 	import { RunDetailState } from "#lib/automations/run-detail.svelte.ts";
 	import { filesHref } from "#lib/files/listing.ts";
-	import { copyText } from "#lib/format/nav.ts";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import { sectionHref } from "#lib/settings/registry.ts";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { untrack } from "svelte";
 
@@ -71,6 +72,7 @@
 		const made = await detail.runAgain();
 		if (made) await goto(`/${org}/${scope}/automations/${automation}/runs/${made.id}`, { replace: false, reset: false } as never);
 	}
+	pageChrome("automation-run", () => ({ title: a?.title ? `${a.title} · Run` : null }));
 </script>
 
 <svelte:head><title>{a?.title ?? "Automation"} · Run · Yard</title></svelte:head>

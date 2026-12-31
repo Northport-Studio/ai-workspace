@@ -34,12 +34,5 @@ export function errorText(err: unknown): string {
 
 export const ROLE_LABEL: Record<OrgRole, string> = { owner: "Owner", admin: "Admin", member: "Member", viewer: "Viewer", guest: "Guest" };
 
-/** Copies text to the clipboard; false when the browser refuses (no permission, insecure context). */
-export async function copyText(text: string): Promise<boolean> {
-	try {
-		await navigator.clipboard.writeText(text);
-		return true;
-	} catch {
-		return false;
-	}
-}
+/** Moved to `@yard/shared/ui/dnd/clipboard.ts`; kept for `lib/files/files.svelte.ts` until its split re-points it. */
+export { copyText } from "@yard/shared/ui/dnd/clipboard.ts";

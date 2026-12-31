@@ -4,14 +4,13 @@ slug: tutorials/pointing-agents
 description: Give an agent exactly the context it needs: what the page shows, attachments and links in the composer, pins, your Agent context setting, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/lib/shell/panel/Ask.svelte
   - apps/web/src/lib/ask/ask-context.svelte.ts
   - apps/web/src/lib/composer/Composer.svelte
   - apps/web/src/lib/composer/triggers.ts
   - apps/web/src/lib/shell/Pinned.svelte
-  - apps/web/src/lib/files/FilesList.svelte
   - apps/web/src/lib/canvas/repo-block-menu.ts
   - apps/web/src/lib/code/RepoExplorer.svelte
   - apps/web/src/lib/settings/sections/agent-context/**

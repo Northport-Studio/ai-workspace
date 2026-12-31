@@ -6,7 +6,7 @@
  * this project. One instance per project, shared by everything that shows it.
  */
 import type { PreviewPort, PublishedPort, PublishOptions, PublishPortBody } from "@yard/shared/contract";
-import { copyText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { channels } from "@yard/shared/protocol";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";

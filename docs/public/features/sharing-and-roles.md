@@ -5,7 +5,7 @@ description: Organization and project roles, the People and Agents pages, guests
 section: How-to
 group: Work together
 order: 12
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - packages/shared/src/roles.ts
   - apps/api/src/lib/workspace-scope.ts
@@ -15,7 +15,6 @@ covers:
   - apps/web/src/lib/settings/sections/org-agents/**
   - apps/web/src/lib/settings/sections/org-general/**
   - apps/web/src/lib/share/**
-  - apps/web/src/lib/settings/AccessTab.svelte
   - apps/api/src/v1/workspaces.ts
   - apps/web/src/routes/(auth)/invite/**
   - apps/api/src/v1/invites.ts

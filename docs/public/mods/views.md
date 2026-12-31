@@ -5,7 +5,7 @@ description: Show a list, a chart, stat boxes, a drawing, a laid-out dashboard, 
 section: Reference
 group: Mods
 order: 4
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/lib/shell/mod-slots.svelte.ts
   - apps/web/src/lib/shell/chip/hover-views.ts
@@ -26,7 +26,7 @@ covers:
 A **view** is what a mod shows: a Jira issue list in the sidebar, a payouts chart on a project, a button that starts a project from the issues you picked. You write it as a small YAML or JSON tree. Yard draws it with its own components and design tokens, in light and dark, at any width.
 
 ```yaml
-# mods/jira/views/issue-list.yaml
+# views/issue-list.yaml, in a Jira mod's folder
 title: Issues from Jira
 slot: [sidebar.section, item.tab, doc.block]
 needs: [core.project.create]

@@ -10,7 +10,8 @@ import { ModSetupState } from "../mod-setup.svelte.ts";
 import { ModSwitchAsk } from "../switch-ask.svelte.ts";
 import { ModWebhooksState } from "../mod-webhooks.svelte.ts";
 import { ReportBrokenState } from "../report-broken.svelte.ts";
-import { MOD_TABS, ago, pipelinesOf, type ModTab, type Pipeline } from "./mod-page.ts";
+import { timeAgo } from "@yard/shared";
+import { MOD_TABS, pipelinesOf, type ModTab, type Pipeline } from "./mod-page.ts";
 
 export class ModPageState {
 	mod = $state.raw<ModDetail | null>(null);
@@ -104,7 +105,7 @@ export class ModPageState {
 	/** When it last ran, for the header. */
 	get lastRun(): { ago: string; ok: boolean } | null {
 		const newest = this.runs?.runs[0];
-		return newest ? { ago: ago(newest.createdAt), ok: newest.status !== "failed" } : null;
+		return newest ? { ago: timeAgo(newest.createdAt), ok: newest.status !== "failed" } : null;
 	}
 
 	/** Loads the mod. `pending`: it is still being made, and its editor is where it is. */

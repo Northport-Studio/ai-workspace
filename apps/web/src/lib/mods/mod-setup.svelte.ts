@@ -5,7 +5,7 @@
  */
 import type { ModReauthDto, ModRunResult, ModSetupAnswer, ModSetupDto, ModSetupStep, ModWebhookCreated, ModWebhookDto } from "@yard/shared/contract";
 import { answered, mappingRows } from "@yard/shared/mod";
-import { copyText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { nextAsk } from "./reauth.svelte.ts";

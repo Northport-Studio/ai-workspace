@@ -53,7 +53,7 @@
 	}
 </script>
 
-<section class="p-chat dm" aria-label={dm.title} data-agent-dm={dm.chatId}>
+<section class="p-chat p-ld-main dm" aria-label={dm.title} data-agent-dm={dm.chatId}>
 	<ChannelHead title={dm.title} kind="agent" description={dm.project ? `in ${dm.project.name}` : null} {onback}>
 		{#snippet actions()}
 			<button type="button" class="p-btn ghost sm" aria-haspopup="menu" onclick={(e) => ((historyAt = e.currentTarget), void dm.loadHistory())} data-agent-history><Icon name="history" size={14} /><span class="lbl">History</span></button>
@@ -318,17 +318,19 @@
 		display: block;
 		font-size: var(--text-sm);
 	}
-	@media (max-width: 760px) {
+	/* A narrow chat (a phone, or a narrow window): History and New keep only their icons. */
+	@container p-ld-pane (max-width: 479px) {
 		.lbl {
 			display: none;
 		}
-		.dm :global(.p-ib),
-		.dm :global(.p-btn) {
-			min-height: 44px;
-			min-width: 44px;
-		}
-		.send {
-			padding: 0 8px calc(8px + env(safe-area-inset-bottom));
-		}
+	}
+	/* The phone: 44px tap targets. */
+	:global(.p-phone) .dm :global(.p-ib),
+	:global(.p-phone) .dm :global(.p-btn) {
+		min-height: 44px;
+		min-width: 44px;
+	}
+	:global(.p-phone) .send {
+		padding: 0 8px calc(8px + env(safe-area-inset-bottom));
 	}
 </style>

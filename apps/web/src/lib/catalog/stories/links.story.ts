@@ -2,12 +2,8 @@ import { defineStory } from "../story.ts";
 import AttachPickerStory from "./AttachPickerStory.svelte";
 import LinkedPanelStory from "./LinkedPanelStory.svelte";
 import ReferenceCardStory from "./ReferenceCardStory.svelte";
-import StagedFileCardStory from "./StagedFileCardStory.svelte";
-import FileCardStory from "./FileCardStory.svelte";
-import ImageGalleryStory from "./ImageGalleryStory.svelte";
 import QuotedMessageStory from "./QuotedMessageStory.svelte";
 import MessageEmbedStory from "./MessageEmbedStory.svelte";
-import ReferencePickerStory from "./ReferencePickerStory.svelte";
 
 export default [
 	defineStory({
@@ -42,36 +38,6 @@ export default [
 		presets: { Cards: {}, Loading: { loading: true }, Missing: { missing: true } },
 	}),
 	defineStory({
-		component: "StagedFileCard",
-		title: "StagedFileCard",
-		section: "canvas",
-		note: "a file waiting in a message composer: its thumbnail or a PDF or table badge, a note (`Pasted · 412 KB`, `4 pages · 1.8 MB`), `Uploading · 62%` with a bar while it uploads, Remove, and Retry when it failed",
-		render: StagedFileCardStory,
-		argTypes: { error: { control: "boolean", label: "Failed upload" } },
-		args: { error: false },
-		presets: { Tray: {}, Failed: { error: true } },
-	}),
-	defineStory({
-		component: "FileCard",
-		title: "FileCard",
-		section: "canvas",
-		note: "a file sent in a message that is not a picture: its badge, name and note (`PDF · 12 pages · 6.4 MB`, `CSV · 1,204 rows · 84 KB`), Preview, Use in and Download",
-		render: FileCardStory,
-		argTypes: {},
-		args: {},
-		presets: { Files: {} },
-	}),
-	defineStory({
-		component: "ImageGallery",
-		title: "ImageGallery",
-		section: "canvas",
-		note: "several pictures of one message as a 2×2 grid, `+N` on the fourth for the rest, and `N images · Use all in` under it",
-		render: ImageGalleryStory,
-		argTypes: { count: { control: "number", label: "Pictures" } },
-		args: { count: 6 },
-		presets: { Six: {}, Four: { count: 4 }, Two: { count: 2 } },
-	}),
-	defineStory({
 		component: "QuotedMessage",
 		title: "QuotedMessage",
 		section: "canvas",
@@ -90,15 +56,5 @@ export default [
 		argTypes: { loading: { control: "boolean", label: "Loading" }, missing: { control: "boolean", label: "Not available" } },
 		args: { loading: false, missing: false },
 		presets: { Message: {}, Loading: { loading: true }, Missing: { missing: true } },
-	}),
-	defineStory({
-		component: "ReferencePicker",
-		title: "ReferencePicker",
-		section: "canvas",
-		note: "the `@` picker of a message: the query and its match count, tabs by kind with counts (Messages among them), matches grouped by kind with their status, a preview of the highlighted one with who can open it, and the keys (↵ insert, ⇧↵ insert as card, Tab next kind, Esc close)",
-		render: ReferencePickerStory,
-		argTypes: { empty: { control: "boolean", label: "Nothing matches" } },
-		args: { empty: false },
-		presets: { Matches: {}, Empty: { empty: true } },
 	}),
 ];

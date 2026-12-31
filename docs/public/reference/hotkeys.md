@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in the app's frame and its palette, on a canvas, in docs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/lib/commands/defaults.ts
   - apps/web/src/lib/commands/shell-commands.ts
@@ -12,14 +12,13 @@ covers:
   - apps/web/src/lib/commands/palette.svelte.ts
   - apps/web/src/lib/commands/CommandsRoot.svelte
   - apps/web/src/lib/commands/ShortcutsSheet.svelte
-  - apps/web/src/lib/hotkeys.svelte.ts
+  - apps/web/src/lib/commands/registry.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
   - apps/web/src/lib/canvas/gestures.ts
+  - apps/web/src/lib/canvas/canvas-keys.ts
   - apps/web/src/lib/canvas/toolbar.svelte.ts
   - apps/web/src/lib/editor/RichEditor.svelte
   - packages/shared/src/doc/schema.ts
-  - apps/web/src/lib/code/FileWorkbench.svelte
-  - apps/web/src/lib/workspace/StartBox.svelte
   - packages/shared/ui/app/Composer.svelte
   - apps/web/src/lib/terminal/session.svelte.ts
   - packages/shared/ui/app/FileDialog.svelte

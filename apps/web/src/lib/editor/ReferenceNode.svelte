@@ -24,9 +24,17 @@
 		screens?: { id: string; name: string; src: string }[];
 		/** One of the screens was pressed. */
 		onscreen?: (screenId: string) => void;
+		/** A few lines of it (a note's first lines, a link's description), on a card of its own line. */
+		text?: string;
+		/** A small picture in place of its icon (a link's picture, a prototype's first screen). */
+		thumb?: string;
+		/** Its state in a word or two, beside the title. */
+		status?: string;
 	}
 
-	let { kind, title, label, meta, src, missing = false, inline = false, compact = false, onopen, screens, onscreen }: Props = $props();
+	let { kind, title, label, meta, src, missing = false, inline = false, compact = false, onopen, screens, onscreen, text, thumb, status }: Props = $props();
+	let thumbFailed = $state<string | null>(null); // ui-state: the small picture's address that failed to load
+	const showThumb = $derived(!!thumb && !missing && thumbFailed !== thumb && kind !== "image");
 	const strip = $derived(!inline && !missing && !!screens?.length);
 
 	/** The address that failed to load, so a new address gets its own try. */
@@ -92,12 +100,54 @@
 			{/if}
 		{/snippet}
 		{#snippet leading()}
-			<span class={cx("grid flex-none place-items-center rounded-(--r-2) bg-(--hover) text-(--text-2)", compact ? "h-6 w-6" : "h-7 w-7")}>
-				<Icon name={REFERENCE_ICON[kind]} size={16} />
-			</span>
+			{#if showThumb && !compact}
+				<span class="thumb" data-reference-thumb><img src={thumb} alt="" draggable="false" loading="lazy" onerror={() => (thumbFailed = thumb ?? null)} /></span>
+			{:else}
+				<span class={cx("grid flex-none place-items-center rounded-(--r-2) bg-(--hover) text-(--text-2)", compact ? "h-6 w-6" : "h-7 w-7")}>
+					<Icon name={REFERENCE_ICON[kind]} size={16} />
+				</span>
+			{/if}
+		{/snippet}
+		{#snippet badges()}
+			{#if status && !compact}<span class="p-badge" data-reference-status>{status}</span>{/if}
+		{/snippet}
+		{#snippet details()}
+			{#if text && !compact && !missing}<span class="preview" data-reference-preview>{text}</span>{/if}
 		{/snippet}
 		{#snippet actions()}
 			{#if onopen && !missing}<Icon name="maximize-2" size={16} class="flex-none text-(--text-2)" />{/if}
 		{/snippet}
 	</Card>
 {/if}
+
+<style>
+	/* A few lines of what it points at, under its facts. */
+	.preview {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		overflow: hidden;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+		margin-top: 2px;
+		font-size: var(--text-sm);
+		line-height: var(--lh);
+		color: var(--text-2);
+	}
+	.thumb {
+		flex: none;
+		width: 56px;
+		height: 36px;
+		overflow: hidden;
+		border-radius: var(--r-2);
+		box-shadow: inset 0 0 0 1px var(--line);
+		background: var(--hover);
+	}
+	.thumb img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: top;
+	}
+</style>

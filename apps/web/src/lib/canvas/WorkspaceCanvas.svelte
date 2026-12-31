@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plural } from "@yard/shared";
 	import { EmptyState } from "@yard/shared/ui";
 	import { tick, untrack, type Snippet } from "svelte";
 	import { fade } from "svelte/transition";
@@ -34,7 +35,6 @@
 		REPO_CONNECT,
 		repoActions,
 		repoRows,
-		ShortcutSheet,
 		Spinner,
 		UploadDropzone,
 		ZoomControl,
@@ -51,7 +51,7 @@
 	import BoardSpecPanel from "./BoardSpecPanel.svelte";
 	import BoardPrototypes from "./BoardPrototypes.svelte";
 	import { SPEC_PANEL_WIDTH } from "./spec-blocks.svelte.ts";
-	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
+	import { formatKeys, KEYS } from "#lib/hotkey-match.ts";
 	import { snapGuides } from "./aids.svelte.ts";
 	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
 	import { toolbarOf, type AddKind } from "./toolbar.svelte.ts";
@@ -123,8 +123,6 @@
 	const docked = $derived(narrow && !canvas.host.container);
 	const overlay = $derived(!narrow && (width === 0 || width >= OVERLAY_MIN));
 
-	
-	const plural = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
 	/** Height of the offline pill while it shows: the "Nothing in view" pill goes under it. */
 	let offlineHeight = $state(0); // ui-state: measured size
 	/** Top centre, as the offline pill: beside the controls where there is room, under them where not. */
@@ -718,9 +716,6 @@
 	</Menu>
 {/if}
 
-{#if toolbar.hotkeys.sheetOpen}
-	<ShortcutSheet groups={toolbar.hotkeys.listing} onclose={() => (toolbar.hotkeys.sheetOpen = false)} />
-{/if}
 
 {#if canvas.linkDialogOpen}
 	<LinkDialog {canvas} />
@@ -876,7 +871,7 @@
 	{:else}
 	<ConfirmDialog
 		title={doomed.title ? `Delete "${doomed.title}"?` : `Delete ${doomed.ids.length} blocks?`}
-		body={`${linked > 0 ? `${linked === 1 ? "One item linked from the workspace only leaves" : `${linked} items linked from the workspace only leave`} this canvas. ` : ""}${doomed.inside > 0 ? `The ${plural(doomed.inside)} inside ${doomed.ids.length === 1 ? "it" : "them"} ${doomed.inside === 1 ? "goes" : "go"} too. ` : ""}Undo (${UNDO_KEYS}) brings ${doomed.ids.length === 1 && doomed.inside === 0 ? "it" : "them"} back, and the workspace history keeps every saved version.${canvas.host.releaseRepo && doomed.ids.some((id) => canvas.byId.get(id)?.type === "repo") ? ` ${doomed.ids.length === 1 ? "The repository" : "A repository"} only leaves the canvas: it stays connected to the organization.` : ""}`}
+		body={`${linked > 0 ? `${linked === 1 ? "One item linked from the workspace only leaves" : `${linked} items linked from the workspace only leave`} this canvas. ` : ""}${doomed.inside > 0 ? `The ${plural(doomed.inside, "block")} inside ${doomed.ids.length === 1 ? "it" : "them"} ${doomed.inside === 1 ? "goes" : "go"} too. ` : ""}Undo (${UNDO_KEYS}) brings ${doomed.ids.length === 1 && doomed.inside === 0 ? "it" : "them"} back, and the workspace history keeps every saved version.${canvas.host.releaseRepo && doomed.ids.some((id) => canvas.byId.get(id)?.type === "repo") ? ` ${doomed.ids.length === 1 ? "The repository" : "A repository"} only leaves the canvas: it stays connected to the organization.` : ""}`}
 		confirmLabel={deleteMonitors && doomed.monitors.length ? (doomed.monitors.length === 1 ? `Delete block and ${MONITOR_KINDS[doomed.monitors[0]!.type].noun}` : "Delete blocks and monitors") : "Delete"}
 		tone="danger"
 		onconfirm={() => canvas.confirmDelete(deleteMonitors)}
@@ -923,7 +918,7 @@
 	{@const inside = take.memberIds.length - take.ids.length}
 	<ConfirmDialog
 		title={take.title ? `Take "${take.title}" into the workspace?` : `Take ${take.ids.length} blocks into the workspace?`}
-		body={takeDialogBody(take.title ? (inside > 0 ? `The group and the ${plural(inside)} inside it are` : "It is") : inside > 0 ? `They, and the ${plural(inside)} inside ${take.groups === 1 ? "the group" : "the groups"}, are` : "They are", take.files, take.linked)}
+		body={takeDialogBody(take.title ? (inside > 0 ? `The group and the ${plural(inside, "block")} inside it are` : "It is") : inside > 0 ? `They, and the ${plural(inside, "block")} inside ${take.groups === 1 ? "the group" : "the groups"}, are` : "They are", take.files, take.linked)}
 		confirmLabel="Take into workspace"
 		busy={canvas.takeBusy}
 		onconfirm={() => void canvas.confirmTake()}

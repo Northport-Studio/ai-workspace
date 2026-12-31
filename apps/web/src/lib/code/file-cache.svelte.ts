@@ -36,41 +36,41 @@ const sizeOf = (file: CachedFile): number => 2 * (file.text.length + file.lines.
 class FileCache {
 	readonly #files = new SvelteMap<string, CachedFile>();
 	/** The workspace and root each cached key was read from, for refreshing. */
-	readonly #roots = new Map<string, { workspaceId: string; root: CodeRoot; path: string }>();
+	readonly #roots = new Map<string, { projectId: string; root: CodeRoot; path: string }>();
 	readonly #inFlight = new Set<string>();
 	readonly #lru = new Lru(LIMITS);
 	/** Workspaces whose `git.changed` events are being followed. Kept for the life of the tab: a handful at most. */
 	readonly #watched = new Set<string>();
 
-	#key(workspaceId: string, root: CodeRoot, path: string): string {
-		return `${workspaceId}\n${rootKey(root)}\n${path}`;
+	#key(projectId: string, root: CodeRoot, path: string): string {
+		return `${projectId}\n${rootKey(root)}\n${path}`;
 	}
 
 	/**
 	 * The file as it is known now. Read it in a `$derived`: it fills in when the request lands. `root` is the
 	 * repository's reference clone (`{ scope: "repo", repo }`) or a project's checkout of it (`worktree`).
 	 */
-	get(workspaceId: string, root: CodeRoot, path: string): CachedFile {
-		const key = this.#key(workspaceId, root, path);
+	get(projectId: string, root: CodeRoot, path: string): CachedFile {
+		const key = this.#key(projectId, root, path);
 		const hit = this.#files.get(key);
 		if (hit) {
 			this.#lru.touch(key);
 			return hit;
 		}
 		// Not in the map yet: start loading outside the current derivation.
-		queueMicrotask(() => void this.#load(workspaceId, root, path));
+		queueMicrotask(() => void this.#load(projectId, root, path));
 		return LOADING;
 	}
 
-	async #load(workspaceId: string, root: CodeRoot, path: string, refresh = false): Promise<void> {
-		const key = this.#key(workspaceId, root, path);
+	async #load(projectId: string, root: CodeRoot, path: string, refresh = false): Promise<void> {
+		const key = this.#key(projectId, root, path);
 		if (this.#inFlight.has(key) || (!refresh && this.#files.has(key))) return;
 		this.#inFlight.add(key);
-		this.#roots.set(key, { workspaceId, root, path });
-		this.#watch(workspaceId);
+		this.#roots.set(key, { projectId, root, path });
+		this.#watch(projectId);
 		if (!this.#files.has(key)) this.#store(key, LOADING);
 		try {
-			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: workspaceId }, query: { ...rootQuery(root), path } } }));
+			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: projectId }, query: { ...rootQuery(root), path } } }));
 			const lines = file.binary ? [] : await highlightLines(file.content, path);
 			this.#store(key, { status: "ready", lines, text: file.binary ? "" : file.content, binary: file.binary, truncated: file.truncated, error: null });
 		} catch (err) {
@@ -90,37 +90,37 @@ class FileCache {
 		}
 	}
 
-	#watch(workspaceId: string): void {
-		if (this.#watched.has(workspaceId)) return;
-		this.#watched.add(workspaceId);
+	#watch(projectId: string): void {
+		if (this.#watched.has(projectId)) return;
+		this.#watched.add(projectId);
 		hub.subscribe(
-			`ws:${workspaceId}`,
+			`ws:${projectId}`,
 			(event) => {
 				if (event.name !== "git.changed") return;
 				const payload = (event.payload ?? {}) as { container?: string | null; repo?: string | null };
-				this.refresh(workspaceId, payload.repo ?? null, payload.container ?? null);
+				this.refresh(projectId, payload.repo ?? null, payload.container ?? null);
 			},
 			// Back after the socket dropped: what changed meanwhile was never announced to this tab.
-			{ onReady: () => this.#refreshAll(workspaceId) },
+			{ onReady: () => this.#refreshAll(projectId) },
 		);
 	}
 
 	/** Loads again every cached file of a workspace, reference clones and projects' checkouts alike. */
-	#refreshAll(workspaceId: string): void {
+	#refreshAll(projectId: string): void {
 		const containers = new Set<string | null>();
-		for (const at of this.#roots.values()) if (at.workspaceId === workspaceId) containers.add(at.root.scope === "worktree" ? (at.root.container ?? null) : null);
-		for (const container of containers) this.refresh(workspaceId, null, container);
+		for (const at of this.#roots.values()) if (at.projectId === projectId) containers.add(at.root.scope === "worktree" ? (at.root.container ?? null) : null);
+		for (const container of containers) this.refresh(projectId, null, container);
 	}
 
 	/**
 	 * Loads again every cached file of a repo (all repos when `repo` is null): its reference clone, or with
 	 * `container` that project's checkout of it.
 	 */
-	refresh(workspaceId: string, repo: string | null, container: string | null = null): void {
+	refresh(projectId: string, repo: string | null, container: string | null = null): void {
 		for (const [key, at] of [...this.#roots]) {
-			if (at.workspaceId !== workspaceId || (repo !== null && at.root.repo !== repo)) continue;
+			if (at.projectId !== projectId || (repo !== null && at.root.repo !== repo)) continue;
 			if (container ? at.root.scope !== "worktree" || at.root.container !== container : at.root.scope !== "repo") continue;
-			if (this.#files.has(key)) void this.#load(at.workspaceId, at.root, at.path, true);
+			if (this.#files.has(key)) void this.#load(at.projectId, at.root, at.path, true);
 		}
 	}
 }

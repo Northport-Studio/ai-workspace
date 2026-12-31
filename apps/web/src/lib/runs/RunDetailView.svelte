@@ -8,7 +8,8 @@
 	import { Button, DiagnosisAlert, EmptyState, Icon, RunLog, RunMoveLine, RunStatusLabel, RunStepTimeline, Tabs, TestSummary } from "@yard/shared/ui";
 	import type { Snippet } from "svelte";
 	import { KIND_LABEL } from "./kpis.ts";
-	import { sizeText, type RunPage, type RunTab } from "./run.svelte.ts";
+	import { formatBytes } from "@yard/shared";
+	import type { RunPage, RunTab } from "./run.svelte.ts";
 
 	interface Props {
 		page: RunPage;
@@ -100,7 +101,7 @@
 								<li data-artifact={a.path}>
 									<Icon name={ICON[a.kind]} class="p-i sm" />
 									{#if open}<a class="p-link p-mono truncate" href={open} target="_blank" rel="noopener">{a.path}</a>{:else}<span class="p-mono truncate">{a.path}</span>{/if}
-									<span class="p-c3 p-num">{sizeText(a.size)}</span>
+									<span class="p-c3 p-num">{formatBytes(a.size)}</span>
 									{#if save}<Button variant="ghost" size="sm" icon="download" href={save} label="Download {a.path}" data-download={a.path}>Download</Button>{/if}
 								</li>
 							{/each}

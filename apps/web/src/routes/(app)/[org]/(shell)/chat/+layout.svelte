@@ -1,8 +1,9 @@
 <script lang="ts">
 	/*
 	 * The org's Chat (plan W36, spec 2.9): the list of channels, DMs and agents beside the open conversation (and its
-	 * thread). ⌥↑/⌥↓ walk the list (with ⇧, the unread ones only); Esc closes the thread. On a phone the list shows
-	 * first and a conversation takes the whole screen.
+	 * thread). ⌥↑/⌥↓ walk the list (with ⇧, the unread ones only); Esc closes the thread. Pane's list/detail
+	 * (`.p-ld`) fits them to the room Chat has: an open thread takes the list's place in a narrow window, and on a
+	 * phone the list shows first and a conversation takes the whole screen.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
@@ -14,6 +15,7 @@
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { writeText } from "@yard/shared/ui/dnd/clipboard.ts";
 
 	let { children } = $props();
 
@@ -29,7 +31,11 @@
 			people: () => orgs.members.map((m) => ({ id: m.userId, name: m.name })),
 			goto: (href, options) => void goto(href, { replaceState: options?.replaceState }),
 			notify: (text, tone) => void toasts.show(text, tone),
-			copy: (text) => navigator.clipboard.writeText(text),
+			copy: (text) =>
+				writeText(text).catch((err: unknown) => {
+					toasts.show("Could not copy to the clipboard", "error");
+					throw err;
+				}),
 			ask: () => panel?.ask(),
 			storage: typeof localStorage === "undefined" ? null : localStorage,
 		}),
@@ -68,36 +74,7 @@
 <svelte:window onkeydown={keydown} />
 <svelte:head><title>Chat · Yard</title></svelte:head>
 
-<div class="chat" class:open data-chat>
+<div class="p-ld" class:is-open={open} data-chat>
 	<ChatSidebar {chat} />
-	<div class="main">{@render children()}</div>
+	<div class="p-ld-detail">{@render children()}</div>
 </div>
-
-<style>
-	.chat {
-		display: flex;
-		height: 100%;
-		min-height: 0;
-		min-width: 0;
-	}
-	.main {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		min-height: 0;
-	}
-	@media (max-width: 760px) {
-		.chat :global([data-chat-sidebar]) {
-			display: flex;
-		}
-		.chat .main {
-			display: none;
-		}
-		.chat.open :global([data-chat-sidebar]) {
-			display: none;
-		}
-		.chat.open .main {
-			display: flex;
-		}
-	}
-</style>

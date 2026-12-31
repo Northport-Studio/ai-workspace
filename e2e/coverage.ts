@@ -137,7 +137,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/routes/(app)/{onboarding,account,setup,cli,connect,open-app}/**",
 
 			"apps/web/src/lib/{onboarding,account,accounts,auth}/**",
-			"apps/web/src/lib/state/{invite,security,webauthn,api-keys,cli-login,email-preferences}*",
+			"apps/web/src/lib/state/{invite,security,webauthn,api-keys,email-preferences}*",
 			"apps/web/src/lib/format/default-context.ts",
 			"packages/shared/ui/app/AuthShell.svelte",
 			"apps/api/src/auth/**",

@@ -9,6 +9,7 @@
 	 * `placeholder`, and the `head`, `tools` and `actions` slots.
 	 */
 	import type { Snippet } from "svelte";
+	import { formatBytes } from "@yard/shared";
 	import { Button, FileFinder, Icon, IconButton, Menu, MenuItem, ModelPicker, ObjectChip, Palette, type AgentAccountChoice, type FileFinderGroup, type IconName } from "@yard/shared/ui";
 	import { pasteOf, type PasteData } from "./paste.ts";
 	import type { Trigger } from "./triggers.ts";
@@ -236,7 +237,6 @@
 		field?.focus();
 	}
 
-	const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 	const objectRows = $derived((objects?.items ?? []).map((o) => ({ id: o.ref, label: o.key ? `${o.key} ${o.title}` : o.title, icon: OBJ_ICON[o.type] ?? "link", type: o.type })));
 	const OBJ_ICON: Partial<Record<string, IconName>> = { issue: "circle-dot", doc: "file-text", file: "file", prototype: "app-window", canvas: "layout-dashboard", flow: "workflow", run: "play", app: "app-window", person: "user", message: "message-square" };
 </script>
@@ -261,7 +261,7 @@
 					{#if a.kind === "upload" && a.preview}<img class="p-attach-thumb" src={a.preview} alt="" />{:else}<Icon name={a.kind === "file" ? "file" : a.kind === "upload" && a.error ? "triangle-alert" : "paperclip"} class="p-i" />{/if}
 					<span class="p-attach-name">{a.name}</span>
 					{#if a.kind === "upload"}
-						<span class="p-attach-size">{a.error ? "failed" : a.path ? size(a.size) : `${Math.round(a.progress * 100)}%`}</span>
+						<span class="p-attach-size">{a.error ? "failed" : a.path ? formatBytes(a.size) : `${Math.round(a.progress * 100)}%`}</span>
 					{:else}
 						<span class="p-attach-size">Files</span>
 					{/if}

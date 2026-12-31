@@ -4,6 +4,7 @@
 	 * hits by file; a hit opens its file at that line. Stateless about the
 	 * search itself: the query goes out, the hits come in.
 	 */
+	import { plural } from "@yard/shared";
 	import { cx, Icon, Spinner } from "@yard/shared/ui";
 	import { SvelteSet } from "svelte/reactivity";
 	import { splitMatch, type GrepGroup } from "./search.ts";
@@ -73,7 +74,7 @@
 			{:else if error}
 				<span class={paper ? "text-danger-text" : "text-danger-text"}>{error}</span>
 			{:else if searchedFor}
-				{count === 0 ? "No results." : `${count}${truncated ? "+" : ""} result${count === 1 ? "" : "s"} in ${results.length} file${results.length === 1 ? "" : "s"}`}
+				{count === 0 ? "No results." : `${truncated ? `${count}+ results` : plural(count, "result")} in ${plural(results.length, "file")}`}
 			{/if}
 		</div>
 	</div>

@@ -3,6 +3,7 @@
  * "31 files"), the count beside it in the column, and its entries drawn under it when it is expanded in place
  * (Pane's tree in a table: `.p-tw`, `--lvl`). Pure: `FolderPeek` reads the folders, these shape what it read.
  */
+import { plural } from "@yard/shared";
 import { visibleEntries } from "./hidden.ts";
 import { type FilesSort, type FolderRow, sortRows } from "./listing.ts";
 
@@ -11,8 +12,6 @@ export type TreeRow = FolderRow & { depth: number };
 
 /** The entries an expanded folder shows under it; more are left to opening it. */
 export const PEEK_ROWS = 50;
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Kinds that read well counted: "31 videos". */
 const KIND_PLURALS: Record<string, string> = { Image: "images", Video: "videos", Audio: "audio files", Archive: "archives", Doc: "docs", Item: "items", Prototype: "prototypes", Automation: "automations", Canvas: "canvases" };

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import { plural } from "../../src/format.ts";
 	import AvatarStack from "../AvatarStack.svelte";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
@@ -38,7 +39,7 @@
 	}
 
 	let { title, kind = "channel", description = null, hue = null, links = [], project = null, members = [], here = [], pinned = 0, client = null, onback, onpinned, onfiles, onmembers, onmenu, actions }: Props = $props();
-	const count = $derived(`${members.length} member${members.length === 1 ? "" : "s"}`);
+	const count = $derived(plural(members.length, "member"));
 </script>
 
 <header class="head" data-channel-head>

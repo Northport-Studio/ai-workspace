@@ -1,6 +1,18 @@
+<script lang="ts" module>
+	import type { IconName as ActionIcon } from "@yard/shared/ui";
+
+	/** One of the page's actions, in the phone's ⋯ menu. */
+	export interface PageAction {
+		key: string;
+		label: string;
+		icon: ActionIcon;
+		onpress: () => void;
+	}
+</script>
+
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { Resize, StatusBar, StatusItem, type IconName } from "@yard/shared/ui";
+	import { AppShell, Menu, MenuItem, Resize, StatusBar, StatusItem, type IconName } from "@yard/shared/ui";
 	import { SIDEBAR } from "./frame.svelte.ts";
 	import { pageOfPath, phoneMore, phoneTabs, placeById } from "./places.ts";
 	import PhoneShell from "./phone/PhoneShell.svelte";
@@ -54,9 +66,15 @@
 		keysOf?: (id: string) => string | undefined;
 		/** The org's computers online, for the sidebar's foot. */
 		machines?: { online: number; total: number } | null;
+		/**
+		 * Below an app's page on a phone: the page's own name (its object's title, or what the page says through
+		 * `pageChrome` `title`) and its actions, for the top bar's ⋯ (what the desktop's top bar shows as buttons).
+		 */
+		pageTitle?: string | null;
+		pageActions?: readonly PageAction[];
 	}
 
-	let { shell, pathname, children, panes, rightPanel, rightWidth = 360, bottom, status, top, statusBar, overlays, contained = false, onsearch, fab = null, railHover, railCard, onrun, keysOf, machines = null }: Props = $props();
+	let { shell, pathname, children, panes, rightPanel, rightWidth = 360, bottom, status, top, statusBar, overlays, contained = false, onsearch, fab = null, railHover, railCard, onrun, keysOf, machines = null, pageTitle = null, pageActions = [] }: Props = $props();
 
 	const frame = $derived(shell.frame);
 	const mode = $derived(frame.mode);
@@ -64,15 +82,6 @@
 	const sidebarOn = true;
 	const docked = $derived(frame.sidebarDocked);
 	const statusRow = $derived(frame.statusBar);
-
-	const columns = $derived([`48px`, docked ? `${frame.sidebarWidth}px` : null, `minmax(0, 1fr)`, rightPanel ? `${rightWidth}px` : null].filter(Boolean).join(" "));
-	const areas = $derived.by(() => {
-		const top = ["rail", docked ? "side" : null, "main", rightPanel ? "right" : null].filter(Boolean) as string[];
-		const rows = [`"${top.join(" ")}"`];
-		if (statusRow) rows.push(`"${top.map(() => "status").join(" ")}"`);
-		return rows.join(" ");
-	});
-	const gridStyle = $derived(`grid-template-columns: ${columns}; grid-template-rows: ${statusRow ? "minmax(0, 1fr) 24px" : "minmax(0, 1fr)"}; grid-template-areas: ${areas};`);
 
 	// The phone (F46): its tabs, the More sheet's rows (places, then mods' phone rows), and Back below an app's page.
 	const app = $derived(shell.app ?? "home");
@@ -84,6 +93,13 @@
 	const back = $derived(app === "home" ? null : backOf(pathname, shell.hrefOf(app).split("?")[0]!));
 	// ui-state: the phone's More sheet is open
 	let moreOpen = $state(false);
+	// ui-state: the ⋯ button the phone's page menu hangs off, while it is open
+	let menuAt = $state<HTMLElement | null>(null);
+	// Back below an app's page also leaves its menu.
+	$effect(() => {
+		void pathname;
+		menuAt = null;
+	});
 	// Another page: the phone's bars come back.
 	$effect(() => {
 		void pathname;
@@ -114,6 +130,8 @@
 		{title}
 		sub={shell.currentScope.name}
 		{back}
+		pageTitle={pageTitle || undefined}
+		onmenu={pageActions.length ? (anchor) => (menuAt = menuAt ? null : anchor) : undefined}
 		{tabs}
 		current={phoneCurrent}
 		{more}
@@ -130,26 +148,24 @@
 	>
 		{@render body()}
 	</PhoneShell>
+	{#if menuAt && pageActions.length}
+		<Menu anchor={menuAt} placement="bottom-end" label="Page actions" data={{ "data-phone-menu": "" }} onclose={() => (menuAt = null)}>
+			{#each pageActions as action (action.key)}
+				<MenuItem icon={action.icon} onselect={action.onpress}>{action.label}</MenuItem>
+			{/each}
+		</Menu>
+	{/if}
 {:else}
-	<div class={["p-shell", { contained }]} style={gridStyle} data-shell={mode}>
-		<Rail {shell} dense={contained} hover={railHover} card={railCard} />
-		{#if docked}
-			{@render sidebar()}
-			<Resize class="side-resize" value={frame.sidebarWidth} min={SIDEBAR.min} max={SIDEBAR.max} label="Resize the sidebar" onChange={(px) => frame.setSidebarWidth(px)} onReset={() => frame.resetSidebarWidth()} />
-		{/if}
-		<main class="p-main" data-mount="main">
-			{@render top?.()}
-			<div class="p-main-body" data-mount="panes">{@render body()}</div>
-			{#if bottom}<div class="bottom" data-mount="bottom">{@render bottom()}</div>{/if}
-			{#if !docked && frame.flyout && sidebarOn}
-				<button type="button" class="scrim" aria-label="Close the sidebar" onclick={() => (frame.flyout = false)}></button>
-				<div class="flyout">{@render sidebar(`width: ${frame.sidebarWidth}px`)}</div>
-			{/if}
-		</main>
-		{#if rightPanel}<div class="right" data-mount="right">{@render rightPanel()}</div>{/if}
-		{#if statusRow && statusBar}
+	{#snippet rail()}<Rail {shell} dense={contained} hover={railHover} card={railCard} />{/snippet}
+	{#snippet dockedSidebar()}
+		{@render sidebar()}
+		<Resize class="side-resize" value={frame.sidebarWidth} min={SIDEBAR.min} max={SIDEBAR.max} label="Resize the sidebar" onChange={(px) => frame.setSidebarWidth(px)} onReset={() => frame.resetSidebarWidth()} />
+	{/snippet}
+	{#snippet rightColumn()}<div class="right" data-mount="right">{@render rightPanel?.()}</div>{/snippet}
+	{#snippet statusRowBar()}
+		{#if statusBar}
 			{@render statusBar()}
-		{:else if statusRow}
+		{:else}
 			<StatusBar>
 				<StatusItem icon="layout-dashboard" label={shell.currentScope.name} />
 				{#if shell.count("runs")}<StatusItem icon="loader-circle" label="{shell.count('runs')} running" />{/if}
@@ -159,7 +175,29 @@
 				{/snippet}
 			</StatusBar>
 		{/if}
-	</div>
+	{/snippet}
+	{#snippet main()}
+		<main class="p-main" data-mount="main">
+			{@render top?.()}
+			<div class="p-main-body" data-mount="panes">{@render body()}</div>
+			{#if bottom}<div class="bottom" data-mount="bottom">{@render bottom()}</div>{/if}
+			{#if !docked && frame.flyout && sidebarOn}
+				<button type="button" class="scrim" aria-label="Close the sidebar" onclick={() => (frame.flyout = false)}></button>
+				<div class="flyout">{@render sidebar(`width: ${frame.sidebarWidth}px`)}</div>
+			{/if}
+		</main>
+	{/snippet}
+	<AppShell
+		{rail}
+		sidebar={docked ? dockedSidebar : undefined}
+		{main}
+		agentPanel={rightPanel ? rightColumn : undefined}
+		statusbar={statusRow ? statusRowBar : undefined}
+		sidebarWidth={frame.sidebarWidth}
+		agentWidth={rightWidth}
+		{contained}
+		data={{ "data-shell": mode }}
+	/>
 {/if}
 {@render overlays?.()}
 
@@ -172,7 +210,7 @@
 		background: transparent;
 	}
 	.right {
-		grid-area: right;
+		grid-area: agent;
 		min-width: 0;
 		min-height: 0;
 		display: flex;

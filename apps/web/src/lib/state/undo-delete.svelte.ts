@@ -15,8 +15,8 @@
  * treat it as they treat a toast.
  */
 import type { IconName } from "@yard/shared/ui";
-import { formatKeys, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
-import { undo } from "#lib/undo/undo.svelte.ts";
+import { formatKeys, KEYS } from "#lib/hotkey-match.ts";
+import { undo, type WaitingRow } from "#lib/undo/undo.svelte.ts";
 import { Countdown, realClock, type Clock } from "./countdown.ts";
 import { toasts, type ToastAction, type ToastEnd } from "./toasts.svelte.ts";
 
@@ -86,7 +86,7 @@ export interface ToastHost {
 
 /** What binds a key while a toast offers Undo. */
 export interface KeyHost {
-	register(rows: Hotkey[]): () => void;
+	register(rows: WaitingRow[]): () => void;
 }
 
 /** The Undo button as the toast draws it. */
@@ -234,7 +234,7 @@ export class UndoDeletes {
 	/** ⌘Z is bound while a toast offers Undo, ahead of the page's own (a canvas's Undo): through the app's one Undo (`lib/undo`). */
 	#bind(): void {
 		if (this.#open.size && !this.#unbind) {
-			this.#unbind = this.#keys.register([{ keys: KEYS.undo, label: "Undo the delete", group: "General", hidden: true, run: () => this.undoLast() }]);
+			this.#unbind = this.#keys.register([{ run: () => this.undoLast() }]);
 		} else if (!this.#open.size && this.#unbind) {
 			this.#unbind();
 			this.#unbind = null;

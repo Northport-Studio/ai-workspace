@@ -3,12 +3,12 @@
 	 * Files (A6, A7, A8, A9, A12, A34): `/[org]/[scope]/files/<folder>` shows one folder of the scope's project as a
 	 * list, a grid, columns or a canvas, with the inspector beside it; `files/~history` its commits and `files/~trash`
 	 * its trash. With the `all` scope it lists the projects, each opening its own files. The page makes the systems
-	 * (`#lib/files/*.svelte.ts`) and hands their fields to the stateless views.
+	 * (`#lib/files/*.svelte.ts`; this page's own in `files-route.svelte.ts`) and hands their fields to the stateless views.
 	 */
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { BUNDLE_KINDS, kindOfBundleName } from "@yard/shared/objects";
-	import { Button, Icon, IconButton, Modal, Segmented, type Selection } from "@yard/shared/ui";
+	import { plural } from "@yard/shared";
+	import { Button, Icon, IconButton, Segmented, type Selection } from "@yard/shared/ui";
 	import FilesToolbar from "#lib/files/FilesToolbar.svelte";
 	import { inYard, metaFileOf, storageRows } from "#lib/files/meta-file.ts";
 	import { folderCount, folderSummary, treeRows } from "#lib/files/peek.ts";
@@ -44,7 +44,8 @@
 	import { ThumbsState } from "#lib/files/thumbs.svelte.ts";
 	import { TrashState } from "#lib/files/trash.svelte.ts";
 	import { FILES_VIEW_ITEMS, FilesViewState } from "#lib/files/view-mode.svelte.ts";
-	import DocHistory from "#lib/library/DocHistory.svelte";
+	import FileVersionsModal from "#lib/files/FileVersionsModal.svelte";
+	import { APP_OF, copyPath, FilesConflicts, filesHint, FileThreads, folderKey, rowLink, SIDE_TITLES } from "#lib/files/files-route.svelte.ts";
 	import { DocHistoryState } from "#lib/library/doc-history.svelte.ts";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -58,12 +59,10 @@
 	import SearchPanel from "#lib/files/SearchPanel.svelte";
 	import UploadProgress from "#lib/files/UploadProgress.svelte";
 	import { FilesBulk } from "#lib/files/bulk.svelte.ts";
-	import { filesApi } from "#lib/files/client.ts";
 	import { FileDrop } from "#lib/files/drop.svelte.ts";
 	import { FileFind, FileSearch, type FindPlace } from "#lib/files/find.svelte.ts";
 	import RepoInspector from "#lib/repos/RepoInspector.svelte";
 	import { FilesRepos, branchesOf, repoFolder, repoOfFolder } from "#lib/repos/files-repos.svelte.ts";
-	import { PanelComments } from "#lib/shell/panel/comments.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { UploadQueue } from "#lib/uploads-queue.svelte.ts";
 	import { rawFileUrl } from "#lib/code/roots.ts";
@@ -73,10 +72,8 @@
 	import { FilesEditState } from "#lib/code/files-edit.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import ConflictView from "#lib/conflicts/ConflictView.svelte";
-	import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
-	import { ConflictReview } from "#lib/conflicts/review.svelte.ts";
 	import ConflictsView from "#lib/files/ConflictsView.svelte";
-	import { conflictOf, conflictRows, filesAsk, withoutParams } from "#lib/files/landing.ts";
+	import { conflictOf, filesAsk, withoutParams } from "#lib/files/landing.ts";
 	import { askContext } from "#lib/ask/ask-context.svelte.ts";
 	import { FILES_ASK_SOURCE, filesAskChips } from "#lib/files/ask-feed.ts";
 	import { fileSlotContext } from "#lib/files/file-views.ts";
@@ -182,42 +179,19 @@
 		untrack(() => void editor.load());
 	});
 	// The project's open conflicts, kept current from its channel: `~conflicts` lists them, the column counts them.
-	const conflicts = $derived.by(() => {
-		const ws = project?.id;
-		return ws ? untrack(() => new ConflictsState(ws)) : null;
-	});
-	$effect(() => {
-		const current = conflicts;
-		if (!current) return;
-		return untrack(() => current.start());
-	});
-	const conflictList = $derived(conflicts ? conflictRows(conflicts.list) : []);
 	// Conflict mode (A23): `files/…?conflict=<id>` settles that conflict in the three-way view instead of the folder;
 	// `~conflicts?id=<id>` (where the old `/conflicts?id=` lands) opens it from the list.
 	const conflictId = $derived(conflictOf(page.url.searchParams, view.view === "conflicts"));
 	const closeConflict = () => void goto(withoutParams(page.url, ["conflict", "id"]), { replace: true, reset: false });
-	const conflict = $derived.by(() => {
-		const id = conflictId;
-		const ws = project?.id;
-		if (!id || !ws) return null;
-		return untrack(
-			() =>
-				new ConflictReview(ws, id, {
-					onresolved: ({ keptAs }) => {
-						conflicts?.settled(id);
-						notify(keptAs ? `Kept both. The incoming version is ${keptAs}, saved to history.` : "Conflict resolved and saved to history");
-						closeConflict();
-						void folder.load();
-					},
-				}),
-		);
+	const conflictsOf = new FilesConflicts(projectId, () => conflictId, (keptAs) => {
+		notify(keptAs ? `Kept both. The incoming version is ${keptAs}, saved to history.` : "Conflict resolved and saved to history");
+		closeConflict();
+		void folder.load();
 	});
-	$effect(() => {
-		const current = conflict;
-		if (!current) return;
-		untrack(() => void current.load());
-		return () => current.dispose();
-	});
+	$effect(() => untrack(() => conflictsOf.start()));
+	const conflicts = $derived(conflictsOf.state);
+	const conflictList = $derived(conflictsOf.list);
+	const conflict = $derived(conflictsOf.review);
 	const switchHref = $derived(`${href(folderPath)}?edit${editor.target.root.scope !== "repo" && editor.branch ? `&ref=${encodeURIComponent(editor.branch)}` : ""}`);
 	// Recent, Starred and Tray (A14), folded in from Everything: each row opens the folder its file sits in.
 	const collection = $derived.by(() => {
@@ -260,30 +234,10 @@
 		if (allVersionsOf) void allVersions.load();
 	});
 	// The selected file's object (F50): what its comments hang on, made the first time it is asked for.
-	let objectOf = $state<{ path: string; id: string } | null>(null);
-	const fileComments = new PanelComments();
-	$effect(() => {
-		const id = project?.id;
-		const path = target && !target.dir ? target.path : null;
-		if (!id || !path) {
-			objectOf = null;
-			void fileComments.load(null);
-			return;
-		}
-		if (objectOf?.path === path) return;
-		untrack(() => {
-			filesApi.object(id, path).then(
-				(found) => {
-					if (target?.path !== path) return;
-					objectOf = { path, id: found.id };
-					void fileComments.load(found.id);
-				},
-				() => (objectOf = null),
-			);
-		});
-	});
-	$effect(() => () => fileComments.system.dispose());
-	const fileObject = $derived(objectOf && objectOf.path === target?.path ? objectOf.id : null);
+	const threads = new FileThreads(projectId, () => target);
+	const fileComments = threads.comments;
+	$effect(() => untrack(() => threads.start()));
+	const fileObject = $derived(threads.object);
 	// The shell's right panel Inspector tab tells of the same entry (its props), while this page shows it; its Comments tab the file's threads.
 	$effect(() => {
 		if (!panel) return;
@@ -353,18 +307,8 @@
 		});
 	});
 
-	const APP_OF: Record<string, string> = { item: "items", doc: "docs", proto: "prototypes", canvas: "canvas", flow: "automations", app: "apps", album: "photos" };
-
 	/** A folder opens in place, a Yard object's bundle on its own page (by its kind's app), a file in the inspector (A9). */
-	function rowHref(row: FolderRow): string | null {
-		if (row.bundle) {
-			const kind = kindOfBundleName(row.name);
-			const app = kind ? APP_OF[kind] : null;
-			const stem = kind ? row.name.slice(0, -BUNDLE_KINDS[kind].suffix.length) : row.name;
-			return app ? `/${slug}/${scope}/${app}/${encodeURIComponent(stem)}` : null;
-		}
-		return row.dir ? href(row.path) : null;
-	}
+	const rowHref = (row: FolderRow): string | null => rowLink(row, slug, scope, href);
 
 	function open(row: FolderRow) {
 		const to = rowHref(row);
@@ -390,7 +334,7 @@
 			if (paths.every((p) => parentOf(p) === into)) await folder.load();
 			else await folder.moveTo(into, paths);
 			find.stale();
-			notify(paths.length === 1 ? "Uploaded 1 file" : `Uploaded ${paths.length} files`);
+			notify(`Uploaded ${plural(paths.length, "file")}`);
 		});
 	}
 
@@ -405,16 +349,6 @@
 		else if (action === "trash") void folder.trash(paths).then(() => trash.load());
 	}
 
-	async function copyPath(path: string) {
-		try {
-			await navigator.clipboard.writeText(path);
-			notify("Copied the path");
-		} catch {
-			notify("The path could not be copied", "error");
-		}
-	}
-
-	const SIDE_TITLES = { history: "History", trash: "Trash", conflicts: "Conflicts", recent: "Recent", starred: "Starred", tray: "Tray" } as const;
 	const crumbs = $derived(view.view === "folder" ? crumbsOf(folderPath, href) : [{ label: "Files", href: href("") }, { label: SIDE_TITLES[view.view] }]);
 	const topFolders = $derived(
 		visibleEntries(root.all, folder.showHidden)
@@ -442,15 +376,7 @@
 		orgHref: project ? filesHref(slug, "all", "") : null,
 		orgProjects: scopes.loaded ? Math.max(0, scopes.projects.length - 1) : null,
 	});
-	const hint = $derived({
-		links: [
-			{ label: "Docs", href: `/${slug}/${scope}/docs` },
-			{ label: "Prototypes", href: `/${slug}/${scope}/prototypes` },
-			{ label: "Items", href: `/${slug}/${scope}/items` },
-			{ label: "Automations", href: `/${slug}/${scope}/automations` },
-			{ label: "Repos", href: `/${slug}/${scope}/settings/repos` },
-		],
-	});
+	const hint = $derived(filesHint(slug, scope));
 	const renamingHint = $derived.by(() => {
 		const at = folder.renaming?.path;
 		const row = at ? folder.all.find((r) => r.path === at) : null;
@@ -459,27 +385,7 @@
 
 	function onkeydown(event: KeyboardEvent) {
 		if (view.view !== "folder" || !project) return;
-		const el = event.target as HTMLElement | null;
-		const typing = !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
-		const mod = event.metaKey || event.ctrlKey;
-		// ⇧⌘. shows and hides dotfiles, as in the macOS Finder.
-		if (event.key === "." && event.shiftKey && mod) {
-			event.preventDefault();
-			folder.toggleHidden();
-		} else if (event.key.toLowerCase() === "n" && event.shiftKey && mod) {
-			event.preventDefault();
-			void folder.newFolder();
-		} else if (event.key.toLowerCase() === "u" && mod && !event.shiftKey) {
-			event.preventDefault();
-			uploadInput?.click();
-		} else if (typing) {
-			return;
-		} else if (event.key === "F2" && folder.selected.length === 1) {
-			event.preventDefault();
-			folder.startRename();
-		} else if (mode.key(event)) {
-			event.preventDefault();
-		}
+		folderKey(event, folder, mode, () => uploadInput?.click());
 	}
 </script>
 
@@ -519,7 +425,7 @@
 		openHref={inspector.row ? rowHref(inspector.row) : null}
 		onrename={() => folder.startRename(inspector.row?.path)}
 		ontrash={() => inspector.row && void folder.trash([inspector.row.path]).then(() => trash.load())}
-		oncopypath={() => inspector.row && void copyPath(inspector.row.path)}
+		oncopypath={() => inspector.row && void copyPath(inspector.row.path, notify)}
 		onhistory={() => (allVersionsOf = inspector.row?.path ?? null)}
 		onrestore={(id) => inspector.history.askRestore(id)}
 		onconfirm={() => void inspector.history.restore().then(() => folder.load())}
@@ -795,28 +701,13 @@
 <SearchPanel {search} {places} onopen={(place, path, line) => openFound(place, path, line)} />
 
 {#if allVersionsOf}
-	<Modal label="Version history" width={960} height={620} onclose={() => (allVersionsOf = null)}>
-		<DocHistory
-			title={allVersionsOf.split("/").pop() ?? allVersionsOf}
-			versions={allVersions.versions}
-			truncated={allVersions.truncated}
-			loading={allVersions.loading}
-			error={allVersions.error}
-			outdated={allVersions.outdated}
-			open={allVersions.open}
-			content={allVersions.content}
-			contentLoading={allVersions.contentLoading}
-			contentError={allVersions.contentError}
-			confirm={allVersions.confirm}
-			busy={allVersions.busy}
-			runHref={(run) => `/${slug}/${scope}/runs/${run}`}
-			onpick={(id) => void allVersions.show(id)}
-			onrestore={(id) => allVersions.askRestore(id)}
-			onconfirm={() => void allVersions.restore().then(() => Promise.all([folder.load(), inspector.load()]))}
-			oncancel={() => allVersions.cancelRestore()}
-			onclose={() => (allVersionsOf = null)}
-		/>
-	</Modal>
+	<FileVersionsModal
+		path={allVersionsOf}
+		history={allVersions}
+		runHref={(run) => `/${slug}/${scope}/runs/${run}`}
+		onrestored={() => Promise.all([folder.load(), inspector.load()])}
+		onclose={() => (allVersionsOf = null)}
+	/>
 {/if}
 
 <style>

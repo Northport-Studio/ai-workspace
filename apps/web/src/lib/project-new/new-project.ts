@@ -3,6 +3,7 @@
  * `lib/project-key.ts`, so the field shows what the server would pick), what each part is, the request the dialog
  * sends, and the summary it shows beside the form ("6 parts · 2 repos · 8 grants").
  */
+import { plural } from "@yard/shared";
 import type { CreateProjectInput, ProjectPart, ProjectTemplate, ProjectTemplateRepo } from "@yard/shared/contract";
 import type { IconName } from "@yard/shared/ui/icons.ts";
 
@@ -126,8 +127,6 @@ export function counts(draft: Draft): Counts {
 	const machines = new Set([...draft.grants.machines, ...(draft.runnerId ? [draft.runnerId] : [])]);
 	return { parts: draft.parts.length, repos: draft.repos.filter((r) => r.attached).length, grants: machines.size + draft.grants.agentAccounts.length + draft.grants.secrets.length };
 }
-
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** The foot's line: "6 parts · 2 repos · 8 grants". */
 export function countsLine(c: Counts): string {

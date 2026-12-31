@@ -83,3 +83,10 @@ not one responsive layout:
 
 The shell columns are fixed widths (48 + 232, plus 360 with the agent panel) with a fluid main column; when the
 window is too narrow for them, use the phone shell.
+
+Inside the main column, a list beside what is open in it (and an aside beside that, such as a thread) is `.p-ld`:
+`.p-ld-list`, then `.p-ld-detail` holding `.p-ld-main` and an optional `.p-ld-aside`; `.is-open` on `.p-ld` says
+something is open. It answers to its own width (container queries, not `@media`), so it fits a tablet window, a
+docked sidebar or an open agent panel alike: under 1000px an open aside takes the list's place, under 680px it takes
+the main's too, and under 560px one part shows at a time. `.p-ld-main` and `.p-ld-aside` are `p-ld-pane` containers,
+so what is in them can fold its own head when it is narrow.

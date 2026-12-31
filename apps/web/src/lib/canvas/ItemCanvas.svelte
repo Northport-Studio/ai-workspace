@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import { EmptyState, Skeleton } from "@yard/shared/ui";
+	import StartWorkDialog from "#lib/project/StartWorkDialog.svelte";
 	import WorkspaceCanvas from "./WorkspaceCanvas.svelte";
 	import type { CanvasPage } from "./canvas-page.svelte.ts";
 
@@ -26,6 +27,10 @@
 		<EmptyState title="The project's computer is not on" icon="cloud-off">The canvas opens once the runner that keeps this project is back.</EmptyState>
 	{:else if page.canvas}
 		<WorkspaceCanvas canvas={page.canvas} {phone} {narrow} />
+		{#if page.session}
+			<!-- "Create spec →" on this canvas starts work as the project canvas does. -->
+			<StartWorkDialog dialog={page.session.startWork} />
+		{/if}
 	{:else}
 		<div class="wait" aria-busy="true"><Skeleton width="100%" height="100%" /></div>
 	{/if}

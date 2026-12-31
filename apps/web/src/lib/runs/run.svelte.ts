@@ -9,7 +9,7 @@ import type { RunTimelineStep } from "@yard/shared/ui";
 import { errorText } from "#lib/format/nav.ts";
 import { subscribeTopic } from "#lib/realtime/topics.ts";
 import { RunFixes } from "./diagnosis.svelte.ts";
-import { formatDuration } from "./kpis.ts";
+import { formatDuration } from "@yard/shared";
 import type { RunApi } from "./runs-api.ts";
 
 export type RunTab = "steps" | "log" | "artifacts" | "comments";
@@ -20,14 +20,6 @@ const LIVE_MS = 4000;
 export function timelineStep(s: RunStep): RunTimelineStep {
 	const time = s.durationMs != null ? formatDuration(s.durationMs) : s.startedAt ? new Date(s.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
 	return { id: s.id, label: s.label, kind: s.kind, status: s.status, time, detail: s.detail, added: s.added, removed: s.removed, log: s.log };
-}
-
-/** "12 KB", "3.4 MB". */
-export function sizeText(bytes: number | null): string {
-	if (bytes == null) return "";
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 /** What the run's head says under its title: kind, where, when, how long, the tests. */

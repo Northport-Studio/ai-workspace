@@ -100,13 +100,6 @@ export function changedLines(base: string, text: string): number[] {
 	return out.length ? out : [Math.min(head + 1, b.length)];
 }
 
-/** "3.1 KB": a bundle's or a file's size. */
-export function formatSize(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 /** The language a file is shown as in the status bar. */
 export function formatOf(path: string): string {
 	const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();

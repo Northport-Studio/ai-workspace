@@ -26,9 +26,9 @@ export function httpItemWork(start: StartWorkState, toast?: ItemWorkDeps["toast"
 	return {
 		toast,
 		create: async (project, body) => (await unwrap(api.POST("/v1/projects/{project}/items", { params: { path: { project } }, body }))) as ItemSummary,
-		async brief(id, containerId, message) {
-			const conv = (containerId
-				? await unwrap(api.GET("/v1/containers/{id}/conversation", { params: { path: { id: containerId } } }))
+		async brief(id, runId, message) {
+			const conv = (runId
+				? await unwrap(api.GET("/v1/containers/{id}/conversation", { params: { path: { id: runId } } }))
 				: await unwrap(api.GET("/v1/items/{id}/conversation", { params: { path: { id } } }))) as ConversationDto;
 			const files = message.files.map((path) => `[[file:${path}]](${path.split("/").pop() || path})`);
 			const body = [messageBody(message), files.join("\n")].filter(Boolean).join("\n\n");
@@ -45,8 +45,8 @@ export function httpItemPr(org: () => string): ItemPrDeps {
 		openPrs: (id, body) => unwrap(api.POST("/v1/containers/{id}/prs", { params: { path: { id } }, body })),
 		merge: (id, method) => unwrap(api.POST("/v1/containers/{id}/merge", { params: { path: { id } }, body: { method } })),
 		queue: (ws, id, options) => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue", { params: { path: { ws } }, body: { containerIds: [id], ...options } })),
-		dequeue: (ws, containerId) => unwrap(api.DELETE("/v1/workspaces/{ws}/merge-queue/{containerId}", { params: { path: { ws, containerId } } })),
-		retry: (ws, containerId) => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/{containerId}/retry", { params: { path: { ws, containerId } } })),
+		dequeue: (projectId, runId) => unwrap(api.DELETE("/v1/workspaces/{ws}/merge-queue/{containerId}", { params: { path: { ws: projectId, containerId: runId } } })),
+		retry: (projectId, runId) => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/{containerId}/retry", { params: { path: { ws: projectId, containerId: runId } } })),
 		accept: (id) => unwrap(api.POST("/v1/containers/{id}/accept-criteria", { params: { path: { id } } })),
 		close: (id) => unwrap(api.POST("/v1/containers/{id}/close", { params: { path: { id } } })),
 		relations: async (id) => (await unwrap(api.GET("/v1/items/{id}/relations", { params: { path: { id } } }))) as ItemRelationList,

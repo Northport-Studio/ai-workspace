@@ -4,6 +4,7 @@
  * (the folder's own, with its Undo). "Attach to item" opens a finder over the project's items first.
  */
 import type { BulkAction } from "@yard/shared/ui";
+import { writeText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { filesApi, type FilesClient } from "./client.ts";
 import { FOLDER_MAX_FILES, saveFolder } from "./download.ts";
@@ -97,7 +98,7 @@ export class FilesBulk {
 
 	async copyPaths(paths: readonly string[]): Promise<void> {
 		try {
-			await (this.#deps.copy ?? ((text) => navigator.clipboard.writeText(text)))(paths.join("\n"));
+			await (this.#deps.copy ?? writeText)(paths.join("\n"));
 			this.#notify(paths.length === 1 ? "Copied the path" : `Copied ${paths.length} paths`);
 		} catch {
 			this.#notify("The paths could not be copied", "error");

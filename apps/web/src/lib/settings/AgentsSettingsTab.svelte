@@ -10,11 +10,11 @@
 	import { AgentLogo, Button, AskBeforeField, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
 	import { reviewerChoices, ASK_BEFORE_OFFER } from "#lib/crew/reviewer.ts";
 	import type { CrewState, WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
-	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
+	import type { ProjectContext } from "#lib/chat/panel-env.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
 
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		form: SettingsForm;
 		/** The workspace's agents, made by the workspace layout while this tab is open. */
 		crew: CrewState;

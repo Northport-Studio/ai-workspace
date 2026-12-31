@@ -147,9 +147,10 @@
 			min-width: 4em;
 		}
 	}
+	/* It keeps a few letters however narrow the list: the end folds first (below). */
 	.title {
 		flex: 1;
-		min-width: 0;
+		min-width: 4em;
 	}
 	.title.gone {
 		color: var(--text-3);
@@ -184,6 +185,26 @@
 	}
 	.start-phone {
 		display: none;
+	}
+	/*
+	 * A narrow list (beside the detail on a tablet or a small laptop): the title always shows. Start work folds to its
+	 * icon and caret (its name stays its label and tooltip), then the "no agent yet" note and the time go.
+	 */
+	@container items-list (max-width: 620px) {
+		.start :global(.p-startwork .p-sw-text),
+		.start :global(.p-startwork .p-acct) {
+			display: none;
+		}
+	}
+	@container items-list (max-width: 460px) {
+		.note {
+			display: none;
+		}
+	}
+	@container items-list (max-width: 360px) {
+		.end > .when {
+			display: none;
+		}
 	}
 	/* A phone has no hover and too little width: its Start is a button that opens the Start work sheet. */
 	@media (max-width: 640px) {

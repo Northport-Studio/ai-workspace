@@ -2,6 +2,7 @@
  * What an object chip and its hover preview show (F48), from what the cache knows: pure, so it is tested without a
  * page. `xproj` marks a chip whose object is in another project than the one in view.
  */
+import { timeAgo } from "@yard/shared";
 import type { ObjectSearchHit } from "@yard/shared/contract";
 import type { Hue, IconName, ObjectState, ObjectType } from "@yard/shared/ui";
 import { chipId, chipType, hueOf, kindIcon, objectHref } from "./objects.ts";
@@ -102,15 +103,6 @@ export function chipModel(entry: ObjectEntry, org: string, fallback: ChipFallbac
 	};
 }
 
-const ago = (iso: string, now: number): string => {
-	const s = Math.max(0, (now - Date.parse(iso)) / 1000);
-	if (!Number.isFinite(s)) return "";
-	if (s < 60) return "just now";
-	if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-	if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
-	return `${Math.floor(s / 86_400)} d ago`;
-};
-
 export function previewModel(entry: ObjectEntry, org: string, fallback: ChipFallback = {}, now = Date.now()): PreviewModel {
 	const hit: ObjectSearchHit | null = entry.object;
 	const kind = hit?.kind ?? fallback.kind ?? "doc";
@@ -119,7 +111,7 @@ export function previewModel(entry: ObjectEntry, org: string, fallback: ChipFall
 	const meta: string[] = [];
 	if (hit?.key) meta.push(hit.key);
 	if (hit?.path) meta.push(hit.path);
-	if (hit?.updatedAt) meta.push(`Updated ${ago(hit.updatedAt, now)}`);
+	if (hit?.updatedAt) meta.push(`Updated ${timeAgo(hit.updatedAt, { now, units: "spaced" })}`);
 	switch (entry.state) {
 		case "loading":
 			return { state: "loading", icon: "loader-circle", head, title, body: "Looking it up…", meta: [] };

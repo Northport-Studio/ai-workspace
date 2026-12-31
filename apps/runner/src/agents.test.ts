@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
-import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, ChatSummary, ChatUsage, Container, ContainerArchive, ContainerReport, Notification } from "@yard/shared/contract";
+import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, ChatSummary, ChatUsage, Container, ContainerReport, Notification } from "@yard/shared/contract";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
@@ -747,7 +747,7 @@ describe("containers", () => {
 
 		// Closing: refused while a worktree holds work that is nowhere else; then it is archived, not deleted.
 		expect(await refusal(await alex.request(`/v1/containers/${created.id}/close`, { method: "POST" }))).toEqual([409, "unpushed_changes"]);
-		expect(await refusal(await alex.request(`/v1/containers/${created.id}/archive`))).toEqual([409, "not_closed"]);
+
 		const closed = await alex.json<Container>(`/v1/containers/${created.id}/close?force=true`, { method: "POST" });
 		expect(closed.closedAt).toBeTruthy();
 		expect(existsSync(dir(created.slug))).toBe(false);
@@ -756,12 +756,7 @@ describe("containers", () => {
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers.map((c) => c.id)).toEqual([created.id]);
 		expect((await workspaceDoc<ReturnType<typeof readBlocks>>((doc) => readBlocks(doc))).some((b) => b.type === "container" && b.containerId === created.id)).toBe(false);
 		expect((await alex.json<Container>(`/v1/containers/${created.id}`)).closedAt).toBeTruthy();
-		// A closed project stays readable: its spec and the blocks of its document come from the archive.
-		const archived = await alex.json<ContainerArchive>(`/v1/containers/${created.id}/archive`);
-		expect(archived.spec).toContain("- [ ] Uploads resume");
-		expect(archived.savedAt).toBeTruthy();
-		expect(archived.blocks.every((b) => !!b.id && !!b.type && typeof b.title === "string")).toBe(true);
-		expect((await hannah.request(`/v1/containers/${created.id}/archive`)).status).toBe(200);
+
 		for (const res of [await say(alex, created.chatId, "still there?"), await alex.request(`/v1/containers/${created.id}/start`, { json: {} })]) {
 			expect(await refusal(res)).toEqual([409, "container_closed"]);
 		}

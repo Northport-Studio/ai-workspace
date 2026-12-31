@@ -6,7 +6,7 @@
 	 */
 	import { Button, DialogBody, DialogFooter, DialogHeader, Icon, Modal, Segmented, Select, TextArea, TextField, Toggle } from "@yard/shared/ui";
 	import { IMPACT, INCIDENT_STATUS } from "@yard/shared/status";
-	import { plural } from "@yard/shared";
+	import { formatBytes, plural } from "@yard/shared";
 	import { HEALTH_METHODS, type HandKind, type MonitorsViewState } from "./view.svelte.ts";
 
 	interface Props {
@@ -33,7 +33,7 @@
 		else void view.createCron().then(done("cron"));
 	}
 	let fileInput = $state<HTMLInputElement>(); // ui-state: the hidden file input's element
-	const sizeText = (bytes: number) => (bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+
 	const PLACEHOLDER = {
 		curl: "curl -X POST https://api.example.com/orders -H 'Content-Type: application/json' -d '{\"sku\": \"A1\"}'",
 		postman: "Paste a Postman collection (v2.1 JSON)",
@@ -125,7 +125,7 @@
 				<div class="flex min-w-0 items-center gap-3 rounded-(--r-2) border border-line bg-(--panel) px-3 py-2" data-import-file={view.importFile.name}>
 					<Icon name="file-text" size={16} class="flex-none text-(--text-2)" />
 					<span class="min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh) text-fg" title={view.importFile.name}>{view.importFile.name}</span>
-					<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{sizeText(view.importFile.size)}</span>
+					<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{formatBytes(view.importFile.size)}</span>
 					<Button variant="ghost" size="sm" onclick={() => view.clearImportFile()}>Remove</Button>
 				</div>
 			{:else}

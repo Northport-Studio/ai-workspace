@@ -5,9 +5,9 @@
 	 * admin, a project's someone who can edit it.
 	 */
 	import { Button } from "@yard/shared/ui";
-	import { formatBytes, plural } from "@yard/shared";
+	import { formatBytes, plural, timeAgo } from "@yard/shared";
 	import Pane from "./Pane.svelte";
-	import { SCOPE_WORD, ago, when } from "./mod-page.ts";
+	import { SCOPE_WORD, when } from "./mod-page.ts";
 	import type { ModPageState } from "./mod-page.svelte.ts";
 	import "./mod-page.css";
 
@@ -39,7 +39,7 @@
 						<thead><tr><th>Key</th><th>Whose</th><th class="r">Size</th><th>Updated</th><th>Runs out</th></tr></thead>
 						<tbody>
 							{#each kv.entries as e (e.scope + e.key)}
-								<tr><td class="p-mono">{e.key}</td><td>{SCOPE_WORD[e.scope]}</td><td class="r">{formatBytes(e.bytes)}</td><td class="p-c2">{ago(e.updatedAt)}</td><td class="p-c2">{e.expiresAt ? when(e.expiresAt) : "never"}</td></tr>
+								<tr><td class="p-mono">{e.key}</td><td>{SCOPE_WORD[e.scope]}</td><td class="r">{formatBytes(e.bytes)}</td><td class="p-c2">{timeAgo(e.updatedAt)}</td><td class="p-c2">{e.expiresAt ? when(e.expiresAt) : "never"}</td></tr>
 							{/each}
 						</tbody>
 					</table>

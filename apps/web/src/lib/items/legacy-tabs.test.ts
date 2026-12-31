@@ -1,13 +1,13 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { ITEM_TABS } from "@yard/shared/redirects";
-import { PROJECT_VIEWS } from "#lib/workspace/view-tabs.ts";
 import { itemTabParam, legacyTab } from "./legacy-tabs.ts";
 import { tabValue } from "./tabs.ts";
 
 describe("old project tabs on the item page (W26)", () => {
 	test("every old tab is an item tab, written back as it was mapped", () => {
-		for (const view of PROJECT_VIEWS) expect(view in ITEM_TABS).toBe(true);
+		// The old project page's tabs.
+		for (const view of ["overview", "changes", "context", "plan", "screens", "sheet", "files", "apps", "talk", "mods", "crew"]) expect(view in ITEM_TABS).toBe(true);
 		for (const [old, value] of Object.entries(ITEM_TABS)) {
 			const choice = legacyTab(old);
 			expect(choice).not.toBeNull();

@@ -7,7 +7,8 @@
 	import { Button, Status } from "@yard/shared/ui";
 	import ModSetup from "../ModSetup.svelte";
 	import Pane from "./Pane.svelte";
-	import { SCOPE_WORD, ago } from "./mod-page.ts";
+	import { timeAgo } from "@yard/shared";
+	import { SCOPE_WORD } from "./mod-page.ts";
 	import type { ModPageState } from "./mod-page.svelte.ts";
 	import "./mod-page.css";
 
@@ -36,7 +37,7 @@
 				<div class="mod-line">
 					<Status variant="icon" tone={h.failCount ? "danger" : h.lastAt ? "ok" : "info"} label={h.failCount ? "Refusing" : h.lastAt ? "Working" : "Waiting"} />
 					<span>{h.system}</span>
-					<span class="dim p-ell">· {h.failCount ? (h.lastError ?? `${h.failCount} refused`) : h.lastAt ? ago(h.lastAt) : "waiting for the first event"}</span>
+					<span class="dim p-ell">· {h.failCount ? (h.lastError ?? `${h.failCount} refused`) : h.lastAt ? timeAgo(h.lastAt) : "waiting for the first event"}</span>
 				</div>
 			{/each}
 			{#if !hooks.length}<p class="mod-p dim">None yet. Without one, its systems check on their schedule.</p>{/if}

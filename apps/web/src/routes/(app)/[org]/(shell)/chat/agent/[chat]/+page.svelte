@@ -9,7 +9,8 @@
 	import AgentDm from "#lib/chat-web/AgentDm.svelte";
 	import { AgentDmSystem } from "#lib/chat-web/agent-dm.svelte.ts";
 	import { getChat } from "#lib/chat-web/chat.svelte.ts";
-	import { agentDmKey } from "#lib/chat-web/chat-model.ts";
+	import { agentDmKey, headTitle } from "#lib/chat-web/chat-model.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { uploadFile } from "#lib/uploads.ts";
 
 	const chat = getChat();
@@ -25,7 +26,7 @@
 		notify: chat.deps.notify,
 		changed: () => void chat.loadAgentDms(),
 		upload: (file, onProgress): Promise<{ path: string; size: number }> => {
-			const ws: string | null = dm.workspaceId;
+			const ws: string | null = dm.projectId;
 			if (!ws) return Promise.reject(new Error("The chat is not open yet."));
 			return uploadFile(ws, file, { purpose: "attachments", onProgress });
 		},
@@ -52,6 +53,8 @@
 	});
 
 	$effect(() => () => dm.dispose());
+	// A phone's top bar names the chat.
+	pageChrome("agent-chat", () => ({ title: chat.stream ? headTitle(chat.stream.conversation) : id === "new" ? "New chat" : null }));
 </script>
 
 <AgentDm {dm} onback={() => void goto(`/${org}/chat`)} />

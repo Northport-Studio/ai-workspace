@@ -1,6 +1,6 @@
 /*
  * The Projects table and Ready to ship views of Items (W22, spec 2.7), pure: which group an item with work is in and
- * what its row reads. The groups are the old Projects page's (`workspace/projects-page.svelte.ts`, `pageState`), so
+ * what its row reads. The groups are the old Projects page's (`pageState`, `workspace/project-groups.ts`), so
  * a project sits where it sat there; "Ready to merge" is folded into Ready to ship, as the spec has seven groups.
  */
 import type { MergeQueueItem } from "@yard/shared/contract";

@@ -115,16 +115,13 @@ const ROUTES: Record<string, Route> = {
 	// Marks only the caller's own notifications for that page.
 	"POST /v1/notifications/seen": { policy: "user", body: { path: "/" } },
 
-	"POST /v1/cli/login/start": { policy: "public" },
-	"POST /v1/cli/login/poll": { policy: "public" },
 	"GET /v1/me/api-keys": { policy: "user" },
 	"POST /v1/me/api-keys": { policy: "user", body: { name: "ci", scopes: ["read"] } },
-	// No pending sign-in has this code: a signed-in caller gets past the gate and finds nothing.
-	"GET /v1/cli/login/{code}": { policy: "user" },
-	"POST /v1/cli/login/{code}/approve": { policy: "user" },
-	"POST /v1/cli/login/{code}/deny": { policy: "user" },
 	// Revokes the calling API key; a session is told to sign out in the app instead (asserted in api-keys.test.ts).
 	"POST /v1/cli/logout": { policy: "user", skipAllowed: true },
+	// Old CLIs' `yard login` (before 0.56): 410 with what to do, for anyone.
+	"POST /v1/cli/login/start": { policy: "public" },
+	"POST /v1/cli/login/poll": { policy: "public" },
 	// Connecting a runner (runner-connect.test.ts): the machine starts and polls; a signed-in person confirms in the browser.
 	"POST /v1/runners/connect/start": { policy: "public", body: { machine: { hostname: "laptop", os: "linux", mode: "docker" } } },
 	"POST /v1/runners/connect/poll": { policy: "public", body: { deviceToken: "nope-nope-nope" }, skipAllowed: true },
@@ -180,13 +177,10 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/admin/claim": { policy: "user" },
 	"POST /v1/admin/claim/request": { policy: "user" },
 	"POST /v1/admin/claim": { policy: "user", body: { code: "0000-0000" }, skipAllowed: true },
-	"GET /v1/admin/overview": { policy: "instance.admin" },
-	"GET /v1/admin/orgs": { policy: "instance.admin" },
 	"GET /v1/admin/users": { policy: "instance.admin" },
 	"PATCH /v1/admin/users/{id}": { policy: "instance.admin", body: { isAdmin: false } },
 	"DELETE /v1/admin/users/{id}/sessions": { policy: "instance.admin" },
 	"GET /v1/admin/runners": { policy: "instance.admin" },
-	"GET /v1/admin/usage/ai": { policy: "instance.admin" },
 	"GET /v1/admin/migrations": { policy: "instance.admin" },
 	// The rollout (DM44): rollout.test.ts covers what an instance admin gets.
 	"GET /v1/admin/migrations/dry-run": { policy: "instance.admin" },
@@ -493,7 +487,6 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/doc-edits/{id}/undo": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/doc-edit-batches/{batch}/accept": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/chats": { policy: "ws.view" },
-	"GET /v1/workspaces/{ws}/chats/all": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/containers": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/containers": { policy: "ws.edit", body: { instructions: "Add bulk select." } },
 	"GET /v1/workspaces/{ws}/containers/by-slug/{slug}": { policy: "ws.view" },
@@ -534,7 +527,6 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/containers/{id}/children": { policy: "ws.view" },
 	"DELETE /v1/containers/{id}": { policy: "ws.edit", skipAllowed: true },
 	"POST /v1/containers/{id}/retry": { policy: "ws.edit" },
-	"POST /v1/containers/{id}/unmanaged-worktrees/check": { policy: "ws.edit", body: { path: "repos/none" }, skipAllowed: true },
 	"POST /v1/containers/{id}/unmanaged-worktrees/remove": { policy: "ws.edit", body: { path: "repos/none" }, skipAllowed: true },
 	"POST /v1/containers/{id}/repos": { policy: "ws.edit", body: { repos: [{ repoId: "repo_none", mode: "worktree" }] } },
 	"POST /v1/containers/{id}/start": { policy: "ws.edit", body: {} },
@@ -635,13 +627,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/monitors/environments/{id}/sources/confirm": { policy: "ws.edit" },
 	"DELETE /v1/monitors/sources/{id}": { policy: "ws.edit", skipAllowed: true },
 	// Made by this project, and its merge into the workspace (no runner here: an editor gets past the gate to a 409).
-	"GET /v1/containers/{id}/outputs": { policy: "ws.view" },
 	"POST /v1/containers/{id}/merge-outputs": { policy: "ws.edit", body: {} },
 	// A project's report, kept on the API (none written yet: a 404 past the gate).
 	"GET /v1/containers/{id}/report": { policy: "ws.view" },
 	"POST /v1/containers/{id}/follow-ups/feedback": { policy: "ws.edit" },
-	// A closed project's archived spec and blocks, to read (an open one, or no runner: a 409 past the gate).
-	"GET /v1/containers/{id}/archive": { policy: "ws.view" },
 	// Pings: the token in the URL is the credential (monitors-cron.test.ts).
 	"GET /v1/ping/{token}": { policy: "public" },
 	"POST /v1/ping/{token}": { policy: "public" },
@@ -725,8 +714,6 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/reopen": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/chat-log-block": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/push": { policy: "ws.edit" },
-	"POST /v1/containers/{id}/repos/{repo}/push-direct": { policy: "ws.edit", body: { confirm: true } },
-	"POST /v1/containers/{id}/repos/{repo}/switch-to-worktree": { policy: "ws.edit" },
 	// Renaming or removing a project's worktree would change what later rows use: only the refusals are checked.
 	"POST /v1/containers/{id}/repos/{repo}/rename-branch": { policy: "ws.edit", body: { branch: "authz-renamed" }, skipAllowed: true },
 	"POST /v1/containers/{id}/repos/{repo}/remove-worktree": { policy: "ws.edit", body: {}, skipAllowed: true },
@@ -752,18 +739,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/links": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"DELETE /v1/containers/{id}/links/{block}": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/context/forget": { policy: "ws.edit", body: { keys: ["chart:ent_authz"] } },
-	"GET /v1/containers/{id}/attachments": { policy: "ws.view" },
-	"POST /v1/containers/{id}/attachments": { policy: "ws.edit", body: { path: ".yard/attachments/0a1b2c3d-brief.pdf" } },
-	"DELETE /v1/containers/{id}/attachments/{attachmentId}": { policy: "ws.edit" },
-	"PUT /v1/containers/{id}/repos/order": { policy: "ws.edit", body: { repos: ["app"] } },
 	"POST /v1/containers/{id}/follow-ups": { policy: "ws.edit", body: { linkId: "crp_none" } },
-	"PATCH /v1/containers/{id}/follow-ups/{linkId}": { policy: "ws.edit", body: { autoRebase: false } },
 	"GET /v1/workspaces/{ws}/git/show": { policy: "ws.view", query: `${fs}&ref=main&path=README.md` },
 	"POST /v1/workspaces/{ws}/git/revert": { policy: "ws.edit", query: wt, body: { sha: "abcdef1" } },
 	"POST /v1/containers/{id}/attachments/from-origin": { policy: "ws.edit", body: { origin: "uploads/brief.pdf" } },
-	"GET /v1/containers/{id}/attachments/since": { policy: "ws.view" },
-	"PATCH /v1/containers/{id}/attachments/{attachmentId}": { policy: "ws.edit", body: { keptAs: "copy" } },
-	"POST /v1/containers/{id}/attachments/{attachmentId}/update": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/sync-back": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"POST /v1/containers/{id}/discard-edits": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"GET /v1/workspaces/{ws}/comments": { policy: "ws.view" },
@@ -773,7 +752,6 @@ const ROUTES: Record<string, Route> = {
 	"PUT /v1/workspaces/{ws}/subscriptions/{key}": { policy: "ws.view" },
 	"DELETE /v1/workspaces/{ws}/subscriptions/{key}": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/subscriptions/{key}/seen": { policy: "ws.view" },
-	"GET /v1/workspaces/{ws}/search": { policy: "ws.view", query: "q=brief" },
 	"GET /v1/workspaces/{ws}/cycles": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/cycles": { policy: "ws.edit", body: { name: "Cycle 2", startsOn: "2026-01-05", endsOn: "2026-01-30" } },
 	"POST /v1/workspaces/{ws}/cycles/import": { policy: "ws.edit", body: { name: "Imported", startsOn: "2026-01-05", endsOn: "2026-01-30", text: "area,goal\nFrontend,Ship it" } },
@@ -805,12 +783,6 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/conversations/{id}/search": { policy: "mine", query: "q=hello" },
 	"POST /v1/conversations/{id}/messages": { policy: "mine", body: { body: "Hello" } },
 	"POST /v1/conversations/{id}/read": { policy: "mine", body: { seq: 1 } },
-	"POST /v1/conversations/{id}/members": {
-		policy: "mine",
-		get body() {
-			return { members: [people.viewer.id] };
-		},
-	},
 	"GET /v1/conversation-messages/{id}": { policy: "mine" },
 	"PATCH /v1/conversation-messages/{id}": { policy: "mine", body: { pinned: true } },
 	"POST /v1/conversation-messages/{id}/reactions": { policy: "mine", body: { emoji: "👍" } },
@@ -821,12 +793,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/agent-proposals/{id}/cancel": { policy: "mine", skipAllowed: true },
 	"POST /v1/agent-proposals/{id}/decide": { policy: "mine", body: { decision: "approve", choice: "once" }, skipAllowed: true },
 	"POST /v1/agent-proposals/{id}/undo": { policy: "mine", skipAllowed: true },
-	"GET /v1/containers/{id}/approval-rules": { policy: "ws.view" },
-	"DELETE /v1/approval-rules/{id}": { policy: "mine", skipAllowed: true },
 	"GET /v1/containers/{id}/summaries": { policy: "ws.view" },
-	"PUT /v1/chats/{id}/summary": { policy: "mine", body: { summary: "What I found" } },
-	"DELETE /v1/chats/{id}/summary": { policy: "mine" },
-	"POST /v1/chats/{id}/summary/draft": { policy: "mine", skipAllowed: true },
 	"POST /v1/workspaces/{ws}/links": { policy: "ws.edit", body: { to: "doc:doc_a", thing: "file:uploads/b.pdf" } },
 	"DELETE /v1/links/{id}": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/comments": { policy: "ws.edit", body: { anchor: { kind: "block", blockId: "blk_none" }, body: "Looks good" } },
@@ -858,7 +825,6 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/entities/{entity}/embed": { policy: "ws.edit", body: { place: { key: "doc:authz", label: "Authz" }, as: "live" } },
 	"POST /v1/workspaces/{ws}/context/preview": { policy: "ws.view", body: { context: [{ kind: "doc", id: "doc_authz" }], contextPaths: ["notes/a.md"], provider: "claude", model: "opus" } },
 	"DELETE /v1/workspaces/{ws}/entities/{entity}/components/{type}": { policy: "ws.edit", skipAllowed: true },
-	"GET /v1/component-types": { policy: "user" },
 	"GET /v1/workspaces/{ws}/mods": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/active-mods": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/mods/{mod}": { policy: "ws.view" },
@@ -874,11 +840,6 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/mods/{mod}/drafts/{draft}/decision": { policy: "ws.edit", body: { decision: "refine", feedback: "Shorter" } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/restore": { policy: "ws.edit", body: { rev: 1 } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/update": { policy: "ws.edit" },
-	"GET /v1/workspaces/{ws}/mods/{mod}/live-files": { policy: "ws.view" },
-	// The sample mod has no live files, so everyone who gets through is told `no_live_files` (mod-files.test.ts covers the rest).
-	"PUT /v1/workspaces/{ws}/mods/{mod}/live-files": { policy: "ws.edit", body: { summary: "By hand", files: {} }, skipAllowed: true },
-	"GET /v1/workspaces/{ws}/mod-settings": { policy: "ws.view" },
-	"PATCH /v1/workspaces/{ws}/mod-settings": { policy: "ws.own", body: { aiChanges: "review" } },
 	"POST /v1/workspaces/{ws}/mod-actions/{action}/run": { policy: "ws.view", body: {} },
 	"POST /v1/workspaces/{ws}/mod-actions/{action}/approvals": { policy: "ws.view", body: {} },
 	"GET /v1/workspaces/{ws}/mods/{mod}/kv/{key}": { policy: "ws.view" },
@@ -890,7 +851,6 @@ const ROUTES: Record<string, Route> = {
 	"PUT /v1/workspaces/{ws}/mods/{mod}/setup/{key}": { policy: "ws.edit", body: { value: { site: "authz" } }, skipAllowed: true },
 	"GET /v1/workspaces/{ws}/mods/{mod}/reauth": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/mod-reauth": { policy: "ws.view" },
-	"GET /v1/workspaces/{ws}/agent-usage": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/mods/{mod}/setup": { policy: "ws.view" },
 	// The sample mod asks for nothing that needs consent (400 no_consent); mods-consent.test.ts allows one.
 	"PUT /v1/workspaces/{ws}/mods/{mod}/consent": { policy: "org.admin", body: { allow: true }, skipAllowed: true },
@@ -904,13 +864,12 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events/{event}/replay": { policy: "ws.view" },
-	"POST /v1/workspaces/{ws}/mods/{mod}/systems/{system}/run": { policy: "ws.edit", body: {} },
 	"POST /v1/workspaces/{ws}/mods/{mod}/report": { policy: "ws.view", body: {} },
 	// These three ask GitHub, which the test cannot reach (mods-github.test.ts covers them against a fake).
 	"POST /v1/workspaces/{ws}/mod-repos/inspect": { policy: "ws.view", body: { repo: "northport/authz-mods" }, skipAllowed: true },
 	"POST /v1/workspaces/{ws}/mod-repos/install": { policy: "ws.view", body: { repo: "northport/authz-mods", for: "me" }, skipAllowed: true },
 	"GET /v1/workspaces/{ws}/mod-repos/search": { policy: "ws.view", skipAllowed: true },
-	"POST /v1/workspaces/{ws}/mod-repos/lock": { policy: "ws.edit" },
+
 	"DELETE /v1/workspaces/{ws}/mods/{mod}": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/mods/{mod}/publish/plan": { policy: "ws.view", body: { repo: "northport/authz-mods" } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/publish": { policy: "ws.edit", body: { repo: "northport/authz-mods" } },

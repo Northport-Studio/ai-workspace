@@ -4,6 +4,7 @@
  * A thread hangs under its line while the diff still has that line as it read; otherwise it is listed as outdated
  * under its file. "Send to <agent>" posts it to the project's chat, quoting where it is and what was said.
  */
+import { plural } from "@yard/shared";
 import type { DiffLine } from "@yard/shared/ui";
 import { CommentsState, type CommentThread } from "#lib/comments/comments.svelte.ts";
 import { commentMentions, LEFT, threadItems, type CommentMember } from "#lib/comments/thread-items.ts";
@@ -211,7 +212,7 @@ export class DiffReview {
 		if (!threads.length) return false;
 		const text = threads.length === 1 ? `A review comment on the diff:\n\n${this.#quote(threads[0]!)}\n\nPlease address it. ${DiffReview.HOW}` : `${threads.length} review comments on the diff:\n\n${threads.map((t) => this.#quote(t)).join("\n\n")}\n\nPlease address them. ${DiffReview.HOW}`;
 		const before = this.sentIn(repo, paths).length;
-		return this.#send(`all:${repo}`, threads.map((t) => t.id), text, `Sent ${threads.length} comment${threads.length === 1 ? "" : "s"} to ${this.agent}${before ? ` (${before} sent before left out)` : ""}`);
+		return this.#send(`all:${repo}`, threads.map((t) => t.id), text, `Sent ${plural(threads.length, "comment")} to ${this.agent}${before ? ` (${before} sent before left out)` : ""}`);
 	}
 
 	async #send(key: string, threadIds: string[], text: string, done: string): Promise<boolean> {

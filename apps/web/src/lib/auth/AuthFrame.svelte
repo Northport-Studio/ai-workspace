@@ -75,11 +75,6 @@
 		color: var(--text);
 		font-weight: 500;
 	}
-	.auth-body :global(.auth-error) {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--danger-text);
-	}
 	.auth-body :global(.auth-small) {
 		margin: 0;
 		font-size: var(--text-sm);

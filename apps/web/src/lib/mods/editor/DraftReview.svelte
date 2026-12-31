@@ -3,6 +3,7 @@
 	 * The drafts of a mod waiting for review, in the mod editor's right column: each with who sent it, its files, the
 	 * access it asks for and its problems; Approve, Refine with a note, Reject. Nothing is live before it is approved.
 	 */
+	import { plural } from "@yard/shared";
 	import { Badge, Button, Status, TextArea } from "@yard/shared/ui";
 	import type { ModEditorState } from "../mod-editor.svelte.ts";
 
@@ -37,7 +38,7 @@
 					{#if draft.status === "refining"}<Status tone="info" label="Sent back" />{/if}
 					{#if i === 0}<Badge tone="accent">Shown</Badge>{/if}
 				</div>
-				<span class="p-c2">{by(draft.byName)} · {draft.changes.length} file{draft.changes.length === 1 ? "" : "s"}: {draft.changes.map((c) => c.path).join(", ")}</span>
+				<span class="p-c2">{by(draft.byName)} · {plural(draft.changes.length, "file")}: {draft.changes.map((c) => c.path).join(", ")}</span>
 				{#if draft.newNeeds.length}<Status tone="warn" label={`Asks for: ${draft.newNeeds.join(", ")}`} />{/if}
 				{#if draft.problems.length}
 					<ul class="problems" data-mod-editor-problems>{#each draft.problems as p (p.path + p.message)}<li><code>{p.path}</code>: {p.message}</li>{/each}</ul>

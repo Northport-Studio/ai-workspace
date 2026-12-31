@@ -5,12 +5,11 @@ description: The machines your projects and agents run on, whose each one is, an
 section: How-to
 group: Connect and configure
 order: 1
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/api/src/v1/machines.ts
   - packages/shared/src/contract/machines.ts
   - apps/web/src/lib/settings/sections/machines/machines.svelte.ts
-  - apps/web/src/lib/computers/computers.ts
 ---
 
 A computer, or machine, is where Yard runs work. Each project lives on one

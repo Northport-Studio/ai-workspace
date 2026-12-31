@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import { plural } from "@yard/shared";
 	/*
 	 * One changed file of a diff: a head with the fold button, the file's name and folder, its line counts, and Viewed at
 	 * its right edge when the caller keeps that; the diff under it while it is open. On Pane's `.p-diff-file` and
@@ -50,7 +51,7 @@
 		</button>
 		<span class="p-diffstat ml-0! flex-none"><span class="add">+{additions}</span> <span class="del">−{deletions}</span></span>
 		<span class="flex-1"></span>
-		{#if comments}<span class="flex flex-none items-center gap-1 text-(length:--text-sm)/(--lh) text-(--text-2)" title={`${comments} open comment${comments === 1 ? "" : "s"}`} data-diff-comments={comments}><Icon name="message-square" size={14} /><span class="tabular-nums">{comments}</span><span class="sr-only"> open comment{comments === 1 ? "" : "s"}</span></span>{/if}
+		{#if comments}<span class="flex flex-none items-center gap-1 text-(length:--text-sm)/(--lh) text-(--text-2)" title={plural(comments, "open comment")} data-diff-comments={comments}><Icon name="message-square" size={14} /><span class="tabular-nums">{comments}</span><span class="sr-only"> {comments === 1 ? "open comment" : "open comments"}</span></span>{/if}
 		{#if ondiscard}<Button size="xs" variant="secondary" onclick={() => ondiscard()}>Discard</Button>{/if}
 		{#if onviewed}
 			<span class="flex flex-none" data-tip="Viewed (V)" data-diff-viewed-toggle><Checkbox checked={viewed} label={`Viewed ${name}`} onchange={() => onviewed()} /></span>

@@ -5,6 +5,7 @@
 	import SettingsPage from "#lib/settings/SettingsPage.svelte";
 	import { noteSettingsReturn, SettingsPageState } from "#lib/settings/settings-page.svelte.ts";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { getShellState } from "#lib/shell/shell.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -35,6 +36,7 @@
 	function onkeydown(event: KeyboardEvent) {
 		if (settings.key(event, { focusFind, close })) event.preventDefault();
 	}
+	pageChrome("settings", () => ({ title: settings.section?.title ?? null }));
 </script>
 
 <svelte:window {onkeydown} />

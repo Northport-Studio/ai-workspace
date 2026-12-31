@@ -4,6 +4,7 @@
  * whether an offline box is woken), saved by the page's Save; then the danger zone: hand the org to another member,
  * or delete it.
  */
+import { plural } from "@yard/shared";
 import { goto } from "$app/navigation";
 import { SettingsForm } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
@@ -36,7 +37,7 @@ export type GeneralValues = {
 export type ProjectRow = { id: string; name: string; key: string | null; hue: number | null; folder: string; repos: number; machine: string | null; online: boolean; role: string | null };
 
 /** "3 repos", "1 repo", "no repos". */
-export const reposText = (n: number): string => (n === 0 ? "no repos" : `${n} repo${n === 1 ? "" : "s"}`);
+export const reposText = (n: number): string => (n === 0 ? "no repos" : plural(n, "repo"));
 
 /** The project row's second line: `shed/ · 4 repos · on box-eu-2`. */
 export function projectLine(p: Pick<ProjectRow, "folder" | "repos" | "machine">): string {

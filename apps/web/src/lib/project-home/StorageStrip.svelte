@@ -3,6 +3,7 @@
 	 * "Where <project> is stored" (plan O, §2.3): plain files at `<slug>/`, opened in Files, and Yard's own objects
 	 * under `<slug>/.yard/`, each with a page, hidden in Files (⇧⌘. shows them). Pane `.p-syncrow`. Stateless.
 	 */
+	import { plural } from "@yard/shared";
 	import { Button, Icon } from "@yard/shared/ui";
 
 	interface Props {
@@ -12,8 +13,6 @@
 	}
 
 	let { name, storage, filesHref }: Props = $props();
-
-	const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 </script>
 
 <section class="p-card strip" aria-label={`Where ${name} is stored`} data-storage-strip>

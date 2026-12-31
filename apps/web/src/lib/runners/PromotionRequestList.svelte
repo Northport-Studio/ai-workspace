@@ -1,5 +1,6 @@
 <script lang="ts">
 	/* Admin → Runners: requests to make an org or personal runner official, each with Review (the confirm dialog) and Decline. */
+	import { plural } from "@yard/shared";
 	import { Button, Tag } from "@yard/shared/ui";
 	import type { RunnerPromotion } from "./promotion.svelte.ts";
 
@@ -28,7 +29,7 @@
 					{#if p.runner.hostingEnabled}<Tag>{HOSTING[p.hosting]}</Tag>{/if}
 				</span>
 				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">
-					{p.requestedBy.name} submitted it {since(p.createdAt)} · {p.preview.workspaces} workspace{p.preview.workspaces === 1 ? "" : "s"}{p.preview.runningApps ? ` · ${p.preview.runningApps} app${p.preview.runningApps === 1 ? "" : "s"} running` : ""}{p.preview.domains.length ? ` · ${p.preview.domains.map((d) => d.domain).join(", ")}` : ""}
+					{p.requestedBy.name} submitted it {since(p.createdAt)} · {plural(p.preview.workspaces, "workspace")}{p.preview.runningApps ? ` · ${plural(p.preview.runningApps, "app")} running` : ""}{p.preview.domains.length ? ` · ${p.preview.domains.map((d) => d.domain).join(", ")}` : ""}
 				</span>
 				{#if p.note}<span class="text-(length:--text-sm)/(--lh) text-fg">“{p.note}”</span>{/if}
 			</div>

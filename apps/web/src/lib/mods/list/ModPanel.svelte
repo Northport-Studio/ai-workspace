@@ -5,6 +5,7 @@
 	 * mod (By Yard's: the editor makes a copy on the first change). "Change it with AI" has an agent change it, in the
 	 * mod editor's chat or as a project. On a phone it is a sheet over the list.
 	 */
+	import { plural } from "@yard/shared";
 	import type { ModSummary } from "@yard/shared/contract";
 	import AskModAi from "../AskModAi.svelte";
 	import { Button, Icon, IconButton, Status, Toggle } from "@yard/shared/ui";
@@ -61,8 +62,8 @@
 	{#if mod.description}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{mod.description}</p>{/if}
 	{#if broken || mod.openDrafts}
 		<div class="flex flex-wrap items-center gap-2 text-(length:--text-sm)/(--lh)">
-			{#if broken}<Status tone="danger" label={`${mod.problems.length} problem${mod.problems.length === 1 ? "" : "s"}`} />{/if}
-			{#if mod.openDrafts}<Status tone="warn" label={`${mod.openDrafts} draft${mod.openDrafts === 1 ? "" : "s"} to review`} />{/if}
+			{#if broken}<Status tone="danger" label={plural(mod.problems.length, "problem")} />{/if}
+			{#if mod.openDrafts}<Status tone="warn" label={`${plural(mod.openDrafts, "draft")} to review`} />{/if}
 			<a {href}>See on its page</a>
 		</div>
 	{/if}

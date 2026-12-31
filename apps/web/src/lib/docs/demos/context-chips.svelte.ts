@@ -1,4 +1,6 @@
 
+import { plural } from "@yard/shared";
+
 export interface SampleBlock {
 	id: string;
 	label: string;
@@ -27,7 +29,7 @@ export class ContextChipsDemo {
 
 	toggle(id: string) {
 		this.selected = this.selected.includes(id) ? this.selected.filter((s) => s !== id) : [...this.selected, id];
-		this.said = this.selected.length ? `The agent will get ${this.selected.length} selected block${this.selected.length === 1 ? "" : "s"}.` : "Nothing selected: the agent gets no blocks.";
+		this.said = this.selected.length ? `The agent will get ${plural(this.selected.length, "selected block")}.` : "Nothing selected: the agent gets no blocks.";
 	}
 
 	send() {

@@ -43,7 +43,7 @@ const MOD_ENTER_KEY = "yard.chat.agent.modEnter";
 
 export class AgentDmSystem {
 	chatId = $state<string | null>(null);
-	workspaceId = $state<string | null>(null);
+	projectId = $state<string | null>(null);
 	controller = $state.raw<ChatController | null>(null);
 	error = $state<string | null>(null);
 	/** My agent DMs, for History and the sidebar. */
@@ -58,7 +58,7 @@ export class AgentDmSystem {
 	readonly compaction: ChatCompaction;
 	readonly canCapture = canCaptureScreen();
 	#registry: ChatRegistry | null = null;
-	#registryWs: string | null = null;
+	#registryProject: string | null = null;
 
 	constructor(readonly deps: AgentDmDeps) {
 		this.composer = new ComposerState({ upload: deps.upload, storage: deps.storage ?? null, suggest: (char, query) => this.suggest(char, query) });
@@ -66,14 +66,14 @@ export class AgentDmSystem {
 		this.compaction = new ChatCompaction({
 			toast: deps.notify,
 			clear: (id) => this.#clearChat(id),
-			controller: (id) => this.#registryFor(this.workspaceId ?? "").controller(id, null),
+			controller: (id) => this.#registryFor(this.projectId ?? "").controller(id, null),
 			onnext: (id) => deps.goto(deps.href(id), { replaceState: true }),
 		});
 		this.modEnter = deps.storage?.getItem(MOD_ENTER_KEY) === "1";
 	}
 
 	get project(): ChatProject | null {
-		return this.deps.projects().find((p) => p.id === this.workspaceId) ?? null;
+		return this.deps.projects().find((p) => p.id === this.projectId) ?? null;
 	}
 
 	get title(): string {
@@ -113,12 +113,12 @@ export class AgentDmSystem {
 		this.deps.storage?.setItem(MOD_ENTER_KEY, on ? "1" : "0");
 	}
 
-	#registryFor(workspaceId: string): ChatRegistry {
-		if (!this.#registry || this.#registryWs !== workspaceId) {
+	#registryFor(projectId: string): ChatRegistry {
+		if (!this.#registry || this.#registryProject !== projectId) {
 			this.#registry?.dispose();
-			const ws = workspaceId;
+			const ws = projectId;
 			this.#registry = new ChatRegistry({ workspaceId: () => ws, user: () => this.deps.me() ?? { id: "", name: "" } });
-			this.#registryWs = workspaceId;
+			this.#registryProject = projectId;
 		}
 		return this.#registry;
 	}
@@ -148,7 +148,7 @@ export class AgentDmSystem {
 	}
 
 	#show(chat: ChatDto): void {
-		this.workspaceId = chat.workspaceId;
+		this.projectId = chat.workspaceId;
 		const controller = this.#registryFor(chat.workspaceId).controller(chat.id, chat.containerId);
 		controller.adopt(chat);
 		void controller.loadUsage();
@@ -176,7 +176,7 @@ export class AgentDmSystem {
 
 	/** A new agent DM in this chat's project (or the first one), opened at once. */
 	async newChat(text?: string, options?: { replaceState?: boolean }): Promise<string | null> {
-		const ws = this.workspaceId ?? this.deps.projects()[0]?.id;
+		const ws = this.projectId ?? this.deps.projects()[0]?.id;
 		if (!ws) {
 			this.deps.notify("Make a project first: an agent DM runs in one.", "error");
 			return null;

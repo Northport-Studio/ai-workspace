@@ -3,16 +3,6 @@ import AgentsSettingsStory from "./AgentsSettingsStory.svelte";
 
 export default [
 	defineStory({
-		component: "ReviewerStatus",
-		title: "ReviewerStatus",
-		section: "container",
-		note: "the workspace's reviewer (Who reviews) on a project's diff, in the Changes tab's toolbar: reviewing, the line comments it left, or why it could not review; nothing waits on it",
-		render: AgentsSettingsStory,
-		argTypes: { review: { control: "select", options: ["reviewing", "done", "none", "failed"], label: "Review" } },
-		args: { kind: "ReviewerStatus", review: "reviewing" },
-		presets: { Reviewing: {}, Comments: { review: "done" }, "No comments": { review: "none" }, Failed: { review: "failed" } },
-	}),
-	defineStory({
 		component: "AskBeforeField",
 		title: "Ask before (workspace)",
 		section: "app",

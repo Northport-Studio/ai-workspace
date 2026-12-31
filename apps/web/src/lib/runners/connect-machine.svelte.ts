@@ -6,7 +6,7 @@
  */
 import { goto } from "$app/navigation";
 import { API_URL } from "#lib/env.ts";
-import { copyText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import type { RunnerReleases } from "#lib/state/runners.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { desktopDownloads } from "./register-steps.ts";

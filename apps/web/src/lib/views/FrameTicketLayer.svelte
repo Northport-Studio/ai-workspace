@@ -11,13 +11,13 @@
 	import { richEditor } from "#lib/editor/load.svelte.ts";
 	import { personColor } from "#lib/editor/caret.ts";
 	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import type { FrameTicket } from "./frame-ticket.svelte.ts";
 	import { replyPlaceholder, type FrameReplyShown } from "./frame-reply.svelte.ts";
 
 	interface Props {
 		ticket: FrameTicket;
-		session: WorkspaceSession | null;
+		session: ProjectContext | null;
 	}
 
 	let { ticket, session }: Props = $props();
@@ -30,9 +30,9 @@
 		const found = attachables(
 			{ kind: "project", id: shown.project },
 			{
-				docs: session?.library?.library.docs ?? [],
+				docs: [],
 				blocks: session?.canvasBlocks ? { entries: session.canvasBlocks, sheetId: null, sheetName: "Canvas" } : null,
-				projects: (session?.containers ?? []).filter((c) => !c.closedAt).map((c) => ({ id: c.id, title: c.title, links: c.links, repoIds: c.repos.map((repo) => repo.repoId) })),
+				projects: (session?.runs ?? []).filter((c) => !c.closedAt).map((c) => ({ id: c.id, title: c.title, links: c.links, repoIds: c.repos.map((repo) => repo.repoId) })),
 			},
 		);
 		return { place: "In this project", items: found.items, onpick: (id: string) => shown.attach([found.refOf(id)].filter((ref) => !!ref)) };

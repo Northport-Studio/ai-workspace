@@ -3,20 +3,6 @@
 		group: string;
 		items: { id: string; label: string; keys: string }[];
 	}
-
-	/** The registry's listing and the older table's, one heading each (the registry's row wins on the same keys). */
-	export function mergeListings(primary: SheetGroup[], older: SheetGroup[]): SheetGroup[] {
-		const taken = new Set(primary.flatMap((g) => g.items.map((i) => i.keys)));
-		const out = primary.map((g) => ({ ...g, items: [...g.items] }));
-		for (const g of older) {
-			const items = g.items.filter((i) => !taken.has(i.keys));
-			if (!items.length) continue;
-			const same = out.find((o) => o.group === g.group);
-			if (same) same.items.push(...items);
-			else out.push({ group: g.group, items });
-		}
-		return out;
-	}
 </script>
 
 <script lang="ts">

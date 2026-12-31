@@ -9,4 +9,5 @@ export { default as KeyValue, type KeyValueRow } from "./layout/KeyValue.svelte"
 export { default as PhoneShell, type PhoneTab } from "./layout/PhoneShell.svelte";
 export { default as BottomSheet } from "./layout/BottomSheet.svelte";
 export { default as PageShell } from "./layout/PageShell.svelte";
+export { default as AppShell } from "./layout/AppShell.svelte";
 export { resizeKey, cyclePane, splitSizes, type ResizeOrientation, type ResizeRange, type ResizeAction } from "./layout/keys.ts";

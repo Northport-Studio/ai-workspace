@@ -5,14 +5,13 @@ description: Gather things on a project's canvas and decide what an agent sees a
 section: How-to
 group: Plan in docs
 order: 10
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - packages/shared/src/entity/resolve.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/canvas/canvas-moves.svelte.ts
   - apps/web/src/lib/canvas/ExpandOverlay.svelte
   - packages/shared/src/canvas/ops.ts
-  - apps/web/src/lib/chat/ChatPanel.svelte
   - apps/web/src/lib/items/**
 ---
 

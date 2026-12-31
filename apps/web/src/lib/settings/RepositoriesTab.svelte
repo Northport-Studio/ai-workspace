@@ -6,17 +6,17 @@
 	import { untrack } from "svelte";
 	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, Select, SettingsSection, Spinner, Status, Tag } from "@yard/shared/ui";
 	import { openConnectRepos } from "#lib/repos/connect.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import { cloneDetail, repoChoice } from "#lib/code/repo-choice.ts";
 	import { WorkspaceRepositories, type WorkspaceRepo } from "./repositories.svelte.ts";
 
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 	}
 
 	let { session }: Props = $props();
 
-	const list = untrack(() => new WorkspaceRepositories(session.workspace!.id, session.workspace!.orgId));
+	const list = untrack(() => new WorkspaceRepositories(session.project!.id, session.project!.orgId));
 	void list.load();
 	$effect(() => list.watch());
 	let picked = $state(""); // ui-state: the repository picked, before it is added

@@ -5,13 +5,12 @@ description: Write a project doc, discuss it in comments, review what an agent c
 section: How-to
 group: Plan in docs
 order: 30
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/routes/(app)/\[org\]/\[scope\]/docs/**
   - apps/web/src/lib/library/**
   - apps/web/src/lib/comments/**
   - apps/api/src/v1/docs.ts
-  - mods/docs/**
 ---
 
 ## The Docs app {#docs-app}
@@ -56,8 +55,3 @@ so nothing scrolls sideways. Tap **Edit** to change it, and **Read** to go back.
 The ⋯ button opens the doc's sheet: Start work, Share, Version history, Show in
 Files, Export, Doc settings and Delete. The comment button opens the comments
 in a sheet.
-
-## The Docs mod {#mod}
-
-Docs used to be a mod. It is now part of the Docs app and is always on; old
-addresses under `/mods/docs` redirect to the doc they named.

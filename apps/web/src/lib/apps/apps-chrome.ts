@@ -4,6 +4,7 @@
  * apps), By project (at the All scope), a foot row with the busiest runner's CPU, and the "2 live · 1 crashing" status
  * bar item. The page hands it to `pageChrome`; pure so it can be tested without the shell.
  */
+import { plural } from "@yard/shared";
 import type { HostedApp, RunnerTile } from "@yard/shared/contract";
 import type { ChromeEntries, SidebarRow } from "#lib/shell/panel/slots.svelte.ts";
 import type { AppGroup } from "./hosted.svelte.ts";
@@ -27,8 +28,6 @@ const GROUPS: { key: AppGroup; label: string; icon: SidebarRow["icon"] }[] = [
 	{ key: "stopped", label: "Stopped", icon: "circle-pause" },
 	{ key: "waiting", label: "Waiting for a runner", icon: "circle-dashed" },
 ];
-
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export function appsChrome(input: AppsChromeInput): ChromeEntries {
 	const { apps, runners, groups } = input;

@@ -1,6 +1,6 @@
 /**
  * The Canvas app (A53) and an item's Canvas tab (A51): a project's canvases opened outside the old workspace frame.
- * The page has no workspace layout around it, so this makes the project's `WorkspaceSession` itself (the workspace of
+ * The page has no workspace layout around it, so this makes the project's `ProjectContext` itself (the workspace of
  * a project has the project's slug), says which document is shown (the project's main canvas, one of its canvases by
  * id, or an item's canvas, by the item's container) and holds its `CanvasState` for `WorkspaceCanvas`.
  *
@@ -11,7 +11,7 @@ import type { CanvasState } from "./canvas.svelte.ts";
 import { detachedCanvas } from "./canvas.svelte.ts";
 import type { CanvasHost } from "./host.ts";
 import { holdCanvas } from "#lib/library/canvas-hold.ts";
-import { projectSession } from "#lib/state/project-session.svelte.ts";
+import { projectContext } from "#lib/project/project-context.svelte.ts";
 
 /** What is shown: a canvas of the project (null: its main one), or the canvas of an item's container. */
 export type CanvasTarget = { sheet: string | null } | { container: string };
@@ -43,23 +43,31 @@ export function canvasEntries(sheets: readonly { id: string | null; name: string
 	return [main, ...rest];
 }
 
+/** The top-level block a block sits in (itself when it is top-level): what the canvas selects and pans to. */
+function outermost(state: CanvasState, id: string): string {
+	const seen = new Set([id]);
+	let at = id;
+	for (let parent = state.byId.get(at)?.parent; parent && state.byId.has(parent) && !seen.has(parent); parent = state.byId.get(at)?.parent) seen.add((at = parent));
+	return at;
+}
+
 export function canvasPage(input: () => CanvasPageInput) {
 	let canvas = $state.raw<CanvasState | null>(null);
 	// The target whose document could not be found (a canvas id that is not there, an item without a container's canvas).
 	let missing = $state(false);
 
 	// One session per project, provided to what the canvas opens (the prototype review asks for it).
-	const projectState = projectSession(input);
-	const session = $derived(projectState.session);
+	const projectState = projectContext(input);
+	const session = $derived(projectState.ctx);
 	const target = $derived(input().target);
 
-	const ready = $derived(session?.workspace?.status === "ready");
+	const ready = $derived(session?.project?.status === "ready");
 	const sheets = $derived(session?.sheets ?? null);
 	const containerKey = $derived("container" in target ? target.container : null);
 	const sheetKey = $derived("sheet" in target ? target.sheet : null);
 
 	$effect(() => {
-		if (ready && containerKey) void untrack(() => session?.containerState?.load());
+		if (ready && containerKey) void untrack(() => session?.runState?.load());
 	});
 
 	// Which document: a sheet the list knows (or the main one), or the container's.
@@ -67,8 +75,8 @@ export function canvasPage(input: () => CanvasPageInput) {
 		const s = session;
 		if (!s || !ready) return null;
 		if (containerKey) {
-			const container = s.containerState?.byId(containerKey) ?? s.containerState?.bySlug(containerKey);
-			return container ? s.containerHost(container.slug) : null;
+			const container = s.runState?.byId(containerKey) ?? s.runState?.bySlug(containerKey);
+			return container ? s.runHost(container.slug) : null;
 		}
 		if (sheetKey && !sheets?.loaded) return null;
 		return s.canvasHost;
@@ -79,7 +87,7 @@ export function canvasPage(input: () => CanvasPageInput) {
 		if (!s || !ready) return;
 		const id = sheetKey;
 		if (containerKey) {
-			missing = !!s.containerState?.loaded && !host;
+			missing = !!s.runState?.loaded && !host;
 			return;
 		}
 		if (id && sheets?.loaded && !sheets.byId(id)) {
@@ -98,7 +106,7 @@ export function canvasPage(input: () => CanvasPageInput) {
 		const h = host;
 		if (!s || !h || missing) return;
 		void s.sheetId;
-		const viewer = s.workspace?.role === "viewer" || (!containerKey && s.sheetReadOnly);
+		const viewer = s.project?.role === "viewer" || (!containerKey && s.sheetReadOnly);
 		const held = untrack(() => holdCanvas(h, viewer, () => detachedCanvas(h)));
 		const state = held.state;
 		// A52: blocks open the project's objects (prototype pages, Files paths, automations) rather than the old views.
@@ -115,7 +123,21 @@ export function canvasPage(input: () => CanvasPageInput) {
 				blocks: () => state.blocks,
 				addNote: () => void state.addNote(),
 				addStat: (at) => state.stats.ask(at),
+				// "Show on canvas" waits for the document to sync and the block to arrive; a block inside another shows its outermost one.
+				...(containerKey
+					? {}
+					: {
+							canFocus: (id: string) => state.sync === "synced" && state.byId.has(id),
+							focus: (id: string) => state.focusBlock(outermost(state, id)),
+						}),
 			});
+		});
+		// A "Show on canvas" asked for before this canvas was ready lands once it is: tried again as it syncs and its blocks change.
+		$effect(() => {
+			if (containerKey || !s.focus.request) return;
+			void state.sync;
+			void state.byId;
+			untrack(() => s.applyFocus());
 		});
 		return () => {
 			release();
@@ -144,7 +166,7 @@ export function canvasPage(input: () => CanvasPageInput) {
 		},
 		/** The runner is not ready: the canvas cannot be opened live. */
 		get waiting() {
-			return !!session?.workspace && !ready;
+			return !!session?.project && !ready;
 		},
 		get entries(): CanvasEntry[] {
 			return canvasEntries(sheets?.items ?? []);

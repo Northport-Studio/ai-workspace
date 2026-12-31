@@ -5,6 +5,7 @@
 	listed here yet (no runner method reads them). Stateless.
 -->
 <script lang="ts">
+	import { formatBytes } from "@yard/shared";
 	import type { HostedApp } from "@yard/shared/contract";
 	import { EmptyState, Icon, KeyValue } from "@yard/shared/ui";
 	import type { AppBundleFile } from "./app-page.svelte.ts";
@@ -24,7 +25,7 @@
 	let { app, volumes, seed, seedFiles, metaFiles, fileHref, unread = null }: Props = $props();
 
 	const WHAT = { keep: "Its saves are kept between restarts and moved with it.", reset_daily: "Every day its saves start again from the seed data.", none: "Nothing is kept: each start begins empty." } as const;
-	const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
 	const rows = $derived([
 		{ key: "Saves", value: PERSISTENCE_WORDS[app.persistence] },
 		{ key: "Kept on", value: app.runsOn?.name ?? "No runner" },
@@ -43,7 +44,7 @@
 					<li class="p-row">
 						<Icon name="file" size="sm" />
 						{#if fileHref}<a class="p-row-title p-mono" href={fileHref(f.path)}>{f.path}</a>{:else}<span class="p-row-title p-mono">{f.path}</span>{/if}
-						<span class="p-row-meta">{size(f.size)}</span>
+						<span class="p-row-meta">{formatBytes(f.size)}</span>
 					</li>
 				{/each}
 			</ul>

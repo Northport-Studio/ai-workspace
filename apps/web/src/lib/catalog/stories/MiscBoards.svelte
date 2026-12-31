@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { DocAnswered, DocEmbed, DocQuestion, FiledCard, FilingRulesDialog, LinkedWorkBand, type DocEmbedData } from "@yard/shared/ui";
+	import { DocAnswered, DocEmbed, DocQuestion, type DocEmbedData } from "@yard/shared/ui";
 
 	let {
 		kind = "DocEmbed",
-		open = false,
 		embed = "note",
 		disabled = false,
 		answerAge = "just now",
@@ -12,7 +11,6 @@
 		inline = false,
 	}: {
 		kind?: string;
-		open?: boolean;
 		embed?: string;
 		disabled?: boolean;
 		answerAge?: string;
@@ -57,13 +55,6 @@
 			{ label: "Both: under the doc, and listed on the board", hint: "" },
 		],
 	};
-
-	// Overlays: opened from the controls' action, closed by their own dismiss
-	let shown = $state(false);
-	$effect(() => {
-		shown = open;
-	});
-
 </script>
 
 {#if kind === "DocEmbed"}
@@ -87,25 +78,6 @@
 {:else if kind === "DocAnswered"}
 	<div class="w-full max-w-[720px]">
 		<p class="m-0 border-l-[3px] border-accent-text pl-3.5 text-(length:--text-md)/(--lh) text-fg">Files move into the doc as linked blocks.<DocAnswered age={answerAge} onchange={canChange ? say("change the pick") : undefined} /></p>
-	</div>
-{:else if kind === "FiledCard"}
-	<div class="w-[380px]">
-		<FiledCard rules={["Research: one folder per topic, the write-up named after it", "Pictures for a write-up go in its folder, under screenshots/", "Lowercase names with dashes, nothing loose at the top"]} items={[{ id: "md", title: "editors-compared.md", folder: "Research/editors-compared" }, { id: "s1", title: "notion.png", folder: "Research/editors-compared/screenshots" }]} doc="Launch" onrules={say("edit rules")} onopen={(id) => (note = `open ${id}`)} onlink={(ids) => (note = `link ${ids.join(", ")}`)} />
-	</div>
-{:else if kind === "FilingRulesDialog"}
-	<button type="button" class="h-9 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-sm)/(--lh) text-fg" onclick={() => (shown = true)}>Edit rules</button>
-	{#if shown}
-		X"Development" onsave={() => ((shown = false), (note = "rules saved"))} onclose={() => (shown = false)} />
-	{/if}
-{:else}
-	<div class="w-full max-w-[760px]">
-		<LinkedWorkBand
-			items={[
-				{ id: "c1", title: "Docs gather: sidebar groups", state: "Working", tone: "info", progress: 0.5, step: "step 3 of 6", onopen: say("open c1") },
-				{ id: "c2", title: "Files beside the sidebar", state: "Needs you", tone: tone === "info" ? "warn" : (tone as "warn"), progress: null, onopen: say("open c2") },
-			]}
-			{inline}
-		/>
 	</div>
 {/if}
 {#if note}<p class="m-0 mt-2 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" data-catalog-event>last: {note}</p>{/if}

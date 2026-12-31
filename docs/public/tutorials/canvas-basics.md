@@ -9,6 +9,9 @@ covers:
   - apps/web/src/lib/canvas/CanvasApp.svelte
   - apps/web/src/routes/(app)/*/*/canvas/**
   - apps/web/src/lib/canvas/gestures.ts
+  - apps/web/src/lib/canvas/canvas-keys.ts
+  - apps/web/src/lib/canvas/canvas-transfer.ts
+  - apps/web/src/lib/canvas/resize-gesture.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/canvas/toolbar.svelte.ts
   - apps/web/src/lib/canvas/snap.ts

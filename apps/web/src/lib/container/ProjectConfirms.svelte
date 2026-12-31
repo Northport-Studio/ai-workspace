@@ -6,7 +6,7 @@
 	let { confirms }: { confirms: ProjectConfirms } = $props();
 
 	const session = $derived(confirms.session);
-	const containers = $derived(session.containerState);
+	const containers = $derived(session.runState);
 	const doomed = $derived(session.deleteRequest);
 	const closing = $derived(session.closeRequest);
 	const outputs = $derived(containers?.outputsQuestion ?? null);

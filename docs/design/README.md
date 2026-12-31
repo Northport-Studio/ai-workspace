@@ -30,8 +30,7 @@ own docs are the reference for every rule; this folder says how Yard uses them.
 | [decisions.md](../../packages/pane/docs/decisions.md) | Every D-nn decision and its state |
 
 `/design-system` is a component viewer: pick a component in the tree, see one live instance and change its props
-from the controls panel. See [Stories](#stories) for how to add one. `bun run check:catalog` keeps it complete, the
-browser test `e2e/overlays.test.ts` keeps it free of dialogs that open on their own, `bun run check:tokens` keeps
+from the controls panel. See [Stories](#stories) for how to add one. `bun run check:catalog` keeps it complete, `bun run check:tokens` keeps
 components on the tokens, `bun run check:pane` fails on any file that uses the old Yard names, and `bun run check:stateless` keeps shared components free of their own
 state.
 
@@ -70,7 +69,7 @@ export default [
   `Spinner`), or a small wrapper in `stories/*.svelte` when it needs a
   snippet, a list or an overlay.
 - An overlay story takes an `open` arg driven by an `action` control and
-  starts closed. Nothing may be open on load; `e2e/overlays.test.ts` fails when it is.
+  starts closed. Nothing may be open on load.
 - The viewer keeps the picked component and its args in the URL:
   `/design-system?c=Button&variant=danger&size=sm&theme=dark&vp=phone&bg=paper&tab=states`.
   `?section=<id>` still shows one whole section (used by `bun run capture`).

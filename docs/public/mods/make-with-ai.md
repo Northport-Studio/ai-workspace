@@ -5,14 +5,12 @@ description: Ask an agent whether a mod for your tool is worth building, then ha
 section: How-to
 group: Connect and configure
 order: 30
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/lib/mods/AskModAi.svelte
   - apps/web/src/lib/mods/MakeModDialog.svelte
   - apps/web/src/lib/mods/make-mod-dialog.svelte.ts
   - apps/web/src/lib/mods/list/ModPanel.svelte
-  - apps/web/src/lib/onboarding/tools.ts
-  - apps/web/src/lib/state/setup.svelte.ts
   - apps/api/src/lib/chat/prompt.ts
   - apps/api/src/lib/mods/drafts.ts
   - docker/box/yard.ts
@@ -23,22 +21,6 @@ covers:
 An agent can write a mod for you. What it writes arrives as a draft, and a person approves it.
 
 You need a computer and an AI set up first. The agent works on the computer.
-
-## When you first set up Yard
-
-In the **Your tools** step, pick the tools your team uses. For a tool Yard has no mod for, pick it anyway, or add it with **+ Other…**.
-
-After the computer and the AI are ready, the **Custom tools** step lists those tools. For each one:
-
-1. Press **Ask an agent**. Yard starts a small piece of work, **Check** and the tool's name.
-2. The agent reads the tool's API docs. It answers in a few lines:
-   - what the mod would do here: what it shows, what it keeps up to date, what agents could do with it;
-   - which keys it needs, and who would set them;
-   - what would make it hard, such as sign-in only through OAuth, no webhooks, or rate limits.
-3. Press **Open its chat** to read the answer.
-4. Say yes in that chat if you want the mod. The agent writes nothing before that.
-
-You can also ask later, from the Mods page or from any chat.
 
 ## From the Mods page
 

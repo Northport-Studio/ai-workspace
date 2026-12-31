@@ -79,6 +79,31 @@ describe("command registry", () => {
 		expect(went).toBe(true);
 	});
 
+	test("late commands: not in the capture pass; newest first, a false answer passes to the next; a taken key only reaches whileTyping ones", () => {
+		const r = new CommandRegistry({
+			mac: true,
+			defaults: [
+				{ id: "older", title: "Older", group: "G", keys: ["Escape"], late: true, whileTyping: true },
+				{ id: "newer", title: "Newer", group: "G", keys: ["Escape"], late: true, whileTyping: true, keyOnly: true },
+				{ id: "letter", title: "Letter", group: "G", keys: ["N"], late: true },
+			],
+		});
+		const calls: string[] = [];
+		r.provide("older", () => void calls.push("older"));
+		r.provide("newer", () => (calls.push("newer"), false));
+		r.provide("letter", () => void calls.push("letter"));
+		expect(r.handle(key("Escape"))).toBe(false);
+		const esc = key("Escape");
+		expect(r.handleLate(esc)).toBe(true);
+		expect((esc as unknown as { prevented: boolean }).prevented).toBe(true);
+		expect(calls).toEqual(["newer", "older"]);
+		const taken = Object.assign(key("n"), { defaultPrevented: true });
+		expect(r.handleLate(taken)).toBe(false);
+		expect(r.handleLate(key("n"))).toBe(true);
+		expect(r.runnable.map((c) => c.id)).toEqual(["older", "letter"]);
+		expect(r.listing[0]!.items.map((i) => i.id)).toEqual(["older", "newer", "letter"]);
+	});
+
 	test("the runnable list has each id once, newest registration, in table order", () => {
 		const r = new CommandRegistry({ mac: true, defaults: [{ id: "a", title: "A", group: "G" }, { id: "b", title: "B", group: "G" }] });
 		r.provide("a", () => {});

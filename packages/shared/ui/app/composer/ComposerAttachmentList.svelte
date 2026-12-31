@@ -12,7 +12,8 @@
 	import FilePeek from "../FilePeek.svelte";
 	import ImageLightbox, { type LightboxImage } from "../ImageLightbox.svelte";
 	import AttachmentTile from "./AttachmentTile.svelte";
-	import { attachmentNote, formatBytes, type AttachmentItem, type AttachmentKind } from "./attachment-kind.ts";
+	import { formatBytes } from "../../../src/format.ts";
+	import { attachmentNote, type AttachmentItem, type AttachmentKind } from "./attachment-kind.ts";
 
 	interface Props {
 		attachments: AttachmentItem[];

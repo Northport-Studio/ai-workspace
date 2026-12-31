@@ -18,6 +18,7 @@
 	 * on, picked ones, one thread, or between two days. Stateless: the range being chosen and its size come in, each
 	 * change goes out. Enter (or Add) adds it, Escape (or Cancel) takes the conversation back out.
 	 */
+	import { plural } from "../../../src/format.ts";
 	import { dayOf, dayTime, RANGE_CHOICES, RANGE_MAX, rangeOfChoice, rangeReady, rangeWords, type ConversationRange, type ConversationRangeKind } from "../../../src/entity/index.ts";
 	import Button from "../../Button.svelte";
 	import Checkbox from "../../Checkbox.svelte";
@@ -97,7 +98,7 @@
 	<div class="flex min-w-0 items-center gap-2">
 		<Icon name="message-square" size={16} class="flex-none text-(--text-2)" />
 		<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) font-semibold text-fg">{name}</span>
-		<span class="ml-auto flex-none text-(length:--text-sm)/(--lh) text-(--text-2)" data-range-size={size}>{loading ? "Reading…" : words.includes("message") ? words : `${words} · ${size} message${size === 1 ? "" : "s"}`}</span>
+		<span class="ml-auto flex-none text-(length:--text-sm)/(--lh) text-(--text-2)" data-range-size={size}>{loading ? "Reading…" : words.includes("message") ? words : `${words} · ${plural(size, "message")}`}</span>
 	</div>
 	<Segmented items={RANGE_CHOICES.map((c) => ({ value: c.kind, label: c.label, data: { "data-range-choice": c.kind } }))} value={range.kind} onchange={choose} role="radio" size="sm" label="Which messages" class="max-w-full overflow-x-auto" />
 

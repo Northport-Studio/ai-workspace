@@ -7,7 +7,7 @@
  */
 import type { ConversationMessageDto, RepoPull } from "@yard/shared/contract";
 import { SvelteMap } from "svelte/reactivity";
-import { parseGithubUrl } from "@yard/shared";
+import { parseGithubUrl, plural } from "@yard/shared";
 import { docSlugs, type DocMeta } from "@yard/shared/canvas";
 import { referencesOfMarkdown, sheetPrefix } from "@yard/shared/entity";
 import type { ReferenceCardProps, ReferenceCardTone } from "@yard/shared/ui";
@@ -258,7 +258,7 @@ export class MessageCards {
 		// The checks are in the repository's list of open pull requests (the peek does not carry them).
 		const listed = repo && peek.state === "open" ? this.#read(this.#pulls, repo.id, async () => (await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/pulls", { params: { path: { ws: this.host.workspaceId, id: repo.id } } }))).pulls) : null;
 		const checks = listed?.find((pull) => pull.number === peek.number)?.checks;
-		const details = [peek.fullName, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, checks ? CHECKS[checks] : null, peek.comments ? `${peek.comments} comment${peek.comments === 1 ? "" : "s"}` : null].filter((d): d is string => !!d);
+		const details = [peek.fullName, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, checks ? CHECKS[checks] : null, peek.comments ? plural(peek.comments, "comment") : null].filter((d): d is string => !!d);
 		return { ...base, title: `#${peek.number} ${peek.title}`, state, details, action: peek.state === "open" ? { label: "Review", href: `${url}/files`, external: true } : null };
 	}
 

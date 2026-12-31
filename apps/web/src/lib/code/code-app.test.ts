@@ -55,7 +55,7 @@ describe("code app", () => {
 		const notes: string[] = [];
 		let committed = 0;
 		const io: CommitIO = { ...none, commit: async (_ws, _root, message) => (sent.push(message), "abc123") };
-		const box = new CodeCommit(() => ({ workspaceId: "ws_1", root: { scope: "workspace" } }), { notify: (t) => void notes.push(t), committed: () => void committed++ }, io);
+		const box = new CodeCommit(() => ({ projectId: "ws_1", root: { scope: "workspace" } }), { notify: (t) => void notes.push(t), committed: () => void committed++ }, io);
 		expect(box.canCommit).toBe(false);
 		box.message = "  Fix the tree  ";
 		expect(box.canCommit).toBe(true);
@@ -68,7 +68,7 @@ describe("code app", () => {
 
 	test("a failed commit keeps the message", async () => {
 		const notes: string[] = [];
-		const box = new CodeCommit(() => ({ workspaceId: "ws_1", root: { scope: "workspace" } }), { notify: (t) => void notes.push(t), committed: () => {} }, { ...none, commit: async () => Promise.reject(new Error("conflict")) });
+		const box = new CodeCommit(() => ({ projectId: "ws_1", root: { scope: "workspace" } }), { notify: (t) => void notes.push(t), committed: () => {} }, { ...none, commit: async () => Promise.reject(new Error("conflict")) });
 		box.message = "Try";
 		expect(await box.commit()).toBe(false);
 		expect(box.message).toBe("Try");
@@ -86,7 +86,7 @@ describe("code app", () => {
 				{ repo: "api", branch: "launch", changed: 2, aheadBase: 0, behindBase: 0 },
 			],
 		};
-		const box = new CodeCommit(() => ({ workspaceId: "ws_1", root: { scope: "worktree", container: "launch", repo: "app" } }), { notify: (t) => void notes.push(t), committed: () => {} }, io);
+		const box = new CodeCommit(() => ({ projectId: "ws_1", root: { scope: "worktree", container: "launch", repo: "app" } }), { notify: (t) => void notes.push(t), committed: () => {} }, io);
 		await box.loadWorktrees();
 		expect(changesLabel(3, box.worktrees)).toBe("5 files in 2 repos");
 		box.message = "Ship it";

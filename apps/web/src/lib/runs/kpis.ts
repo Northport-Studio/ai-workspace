@@ -3,6 +3,7 @@
  * rows of "Agent runs per day", the saved-view query, the failure diagnoses still to show. `kpis.svelte.ts` and
  * `runs.svelte.ts` read the API; these turn its answers into what the page draws.
  */
+import { formatDuration } from "@yard/shared";
 import type { Run, RunKind, RunKpis, RunTotals } from "@yard/shared/contract";
 
 export const RANGES = [7, 30, 90] as const;
@@ -56,17 +57,6 @@ export function delta(current: number | null, previous: number | null, better: "
 	const size = Math.abs(rounded);
 	const text = points ? `${sign}${size.toFixed(1)} pts` : `${sign}${size >= 10 ? Math.round(size) : size.toFixed(1)}%`;
 	return { text, dir, tone: dir === better ? "good" : "bad" };
-}
-
-/** "38s", "4m 12s", "1h 5m"; an em dash for none. */
-export function formatDuration(ms: number | null | undefined): string {
-	if (ms === null || ms === undefined || !Number.isFinite(ms)) return "—";
-	const s = Math.round(ms / 1000);
-	if (s < 60) return `${s}s`;
-	const m = Math.floor(s / 60);
-	if (m < 60) return s % 60 ? `${m}m ${s % 60}s` : `${m}m`;
-	const h = Math.floor(m / 60);
-	return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
 }
 
 /** Failed of total as a share (0..1); null with no runs. */

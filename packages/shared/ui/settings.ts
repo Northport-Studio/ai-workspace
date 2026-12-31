@@ -1,6 +1,5 @@
 export { default as ApiKeySecret } from "./settings/ApiKeySecret.svelte";
 export { default as ChartLegend, type LegendItem } from "./settings/ChartLegend.svelte";
-export { default as ChipListField } from "./settings/ChipListField.svelte";
 export { default as ColumnChart, type ColumnSeries } from "./settings/ColumnChart.svelte";
 export { default as ContainerUsageTable, type ContainerUsageRow } from "./settings/ContainerUsageTable.svelte";
 export { default as DeltaBadge } from "./settings/DeltaBadge.svelte";
@@ -9,9 +8,7 @@ export { default as Meter } from "./settings/Meter.svelte";
 export { default as ProcessTable, type ProcessRow } from "./settings/ProcessTable.svelte";
 export { default as QrCode } from "./settings/QrCode.svelte";
 export { default as RecoveryCodes } from "./settings/RecoveryCodes.svelte";
-export { default as SettingsDialogShell } from "./settings/SettingsDialogShell.svelte";
 export { default as SettingsHeading } from "./settings/SettingsHeading.svelte";
-export { default as SettingsLayout, type SettingsNavItem } from "./settings/SettingsLayout.svelte";
 export { default as SettingsPanel } from "./settings/SettingsPanel.svelte";
 export { default as SettingsSection } from "./settings/SettingsSection.svelte";
 export { default as Sparkline } from "./settings/Sparkline.svelte";

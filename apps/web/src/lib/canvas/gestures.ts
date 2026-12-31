@@ -1,26 +1,23 @@
 /**
- * Pointer, wheel, keyboard, paste and file-drop handling for a canvas.
- * `canvasGestures` is a Svelte action for the canvas root; the element
- * marked `data-canvas-surface` inside it is the pannable area.
+ * Pointer, wheel and touch handling for a canvas: pans, pinches, marquee selection, block drags (onto a
+ * project row or a composer too), long presses and the context menu. `canvasGestures` is a Svelte action for
+ * the canvas root; the element marked `data-canvas-surface` inside it is the pannable area. It also wires the
+ * canvas's keys (`canvas-keys.ts`) and its clipboard and drops (`canvas-transfer.ts`); resizing a block is
+ * `resize-gesture.ts`.
  */
-import { carriesItems as pasteCarriesItems, dragKinds, ITEM_DRAG_TYPE, itemOfWorkRef, readDrop, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
-import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
-import { framesAround } from "./frames.ts";
-import { formatKeys, hotkeys, isTyping, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
+import type { WorkRef } from "@yard/shared/ui";
+import type { CanvasState } from "./canvas.svelte.ts";
+import { formatKeys, KEYS } from "#lib/hotkey-match.ts";
 import { rectFromPoints, intersects, type Point, type Rect, type Viewport } from "./geometry.ts";
-import { MIN_SIZE } from "@yard/shared/canvas";
-import { canvasSettings, snapGuides } from "./aids.svelte.ts";
-import { bounds, GRID_PX, SNAP_PX, snapMove, snapResize } from "./snap.ts";
-
-/** Blocks on the clipboard: what one canvas copies and another (or the same) pastes. */
-export const BLOCKS_TYPE = "application/x-yard-blocks";
+import { snapGuides } from "./aids.svelte.ts";
+import { bounds, snapMove } from "./snap.ts";
+import { canvasKeys } from "./canvas-keys.ts";
+import { canvasTransfer } from "./canvas-transfer.ts";
+import { snapping, snapTargets } from "./resize-gesture.ts";
 
 /** Undo and Redo as this machine writes them, for tooltips and menus. */
 export const UNDO_KEYS = formatKeys(KEYS.undo);
 export const REDO_KEYS = formatKeys(KEYS.redo);
-
-/** The expanded block's pane beside the canvas (inside the canvas root): it has its own keys and its own drops. */
-export const EXPAND_PANE = "[data-expand-pane]";
 
 /** The most one Ctrl+wheel event zooms by: a mouse notch (100px or 3 lines) is about 15%, not the 2.7× its delta would give. */
 export const WHEEL_ZOOM_STEP = 1.15;
@@ -81,37 +78,6 @@ function onScrollbar(event: PointerEvent): boolean {
 	const x = (event.clientX - box.left) / scale - el.clientLeft;
 	const y = (event.clientY - box.top) / scale - el.clientTop;
 	return x >= el.clientWidth || y >= el.clientHeight;
-}
-
-export { isTyping };
-
-const modalOpen = () => document.querySelector("[aria-modal='true']") !== null;
-
-/**
- * The canvas takes keys when focus is inside it or nowhere in particular. Not while it is in the expanded
- * block's pane: the keys there are the pane's (its note's own Undo, its buttons).
- */
-export function canvasHasFocus(root: HTMLElement): boolean {
-	const active = document.activeElement;
-	if (active?.closest(EXPAND_PANE)) return false;
-	return !active || active === document.body || root.contains(active);
-}
-
-/** What a dragged or resized block snaps to: the other blocks on screen, in canvas px. */
-function snapTargets(canvas: CanvasState, skip: ReadonlySet<string>): Rect[] {
-	const view = canvas.view;
-	// What moves along (the members of a frame that moves) is not something to line up with either.
-	return canvas.visible
-		.filter((block) => !skip.has(block.id) && !(block.parent && framesAround(canvas.byId, block.id).some((id) => skip.has(id))))
-		.map((block) => canvas.rectOf(block))
-		.filter((rect) => intersects(rect, view));
-}
-
-/** How a move or a resize snaps right now, or null when it does not (snapping is off, or Alt is held). */
-function snapping(canvas: CanvasState, alt: boolean): { threshold: number; grid?: number; blocks: boolean } | null {
-	const settings = canvasSettings();
-	if (alt || (!settings.snap && !settings.gridSnap)) return null;
-	return { threshold: SNAP_PX / canvas.viewport.zoom, grid: settings.gridSnap ? GRID_PX : undefined, blocks: settings.snap };
 }
 
 /** Whether something from `target` up to `root` can still scroll sideways the way `dx` goes. */
@@ -608,8 +574,6 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	}
 	const onPointerLeave = () => canvas.pointerAt(null);
 
-	const hasFocus = () => canvasHasFocus(root);
-
 	/** Alt pressed or let go while blocks are dragged: a note under them takes them, or no longer does. */
 	function altDuringDrag(event: KeyboardEvent): boolean {
 		if (event.key !== "Alt" || gesture?.kind !== "drag" || !gesture.moved) return false;
@@ -621,76 +585,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	}
 	const onKeyDown = (event: KeyboardEvent) => void altDuringDrag(event);
 
-	/** The canvas's keys. The toolbar's (Add, Note, Upload, …) are registered beside the toolbar (`toolbar.svelte.ts`). */
-	const ours = () => hasFocus();
-	const nudge = (dx: number, dy: number) => (event: KeyboardEvent) => canvas.nudge(event.shiftKey ? dx * 10 : dx, event.shiftKey ? dy * 10 : dy);
-	const keys: Hotkey[] = [
-		{
-			keys: KEYS.deselect,
-			label: "Close the open block, or clear the selection",
-			group: "Canvas",
-			// A focused editor claims Escape for itself, and it must still get out.
-			whileTyping: true,
-			run: () => {
-				// "Link a block" is cancelled first, then the open spec closes, as an expanded block does.
-				if (canvas.specs.linkingFor) canvas.specs.linkingFor = null;
-				else if (canvas.specs.openId) {
-					canvas.specs.close();
-					focusCanvas();
-				} else if (canvas.prototypes.openId) {
-					canvas.prototypes.close();
-					focusCanvas();
-				} else if (canvas.expandedId) {
-					canvas.collapse();
-					focusCanvas();
-				} else if (hasFocus()) canvas.select([]);
-				// Escape is only looked at, never taken: menus and editors keep theirs.
-				return false;
-			},
-		},
-		{ keys: KEYS.selectAll, label: "Select all", group: "Canvas", when: ours, run: () => canvas.selectAll() },
-		{ keys: KEYS.undo, label: "Undo", group: "Canvas", when: ours, run: () => canvas.undo() },
-		{ keys: KEYS.redo, label: "Redo", group: "Canvas", when: ours, run: () => canvas.redo() },
-		{ keys: "Mod+Y", label: "Redo", group: "Canvas", hidden: true, when: (event) => event.ctrlKey && ours(), run: () => canvas.redo() },
-		// The browser's own Ctrl+G is "find next".
-		{ keys: KEYS.select, label: "Select mode", group: "Canvas", when: ours, run: () => canvas.setMode("select") },
-		{ keys: KEYS.hand, label: "Hand mode", group: "Canvas", when: ours, run: () => canvas.setMode("hand") },
-		{ keys: KEYS.fit, label: "Fit everything in view", group: "Canvas", when: ours, run: () => canvas.fit() },
-		{ keys: KEYS.nearest, label: "Go to the nearest block", group: "Canvas", when: ours, run: () => canvas.goToNearest() },
-		{
-			keys: KEYS.pan,
-			label: "Hold to pan",
-			group: "Canvas",
-			when: ours,
-			// Space on a focused button presses it; anywhere else it pans while held.
-			run: (event) => (event.target instanceof HTMLButtonElement ? false : void (canvas.spaceHeld = true)),
-		},
-		{
-			keys: KEYS.open,
-			label: "Open the selected block",
-			group: "Canvas",
-			when: ours,
-			run: (event) => {
-				// The one selected block opens: a note in the pane to write in, a group, a picture, a repository.
-				const block = canvas.singleSelection;
-				if (!block || event.target instanceof HTMLButtonElement) return false;
-				if (block.type === "link" || block.type === "file") canvas.expand(block.id);
-				else canvas.activate(block.id);
-			},
-		},
-		{
-			keys: [KEYS.delete, "Backspace"],
-			label: "Delete the selection",
-			group: "Canvas",
-			when: () => ours() && canvas.selection.size > 0,
-			run: () => canvas.askDelete(),
-		},
-		{ keys: ["ArrowLeft", "Shift+ArrowLeft"], label: "Nudge (Shift: 10px)", group: "Canvas", when: ours, run: nudge(-1, 0) },
-		{ keys: ["ArrowRight", "Shift+ArrowRight"], label: "Nudge right", group: "Canvas", hidden: true, when: ours, run: nudge(1, 0) },
-		{ keys: ["ArrowUp", "Shift+ArrowUp"], label: "Nudge up", group: "Canvas", hidden: true, when: ours, run: nudge(0, -1) },
-		{ keys: ["ArrowDown", "Shift+ArrowDown"], label: "Nudge down", group: "Canvas", hidden: true, when: ours, run: nudge(0, 1) },
-	];
-	const unregister = hotkeys.register(keys);
+	/** The canvas's keys (`canvas-keys.ts`). */
+	const unregister = canvasKeys(root, canvas, focusCanvas);
 
 	function onKeyUp(event: KeyboardEvent) {
 		if (altDuringDrag(event)) return;
@@ -702,136 +598,6 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		canvas.dragInto(false);
 	};
 
-	/** Ctrl/Cmd+C and X on the canvas: the selected blocks go on the clipboard as blocks and as text. */
-	function onCopy(event: ClipboardEvent, cut = false) {
-		if (modalOpen() || isTyping(document.activeElement) || !hasFocus() || !event.clipboardData) return;
-		// Text selected on the page (a note's preview, a title) is copied as the browser does it.
-		if (!document.getSelection()?.isCollapsed) return;
-		const payload = canvas.copyPayload();
-		if (!payload) return;
-		event.preventDefault();
-		event.clipboardData.setData(BLOCKS_TYPE, payload.json);
-		event.clipboardData.setData("text/plain", payload.text);
-		// The blocks as things too: pasted into a chat, a doc or a task they are what dragging them there makes.
-		const things = canvas.selectedBlocks
-			.filter((block) => !block.parent)
-			.map((block) => itemOfWorkRef({ kind: "block", id: block.id, label: canvas.titleOf(block) || block.type, sheetId: canvas.blockChats.sheetId ?? null, blockType: block.type }));
-		if (things.length) event.clipboardData.setData(ITEM_DRAG_TYPE, JSON.stringify(things));
-		if (cut) {
-			if (canvas.readOnly) return canvas.refused();
-			canvas.deleteSelection();
-		}
-	}
-	const onCut = (event: ClipboardEvent) => onCopy(event, true);
-
-	function onPaste(event: ClipboardEvent) {
-		if (modalOpen() || isTyping(document.activeElement) || !hasFocus()) return;
-		if (canvas.readOnly) return canvas.refused();
-		const data = event.clipboardData;
-		if (!data) return;
-		const blocks = data.getData(BLOCKS_TYPE);
-		if (blocks && canvas.pasteBlocks(blocks)) return event.preventDefault();
-		// A thing copied elsewhere in the app (a sidebar row, a tab): what dropping it in the middle makes.
-		if (pasteCarriesItems(data)) {
-			const items = readDrop(data).filter((item) => !item.file);
-			const rect = surface.getBoundingClientRect();
-			if (items.length && canvas.addDropped(items, canvas.toCanvas({ x: rect.width / 2, y: rect.height / 2 }))) return event.preventDefault();
-		}
-		const files = [...data.files];
-		const text = data.getData("text/plain");
-		if (files.length === 0 && !text.trim()) return;
-		event.preventDefault();
-		if (files.length) void canvas.addFiles(files);
-		else canvas.pasteText(text);
-	}
-
-	const carriesFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files");
-
-	/** Something of the app dragged in: a sidebar row, a Files row, a chat tab (`setItemDrag`). */
-	const carriesItems = (event: DragEvent) => dragKinds([...(event.dataTransfer?.types ?? [])]).items;
-
-	/**
-	 * A web address dragged in from somewhere else (a browser's address bar, a link on another page). A drag that
-	 * began on this page is not one: its links are the app's own.
-	 */
-	let ownDrag = false;
-	const onOwnDragStart = () => {
-		ownDrag = true;
-	};
-	const onOwnDragEnd = () => {
-		ownDrag = false;
-	};
-	const carriesUrl = (event: DragEvent) => !ownDrag && !carriesFiles(event) && !carriesItems(event) && [...(event.dataTransfer?.types ?? [])].includes("text/uri-list");
-	/** Text fields and note editors take what is dropped on them themselves. */
-	const overEditable = (event: DragEvent) => event.target instanceof Element && !!event.target.closest("input, textarea, [contenteditable='true']");
-	/** The expanded block's pane: its editors take what they take; nothing dropped there lands on the canvas. */
-	const overPane = (event: DragEvent) => event.target instanceof Element && !!event.target.closest(EXPAND_PANE);
-
-	function onDragOver(event: DragEvent) {
-		if (overPane(event)) {
-			canvas.filesOver = false;
-			// Not the browser's either (it would open a dropped file in place of the app).
-			if (!overEditable(event) && !event.defaultPrevented) {
-				event.preventDefault();
-				if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
-			}
-			return;
-		}
-		if (carriesUrl(event)) {
-			if (overEditable(event)) return;
-			event.preventDefault();
-			if (event.dataTransfer) event.dataTransfer.dropEffect = canvas.readOnly ? "none" : "link";
-			return;
-		}
-		if (carriesItems(event)) {
-			if (overEditable(event)) return;
-			event.preventDefault();
-			if (event.dataTransfer) event.dataTransfer.dropEffect = canvas.readOnly ? "none" : "copy";
-			return;
-		}
-		if (!carriesFiles(event)) return;
-		event.preventDefault();
-		if (event.dataTransfer) event.dataTransfer.dropEffect = canvas.readOnly ? "none" : "copy";
-		canvas.filesOver = !canvas.readOnly;
-	}
-
-	function onDragLeave(event: DragEvent) {
-		if (event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) return;
-		canvas.filesOver = false;
-	}
-
-	function onDrop(event: DragEvent) {
-		if (overPane(event)) {
-			canvas.filesOver = false;
-			if (!overEditable(event)) event.preventDefault();
-			return;
-		}
-		if (carriesItems(event)) {
-			if (event.defaultPrevented || overEditable(event)) return;
-			event.preventDefault();
-			canvas.filesOver = false;
-			// Uploads of the OS travel with the drag too: those are files, added below as any file is.
-			const items = readDrop(event.dataTransfer).filter((item) => !item.file);
-			if (items.length) canvas.addDropped(items, canvas.toCanvas(local(event)));
-			return;
-		}
-		if (carriesUrl(event)) {
-			if (event.defaultPrevented || overEditable(event)) return;
-			event.preventDefault();
-			if (canvas.readOnly) return canvas.refused();
-			// A list of addresses, one per line, with `#` comments: the first is the one that was dragged.
-			const dropped = (event.dataTransfer?.getData("text/uri-list") ?? "").split(/\r?\n/).find((line) => line.trim() && !line.startsWith("#"));
-			// Not a web address (a `file:` or `mailto:` link): nothing is made of it.
-			if (dropped && normalizeUrl(dropped)) canvas.addLink(dropped, undefined, canvas.toCanvas(local(event)));
-			return;
-		}
-		if (!carriesFiles(event)) return;
-		event.preventDefault();
-		canvas.filesOver = false;
-		const files = [...(event.dataTransfer?.files ?? [])];
-		if (files.length) void canvas.addFiles(files, canvas.toCanvas(local(event)));
-	}
-
 	surface.addEventListener("pointerdown", onDown);
 	surface.addEventListener("pointerup", onTouchEnd);
 	surface.addEventListener("pointercancel", onTouchEnd);
@@ -842,18 +608,10 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	const releaseOverscroll = holdOverscroll();
 	surface.addEventListener("dragstart", onNativeDrag);
 	surface.addEventListener("contextmenu", onContextMenu);
-	root.addEventListener("dragenter", onDragOver);
-	root.addEventListener("dragover", onDragOver);
-	root.addEventListener("dragleave", onDragLeave);
-	root.addEventListener("drop", onDrop);
-	window.addEventListener("dragstart", onOwnDragStart, true);
-	window.addEventListener("dragend", onOwnDragEnd, true);
+	const untransfer = canvasTransfer(root, surface, canvas, local);
 	window.addEventListener("keydown", onKeyDown);
 	window.addEventListener("keyup", onKeyUp);
 	window.addEventListener("blur", onBlur);
-	window.addEventListener("paste", onPaste);
-	window.addEventListener("copy", onCopy);
-	window.addEventListener("cut", onCut);
 
 	return {
 		destroy() {
@@ -868,66 +626,11 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			releaseOverscroll();
 			surface.removeEventListener("dragstart", onNativeDrag);
 			surface.removeEventListener("contextmenu", onContextMenu);
-			root.removeEventListener("dragenter", onDragOver);
-			root.removeEventListener("dragover", onDragOver);
-			root.removeEventListener("dragleave", onDragLeave);
-			root.removeEventListener("drop", onDrop);
-			window.removeEventListener("dragstart", onOwnDragStart, true);
-			window.removeEventListener("dragend", onOwnDragEnd, true);
+			untransfer();
 			unregister();
 			window.removeEventListener("keydown", onKeyDown);
 			window.removeEventListener("keyup", onKeyUp);
 			window.removeEventListener("blur", onBlur);
-			window.removeEventListener("paste", onPaste);
-			window.removeEventListener("copy", onCopy);
-			window.removeEventListener("cut", onCut);
 		},
 	};
-}
-
-/**
- * Starts resizing a block from a corner grip or an edge. The box follows the
- * pointer; the new size is written to the document on release. A press that
- * does not travel changes nothing, so a double-click can reset the size.
- */
-export function startResize(canvas: CanvasState, blockId: string, handle: ResizeGrip, event: PointerEvent): void {
-	if (event.button !== 0) return;
-	if (!canvas.beginResize(blockId, handle)) return;
-	event.preventDefault();
-	const grip = event.currentTarget instanceof Element ? event.currentTarget : null;
-	try {
-		grip?.setPointerCapture(event.pointerId);
-	} catch {
-		// The pointer is already gone.
-	}
-	const start = { x: event.clientX, y: event.clientY };
-	const guides = snapGuides(canvas);
-	const others = snapTargets(canvas, new Set([blockId]));
-	const block = canvas.byId.get(blockId);
-
-	const onMove = (move: PointerEvent) => {
-		if (move.pointerId !== event.pointerId) return;
-		const zoom = canvas.viewport.zoom;
-		canvas.resizeBy((move.clientX - start.x) / zoom, (move.clientY - start.y) / zoom);
-		// The sides being pulled line up with the blocks around (or the grid) when they come close; Alt lets them go free.
-		const current = canvas.resizing;
-		const snap = current && block ? snapping(canvas, move.altKey) : null;
-		if (!current || !snap || !block) return guides.clear();
-		const found = snapResize(current, handle, snap.blocks ? others : [], snap.threshold, snap.grid, MIN_SIZE[block.type]);
-		canvas.resizing = { ...found.rect, id: current.id, auto: current.auto };
-		guides.set(found.guides);
-	};
-	const finish = (commit: boolean) => (up: PointerEvent) => {
-		if (up.pointerId !== event.pointerId) return;
-		guides.clear();
-		window.removeEventListener("pointermove", onMove);
-		window.removeEventListener("pointerup", onUp);
-		window.removeEventListener("pointercancel", onCancel);
-		canvas.endResize(commit);
-	};
-	const onUp = finish(true);
-	const onCancel = finish(false);
-	window.addEventListener("pointermove", onMove);
-	window.addEventListener("pointerup", onUp);
-	window.addEventListener("pointercancel", onCancel);
 }

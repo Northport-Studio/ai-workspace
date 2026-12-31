@@ -17,6 +17,7 @@
 	import { TestRunState } from "#lib/automations/test-run.svelte.ts";
 	import { filesHref } from "#lib/files/listing.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { untrack } from "svelte";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
@@ -66,6 +67,7 @@
 	const changed = $derived(draft.changes?.files.map((f) => f.path) ?? []);
 	const rawHref = $derived(`${page.url.pathname}?raw=1`);
 	const historyHref = $derived(scope !== "all" ? filesHref(org, scope, "~history") : null);
+	pageChrome("automation-edit", () => ({ title: editor.flow?.title ?? null }));
 </script>
 
 <svelte:head><title>{editor.flow?.title ?? "Automation"} · Edit · Yard</title></svelte:head>

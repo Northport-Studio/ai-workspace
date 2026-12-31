@@ -23,6 +23,7 @@
 	import { DeployState, STOP_AFTER_DAYS } from "#lib/apps/deploy.svelte.ts";
 	import { HostedAppsState } from "#lib/apps/hosted.svelte.ts";
 	import { commands } from "#lib/commands/registry.svelte.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -117,6 +118,7 @@
 		window.addEventListener("beforeunload", warn);
 		return () => window.removeEventListener("beforeunload", warn);
 	});
+	pageChrome("app-page", () => ({ title: one.app?.name ?? null }));
 </script>
 
 <div class="app-route" class:with-panel={!viewport.phone && deploy.open} data-app-route>

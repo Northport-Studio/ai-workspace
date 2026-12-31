@@ -10,6 +10,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import { formatBytes } from "@yard/shared";
 	import type { ActionInput, AutomationKind, FlowBundle, FlowBundleStep, FlowTrigger } from "@yard/shared/contract";
 	import { Alert, Button, Checkbox, EmptyState, Icon, IconButton, Menu, MenuItem, Select, Skeleton, Switch, Tabs, TextArea, TextField, ViewRawToggle } from "@yard/shared/ui";
 	import { KIND_ICON, KIND_WORDS, triggerText } from "../automations.svelte.ts";
@@ -112,7 +113,7 @@
 			.split(",")
 			.map((s) => s.trim())
 			.filter(Boolean);
-	const size = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
+
 	const triggerIcon = (t: FlowTrigger) => TRIGGER_TYPES.find((x) => x.type === t.type)?.icon ?? "zap";
 	const trig = (i: number, t: FlowTrigger, patch: Record<string, unknown>) => p.onupdatetrigger(i, { ...t, ...patch } as FlowTrigger);
 	const openAdd = (e: MouseEvent, after: number) => (adding = { anchor: e.currentTarget as HTMLElement, after });
@@ -250,7 +251,7 @@
 									<span class="p-mono">{file.path.split("/").pop()}</span>
 									{#if changed.has(file.path)}<span class="p-badge outline">Changed by Claude</span>{/if}
 									<span class="grow"></span>
-									<span class="p-c3">{size(file.size)}</span>
+									<span class="p-c3">{formatBytes(file.size)}</span>
 								</button>
 							{/if}
 						</li>

@@ -1,37 +1,25 @@
 <script lang="ts">
 	import {
-		AccountPanel,
-		AgentAccountRow,
 		AgentAddPanel,
 		AgentLoginPanel,
 		AuthShell,
 		Button,
-		ContextSwitcher,
 		DnsRecordList,
 		DomainStatus,
 		FeedbackDialog,
 		Tag,
 		TextField,
-		type AccountTheme,
 		type AgentLoginView,
 		type FeedbackKind,
 	} from "@yard/shared/ui";
-	import { CONTEXT_ACTIONS, ORGS, WORKSPACES, dnsRecords } from "./fixtures.ts";
+	import { dnsRecords } from "./fixtures.ts";
 
 	let p: {
 		kind?: string;
 		variant?: string;
 		open?: boolean;
-		theme?: string;
-		phone?: boolean;
-		query?: string;
 		agentName?: string;
 		status?: string;
-		auth?: string;
-		active?: boolean;
-		busy?: boolean;
-		pinned?: boolean;
-		label?: string;
 		error?: string;
 		keyHint?: string;
 		phase?: string;
@@ -56,19 +44,12 @@
 	$effect(() => {
 		shown = p.open ?? false;
 	});
-	let theme = $state<AccountTheme>("system");
-	$effect(() => {
-		theme = (p.theme ?? "system") as AccountTheme;
-	});
-	let query = $state("");
 	let apiKey = $state("");
 	let code = $state("");
 	let feedback = $state<{ kind: FeedbackKind; title: string; body: string }>({ kind: "bug", title: "", body: "" });
 	$effect(() => {
 		feedback = { kind: (p.feedbackKind ?? "bug") as FeedbackKind, title: p.title ?? "", body: p.body ?? "" };
 	});
-
-	const workspaces = $derived(WORKSPACES.filter((w) => !query.trim() || w.name.toLowerCase().includes(query.trim().toLowerCase())));
 
 	const loginUrl = "https://claude.ai/oauth/authorize?code=true&client_id=9d1c250a";
 	const loginStates: Record<string, { state: AgentLoginView; stale?: boolean; runnersHref?: string }> = {
@@ -98,46 +79,7 @@
 	const records = dnsRecords("apps.northport.dev", "9f2c41b07a3e4d58b1c6e0f2a7d3b915");
 </script>
 
-{#if p.kind === "AccountPanel"}
-	<AccountPanel
-		user={{ id: "u1", name: "Hannah Lee", email: "hannah@northport.dev" }}
-		org={{ id: "o1", name: "Northport Studio", detail: "Admin" }}
-		onswitch={() => {}}
-		orgLinks={[
-			{ id: "members", label: "Members", icon: "users", href: "#AccountPanel" },
-			{ id: "runners", label: "Computers · 2", icon: "server", href: "#AccountPanel" },
-			{ id: "settings", label: "Settings", icon: "settings", href: "#AccountPanel" },
-		]}
-		links={[
-			{ id: "profile", label: "Profile and account", icon: "user", href: "#AccountPanel" },
-			{ id: "email", label: "Notification settings", icon: "bell", href: "#AccountPanel" },
-			{ id: "docs", label: "Docs", icon: "circle-help", href: "#AccountPanel", external: true, divider: true },
-			{ id: "feedback", label: "Send feedback", icon: "megaphone" },
-		]}
-		{theme}
-		ontheme={(t) => (theme = t)}
-		onselect={() => {}}
-		onsignout={() => {}}
-		open={shown}
-		ontoggle={(open) => (shown = open)}
-	/>
-{:else if p.kind === "ContextSwitcher"}
-	<ContextSwitcher
-		org={{ id: "o1", name: "Northport Studio" }}
-		workspace="Asset library"
-		phone={p.phone}
-		open={shown}
-		ontoggle={(open) => (shown = open)}
-		orgs={ORGS}
-		workspaces={p.phone ? [] : workspaces}
-		allHref="#ContextSwitcher"
-		actions={CONTEXT_ACTIONS}
-		orgActions={[{ id: "new-org", label: "New organisation", icon: "plus" }]}
-		{query}
-		onquery={(q) => (query = q)}
-		onaction={() => {}}
-	/>
-{:else if p.kind === "AuthShell"}
+{#if p.kind === "AuthShell"}
 	<div class="overflow-hidden rounded-(--r-3) border border-line">
 		{#if p.variant === "wide"}
 			<AuthShell embedded wide homeHref="#AuthShell">
@@ -178,22 +120,6 @@
 				<Button variant="primary" size="lg" full>Continue</Button>
 			</AuthShell>
 		{/if}
-	</div>
-{:else if p.kind === "AgentAccountRow"}
-	<div class="flex max-w-[640px] flex-col rounded-(--r-3) border border-line bg-(--panel) px-[13px] py-[2px]">
-		<AgentAccountRow
-			agentName={p.agentName ?? "Claude Code"}
-			label={p.label || undefined}
-			status={(p.status ?? "active") as "active"}
-			auth={(p.auth ?? "login") as "login"}
-			active={p.active}
-			busy={p.busy}
-			pinnedTo={p.pinned ? ["Asset library, Northport"] : []}
-			onsignin={() => {}}
-			onreplace={() => {}}
-			onuse={() => {}}
-			onremove={() => {}}
-		/>
 	</div>
 {:else if p.kind === "AgentAddPanel"}
 	<div class="flex min-w-0 max-w-[420px] flex-col gap-[10px] rounded-(--r-3) border border-line-strong bg-(--panel) p-[16px]">

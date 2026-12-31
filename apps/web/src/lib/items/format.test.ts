@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { gitTarget, scopeOf, stepFile } from "./changes.svelte.ts";
-import { bytes, COLUMN_MOVES, itemHref, queryOf, shortAgo, statusAfterMove, STATUS_ORDER, viewOf } from "./format.ts";
+import { COLUMN_MOVES, itemHref, queryOf, shortAgo, statusAfterMove, STATUS_ORDER, viewOf } from "./format.ts";
 import { ITEM_TABS, overflowTabs, shownTabs, tabOf, tabValue } from "./tabs.ts";
 
 describe("item status", () => {
@@ -30,7 +30,7 @@ describe("views", () => {
 	});
 });
 
-describe("short times and sizes", () => {
+describe("short times", () => {
 	const now = Date.parse("2026-03-10T12:00:00Z");
 	test("ago", () => {
 		expect(shortAgo("2026-03-10T11:59:50Z", now)).toBe("now");
@@ -38,12 +38,6 @@ describe("short times and sizes", () => {
 		expect(shortAgo("2026-03-10T10:00:00Z", now)).toBe("2h");
 		expect(shortAgo("2026-03-06T12:00:00Z", now)).toBe("4d");
 		expect(shortAgo("garbage", now)).toBe("");
-	});
-	test("bytes", () => {
-		expect(bytes(null)).toBe("–");
-		expect(bytes(512)).toBe("512 B");
-		expect(bytes(1536)).toBe("1.5 KB");
-		expect(bytes(2 * 1024 ** 3)).toBe("2.0 GB");
 	});
 });
 

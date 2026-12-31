@@ -46,36 +46,3 @@ export const RotateApiKeyBody = z
 		graceHours: z.number().int().min(0).max(24 * 30).default(24),
 	})
 	.meta({ id: "RotateApiKeyBody" });
-
-export const CliLoginStartBody = z
-	.object({
-		hostname: z.string().trim().min(1).max(120),
-		scopes: z.array(ApiKeyScope).min(1).default(["read", "write"]),
-	})
-	.meta({ id: "CliLoginStartBody" });
-
-export const CliLoginStart = z
-	.object({
-		/** Shown in the terminal and typed (or confirmed) in the browser: `XXXX-XXXX`. */
-		code: z.string(),
-		/** Kept by the CLI to poll with. */
-		deviceToken: z.string(),
-		verifyUrl: z.string(),
-		/** Seconds between polls. */
-		interval: z.number().int(),
-		expiresAt: z.string(),
-	})
-	.meta({ id: "CliLoginStart" });
-
-export const CliLoginPoll = z
-	.object({
-		status: z.enum(["pending", "approved", "denied", "expired"]),
-		/** Only in the first answer after approval. */
-		key: z.string().optional(),
-		keyId: z.string().optional(),
-	})
-	.meta({ id: "CliLoginPoll" });
-
-export const CliLoginRequest = z
-	.object({ code: z.string(), hostname: z.string(), scopes: z.array(ApiKeyScope), status: z.enum(["pending", "approved", "denied", "expired"]), expiresAt: z.string() })
-	.meta({ id: "CliLoginRequest" });

@@ -108,7 +108,7 @@
 	</PhoneShell>
 	{#if p.inspect}
 		<div class="window" style="transform: translate({-at.x}px, {-at.y}px)">
-			<InspectLayer {inspect} views={[{ mod: "running", view: { title: "Running", slots: ["home.widget"] } }, { mod: "standup", view: { title: "Standup", slots: ["home.widget", "phone.more"] } }]} register={() => () => {}} registry={{ provide: () => () => {} }} />
+			<InspectLayer {inspect} views={[{ mod: "running", view: { title: "Running", slots: ["home.widget"] } }, { mod: "standup", view: { title: "Standup", slots: ["home.widget", "phone.more"] } }]} registry={{ provide: () => () => {} }} />
 		</div>
 	{/if}
 </div>

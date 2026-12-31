@@ -8,6 +8,7 @@
 	import { page as appPage } from "$app/state";
 	import type { Snippet } from "svelte";
 	import { AgentMark, agentMarkFor, Alert, agentName, Badge, Button, ConfirmDelete, DropTarget, EmptyState, Icon, IconButton, InlineEdit, Menu, MenuDivider, MenuItem, Skeleton, StartWork, StartWorkSheet, TabBar, type DropState } from "@yard/shared/ui";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import type { AppsView } from "#lib/apps/apps.svelte.ts";
 	import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
 	import { goto } from "$app/navigation";
@@ -168,9 +169,11 @@
 	function copyFailure() {
 		const detail = page.failure?.detail;
 		if (!detail) return;
-		void navigator.clipboard?.writeText([page.failure?.message, detail.output ?? ""].filter(Boolean).join("\n\n"));
-		copiedFailure = true;
-		setTimeout(() => (copiedFailure = false), 1500);
+		void copyText([page.failure?.message, detail.output ?? ""].filter(Boolean).join("\n\n")).then((ok) => {
+			if (!ok) return;
+			copiedFailure = true;
+			setTimeout(() => (copiedFailure = false), 1500);
+		});
 	}
 </script>
 

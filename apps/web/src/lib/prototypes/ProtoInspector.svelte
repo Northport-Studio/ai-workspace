@@ -10,7 +10,7 @@
 	import Chip from "#lib/shell/chip/Chip.svelte";
 	import type { ObjectCache } from "#lib/shell/chip/resolve.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { formatSize } from "#lib/objects/raw.svelte.ts";
+	import { formatBytes } from "@yard/shared";
 	import type { BundleSize } from "./proto-details.ts";
 
 	interface Props {
@@ -36,7 +36,7 @@
 		<dl class="p-kv">
 			<dt>Inside</dt><dd>{inside}</dd>
 			{#if size}
-				<dt>Size</dt><dd data-proto-size>{formatSize(size.bytes)}{size.breakdown ? ` · ${size.breakdown}` : ""}</dd>
+				<dt>Size</dt><dd data-proto-size>{formatBytes(size.bytes)}{size.breakdown ? ` · ${size.breakdown}` : ""}</dd>
 				{#if size.editedMs !== null}<dt>Edited</dt><dd>{relativeTime(new Date(size.editedMs).toISOString())}</dd>{/if}
 			{/if}
 		</dl>

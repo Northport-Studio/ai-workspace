@@ -3,6 +3,7 @@
  * drawn, which stored status a board column writes, and the queries of the Items app's views. Pure: the list, the
  * board and the item page read it, and so do the catalog stories.
  */
+import { timeAgo } from "@yard/shared";
 import type { ItemStatus, ItemStoredStatus, ItemSummary } from "@yard/shared/contract";
 import { ITEM_GROUPS, type ItemPriority } from "@yard/shared/item";
 import type { IconName } from "@yard/shared/ui";
@@ -154,32 +155,8 @@ export const queryOf = (view: ItemsView, typed: string): string => [view.q, type
 /** `/{org}/{scope}/items/{KEY-n}`. */
 export const itemHref = (org: string, scope: string, key: string, tab?: string | null): string => `/${org}/${scope}/items/${key}${tab ? `?tab=${tab}` : ""}`;
 
-/** "3m", "2h", "4d", "Mar 4" for a row's updated time. */
-export function shortAgo(iso: string, now = Date.now()): string {
-	const ms = now - Date.parse(iso);
-	if (!Number.isFinite(ms)) return "";
-	const min = Math.round(ms / 60_000);
-	if (min < 1) return "now";
-	if (min < 60) return `${min}m`;
-	const h = Math.round(min / 60);
-	if (h < 24) return `${h}h`;
-	const d = Math.round(h / 24);
-	if (d < 14) return `${d}d`;
-	return new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric" });
-}
-
-/** Bytes as the box panel says them: "1.2 GB". */
-export function bytes(n: number | null | undefined): string {
-	if (n == null) return "–";
-	const units = ["B", "KB", "MB", "GB", "TB"];
-	let v = n;
-	let u = 0;
-	while (v >= 1024 && u < units.length - 1) {
-		v /= 1024;
-		u++;
-	}
-	return `${v >= 10 || u === 0 ? Math.round(v) : v.toFixed(1)} ${units[u]}`;
-}
+/** "3m", "2h", "4d", then the date, for a row's updated time. */
+export const shortAgo = (iso: string, now = Date.now()): string => timeAgo(iso, { now, round: Math.round, suffix: "", recent: "now", dateFrom: 14 });
 
 /**
  * What an item drags as, and the link zone's key on its page. The entity store has no `item` kind yet: an item that

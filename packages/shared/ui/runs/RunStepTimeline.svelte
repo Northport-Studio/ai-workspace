@@ -18,6 +18,7 @@
 <script lang="ts">
 	// A run's steps in order (Pane `.p-steps`, W43): each step's state as an icon, its label, a tool call's row for
 	// agent tool calls, and how long it took. A step with log lines opens to show them (`onopen` with its id).
+	import { plural } from "../../src/format.ts";
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
 	import ToolCallRow from "./ToolCallRow.svelte";
@@ -53,7 +54,7 @@
 					{/if}
 					{#if s.log?.length}
 						<button type="button" class="p-link y-more" aria-expanded={open === s.id} onclick={() => onopen?.(open === s.id ? null : s.id)}>
-							{open === s.id ? "Hide" : "Show"} {s.log.length} log line{s.log.length === 1 ? "" : "s"}
+							{open === s.id ? "Hide" : "Show"} {plural(s.log.length, "log line")}
 						</button>
 						{#if open === s.id}<pre class="p-codeblock y-log">{s.log.join("\n")}</pre>{/if}
 					{/if}

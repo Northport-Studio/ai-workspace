@@ -10,7 +10,7 @@
 	import { EmptyState, PageShell } from "@yard/shared/ui";
 	import { api, unwrap } from "#lib/api.ts";
 	import FeatureOff from "#lib/features/FeatureOff.svelte";
-	import { blockChatId } from "#lib/library/doc-chats.svelte.ts";
+	import { blockChatId } from "#lib/library/block-chat.ts";
 	import InsightsPage from "#lib/insights/InsightsPage.svelte";
 	import { InsightsState } from "#lib/insights/insights.svelte.ts";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";

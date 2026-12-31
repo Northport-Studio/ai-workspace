@@ -1,4 +1,5 @@
-import { copyText, LAST_ORG_KEY } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
+import { LAST_ORG_KEY } from "#lib/format/nav.ts";
 import { type AgentAccount, AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";

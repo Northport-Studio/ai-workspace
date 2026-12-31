@@ -12,6 +12,7 @@
 	import ThreadPanel from "#lib/chat-web/ThreadPanel.svelte";
 	import { getChat } from "#lib/chat-web/chat.svelte.ts";
 	import { headTitle, isAgentDm } from "#lib/chat-web/chat-model.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { askContext } from "#lib/ask/ask-context.svelte.ts";
 	import SlotHost from "#lib/views/slots/SlotHost.svelte";
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
@@ -37,6 +38,8 @@
 	const stream = $derived(chat.stream);
 	// With the messages mod off, a conversation with people does not open; an agent's still does.
 	const blocked = $derived(chat.peopleOff && (!stream || !isAgentDm(stream.conversation, chat.deps.me()?.id ?? "")));
+	// A phone's top bar names the conversation.
+	pageChrome("chat-thread", () => ({ title: stream ? headTitle(stream.conversation) : null }));
 </script>
 
 {#if place.kind === "threads" || place.kind === "mentions"}
@@ -62,11 +65,5 @@
 		display: grid;
 		place-items: center;
 		padding: 24px;
-	}
-	/* On a phone the thread is its own screen over the channel: the channel (and its composer) steps out from under it. */
-	@media (max-width: 760px) {
-		:global([data-chat-stream]:has(~ [data-thread-panel])) {
-			display: none;
-		}
 	}
 </style>

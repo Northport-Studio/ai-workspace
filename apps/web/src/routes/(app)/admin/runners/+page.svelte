@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { agentsAtOnceNote, belowMinimum } from "@yard/shared";
+	import { agentsAtOnceNote, belowMinimum, plural } from "@yard/shared";
 	import { onMount } from "svelte";
 	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, EmptyState, Inspector, KeyValue, Modal, RunnerDeviceChange, RunnerUpdateDialog, Segmented, Select, Skeleton, Status, Table, type TableColumn, TextField } from "@yard/shared/ui";
 	import { admin, type AdminRunner } from "#lib/admin/admin.svelte.ts";
 	import AdminDetail from "#lib/admin/AdminDetail.svelte";
 	import { counts, filterRunners, RUNNER_FILTERS, RUNNER_KINDS, runnerStatus, showingText, type RunnerFilter, type RunnerKindFilter } from "#lib/admin/tables.ts";
-	import { copyText } from "#lib/format/nav.ts";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import { page } from "$app/state";
 	import { busyRows, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, runnerSpec, runnerUpdateNotice, type UpdateMode } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -35,7 +35,7 @@
 		if (!result) return;
 		reviewing = null;
 		void admin.loadRunners();
-		const what = result.hosting === "keep" ? "its apps keep running" : result.hosting === "off" ? `${result.stoppedApps} app${result.stoppedApps === 1 ? "" : "s"} stopped` : "it is the public edge";
+		const what = result.hosting === "keep" ? "its apps keep running" : result.hosting === "off" ? `${plural(result.stoppedApps, "app")} stopped` : "it is the public edge";
 		toasts.show(`${result.runner.name} is official now; ${what}`);
 	}
 

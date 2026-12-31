@@ -1,3 +1,4 @@
+import { timeAgo } from "@yard/shared";
 import type { BlockOf } from "@yard/shared/canvas";
 import type { RepoRefRow } from "@yard/shared/ui";
 import type { CanvasState } from "./canvas.svelte.ts";
@@ -9,17 +10,6 @@ import { intentsFor, type ProjectIntent, type ProjectSource } from "./repo-refs.
 const SEARCH_FROM = 9;
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : "").trim();
-
-/** "2h ago", "3d ago": how long since a pull request last changed. */
-function ago(iso: string, now = Date.now()): string {
-	const t = Date.parse(iso);
-	if (Number.isNaN(t)) return "";
-	const minutes = Math.max(0, Math.round((now - t) / 60_000));
-	if (minutes < 60) return `${minutes}m ago`;
-	const hours = Math.round(minutes / 60);
-	if (hours < 48) return `${hours}h ago`;
-	return `${Math.round(hours / 24)}d ago`;
-}
 
 function pullRow(pull: RepoPullInfo): RepoRefRow {
 	const tags: RepoRefRow["tags"] = [];
@@ -34,7 +24,7 @@ function pullRow(pull: RepoPullInfo): RepoRefRow {
 		title: pull.title,
 		branch: pull.branch,
 		url: pull.url,
-		meta: [pull.author, `into ${pull.base}`, ago(pull.updatedAt)].filter(Boolean).join(", "),
+		meta: [pull.author, `into ${pull.base}`, timeAgo(pull.updatedAt, { round: Math.round })].filter(Boolean).join(", "),
 		tags,
 		...(pull.fork ? { blocked: "From a fork: its branch is not in this repository, so no project can push to it." } : {}),
 	};

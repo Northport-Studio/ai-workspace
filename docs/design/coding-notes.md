@@ -10,7 +10,7 @@ Pane markup, build a settings page and host a view slot. The visual rules are in
 | --- | --- |
 | Project branch is `<slug>`, unprefixed (`<slug>-project` for a reserved name like `main`; `ctr/<slug>` for projects made before); slug is the lowercased title, non-alphanumerics → `-`, max 28 chars | `packages/shared/src/slug.ts`, runner worktree creation |
 | Project title = first sentence of the instructions, max 42 chars | API container creation |
-| Project statuses `creating → draft → ready → done`, shown as WRITING SPEC / DRAFT / WORKING / DONE in the sidebar row (the header shows no stages). The label also follows `agentState`: NEEDS INPUT while the agent asks, ERROR when a run failed, STOPPED when it stopped short, SETUP FAILED when creating failed; WORKING only while the agent runs | `container.status` and `container.agentState`, `containerStatusInfo` (`packages/shared/ui/app/container-status.ts`), read by `SidebarContainerRow`, `ContainerToolbar`, `ContainerBox` and Settings → Projects |
+| Project statuses `creating → draft → ready → done`, shown as WRITING SPEC / DRAFT / WORKING / DONE. The label also follows `agentState`: NEEDS INPUT while the agent asks, ERROR when a run failed, STOPPED when it stopped short, SETUP FAILED when creating failed; WORKING only while the agent runs | `container.status` and `container.agentState`, `containerStatusInfo` (`packages/shared/ui/app/container-status.ts`), read wherever a run's status is shown (Settings → Projects, the canvas) |
 | Stop returns the project to `draft` | container stage machine |
 | Done bar steps: Push changes → Open PRs → Merge PRs → Delete project | Done flow |
 | Workspace files: `canvas/`, `uploads/`, `contexts/`, `.yard/` | runner filesystem layout |
@@ -151,4 +151,4 @@ hosted "apps" for worktrees.
 
 ## Overlays in the viewer
 
-The design-system preview frame is marked `data-portal-root`. `Modal` and `Drawer` portal into the nearest such frame (and size themselves to it) instead of `document.body`, so an overlay story stays inside the preview. Anchored panels (`Menu`, `Popover`) still go to the body next to their button. Outside the viewer nothing carries the attribute, so production behaviour is unchanged. The browser test `e2e/overlays.test.ts` opens each overlay story from its control and checks it stays in the frame and closes with Escape.
+The design-system preview frame is marked `data-portal-root`. `Modal` and `Drawer` portal into the nearest such frame (and size themselves to it) instead of `document.body`, so an overlay story stays inside the preview. Anchored panels (`Menu`, `Popover`) still go to the body next to their button. Outside the viewer nothing carries the attribute, so production behaviour is unchanged.

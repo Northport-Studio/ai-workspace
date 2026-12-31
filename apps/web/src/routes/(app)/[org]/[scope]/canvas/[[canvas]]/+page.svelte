@@ -9,6 +9,7 @@
 	import CanvasApp from "#lib/canvas/CanvasApp.svelte";
 	import { canvasPage, MAIN_CANVAS } from "#lib/canvas/canvas-page.svelte.ts";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
+	import StartWorkDialog from "#lib/project/StartWorkDialog.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -50,6 +51,10 @@
 		<EmptyState title="Pick a project" icon="layout-dashboard">Each project has its own canvases. Open a project to see them.</EmptyState>
 	{:else}
 		<CanvasApp page={canvasState} current={canvas} {href} {listing} listHref="{base}?view=list" phone={viewport.phone} narrow={viewport.narrow} />
+		{#if canvasState.session}
+			<!-- "Create spec →", "Write spec", "New project from this": the canvas asks the project to start work. -->
+			<StartWorkDialog dialog={canvasState.session.startWork} />
+		{/if}
 		{#if !listing && project && viewRegistry.forSlot("canvas.block").length}
 			<!-- The mods' canvas blocks (the `canvas.block` slot), under the open canvas; nothing without one. -->
 			<div class="mod-blocks" data-canvas-mod-blocks>

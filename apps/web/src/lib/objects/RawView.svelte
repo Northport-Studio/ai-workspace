@@ -6,7 +6,8 @@
 	 */
 	import { Banner, Button, DocTabs, Icon, Spinner, StatusBar, StatusItem, type DocTab } from "@yard/shared/ui";
 	import CodeEditor from "#lib/code/CodeEditor.svelte";
-	import { changedLines, formatOf, formatSize, rawTreeRows, type RawEditState } from "./raw.svelte.ts";
+	import { formatBytes, plural } from "@yard/shared";
+	import { changedLines, formatOf, rawTreeRows, type RawEditState } from "./raw.svelte.ts";
 
 	interface Props {
 		raw: RawEditState;
@@ -38,7 +39,7 @@
 	<aside class="files" aria-label="Files of {name}">
 		<div class="head">
 			<span class="p-bundle"><Icon name="folder" class="p-i sm" /><span class="p-bundle-name">{base}</span>{#if suffix}<span class="p-ext">{suffix}</span>{/if}</span>
-			<span class="p-c3 p-sm">{raw.summary.files} files · {formatSize(raw.summary.size)}</span>
+			<span class="p-c3 p-sm">{plural(raw.summary.files, "file")} · {formatBytes(raw.summary.size)}</span>
 		</div>
 		<div class="p-tree tree" role="tree" aria-label="Bundle files">
 			{#each rows as row (row.path)}
@@ -61,7 +62,7 @@
 					<span class="p-row-title">{row.name}</span>
 					{#if row.note}<span class="p-row-meta" data-raw-note>{row.note}</span>{/if}
 					{#if !row.dir && raw.isDirty(row.path)}<span class="p-dot-c dirty" aria-label="edited"></span>{/if}
-					{#if row.dir}<span class="p-row-meta p-num" aria-label="{row.children} {row.children === 1 ? 'entry' : 'entries'}">{row.children}</span>{:else}<span class="p-row-meta">{formatSize(row.size)}</span>{/if}
+					{#if row.dir}<span class="p-row-meta p-num" aria-label={plural(row.children ?? 0, "entry", "entries")}>{row.children}</span>{:else}<span class="p-row-meta">{formatBytes(row.size)}</span>{/if}
 				</button>
 			{/each}
 		</div>

@@ -1,21 +1,12 @@
-import PaneOverlayStory from "./PaneOverlayStory.svelte";
 import { AgentLogo, UsageRing } from "@yard/shared/ui";
 import { ENTITY_KINDS } from "@yard/shared/entity";
 import { defineStory } from "../story.ts";
 import CardStory from "./CardStory.svelte";
 import DragHandleStory from "./DragHandleStory.svelte";
-import DropZoneStory from "./DropZoneStory.svelte";
-import SelectionMenuStory from "./SelectionMenuStory.svelte";
-import ModelTagStory from "./ModelTagStory.svelte";
 import PickerStory from "./PickerStory.svelte";
 import ResourceStory from "./ResourceStory.svelte";
-import TabCardStory from "./TabCardStory.svelte";
 import TabsStory from "./TabsStory.svelte";
 import UsagePopoverStory from "./UsagePopoverStory.svelte";
-import RuleCardStory from "./RuleCardStory.svelte";
-import AttachmentTableStory from "./AttachmentTableStory.svelte";
-import EditProposalCardStory from "./EditProposalCardStory.svelte";
-import ImplementDialogStory from "./ImplementDialogStory.svelte";
 import ViewStateStory from "./ViewStateStory.svelte";
 
 const section = "resources";
@@ -23,15 +14,6 @@ const kinds = [...ENTITY_KINDS] as string[];
 const providers = ["claude", "codex", "cursor", "grok"];
 
 export default [
-	defineStory({
-		component: "PaneOverlay",
-		title: "PaneOverlay",
-		section,
-		note: "what was opened in a pane, over that pane alone: back and Esc, the stack, Expand, close",
-		render: PaneOverlayStory,
-		argTypes: { depth: { control: "number" }, expand: { control: "boolean" } },
-		args: { depth: 2, expand: true },
-	}),
 	defineStory({
 		component: "ResourceChip",
 		title: "ResourceChip",
@@ -117,16 +99,6 @@ export default [
 		presets: { Strip: { variant: "strip", closable: true, add: true }, Chat: { variant: "chat", closable: true }, File: { variant: "file", closable: true }, "Settings rail": { variant: "rail", layout: "rail" }, Pill: { variant: "pill" }, Underline: { variant: "underline" }, Rail: { variant: "rail" } },
 	}),
 	defineStory({
-		component: "TabCard",
-		title: "TabCard",
-		section,
-		note: "the card a tab shows when the pointer rests on it: the whole name, kind, status and what is useful for the kind",
-		render: TabCardStory,
-		argTypes: { scenario: { control: "select", options: ["project", "file", "doc", "page"] } },
-		args: { scenario: "project" },
-		presets: { Project: {}, File: { scenario: "file" }, Doc: { scenario: "doc" }, Page: { scenario: "page" } },
-	}),
-	defineStory({
 		component: "Picker",
 		title: "Picker",
 		section,
@@ -193,16 +165,6 @@ export default [
 		tokens: ["--logo-claude", "--logo-openai", "--logo-cursor", "--logo-x"],
 	}),
 	defineStory({
-		component: "ModelTag",
-		title: "ModelTag",
-		section,
-		note: "who answered: logo, name, then model and effort; what is unknown is left out",
-		render: ModelTagStory,
-		argTypes: { provider: { control: "select", options: providers }, name: { control: "text" }, model: { control: "text" }, effort: { control: "text" } },
-		args: { provider: "claude", name: "Claude", model: "Opus 5.5", effort: "high" },
-		presets: { Claude: {}, Codex: { provider: "codex", name: "ChatGPT Astra", model: "Astra" }, "No effort": { effort: "" }, "Name only": { model: "", effort: "" } },
-	}),
-	defineStory({
 		component: "UsageRing",
 		title: "UsageRing",
 		section,
@@ -213,45 +175,6 @@ export default [
 		presets: { Low: { value: 12 }, Half: { value: 62 }, "Near the limit": { value: 85 }, Full: { value: 98 }, "No data": { value: null } },
 	}),
 	defineStory({
-		component: "ImplementDialog",
-		title: "ImplementDialog",
-		section,
-		note: "Implement on a project's screens: the same project goes on, with a worktree in each repository ticked",
-		render: ImplementDialogStory,
-		argTypes: { open: { control: "action", target: "open" } },
-		args: { open: false },
-	}),
-	defineStory({
-		component: "EditProposalCard",
-		title: "EditProposalCard",
-		section,
-		note: "an agent's edits to a doc from one request: applied ones with Undo, proposed ones with Accept (Accept all for several); one line once decided",
-		render: EditProposalCardStory,
-		argTypes: { state: { control: "select", options: ["proposed", "accepted", "applied", "undone"] }, batch: { control: "boolean" }, canEdit: { control: "boolean" } },
-		args: { state: "proposed", batch: false, canEdit: true },
-		presets: { Proposed: {}, Applied: { state: "applied" }, Undone: { state: "undone" }, "Batch proposed": { batch: true }, "Batch applied": { batch: true, state: "applied" } },
-	}),
-	defineStory({
-		component: "AttachmentTable",
-		title: "AttachmentTable",
-		section,
-		note: "what a project was given: Kept as, Since then, Update",
-		render: AttachmentTableStory,
-		argTypes: { changed: { control: "boolean" } },
-		args: { changed: true },
-		presets: { Changed: { changed: true }, Same: { changed: false } },
-	}),
-	defineStory({
-		component: "RuleCard",
-		title: "RuleCard",
-		section,
-		note: "a rule: an ordered list of agents dragged into its order, who may be added, In order or Agent picks, where it stands",
-		render: RuleCardStory,
-		argTypes: { changed: { control: "boolean" }, mode: { control: "select", options: ["in_order", "agent_picks"] } },
-		args: { changed: false, mode: "in_order" },
-		presets: { Workspace: {}, "Changed for this project": { changed: true }, "Agent picks": { mode: "agent_picks" } },
-	}),
-	defineStory({
 		component: "UsagePopover",
 		title: "UsagePopover",
 		section,
@@ -259,26 +182,6 @@ export default [
 		render: UsagePopoverStory,
 		argTypes: { context: { control: "range", min: 0, max: 100, step: 1 }, withPlans: { control: "boolean", label: "Subscriptions" }, open: { control: "action", target: "open" } },
 		args: { context: 62, withPlans: true, open: false },
-	}),
-	defineStory({
-		component: "DropZone",
-		title: "DropZone",
-		section,
-		note: "the one look of a drop target: says what a drop will do or why not, and hands over the dropped items; drag the chip onto it",
-		render: DropZoneStory,
-		argTypes: { label: { control: "text" }, refusal: { control: "text" }, over: { control: "boolean" }, standalone: { control: "boolean" }, disabled: { control: "boolean" } },
-		args: { label: "Drop to attach to this chat", refusal: "", over: false, standalone: false, disabled: false },
-		presets: { "At rest": {}, Over: { over: true }, Refused: { over: true, refusal: "A file does not take a doc" }, "Standing alone": { standalone: true } },
-	}),
-	defineStory({
-		component: "SelectionMenu",
-		title: "SelectionMenu",
-		section,
-		note: "what selected lines and text offer: ask, start a project, attach, copy a reference; its chip drags the selection",
-		render: SelectionMenuStory,
-		argTypes: { about: { control: "text" } },
-		args: { about: "these 2 lines" },
-		presets: { Lines: {}, Text: { about: "this" } },
 	}),
 	defineStory({
 		component: "DragHandle",

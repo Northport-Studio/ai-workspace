@@ -50,11 +50,6 @@
 		font-weight: 600;
 		line-height: var(--lh-tight);
 	}
-	.status-col :global(.status-small) {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--text-3);
-	}
 	.status-col :global(.status-panel) {
 		border-radius: var(--r-3);
 		background: var(--raised);

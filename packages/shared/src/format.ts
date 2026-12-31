@@ -1,15 +1,54 @@
-/** `1 file` / `3 files`: a count with its noun; `many` defaults to the noun plus `s`. */
-export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+/** `1 file` / `3 files` / `1,204 rows`: a count with its noun; `many` defaults to the noun plus `s`. */
+export const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 
 /**
- * A file size: `812 B`, `4.2 KB` (one decimal under 10 KB), `37 KB`, `3.4 MB`. Anything that is not a size (not a
- * finite number, or below zero) reads as `empty`.
+ * A file size: `812 B`, `4.2 KB`, `37 KB`, `3.4 MB`, `2 GB`: binary steps, one decimal below ten (none when it is
+ * `.0`). Anything that is not a size (not a finite number, or below zero) reads as `empty`.
  */
 export function formatBytes(bytes: unknown, empty = ""): string {
 	if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) return empty;
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
-	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+	let n = bytes;
+	let unit = 0;
+	while (n >= 1024 && unit < BYTE_UNITS.length - 1) {
+		n /= 1024;
+		unit++;
+	}
+	return `${unit === 0 || n >= 10 ? Math.round(n) : Number(n.toFixed(1))} ${BYTE_UNITS[unit]}`;
+}
+
+/** How each unit of `formatDuration` reads after its number, smallest first (seconds, minutes, hours, days). */
+const DURATION_UNITS = {
+	/** `38s`, `4m 12s`, `1h 5m`, `2d 3h`. */
+	short: ["s", "m", "h", "d"],
+	/** `12 min`, `1 h 30 min`, `2 d 3 h`: whole minutes, `Under a minute` below one. */
+	spaced: [" s", " min", " h", " d"],
+} as const;
+
+export interface DurationOptions {
+	units?: keyof typeof DURATION_UNITS;
+	/** What no duration (null, not finite, below zero) reads (default `—`). */
+	empty?: string;
+}
+
+/** A length of time in milliseconds, in its two largest units: `38s`, `4m 12s`, `1h 5m`; `—` for none. */
+export function formatDuration(ms: number | null | undefined, o: DurationOptions = {}): string {
+	const { units = "short", empty = "—" } = o;
+	if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return empty;
+	const names = DURATION_UNITS[units];
+	let unit = units === "spaced" ? 1 : 0;
+	let n = Math.round(ms / (unit ? 60_000 : 1000));
+	if (unit && n < 1) return "Under a minute";
+	let rest = 0;
+	for (const size of [60, 60, 24].slice(unit)) {
+		if (n < size) break;
+		rest = n % size;
+		n = Math.floor(n / size);
+		unit++;
+	}
+	const big = `${n}${names[unit]}`;
+	return rest ? `${big} ${rest}${names[unit - 1]}` : big;
 }
 
 /** How each unit of `timeAgo` reads after its number, smallest first (seconds, minutes, hours, days). */

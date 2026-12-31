@@ -85,14 +85,14 @@ type User = () => { id: string; name: string } | null;
  * Sends to my chat in the item's box, naming the comment threads it carries so they are marked sent (W15 "Send to
  * agent"): the turn is queued there with the threads when the agent is busy.
  */
-function boxChat(workspaceId: string, containerId: string, user: User) {
+function boxChat(projectId: string, runId: string, user: User) {
 	let registry: ChatRegistry | null = null;
 	return async (text: string, threadIds: string[]): Promise<boolean> => {
-		registry ??= new ChatRegistry({ workspaceId: () => workspaceId, user: () => user() ?? { id: "", name: "" } });
-		const tabs = registry.tabs(containerId);
+		registry ??= new ChatRegistry({ workspaceId: () => projectId, user: () => user() ?? { id: "", name: "" } });
+		const tabs = registry.tabs(runId);
 		if (!tabs.loaded) await tabs.load();
 		if (!tabs.mineId) return false;
-		return registry.controller(tabs.mineId, containerId).send(text, threadIds.length ? { commentThreads: threadIds } : {});
+		return registry.controller(tabs.mineId, runId).send(text, threadIds.length ? { commentThreads: threadIds } : {});
 	};
 }
 

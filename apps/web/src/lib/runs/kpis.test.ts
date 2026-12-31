@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { Run, RunKpis } from "@yard/shared/contract";
-import { dayRows, delta, diagnosed, diskGauge, failingTests, failingText, failureRate, loadGauge, runsByProject, quietSpans, rangeLabel, runRow, filterKinds, formatDuration, parseViewQuery, percentText, rangeOf, tilesOf, viewQueryOf } from "./kpis.ts";
+import { dayRows, delta, diagnosed, diskGauge, failingTests, failingText, failureRate, loadGauge, runsByProject, quietSpans, rangeLabel, runRow, filterKinds, parseViewQuery, percentText, rangeOf, tilesOf, viewQueryOf } from "./kpis.ts";
 
 const totals = (over: Partial<RunKpis["current"]> = {}): RunKpis["current"] => ({ total: 0, succeeded: 0, failed: 0, successRate: null, medianDurationMs: null, costCents: 0, ...over });
 const kpis = (current: Partial<RunKpis["current"]>, previous: Partial<RunKpis["current"]>, series: RunKpis["series"] = []): RunKpis => ({
@@ -30,11 +30,7 @@ describe("delta", () => {
 	});
 });
 
-test("durations and percents read short", () => {
-	expect(formatDuration(38_000)).toBe("38s");
-	expect(formatDuration(252_000)).toBe("4m 12s");
-	expect(formatDuration(3_900_000)).toBe("1h 5m");
-	expect(formatDuration(null)).toBe("—");
+test("percents read short", () => {
 	expect(percentText(0.125)).toBe("13%");
 	expect(percentText(0.004)).toBe("0.4%");
 	expect(percentText(null)).toBe("—");

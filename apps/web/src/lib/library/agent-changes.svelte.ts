@@ -4,6 +4,7 @@
  * changed ("Claude changed 3 sections"); a comment an agent answered with a proposal offers Apply (`editsForThread`).
  * Reads and decides through `DocEdits`, the one caller of the doc-edit routes.
  */
+import { plural } from "@yard/shared";
 import type { CommentThread } from "@yard/shared/contract";
 import { agentName } from "#lib/chat/agent-choice.svelte.ts";
 import { batchesOf, DocEdits, type DocEdit } from "#lib/chat/doc-edits.svelte.ts";
@@ -46,8 +47,6 @@ export function changeRuns(edits: readonly DocEdit[]): AgentChangeRun[] {
 		})
 		.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * What the save-state chip says: "Claude changed 3 sections" (edits in the doc), "Claude suggests 2 changes" (only

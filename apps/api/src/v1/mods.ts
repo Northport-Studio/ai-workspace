@@ -40,7 +40,6 @@ import {
 	ModApproval,
 	RequestModApproval,
 	RunModAction,
-	RunModSystem,
 	SetModEnabled,
 	SetModKv,
 	ModOAuthStart,
@@ -60,17 +59,18 @@ import type { AppDeps } from "../deps.ts";
 import { foldMods } from "../lib/mods/fold.ts";
 import { featureAsMod, featureOfModId, setFeatureAsMod } from "../lib/mods/feature-compat.ts";
 import { requireOrgAdmin } from "../lib/scope.ts";
-import { activeDto, activeMods, allowedNeeds, setAllowedNeeds, clearKv, featuresOff, findMod, foldedInto, getKv, installsOf, isCoreMod, isOn, kvChanged, listKv, modItemId, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
+import { activeDto, activeMods, allowedNeeds, setAllowedNeeds, clearKv, featuresOff, findMod, foldedInto, getKv, installsOf, isCoreMod, kvChanged, listKv, modItemId, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
 import { foldOf, isCoreFeatureMod } from "@yard/shared/mod";
 import { modRuns } from "../lib/mods/runs.ts";
-import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, pendingDraft, pendingDrafts, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
+import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, pendingDraft, pendingDrafts, registerModFileSource, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
+import { HEALTH_CHECKS_MOD, healthCheckSource } from "../lib/mods/health-check-files.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
 import { inspectRepo as inspectModRepo, installFromRepo, publishMod, publishPlan, removeMod, searchModRepos, syncLock, updateFromRepo } from "../lib/mods/github.ts";
 import { startProjectEvents } from "../lib/mods/project-events.ts";
 import { startRepoEvents } from "../lib/mods/repo-events.ts";
 import { forgetProjectMods, forgetWorkspaceProjectMods, loadProjectMods, startProjectModsWatch } from "../lib/mods/project-mods.ts";
 import { reportBroken } from "../lib/mods/report.ts";
-import { actionOwner, runModAction, runModSystem } from "../lib/mods/runner.ts";
+import { actionOwner, runModAction } from "../lib/mods/runner.ts";
 import { consumeApproval, issueApproval } from "../lib/mods/approvals.ts";
 import { checkCoreCaller, coreAction, isCoreAction } from "../lib/mods/core-actions.ts";
 import { createWebhook, deleteWebhook, hasHookSecret, replayWebhookEvent, rotateWebhookSecret, webhookDto, webhookEvents, webhookRow, webhooksOf } from "../lib/mods/webhooks.ts";
@@ -105,7 +105,6 @@ const kvGet = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/kv
 const SecretParam = ModParam.extend({ name: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/) });
 const HookParam = ModParam.extend({ hook: z.string().min(3).max(80) });
 const EventParam = HookParam.extend({ event: z.string().regex(/^\d{1,18}$/) });
-const SystemParam = ModParam.extend({ system: z.string().min(1).max(120) });
 const SecretScopeQuery = z.object({ scope: z.enum(["org", "person"]), project: z.string().max(80).optional() });
 const Ok = z.object({ ok: z.boolean() });
 
@@ -114,7 +113,6 @@ const RepoSearchQuery = z.object({ q: z.string().max(200).default("") });
 const inspectRepo = createRoute({ method: "post", path: "/workspaces/{ws}/mod-repos/inspect", tags, summary: "What a GitHub repo offers: its mod folders, what each adds and needs, and what is missing here", request: { params: WsParam, body: jsonBody(InspectModRepo) }, responses: { 200: jsonRes(ModRepoDto), ...errorResponses } });
 const installRepo = createRoute({ method: "post", path: "/workspaces/{ws}/mod-repos/install", tags, summary: "Install some or all mods of a GitHub repo (and those of its mods they need) and write .yard/mods.lock", request: { params: WsParam, body: jsonBody(InstallModsFromRepo) }, responses: { 200: jsonRes(InstalledFromRepo), ...errorResponses } });
 const searchRepos = createRoute({ method: "get", path: "/workspaces/{ws}/mod-repos/search", tags, summary: "Repos with the yard-mod topic, the org's own first", request: { params: WsParam, query: RepoSearchQuery }, responses: { 200: jsonRes(ModRepoSearch), ...errorResponses } });
-const lockGet = createRoute({ method: "post", path: "/workspaces/{ws}/mod-repos/lock", tags, summary: "Write .yard/mods.lock again from the mods installed from GitHub, and show it", request: { params: WsParam }, responses: { 200: jsonRes(ModLockDto), ...errorResponses } });
 const removeRoute = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}", tags, summary: "Remove a mod installed from GitHub: its folder, history, cache and webhooks; the lock follows", request: { params: ModParam }, responses: { 200: jsonRes(ModLockDto), ...errorResponses } });
 const publishPlanRoute = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/publish/plan", tags, summary: "The version, changelog and checks a publish would use; nothing is sent", request: { params: ModParam, body: jsonBody(PublishMod) }, responses: { 200: jsonRes(ModPublishPlan), ...errorResponses } });
 const publishRoute = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/publish", tags, summary: "Publish a mod to GitHub: commit its folder, tag <id>-v<version> and make a release", request: { params: ModParam, body: jsonBody(PublishMod) }, responses: { 200: jsonRes(ModPublished), ...errorResponses } });
@@ -129,7 +127,6 @@ const hookRotate = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{m
 const hookDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/webhooks/{hook}", tags, summary: "Remove a webhook and the calls it kept", request: { params: HookParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const hookEvents = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events", tags, summary: "The calls a webhook kept, newest first, with how each went", request: { params: HookParam }, responses: { 200: jsonRes(ModWebhookEvents), ...errorResponses } });
 const hookReplay = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events/{event}/replay", tags, summary: "Run a kept call through its system again", request: { params: EventParam }, responses: { 200: jsonRes(ModWebhookEvents), ...errorResponses } });
-const systemRun = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/systems/{system}/run", tags, summary: "Run a mod's system now (Sync now), as me", request: { params: SystemParam, body: jsonBody(RunModSystem) }, responses: { 200: jsonRes(ModRunResult), ...errorResponses } });
 const report = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/report", tags, summary: "Report broken: Yard's first read of what went wrong, its fixes, and what the agent is given to look further", request: { params: ModParam, body: jsonBody(ReportModBroken) }, responses: { 200: jsonRes(ModReportDto), ...errorResponses } });
 // Step 3 (plan 16): a mod's OAuth.
 const OAuthParam = ModParam.extend({ provider: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/) });
@@ -156,6 +153,8 @@ const addOns = (mods: ModEntry[]): ModEntry[] => mods.filter((m) => !isCoreMod(m
 
 export function registerModRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
+	// The health-checks mod keeps its config as files: the workspace's flows (`drafts.ts` → file sources).
+	registerModFileSource(HEALTH_CHECKS_MOD, healthCheckSource(deps));
 	startProjectEvents(deps);
 	startRepoEvents(deps);
 	startProjectModsWatch(deps);
@@ -709,14 +708,6 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ events: await webhookEvents(db, row.id) }, 200);
 	});
 
-	v1.openapi(systemRun, async (c) => {
-		const params = c.req.valid("param");
-		const actor = await actorFor(c, params.ws, "edit", c.req.valid("json").project);
-		const entry = await findMod(db, actor, params.mod);
-		if (!isOn(entry, await installsOf(db, actor.orgId, entry.id), actor)) throw new RequestError(409, "mod_off", `${entry.id} is off here${entry.checked.problems.length ? " (it has problems)" : ""}`);
-		return c.json(await runModSystem(deps, { place: actor, by: actor.userId, entry, system: params.system, trigger: "manual", args: {} }), 200);
-	});
-
 	v1.openapi(report, async (c) => {
 		const params = c.req.valid("param");
 		const actor = await actorFor(c, params.ws, "view");
@@ -741,11 +732,6 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(searchRepos, async (c) => {
 		const actor = await actorFor(c, c.req.valid("param").ws, "view");
 		return c.json(await searchModRepos(deps, actor, c.req.valid("query").q), 200);
-	});
-
-	v1.openapi(lockGet, async (c) => {
-		const actor = await actorFor(c, c.req.valid("param").ws, "edit");
-		return c.json(await syncLock(deps, actor, actor.scope.workspace.runnerId), 200);
 	});
 
 	v1.openapi(removeRoute, async (c) => {

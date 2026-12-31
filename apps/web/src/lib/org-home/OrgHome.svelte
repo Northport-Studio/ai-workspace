@@ -10,7 +10,7 @@
 	import type { OrgHome, OrgHomeProject } from "@yard/shared/contract";
 	import { Alert, AvatarStack, Button, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Skeleton } from "@yard/shared/ui";
 	import type { Snippet } from "svelte";
-	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectDto } from "#lib/project/project-context.svelte.ts";
 	import ActivityCard from "./ActivityCard.svelte";
 	import AgentsRoster from "./AgentsRoster.svelte";
 	import ArchivedFold from "./ArchivedFold.svelte";
@@ -34,7 +34,7 @@
 		hue: (colour: string | null | undefined) => number | null;
 		/** A phone: one column. */
 		phone?: boolean;
-		archived?: WorkspaceDto[];
+		archived?: ProjectDto[];
 		archivedLoaded?: boolean;
 		archiving?: string | null;
 		recovering?: string | null;
@@ -55,7 +55,7 @@
 		onduplicate: (project: OrgHomeProject) => void;
 		/** The Archived fold opened for the first time. */
 		onarchivedopen: () => void;
-		onrecover: (workspace: WorkspaceDto) => void;
+		onrecover: (workspace: ProjectDto) => void;
 	}
 
 	let {

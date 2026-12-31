@@ -91,14 +91,14 @@ describe("plan: cycles, goals and tasks", () => {
 		expect((await tasks("backlog=true")).map((task) => task.id)).not.toContain(first.id);
 
 		// The task is searchable by its number and links to what its text mentions.
-		const found = await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=${encodeURIComponent(first.ref)}`));
+		const found = await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/entities/search?q=${encodeURIComponent(first.ref)}`));
 		expect(found.results.some((hit) => hit.ref === `task:${first.id}`)).toBe(true);
 		const links = await json<LinksDto>(alex.get(`/v1/workspaces/${wsId}/links?ref=${encodeURIComponent(`task:${first.id}`)}`));
 		expect(links.outgoing.some((link) => link.to.key === "doc:doc_0123456789abcdefghjkmnpqrs")).toBe(true);
 
 		expect((await alex.delete(`/v1/tasks/${second.id}`)).status).toBe(200);
 		expect((await alex.get(`/v1/tasks/${second.id}`)).status).toBe(404);
-		const gone = await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=Second`));
+		const gone = await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/entities/search?q=Second`));
 		expect(gone.results.some((hit) => hit.ref === `task:${second.id}`)).toBe(false);
 	});
 

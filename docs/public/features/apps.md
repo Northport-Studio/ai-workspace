@@ -5,7 +5,7 @@ description: Deploy a demo of a project to its own address, run a project's fron
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - apps/web/src/routes/(app)/\[org\]/\[scope\]/apps/**
   - apps/web/src/lib/apps/**
@@ -18,9 +18,9 @@ covers:
   - apps/api/src/lib/hosting-domains.ts
   - apps/api/src/v1/apps.ts
   - apps/api/src/v1/public-hosting.ts
-  - mods/hosting/api/app-config.ts
-  - mods/hosting/api/app-env.ts
-  - mods/hosting/api/app-proposals.ts
+  - apps/api/src/v1/app-config.ts
+  - apps/api/src/v1/app-env.ts
+  - apps/api/src/v1/app-proposals.ts
   - apps/runner/src/hosting/**
   - packages/shared/src/contract/apps.ts
   - packages/shared/src/contract/hosted-apps.ts
@@ -38,9 +38,6 @@ There are two kinds:
 - **A project's repository apps**: the web front end, API, worker or
   database of its repositories, run from an item's worktree on its
   **Preview** tab. See [Repository apps](#repository-apps).
-
-App hosting used to be a mod. It is now part of the Apps app and is always
-on.
 
 ## The Apps page {#the-apps-page}
 

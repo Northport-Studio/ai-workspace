@@ -132,7 +132,7 @@ the visual contract: `docs/design/`.
 
   | When | Run |
   | --- | --- |
-  | While working, after each step | `bun run typecheck`, and the unit tests next to what you changed (`bun test apps/api/src/v1/apps.test.ts`, or `bun --filter @yard/api test`). If the step changed something a browser sees: `bun run e2e:step` (before committing it), or the one journey you are working on (`bun test ./e2e/notes.test.ts --timeout 180000`). |
+  | While working, after each step | `bun run typecheck`, and the unit tests next to what you changed (`bun test apps/api/src/v1/items.test.ts`, or `bun --filter @yard/api test`). If the step changed something a browser sees: `bun run e2e:step` (before committing it), or the one journey you are working on (`bun test ./e2e/notes.test.ts --timeout 180000`). |
   | Once, before you report the work as done | `bun run check` and `bun run e2e:changed --quick`. |
   | Only when asked, or for a change to the harness or test stack itself | `bun run e2e:changed` without `--quick`, or the full `bun run e2e` (10 to 20 minutes). |
 

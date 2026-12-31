@@ -21,6 +21,7 @@
 	import { shortAgo } from "#lib/items/format.ts";
 	import { findDoc, getDocsApp, isDocId, renameDocIn } from "#lib/library/docs.svelte.ts";
 	import { LiveDocState } from "#lib/library/live-doc.svelte.ts";
+	import { rememberDoc } from "#lib/library/last-doc.ts";
 	import { DOC_START_ITEMS, startFromDoc } from "#lib/library/make-prototype.svelte.ts";
 	import { DocWork } from "#lib/library/start-from-selection.svelte.ts";
 	import ObjectPage from "#lib/objects/ObjectPage.svelte";
@@ -46,6 +47,7 @@
 	import { DocHistoryState } from "#lib/library/doc-history.svelte.ts";
 	import { currentEntry, docStats, outlineOf, statsLabel, type DocTemplate, type OutlineEntry } from "#lib/library/doc-outline.ts";
 	import { DocReferences } from "#lib/library/doc-references.svelte.ts";
+	import { ProjectBlocks } from "#lib/library/doc-blocks.svelte.ts";
 	import Backlinks from "#lib/shell/chip/Backlinks.svelte";
 	import { BacklinkList } from "#lib/shell/chip/backlinks.svelte.ts";
 	import { objectCache } from "#lib/shell/chip/resolve.svelte.ts";
@@ -88,6 +90,10 @@
 		if (!id || !docId) return;
 		return discussion.use(row?.id ?? null, id, docId);
 	});
+	// The doc a prototype's "Insert into a doc" goes to next in this project.
+	$effect(() => {
+		if (project?.id && docId) rememberDoc(project.id, docId);
+	});
 	let reading = $state(true); // ui-state: a phone opens the doc to read; Edit lets it be typed in
 
 	const selectionActions = $derived.by(() => {
@@ -118,10 +124,14 @@
 				}
 			: null,
 	);
+	/** Blocks embedded from the project's canvas (docs kept from the library): shown as what they are. */
+	const blocks = new ProjectBlocks({ project: () => project?.id ?? null, fileUrl: (path) => (project ? workspaceFileHref(project.id, path) : undefined) });
+	$effect(() => () => blocks.dispose());
 	const references = new DocReferences({
 		org: () => slug,
 		cache: objectsCache,
 		files: () => files,
+		blocks: () => (project ? { blocks, canvasHref: `/${slug}/${project.key ?? scope}/canvas` } : null),
 		open: (href) => void goto(href),
 		failed: (err) => toasts.show(`Search did not work: ${errorText(err)}`, "error"),
 	});

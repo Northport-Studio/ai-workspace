@@ -29,7 +29,7 @@ describe("early access", () => {
 		// Their own account works; nothing else does.
 		expect((await sam.patch("/v1/auth/me", { name: "Sam" })).status).toBe(200);
 		expect((await sam.get("/v1/auth/passkeys")).status).toBe(200);
-		for (const res of [await sam.post("/v1/orgs", { name: "Elsewhere" }), await sam.get("/v1/orgs/northport"), await sam.get("/v1/me/api-keys"), await sam.get("/v1/me/runners"), await sam.post("/v1/cli/login/ABCD-EFGH/approve")]) {
+		for (const res of [await sam.post("/v1/orgs", { name: "Elsewhere" }), await sam.get("/v1/orgs/northport"), await sam.get("/v1/me/api-keys"), await sam.get("/v1/me/runners")]) {
 			expect(res.status).toBe(403);
 			expect(await codeOf(res)).toBe("pending_approval");
 		}

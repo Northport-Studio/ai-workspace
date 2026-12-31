@@ -5,12 +5,11 @@ description: What an agent reads when you give it a chart, live or as a dated sn
 section: How-to
 group: Work together
 order: 21
-updated: 2026-12-30
+updated: 2026-12-31
 covers:
   - packages/shared/src/entity/mod-kinds.ts
   - packages/shared/src/entity/components.ts
   - apps/api/src/lib/entities/store.ts
-  - apps/web/src/lib/chat/chat-composer.svelte.ts
   - apps/api/src/lib/monitors/insights.ts
 ---
 

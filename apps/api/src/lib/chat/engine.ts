@@ -317,7 +317,7 @@ export class ChatEngine extends ChatEngineTurns {
 	}
 
 	/**
-	 * Tests only (`POST /v1/test/chats/lose-turns`): every turn of the workspace ends as one its runner lost, after Yard
+	 * Tests only: every turn of the workspace ends as one its runner lost, after Yard
 	 * already carried it on as often as it does by itself, without the five minutes a lost runner is waited for.
 	 */
 	async loseTurns(workspaceId: string): Promise<number> {

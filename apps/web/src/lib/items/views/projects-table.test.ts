@@ -1,7 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { pageState } from "#lib/workspace/project-groups.ts";
-import { PAGE_GROUPS } from "#lib/workspace/projects-page.svelte.ts";
 import { hasWork, moveInQueue, projectsTable, readyToShip, rowOf, TABLE_GROUPS, tableGroupOf, type WorkContainer } from "./projects-table.ts";
 
 const worktree = (branch: string, extra: Record<string, unknown> = {}) => ({ mode: "worktree", branch, additions: 12, deletions: 3, pr: null, ...extra });
@@ -36,8 +35,6 @@ describe("the Projects table", () => {
 	});
 
 	test("has the old page's headings, in its order", () => {
-		const old = PAGE_GROUPS.filter((g) => g.id !== "merge").map((g) => [g.id, g.label]);
-		expect(TABLE_GROUPS.map((g) => [g.id, g.label]).toSorted()).toEqual(old.toSorted());
 		expect(TABLE_GROUPS.map((g) => g.label)).toEqual(["Needs you", "Working", "Ready to review", "Ready to ship", "Merged", "Stopped", "Draft"]);
 	});
 

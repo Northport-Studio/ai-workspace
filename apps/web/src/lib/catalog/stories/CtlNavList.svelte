@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { IconButton, Icon, InvestigationBar, ListRow, ListSection, ProjectStateCard, SectionOverview, type BoardView } from "@yard/shared/ui";
+	import { IconButton, Icon, ListRow, ListSection, ProjectStateCard, type BoardView } from "@yard/shared/ui";
 
 	let {
 		kind = "ListRow",
@@ -29,9 +29,6 @@
 		action = "Answer",
 		prominent = false,
 		projectState = "Working",
-		sectionTitle = "Docs",
-		items = 2,
-		loading = false,
 	}: {
 		kind?: string;
 		view?: string;
@@ -60,9 +57,6 @@
 		action?: string;
 		prominent?: boolean;
 		projectState?: string;
-		sectionTitle?: string;
-		items?: number;
-		loading?: boolean;
 	} = $props();
 
 	let current = $state<BoardView>("canvas");
@@ -75,11 +69,6 @@
 	});
 
 	const tone = $derived(statusTone as "ok");
-	const OVERVIEW = [
-		{ id: "o1", title: "Launch plan", href: "#o1", excerpt: "Goals for the quarter, who owns what and the dates we agreed on with support.", meta: ["created 2d ago", "2 chats"] },
-		{ id: "o2", title: "Untitled", href: "#o2", untitled: true, excerpt: "Empty so far.", meta: ["created just now"] },
-		{ id: "o3", title: "Onboarding notes", href: "#o3", excerpt: "What a new person needs in the first week.", meta: ["created last week"] },
-	];
 	const card = $derived({
 		title: "Collapsible sidebar and resizable panels",
 		status: { label: projectState, tone: (projectState === "Done" ? "ok" : projectState === "Needs input" ? "warn" : "info") as "ok" },
@@ -117,40 +106,8 @@
 			<ListRow item={{ id: "b", title: "brand-guidelines.pdf", kind: "File", meta: "Sam, 3 weeks ago" }} />
 		</ListSection>
 	</div>
-{:else if kind === "InvestigationBar"}
-	<div class="w-full max-w-[880px] border border-line">
-		{#if barState === "finished"}
-			<InvestigationBar
-				state="finished"
-				{blocks}
-				actions={[
-					{ id: "work", label: "Start work", hint: "An agent starts at once, with this tab as context" },
-					{ id: "spec", label: "Write spec", hint: "A plan to edit first, with this tab as context" },
-					{ id: "prototype", label: "Build prototype", hint: "Screens to review, with this tab as context" },
-				]}
-			/>
-		{:else if barState === "failed"}
-			<InvestigationBar state="failed" {error} onaskagain={() => {}} />
-		{:else}
-			<InvestigationBar state="running" {step} />
-		{/if}
-	</div>
 {:else if kind === "ProjectStateCard"}
 	<div class="w-[340px] overflow-hidden rounded-(--r-3) border border-line-strong bg-(--panel) shadow-overlay">
 		<ProjectStateCard {...card} onopen={() => {}} />
-	</div>
-{:else}
-	<div class="flex h-[420px] w-full max-w-[860px] overflow-hidden rounded-(--r-3) border border-line bg-canvas">
-		<SectionOverview
-			kind="docs"
-			title={sectionTitle}
-			icon="file-text"
-			lead="Write things down with the agent."
-			newLabel="New doc"
-			onnew={() => {}}
-			empty="No docs yet."
-			{loading}
-			items={OVERVIEW.slice(0, items)}
-		/>
 	</div>
 {/if}

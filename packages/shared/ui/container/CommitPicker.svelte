@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+	import { plural } from "../../src/format.ts";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import DragHandle from "../resource/DragHandle.svelte";
@@ -56,7 +57,7 @@
 		<span class="flex items-center gap-2">
 			<Icon name="layers" size={16} class="flex-none text-(--text-2)" />
 			<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) font-medium text-fg">All changes</span>
-			<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{commits.length} commit{commits.length === 1 ? "" : "s"}</span>
+			<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{plural(commits.length, "commit")}</span>
 		</span>
 	</button>
 	{#each commits as commit (commit.sha)}

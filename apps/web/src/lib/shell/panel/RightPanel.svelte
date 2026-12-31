@@ -29,7 +29,7 @@
 
 	const object = $derived(ps.object);
 	const context = $derived(object ? { ref: object.ref, title: object.title } : null);
-	const ago = (iso: string) => new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+	const when = (iso: string) => new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 </script>
 
 <div class={["rp", { sheet }]} data-mount="right-panel">
@@ -71,7 +71,7 @@
 				{#if object.activity?.length}
 					<div class="p-activity-list" data-panel="activity">
 						{#each object.activity as entry (entry.id)}
-							<div class="p-activity"><Icon name="history" class="p-i" /><span class="p-ell"><b>{entry.who}</b> {entry.text}</span><span>{ago(entry.at)}</span></div>
+							<div class="p-activity"><Icon name="history" class="p-i" /><span class="p-ell"><b>{entry.who}</b> {entry.text}</span><span>{when(entry.at)}</span></div>
 						{/each}
 					</div>
 				{:else}

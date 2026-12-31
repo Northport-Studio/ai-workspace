@@ -1,12 +1,12 @@
 import { api, unwrap } from "#lib/api.ts";
 import { live } from "#lib/realtime/live.ts";
 import { errorText } from "#lib/format/nav.ts";
-import type { WorkspaceDto } from "./workspace.svelte.ts";
+import type { ProjectDto } from "#lib/project/project-context.svelte.ts";
 
 /** The workspaces of one organization that the caller can open, kept live over the org channel. */
 export class WorkspacesState {
-	workspaces = $state.raw<WorkspaceDto[]>([]);
-	archived = $state.raw<WorkspaceDto[]>([]);
+	workspaces = $state.raw<ProjectDto[]>([]);
+	archived = $state.raw<ProjectDto[]>([]);
 	loaded = $state(false);
 	archivedLoaded = $state(false);
 	error = $state<string | null>(null);
@@ -76,13 +76,13 @@ export class WorkspacesState {
 	}
 
 	/** An archived workspace was recovered: it leaves the archived list and shows among the others while it is set up again. */
-	recovered(workspace: WorkspaceDto): void {
+	recovered(workspace: ProjectDto): void {
 		this.archived = this.archived.filter((w) => w.id !== workspace.id);
 		this.workspaces = [workspace, ...this.workspaces.filter((w) => w.id !== workspace.id)];
 	}
 
 	/** Creates a workspace; the runner then sets it up in the background. Throws with a readable message. */
-	async create(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null = null): Promise<WorkspaceDto> {
+	async create(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null = null): Promise<ProjectDto> {
 		const org = this.orgId();
 		if (!org) throw new Error("The organization is not loaded yet.");
 		const created = await unwrap(api.POST("/v1/orgs/{org}/workspaces", { params: { path: { org } }, body: { name, runnerId, ...(useGpu ? { useGpu: true } : {}), ...(storageBucketId ? { storageBucketId } : {}) } }));

@@ -17,8 +17,7 @@ export type QueueRow = typeof chatQueue.$inferSelect;
 export type UserRow = { id: string; name: string; email: string };
 
 export const PAGE = 60;
-/** How long All chats waits for the documents that keep doc titles before it lists doc chats unnamed. */
-export const DOC_TITLES_WAIT_MS = 3000;
+
 export const HISTORY_MESSAGES = 12;
 export const HISTORY_CHARS = 1500;
 /** What "Summarize and continue" reads of a chat (`transcript`): at most this many messages and characters, the newest. */

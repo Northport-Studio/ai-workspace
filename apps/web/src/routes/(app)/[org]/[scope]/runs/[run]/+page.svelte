@@ -20,6 +20,7 @@
 	import { RunPage } from "#lib/runs/run.svelte.ts";
 	import { httpRun } from "#lib/runs/runs-api.ts";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -67,6 +68,7 @@
 		void run.load();
 	}
 	const ask = () => detail && panel?.askAbout(explainText(detail.run, label));
+	pageChrome("run", () => ({ title: detail ? detail.run.title || label : null }));
 </script>
 
 <svelte:head><title>{detail ? `${label} · ${detail.run.title}` : "Run"}</title></svelte:head>

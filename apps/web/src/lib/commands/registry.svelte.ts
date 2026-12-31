@@ -10,20 +10,21 @@
  *   `typing` (a text field has the keyboard) and `terminal` (a terminal has it) are read off each key press.
  * - `run(id)` runs a command; `handle(event)` runs the one a key press names.
  *
- * Keys are handled in the capture phase, before the page's own listeners (the older `hotkeys` table among them), but
- * only for commands that have a handler and whose `when` holds: anything else passes through untouched.
+ * Keys are handled in the capture phase, before the page's own listeners, but only for commands that have a handler
+ * and whose `when` holds: anything else passes through untouched. A `late` command (a canvas's keys) is heard after
+ * the page's listeners instead (`handleLate`, the bubble phase): a key a menu, an editor or a dialog took
+ * (`defaultPrevented`) is then left alone, save by `whileTyping` ones (Escape), and a handler answering `false` passes
+ * the key on to the next late command that matches it.
  */
 import { untrack } from "svelte";
 import { DEFAULT_COMMANDS, type CommandSpec } from "./defaults.ts";
-import { evalWhen, formatKeys, isTyping, KeyMatcher, type KeyBinding } from "./keys.ts";
+import { evalWhen, formatKeys, isTyping, KeyMatcher, matches, sequenceOf, type KeyBinding } from "./keys.ts";
 
 export type CommandRun = (args?: unknown) => void | boolean | Promise<void>;
 
 export interface Command extends CommandSpec {
 	/** Its own handler; or one is provided later through `provide`. */
 	run?: CommandRun;
-	/** Left off the sheet and the palette (an alias of another command). */
-	hidden?: boolean;
 }
 
 /** One heading of the `?` sheet: `keys` as this machine writes them. */
@@ -121,8 +122,13 @@ export class CommandRegistry {
 		return false;
 	}
 
-	/** Every command that can run now, once per id, in table order. */
+	/** Every command that can run now, once per id, in table order (the palette and the menus: not the key-only ones). */
 	get runnable(): Command[] {
+		return this.#shown().filter((c) => !c.keyOnly);
+	}
+
+	/** What can run now and is not hidden, once per id, in table order. */
+	#shown(): Command[] {
 		const seen = new Set<string>();
 		return this.commands.toReversed().filter((c) => !c.hidden && !seen.has(c.id) && (seen.add(c.id), true) && this.available(c.id)).reverse();
 	}
@@ -130,7 +136,7 @@ export class CommandRegistry {
 	/** The `?` sheet: what can be run now and has a key, by group in the order each group first appears. */
 	get listing(): CommandListing[] {
 		const groups = new Map<string, CommandListing["items"]>();
-		for (const c of this.runnable) {
+		for (const c of this.#shown()) {
 			if (!c.keys?.length) continue;
 			const list = groups.get(c.group) ?? [];
 			list.push({ id: c.id, label: c.title, keys: this.keysOf(c.id) ?? "" });
@@ -145,9 +151,9 @@ export class CommandRegistry {
 		return first ? (this.#mac === undefined ? formatKeys(first) : formatKeys(first, this.#mac)) : undefined;
 	}
 
-	/** The bindings the matcher reads, newest last. */
+	/** The bindings the capture-phase matcher reads, newest last (the late ones are `handleLate`'s). */
 	get bindings(): KeyBinding[] {
-		return this.commands.filter((c) => c.keys?.length).map((c) => ({ id: c.id, keys: c.keys!, when: c.when }));
+		return this.commands.filter((c) => c.keys?.length && !c.late).map((c) => ({ id: c.id, keys: c.keys!, when: c.when }));
 	}
 
 	/** Runs the command a key press names. True when one took it (the event is then stopped). */
@@ -171,13 +177,43 @@ export class CommandRegistry {
 		return true;
 	}
 
-	/** Listens for keys on `target` (the window) in the capture phase; the returned function stops. */
+	/**
+	 * Runs the late command a key press names, once the page's own listeners have had it (the bubble phase). Newest
+	 * command first, each id once, its handlers newest first; a handler answering `false` passes the key on. Nothing
+	 * while a dialog is open; while typing, or when a listener took the key already, only `whileTyping` ones. True
+	 * when one took it (its default is then prevented).
+	 */
+	handleLate(event: KeyboardEvent): boolean {
+		if (event.isComposing || modalOpen()) return false;
+		const typing = event.defaultPrevented || this.active("typing", event);
+		const tried = new Set<string>();
+		for (let i = this.commands.length - 1; i >= 0; i--) {
+			const cmd = this.commands[i]!;
+			if (!cmd.late || tried.has(cmd.id)) continue;
+			tried.add(cmd.id);
+			if (typing && !cmd.whileTyping) continue;
+			if (!cmd.keys?.some((combo) => !sequenceOf(combo) && matches(combo, event, this.#mac))) continue;
+			if (!this.available(cmd.id, event)) continue;
+			const handlers = this.#handlers.get(cmd.id) ?? [];
+			for (let h = handlers.length - 1; h >= 0; h--) {
+				if (handlers[h]!(event) === false) continue;
+				event.preventDefault();
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Listens for keys on `target` (the window), in the capture phase and (the late commands) the bubble phase; the returned function stops. */
 	install(target: Pick<Window, "addEventListener" | "removeEventListener"> = window): () => void {
 		this.#detach?.();
 		const on = (e: Event) => void this.handle(e as KeyboardEvent);
+		const late = (e: Event) => void this.handleLate(e as KeyboardEvent);
 		target.addEventListener("keydown", on, true);
+		target.addEventListener("keydown", late);
 		const off = () => {
 			target.removeEventListener("keydown", on, true);
+			target.removeEventListener("keydown", late);
 			if (this.#detach === off) this.#detach = null;
 		};
 		this.#detach = off;

@@ -1,6 +1,6 @@
 /**
  * Everything's filters and the selection's shared actions, as plain functions (plan 7): the list
- * (`files-list.svelte.ts`) and ⌘K use them, and tests read them without the app around them.
+ * (the Files app) and ⌘K use them, and tests read them without the app around them.
  */
 
 /** The kinds of row Everything lists. */

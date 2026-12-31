@@ -5,6 +5,7 @@
 	(added, changed, removed). Stateless.
 -->
 <script lang="ts">
+	import { plural } from "@yard/shared";
 	import { EmptyState, Icon } from "@yard/shared/ui";
 	import type { ProtoRound } from "@yard/shared/objects";
 	import type { ScreenChange } from "./proto-review.svelte.ts";
@@ -34,7 +35,7 @@
 					<span class="p-step-ic"><b>{r.round}</b></span>
 					<span class="p-step-text">
 						<span class="name">Round {r.round}{r.round === current ? " · looking at it" : ""}</span>
-						<span class="p-c3">{r.screens} screen{r.screens === 1 ? "" : "s"} · {clock(r.durationMs)}{r.comments ? ` · ${r.comments} comment${r.comments === 1 ? "" : "s"}` : ""}</span>
+						<span class="p-c3">{plural(r.screens, "screen")} · {clock(r.durationMs)}{r.comments ? ` · ${plural(r.comments, "comment")}` : ""}</span>
 						{#if r.summary}<span class="p-c3 p-ell">{r.summary}</span>{/if}
 					</span>
 					{#if day(r.createdAt)}<span class="p-step-time">{day(r.createdAt)}</span>{/if}
@@ -52,7 +53,7 @@
 						<div class="p-change said">
 							<span class="p-change-st m">M</span>
 							<span class="text"><span class="p-change-name">{c.what}</span><span class="p-c3">{c.why}</span></span>
-							{#if c.screens?.length}<button type="button" class="p-badge outline" onclick={() => onscreen?.(c.screens![0]!)}>{c.screens.length} screen{c.screens.length === 1 ? "" : "s"}</button>{/if}
+							{#if c.screens?.length}<button type="button" class="p-badge outline" onclick={() => onscreen?.(c.screens![0]!)}>{plural(c.screens.length, "screen")}</button>{/if}
 						</div>
 					{/each}
 				</div>

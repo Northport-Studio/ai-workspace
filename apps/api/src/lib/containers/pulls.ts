@@ -1,17 +1,17 @@
-import { containerBranch, followUpDir, isGitBranchName, mainWorktreeSlug, RequestError } from "@yard/shared";
+import { followUpDir, isGitBranchName, mainWorktreeSlug, RequestError } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { buildConflictPrompt } from "@yard/shared/chat";
-import { type ChatGitEvent, type UnmanagedWorktreeCheck } from "@yard/shared/contract";
+import { type ChatGitEvent } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
-import { and, eq, inArray, isNotNull, desc, ne, sql } from "drizzle-orm";
-import { chat, chatMessage, containerRepo, repo, user, workspaceRepo } from "../../db/schema/index.ts";
-import { pullHead, pullsRepo, readOnlyError } from "../repos.ts";
+import { and, eq, inArray, desc, ne, sql } from "drizzle-orm";
+import { chat, chatMessage, containerRepo, repo, user } from "../../db/schema/index.ts";
+import { pullHead, pullsRepo } from "../repos.ts";
 import { findPull, mergePull, openPull, pullBody, pullMergeability, setPullBody, withBaseResults, withOpenCriteria, withRelatedPulls, type Mergeable, updatePull } from "../github/pulls.ts";
 import { uniqueBranch } from "../naming.ts";
 import { containerMergeBlockers, mergeBlockedLine } from "../items/relations.ts";
 import { markMergedFrom } from "../feedback-inbox.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
-import { type ContainerRow, type UserRef, partTitle, onWorkspaceBranch, pushRefused, type PrUpdate, conflictNotice } from "./helpers.ts";
+import { type ContainerRow, type UserRef, partTitle, onWorkspaceBranch, type PrUpdate, conflictNotice } from "./helpers.ts";
 import { ContainersSetup } from "./setup.ts";
 import { PrRecheck } from "../pr-recheck.ts";
 
@@ -36,7 +36,7 @@ export abstract class ContainersPulls extends ContainersSetup {
 		const fresh = await this.refresh(row);
 		const locked = await this.readOnlyRepos(ws.id);
 		for (const { link, repo: r } of await this.reposOf(row.id)) {
-			// A direct checkout on the workspace branch is pushed only by Push to main (`pushDirect`), never with the rest.
+			// A direct checkout on the workspace branch is never pushed with the rest.
 			if ((link.mode !== "worktree" && link.mode !== "direct") || onWorkspaceBranch(link) || !link.stats || link.stats.commits === 0 || (link.stats.pushed && link.stats.unpushed === 0)) continue;
 			// Read-only in this workspace: its commits stay where they are.
 			if (locked.has(r.id)) continue;
@@ -51,78 +51,24 @@ export abstract class ContainersPulls extends ContainersSetup {
 	}
 
 	/**
-	 * Push to main: a direct checkout's workspace branch, pushed to origin by a person. Yard never pushes it by itself.
-	 * With "Merging to main" in the workspace's Ask before it needs `confirm` (409 `ask_before` without); a push the
-	 * remote refuses (branch protection, newer commits there) is 409 `push_refused`.
-	 */
-	async pushDirect(row: ContainerRow, actor: UserRef, repoSlug: string, confirm: boolean): Promise<ContainerRow> {
-		const { links, repos } = this.deps;
-		const ws = await this.workspaceOf(row);
-		const runnerId = this.runnerOf(ws);
-		const found = (await this.reposOf(row.id)).find(({ link, repo: r }) => r.slug === repoSlug && link.dir === "");
-		if (!found) throw new RequestError(404, "repo_not_found", "This project has no checkout of that repository.");
-		const { link, repo: r } = found;
-		if (!onWorkspaceBranch(link)) throw new RequestError(409, "not_direct", `${r.slug} is not checked out directly on the workspace branch: push it with the project's other branches.`);
-		if ((await this.readOnlyRepos(ws.id)).has(r.id)) throw readOnlyError(r.fullName);
-		if (!confirm && ws.askBefore.some((a) => a.kind === "merge")) throw new RequestError(409, "ask_before", `This workspace asks before merging to main. Confirm to push ${link.branch} of ${r.fullName}.`);
-		const { token } = await repos.pushAuth(ws, r, actor);
-		this.notePush(row.id, r.id, actor.name);
-		try {
-			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token }, url: r.cloneUrl, branch: link.branch }, { timeoutMs: 10 * 60_000 });
-		} catch (err) {
-			if (err instanceof RequestError && err.code === "git_failed" && pushRefused(err.message)) throw new RequestError(409, "push_refused", `${r.fullName} refused the push to ${link.branch}. Move these commits to a branch and open a pull request.`, { detail: err.message.slice(0, 500) });
-			throw err;
-		}
-		return this.refresh(row);
-	}
-
-	/**
-	 * A direct checkout becomes a worktree: the runner moves its commits to the project's own branch
-	 * (`containerBranch`, or the branch it was on with `direct_branch = new`) in a new worktree and puts the clone back on the workspace branch; the project then holds the clone no
-	 * more. 409 `checkout_dirty` while the clone has uncommitted changes, `not_direct` for a checkout that is not
-	 * direct. There is no way back to direct: a worktree's branch stays its own.
-	 */
-	async switchToWorktree(row: ContainerRow, repoSlug: string): Promise<ContainerRow> {
-		const ws = await this.workspaceOf(row);
-		const runnerId = this.runnerOf(ws);
-		const found = (await this.reposOf(row.id)).find(({ link, repo: r }) => r.slug === repoSlug && link.dir === "");
-		if (!found) throw new RequestError(404, "repo_not_found", "This project has no checkout of that repository.");
-		const { link, repo: r } = found;
-		if (link.mode !== "direct") throw new RequestError(409, "not_direct", `${r.slug} is not the repository's own checkout in this project: a worktree cannot be switched to a direct checkout.`);
-		const branch = link.directBranch === "new" ? link.branch : containerBranch(row.slug);
-		try {
-			await this.deps.links.call(runnerId, "container.switchToWorktree", { workspaceId: ws.id, slug: row.slug, repo: r.slug, branch, base: link.base }, { timeoutMs: 15 * 60_000 });
-		} catch (err) {
-			if (err instanceof RequestError && (err.code === "checkout_dirty" || err.code === "branch_exists" || err.code === "repo_held")) throw new RequestError(409, err.code, err.message);
-			throw err;
-		}
-		await this.deps.db.update(containerRepo).set({ mode: "worktree", directBranch: null, branch }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
-		await this.deps.db.update(workspaceRepo).set({ directContainerId: null }).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, r.id), eq(workspaceRepo.directContainerId, row.id)));
-		return this.refresh(row);
-	}
-
-	/**
-	 * Removes a checkout the project lists as unmanaged (an agent's own `git worktree add`), its branch kept. With
-	 * `dryRun` nothing changes: the answer says what removing it would leave behind, for the person to confirm.
+	 * Removes a checkout the project lists as unmanaged (an agent's own `git worktree add`), its branch kept.
 	 * 404 `worktree_not_found` for a path the project does not list, or one git no longer knows.
 	 */
-	async removeUnmanagedWorktree(row: ContainerRow, path: string, dryRun: true): Promise<UnmanagedWorktreeCheck>;
-	async removeUnmanagedWorktree(row: ContainerRow, path: string, dryRun: false): Promise<ContainerRow>;
-	async removeUnmanagedWorktree(row: ContainerRow, path: string, dryRun: boolean): Promise<UnmanagedWorktreeCheck | ContainerRow> {
+	async removeUnmanagedWorktree(row: ContainerRow, path: string): Promise<ContainerRow> {
 		const tree = (row.unmanagedWorktrees ?? []).find((one) => one.path === path);
 		if (!tree) throw new RequestError(404, "worktree_not_found", "This project lists no unmanaged checkout at that path.");
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const own = (await this.reposOf(row.id)).find(({ link, repo: r }) => r.slug === tree.repo && link.dir === "" && link.mode !== "readonly");
 		const base = own?.link.branch ?? null;
-		const result = await this.deps.links.call(runnerId, "container.removeWorktree", { workspaceId: ws.id, slug: row.slug, repo: tree.repo, path, base, dryRun }, { timeoutMs: 60_000 }).catch((err) => {
+		const result = await this.deps.links.call(runnerId, "container.removeWorktree", { workspaceId: ws.id, slug: row.slug, repo: tree.repo, path, base, dryRun: false }, { timeoutMs: 60_000 }).catch((err) => {
 			const code = err instanceof RequestError ? err.code : "";
 			if (code === "worktree_not_found") throw new RequestError(404, code, err.message);
 			if (code === "invalid_path") throw new RequestError(400, code, err.message);
 			if (code === "unknown_method") throw new RequestError(409, "runner_outdated", "Update Yard on this computer to remove checkouts from here.");
 			throw err;
 		});
-		if (dryRun) return { path, repo: tree.repo, branch: result.branch, base, ahead: result.ahead, dirty: result.dirty };
+
 		if (!result.removed) throw new RequestError(409, "worktree_not_removed", "git did not remove the checkout: its folder is still there.");
 		console.info(JSON.stringify({ tag: "worktree_unmanaged_removed", containerId: row.id, repo: tree.repo, path, branch: result.branch, ahead: result.ahead, dirty: result.dirty }));
 		return this.refresh(row);
@@ -384,14 +330,6 @@ export abstract class ContainersPulls extends ContainersSetup {
 		}
 		this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: dir });
 		return this.refresh((await this.byId(row.id)) ?? row);
-	}
-
-	/** Whether a follow-up moves by itself when the branch it follows changes. */
-	async setFollowUpRebase(row: ContainerRow, linkId: string, autoRebase: boolean): Promise<ContainerRow> {
-		const [done] = await this.deps.db.update(containerRepo).set({ autoRebase }).where(and(eq(containerRepo.id, linkId), eq(containerRepo.containerId, row.id), isNotNull(containerRepo.followsId))).returning({ id: containerRepo.id });
-		if (!done) throw new RequestError(404, "repo_not_found", "This project has no such follow-up.");
-		this.announce(row);
-		return (await this.byId(row.id)) ?? row;
 	}
 
 	/**

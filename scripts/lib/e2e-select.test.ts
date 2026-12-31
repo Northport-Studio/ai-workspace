@@ -40,7 +40,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 		expect(s.files).not.toContain("canvas");
 
 		const security = pick("apps/web/src/routes/(app)/account/security/+page.svelte");
-		expect(security.files).toEqual(["auth", "settings", "workspace"]);
+		expect(security.files).toEqual(["auth", "first-run", "settings", "workspace"]);
 
 		const queue = pick("apps/web/src/lib/container/merge-queue.ts");
 		expect(queue.files).toEqual(["merge-queue", "spec-flow"]);

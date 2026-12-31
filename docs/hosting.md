@@ -639,7 +639,7 @@ an app with no URL). It is used in four places:
 - `GET /v1/workspaces/{ws}/apps/{repo}/{name}/env` and
   `GET /v1/containers/{id}/apps/{repo}/{name}/env` answer the list
   (`AppResolvedEnv`), what needs attention first, a secret's value left out
-  and a link's template in `raw`. The app's settings dialog shows it as
+  and a link's template in `raw`. The app's config dialog on the Apps page (`ConfigDialog`) shows it as
   **Environment**, grouped by source.
 - `PUT …/apps/{repo}/{name}/env/{var}` `{ value, secret }` sets one variable
   as a row of that app's own in that layer (the workspace's, or the
@@ -783,18 +783,17 @@ panel in a bottom sheet with **Open page**. The app page's tabs scroll
 sideways, and Stop moves off the header. The `apps` e2e journey
 (`e2e/apps.test.ts`) covers both widths.
 
-The **App hosting** mod (`mods/hosting`) is folded into Apps (O59:
-`"foldedInto": "apps"` in its `mod.json`, `FOLDED_MODS.hosting`, plan step
-DM41). Its API routes and its workspace page (environments, env values,
-project previews, device links) still work as they did. They move into Apps
-when those parts have a place there.
+App hosting is part of Yard: the old **App hosting** mod is folded into Apps
+(O59, `FOLDED_MODS.hosting` in `packages/shared/src/mod/fold.ts`, plan step
+DM41), and its old addresses redirect to the Apps page. Its API routes
+(environments, env values, previews) are core routes in `apps/api/src/v1`.
 
 ## Environments
 
 Named sets of instances of the workspace's apps with no project behind them
 (roadmap (149), Hosting 7), for a staging copy or a branch pushed outside
 Yard. Made, changed and deleted on the Apps page or through
-`/v1/workspaces/{ws}/app-environments` (`mods/hosting/api/app-environments.ts`,
+`/v1/workspaces/{ws}/app-environments` (`apps/api/src/v1/app-environments.ts`,
 `apps/api/src/lib/apps/environments.ts`). The routes are not under
 `…/apps/environments`: the config routes `…/apps/{repo}/{name}` would match
 that too.

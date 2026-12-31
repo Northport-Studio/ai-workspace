@@ -56,8 +56,11 @@ const outDir = opt("out") ?? join(root, "test-results", "screenshots", runId);
 const only = opt("target");
 const wanted = only ? new Set(only.split(",")) : null;
 const viewportFilter = opt("viewport");
-/** `--narrow`: the desktop shots are taken at 768 × 1024 instead, a narrow window (the sidebar and chat lie over the page). */
-const narrow = args.includes("--narrow");
+/**
+ * `--narrow [width]`: the desktop shots are taken at 768 × 1024 instead (or at that width), a narrow window or a
+ * tablet (the sidebar folds into the rail, the chat lies over the page). A target's own `narrow` does it for that one.
+ */
+const narrow = args.includes("--narrow") ? Number(opt("narrow")) || 768 : 0;
 /** `light` or `dark`; both without it. */
 const themeFilter = opt("theme");
 const audit = args.includes("--audit");
@@ -203,7 +206,8 @@ for (const target of targets) {
 	for (const theme of THEMES) {
 		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && !target.pane && target.only !== viewport.id) || (target.theme && target.theme !== theme) || (themeFilter && theme !== themeFilter)) continue;
 		// A pane's steps are taken in the desktop window, where the sidebar and the tabs are.
-		const size = target.pane ? { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height } : narrow && viewport.id === "desktop" ? { width: 768, height: 1024 } : { width: viewport.width, height: viewport.height };
+		const narrowTo = target.narrow ?? narrow;
+		const size = target.pane ? { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height } : narrowTo && viewport.id === "desktop" ? { width: narrowTo, height: 1024 } : { width: viewport.width, height: viewport.height };
 		const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1, colorScheme: theme, hasTouch: !!target.touch });
 		if (seeded && target.as) {
 			const [name, value] = seeded.cookies[target.as].split("=");

@@ -12,7 +12,7 @@
 	import { timeAgo } from "@yard/shared";
 	import { Icon, IconButton, Menu, MenuDivider, MenuItem, PageShell, type PinnedRow } from "@yard/shared/ui";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
-	import { copyText } from "#lib/format/nav.ts";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import { failingTests, failingText, KIND_LABEL, KINDS, parseViewQuery, rangeOf, runsByProject, type RangeDays } from "#lib/runs/kpis.ts";
 	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { hueOf } from "#lib/shell/shell.svelte.ts";

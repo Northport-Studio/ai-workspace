@@ -5,6 +5,7 @@
 	Stateless: `ProtoReview` asks.
 -->
 <script lang="ts">
+	import { plural } from "@yard/shared";
 	import type { PrototypeAgentResult } from "@yard/shared/contract";
 	import { Button, Icon } from "@yard/shared/ui";
 
@@ -34,7 +35,7 @@
 			<p class="p-c3 m0">A prototype kept as a canvas block cannot be refined here: move its project to bundles first.</p>
 		{:else}
 			<p class="p-c3 m0">
-				{open ? `Refine works from the ${open} open comment${open === 1 ? "" : "s"} on round ${round ?? 1}` : "No open comments: say what to change"}, and writes round {(round ?? 1) + 1}. Implement builds round {round ?? 1} in the code.
+				{open ? `Refine works from the ${plural(open, "open comment")} on round ${round ?? 1}` : "No open comments: say what to change"}, and writes round {(round ?? 1) + 1}. Implement builds round {round ?? 1} in the code.
 			</p>
 			<textarea class="p-input area" rows="2" placeholder="Anything to add (optional)" aria-label="Anything to add" value={prompt} oninput={(e) => onprompt?.(e.currentTarget.value)}></textarea>
 			<div class="acts">
@@ -49,7 +50,7 @@
 						{started.kind === "refine" ? `Round ${r.round + 1} is being made` : `Round ${r.round} is being built`}
 						{#if itemHref}<a href={itemHref(r.item.key)}>{r.item.key}</a>{:else}{r.item.key}{/if}
 					</div>
-					<div>{r.item.notStarted ? `Not started yet: ${r.item.notStarted.message}` : `${r.item.title}${r.comments ? ` · ${r.comments} comment${r.comments === 1 ? "" : "s"}` : ""}`}</div>
+					<div>{r.item.notStarted ? `Not started yet: ${r.item.notStarted.message}` : `${r.item.title}${r.comments ? ` · ${plural(r.comments, "comment")}` : ""}`}</div>
 				</div>
 			{/if}
 		{/if}

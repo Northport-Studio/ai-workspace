@@ -3,6 +3,7 @@
  * clones of its repositories), the tree of one with git's letters on changed files and a dot on folders that hold
  * some, and committing what changed. The editor and its tabs are the workbench's (`WorkbenchState`).
  */
+import { plural } from "@yard/shared";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -95,10 +96,10 @@ export interface CodeWorktree {
 }
 
 export interface CommitIO {
-	commit(workspaceId: string, root: CodeRoot, message: string): Promise<string | null>;
+	commit(projectId: string, root: CodeRoot, message: string): Promise<string | null>;
 	/** Plan A18: every worktree of `container` with changes, all of them or none. */
-	commitAll(workspaceId: string, container: string, message: string): Promise<CombinedCommit>;
-	worktrees(workspaceId: string, container: string): Promise<CodeWorktree[]>;
+	commitAll(projectId: string, container: string, message: string): Promise<CombinedCommit>;
+	worktrees(projectId: string, container: string): Promise<CodeWorktree[]>;
 }
 
 export const httpCommitIO: CommitIO = {
@@ -109,11 +110,10 @@ export const httpCommitIO: CommitIO = {
 
 /** "5 files in 2 repos" for a worktree root (all its project's repos commit together), "3 files" otherwise. */
 export function changesLabel(files: number, worktrees: readonly CodeWorktree[] | null): string {
-	const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-	if (!worktrees) return count(files, "file");
+	if (!worktrees) return plural(files, "file");
 	const dirty = worktrees.filter((w) => w.changed > 0);
 	const total = dirty.reduce((sum, w) => sum + w.changed, 0);
-	return dirty.length > 1 ? `${count(total, "file")} in ${count(dirty.length, "repo")}` : count(Math.max(total, files), "file");
+	return dirty.length > 1 ? `${plural(total, "file")} in ${plural(dirty.length, "repo")}` : plural(Math.max(total, files), "file");
 }
 
 /** The Changes box at the foot of the column: a message and Commit. */
@@ -124,7 +124,7 @@ export class CodeCommit {
 	worktrees = $state.raw<CodeWorktree[] | null>(null);
 
 	constructor(
-		private readonly target: () => { workspaceId: string; root: CodeRoot } | null,
+		private readonly target: () => { projectId: string; root: CodeRoot } | null,
 		private readonly deps: { notify: (text: string, tone?: "default" | "error") => void; committed: () => void },
 		private readonly io: CommitIO = httpCommitIO,
 	) {}
@@ -142,7 +142,7 @@ export class CodeCommit {
 			return;
 		}
 		try {
-			this.worktrees = await this.io.worktrees(target.workspaceId, container);
+			this.worktrees = await this.io.worktrees(target.projectId, container);
 		} catch {
 			this.worktrees = null;
 		}
@@ -156,12 +156,12 @@ export class CodeCommit {
 		try {
 			const container = target.root.scope === "worktree" ? target.root.container : undefined;
 			if (container) {
-				const done = await this.io.commitAll(target.workspaceId, container, message);
+				const done = await this.io.commitAll(target.projectId, container, message);
 				this.message = "";
 				const n = done.commits.length;
 				this.deps.notify(n === 0 ? "Nothing to commit" : n === 1 ? `Committed ${done.commits[0]!.repo}` : `Committed ${n} repos together`);
 			} else {
-				const sha = await this.io.commit(target.workspaceId, target.root, message);
+				const sha = await this.io.commit(target.projectId, target.root, message);
 				this.message = "";
 				this.deps.notify(sha ? "Committed" : "Nothing to commit");
 			}

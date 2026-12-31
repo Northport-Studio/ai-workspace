@@ -134,7 +134,6 @@ export type PostMessageBody = z.infer<typeof PostMessageBody>;
 export const EditMessageBody = z.object({ body: z.string().min(1).max(40_000).optional(), pinned: z.boolean().optional() }).meta({ id: "EditMessageBody" });
 export const ReactBody = z.object({ emoji: z.string().min(1).max(32) }).meta({ id: "ReactBody" });
 export const MarkReadBody = z.object({ seq: z.number().int().min(0) }).meta({ id: "MarkReadBody" });
-export const AddMembersBody = z.object({ members: z.array(z.string()).min(1).max(200) }).meta({ id: "AddMembersBody" });
 
 /** Where uploads of a conversation go: they are `upload` entities, listed in Files under Messages. */
 export const messageUploadDir = (conversationId: string): string => `uploads/messages/${conversationId}/`;
@@ -254,13 +253,6 @@ export type ApproveChoice = z.infer<typeof ApproveChoice>;
 export const DecideProposalBody = z.object({ decision: z.enum(["approve", "decline"]), choice: ApproveChoice.default("once") }).meta({ id: "DecideProposalBody" });
 export type DecideProposalBody = z.infer<typeof DecideProposalBody>;
 
-export const ApprovalRuleDto = z
-	.object({ id: z.string(), containerId: z.string(), forUser: ConversationPerson, scope: z.enum(["thread", "project", "once_per_thread"]), threadRootId: z.string().nullable(), createdAt: z.string() })
-	.meta({ id: "ApprovalRule" });
-export type ApprovalRuleDto = z.infer<typeof ApprovalRuleDto>;
-
 /** A person's shared summary of their agent session on a project: other people's agents read it as context. */
 export const ChatSummaryDto = z.object({ chatId: z.string(), containerId: z.string(), user: ConversationPerson, summary: z.string(), sharedAt: z.string(), mine: z.boolean() }).meta({ id: "SharedChatSummary" });
 export type ChatSummaryDto = z.infer<typeof ChatSummaryDto>;
-export const ShareSummaryBody = z.object({ summary: z.string().trim().min(1).max(20_000) }).meta({ id: "ShareSummaryBody" });
-export type ShareSummaryBody = z.infer<typeof ShareSummaryBody>;

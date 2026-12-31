@@ -216,6 +216,8 @@
 		border-bottom: 1px solid var(--line);
 	}
 	.items {
+		/* Its rows fold their actions by its width, not the window's (ItemRow). */
+		container: items-list / inline-size;
 		display: flex;
 		flex-direction: column;
 		min-height: 0;

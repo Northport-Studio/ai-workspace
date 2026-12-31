@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import "#lib/testing/runes.ts";
 import { Countdown, type Clock } from "./countdown.ts";
-import type { Hotkey } from "#lib/hotkeys.svelte.ts";
+import type { WaitingRow } from "#lib/undo/undo.svelte.ts";
 import type { ToastAction, ToastEnd } from "./toasts.svelte.ts";
 import type * as Module from "./undo-delete.svelte.ts";
 
@@ -75,10 +75,10 @@ function fakeToasts(clock: Clock) {
 }
 
 function fakeKeys() {
-	const rows: Hotkey[][] = [];
+	const rows: WaitingRow[][] = [];
 	return {
 		rows,
-		register(list: Hotkey[]) {
+		register(list: WaitingRow[]) {
 			rows.push(list);
 			return () => void rows.splice(rows.indexOf(list), 1);
 		},

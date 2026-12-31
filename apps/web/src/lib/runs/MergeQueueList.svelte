@@ -6,7 +6,7 @@
 	 */
 	import type { MergeQueue, MergeQueueItem } from "@yard/shared/contract";
 	import { Button, EmptyState, Icon, IconButton } from "@yard/shared/ui";
-	import { shortAgo } from "#lib/items/format.ts";
+	import { timeAgo } from "@yard/shared";
 	import { inQueue, outOfQueue, stateWord } from "./merge-queue.svelte.ts";
 
 	interface Props {
@@ -151,7 +151,7 @@
 						<td>
 							<div class="p-cellstack">
 								{#if itemHref}<a href={itemHref(item)}>{item.title || item.slug}</a>{:else}<span>{item.title || item.slug}</span>{/if}
-								<span>{item.error ?? (item.finishedAt ? `${stateWord(item.state)} ${shortAgo(item.finishedAt, now)} ago` : item.slug)}</span>
+								<span>{item.error ?? (item.finishedAt ? `${stateWord(item.state)} ${timeAgo(item.finishedAt, { now, round: Math.round })}` : item.slug)}</span>
 							</div>
 						</td>
 						{#if !phone}

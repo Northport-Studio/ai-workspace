@@ -7,7 +7,7 @@
 	 * projects keyed. Every card has its own empty state; on a phone the columns stack. Stateless: the page hands in the
 	 * home and does what the callbacks ask.
 	 */
-	import { timeAgo } from "@yard/shared";
+	import { plural, timeAgo } from "@yard/shared";
 	import type { ProjectHome, ProjectHomeActor, ProjectHomeItem, ProjectHomeWorktree } from "@yard/shared/contract";
 	import { AgentMark, agentMarkFor, Alert, Avatar, AvatarStack, Badge, Button, EmptyState, Icon, IconButton, Menu, MenuItem, Progress, Skeleton } from "@yard/shared/ui";
 	import type { IconName } from "@yard/shared/ui/icons.ts";
@@ -273,7 +273,7 @@
 											<span class="p-row-sub">{t.repo} · from {t.base}{t.itemRef ? ` · ${t.itemRef}` : ""}</span>
 										</span>
 										{#if t.agent}<AgentMark {...agentMarkFor(t.agent.provider ?? t.agent.name.toLowerCase())} size="sm" title={`${t.agent.name} works here`} data-tree-agent />{/if}
-										{#if t.ahead}<span class="p-c3 p-sm p-num" title={`${t.ahead} commits ahead of ${t.base}`}>↑{t.ahead}</span>{/if}
+										{#if t.ahead}<span class="p-c3 p-sm p-num" title={`${plural(t.ahead, "commit")} ahead of ${t.base}`}>↑{t.ahead}</span>{/if}
 										{#if t.dirty}<span class="p-t-warning p-sm p-num" title={`${t.dirty} changed files`}>●{t.dirty}</span>{/if}
 										{#if pr}<Badge tone={pr.tone} icon={pr.label === "Merged" ? "git-merge" : "git-pull-request"}>{pr.label}</Badge>{/if}
 										<TreeMenu branch={t.branch} items={treeMenu(t, canEdit, agent)} onselect={(a) => ontree(t, a)} />

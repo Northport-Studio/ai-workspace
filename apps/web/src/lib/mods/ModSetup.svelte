@@ -13,6 +13,7 @@
 	 * Logic: `mod-setup.svelte.ts`.
 	 */
 	import { Button, Icon, Segmented, Select, Spinner, Status, Tag, TextField } from "@yard/shared/ui";
+	import { timeAgo } from "@yard/shared";
 	import { needLabel } from "@yard/shared/mod";
 	import type { ModSetupState } from "./mod-setup.svelte.ts";
 	import ReauthBanner from "./ReauthBanner.svelte";
@@ -44,11 +45,6 @@
 		{ value: "member", label: "Each member" },
 	];
 	const until = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-
-	const ago = (iso: string) => {
-		const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-		return mins < 1 ? "just now" : mins < 60 ? `${mins} min ago` : new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-	};
 
 	$effect(() => {
 		if (focusStep && setup) document.querySelector(`[data-setup-step="${focusStep}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -225,7 +221,7 @@
 							{#if wait.state === "waiting"}
 								<p class="m-0 flex items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-webhook-wait="waiting" aria-live="polite"><Spinner size={14} />Waiting for a test event… change anything in the service to send one.</p>
 							{:else if wait.state === "received"}
-								<p class="m-0 flex items-center gap-2 text-(length:--text-sm)/(--lh)" data-webhook-wait="received" aria-live="polite"><Status variant="icon" tone="ok" label="Received" />Received an event {ago(wait.at)}.</p>
+								<p class="m-0 flex items-center gap-2 text-(length:--text-sm)/(--lh)" data-webhook-wait="received" aria-live="polite"><Status variant="icon" tone="ok" label="Received" />Received an event {timeAgo(wait.at, { units: "spaced", round: Math.round })}.</p>
 							{:else if wait.state === "refused"}
 								<p class="m-0 flex items-center gap-2 text-(length:--text-sm)/(--lh) text-danger" data-webhook-wait="refused" aria-live="polite"><Status variant="icon" tone="danger" label="Refused" />An event came but was refused: {wait.error}</p>
 							{/if}

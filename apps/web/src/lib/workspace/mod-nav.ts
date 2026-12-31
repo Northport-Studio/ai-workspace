@@ -8,7 +8,6 @@
 import type { ActiveMod, ModNavRow } from "@yard/shared/contract";
 import { isIconName, type IconName } from "@yard/shared/ui/icons.ts";
 import { moduleRefs, type ViewNode } from "@yard/shared/view";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 /** What a row says beside it: a count, or a few words in a tone ("2 failing"). */
 export interface NavBadge {
@@ -44,18 +43,6 @@ export interface NavRow {
 
 /** The registry key of a mod's view at `path` in its folder: `views/hover.json` of `notes` is `notes/hover`. */
 export const viewKey = (mod: string, path: string): string => `${mod}/${path.replace(/^views\//, "").replace(/\.(ya?ml|json)$/, "")}`;
-
-/**
- * What a mod's `lib/Nav.svelte` is drawn with (it draws nothing): the mod it speaks for (a copy's own id), the
- * workspace's session, where the person is (it changes on every move between places), and `set`, which says
- * something beside one of the mod's own rows (by its id in `mod.json`).
- */
-export interface NavHookProps {
-	mod: { id: string; workspaceId: string };
-	session: WorkspaceSession;
-	place: string;
-	set: (row: string, badge: NavBadge | null) => void;
-}
 
 export const navKey = (mod: string, row: string): string => `${mod}/${row}`;
 

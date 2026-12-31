@@ -27,6 +27,9 @@
 .p-model:hover, .p-model.is-hover, .p-model[aria-expanded="true"] { background: var(--hover); }
 .p-model:focus-visible { box-shadow: var(--focus); }
 .p-composer-bar .p-model { margin-left: auto; } .p-composer-bar .p-model + .p-btn { margin-left: 4px; }
+/* a narrow composer (a tablet, beside a thread): the account gives way first, then the name, so Send stays inside */
+.p-composer-bar .p-model { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.p-model > .p-acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* machine row with sync role - .p-syncrow > icon, .p-syncrow-name, .p-badge.primary or .p-c3 "On demand", .p-syncrow-meta (+ .p-progress) */
 .p-badge.primary { background: var(--accent-soft); color: var(--accent-text); }
 .p-syncrow { display: flex; align-items: center; gap: 8px; min-height: 28px; min-width: 0; white-space: nowrap; }

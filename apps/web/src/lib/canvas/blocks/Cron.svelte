@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plural } from "@yard/shared";
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { CronBlock } from "@yard/shared/ui";
 	import { draftSummary, lastRanLine } from "#lib/monitors/draft-text.ts";
@@ -26,7 +27,7 @@
 		if (!done.length) return undefined;
 		const late = done.filter((e) => e.slow).length;
 		const failed = done.filter((e) => e.status === "failed" || e.status === "stuck").length;
-		return `${done.length} runs: ${done.length - late - failed} on time${late ? `, ${late} slow` : ""}${failed ? `, ${failed} failed` : ""}`;
+		return `${plural(done.length, "run")}: ${done.length - late - failed} on time${late ? `, ${late} slow` : ""}${failed ? `, ${failed} failed` : ""}`;
 	});
 </script>
 

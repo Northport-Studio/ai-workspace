@@ -2,17 +2,17 @@
 	/* The org's archived projects (plan O3), folded under the cards: each with when it was archived and Recover. Stateless. */
 	import { timeAgo } from "@yard/shared";
 	import { Alert, Button, Icon, Skeleton } from "@yard/shared/ui";
-	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectDto } from "#lib/project/project-context.svelte.ts";
 
 	interface Props {
 		open: boolean;
 		loaded: boolean;
-		archived: WorkspaceDto[];
+		archived: ProjectDto[];
 		error: string | null;
 		/** The project being recovered. */
 		busyId: string | null;
 		ontoggle: (open: boolean) => void;
-		onrecover: (workspace: WorkspaceDto) => void;
+		onrecover: (workspace: ProjectDto) => void;
 	}
 
 	let { open, loaded, archived, error, busyId, ontoggle, onrecover }: Props = $props();

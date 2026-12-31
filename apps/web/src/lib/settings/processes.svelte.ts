@@ -4,7 +4,7 @@ import { channels } from "@yard/shared/protocol";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { live } from "#lib/realtime/live.ts";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 import { bytes } from "./format.ts";
 
 export type ProcessList = components["schemas"]["ProcessList"];
@@ -30,11 +30,11 @@ export class ProcessesState {
 	/** Bumped with every request, so an answer for a container that is no longer picked is dropped. */
 	#request = 0;
 
-	constructor(private readonly session: WorkspaceSession) {}
+	constructor(private readonly session: ProjectContext) {}
 
 	/** Looking at processes is for people who can edit; viewers do not get a shell either. */
 	get allowed(): boolean {
-		return this.session.workspace?.role !== "viewer";
+		return this.session.project?.role !== "viewer";
 	}
 
 	get live(): boolean {
@@ -42,7 +42,7 @@ export class ProcessesState {
 	}
 
 	get targets(): SelectOption[] {
-		return [{ value: "", label: "Workspace" }, ...this.session.containers.map((container) => ({ value: container.slug, label: container.title }))];
+		return [{ value: "", label: "Workspace" }, ...this.session.runs.map((container) => ({ value: container.slug, label: container.title }))];
 	}
 
 	get targetName(): string {
@@ -61,10 +61,10 @@ export class ProcessesState {
 	}
 
 	async load(): Promise<void> {
-		const id = this.session.workspace?.id;
+		const id = this.session.project?.id;
 		if (!id || !this.allowed || !this.live) return;
 		// The project that was picked is gone (closed, deleted): back to the workspace's own container.
-		if (this.container && !this.session.containers.some((container) => container.slug === this.container)) this.container = "";
+		if (this.container && !this.session.runs.some((container) => container.slug === this.container)) this.container = "";
 		const request = ++this.#request;
 		const container = this.container;
 		if (!this.list) this.loading = true;
@@ -89,7 +89,7 @@ export class ProcessesState {
 			// Not under a confirm: the row being asked about should not move.
 			if (document.visibilityState === "visible" && !this.doomed && this.killing === null && this.list?.supported !== false) void this.load();
 		};
-		const id = this.session.workspace?.id;
+		const id = this.session.project?.id;
 		let first = true;
 		const stopLive = id
 			? live({
@@ -114,7 +114,7 @@ export class ProcessesState {
 
 	/** Stops every container of the workspace (agents first). Each starts again when it is next used. */
 	async stopAll(): Promise<void> {
-		const id = this.session.workspace?.id;
+		const id = this.session.project?.id;
 		if (!id) return;
 		this.stoppingAll = true;
 		try {
@@ -131,7 +131,7 @@ export class ProcessesState {
 
 	/** Stops the process that was confirmed, then reads the list again. */
 	async kill(): Promise<void> {
-		const id = this.session.workspace?.id;
+		const id = this.session.project?.id;
 		const target = this.doomed;
 		if (!id || !target) return;
 		this.killing = target.pid;

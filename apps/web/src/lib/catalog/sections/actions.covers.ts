@@ -1,1 +1,1 @@
-export const covers = ["ActionBadge", "ActionRow", "ActionRunRow", "ActionGitStrip", "ActionStepCard", "ActionRunStep", "ActionInputField", "ActionStepList", "ActionTable", "ActionSecretsTable", "ActionVersionRow", "ActionDiagnosis", "ActionChangeCard", "ActionCallCard"];
+export const covers = ["ActionBadge"];

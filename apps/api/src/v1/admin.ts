@@ -1,10 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { AdminClaimState, AdminOrg, AdminOverview, AdminRunner, AdminSystem, AdminUser, AiUsageGroup, AiUsageRow, AuditEventDto, EmailEventDto, Feedback, Ok, UpdateAdminSignupBody, UpdateAdminUserBody } from "@yard/shared/contract";
-import { and, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { AdminClaimState, AdminRunner, AdminSystem, AdminUser, AuditEventDto, EmailEventDto, Feedback, Ok, UpdateAdminSignupBody, UpdateAdminUserBody } from "@yard/shared/contract";
+import { and, count, desc, eq, gt, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { accessChanged } from "../lib/access-changed.ts";
-import { adminClaim, agentUsage, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, runnerPromotion, session, setting, user, workspace } from "../db/schema/index.ts";
+import { adminClaim, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, session, setting, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { AdminClaims, audit, claimMethod, hasAdmin } from "../lib/admin.ts";
 
@@ -22,8 +22,6 @@ const IdParam = z.object({ id: z.string() });
 const claimState = createRoute({ method: "get", path: "/admin/claim", tags, summary: "Whether the instance has an admin yet, and how the first one claims it", responses: { 200: jsonRes(AdminClaimState), ...errorResponses } });
 const claimRequest = createRoute({ method: "post", path: "/admin/claim/request", tags, summary: "Print a one-time claim code to the API's console", responses: { 200: jsonRes(Ok), ...errorResponses } });
 const claim = createRoute({ method: "post", path: "/admin/claim", tags, summary: "Become the first instance admin with the code from the console", request: { body: jsonBody(z.object({ code: z.string().max(20).optional() })) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const overview = createRoute({ method: "get", path: "/admin/overview", tags, summary: "Counts across the instance (instance admins)", responses: { 200: jsonRes(AdminOverview), ...errorResponses } });
-const orgs = createRoute({ method: "get", path: "/admin/orgs", tags, summary: "Every organization, with counts (instance admins)", responses: { 200: jsonRes(z.object({ orgs: z.array(AdminOrg) })), ...errorResponses } });
 const users = createRoute({
 	method: "get",
 	path: "/admin/users",
@@ -34,7 +32,6 @@ const updateUser = createRoute({ method: "patch", path: "/admin/users/{id}", tag
 const endSessions = createRoute({ method: "delete", path: "/admin/users/{id}/sessions", tags, summary: "Sign someone out everywhere and revoke their API keys (instance admins)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 const runners = createRoute({ method: "get", path: "/admin/runners", tags, summary: "Every runner, official and organizations' (instance admins)", responses: { 200: jsonRes(z.object({ runners: z.array(AdminRunner) })), ...errorResponses } });
-const usage = createRoute({ method: "get", path: "/admin/usage/ai", tags, summary: "Agent turns, tokens and cost (instance admins)", request: { query: z.object({ groupBy: AiUsageGroup.default("org"), days: z.coerce.number().int().min(1).max(365).default(30) }) }, responses: { 200: jsonRes(z.object({ rows: z.array(AiUsageRow) })), ...errorResponses } });
 const UpdateFeedbackBody = z
 	.object({ status: z.enum(["new", "seen", "in_progress", "done"]).optional(), archived: z.boolean().optional() })
 	.refine((body) => body.status !== undefined || body.archived !== undefined, { message: "Give a status, archived, or both." });
@@ -50,10 +47,9 @@ const system = createRoute({ method: "get", path: "/admin/system", tags, summary
  * content. Every change goes to the audit log.
  */
 export function registerAdminRoutes(v1: App, deps: AppDeps): void {
-	const { db, env, links } = deps;
+	const { db, env } = deps;
 	const claims = new AdminClaims(deps);
 	void claims.warnAtBoot().catch(() => {});
-	const day = () => new Date(Date.now() - 86_400_000);
 
 	const toAdminUser = async (row: typeof user.$inferSelect): Promise<z.infer<typeof AdminUser>> => {
 		const [s] = await db.select({ n: count() }).from(session).where(and(eq(session.userId, row.id), gt(session.expiresAt, new Date())));
@@ -78,46 +74,6 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c, { allowPending: true });
 		await claims.claim(auth.user.id, c.req.valid("json").code ?? null);
 		return c.json({ ok: true as const }, 200);
-	});
-
-	v1.openapi(overview, async (c) => {
-		requireInstanceAdmin(c);
-		const n = async (q: Promise<{ n: number }[]>) => (await q)[0]?.n ?? 0;
-		const allRunners = await db.select({ id: runner.id }).from(runner);
-		return c.json(
-			{
-				users: await n(db.select({ n: count() }).from(user)),
-				orgs: await n(db.select({ n: count() }).from(org)),
-				workspaces: await n(db.select({ n: count() }).from(workspace).where(sql`${workspace.status} <> 'archived'`)),
-				runners: {
-					online: allRunners.filter((r) => links.isOnline(r.id)).length,
-					total: allRunners.length,
-					pendingDevices: await n(db.select({ n: count() }).from(runnerDeviceChange).where(isNull(runnerDeviceChange.decision))),
-					pendingPromotions: await n(db.select({ n: count() }).from(runnerPromotion).where(isNull(runnerPromotion.decision))),
-				},
-				turnsLastDay: await n(db.select({ n: count() }).from(agentUsage).where(gt(agentUsage.at, day()))),
-				openFeedback: await n(db.select({ n: count() }).from(feedback).where(and(eq(feedback.status, "new"), isNull(feedback.archivedAt)))),
-				failedEmailsLastDay: await n(db.select({ n: count() }).from(emailEvent).where(and(eq(emailEvent.status, "failed"), gt(emailEvent.at, day())))),
-			},
-			200,
-		);
-	});
-
-	v1.openapi(orgs, async (c) => {
-		requireInstanceAdmin(c);
-		const rows = await db.select().from(org).orderBy(desc(org.createdAt)).limit(500);
-		const result = await Promise.all(
-			rows.map(async (o) => ({
-				id: o.id,
-				name: o.name,
-				slug: o.slug,
-				members: (await db.select({ n: count() }).from(orgMember).where(eq(orgMember.orgId, o.id)))[0]?.n ?? 0,
-				workspaces: (await db.select({ n: count() }).from(workspace).where(eq(workspace.orgId, o.id)))[0]?.n ?? 0,
-				runners: (await db.select({ n: count() }).from(runner).where(eq(runner.orgId, o.id)))[0]?.n ?? 0,
-				createdAt: o.createdAt.toISOString(),
-			})),
-		);
-		return c.json({ orgs: result }, 200);
 	});
 
 	v1.openapi(users, async (c) => {
@@ -189,49 +145,6 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 		requireInstanceAdmin(c);
 		const rows = await db.select({ r: runner, orgName: org.name }).from(runner).leftJoin(org, eq(org.id, runner.orgId)).orderBy(runner.scope, runner.createdAt);
 		return c.json({ runners: await Promise.all(rows.map(async ({ r, orgName }) => ({ ...(await deps.runnerDto(r)), org: r.orgId ? { id: r.orgId, name: orgName ?? "" } : null }))) }, 200);
-	});
-
-	v1.openapi(usage, async (c) => {
-		requireInstanceAdmin(c);
-		const { groupBy, days } = c.req.valid("query");
-		const since = new Date(Date.now() - days * 86_400_000);
-		const key =
-			groupBy === "org" ? agentUsage.orgId : groupBy === "user" ? agentUsage.userId : groupBy === "provider" ? agentUsage.provider : groupBy === "model" ? agentUsage.model : sql<string>`to_char(${agentUsage.at}, 'YYYY-MM-DD')`;
-		const rows = await db
-			.select({
-				key: sql<string | null>`${key}`,
-				turns: count(),
-				inputTokens: sql<number>`coalesce(sum(${agentUsage.inputTokens}), 0)`,
-				outputTokens: sql<number>`coalesce(sum(${agentUsage.outputTokens}), 0)`,
-				cacheReadTokens: sql<number>`coalesce(sum(${agentUsage.cacheReadTokens}), 0)`,
-				cacheWriteTokens: sql<number>`coalesce(sum(${agentUsage.cacheWriteTokens}), 0)`,
-				costUsd: sql<number | null>`sum(${agentUsage.costUsd})`,
-				errors: sql<number>`count(*) filter (where ${agentUsage.ok} = 'error')`,
-			})
-			.from(agentUsage)
-			.where(gt(agentUsage.at, since))
-			.groupBy(sql`${key}`)
-			.orderBy(groupBy === "day" ? desc(sql`${key}`) : desc(count()));
-		const ids = rows.map((r) => r.key).filter((k): k is string => !!k);
-		const labels = new Map<string, string>();
-		if (groupBy === "org" && ids.length) for (const o of await db.select({ id: org.id, name: org.name }).from(org).where(inArray(org.id, ids))) labels.set(o.id, o.name);
-		if (groupBy === "user" && ids.length) for (const u of await db.select({ id: user.id, email: user.email }).from(user).where(inArray(user.id, ids))) labels.set(u.id, u.email);
-		return c.json(
-			{
-				rows: rows.map((r) => ({
-					key: r.key ?? "",
-					label: r.key ? (labels.get(r.key) ?? r.key) : groupBy === "model" ? "(not recorded)" : "(unknown)",
-					turns: Number(r.turns),
-					inputTokens: Number(r.inputTokens),
-					outputTokens: Number(r.outputTokens),
-					cacheReadTokens: Number(r.cacheReadTokens),
-					cacheWriteTokens: Number(r.cacheWriteTokens),
-					costUsd: r.costUsd === null ? null : Number(r.costUsd),
-					errors: Number(r.errors),
-				})),
-			},
-			200,
-		);
 	});
 
 	v1.openapi(updateFeedback, async (c) => {

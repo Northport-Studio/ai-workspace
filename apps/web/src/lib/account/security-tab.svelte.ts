@@ -1,4 +1,4 @@
-import { copyText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { auth, type PrimaryFactor } from "#lib/state/auth.svelte.ts";
 import { SecurityState } from "#lib/state/security.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";

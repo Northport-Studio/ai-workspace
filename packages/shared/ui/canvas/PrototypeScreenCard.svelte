@@ -23,6 +23,7 @@
 	 * shows a placeholder until the round is in. The comments popover hangs off the card (`popover`).
 	 */
 	import type { Snippet } from "svelte";
+	import { plural } from "../../src/format.ts";
 	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
 
@@ -60,7 +61,7 @@
 >
 	{#if reworking}
 		<div class={["grid w-full place-items-center rounded-t-(--r-3) border-b border-dashed border-line-strong bg-(--panel) text-(length:--text-sm)/(--lh) text-(--text-2)", phone ? "aspect-[4/3]" : "aspect-[16/10]"]} data-screen-reworking>
-			<span class="flex flex-col items-center gap-2 px-3 text-center"><Spinner size={16} />Reworking from {card.reworking} comment{card.reworking === 1 ? "" : "s"}</span>
+			<span class="flex flex-col items-center gap-2 px-3 text-center"><Spinner size={16} />Reworking from {plural(card.reworking ?? 0, "comment")}</span>
 		</div>
 	{:else}
 		<button type="button" class="relative block w-full cursor-pointer overflow-hidden rounded-t-(--r-3) border-none bg-transparent p-0" aria-label={`Open ${card.name}`} data-screen-open={card.id} onclick={onopen}>
@@ -78,7 +79,7 @@
 				<button
 					type="button"
 					aria-expanded={commentsOpen}
-					aria-label={card.comments ? `${card.comments} comment${card.comments === 1 ? "" : "s"} on ${card.name}` : `Comment on ${card.name}`}
+					aria-label={card.comments ? `${plural(card.comments, "comment")} on ${card.name}` : `Comment on ${card.name}`}
 					class={[
 						"inline-flex h-8 flex-none items-center gap-2 rounded-(--r-2) border-none px-2 text-(length:--text-sm)/(--lh)",
 						commentsOpen ? "bg-(--accent-soft) font-medium text-accent-text" : card.comments ? "bg-transparent font-medium text-accent-text hover:bg-(--hover)" : "bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg",

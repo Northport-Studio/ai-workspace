@@ -86,7 +86,8 @@ script in `app.html` applies them before the first paint, so a reload never flas
 
 Until the ports finish, `tokens.css` maps Yard's older Tailwind names onto Pane variables so unported pages still
 render in Pane. Rules: Pane names win (Yard declares none of Pane's own names); `@theme inline` declares only
-Yard's utility names and never redeclares a Pane `--text-*`; Yard's colour `--focus` is `--focus-color`. When you
+Yard's utility names and never redeclares a Pane `--text-*`; the one focus ring is `--focus-ring` (the
+`focus-ring` utility), drawn from Pane's `--accent`. When you
 use a name on the left, use the Pane form on the right instead: `bun run check:pane` fails on the old one.
 
 | Yard utility | Pane variable |
@@ -101,7 +102,6 @@ use a name on the left, use the Pane form on the right instead: `bun run check:p
 | `bg-accent`, `-hover`, `-pressed` | `--accent`, `--accent-hover`, `--accent-press` |
 | `text-accent-contrast` | `--on-accent` |
 | `text-accent-text` / `bg-accent-subtle` | `--accent-text` / `--accent-soft` |
-| `outline-focus` | `--accent` (as `--focus-color`) |
 | `*-ok`, `*-ok-bg`, `*-ok-text` | `--success`, `--success-soft`, `--success-text` |
 | `*-warn`, `*-warn-bg`, `*-warn-text` | `--warning`, `--warning-soft`, `--warning-text` |
 | `*-danger`, `*-danger-bg`, `*-danger-text` | `--danger`, `--danger-soft`, `--danger-text` |
@@ -121,9 +121,8 @@ use a name on the left, use the Pane form on the right instead: `bun run check:p
 
 Raw variables kept as aliases: `--surface` `--bg-subtle` `--canvas` -> `--panel`; `--surface-hover` -> `--hover`;
 `--surface-active` -> `--press`; `--text-muted` -> `--text-2`; `--accent-pressed` -> `--accent-press`;
-`--accent-contrast` -> `--on-accent`; `--accent-subtle` -> `--accent-soft`; `--focus-color` -> `--accent`;
-`--ok*` `--warn*` `--danger-bg` `--info-bg` -> the Pane status tokens; `--line-overlay` `--grid-dot` ->
-`--line-strong`; `--overlay-shadow` -> `--shadow-2`; `--code-comment` `-keyword` `-string` `-number` `-title`
-`-tag` -> `--syn-com` `-kw` `-str` `-num` `-fn` `-type`.
+`--accent-contrast` -> `--on-accent`; `--accent-subtle` -> `--accent-soft`;
+`--ok*` `--warn*` `--danger-bg` `--info-bg` -> the Pane status tokens; `--grid-dot` -> `--line-strong`;
+`--overlay-shadow` -> `--shadow-2`. Syntax colours (highlight.js, Monaco, the terminal) read Pane's `--syn-*`.
 
 `.frame-stone`, `.theme-light` and `.theme-dark` no longer switch colours; use `.p-light` / `.p-dark`.

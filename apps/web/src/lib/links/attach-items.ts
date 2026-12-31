@@ -16,12 +16,6 @@ export function resourceItems(resources: readonly ResourceMention[]): AttachItem
 	});
 }
 
-/** Things of one kind (`task`, `cycle`) as attach items under `group`. */
-export function kindItems(kind: string, group: string, things: readonly { id: string; title: string }[]): AttachItem[] {
-	const known = entityKindOf(kind);
-	return things.map((thing) => ({ key: `${kind}:${thing.id}`, title: thing.title, label: known?.label ?? kind, icon: (known?.icon ?? "dot") as IconName, group }));
-}
-
 /**
  * The place's own things first, then the rest, each listed once, without `self` (a thing is not attached to itself).
  */

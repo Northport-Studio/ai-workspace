@@ -90,18 +90,9 @@
 	/* Accent */
 	--color-accent: var(--accent);
 	--color-accent-hover: var(--accent-hover);
-	--color-accent-pressed: var(--accent-press);
 	--color-accent-contrast: var(--on-accent);
 	--color-accent-text: var(--accent-text);
 	--color-accent-subtle: var(--accent-soft);
-
-	--color-logo-word: var(--logo-word);
-	--color-logo-drop: var(--brand-tomato);
-
-	--color-logo-claude: var(--provider-claude);
-	--color-logo-openai: var(--provider-openai);
-	--color-logo-cursor: var(--provider-cursor);
-	--color-logo-x: var(--provider-x);
 
 	/* Status */
 	--color-ok: var(--success);
@@ -139,19 +130,12 @@
 	/* A selection is a 2px accent outline, not a shadow. */
 	--shadow-selected: 0 0 0 2px var(--accent);
 
-	--animate-spin-fast: hspin 0.8s linear infinite;
 	/* Menus, popovers, the bulk bar and toasts: fade in and rise 4px; they leave at once. Off under reduced motion (base.css). */
 	--animate-rise-in: rise-in var(--t) ease-out;
 
 	/* Hover, press and select change colour only: `transition-colors` with no duration takes these. */
 	--default-transition-duration: var(--t);
 	--default-transition-timing-function: var(--ease);
-
-	@keyframes hspin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
 
 	@keyframes rise-in {
 		from {
@@ -178,7 +162,6 @@
 	--surface-hover: var(--hover);
 	--surface-active: var(--press);
 	--text-muted: var(--text-2);
-	--line-overlay: var(--line-strong);
 	--overlay-shadow: var(--shadow-2);
 	--grid-dot: var(--line-strong);
 
@@ -205,14 +188,6 @@
 	--logo-openai: var(--provider-openai);
 	--logo-cursor: var(--provider-cursor);
 	--logo-x: var(--provider-x);
-
-	/* Syntax colours for highlight.js, Monaco and the terminal. */
-	--code-comment: var(--syn-com);
-	--code-keyword: var(--syn-kw);
-	--code-string: var(--syn-str);
-	--code-number: var(--syn-num);
-	--code-title: var(--syn-fn);
-	--code-tag: var(--syn-type);
 }
 .frame-stone {
 	color: var(--text);
@@ -233,19 +208,6 @@
 	}
 }
 
-/* The brand trim: the sunset and the lawn as six flat bands (Pane's `--brand-*`). Decoration only: it never marks a state. */
-.brand-stripes {
-	background: linear-gradient(
-		to bottom,
-		var(--brand-sun) 0 16.66%,
-		var(--brand-orange) 16.66% 33.33%,
-		var(--brand-tomato) 33.33% 50%,
-		var(--brand-lichen) 50% 66.66%,
-		var(--brand-turf) 66.66% 83.33%,
-		var(--brand-pine) 83.33% 100%
-	);
-}
-
 /*
  * Appearance sets `data-scale="comfortable"` (14px) and `data-font="atkinson"` / `"opendyslexic"` on `<html>`; Pane's
  * tokens answer them (`--text-*`, `--row*`, `--font-ui`), so Yard declares nothing for either.
@@ -257,10 +219,6 @@
 }
 
 :root {
-	/* Layout constants shared by state modules and CSS */
-	--header-h: 56px;
-	--footer-h: 36px;
-	--panel-h: 230px;
 	/* The notch, rounded corners and home indicator of a phone (app.html sets viewport-fit=cover); 0 elsewhere. */
 	--safe-top: env(safe-area-inset-top, 0px);
 	--safe-bottom: env(safe-area-inset-bottom, 0px);

@@ -29,23 +29,8 @@ export async function monthSpend(db: Db, accountIds: string[], at = new Date()):
 	return new Map(rows.map((r) => [r.accountId!, cents(r.usd)]));
 }
 
-/** This month's spend in cents of each account in one project (`workspace_id`), by account id. */
-export async function projectMonthSpend(db: Db, projectId: string, accountIds: string[], at = new Date()): Promise<Map<string, number>> {
-	if (!accountIds.length) return new Map();
-	const rows = await db
-		.select({ accountId: agentUsage.accountId, usd: sql<number | null>`sum(${agentUsage.costUsd})::float8` })
-		.from(agentUsage)
-		.where(and(eq(agentUsage.workspaceId, projectId), inArray(agentUsage.accountId, accountIds), gte(agentUsage.at, monthStart(at))))
-		.groupBy(agentUsage.accountId);
-	return new Map(rows.map((r) => [r.accountId!, cents(r.usd)]));
-}
-
 /** At or past its cap this month. An account without a cap never is. */
 export const overCap = (account: Pick<AccountRow, "monthlyCapCents">, spentCents: number): boolean => account.monthlyCapCents != null && spentCents >= account.monthlyCapCents;
-
-/** Percent of its cap spent (may pass 100); null without a cap. */
-export const capPercent = (account: Pick<AccountRow, "monthlyCapCents">, spentCents: number): number | null =>
-	account.monthlyCapCents == null ? null : account.monthlyCapCents === 0 ? 100 : Math.round((spentCents / account.monthlyCapCents) * 100);
 
 /**
  * After a turn or a cap change: an account set to pause that is over its cap is held until the month turns (an

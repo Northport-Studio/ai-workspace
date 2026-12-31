@@ -13,6 +13,12 @@ export interface ReferenceShown {
 	meta?: string;
 	/** Address of the picture, for an image. */
 	src?: string;
+	/** A few lines of it, on a line of its own: a note's first lines, a link's description, what an object is. */
+	text?: string;
+	/** A small picture beside its title (a link's picture, a prototype's first screen). */
+	thumb?: string;
+	/** Its state in a word or two, beside its title: "Archived", "2 not kept". */
+	status?: string;
 	/** What it points at is not there. */
 	missing?: boolean;
 	/** A prototype's screens as it shows them on a line of its own: the kept ones, each with its picture. */

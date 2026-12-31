@@ -5,7 +5,7 @@
  * (`chat/markdown.ts`) and by the note and spec editors (`editor/github-links.svelte.ts`).
  */
 import { SvelteMap } from "svelte/reactivity";
-import { githubLabel, parseGithubUrl, type GithubRef } from "@yard/shared";
+import { githubLabel, parseGithubUrl, plural, type GithubRef } from "@yard/shared";
 import type { GithubPeek } from "@yard/shared/contract";
 import { readReference } from "@yard/shared/doc";
 import type { GithubPillKind, GithubPillProps, GithubPillState } from "@yard/shared/ui";
@@ -258,7 +258,7 @@ function describe(peek: GithubPeek): GithubPeekView {
 				heading: peek.title,
 				context: `${peek.fullName} #${peek.number}`,
 				state: peek.draft && peek.state === "open" ? "draft" : peek.state,
-				details: [peek.author, `${peek.headRef} into ${peek.baseRef}`, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, peek.comments ? `${peek.comments} comment${peek.comments === 1 ? "" : "s"}` : null, when(peek.updatedAt)].filter((d): d is string => !!d),
+				details: [peek.author, `${peek.headRef} into ${peek.baseRef}`, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, peek.comments ? plural(peek.comments, "comment") : null, when(peek.updatedAt)].filter((d): d is string => !!d),
 				status: "ready",
 			};
 		case "issue":
@@ -267,7 +267,7 @@ function describe(peek: GithubPeek): GithubPeekView {
 				heading: peek.title,
 				context: `${peek.fullName} #${peek.number}`,
 				state: peek.state,
-				details: [peek.author, ...peek.labels.slice(0, 4), peek.comments ? `${peek.comments} comment${peek.comments === 1 ? "" : "s"}` : null, when(peek.updatedAt)].filter((d): d is string => !!d),
+				details: [peek.author, ...peek.labels.slice(0, 4), peek.comments ? plural(peek.comments, "comment") : null, when(peek.updatedAt)].filter((d): d is string => !!d),
 				status: "ready",
 			};
 		case "commit": {

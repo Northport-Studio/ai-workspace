@@ -5,7 +5,7 @@ import { channels } from "@yard/shared/protocol";
 import { api, unwrap } from "#lib/api.ts";
 import { live } from "#lib/realtime/live.ts";
 import { errorText } from "#lib/format/nav.ts";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 import { bytes, cores, gbToMb, mbToGb, network, percent } from "./format.ts";
 import type { RunnerSettings } from "./runner.svelte.ts";
 
@@ -115,10 +115,10 @@ export class ResourcesState {
 	#stop: (() => void) | null = null;
 
 	constructor(
-		private readonly session: WorkspaceSession,
+		private readonly session: ProjectContext,
 		private readonly runner: RunnerSettings,
 	) {
-		const limits = session.workspace?.limits;
+		const limits = session.project?.limits;
 		this.cpus = limits?.cpus ?? null;
 		this.memoryGb = mbToGb(limits?.memoryMb ?? null);
 		this.checkGb = mbToGb(limits?.checkMemoryMb ?? null);
@@ -143,7 +143,7 @@ export class ResourcesState {
 	}
 
 	async refresh(): Promise<void> {
-		const id = this.session.workspace?.id;
+		const id = this.session.project?.id;
 		if (!id || !this.live || this.#reading) return;
 		this.#reading = true;
 		if (!this.usage) this.loading = true;
@@ -171,7 +171,7 @@ export class ResourcesState {
 	 */
 	watch(): () => void {
 		this.#watchers++;
-		const id = this.session.workspace?.id;
+		const id = this.session.project?.id;
 		if (!this.#stop && id) {
 			const tick = () => {
 				if (document.visibilityState === "visible" && this.live) void this.refresh();
@@ -205,7 +205,7 @@ export class ResourcesState {
 
 	#title(slug: string | null): string {
 		if (!slug) return "Workspace";
-		const projects = this.session.containerState;
+		const projects = this.session.runState;
 		return (projects?.bySlug(slug) ?? projects?.closedBySlug(slug))?.title ?? slug;
 	}
 
@@ -289,14 +289,14 @@ export class ResourcesState {
 	}
 
 	get limitsDirty(): boolean {
-		const saved = this.session.workspace?.limits;
+		const saved = this.session.project?.limits;
 		const draft = this.limitsDraft;
 		return !!saved && (saved.cpus !== draft.cpus || saved.memoryMb !== draft.memoryMb || (saved.checkMemoryMb ?? null) !== draft.checkMemoryMb || (saved.shmMb ?? null) !== draft.shmMb);
 	}
 
 	/** Only the check-run headroom changed: the containers keep running. */
 	get onlyCheckChanged(): boolean {
-		const saved = this.session.workspace?.limits;
+		const saved = this.session.project?.limits;
 		const draft = this.limitsDraft;
 		return !!saved && saved.cpus === draft.cpus && saved.memoryMb === draft.memoryMb && (saved.shmMb ?? null) === draft.shmMb;
 	}
@@ -307,7 +307,7 @@ export class ResourcesState {
 	}
 
 	resetLimits(): void {
-		const saved = this.session.workspace?.limits;
+		const saved = this.session.project?.limits;
 		this.cpus = saved?.cpus ?? null;
 		this.memoryGb = mbToGb(saved?.memoryMb ?? null);
 		this.checkGb = mbToGb(saved?.checkMemoryMb ?? null);
@@ -319,8 +319,8 @@ export class ResourcesState {
 
 	/** Each open project's box: what it gets (its own limits over the workspace's), in the order of the sidebar. */
 	get projects(): ProjectBox[] {
-		const saved = this.session.workspace?.limits ?? null;
-		return (this.session.containerState?.items ?? []).map((project) => {
+		const saved = this.session.project?.limits ?? null;
+		return (this.session.runState?.items ?? []).map((project) => {
 			const own = project.limits ?? { cpus: null, memoryMb: null, shmMb: null };
 			return { id: project.id, slug: project.slug, title: project.title, own, overridden: own.cpus !== null || own.memoryMb !== null || own.shmMb !== null, text: limitsText(effectiveLimits(saved, own)) };
 		});
@@ -337,7 +337,7 @@ export class ResourcesState {
 	/** Saves the project's own limits (all null: back to the workspace's). Its box restarts with them. */
 	async saveProject(clear = false): Promise<boolean> {
 		const project = this.projects.find((item) => item.slug === this.editing);
-		const containers = this.session.containerState;
+		const containers = this.session.runState;
 		if (!project || !containers) return false;
 		this.savingProject = true;
 		this.projectError = null;

@@ -7,6 +7,7 @@
 	 * Re-login) and secrets they sign in with. Logic: `./integrations.svelte.ts` and `#lib/vault/vault.svelte.ts`.
 	 */
 	import { page } from "$app/state";
+	import { plural } from "@yard/shared";
 	import { Button, PageShell } from "@yard/shared/ui";
 	import { filesHref } from "#lib/files/listing.ts";
 	import { scopeOf } from "#lib/files/scope.ts";
@@ -60,7 +61,7 @@
 	pageChrome("automation-integrations", () => {
 		const n = integrations.list.length;
 		if (!n) return {};
-		return { items: [{ key: "integrations-count", label: `${n} integration${n === 1 ? "" : "s"}${building ? ` · ${building} building` : ""}`, icon: "puzzle", ...(building ? { tone: "warn" as const } : {}) }] };
+		return { items: [{ key: "integrations-count", label: `${plural(n, "integration")}${building ? ` · ${building} building` : ""}`, icon: "puzzle", ...(building ? { tone: "warn" as const } : {}) }] };
 	});
 </script>
 

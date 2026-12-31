@@ -9,7 +9,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { docIds, isMonitorBlock, isThinEdge, monitorIdOf, readBlocks, readEdges } from "@yard/shared/canvas";
-import type { ContainerOutputs, CronMonitor, Flow, FlowListItem, FlowRunDetail, MergeOutputsResult, MonitorEnvironment, MonitorSourceList, MonitorsWaiting } from "@yard/shared/contract";
+import type { CronMonitor, Flow, FlowListItem, FlowRunDetail, MergeOutputsResult, MonitorEnvironment, MonitorSourceList, MonitorsWaiting } from "@yard/shared/contract";
 import { BoxCliOp } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import { canvasSheet, chatMessage, container, cronMonitor, flow, flowRun, monitorAlert, monitorEnvironment, monitorEnvVar, monitorSource, repo, workspaceRepo } from "../db/schema/index.ts";
@@ -441,12 +441,7 @@ describe("in a project", () => {
 		expect(await box("menu", { op: "insights.list" })).toMatchObject({ ok: false });
 	});
 
-	test("Made by this project lists them with their files and what each needs; the Monitors page counts them", async () => {
-		const out = await json<ContainerOutputs>(await alex.get(`/v1/containers/${projectId}/outputs`));
-		expect(out.outputs.map((o) => [o.kind, o.name, o.ready, o.missing])).toEqual([["environment", "menu", false, ["KEY"]], ["flow", "Menu API", true, []], ["cron", "Menu import", true, []]]);
-		expect(out.outputs[1]!.sources.map((s) => `${s.repo}:${s.path}`)).toEqual(["api:src/menu.ts"]);
-		// The project was made from the workspace's own document: that is where a merge puts them unless another is picked.
-		expect(out.target).toEqual({ sheetId: null, docId: docIds.workspace(wsId), name: "Docs" });
+	test("the Monitors page counts what a project made and has not merged", async () => {
 		const waiting = await json<MonitorsWaiting>(await alex.get(`/v1/workspaces/${wsId}/monitors/waiting`));
 		expect(waiting).toMatchObject({ sheets: [], projects: [{ id: projectId, slug: "menu", title: "Menu", count: 3, ready: 2 }], count: 3 });
 		// A tab's "Turn on" does not reach into a project.
@@ -482,7 +477,7 @@ describe("in a project", () => {
 		expect(blocks.filter(isMonitorBlock).map((b) => monitorIdOf(b)).sort()).toEqual([made.cron, made.flow].sort());
 		expect(readEdges(doc).map((e) => [e.from, e.to])).toEqual([[flowBlock.id, repoBlock.id]]);
 		// The environment still waits in the project.
-		expect((await json<ContainerOutputs>(await alex.get(`/v1/containers/${projectId}/outputs`))).outputs.map((o) => o.id)).toEqual([made.env]);
+		expect(await json<MonitorsWaiting>(await alex.get(`/v1/workspaces/${wsId}/monitors/waiting`))).toMatchObject({ projects: [{ id: projectId, count: 1, ready: 0 }], count: 1 });
 	});
 
 	test("closing with the choice to delete removes what was never merged, and keeps what was", async () => {

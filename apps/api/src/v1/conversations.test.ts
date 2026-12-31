@@ -52,7 +52,7 @@ describe("messages between people", () => {
 		expect(asSam.incoming).toEqual([]);
 
 		// Search: Mia finds it, Sam does not.
-		const found = (person: TestUser) => json<SearchResults>(person.get(`/v1/workspaces/${wsId}/search?q=look`));
+		const found = (person: TestUser) => json<SearchResults>(person.get(`/v1/workspaces/${wsId}/entities/search?q=look`));
 		expect((await found(mia)).results.map((r) => r.ref)).toContain(`conversation-message:${sent.id}`);
 		expect((await found(sam)).results.map((r) => r.ref)).not.toContain(`conversation-message:${sent.id}`);
 
@@ -73,17 +73,11 @@ describe("messages between people", () => {
 		const edited = await json<ConversationMessageDto>(alex.patch(`/v1/conversation-messages/${sent.id}`, { body: "Ship it monday" }));
 		expect(edited.editedAt).not.toBeNull();
 		expect((await json<LinksDto>(alex.get(`/v1/workspaces/${wsId}/links?ref=task:tsk_0123456789abcdefghjkmnpqrs`))).incoming).toEqual([]);
-		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=monday`))).results.map((r) => r.ref)).toEqual([`conversation-message:${sent.id}`]);
+		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/entities/search?q=monday`))).results.map((r) => r.ref)).toEqual([`conversation-message:${sent.id}`]);
 		expect((await alex.delete(`/v1/conversation-messages/${sent.id}`)).status).toBe(200);
 		const page = await json<ConversationMessages>(mia.get(`/v1/conversations/${channel.id}/messages`));
 		expect(page.messages.map((m) => [m.body, !!m.deletedAt])).toEqual([["", true]]);
-		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=monday`))).results).toEqual([]);
-
-		// Sam joins the channel: from then on they read it and find its messages.
-		const later = await json<ConversationMessageDto>(mia.post(`/v1/conversations/${channel.id}/messages`, { body: "Welcome aboard" }));
-		expect((await json<SearchResults>(sam.get(`/v1/workspaces/${wsId}/search?q=welcome`))).results).toEqual([]);
-		await alex.post(`/v1/conversations/${channel.id}/members`, { members: [sam.id] });
-		expect((await json<SearchResults>(sam.get(`/v1/workspaces/${wsId}/search?q=welcome`))).results.map((r) => r.ref)).toEqual([`conversation-message:${later.id}`]);
+		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/entities/search?q=monday`))).results).toEqual([]);
 	});
 
 	test("a message quoting a doc passage links to the doc with that passage; one message is read by its members only", async () => {

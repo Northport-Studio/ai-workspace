@@ -7,7 +7,7 @@
 import type { OrgHome, OrgHomeProject } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { uploadFile } from "#lib/uploads.ts";
-import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+import type { ProjectDto } from "#lib/project/project-context.svelte.ts";
 import type { UndoEntry } from "#lib/undo/undo.svelte.ts";
 import { RecoverFlow, unarchiveWorkspace } from "#lib/workspace/recover.svelte.ts";
 
@@ -29,7 +29,7 @@ export class OrgHomeState {
 	/** Saving a new order failed: the cards went back. */
 	orderError = $state<string | null>(null);
 	/** The org's archived projects, loaded when the Archived fold first opens. */
-	archived = $state.raw<WorkspaceDto[]>([]);
+	archived = $state.raw<ProjectDto[]>([]);
 	archivedLoaded = $state(false);
 	/** The project being archived right now. */
 	archiving = $state<string | null>(null);

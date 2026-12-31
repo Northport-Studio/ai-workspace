@@ -71,6 +71,9 @@ export class ReferenceNodeView implements NodeView {
 			this.#props.label = next.label;
 			this.#props.meta = next.meta;
 			this.#props.src = next.src;
+			this.#props.text = next.text;
+			this.#props.thumb = next.thumb;
+			this.#props.status = next.status;
 			this.#props.missing = next.missing ?? false;
 			this.#props.screens = next.screens;
 			// Something that can be opened: anything the host knows, a link, or a file where files can be shown.

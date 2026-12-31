@@ -1,16 +1,8 @@
 <script lang="ts">
 	import {
-		BackgroundWorkList,
 		Button,
-		PortNotice,
 		ChatActivity,
-		ChatForkConfirm,
-		ChatOwnerNote,
-		ChatTerminalBanner,
-		ChatList,
 		ChatMessage,
-		ChatRail,
-		ChatTurnRail,
 		ChatHead,
 		CommandPalette,
 		ComposerSuggest,
@@ -20,7 +12,6 @@
 		GithubPeek,
 		Icon,
 		MentionChip,
-		MentionPeek,
 		MessageMentions,
 		mentionChipHtml,
 		mentionChipOf,
@@ -28,9 +19,6 @@
 		type MentionChipGroup,
 		IconButton,
 		type ActivityStep,
-		type BackgroundRow,
-		type BackgroundTestRun,
-		type ChatTab,
 		type CommandPaletteSection,
 		type ComposerCommand,
 	} from "@yard/shared/ui";
@@ -38,36 +26,22 @@
 	let p: {
 		kind?: string;
 		variant?: string;
-		/** BackgroundWorkList: the first row's port is published ("public", "team") or not ("none"). PortNotice: its port, and whether Publish… shows. */
-		published?: string;
-		port?: number;
-		canPublish?: boolean;
 		tone?: string;
 		streaming?: boolean;
 		running?: boolean;
 		open?: boolean;
-		owner?: string;
-		answering?: boolean;
 		busy?: boolean;
-		ending?: boolean;
 		error?: boolean;
-		listing?: boolean;
-		selected?: string;
-		shortcut?: string;
-		earlier?: boolean;
 		status?: string;
 		name?: string;
 		state?: string;
 		heading?: string;
 		label?: string;
-		count?: number;
 		emptyText?: string;
 		active?: number;
 		placement?: string;
 		listening?: boolean;
 		supported?: boolean;
-		stoppable?: boolean;
-		withPort?: boolean;
 		query?: string;
 		scope?: string;
 		side?: "workspace" | "place";
@@ -78,7 +52,6 @@
 	let tokenValue = $state<string | null>(null);
 	const tokenStart = "Spend less on [[doc:doc_y16q05qdb15v8y6x8rc0b8t7g4]](AI usage: spending less on Opus) — see [[prototype:proto_bulkbar01]](Bulk bar) too";
 
-	const now = Date.parse("2026-10-05T10:02:00Z");
 	// Mentions: a person's message with an @file and an @Person, what it was sent with, and an agent reply's references.
 	const fileChip = mentionChipOf({ kind: "file", id: "apps/web/src/AssetGrid.tsx", label: "AssetGrid.tsx" }, { href: "#MentionChip", file: true });
 	const hannah = personChip({ id: "usr_hannah", name: "Hannah Lee" });
@@ -150,95 +123,6 @@
 		activityShown = p.open ?? true;
 	});
 
-	// Chat action cards.
-	const cards: Record<string, Record<string, unknown>> = {
-		"Suggestion form": { state: "form", eyebrow: "Feedback", title: "Suggest this to the Yard team", text: "It goes to the people who build Yard, with your name and email. Add anything that helps.", formTitle: "Generate videos with Luma", formBody: "I wanted a 10-second product teaser from the canvas sketches, rendered by Luma." },
-		"Suggestion sent": { state: "sent", eyebrow: "Suggested to the Yard team", title: "Generate videos with Luma" },
-		"Connect offer": { state: "offer", eyebrow: "Connect", title: "Set up storage", text: "The organization's bucket keeps workspaces backed up, and readable while a computer is offline.", actions: [{ id: "go", label: "Set up storage", primary: true }] },
-		Connected: { state: "connected", eyebrow: "Connect", title: "Connect GitHub" },
-		"Setting to change": { state: "offer", eyebrow: "Change a setting", title: "Turn on the GPU", text: "This workspace's computer has a GPU: switch on “Use the computer's GPU” in the Computer settings.", actions: [{ id: "open", label: "Open settings", primary: true }] },
-		"Setting, no permission": { state: "offer", eyebrow: "Change a setting", title: "Move to a computer with a GPU", text: "This computer has no GPU: move the workspace to one that has.\nA workspace owner or admin can change this." },
-		"Missing in environment": { state: "form", eyebrow: "Missing in the environment", title: "Tell the Yard team what is missing", text: "It goes to the people who build Yard, with your name, your email and the details of this workspace's computer, so they can add it. Add anything that helps.", formTitle: "ffmpeg is missing in the box", formBody: "ffmpeg -i in.mov out.mp4 failed: ffmpeg: command not found" },
-		"Not available yet": { state: "offer", eyebrow: "Not available yet", title: "Luma cannot be connected yet", text: "Yard has no Luma integration so far. Suggest it, and the Yard team hears that you need it.", actions: [{ id: "suggest", label: "Suggest it", primary: true }] },
-		"Write spec": { state: "offer", eyebrow: "Write spec", title: "Add the Yard logo to assets/", text: "Create assets/ at the repository root and add yard-logo.png, yard-mark.png and yard-mark.svg from the attachments.\n2 blocks, ai-workspace, 3 files", items: [{ id: "b1", label: "Brand guide" }, { id: "b2", label: "logo-sketch.png" }], actions: [{ id: "create", label: "Write spec…", primary: true }] },
-		"Spec created": { state: "created", eyebrow: "Spec created", title: "Add the Yard logo to assets/", text: "Put the logo under assets/.\n1 block, ai-workspace", items: [{ id: "b1", label: "Brand guide" }], createdText: 'Project "Add the Yard logo" created, 2 projects created', actions: [{ id: "open", label: "Open project", primary: true }, { id: "create", label: "Create again…" }] },
-		"No agent connected": { state: "offer", eyebrow: "No agent connected", title: "Connect an agent to chat", text: "Messages are answered by your own agent account. Sign in to one, or use an API key. Your message stays in the composer.", actions: [{ id: "claude", label: "Claude Code", primary: true }, { id: "codex", label: "Codex" }, { id: "cursor", label: "Cursor" }, { id: "key", label: "Use an API key", menu: true }] },
-		"Send now": { state: "connected", eyebrow: "Agent connected", title: "Send your message now?", text: "“Make a teaser video of the canvas” is still in the composer.", connectedText: "Claude Code is connected ✓", actions: [{ id: "dismiss", label: "Not now" }, { id: "send", label: "Send it now", primary: true }] },
-	};
-	const card = $derived(cards[p.variant ?? "Suggestion form"] ?? cards["Suggestion form"]!);
-
-	// Tabs and rails.
-	const chatTabs: ChatTab[] = [
-		{ id: "c1", label: "Bulk select for the asset grid", owner: "Hannah Lee", ownerId: "u1", mine: true, closable: true },
-		{ id: "c4", label: "New chat", owner: "Hannah Lee", ownerId: "u1", mine: true, from: "Alex Kim", terminal: true },
-		{ id: "c2", label: "Alex Kim", owner: "Alex Kim", ownerId: "u3", mine: false, running: true },
-		{ id: "c3", label: "Sam Ortiz", owner: "Sam Ortiz", ownerId: "u2", mine: false, title: "Why is the upload slow?" },
-	];
-	let turnSelected = $state<string | null>(null);
-	const chatRows: ChatTab[] = [
-		{ ...chatTabs[0]!, running: true, when: "now" },
-		{ ...chatTabs[1]!, attention: "waiting", when: "4m ago" },
-		{ ...chatTabs[2]!, when: "12m ago", unread: 3 },
-		{ ...chatTabs[3]!, attention: "error", when: "1h ago" },
-	];
-	let tabSelected = $state("c1");
-	$effect(() => {
-		tabSelected = p.selected ?? "c1";
-	});
-	let tabListing = $state(false);
-	$effect(() => {
-		tabListing = p.listing ?? false;
-	});
-
-	// Background work.
-	const processes: BackgroundRow[] = [
-		{ id: "evc_1:4211", command: "bun run e2e --reporter=dot > .yard/e2e.log 2>&1", state: "running", startedAt: "2026-10-05T09:50:00Z" },
-		{ id: "evc_1:4302", command: "bunx vite dev --port 5173", state: "running", startedAt: "2026-10-05T10:01:20Z", ports: [5173] },
-		{ id: "evc_1:4120", command: "bun test apps/api", state: "exited", startedAt: "2026-10-05T09:48:00Z", endedAt: "2026-10-05T09:51:10Z" },
-		{ id: "evc_1:4125", command: "docker compose up postgres", state: "stopped", startedAt: "2026-10-05T09:48:30Z", endedAt: "2026-10-05T09:58:00Z", stoppedBy: "Hannah Lee" },
-	];
-	const testRun = (over: Partial<BackgroundTestRun>): BackgroundTestRun => ({
-		command: "bun run e2e", label: "e2e", source: "output", unit: "tests", passed: 40, failed: 0, skipped: 0, total: 118, totalKind: "exact", current: null, failures: [], lastLine: null,
-		startedAt: "2026-10-05T09:56:00Z", lastReportAt: "2026-10-05T10:01:55Z", state: "running", endedAt: null, exitCode: null,
-		...over,
-	});
-	const testRows: BackgroundRow[] = [
-		{ id: "evc_2:510", command: "bun run e2e", state: "running", startedAt: "2026-10-05T09:56:00Z", test: testRun({ failed: 2, current: "e2e/checkout.spec.ts > checkout > pays by card", failures: [{ file: "e2e/cart.spec.ts", name: "cart > empties the cart after an order" }, { file: "e2e/sign-in.spec.ts", name: "sign-in > sends a magic link to an address with a plus sign in it" }] }) },
-		{ id: "evc_2:511", command: "bun test packages/shared", state: "running", startedAt: "2026-10-05T09:59:30Z", test: testRun({ command: "bun test packages/shared", label: "bun test", passed: 312, total: 870, totalKind: "estimate", current: "src/tests/progress.test.ts", startedAt: "2026-10-05T09:59:30Z" }) },
-		{ id: "evc_2:512", command: "go test ./...", state: "running", startedAt: "2026-10-05T10:00:10Z", test: testRun({ command: "go test ./...", label: "go test", unit: "packages", passed: 7, total: null, totalKind: null, current: "example.com/atlas/billing", startedAt: "2026-10-05T10:00:10Z" }) },
-	];
-	const testEnded = (id: string, state: BackgroundTestRun["state"], over: Partial<BackgroundTestRun> = {}): BackgroundRow => ({
-		id, command: "bun run e2e", state: state === "stopped" ? "stopped" : "exited", startedAt: "2026-10-05T09:40:00Z", endedAt: "2026-10-05T09:54:00Z", stoppable: false,
-		test: testRun({ state, startedAt: "2026-10-05T09:40:00Z", endedAt: "2026-10-05T09:54:00Z", ...over }),
-	});
-	const testEndedRows: BackgroundRow[] = [
-		testEnded("test:1", "passed", { passed: 118, exitCode: 0 }),
-		testEnded("test:2", "failed", { passed: 115, failed: 3, exitCode: 1, failures: [{ file: "e2e/cart.spec.ts", name: "cart > empties the cart after an order" }] }),
-		testEnded("test:3", "stopped", { passed: 42 }),
-		testEnded("test:4", "timed_out", { passed: 97 }),
-		testEnded("test:5", "oom", { passed: 61, exitCode: 137 }),
-		testEnded("test:6", "killed", { passed: 61, exitCode: 137, cause: "killed by a signal from inside the box (not memory, not Yard)" }),
-	];
-	// Failed runs checked on the base branch (`yard tests base`): all there before, one new, still checking, no result, not checked.
-	// The last two offer "Check on main" (again, after no result).
-	const runnerFailures = [{ file: "src/box/docker.test.ts", name: "docker > copies the tools" }, { file: "src/merge-queue.test.ts", name: "merge queue > rebases the second" }];
-	const onMain = (state: "checking" | "checked" | "no_result", alsoOnBase = runnerFailures, fresh: typeof runnerFailures = [], why: string | null = null) => ({ branch: "main", sha: "a1b2c3d4e5f6", state, alsoOnBase, new: fresh, why });
-	const runnerRun = { command: "bun test", label: "bun test", passed: 401, failed: 2, exitCode: 1, failures: runnerFailures };
-	const testBaseRows: BackgroundRow[] = [
-		{ ...testEnded("base:1", "failed", { ...runnerRun, base: onMain("checked") }), command: "bun test" },
-		{ ...testEnded("base:2", "failed", { ...runnerRun, base: onMain("checked", runnerFailures.slice(1), runnerFailures.slice(0, 1)) }), command: "bun test" },
-		{ ...testEnded("base:3", "failed", { command: "bun test ./e2e/home.test.ts", label: "bun test", passed: 0, failed: 1, exitCode: 1, failures: [{ file: "e2e/home.test.ts", name: "home > shows the projects" }], base: onMain("checking", []) }), command: "bun test ./e2e/home.test.ts" },
-		{ ...testEnded("base:4", "failed", { command: "bun test ./e2e/merge-queue.test.ts", label: "bun test", passed: 3, failed: 1, exitCode: 1, failures: [{ file: "e2e/merge-queue.test.ts", name: "merge queue > pushes" }], base: onMain("no_result", [], [], "setup: setup exited with code 1") }), command: "bun test ./e2e/merge-queue.test.ts" },
-		{ ...testEnded("base:5", "failed", { passed: 115, failed: 1, exitCode: 1, failures: [{ file: "e2e/cart.spec.ts", name: "cart > empties the cart after an order" }] }) },
-	].map((row) => ({ ...row, baseBranch: "main", test: row.test && { ...row.test, id: `run_${row.id}`, origin: "agent" as const } }));
-	const rowsBase = $derived(
-		{ running: processes.slice(0, 2), ended: processes.slice(2), "test runs": testRows, "test results": testEndedRows, "on the base branch": testBaseRows }[p.variant ?? "running"] ?? processes.slice(0, 2),
-	);
-	/** "Published": the first row with a port shows its address on the hosting runner. */
-	const rowsFor = $derived(
-		p.published && p.published !== "none" ? rowsBase.map((row) => (row === rowsBase.find((r) => r.ports?.length) ? { ...row, published: [{ host: `landing-${row.ports![0]}.northport.yrd.sh`, visibility: p.published as "public" | "team" }] } : row)) : rowsBase,
-	);
-
 	// Composer suggest.
 	const commands: ComposerCommand[] = [
 		{ name: "stop", summary: "Stop the agent's turn", run: () => {} },
@@ -309,33 +193,6 @@
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-(--r-3) bg-(--panel) p-[14px]">
 		<ChatActivity steps={p.variant === "empty" ? [] : steps} running={p.running ?? true} summary={p.running === false ? "Edited 2 files and ran the tests" : undefined} open={activityShown} ontoggle={() => (activityShown = !activityShown)} onopen={() => {}} />
 	</div>
-{:else if p.kind === "ChatForkConfirm"}
-	<div class="flex w-[340px] flex-col gap-[12px] self-start">
-		<ChatForkConfirm owner={p.owner ?? "Alex Kim"} answering={p.answering} busy={p.busy} oncancel={() => {}} onconfirm={() => {}} />
-	</div>
-{:else if p.kind === "ChatOwnerNote"}
-	<div class="flex w-[340px] flex-col gap-[12px] self-start rounded-(--r-3) border border-line bg-(--panel) p-[12px]">
-		<ChatOwnerNote owner={p.variant === "owner gone" ? null : (p.owner ?? "Alex Kim")} busy={p.busy} oncontinue={p.variant === "viewer" || p.variant === "owner gone" ? undefined : () => {}} />
-	</div>
-{:else if p.kind === "ChatTerminalBanner"}
-	<div class="flex w-[340px] flex-col gap-[12px] self-start">
-		<ChatTerminalBanner onshow={() => {}} onend={p.variant === "watcher" ? undefined : () => {}} ending={p.ending} pending={p.variant === "pending"} />
-	</div>
-{:else if p.kind === "ChatList"}
-	<div class="flex h-[340px] w-[340px] self-start overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
-		<ChatList tabs={chatRows} selected={tabSelected} onselect={(id) => (tabSelected = id)} onclose={() => {}} onnew={() => {}} />
-	</div>
-{:else if p.kind === "ChatRail"}
-	<div class="flex h-[300px] self-start overflow-hidden rounded-(--r-3) border border-line">
-		<ChatRail tabs={chatRows} selected={tabSelected} onexpand={() => {}} onselect={(id) => (tabSelected = id)} onnew={() => {}} shortcut={p.shortcut} />
-	</div>
-{:else if p.kind === "ChatTurnRail"}
-	{@const count = p.count ?? 6}
-	{@const turns = Array.from({ length: count }, (_, i) => ({ id: `t${i + 1}`, label: `Message ${i + 1} of the conversation`, time: `09:${String(10 + (i % 50)).padStart(2, "0")}` }))}
-	<div class="flex h-[300px] w-[340px] self-start overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
-		<ChatTurnRail {turns} active={turnSelected ?? "t2"} onjump={(id) => (turnSelected = id)} onearlier={p.earlier ? () => {} : undefined} />
-		<p class="m-0 p-3 text-(length:--text-sm)/(--lh) text-(--text-2)">The feed, reading {turnSelected ?? "t2"}</p>
-	</div>
 {:else if p.kind === "ChatHead"}
 	{@const scope = (p.scope ?? "project") as "project" | "doc" | "prototype" | "canvas"}
 	{@const band = { project: { name: "Fix invite emails", path: ["useyard.app", "Work", "Fix invite emails"] }, doc: { name: "Pricing notes", path: ["useyard.app", "Docs", "Pricing notes"] }, prototype: { name: "Onboarding flow", path: ["useyard.app", "Dev canvas", "Onboarding flow"] }, canvas: { name: "Dev", path: ["useyard.app", "Canvases", "Dev"] } }[scope]}
@@ -343,25 +200,6 @@
 		<ChatHead kind={scope} name={band.name} path={band.path.map((label) => ({ label }))} onback={scope === "prototype" ? () => {} : undefined}>
 			{#snippet actions()}<IconButton label="More chat actions" onclick={() => {}}><Icon name="ellipsis" size={20} /></IconButton><IconButton label="Collapse the chat" onclick={() => {}}><Icon name="panel-right" size={16} /></IconButton>{/snippet}
 		</ChatHead>
-	</div>
-{:else if p.kind === "BackgroundWorkList"}
-	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-(--r-3) bg-(--panel) p-[14px]">
-		<BackgroundWorkList
-			processes={rowsFor}
-			{now}
-			title={`Background work (${rowsFor.length})`}
-			note={p.variant === "running" ? "The agent picks up the result once these end." : undefined}
-			stopping={p.variant === "running" ? ["evc_1:4302"] : []}
-			onstop={p.stoppable === false ? undefined : () => {}}
-			onopen={() => {}}
-			listening={p.withPort && p.variant === "running" ? [{ port: 4173, command: "python3 -m http.server 4173" }] : []}
-			open={p.variant === "test runs" ? ["evc_2:510"] : p.variant === "on the base branch" ? ["base:2"] : []}
-			oncheckbase={p.stoppable === false ? undefined : () => {}}
-		/>
-	</div>
-{:else if p.kind === "PortNotice"}
-	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-(--r-3) bg-(--panel) p-[14px]">
-		<PortNotice port={Number(p.port ?? 5173)} onpublish={p.canPublish === false ? undefined : () => {}} onopen={() => {}} ondismiss={() => {}} onquiet={() => {}} />
 	</div>
 {:else if p.kind === "FilePeek"}
 	{@const s = (p.status ?? "ready") as "ready"}
@@ -383,18 +221,6 @@
 {:else if p.kind === "MessageMentions"}
 	<div class="flex w-[340px] flex-col gap-[6px] rounded-(--r-3) bg-(--panel) p-[14px]">
 		<MessageMentions groups={p.variant === "one group" ? mentionGroups.slice(4) : mentionGroups} max={p.variant === "many" ? 6 : 99} />
-	</div>
-{:else if p.kind === "MentionPeek"}
-	<div class="flex min-w-0 flex-wrap items-start gap-[14px] [&>*]:max-w-full">
-		{#if p.status === "loading"}
-			<MentionPeek inline anchor={null} kindLabel="Note" icon="sticky-note" heading="" state="loading" />
-		{:else if p.status === "missing"}
-			<MentionPeek inline anchor={null} kindLabel="Note" icon="sticky-note" heading="Launch plan" location="Workspace canvas" state="missing" />
-		{:else if p.variant === "monitor"}
-			<MentionPeek inline anchor={null} kindLabel="Flow" icon="activity" heading="Sign in" location="Monitors" status={{ tone: "danger", label: "Failing" }} details={["4 steps"]} state="ready" onopen={() => {}} />
-		{:else}
-			<MentionPeek inline anchor={null} kindLabel="Doc" icon="file-text" heading="Bulk select in the asset library" location="Docs" preview={"Select many assets at once with shift-click, then act on them from a bar above the grid. Undo stays."} details={["Created 3/11/2026"]} state="ready" onopen={() => {}} />
-		{/if}
 	</div>
 {:else if p.kind === "GithubPeek"}
 	{@const k = (p.variant ?? "pull") as "pull" | "file"}

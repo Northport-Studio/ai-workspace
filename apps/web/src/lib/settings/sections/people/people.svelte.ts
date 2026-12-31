@@ -4,7 +4,8 @@
  */
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
-import { copyText, errorText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
+import { errorText } from "#lib/format/nav.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import type { InviteRole, OrgState } from "#lib/state/orgs.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";

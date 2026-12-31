@@ -336,11 +336,6 @@
 		background-size: 20px 20px;
 	}
 
-	.canvas-dots-inner {
-		background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px); /* tokens-allow: the board's dot grid */
-		background-size: 14px 14px;
-	}
-
 	/* An empty media box: a flat subtle fill. */
 	.placeholder-stripes {
 		background: var(--bg-subtle);

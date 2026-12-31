@@ -7,17 +7,17 @@
 	import { goto } from "$app/navigation";
 	import { Banner, Button, ColumnAccessList, EmptyState, Icon, SettingsSection, Spinner, Toggle } from "@yard/shared/ui";
 	import { type FieldAccessState, tableKey, tableName, tableSummary } from "#lib/insights/field-access.svelte.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		/** What the AI may read, made by the workspace layout while this tab is open. */
 		access: FieldAccessState;
 	}
 
 	let { session, access }: Props = $props();
 
-	const workspace = $derived(session.workspace!);
+	const workspace = $derived(session.project!);
 	const canEdit = $derived(workspace.role !== "viewer");
 	$effect(() => untrack(() => void access.load()));
 </script>

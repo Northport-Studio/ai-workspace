@@ -93,14 +93,14 @@ describe("caps", () => {
 		expect(await t.deps.db.select().from(agentUsageLimit)).toEqual([]);
 	});
 
-	test("PUT cap sets it, and the usage view shows spend and percent", async () => {
+	test("PUT cap sets it; spend under it is not over it", async () => {
 		const work = await account("Work");
 		await bind(work.id, 0);
 		await spent(work.id, 0.4);
 		const res = await alex.put(`/v1/agent-accounts/${work.id}/cap`, { monthlyCapCents: 200, capAction: "fallback" });
 		expect(res.status).toBe(200);
-		const view = (await (await alex.get(`/v1/workspaces/${wsId}/agent-usage`)).json()) as { accounts: { accountId: string | null; monthSpentCents: number; projectSpentCents: number; capPercent: number | null; overCap: boolean; capAction: string | null }[] };
-		expect(view.accounts.find((a) => a.accountId === work.id)).toMatchObject({ monthSpentCents: 40, projectSpentCents: 40, capPercent: 20, overCap: false, capAction: "fallback" });
+		expect(await res.json()).toMatchObject({ monthlyCapCents: 200, capAction: "fallback", overCap: false });
+		expect((await monthSpend(t.deps.db, [work.id])).get(work.id)).toBe(40);
 		// Someone else's account: no such thing.
 		const other = await t.signUp("other@caps.dev");
 		expect((await other.put(`/v1/agent-accounts/${work.id}/cap`, { monthlyCapCents: 1 })).status).toBe(404);

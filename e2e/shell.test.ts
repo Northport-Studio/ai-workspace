@@ -52,7 +52,7 @@ describe("shell", () => {
 			await desk.waitForURL(new RegExp(`/${e2e.seeded.org.slug}/all/items`), T);
 			await desk.locator("[data-mount='main']").first().waitFor(T);
 			await desk.getByRole("button", { name: /^Scope: / }).click();
-			await desk.getByRole("menu", { name: "Scope" }).getByRole("menuitemradio", { name: new RegExp(project.name) }).first().click();
+			await desk.getByRole("dialog", { name: "Scope" }).getByRole("option", { name: new RegExp(project.name) }).first().click();
 			await desk.waitForURL(new RegExp(`/${e2e.seeded.org.slug}/${project.key}/items`), T);
 
 			// Nav count: the rail's Items carries the open items.

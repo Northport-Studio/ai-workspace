@@ -13,18 +13,14 @@
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { BLOCK_KIND } from "#lib/container/project-page.ts";
-	import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import ContextBlocksPane from "./ContextBlocksPane.svelte";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
 	import type { ContextFeedback } from "#lib/state/context-feedback.svelte.ts";
 	import { CATEGORIES, choiceKey, ContextChoice, countsOf, filterItems, linkItem, MORE_CATEGORIES, withChosen, type CatalogCategory, type CatalogItem } from "./context-dialog.svelte.ts";
 
-	import { investigationOf } from "./investigations.ts";
-	import { prototypeRows } from "./nav-items.svelte.ts";
-
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		title?: string;
 		description?: string;
 		/** What is in the context when it opens. */
@@ -64,7 +60,7 @@
 		onclose,
 	}: Props = $props();
 
-	const workspace = $derived(session.workspace!);
+	const workspace = $derived(session.project!);
 	const sheets = $derived(session.sheets);
 	const sources = $derived(sourcesOf(workspace.id));
 	$effect(() => sources.use());
@@ -94,27 +90,22 @@
 		const items: CatalogItem[] = [];
 		/** Where a doc or prototype is kept, when it is not the workspace's own docs. */
 		const where = (home: string | null) => (home ? sheets?.byId(home)?.name : undefined);
-		// The docs on screen as they are now (a doc made a moment ago is in), then the rest of the library.
-		const open = session.library;
-		const openHome = open ? open.library.host.homeId() : undefined;
 		const seen = new Set<string>();
-		const docs = [...(open ? libraryDocsProps(open).docs.map((doc) => ({ id: doc.id, title: doc.title, sheetId: openHome ?? null })) : []), ...(sheets?.library.docs ?? [])];
-		for (const doc of docs) {
+		for (const doc of sheets?.library.docs ?? []) {
 			if (seen.has(doc.id)) continue;
 			seen.add(doc.id);
 			items.push({ category: "docs", ref: { kind: "doc", id: doc.id, label: doc.title || "Untitled", sheetId: doc.sheetId ?? null }, where: where(doc.sheetId) });
 		}
-		const prototypes = [...(open ? prototypeRows(open, "").map((row) => ({ id: row.id, title: row.title, sheetId: openHome ?? null })) : []), ...(sheets?.library.prototypes ?? [])];
-		for (const row of prototypes) {
+		for (const row of sheets?.library.prototypes ?? []) {
 			if (seen.has(row.id)) continue;
 			seen.add(row.id);
 			items.push({ category: "prototypes", ref: { kind: "prototype", id: row.id, label: row.title || "Prototype", sheetId: row.sheetId, blockType: "prototype" }, where: where(row.sheetId) });
 		}
+		// An investigation: a question an agent answers in a doc of the project.
 		for (const sheet of sheets?.investigations ?? []) {
-			const item = investigationOf(sheet, sheets);
-			if (item) items.push({ category: "research", ref: { kind: "research", id: item.sheetId, label: item.title || "Research project" } });
+			if (sheet.id && sheet.kind === "investigation" && sheet.investigation) items.push({ category: "research", ref: { kind: "research", id: sheet.id, label: sheet.investigation.question || sheet.name || "Research project" } });
 		}
-		for (const container of session.containers) items.push({ category: "projects", ref: { kind: "project", id: container.id, label: container.title || container.slug }, kind: container.agentState === "running" ? "Running" : undefined });
+		for (const container of session.runs) items.push({ category: "projects", ref: { kind: "project", id: container.id, label: container.title || container.slug }, kind: container.agentState === "running" ? "Running" : undefined });
 		// Its clone state, where it is not ready: "Cloning 45%", "Could not be cloned" (a project leaves a failed one out).
 		for (const mounted of sources.repos) {
 			const choice = repoChoice(mounted);

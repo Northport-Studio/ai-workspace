@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { plural } from "../../src/format.ts";
 	import type { IconName } from "../icons.ts";
 
 	/** A screen of a prototype as an embed shows it. */
@@ -169,7 +170,7 @@
 	<section class="flex min-w-0 items-center gap-2 rounded-(--r-3) border border-line bg-(--panel) px-3 py-1.5" data-doc-embed="prototype" data-embed-size="compact" data-block={data.id}>
 		<Icon name="layout-grid" size={14} class="flex-none text-(--text-2)" />
 		<span class="min-w-0 flex-1 truncate text-(length:--text-md)/(--lh)"><span class="font-semibold">{data.title}</span> <span class="text-(length:--text-sm)/(--lh) text-(--text-2)">· Prototype{data.meta ? ` · ${data.meta}` : ""}</span></span>
-		{#if data.screens?.length}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{data.screens.length} screen{data.screens.length === 1 ? "" : "s"}</span>{/if}
+		{#if data.screens?.length}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{plural(data.screens.length, "screen")}</span>{/if}
 		{#if ontoggle}<button type="button" class="inline-flex h-7 w-7 flex-none items-center justify-center rounded-(--r-2) border border-line bg-bg text-fg hover:bg-(--hover)" data-embed-expand aria-label="Expand" title="Expand" onclick={() => ontoggle(false)}><Icon name="chevron-down" size={12} /></button>{/if}
 	</section>
 {:else if data.kind === "prototype"}

@@ -60,7 +60,7 @@ test("a measure keeps stray checkouts as unmanaged, and drops them once they are
 	}
 });
 
-test("an unmanaged checkout can be checked and then removed, and only one Yard listed", async () => {
+test("an unmanaged checkout can be removed, and only one Yard listed", async () => {
 	const [ws] = await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId));
 	const [r] = await t.deps.db.insert(repo).values({ orgId: ws!.orgId, slug: "beacon", fullName: "northport/beacon", cloneUrl: "https://github.com/northport/beacon.git", defaultBranch: "main" } as never).returning();
 	await t.deps.db.insert(workspaceRepo).values({ workspaceId: wsId, repoId: r!.id } as never);
@@ -79,7 +79,7 @@ test("an unmanaged checkout can be checked and then removed, and only one Yard l
 		if (method === "container.removeWorktree") {
 			const p = params as Record<string, unknown>;
 			asked.push(p);
-			if (p.dryRun) return { removed: false, branch: "side-fix", ahead: 2, dirty: true };
+
 			found = found.filter((f) => f.dir !== p.path);
 			return { removed: true, branch: "side-fix", ahead: 2, dirty: true };
 		}
@@ -90,19 +90,14 @@ test("an unmanaged checkout can be checked and then removed, and only one Yard l
 	};
 	try {
 		const base = `/v1/containers/${ctr!.id}/unmanaged-worktrees`;
-		const check = await alex.post(`${base}/check`, { path: "wt-beacon" });
-		expect(check.status).toBe(200);
-		expect(await check.json()).toEqual({ path: "wt-beacon", repo: "beacon", branch: "side-fix", base: "beacon-fix", ahead: 2, dirty: true });
-		expect(asked[0]).toMatchObject({ slug: "beacon-fix", repo: "beacon", path: "wt-beacon", base: "beacon-fix", dryRun: true });
-
 		// A path the project does not list is refused before the runner is asked.
 		expect((await alex.post(`${base}/remove`, { path: "beacon" })).status).toBe(404);
-		expect(asked).toHaveLength(1);
+		expect(asked).toHaveLength(0);
 
 		const removed = await alex.post(`${base}/remove`, { path: "wt-beacon" });
 		expect(removed.status).toBe(200);
 		expect(((await removed.json()) as { unmanagedWorktrees: unknown[] }).unmanagedWorktrees).toEqual([]);
-		expect(asked[1]).toMatchObject({ path: "wt-beacon", dryRun: false });
+		expect(asked[0]).toMatchObject({ slug: "beacon-fix", repo: "beacon", path: "wt-beacon", base: "beacon-fix", dryRun: false });
 	} finally {
 		Object.assign(links, { isOnline, call });
 	}

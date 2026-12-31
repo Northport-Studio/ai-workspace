@@ -4,6 +4,7 @@
 	 * thumb can hit (44px). The agent and account, Plan first (when `planFirst` is given), where it runs (when there is
 	 * more than one place), and a full-width Start at the foot. State: the app's `patterns/start-work.svelte.ts`.
 	 */
+	import { plural } from "../../src/format.ts";
 	import Icon from "../Icon.svelte";
 	import Toggle from "../Toggle.svelte";
 	import BottomSheet from "../layout/BottomSheet.svelte";
@@ -55,7 +56,7 @@
 		{/each}
 		{#if !all && hidden > 0}
 			<button type="button" class="row more p-c3" onclick={() => (all = true)} data-start-work-more>
-				<Icon name="chevron-down" class="p-i" />Show {hidden} more agent{hidden === 1 ? "" : "s"}
+				<Icon name="chevron-down" class="p-i" />Show {plural(hidden, "more agent")}
 			</button>
 		{/if}
 		{#if planFirst !== undefined}

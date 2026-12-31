@@ -3,7 +3,8 @@
  * message of one stream.
  */
 import type { ConversationMessageDto } from "@yard/shared/contract";
-import { attachmentKind, messageFileSrc, type ChatSystem, type MessageStream } from "./chat.svelte.ts";
+import type { ChatSystem } from "./chat.svelte.ts";
+import { attachmentKind, messageFileSrc, type MessageStream } from "./message-stream.svelte.ts";
 import type { MessageCards } from "./message-cards.ts";
 
 export function messageActions(chat: ChatSystem, stream: MessageStream, message: ConversationMessageDto, editing: { set: (id: string | null) => void }) {

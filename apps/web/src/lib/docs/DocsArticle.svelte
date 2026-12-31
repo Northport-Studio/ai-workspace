@@ -5,7 +5,7 @@
 	import { getContext, type Snippet } from "svelte";
 	import { page as route } from "$app/state";
 	import { Icon } from "@yard/shared/ui";
-	import { copyText } from "#lib/format/nav.ts";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import { SITE } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
 	import type { Backlink } from "./backlinks.ts";

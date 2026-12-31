@@ -4,14 +4,15 @@
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
 	import { Banner, Button, Logo, Sheet, Spinner } from "@yard/shared/ui";
-	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
+	import { writeText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import { globalPalette } from "#lib/commands/palette.svelte.ts";
-	import { hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { LAST_ORG_KEY } from "#lib/format/nav.ts";
 	import { OrgState, setOrgState } from "#lib/state/orgs.svelte.ts";
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";
-	import { provideOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
+	import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
+	import { RunnersState } from "#lib/state/runners.svelte.ts";
+	import { settingsSource } from "#lib/commands/settings-source.svelte.ts";
 	import { ShellFrame } from "#lib/shell/frame.svelte.ts";
 	import { setProjectMods } from "#lib/shell/project-mods.ts";
 	import Shell from "#lib/shell/Shell.svelte";
@@ -99,12 +100,7 @@
 	const machinesHref = $derived(`/${slug}/settings/machines`);
 
 	// The org's workspaces (⌘K opens one) and computers (the status bar's count and run location).
-	const nav = provideOrgNav(
-		new WorkspaceNav(
-			() => org.org?.id,
-			() => slug,
-		),
-	);
+	const nav = { workspaces: new WorkspacesState(() => org.org?.id), runners: new RunnersState(() => org.org?.id) };
 	$effect(() => {
 		if (!org.org?.id) return;
 		return nav.workspaces.watch();
@@ -268,7 +264,7 @@
 	// The top bar's Share (A31): the menu for what the page gave (`ShareHost.provide`), or the page's link.
 	const shareHost = setShareHost(
 		new ShareHost({
-			copy: (text) => navigator.clipboard.writeText(text),
+			copy: writeText,
 			notify: (text, tone) => toasts.show(text, tone),
 			here: () => page.url.href,
 			orgName: () => org.org?.name ?? "",
@@ -403,21 +399,9 @@
 	/** A card section's list: the Items view that shows it. */
 	const NAV_CARD_VIEW: Record<string, string> = { "status:needs_you": "needs-you", "status:agents_working,queued": "active", "status:planned": "backlog" };
 
-	const palette = new CommandPalette({
-		session: () => null,
-		orgSlug: () => slug,
-		orgAdmin: () => admin,
-		canTerminal: () => false,
-		newWorkspace: () => void goto(`/${slug}/all?new=project`),
-		share: () => {},
-		signOut: async () => {
-			if (await auth.signOut()) await goto("/signin");
-		},
-		workspaces: () => nav.workspaces.workspaces,
-	});
-	// Its rows (workspaces, settings pages) in the global palette.
+	// The settings sections in the global palette ("billing", "theme"); projects are its Projects mode.
 	const global = globalPalette();
-	$effect(() => untrack(() => palette.attach(global)));
+	$effect(() => untrack(() => global.addSource(settingsSource({ org: () => slug, project: () => shell.project?.key ?? null, admin: () => admin, goto: (href) => void goto(href) }))));
 </script>
 
 {#snippet modViewTab()}
@@ -453,6 +437,13 @@
 		rightPanel={panel.open && !panel.sheet ? sidePanel : undefined}
 		rightWidth={panel.width}
 		{railHover}
+		pageTitle={slots.title ?? panel.object?.title}
+		pageActions={[
+			...slots.actions,
+			...(panel.object ? [{ key: "details", label: "Details", icon: "info" as const, onpress: () => panel.show("inspector") }] : []),
+			...(panel.object && panel.object.comments !== false ? [{ key: "comments", label: "Comments", icon: "message-square" as const, onpress: () => panel.show("comments") }] : []),
+			{ key: "share", label: "Share", icon: "share-2" as const, onpress: () => void share() },
+		]}
 	>
 		{#snippet railCard(id)}
 			{#if id === "items"}
@@ -540,7 +531,7 @@
 			<div class="shell-note shell-wait"><Spinner size={20} /></div>
 		{/if}
 	</Shell>
-	<InspectLayer {inspect} views={viewRegistry.views} register={(rows) => hotkeys.register(rows)} registry={commands} />
+	<InspectLayer {inspect} views={viewRegistry.views} registry={commands} />
 	<DragLayer drag={dragLink} />
 {/if}
 

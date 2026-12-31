@@ -7,6 +7,7 @@
 	 * item's chat), and the item's conflicts are settled here, hunk by hunk: a file two writers changed
 	 * (`ConflictView`) or a merge of the base half done (`ConflictEditor`).
 	 */
+	import { plural } from "@yard/shared";
 	import { Alert, Button, CommitPicker, DiffThread, DiffView, EmptyState, Icon, IconButton, Menu, Segmented, Skeleton, Spinner, type DiffMode } from "@yard/shared/ui";
 	import ConflictEditor from "#lib/code/ConflictEditor.svelte";
 	import ConflictView from "#lib/conflicts/ConflictView.svelte";
@@ -43,7 +44,7 @@
 	const pickedCommit = $derived(changes.scope.startsWith("sha:") ? (git?.commits.find((c) => c.sha === changes.scope.slice(4)) ?? null) : null);
 
 	const ST: Record<string, { cls: string; label: string }> = { A: { cls: "a", label: "Added" }, M: { cls: "m", label: "Modified" }, D: { cls: "d", label: "Deleted" }, R: { cls: "m", label: "Renamed" }, U: { cls: "u", label: "Conflicted" } };
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 	const nameOf = (path: string) => path.split("/").pop() ?? path;
 	$effect(() => {
 		if (git && changes.byHand) git.manual.sync(git.conflicted);

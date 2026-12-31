@@ -14,18 +14,6 @@ export const AdminClaimState = z
 	})
 	.meta({ id: "AdminClaimState" });
 
-export const AdminOverview = z
-	.object({
-		users: z.number().int(),
-		orgs: z.number().int(),
-		workspaces: z.number().int(),
-		runners: z.object({ online: z.number().int(), total: z.number().int(), pendingDevices: z.number().int(), /** Requests to make a runner official, waiting for an instance admin. */ pendingPromotions: z.number().int() }),
-		turnsLastDay: z.number().int(),
-		openFeedback: z.number().int(),
-		failedEmailsLastDay: z.number().int(),
-	})
-	.meta({ id: "AdminOverview" });
-
 export const AdminOrg = z
 	.object({
 		id: z.string(),
@@ -68,9 +56,6 @@ export const UpdateAdminUserBody = z
 export const AdminRunner = Runner.extend({ org: z.object({ id: z.string(), name: z.string() }).nullable() }).meta({ id: "AdminRunner" });
 
 export const AiUsageGroup = z.enum(["org", "user", "provider", "model", "day"]);
-export const AiUsageRow = z
-	.object({ key: z.string(), label: z.string(), turns: z.number().int(), inputTokens: z.number(), outputTokens: z.number(), cacheReadTokens: z.number(), cacheWriteTokens: z.number(), costUsd: z.number().nullable(), errors: z.number().int() })
-	.meta({ id: "AiUsageRow" });
 
 export const EmailEventDto = z
 	.object({ id: z.string(), to: z.string(), kind: z.string(), subject: z.string(), transport: z.string(), status: z.enum(["sent", "failed", "logged"]), error: z.string().nullable(), at: z.string() })

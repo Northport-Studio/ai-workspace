@@ -16,7 +16,7 @@
 	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
 	import { MadeStates } from "#lib/feedback/made-states.svelte.ts";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
-	import { copyText } from "#lib/format/nav.ts";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import { commands } from "#lib/commands/registry.svelte.ts";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
 	import { getShellState } from "#lib/shell/shell.svelte.ts";

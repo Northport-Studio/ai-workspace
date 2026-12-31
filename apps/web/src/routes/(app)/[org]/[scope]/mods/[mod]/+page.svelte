@@ -5,6 +5,7 @@
 	import ModDetail from "#lib/mods/page/ModDetail.svelte";
 	import { ModRouteState } from "#lib/mods/page/mod-route.svelte.ts";
 	import { getShellState } from "#lib/shell/shell.svelte.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 
 	// One mod of a project (plan O32), in place: the header, the draft banner, the ten tabs (`?tab=`). A project's own
@@ -20,6 +21,7 @@
 	);
 	$effect(() => route.follow());
 	const canEdit = $derived(!!org.org && org.org.role !== "viewer");
+	pageChrome("mod", () => ({ title: route.model?.mod?.name ?? null }));
 </script>
 
 <svelte:head><title>{route.model?.mod?.name ?? "Mod"} · Mods · {route.project?.name ?? page.params.scope} · Yard</title></svelte:head>

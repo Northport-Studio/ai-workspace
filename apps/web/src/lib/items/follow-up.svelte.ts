@@ -4,6 +4,7 @@
  * link to it. A failed turn's run card (its error, its failing tests) puts a follow-up for the agent in the
  * conversation's composer, on the Conversation tab; the person sends it.
  */
+import { plural } from "@yard/shared";
 import type { Item } from "@yard/shared/contract";
 import type { RunCardView } from "#lib/runs/run-card.ts";
 
@@ -30,7 +31,7 @@ export function runFollowUp(card: Pick<RunCardView, "status" | "error" | "tests"
 	if (card.status !== "failed") return null;
 	const parts: string[] = [];
 	if (card.error) parts.push(`The last turn stopped: ${card.error.trim()}`);
-	if (card.tests?.failed) parts.push(`${card.tests.failed} test${card.tests.failed === 1 ? "" : "s"} failed${card.tests.command ? ` in \`${card.tests.command}\`` : ""}.`);
+	if (card.tests?.failed) parts.push(`${plural(card.tests.failed, "test")} failed${card.tests.command ? ` in \`${card.tests.command}\`` : ""}.`);
 	if (!parts.length) parts.push("The last turn did not finish.");
 	return `${parts.join(" ")}\nLook into why, fix it, and run the checks again.`;
 }

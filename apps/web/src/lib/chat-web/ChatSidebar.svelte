@@ -48,7 +48,7 @@
 	const STATUSES: ChatStatus[] = ["active", "focusing", "away"];
 </script>
 
-<nav class="side" aria-label="Conversations" data-chat-sidebar>
+<nav class="p-ld-list side" aria-label="Conversations" data-chat-sidebar>
 	<div class="top">
 		<h1 class="title">Chat</h1>
 		<span class="grow"></span>
@@ -204,13 +204,8 @@
 {/if}
 
 <style>
+	/* Pane's list/detail (`.p-ld-list`) gives the list its width, display and border. */
 	.side {
-		width: 260px;
-		flex: none;
-		display: flex;
-		flex-direction: column;
-		min-height: 0;
-		border-right: 1px solid var(--line);
 		background: var(--sunken);
 	}
 	.top {
@@ -327,18 +322,12 @@
 		margin-left: auto;
 		font-size: var(--text-sm);
 	}
-	@media (max-width: 760px) {
-		.side {
-			width: 100%;
-			border-right: 0;
-		}
-		/* The phone (W38): every row and section button is a 44px tap target. */
-		.side :global(.p-nav-item) {
-			min-height: 44px;
-		}
-		.side :global(.p-ib) {
-			min-width: 44px !important;
-			min-height: 44px !important;
-		}
+	/* The phone (W38): every row and section button is a 44px tap target. */
+	:global(.p-phone) .side :global(.p-nav-item) {
+		min-height: 44px;
+	}
+	:global(.p-phone) .side :global(.p-ib) {
+		min-width: 44px !important;
+		min-height: 44px !important;
 	}
 </style>
