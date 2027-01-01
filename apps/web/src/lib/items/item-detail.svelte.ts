@@ -6,7 +6,7 @@
  * The route makes it during its setup (its effects follow the item `ItemPageState` loads) and disposes it with the page;
  * `ItemDetail.svelte` draws it.
  */
-import { untrack } from "svelte";
+
 import { goto } from "$app/navigation";
 import type { Item, Project } from "@yard/shared/contract";
 import { agentName } from "@yard/shared/ui";
@@ -31,6 +31,7 @@ import type { TerminalList } from "#lib/terminal/list.svelte.ts";
 import { ItemConversation } from "./conversation.svelte.ts";
 import { httpItemConversation, ItemAgentSide } from "./conversation-api.svelte.ts";
 import { ItemFollowUps } from "./follow-up.svelte.ts";
+import { followItem, ItemIds } from "./item-follow.svelte.ts";
 import { itemHref } from "./format.ts";
 import type { ItemPageState } from "./item.svelte.ts";
 import { ItemLabels } from "./item-labels.svelte.ts";
@@ -89,17 +90,18 @@ export class ItemDetailState {
 		this.makeItem.compose(gitItemRequest(git.source));
 	}
 
+	readonly #ids: ItemIds;
 	get workspace(): string | null {
-		return this.item.container?.workspaceId ?? null;
+		return this.#ids.workspace;
 	}
 	get itemId(): string | null {
-		return this.item.item?.id ?? null;
+		return this.#ids.itemId;
 	}
 	get containerId(): string | null {
-		return this.item.item?.containerId ?? null;
+		return this.#ids.containerId;
 	}
 	get boxId(): string | null {
-		return this.item.container?.id ?? null;
+		return this.#ids.boxId;
 	}
 	get me(): string | null {
 		return auth.user?.id ?? null;
@@ -146,6 +148,7 @@ export class ItemDetailState {
 		private readonly input: ItemDetailInput,
 	) {
 		const ontab = input.ontab;
+		this.#ids = new ItemIds(item);
 		this.repos = new ItemRepos(httpItemRepos(toast), () => item.item, (next) => item.take(next));
 		this.labels = new ItemLabels(httpItemLabels(toast), () => item.item, (next) => item.take(next));
 		this.conv = new ItemConversation(httpItemConversation(), () => this.agentSide.chat(), () => this.agentLabel);
@@ -229,29 +232,19 @@ export class ItemDetailState {
 			target: { container: this.containerId ?? "" },
 		}));
 
-		$effect(() => {
-			// Once per item: the agent accounts for Start work.
-			if (this.itemId && !item.deleted) untrack(() => void this.start.load());
-		});
-		$effect(() => {
-			if (!this.itemId) return;
-			const [id, cid] = [this.itemId, this.containerId];
-			untrack(() => {
-				this.composer.setKey(`item:${id}`);
-				void this.conv.load({ itemId: id, containerId: cid });
-			});
-		});
-		$effect(() => {
-			if (this.workspace && this.boxId) {
-				const [ws, cid] = [this.workspace, this.boxId];
-				untrack(() => void this.agentSide.open(ws, cid));
-			}
-		});
-		$effect(() => {
-			if (item.tab === "outputs" && this.workspace && this.boxId) untrack(() => void this.outputs.load());
-		});
-		$effect(() => {
-			if (this.itemId) untrack(() => void this.pr.loadBlockers());
+		followItem(item, this.#ids, {
+			accounts: () => void this.start.load(),
+			open: (target) => {
+				if (!target) return;
+				this.composer.setKey(`item:${target.itemId}`);
+				void this.conv.load({ itemId: target.itemId, containerId: target.containerId });
+				if (target.containerId) void this.agentSide.open(target.projectId, target.containerId);
+			},
+			outputs: () => void this.outputs.load(),
+			reread: () => {
+				void this.pr.loadBlockers();
+				void this.conv.catchUp();
+			},
 		});
 	}
 

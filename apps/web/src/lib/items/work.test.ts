@@ -113,6 +113,29 @@ describe("Next step bar and PR flow (W16)", () => {
 		expect(pr.blocked).toContain("INF-7");
 	});
 
+	test("reading the blockers again keeps the ones shown, also when it fails; another item's start empty", async () => {
+		let id = "i1";
+		let fails = false;
+		const list = { outgoing: [], incoming: [{ kind: "blocks", gatesMerge: true, fromKey: "INF-7" }] };
+		const pr = new ItemPr(
+			{ relations: async () => (fails ? Promise.reject(new Error("offline")) : list), lookup: async (key: string) => ({ title: key, status: "agents_working" }) } as never,
+			() => ({ id }),
+			() => box(),
+		);
+		const keys = () => pr.blockers.map((b) => b.key);
+		await pr.loadBlockers();
+		const again = pr.loadBlockers();
+		expect(keys()).toEqual(["INF-7"]);
+		await again;
+		fails = true;
+		await pr.loadBlockers();
+		expect(keys()).toEqual(["INF-7"]);
+		id = "i2";
+		const other = pr.loadBlockers();
+		expect(keys()).toEqual([]);
+		await other;
+	});
+
 	test("actions call the box; queue and close open their dialogs first; a 409 shows its message", async () => {
 		const calls: string[] = [];
 		let closed = 0;

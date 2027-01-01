@@ -80,6 +80,27 @@ describe("ItemConversation", () => {
 		expect(c.messages.map((m) => [m.id, m.body])).toEqual([["m1", "hi"], ["m2", "edited"]]);
 	});
 
+	test("catching up reads only the shared summaries again, and a failed read once more", async () => {
+		const reads: string[] = [];
+		let fails = true;
+		const { d } = deps({
+			open: async () => (reads.push("open"), fails ? Promise.reject(new Error("offline")) : conv),
+			summaries: async () => (reads.push("summaries"), [{ chatId: "c1", containerId: "k1", user: alex, summary: `Read ${reads.length}`, sharedAt: "2026-01-01T10:06:00Z", mine: true }]),
+		});
+		const c = new ItemConversation(d);
+		await c.load({ itemId: "i1", containerId: "k1" });
+		expect(c.status).toBe("error");
+		fails = false;
+		await c.catchUp();
+		expect([c.status, c.messages.length]).toEqual(["ready", 1]);
+		reads.length = 0;
+		const again = c.catchUp();
+		expect(c.status).toBe("ready");
+		await again;
+		expect(reads).toEqual(["summaries"]);
+		expect(c.summaries[0]?.summary).toBe("Read 1");
+	});
+
 	test("a failed send keeps the error; a failed open says so", async () => {
 		const { d } = deps({ post: async () => Promise.reject(new Error("No access")) });
 		const c = new ItemConversation(d);

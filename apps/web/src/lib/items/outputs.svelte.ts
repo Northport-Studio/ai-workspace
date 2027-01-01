@@ -139,27 +139,43 @@ export class ItemOutputsView {
 	});
 	readonly longReport = $derived((this.reportParts?.body.length ?? 0) > LONG_REPORT);
 
+	#containerId: string | null = null;
+	#request = 0;
+
+	/** Reads what the box has made. Reading the same box again (while work runs) keeps what shows until the answer is in. */
 	async load(): Promise<void> {
 		const t = this.target();
 		if (!t) return;
+		const request = ++this.#request;
+		const last = () => request === this.#request;
+		if (t.containerId !== this.#containerId) {
+			this.#containerId = t.containerId;
+			this.paths = [];
+			this.threads = [];
+			this.report = null;
+			this.reportState = "none";
+			this.loaded = false;
+		}
 		this.error = null;
 		const files = this.api.files(t.workspaceId, t.container).then(
-			(paths) => (this.paths = paths),
-			(err) => (this.error = err instanceof Error ? err.message : "The project's files could not be read."),
+			(paths) => last() && (this.paths = paths),
+			(err) => last() && (this.error = err instanceof Error ? err.message : "The project's files could not be read."),
 		);
+		if (!t.reportAt) this.reportState = "none";
+		else if (this.reportState !== "read") this.reportState = "loading";
 		const report = t.reportAt
-			? ((this.reportState = "loading"),
-				this.api.report(t.containerId).then(
+			? this.api.report(t.containerId).then(
 					(text) => {
+						if (!last()) return;
 						this.report = text;
 						this.reportState = text ? "read" : "none";
 					},
-					() => (this.reportState = "error"),
-				))
-			: Promise.resolve((this.reportState = "none"));
-		const threads = t.objectId ? this.api.threads(t.objectId).then((list) => (this.threads = list), () => {}) : Promise.resolve();
+					() => last() && this.reportState !== "read" && (this.reportState = "error"),
+				)
+			: Promise.resolve();
+		const threads = t.objectId ? this.api.threads(t.objectId).then((list) => last() && (this.threads = list), () => {}) : Promise.resolve();
 		await Promise.all([files, report, threads]);
-		this.loaded = true;
+		if (last()) this.loaded = true;
 	}
 
 	toggleReport = () => (this.folded = !this.folded);

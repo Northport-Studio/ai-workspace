@@ -172,6 +172,16 @@ export class ItemConversation {
 		}
 	}
 
+	/** The item was read again: the summaries people shared since (no event carries them), and a failed read once more. */
+	async catchUp(): Promise<void> {
+		const target = this.#target;
+		if (!target) return;
+		if (this.status === "error") return this.load(target);
+		if (this.status !== "ready" || !target.containerId) return;
+		const summaries = await this.deps.summaries(target.containerId).catch(() => null);
+		if (summaries && this.#target === target) this.summaries = summaries;
+	}
+
 	/** A message that came live: added once, replaced when edited. */
 	receive(message: ConversationMessageDto): void {
 		if (!this.conversation || message.conversationId !== this.conversation.id) return;
