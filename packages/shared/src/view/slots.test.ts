@@ -30,6 +30,14 @@ describe("view slots", () => {
 		expect(fitsSlot(["project.overview.card"], "item.overview.card")).toBe(true);
 	});
 
+	test("a research example viewer says what it draws", () => {
+		const view = normalizeView({ title: "Point cloud", slot: "research.example", for: ["pointcloud", ".las", "*.laz"], body: [] });
+		expect(view.slots).toEqual(["research.example"]);
+		expect(view.for).toEqual(["pointcloud", ".las", "*.laz"]);
+		expect(normalizeView({ title: "x", slot: "doc.block", body: [] }).for).toEqual([]);
+		expect(() => normalizeView({ title: "x", slot: "research.example", for: ["not a kind"], body: [] })).toThrow();
+	});
+
 	test("the old names are reported for a note", () => {
 		expect(deprecatedSlots(["pane.tab", "doc.block", "everything.view"])).toEqual(["pane.tab", "everything.view"]);
 		expect(deprecatedSlots(["panel.tab"])).toEqual([]);

@@ -5,7 +5,7 @@ description: Keep research docs with sources and examples, share them across pro
 section: How-to
 group: Plan in docs
 order: 31
-updated: 2026-12-31
+updated: 2027-01-01
 covers:
   - apps/api/src/lib/research/**
   - apps/api/src/v1/research.ts
@@ -114,7 +114,8 @@ cites) and its files.
 
 **Open examples** on a research doc shows them:
 
-- **3D kinds** open in the example viewer: glTF or OBJ, with orbit, pan and
+- **3D kinds** open in the example viewer: glTF, OBJ, STL, PLY, FBX, DAE,
+  3MF or PCD, with orbit, pan and
   zoom, **Lit** or **Wire**, an A/B split to compare two variants with a
   divider you drag, and the parameters from `example.json` as controls.
 - **Web** examples run in a sandbox. Their scripts run, but they have no
@@ -122,6 +123,24 @@ cites) and its files.
   desktop buttons set the width the page is shown at.
 - **Shader** examples show compile errors with your shader's own line
   numbers and the line itself, not the lines Yard adds in front of it.
+- **Every other file opens** too, so an example needs no page of its own:
+  CSV and TSV as a table with a **Chart** switch, JSON as a tree, Jupyter
+  notebooks as their saved cells and outputs (Yard never runs them; HTML
+  outputs stay in the sandbox), images, SVG, video, audio, PDF, Markdown and
+  code as previews. Anything else is listed with **Open**, **Download** and
+  **Open in Files**. The file switcher above the file, or the inspector's
+  file list, shows another file of the example.
+- **Playgrounds.** A web page in an example can report back while you play
+  with it: it gets the parameters with `yard.on("data", ({ params, variant })
+  => …)` and may post `{ type: "yard:measure", name, value, unit }` and
+  `{ type: "yard:log", text }` to its parent. The inspector shows them under
+  **Live**. Yard keeps only messages from that frame, up to 4 KB each.
+- **Mod viewers.** A mod can add a viewer in the `research.example` slot for
+  the formats or kinds it names (see [Views](../mods/views.md)).
+
+Yard picks the viewer from the kind and the files. Set `"viewer"` in
+`example.json` to force one: `auto` (the default), `three`, `web`, `files`,
+or a mod view as `<mod>/<view>`.
 
 ## Agents and `yard research` {#agents}
 
@@ -209,8 +228,8 @@ yard research share res_8k2… --scope projects --to api --to docs --pinned
 
 Copies a folder of this project into a new example of the research. The
 folder must be inside the project, on the same computer as the research. An
-`example.json` in the folder gives the entry file, parameters, measurements
-and the sources it cites.
+`example.json` in the folder gives the entry file, parameters, measurements,
+the sources it cites and the viewer. `--entry` and `--viewer` override it.
 
 ```sh
 yard research example add res_8k2… --kind web --title "CSM demo" --dir demos/csm --entry index.html
@@ -223,7 +242,8 @@ yard research example add res_8k2… --kind web --title "CSM demo" --dir demos/c
   "entry": "index.html",
   "params": { "cascades": { "value": 4, "min": 1, "max": 8, "step": 1 } },
   "measurements": { "frameMs": 4.2 },
-  "citations": [1, 2]
+  "citations": [1, 2],
+  "viewer": "auto"
 }
 ```
 

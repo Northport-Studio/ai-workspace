@@ -54,6 +54,19 @@ export const ResearchCategory = z
 const Tag = z.string().trim().min(1).max(40);
 const Url = z.string().trim().max(2000);
 
+/**
+ * How the viewer shows an example: `auto` (by its kind and entry file), `three` (the 3D viewport), `web` (its page in
+ * the locked sandbox), `files` (its files, each in its own preview), or a mod's viewer by its view key (`<mod>/<view>`,
+ * a view in the `research.example` slot). A viewer that is not there falls back to `auto`.
+ */
+export const EXAMPLE_VIEWERS = ["auto", "three", "web", "files"] as const;
+export const ExampleViewerChoice = z
+	.string()
+	.trim()
+	.regex(/^(auto|three|web|files|[a-z0-9][\w.-]{0,63}\/[\w.-]{1,80})$/, "auto, three, web, files or a mod's viewer as <mod>/<view>")
+	.meta({ id: "ExampleViewerChoice" });
+export type ExampleViewerChoice = z.infer<typeof ExampleViewerChoice>;
+
 /** The `example.json` of an example bundle (`yard/example@1`). */
 export const EXAMPLE_SCHEMA = "yard/example@1";
 export const ExampleManifest = z
@@ -65,6 +78,8 @@ export const ExampleManifest = z
 		title: z.string().trim().min(1).max(200),
 		/** The file the viewer opens, relative to the bundle (`scene.glb`, `index.html`). */
 		entry: z.string().max(400).optional(),
+		/** How it is shown; `auto` when left out. */
+		viewer: ExampleViewerChoice.optional(),
 		/** Knobs the viewer shows: name → { value, min?, max?, step?, options? }. */
 		params: z
 			.record(
@@ -367,6 +382,7 @@ export const ResearchExampleCreate = z
 		kind: ExampleKind,
 		title: z.string().trim().min(1).max(200),
 		entry: z.string().max(400).optional(),
+		viewer: ExampleViewerChoice.optional(),
 		params: ExampleManifest.shape.params.optional(),
 		measurements: ExampleManifest.shape.measurements.optional(),
 		citations: ExampleManifest.shape.citations.optional(),

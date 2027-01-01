@@ -31,9 +31,14 @@
 		oncall?: (action: string, args: Record<string, unknown>) => void;
 		/** Its mod's key–value cache (`yard.kv`), read and written as the person; without it, a frame's kv calls fail. */
 		kv?: ViewKv;
+		/**
+		 * A message the page posted itself (`parent.postMessage`) that is not the frame SDK's: only from this frame's own
+		 * window, in the sandbox's opaque origin. The data is the page's; the host checks its shape before it uses it.
+		 */
+		onpage?: (data: unknown) => void;
 	}
 
-	let { script = null, html, data, network = [], theme = "light", title = "Custom element", height = 240, fill = false, api, oncall, kv }: Props = $props();
+	let { script = null, html, data, network = [], theme = "light", title = "Custom element", height = 240, fill = false, api, oncall, kv, onpage }: Props = $props();
 
 	// The theme it starts with is in its document; a later one is sent by message, so the page keeps its state.
 	const doc = $derived(frameDocument({ scriptUrl: script?.url, html: script ? undefined : (html ?? ""), assetOrigin: script?.origin ?? null, theme: untrack(() => theme), tokens: untrack(() => api?.tokens()), me: api?.me ?? null, network }));
@@ -113,7 +118,10 @@
 		const listen = (e: MessageEvent) => {
 			if (e.source !== el.contentWindow) return;
 			const msg = readFrameMessage(e.data);
-			if (!msg) return;
+			if (!msg) {
+				if (e.origin === "null") onpage?.(e.data);
+				return;
+			}
 			if (msg.type === "shell" && !written) {
 				written = true;
 				post(frameShellMessage(doc));

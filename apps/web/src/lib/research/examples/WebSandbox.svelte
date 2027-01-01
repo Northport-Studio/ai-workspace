@@ -10,6 +10,7 @@
 	 * fit. The params are sent to every frame as `{ params, variant }` (`yard.on("data", …)` in the page). Clicking a
 	 * variant's name picks it, for its source in the inspector.
 	 */
+	import { untrack } from "svelte";
 	import { inlineFrameFile } from "@yard/shared/view";
 	import { EmptyState, Icon, ViewFrame } from "@yard/shared/ui";
 	import { entryOf, formatMeasurement, measurementsFor, type ExampleManifest, type ExampleVariant } from "./manifest.ts";
@@ -28,11 +29,18 @@
 		onchoose: (id: string) => void;
 		/** Narrow: one at a time, the switches as icons. */
 		compact?: boolean;
+		/** The width it starts at: a phone for a `web` example, the desktop for a custom playground. */
+		startDevice?: Device;
+		/**
+		 * What a page posted itself (a playground's `yard:measure` and `yard:log`), by the variant whose frame sent it;
+		 * ViewFrame passes only its own window's messages, and the host checks their shape (playground.ts).
+		 */
+		onmessage?: (variant: string, data: unknown) => void;
 	}
 
-	let { manifest, variants, texts, params, chosen, onchoose, compact = false }: Props = $props();
+	let { manifest, variants, texts, params, chosen, onchoose, compact = false, startDevice = "phone", onmessage }: Props = $props();
 
-	let device = $state<Device>("phone"); // ui-state: the width the pages are drawn at
+	let device = $state<Device>(untrack(() => startDevice)); // ui-state: the width the pages are drawn at
 	let together = $state(true); // ui-state: side by side, or one at a time
 	let round = $state(0); // ui-state: bumped to load the pages again
 	let width = $state(0); // ui-state: the row's size, to scale the pages into
@@ -103,7 +111,7 @@
 					{:else}
 						<div class="scaled" style:width="{frameWidth}px" style:height="{bodyHeight / scale}px" style:transform="scale({scale})">
 							{#key round}
-								<ViewFrame {html} data={{ params: params[v.id] ?? {}, variant: v.id }} network={[]} title="{manifest.title}: {v.label}" fill />
+								<ViewFrame {html} data={{ params: params[v.id] ?? {}, variant: v.id }} network={[]} title="{manifest.title}: {v.label}" fill onpage={onmessage ? (data) => onmessage(v.id, data) : undefined} />
 							{/key}
 						</div>
 					{/if}

@@ -185,6 +185,7 @@ export async function researchBoxOp(deps: AppDeps, caller: Caller, request: Rese
 					kind: request.kind,
 					title: request.title,
 					entry: request.entry,
+					viewer: request.viewer,
 					params: request.params,
 					measurements: request.measurements,
 					citations: request.citations,

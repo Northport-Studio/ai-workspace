@@ -115,9 +115,17 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  who may use it: only here, or the projects named (--pinned: they keep
                                                  the version shared now). For the whole org, move it in the Research page
   yard research example add <res_…|title> --kind scene|model|animation|material|shader|web|test|other
-                    --title "<title>" --dir <folder> [--entry <file>]
+                    --title "<title>" --dir <folder> [--entry <file>] [--viewer auto|three|web|files|<mod>/<view>]
                                                  copy a folder of this project into a built example of that research
-                                                 (an example.json in it gives params, measurements, citations, entry)
+                                                 (an example.json in it gives params, measurements, citations, entry,
+                                                 viewer). Any file opens: models (glTF, OBJ, STL, PLY, FBX, DAE, 3MF,
+                                                 PCD) in 3D, HTML in a sandbox, CSV/TSV as a table and chart, JSON as a
+                                                 tree, .ipynb as saved cells (never run), images, video, audio, PDF,
+                                                 Markdown and code as previews, anything else as a file list.
+                                                 A playground is an index.html with its libraries in the folder (no
+                                                 network); it gets params from yard.on("data") and may post
+                                                 {type:"yard:measure",name,value,unit} and {type:"yard:log",text}
+                                                 to parent, shown live in the inspector
   yard conversation read <cnv_…> [--before <n>] [--thread <msg_…>] [--limit 50]
                                                  older messages of the conversation you were @-asked in (only ones
                                                  the person who asked is in); your answer's "Read:" line names them
@@ -375,7 +383,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer", "--rule", "--body", "--layer", "--category", "--scope", "--depth", "--item", "--dir", "--entry", "--refresh-days", "--to"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer", "--rule", "--body", "--layer", "--category", "--scope", "--depth", "--item", "--dir", "--entry", "--viewer", "--refresh-days", "--to"]);
 
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
@@ -1647,7 +1655,7 @@ if (group === "task" || group === "tasks") {
 }
 
 if (group === "research") {
-	const usage = 'usage: yard research search "<words>" | list [--scope mine|shared|org] | show <ref> [--depth overview|details|deep] | new "<title>" --layer <layer> --category <A/B> (--file <md>|-) | update <ref> (--file <md>|-) | cite <ref> [--item <T-42>|--file <path>] | share <ref> --scope project|projects [--to <project>]… [--pinned] | example add <ref> --kind <kind> --title "<title>" --dir <folder>';
+	const usage = 'usage: yard research search "<words>" | list [--scope mine|shared|org] | show <ref> [--depth overview|details|deep] | new "<title>" --layer <layer> --category <A/B> (--file <md>|-) | update <ref> (--file <md>|-) | cite <ref> [--item <T-42>|--file <path>] | share <ref> --scope project|projects [--to <project>]… [--pinned] | example add <ref> --kind <kind> --title "<title>" --dir <folder> [--entry <file>] [--viewer auto|three|web|files|<mod>/<view>]';
 	const pick = (name: string) => (flag(name) ? { [name.slice(2).replace(/-(\w)/g, (_, c: string) => c.toUpperCase())]: flag(name) } : {});
 	const row = (r: any) => [r.id, `v${r.version}${r.stale ? " stale" : ""}`, r.layer, r.via ?? "-", r.category, r.title];
 	const list = (d: any) => (d.research.length ? table([["ID", "VERSION", "LAYER", "VIA", "CATEGORY", "TITLE"], ...d.research.map(row)]) : console.log("No research found. File what you learn with yard research new."));
@@ -1701,7 +1709,7 @@ if (group === "research") {
 		const manifest = existsSync(join(full, "example.json")) ? (JSON.parse(readFileSync(join(full, "example.json"), "utf8")) as Record<string, unknown>) : {};
 		const from = (key: string) => (manifest[key] !== undefined ? { [key]: manifest[key] } : {});
 		done(
-			await ask({ op: "research.example.add", ref, kind: flag("--kind"), title: flag("--title"), dir, ...from("entry"), ...from("params"), ...from("measurements"), ...from("citations"), ...pick("--entry") }, 330_000),
+			await ask({ op: "research.example.add", ref, kind: flag("--kind"), title: flag("--title"), dir, ...from("entry"), ...from("viewer"), ...from("params"), ...from("measurements"), ...from("citations"), ...pick("--entry"), ...pick("--viewer") }, 330_000),
 			(d) => console.log(`${d.example.id}  ${d.example.kind}  ${d.example.status}  ${d.example.title}\n  ${d.example.path}`),
 		);
 	}

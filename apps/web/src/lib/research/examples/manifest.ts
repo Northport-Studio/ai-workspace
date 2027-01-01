@@ -83,6 +83,8 @@ export interface ExampleManifest {
 	summary?: string;
 	/** The file the viewer opens: a glTF/GLB/OBJ model, a `.frag`/`.glsl` shader, an `.html` page. */
 	entry: string;
+	/** How it is shown (`auto`, `three`, `web`, `files`, a mod's viewer `<mod>/<view>`); `auto` when left out. */
+	viewer?: string;
 	params: ExampleParam[];
 	measurements: ExampleMeasurement[];
 	measured?: ExampleMeasured;
@@ -173,7 +175,7 @@ const listOf = (v: unknown, key: "key" | "label"): unknown[] =>
 /** The file it opens when the manifest names none: an `index.html`, a model, a fragment shader. */
 export function guessEntry(paths: readonly string[]): string | undefined {
 	const by = (role: FileRole) => paths.find((p) => fileRole(p) === role);
-	return paths.find((p) => /(^|\/)index\.html?$/i.test(p)) ?? by("gltf") ?? by("obj") ?? by("fragment") ?? by("shader") ?? by("html");
+	return paths.find((p) => /(^|\/)index\.html?$/i.test(p)) ?? by("gltf") ?? by("obj") ?? by("model") ?? by("fragment") ?? by("shader") ?? by("html") ?? paths[0];
 }
 
 /**
@@ -214,7 +216,7 @@ export function parseManifest(raw: unknown, paths: readonly string[] = []): Pars
 	return {
 		ok: true,
 		warnings,
-		manifest: { kind, title, summary: str(value.summary), entry, params, measurements, measured: m, citations, variants: variants.filter((v, i) => variants.findIndex((w) => w.id === v.id) === i) },
+		manifest: { kind, title, summary: str(value.summary), entry, ...(str(value.viewer) ? { viewer: str(value.viewer) } : {}), params, measurements, measured: m, citations, variants: variants.filter((v, i) => variants.findIndex((w) => w.id === v.id) === i) },
 	};
 }
 
@@ -243,12 +245,24 @@ const KIND_ICON: Record<KnownExampleKind, IconName> = { scene: "box", model: "bo
 export const kindIcon = (kind: string): IconName => KIND_ICON[kind as KnownExampleKind] ?? "file";
 
 /** What the viewport does with a file, by its name. */
-export type FileRole = "gltf" | "obj" | "vertex" | "fragment" | "shader" | "html" | "css" | "script" | "image" | "other";
+export type FileRole = "gltf" | "obj" | "model" | "vertex" | "fragment" | "shader" | "html" | "css" | "script" | "image" | "other";
+
+/** The model files the viewport reads besides glTF and OBJ, each with its own three.js loader (loaded when needed). */
+export const MESH_FORMATS = ["stl", "ply", "fbx", "dae", "3mf", "pcd"] as const;
+export type MeshFormat = (typeof MESH_FORMATS)[number];
+const MESH_EXT: ReadonlySet<string> = new Set(MESH_FORMATS);
+
+/** A model file's format for its loader: `stl`, `ply`, …; null for anything else (glTF and OBJ have their own roles). */
+export function meshFormat(path: string): MeshFormat | null {
+	const ext = path.toLowerCase().split(".").pop() ?? "";
+	return path.includes(".") && MESH_EXT.has(ext) ? (ext as MeshFormat) : null;
+}
 
 export function fileRole(path: string): FileRole {
 	const name = path.toLowerCase();
 	if (/\.(gltf|glb)$/.test(name)) return "gltf";
 	if (name.endsWith(".obj")) return "obj";
+	if (meshFormat(name)) return "model";
 	if (/\.vert(\.glsl)?$|\.vs\.glsl$|[._-]vert(ex)?\.glsl$/.test(name)) return "vertex";
 	if (/\.frag(\.glsl)?$|\.fs\.glsl$|[._-]frag(ment)?\.glsl$/.test(name)) return "fragment";
 	if (/\.(glsl|wgsl)$/.test(name)) return "shader";

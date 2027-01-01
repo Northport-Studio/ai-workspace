@@ -11,7 +11,7 @@ import { TestConfigBody } from "../contract/tests.ts";
 import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
 import { SealedSecret } from "../contract/vault.ts";
 import { Need } from "../needs.ts";
-import { ExampleKind, ResearchDepth, ResearchLayer, ResearchSourceKind } from "../contract/research.ts";
+import { ExampleKind, ExampleViewerChoice, ResearchDepth, ResearchLayer, ResearchSourceKind } from "../contract/research.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -463,6 +463,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 		dir: ChatMessagePath,
 		entry: z.string().trim().max(400).optional(),
 		/** From the folder's own `example.json`, when it has one. */
+		viewer: ExampleViewerChoice.optional(),
 		params: z.record(z.string().max(60), z.unknown()).optional(),
 		measurements: z.record(z.string().max(60), z.union([z.number(), z.string()])).optional(),
 		citations: z.array(z.number().int().min(1).max(999)).max(100).optional(),

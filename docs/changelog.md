@@ -13,6 +13,17 @@ details, and the docs describe how each thing works now.
 - **Tablet width** in the web sandbox has its own icon (`i-tablet` in Pane's icon set).
 - **Research used.** The Ask panel's run card lists the research docs the run read, with their version, among the
   ones the viewer may open.
+- **Every format opens.** An example with no 3D scene or web page no longer shows "No viewer". Models (STL, PLY,
+  FBX, DAE, 3MF, PCD as well as glTF and OBJ) open in the 3D stage, HTML in the web sandbox, CSV and TSV as a table
+  with a Chart switch, JSON as a tree, notebooks as their saved cells and outputs (never run), and images, SVG,
+  video, audio, PDF, Markdown and code in the Files previews. Anything else gets a file list with Open, Download and
+  Open in Files. A file switcher picks which file is shown, and the inspector's file list opens any of them.
+- **Viewer field.** `example.json` and `yard research example add --viewer` may force the viewer: `auto`, `three`,
+  `web`, `files` or a mod's `<mod>/<view>`. Old manifests stay valid.
+- **Playgrounds report back.** A playground page may post `yard:measure` and `yard:log` messages; the inspector
+  shows them live under Live. Messages are checked for their frame, origin and size.
+- **Mod viewers.** A mod view in the new `research.example` slot, with `for: [".las", "pointcloud"]`, draws the
+  formats or kinds it names, and may be chosen with `viewer`.
 
 ### Machines and Files
 

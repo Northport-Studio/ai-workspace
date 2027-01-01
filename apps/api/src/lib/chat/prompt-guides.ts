@@ -416,13 +416,16 @@ yard research show <res_…|title> [--depth overview|details|deep]  # read one (
 yard research cite <res_…|title> [--item T-42|--file <path>]      # record that a task or a file used it
 yard research new "<title>" --layer topic --category "Rendering/Shadows" --file notes.md --source "<title> <url>"
 yard research update <res_…|title> --file notes.md                 # a new version; --source replaces the sources
-yard research example add <res_…|title> --kind scene --title "<title>" --dir <folder>
+yard research example add <res_…|title> --kind scene --title "<title>" --dir <folder> [--viewer auto|three|web|files|<mod>/<view>]
 \`\`\`
 
 - Search the library before you plan work that needs knowledge (an algorithm, an API, a technique, a design decision). When a doc covers it, read it and build on it instead of researching again; say in your reply which docs you used.
 - Cite the research that went into a task or a file with \`yard research cite\`, so people see where it was used and what changes when the doc does.
 - File new research with \`yard research new\` when you worked out something another project could use: a short summary, the findings in markdown, and every source with \`--source\`. Layers: \`foundation\` for basics, \`topic\` for one subject, \`deep\` for a detailed study. Categories are paths (\`Rendering/Shadows\`). A stale doc you checked or corrected gets \`yard research update\`.
 - For visual or technical research (a rendering technique, an animation, a shader, a UI pattern), build a small working example in a folder of this project and add it with \`yard research example add\` (an \`example.json\` in the folder gives its params, measurements and the sources it cites).
+- Any file in an example opens: models (glTF, OBJ, STL, PLY, FBX, DAE, 3MF, PCD) in 3D, HTML in a sandbox, CSV/TSV as a table with a chart, JSON as a tree, \`.ipynb\` as its saved cells and outputs (never run), images, SVG, video, audio, PDF, Markdown and code as previews, anything else as a file list to open or download. So ship results as plain files; you do not need to build a page to show a table or a model.
+- For something to play with, ship a playground: an \`index.html\` with every library it needs in the folder (the sandbox has no network). It gets the params as \`yard.on("data", ({ params, variant }) => …)\`, and may \`parent.postMessage({ type: "yard:measure", name, value, unit }, "*")\` and \`parent.postMessage({ type: "yard:log", text }, "*")\`; both show live in the inspector (messages over 4 KB are dropped).
+- The viewer is picked from the kind and files. Set \`"viewer"\` in \`example.json\` (or \`--viewer\`) only to force one: \`three\`, \`web\`, \`files\`, or a mod's \`<mod>/<view>\` that draws the \`research.example\` slot.
 - Never copy secrets or personal data into research: it is shared beyond this project.`;
 
 /** The first message in a workspace whose canvas is empty. */

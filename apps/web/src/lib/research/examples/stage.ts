@@ -9,6 +9,7 @@
  */
 import type * as T from "three";
 import type { OrbitControls as Orbit } from "three/addons/controls/OrbitControls.js";
+import type { MeshFormat } from "./manifest.ts";
 import type { ParamValues } from "./params.ts";
 import { mapShaderLog, preludeLines } from "./shader-lines.ts";
 
@@ -25,6 +26,7 @@ export type SceneBuilder = (three: Three, params: ParamValues) => BuiltScene;
 /** What one side of the viewport shows. */
 export type SideSource =
 	| { type: "gltf" | "obj"; url: string; playground?: "material" }
+	| { type: "mesh"; format: MeshFormat; url: string; playground?: "material" }
 	| { type: "builder"; build: SceneBuilder }
 	| { type: "shader"; vertex?: string; fragment: string }
 	| { type: "material" };
@@ -187,6 +189,44 @@ export async function createStage(canvas: HTMLCanvasElement, events: StageEvents
 		scene.add(sun);
 	}
 
+	/** A model in one of the other formats, each loader imported only when a file of its kind opens. */
+	async function loadMesh(format: MeshFormat, url: string): Promise<T.Object3D> {
+		const surface = () => new THREE.MeshStandardMaterial({ color: 0xc9c4bb, roughness: 0.55, metalness: 0.05 });
+		const meshOf = (geometry: T.BufferGeometry) => {
+			const colored = !!geometry.attributes.color;
+			// A PLY scan without faces is a point cloud.
+			if (format === "ply" && !geometry.index) return new THREE.Points(geometry, new THREE.PointsMaterial({ size: 0.01, color: colored ? 0xffffff : 0xc9c4bb, vertexColors: colored }));
+			if (!geometry.attributes.normal) geometry.computeVertexNormals();
+			const material = surface();
+			material.vertexColors = colored;
+			return new THREE.Mesh(geometry, material);
+		};
+		if (format === "stl") {
+			const { STLLoader } = await import("three/addons/loaders/STLLoader.js");
+			return meshOf(await new STLLoader().loadAsync(url));
+		}
+		if (format === "ply") {
+			const { PLYLoader } = await import("three/addons/loaders/PLYLoader.js");
+			return meshOf(await new PLYLoader().loadAsync(url));
+		}
+		if (format === "fbx") {
+			const { FBXLoader } = await import("three/addons/loaders/FBXLoader.js");
+			return await new FBXLoader().loadAsync(url);
+		}
+		if (format === "dae") {
+			const { ColladaLoader } = await import("three/addons/loaders/ColladaLoader.js");
+			const dae = await new ColladaLoader().loadAsync(url);
+			if (!dae) throw new Error("The Collada file has no scene.");
+			return dae.scene;
+		}
+		if (format === "3mf") {
+			const { ThreeMFLoader } = await import("three/addons/loaders/3MFLoader.js");
+			return await new ThreeMFLoader().loadAsync(url);
+		}
+		const { PCDLoader } = await import("three/addons/loaders/PCDLoader.js");
+		return await new PCDLoader().loadAsync(url);
+	}
+
 	const disposeObject = (root: T.Object3D) =>
 		root.traverse((o) => {
 			const mesh = o as T.Mesh;
@@ -222,6 +262,9 @@ export async function createStage(canvas: HTMLCanvasElement, events: StageEvents
 		} else if (source.type === "obj") {
 			const { OBJLoader } = await import("three/addons/loaders/OBJLoader.js");
 			side.root = await new OBJLoader().loadAsync(source.url);
+			addLights(scene);
+		} else if (source.type === "mesh") {
+			side.root = await loadMesh(source.format, source.url);
 			addLights(scene);
 		} else if (source.type === "shader") {
 			const uniforms: Record<string, T.IUniform> = { uTime: uniformsTime, uResolution: { value: new THREE.Vector2(size.w, size.h) } };

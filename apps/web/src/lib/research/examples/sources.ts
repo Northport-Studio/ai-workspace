@@ -3,7 +3,7 @@
  * `.glsl` text (with the bundle's vertex shader when it has one), the material playground's preview, or a scene made
  * in code (a fixture's builder). Pure: the viewer reads the text files and hands them in.
  */
-import { entryOf, fileRole, type ExampleFile, type ExampleManifest, type ExampleParam, type ExampleVariant } from "./manifest.ts";
+import { entryOf, fileRole, meshFormat, type ExampleFile, type ExampleManifest, type ExampleParam, type ExampleVariant } from "./manifest.ts";
 import { paramsToControls, uniformName, uniformValue, type ParamValues } from "./params.ts";
 import type { SceneBuilder, SideParams, SideSource } from "./stage.ts";
 
@@ -30,6 +30,10 @@ export function resolveSource(m: ExampleManifest, v: ExampleVariant | undefined,
 		if (!file?.url) return { state: "error", error: `${entry} is not in the example's files.` };
 		return { state: "ok", source: { type: role, url: file.url, playground: m.kind === "material" ? "material" : undefined } };
 	}
+	if (role === "model") {
+		if (!file?.url) return { state: "error", error: `${entry} is not in the example's files.` };
+		return { state: "ok", source: { type: "mesh", format: meshFormat(entry)!, url: file.url, playground: m.kind === "material" ? "material" : undefined } };
+	}
 	if (role === "fragment" || role === "shader" || role === "vertex") {
 		const missing = textsNeeded(m, v, files).filter((p) => textOf(p) === undefined);
 		if (missing.length) return { state: "need", paths: missing };
@@ -43,7 +47,7 @@ export function resolveSource(m: ExampleManifest, v: ExampleVariant | undefined,
 		return { state: "ok", source: { type: "shader", fragment: textOf(entry)!, vertex: vertex ? textOf(vertex.path) : undefined } };
 	}
 	if (m.kind === "material") return { state: "ok", source: { type: "material" } };
-	return { state: "error", error: `The viewer cannot open ${entry}: it draws glTF, GLB and OBJ models and GLSL shaders.` };
+	return { state: "error", error: `The viewer cannot open ${entry}: it draws glTF, GLB, OBJ, STL, PLY, FBX, DAE, 3MF and PCD models and GLSL shaders.` };
 }
 
 /** One side's values for the viewport: the person's, with what the variant fixes over them, and the uniforms. */

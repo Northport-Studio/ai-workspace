@@ -5,7 +5,7 @@ description: Show a list, a chart, stat boxes, a drawing, a laid-out dashboard, 
 section: Reference
 group: Mods
 order: 4
-updated: 2026-12-31
+updated: 2027-01-01
 covers:
   - apps/web/src/lib/shell/mod-slots.svelte.ts
   - apps/web/src/lib/shell/chip/hover-views.ts
@@ -71,6 +71,7 @@ A view says which slots it fits with `slot`. A slot no view fills draws nothing.
 | `canvas.block` | A block on a canvas. |
 | `entity.hover` | The card shown while you rest on a thing's chip or link. |
 | `nav.hover` | The card shown while you rest on a mod's sidebar row. |
+| `research.example` | A viewer for research examples, for the formats or kinds it names in `for` (see [below](#research-example)). |
 | `settings.section` | A section under **Mods** in a project's Settings. |
 
 A mod's page is its view `views/page.json` with the slot `pane.tab`. It opens at the mod's address, such as `/<org>/<project>/calendar`, and is not a tab of the right panel.
@@ -91,6 +92,18 @@ On a phone the same slots use the phone layout. There is no phone slot: a `nav` 
 ### Hover cards {#hover}
 
 An `entity.hover` view is drawn under the thing's own title, which Yard shows itself. So the view should not repeat the title: show what the title does not say, such as its state, its dates or who has it. The view gets the thing as `$entity`.
+
+### In a research example {#research-example}
+
+A `research.example` view draws research examples, and any example whose `example.json` names it as `"viewer": "<mod>/<view>"`. Its `for` lists what it draws: file extensions (`.las`, `*.e57`) or example kinds (`pointcloud`).
+
+```yaml
+title: Point cloud
+slot: research.example
+for: [.las, .laz, pointcloud]
+```
+
+The view gets the example as `$entity`: `kind` (`example`), `id`, `path`, `manifest` (the `example.json`), `files` (its paths) and `file` (the file being shown, or none). A view that names the example's kind draws the whole example. One that names an extension draws only files Yard has no viewer for (or shows as plain text), unless `viewer` names it.
 
 ### In a doc {#doc-block}
 

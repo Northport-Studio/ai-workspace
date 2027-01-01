@@ -48,6 +48,7 @@ const SURFACES: Record<string, { tag: string; where: string }> = {
 	"entity.hover": { tag: "component", where: "The card shown on hovering a thing" },
 	"chat.card": { tag: "chat card", where: "A card in chats" },
 	"doc.block": { tag: "doc block", where: "A block in docs" },
+	"research.example": { tag: "viewer", where: "A viewer for research examples" },
 	"canvas.block": { tag: "block", where: "A block on the canvas" },
 	"agent.tools": { tag: "agent tool", where: "Actions agents can call" },
 	"agent.rules": { tag: "agent rules", where: "Rules every agent is given" },

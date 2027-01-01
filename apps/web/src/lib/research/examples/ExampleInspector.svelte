@@ -9,6 +9,7 @@
 	import { formatMeasurement, kindIcon, kindLabel, variantsOf, type ExampleView } from "./manifest.ts";
 	import ParamControls from "./ParamControls.svelte";
 	import type { ParamControl, ParamValue } from "./params.ts";
+	import { measureText, type PlaygroundState } from "./playground.ts";
 
 	interface Props {
 		example: ExampleView;
@@ -25,9 +26,17 @@
 		sandbox?: string;
 		/** A file's link (the Files app, the raw file); plain text when left out. */
 		fileHref?: (path: string) => string | undefined;
+		/** Show a file on the stage (the files viewer); the file list's names become buttons. */
+		onview?: (path: string) => void;
+		/** The file the stage shows, marked in the list. */
+		viewing?: string | null;
+		/** What a custom playground reported while it runs (`yard:measure`, `yard:log`). */
+		live?: PlaygroundState;
+		/** What the example is shown in: `3D viewport`, `Sandbox`, `Files`, a mod's viewer. */
+		viewer?: string;
 	}
 
-	let { example, controls, onparam, paramsTitle = "Parameters", paramNote, shaderErrors = [], source, sandbox, fileHref }: Props = $props();
+	let { example, controls, onparam, paramsTitle = "Parameters", paramNote, shaderErrors = [], source, sandbox, fileHref, onview, viewing = null, live, viewer }: Props = $props();
 
 	const m = $derived(example.manifest);
 	const labelOf = $derived(new Map(variantsOf(m).map((v) => [v.id, v.label])));
@@ -43,6 +52,8 @@
 	/** Numbers per variant, and checks that pass or fail, as a list with a mark. */
 	const results = $derived(m.measurements.filter((x) => x.variant || x.pass !== undefined));
 	const sources = $derived(m.citations.filter((c) => c.source !== undefined || c.title));
+	/** A playground's figures; by side when variants run side by side. */
+	const liveRows = $derived<KeyValueRow[]>((live?.measures ?? []).map((x) => ({ key: x.variant && labelOf.size > 1 ? `${labelOf.get(x.variant) ?? x.variant} · ${x.name}` : x.name, value: measureText(x) })));
 </script>
 
 <div class="insp" data-example-inspector>
@@ -62,6 +73,17 @@
 					<pre class="p-codeblock errs">{shaderErrors.join("\n")}</pre>
 				</div>
 			</div>
+		</section>
+	{/if}
+
+	{#if live && (live.measures.length || live.logs.length || live.dropped)}
+		<section data-example-live>
+			<h3 class="head">Live</h3>
+			{#if liveRows.length}<KeyValue rows={liveRows} />{/if}
+			{#if live.logs.length}
+				<pre class="p-codeblock log" aria-label="The playground's log">{live.logs.slice(-40).map((l) => l.text).join("\n")}</pre>
+			{/if}
+			{#if live.dropped}<p class="p-c3 p-sm drop">{live.dropped} message{live.dropped === 1 ? "" : "s"} turned away (too big, or not <code>yard:measure</code> / <code>yard:log</code>).</p>{/if}
 		</section>
 	{/if}
 
@@ -108,7 +130,10 @@
 					{@const href = fileHref?.(f.path)}
 					<li>
 						<Icon name="file" size={14} />
-						{#if href}<a class="p-ell" {href}>{f.path}</a>{:else}<span class="p-ell">{f.path}</span>{/if}
+						{#if onview}
+							<button type="button" class="view p-ell" aria-current={viewing === f.path ? "true" : undefined} title="Show {f.path}" onclick={() => onview(f.path)} data-example-view-file={f.path}>{f.path}</button>
+							{#if href}<a class="dl" {href} download={f.path.split("/").pop()} title="Download {f.path}" aria-label="Download {f.path}"><Icon name="download" size={14} /></a>{/if}
+						{:else if href}<a class="p-ell" {href}>{f.path}</a>{:else}<span class="p-ell">{f.path}</span>{/if}
 					</li>
 				{/each}
 			</ul>
@@ -125,6 +150,7 @@
 	<section>
 		<h3 class="head">Kind</h3>
 		<span class="p-badge outline kind"><Icon name={kindIcon(m.kind)} size={14} />{kindLabel(m.kind)}</span>
+		{#if viewer}<span class="p-c3 p-sm">Shown in: {viewer}</span>{/if}
 	</section>
 </div>
 
@@ -186,6 +212,40 @@
 	}
 	.files a {
 		color: inherit;
+	}
+	.view {
+		all: unset;
+		cursor: pointer;
+		min-width: 0;
+		border-radius: var(--r-1);
+		padding: 0 var(--s1);
+	}
+	.view:hover {
+		background: var(--hover);
+	}
+	.view[aria-current] {
+		color: var(--accent-text);
+		background: var(--select-soft);
+	}
+	.view:focus-visible,
+	.dl:focus-visible {
+		outline: var(--focus-ring);
+	}
+	.dl {
+		display: inline-flex;
+		margin-left: auto;
+		color: var(--text-3);
+		flex: none;
+	}
+	.log {
+		margin: var(--s1) 0 0;
+		max-height: 180px;
+		overflow: auto;
+		white-space: pre-wrap;
+		font-size: var(--text-sm);
+	}
+	.drop {
+		margin: 0;
 	}
 	.sandbox {
 		display: flex;

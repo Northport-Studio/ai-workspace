@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { exampleFromDetail, fileRole, formatMeasurement, guessEntry, kindIcon, kindLabel, listLine, measurementsFor, parseManifest, variantsOf } from "./manifest.ts";
+import { exampleFromDetail, fileRole, formatMeasurement, guessEntry, kindIcon, kindLabel, listLine, measurementsFor, meshFormat, parseManifest, variantsOf } from "./manifest.ts";
 
 describe("parseManifest", () => {
 	test("reads the viewer's full shape", () => {
@@ -84,7 +84,20 @@ describe("helpers", () => {
 		expect(["a.glb", "b.gltf", "m.obj", "x.vert", "x.vert.glsl", "s.frag", "s_frag.glsl", "n.glsl", "p.html", "p.css", "p.js", "t.png", "r.json"].map(fileRole)).toEqual(["gltf", "gltf", "obj", "vertex", "vertex", "fragment", "fragment", "shader", "html", "css", "script", "image", "other"]);
 		expect(guessEntry(["hud.css", "pages/index.html", "a.html"])).toBe("pages/index.html");
 		expect(guessEntry(["x.vert", "x.frag"])).toBe("x.frag");
-		expect(guessEntry(["notes.md"])).toBeUndefined();
+		// Any file opens now, so a bundle with no viewport or page file still has an entry.
+		expect(guessEntry(["notes.md"])).toBe("notes.md");
+		expect(guessEntry(["readme.md", "part.stl"])).toBe("part.stl");
+		expect(guessEntry([])).toBeUndefined();
+	});
+	test("mesh formats and the viewer field", () => {
+		expect(["a.stl", "b.PLY", "c.fbx", "d.dae", "e.3mf", "f.pcd", "g.step"].map(meshFormat)).toEqual(["stl", "ply", "fbx", "dae", "3mf", "pcd", null]);
+		expect(fileRole("part.stl")).toBe("model");
+		const r = parseManifest({ kind: "data", title: "Runs", entry: "runs.csv", viewer: "files" });
+		if (!r.ok) throw new Error(r.error);
+		expect(r.manifest.viewer).toBe("files");
+		const old = parseManifest({ kind: "scene", title: "Old", entry: "s.glb" });
+		if (!old.ok) throw new Error(old.error);
+		expect(old.manifest.viewer).toBeUndefined();
 	});
 	test("kinds, variants, measurements", () => {
 		expect(kindLabel("shader")).toBe("Shader");

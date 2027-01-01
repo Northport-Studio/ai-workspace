@@ -28,6 +28,7 @@ export const SLOT_LABEL: Record<string, string> = {
 	"settings.section": "settings section",
 	"everything.view": "Files view",
 	"files.view": "Files view",
+	"research.example": "example viewer",
 	"panel.tab": "panel tab",
 	"rail.app": "rail app",
 	"statusbar.item": "status item",

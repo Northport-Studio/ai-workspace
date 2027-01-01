@@ -5,7 +5,7 @@ description: Every field of mod.json, every kind of step in an action or a syste
 section: Reference
 group: Mods
 order: 3
-updated: 2026-12-30
+updated: 2027-01-01
 covers:
   - packages/shared/src/contract/mod.ts
   - packages/shared/src/mod/index.ts
@@ -465,6 +465,7 @@ A view says where it shows with its slot:
 | `canvas.block` | a block on a canvas |
 | `entity.hover` | the card shown while you rest on a thing; Yard draws the title, so the view should not repeat it |
 | `nav.hover` | the peek of a sidebar row (see [Peeks](#peeks)) |
+| `research.example` | a viewer for research examples, for the extensions or kinds in the view's `for` (see [View schema](views.md#research-example)) |
 | `settings.section` | a section under **Mods** in a project's Settings |
 | `sidebar.section` | a section in the sidebar |
 

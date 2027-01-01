@@ -285,6 +285,7 @@ export async function addExample(
 		kind: body.kind,
 		title: body.title,
 		...(body.entry ? { entry: body.entry } : {}),
+		...(body.viewer ? { viewer: body.viewer } : {}),
 		params: body.params ?? {},
 		measurements: body.measurements ?? {},
 		citations: body.citations ?? [],

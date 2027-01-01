@@ -1,24 +1,31 @@
 <script lang="ts">
 	/*
 	 * The example viewer (Research, `[scope]/docs/research/examples/[example]`): the doc's examples on the left, the
-	 * stage in the middle (a three.js viewport for the 3D kinds, locked frames for `web`, the files for anything else),
-	 * the inspector on the right; on a phone the stage alone, with the list and the inspector in sheets.
+	 * stage in the middle, the inspector on the right; on a phone the stage alone, with the list and the inspector in
+	 * sheets. Every example opens: the manifest's `viewer` and its entry file choose the stage (viewer-choice.ts) — the
+	 * three.js viewport for models and the 3D kinds, the locked sandbox for a page or a custom playground, a mod's
+	 * viewer (the `research.example` slot), or the files viewer for the rest (tables, JSON, notebooks, pictures, PDFs,
+	 * Markdown, code, and a fallback with Open and Download).
 	 *
-	 * Stateless: the route gives the examples (manifest + file URLs), says which is open, and reads text files for it
-	 * (`readText`: shaders, a page and its css/js) — the viewer asks only for the files it needs. Models load in the
-	 * viewport by their URLs. The person's params are kept per example while the viewer is open.
+	 * Stateless: the route gives the examples (manifest + file URLs), says which is open, and reads files for it
+	 * (`readText` for text, `readUrl` for a URL the browser can load: pictures, media, PDFs) — the viewer asks only for
+	 * the files it shows. Models load in the viewport by their URLs. The person's params, and what a playground
+	 * reported, are kept per example while the viewer is open.
 	 */
 	import type { Snippet } from "svelte";
 	import { PHONE_BELOW } from "@yard/shared/ui/breakpoints.ts";
 	import { BottomSheet, EmptyState, Icon } from "@yard/shared/ui";
 	import ExampleInspector from "./ExampleInspector.svelte";
+	import FilesStage from "./FilesStage.svelte";
 	import SourceView from "./SourceView.svelte";
 	import Stage3D from "./Stage3D.svelte";
 	import WebSandbox from "./WebSandbox.svelte";
-	import { entryOf, isThreeKind, kindIcon, kindLabel, listLine, variantsOf, type ExampleFile, type ExampleView } from "./manifest.ts";
+	import { entryOf, kindIcon, kindLabel, listLine, variantsOf, type ExampleFile, type ExampleView } from "./manifest.ts";
 	import { defaultValues, labelOf, paramsToControls, type ParamValue, type ParamValues } from "./params.ts";
+	import { applyPlaygroundMessage, EMPTY_PLAYGROUND, type PlaygroundState } from "./playground.ts";
 	import { resolveSource, sideParams, textsNeeded, type Resolved } from "./sources.ts";
 	import type { SceneBuilder, SideParams } from "./stage.ts";
+	import { chooseViewer, fileFormat, TEXT_FORMATS, URL_FORMATS, type ModViewer } from "./viewer-choice.ts";
 
 	interface Props {
 		/** The examples of this research doc. */
@@ -36,12 +43,23 @@
 		onask?: () => void;
 		/** Buttons by the title (open the doc, share). */
 		actions?: Snippet;
+		/**
+		 * A URL the browser can load a file from (a blob URL of its bytes, with its type), for pictures, media and PDFs.
+		 * Files whose `url` is already a `data:` or `blob:` URL are not asked for.
+		 */
+		readUrl?: (file: ExampleFile, example: ExampleView) => Promise<string>;
 		fileHref?: (path: string, example: ExampleView) => string | undefined;
+		/** The example's folder in Files ("Open in Files"). */
+		filesHref?: (example: ExampleView) => string | undefined;
+		/** Mods' viewers on (views in the `research.example` slot), with what each says it draws. */
+		mods?: ModViewer[];
+		/** Draws a mod's viewer (the route's SlotHost): its key, the file it is for (null: the whole example). */
+		modView?: Snippet<[string, string | null, ExampleView]>;
 		/** Draw it as on a phone whatever its width (a phone mock); otherwise it goes by its own width. */
 		phone?: boolean;
 	}
 
-	let { examples, library = [], current, onselect, readText, builders = {}, onask, actions, fileHref, phone }: Props = $props();
+	let { examples, library = [], current, onselect, readText, readUrl, builders = {}, onask, actions, fileHref, filesHref, mods = [], modView, phone }: Props = $props();
 
 	let width = $state(0); // ui-state: the viewer's width, for the phone layout
 	let values = $state<Record<string, ParamValues>>({}); // ui-state: the person's params per example while it is open
@@ -50,6 +68,9 @@
 	let shaderErrors = $state<string[]>([]); // ui-state: the open shader's compile errors
 	let chosen = $state<Record<string, string>>({}); // ui-state: the web variant whose source shows, per example
 	let sheet = $state<"list" | "inspector" | null>(null); // ui-state: which sheet is open on a phone
+	let urls = $state<Record<string, Record<string, string>>>({}); // ui-state: loadable URLs made for each example's files, by path
+	let viewing = $state<Record<string, string>>({}); // ui-state: the file the person picked to show, per example
+	let live = $state<Record<string, PlaygroundState>>({}); // ui-state: what each example's playground reported while open
 
 	const narrow = $derived(phone ?? (width > 0 && width < PHONE_BELOW));
 	/** Too narrow for three columns: the list goes over the stage, as a row. */
@@ -60,8 +81,17 @@
 	const vals = $derived(example && manifest ? defaultValues(manifest.params, values[example.id]) : {});
 	const controls = $derived(manifest ? paramsToControls(manifest.params, vals) : []);
 	const read = $derived(example ? { ...Object.fromEntries(example.files.flatMap((f) => (f.text !== undefined ? [[f.path, f.text]] : []))), ...(texts[example.id] ?? {}) } : {});
-	const three = $derived(!!manifest && isThreeKind(manifest.kind));
-	const web = $derived(manifest?.kind === "web");
+	const paths = $derived(example ? example.files.map((f) => f.path).filter((p) => p !== "example.json") : []);
+	const choice = $derived(example && manifest ? chooseViewer({ manifest, paths, mods: modView ? mods : [], built: variants.some((v) => !!builders[entryOf(manifest, v)]) }) : null);
+	/** A file the person picked in the inspector: the files viewer shows it, over the chosen viewer. */
+	const picked = $derived(example ? (viewing[example.id] ?? null) : null);
+	const filesOpen = $derived(choice?.viewer === "files" || !!picked);
+	const shownFile = $derived(picked ?? (choice?.viewer === "files" ? choice.file : null));
+	const three = $derived(!filesOpen && choice?.viewer === "three");
+	const web = $derived(!filesOpen && choice?.viewer === "web");
+	const modKey = $derived(!filesOpen && choice?.viewer === "mod" ? choice.key : null);
+	/** A page that is not a `web` example: a custom playground, drawn at the desktop width. */
+	const playground = $derived(web && manifest?.kind !== "web");
 	const shownVariants = $derived(three ? variants.slice(0, 2) : variants);
 	const pick = $derived(example ? (chosen[example.id] ?? variants[0]?.id ?? "") : "");
 
@@ -84,8 +114,50 @@
 		if (!example || !manifest) return [] as string[];
 		const paths = new Set<string>();
 		if (three || web) for (const v of shownVariants) for (const p of textsNeeded(manifest, v, example.files)) paths.add(p);
+		if (filesOpen && shownFile && TEXT_FORMATS.includes(fileFormat(shownFile))) {
+			paths.add(shownFile);
+			// A page in the files viewer: its css and js, to inline.
+			if (fileFormat(shownFile) === "html") for (const p of textsNeeded({ ...manifest, entry: shownFile, variants: [] }, undefined, example.files)) paths.add(p);
+		}
 		return [...paths];
 	});
+
+	/** The open example's loadable URLs: its `data:`/`blob:` file URLs, and those the route made. */
+	const loadable = $derived.by(() => {
+		if (!example) return {} as Record<string, string>;
+		const out: Record<string, string> = {};
+		for (const f of example.files) if (f.url && /^(data|blob):/.test(f.url)) out[f.path] = f.url;
+		return { ...out, ...(urls[example.id] ?? {}) };
+	});
+	// Ask the route for a URL of the file the files viewer shows (a picture, media, a PDF; a file with no preview, to
+	// download), once each.
+	$effect(() => {
+		const e = example;
+		const path = filesOpen ? shownFile : null;
+		if (!e || !path || !readUrl || loadable[path] !== undefined) return;
+		const format = fileFormat(path);
+		if ((!URL_FORMATS.includes(format) && format !== "other") || format === "model") return;
+		const key = `${e.id}\n${path}`;
+		const file = e.files.find((f) => f.path === path);
+		if (!file || asked.has(key)) return;
+		asked.add(key);
+		readUrl(file, e).then(
+			(url) => (urls = { ...urls, [e.id]: { ...(urls[e.id] ?? {}), [path]: url } }),
+			(err: unknown) => (failed = { ...failed, [key]: (err as Error)?.message || "It could not be read." }),
+		);
+	});
+	/** The open example's files that could not be read, by path. */
+	const failedHere = $derived.by(() => {
+		if (!example) return {} as Record<string, string>;
+		const prefix = `${example.id}\n`;
+		return Object.fromEntries(Object.entries(failed).flatMap(([k, why]) => (k.startsWith(prefix) ? [[k.slice(prefix.length), why]] : [])));
+	});
+	const onmessage = (variant: string, data: unknown) => {
+		if (!example) return;
+		const id = example.id;
+		const next = applyPlaygroundMessage(live[id] ?? EMPTY_PLAYGROUND, data, variants.length > 1 ? variant : undefined);
+		if (next !== live[id]) live = { ...live, [id]: next };
+	};
 
 	// Ask the route for the text files the open example needs, once each.
 	const asked = new Set<string>();
@@ -105,7 +177,8 @@
 		}
 	});
 
-	const unread = $derived(example ? needed.filter((p) => read[p] === undefined && (failed[`${example.id}\n${p}`] || !readText || !example.files.some((f) => f.path === p))) : []);
+	// The files viewer says per file what could not be read; the viewport and the sandbox need all of theirs.
+	const unread = $derived(example && (three || web) ? needed.filter((p) => read[p] === undefined && (failed[`${example.id}\n${p}`] || !readText || !example.files.some((f) => f.path === p))) : []);
 
 	function setParam(key: string, value: ParamValue) {
 		if (!example) return;
@@ -128,11 +201,38 @@
 	);
 	const sandbox = $derived(
 		web
-			? "Runs in a locked frame: no network, no cookies or storage, scripts can't reach Yard."
+			? playground
+				? "A playground in a locked frame: no network, no cookies or storage, scripts can't reach Yard. It may report figures and log lines, shown under Live."
+				: "Runs in a locked frame: no network, no cookies or storage, scripts can't reach Yard."
 			: three
 				? "Draws in this tab with WebGL, from the example's own files; nothing it loads runs as code."
-				: undefined,
+				: modKey
+					? "Drawn by a mod's viewer, in the mod's own frame."
+					: filesOpen
+						? "Files are shown, never run: a notebook as saved, an SVG as a picture. A page runs only in a locked frame."
+						: undefined,
 	);
+	const VIEWER_LABEL = { three: "the 3D viewport", web: "the sandbox", files: "the files viewer" } as const;
+	const viewerLine = $derived.by(() => {
+		if (!choice) return undefined;
+		const name = picked ? VIEWER_LABEL.files : choice.viewer === "mod" ? (mods.find((x) => x.key === choice.key)?.title ?? choice.key) : choice.viewer === "web" && playground ? "the sandbox, as a playground" : VIEWER_LABEL[choice.viewer];
+		return choice.missing ? `${name} (it asks for ${choice.missing}, which is not on here)` : name;
+	});
+	function view(path: string) {
+		if (!example) return;
+		const next = { ...viewing };
+		// The entry, when the stage is not the files viewer: back to its own viewer.
+		if (choice?.viewer !== "files" && path === manifest?.entry && picked) delete next[example.id];
+		else next[example.id] = path;
+		viewing = next;
+		sheet = null;
+	}
+	function back() {
+		if (!example) return;
+		const next = { ...viewing };
+		delete next[example.id];
+		viewing = next;
+	}
 	const sourcePath = $derived(manifest && web ? entryOf(manifest, variants.find((v) => v.id === pick)) : null);
 </script>
 
@@ -178,6 +278,10 @@
 			{sandbox}
 			fileHref={fileHref ? (p) => fileHref(p, example) : undefined}
 			source={sourcePath ? sourceSnippet : undefined}
+			onview={view}
+			viewing={filesOpen ? shownFile : null}
+			live={live[example.id]}
+			viewer={viewerLine}
 		/>
 	{/if}
 {/snippet}
@@ -202,12 +306,36 @@
 			<Stage3D {manifest} variants={shownVariants} {sources} params={sideOf} onshader={(e) => (shaderErrors = e)} compact={narrow} />
 		{/key}
 	{:else if web}
-		<WebSandbox {manifest} {variants} texts={read} params={webParams} chosen={pick} onchoose={(id) => (chosen = { ...chosen, [example.id]: id })} compact={narrow} />
+		{#key example.id}
+			<WebSandbox {manifest} {variants} texts={read} params={webParams} chosen={pick} onchoose={(id) => (chosen = { ...chosen, [example.id]: id })} compact={narrow} startDevice={playground ? "desktop" : "phone"} {onmessage} />
+		{/key}
+	{:else if modKey && modView}
+		<div class="mod" data-example-mod-viewer={modKey}>{@render modView(modKey, null, example)}</div>
 	{:else}
-		<div class="center">
-			<EmptyState size="page" icon={kindIcon(manifest.kind)} title="No viewer for {kindLabel(manifest.kind)} examples">Yard draws 3D scenes, models, materials, shaders and web pages. This one's files are listed in the inspector.</EmptyState>
+		<div class="files">
+			{#if picked && choice?.viewer !== "files"}
+				<button type="button" class="p-btn ghost sm back" onclick={back}><Icon name="arrow-left" size={14} />Back to {viewerLine}</button>
+			{/if}
+			<FilesStage
+				{example}
+				file={shownFile}
+				onfile={view}
+				texts={read}
+				urls={loadable}
+				failed={failedHere}
+				{mods}
+				modView={modView ? fileMod : undefined}
+				fileHref={fileHref ? (p) => fileHref(p, example) : undefined}
+				filesHref={filesHref?.(example)}
+				onmessage={(data) => onmessage("main", data)}
+				compact={narrow}
+			/>
 		</div>
 	{/if}
+{/snippet}
+
+{#snippet fileMod(key: string, path: string)}
+	{#if modView && example}{@render modView(key, path, example)}{/if}
 {/snippet}
 
 <div class={["exv", narrow && "phone", mid && "mid"]} bind:clientWidth={width} data-example-viewer>
@@ -413,6 +541,18 @@
 		background: var(--panel);
 		box-shadow: inset 0 0 0 1px var(--line);
 		padding: var(--s5);
+	}
+	.files,
+	.mod {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: var(--s2);
+		min-height: 0;
+	}
+	.back {
+		align-self: flex-start;
+		gap: var(--s1);
 	}
 	.phonebar {
 		display: flex;

@@ -217,3 +217,224 @@ export const WEB_EXAMPLE: ExampleView = {
 };
 
 export const BUILDERS: Record<string, SceneBuilder> = { "scene.js": buildLightsScene };
+
+// ---- W20: every format opens (a table, a JSON tree, a notebook, a picture, a model, a playground, a file list) ----
+
+const RESULTS_CSV = `lights,forward_ms,deferred_ms
+1,2.1,4.9
+8,3.4,6.2
+16,4.8,7.9
+32,7.6,10.8
+48,9.5,12.9
+64,11.2,14.8
+`;
+
+export const CSV_EXAMPLE: ExampleView = {
+	id: "exm_csv",
+	madeBy: "agent · run 2318",
+	note: "Frame cost table",
+	manifest: {
+		kind: "test",
+		title: "Frame cost by light count",
+		summary: "Frame time for 1 to 64 lights, measured with both pipelines. Switch to Table for the numbers.",
+		entry: "results.csv",
+		params: [],
+		measurements: [],
+		citations: [{ source: 2 }],
+		variants: [],
+	},
+	files: [
+		{ path: "results.csv", size: RESULTS_CSV.length, text: RESULTS_CSV },
+		{ path: "bench.py", size: 96, text: "import csv\n\nfor row in csv.DictReader(open('results.csv')):\n    print(row['lights'], row['forward_ms'])\n" },
+	],
+};
+
+const CONFIG_JSON = JSON.stringify(
+	{
+		renderer: { pipeline: "forward+", clusters: { x: 16, y: 9, z: 24 }, maxLightsPerCluster: 128, shadows: false },
+		lights: [
+			{ id: "lantern-0", range: 3.2, intensity: 3 },
+			{ id: "lantern-1", range: 3.2, intensity: 3 },
+		],
+		device: { name: "M2 MacBook Air", browser: "Chrome 131", dpr: 2 },
+		notes: null,
+	},
+	null,
+	2,
+);
+
+export const JSON_EXAMPLE: ExampleView = {
+	id: "exm_json",
+	note: "Renderer settings",
+	manifest: { kind: "other", title: "Clustered renderer settings", summary: "The settings the benchmark ran with.", entry: "config.json", params: [], measurements: [], citations: [], variants: [] },
+	files: [{ path: "config.json", size: CONFIG_JSON.length, text: CONFIG_JSON }],
+};
+
+const BARS_SVG = [
+	'<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">',
+	'<rect x="10" y="60" width="40" height="50" fill="#4f8fe8"/>', // tokens-allow: fixture notebook output picture
+	'<rect x="70" y="35" width="40" height="75" fill="#4f8fe8"/>', // tokens-allow: fixture notebook output picture
+	'<rect x="130" y="20" width="40" height="90" fill="#e8884f"/>', // tokens-allow: fixture notebook output picture
+	'<rect x="190" y="10" width="40" height="100" fill="#e8884f"/>', // tokens-allow: fixture notebook output picture
+	"</svg>",
+].join("");
+
+const NOTEBOOK = JSON.stringify({
+	nbformat: 4,
+	nbformat_minor: 5,
+	metadata: { kernelspec: { name: "python3", display_name: "Python 3" }, language_info: { name: "python" } },
+	cells: [
+		{ cell_type: "markdown", metadata: {}, source: ["# Light falloff\n", "Compare **inverse-square** falloff with the windowed curve three.js uses."] },
+		{
+			cell_type: "code",
+			execution_count: 1,
+			metadata: {},
+			source: ["import numpy as np\n", "d = np.linspace(0.1, 3.2, 5)\n", "print(np.round(1 / d**2, 2))"],
+			outputs: [{ output_type: "stream", name: "stdout", text: ["[100.    1.05  0.27  0.12  0.1 ]\n"] }],
+		},
+		{
+			cell_type: "code",
+			execution_count: 2,
+			metadata: {},
+			source: ["plot_bars(d)"],
+			outputs: [{ output_type: "display_data", metadata: {}, data: { "image/svg+xml": BARS_SVG, "text/plain": ["<Figure size 240x120>"] } }],
+		},
+		{
+			cell_type: "code",
+			execution_count: 3,
+			metadata: {},
+			source: ["window(d, 0)"],
+			outputs: [{ output_type: "error", ename: "ZeroDivisionError", evalue: "float division by zero", traceback: ["\u001b[0;31mZeroDivisionError\u001b[0m: float division by zero"] }],
+		},
+	],
+});
+
+export const NOTEBOOK_EXAMPLE: ExampleView = {
+	id: "exm_notebook",
+	madeBy: "agent · run 2320",
+	note: "Falloff notebook",
+	manifest: { kind: "test", title: "Light falloff, worked through", summary: "A notebook shown as it was saved: Yard does not run it.", entry: "falloff.ipynb", params: [], measurements: [], citations: [], variants: [] },
+	files: [{ path: "falloff.ipynb", size: NOTEBOOK.length, text: NOTEBOOK }],
+};
+
+const FALLOFF_SVG = [
+	'<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">',
+	'<rect width="640" height="360" fill="#14161c"/>', // tokens-allow: fixture picture, a dark plot background
+	'<path d="M40 320 H600 M40 320 V30" stroke="#8a8f9c" stroke-width="2" fill="none"/>', // tokens-allow: fixture picture axes
+	'<path d="M48 40 C 90 250, 160 300, 600 316" stroke="#4f8fe8" stroke-width="4" fill="none"/>', // tokens-allow: fixture picture curve
+	'<path d="M48 60 C 200 120, 380 250, 600 320" stroke="#e8884f" stroke-width="4" fill="none" stroke-dasharray="10 8"/>', // tokens-allow: fixture picture curve
+	'<text x="330" y="70" font-family="sans-serif" font-size="18" fill="#c8ccd6">inverse-square vs windowed</text>', // tokens-allow: fixture picture label
+	"</svg>",
+].join("");
+
+export const IMAGE_EXAMPLE: ExampleView = {
+	id: "exm_image",
+	note: "Falloff plot",
+	manifest: { kind: "other", title: "Falloff curves", summary: "The two falloff curves as a picture.", entry: "falloff.svg", params: [], measurements: [], citations: [], variants: [] },
+	files: [{ path: "falloff.svg", size: FALLOFF_SVG.length, url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(FALLOFF_SVG)}` }],
+};
+
+/** An ASCII STL of boxes (an L-shaped bracket), made in code so the fixture needs no file. */
+function boxesStl(name: string, boxes: [number, number, number, number, number, number][]): string {
+	const out = [`solid ${name}`];
+	const tri = (a: number[], b: number[], c: number[], n: number[]) =>
+		out.push(`facet normal ${n.join(" ")}`, "outer loop", ...[a, b, c].map((v) => `vertex ${v.join(" ")}`), "endloop", "endfacet");
+	for (const [x0, y0, z0, x1, y1, z1] of boxes) {
+		const p = (i: number) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0];
+		const quad = (a: number, b: number, c: number, d: number, n: number[]) => {
+			tri(p(a), p(b), p(c), n);
+			tri(p(a), p(c), p(d), n);
+		};
+		quad(0, 2, 3, 1, [0, 0, -1]);
+		quad(4, 5, 7, 6, [0, 0, 1]);
+		quad(0, 1, 5, 4, [0, -1, 0]);
+		quad(2, 6, 7, 3, [0, 1, 0]);
+		quad(0, 4, 6, 2, [-1, 0, 0]);
+		quad(1, 3, 7, 5, [1, 0, 0]);
+	}
+	out.push(`endsolid ${name}`);
+	return out.join("\n");
+}
+
+const BRACKET_STL = boxesStl("bracket", [
+	[-1.5, 0, -0.6, 1.5, 0.25, 0.6],
+	[-1.5, 0.25, -0.6, -1.2, 1.8, 0.6],
+	[-1.2, 0.25, -0.15, 0.2, 0.55, 0.15],
+]);
+
+export const MODEL_EXAMPLE: ExampleView = {
+	id: "exm_model",
+	note: "Printed bracket",
+	manifest: { kind: "model", title: "Shelf bracket (STL)", summary: "An STL from the print test, opened in the 3D stage.", entry: "bracket.stl", params: [], measurements: [], citations: [], variants: [] },
+	files: [{ path: "bracket.stl", size: BRACKET_STL.length, url: `data:model/stl;charset=utf-8,${encodeURIComponent(BRACKET_STL)}` }],
+};
+
+// tokens-allow: fixture playground page inside the sandbox, which cannot read the app's theme
+const SPRING_HTML = `<!doctype html>
+<html><head><title>Spring</title><style>
+body { margin: 0; font: 13px system-ui, sans-serif; background: #101217; color: #d8dbe3; } /* tokens-allow: fixture sandboxed page */
+canvas { display: block; width: 100%; height: 100vh; }
+</style></head>
+<body><canvas id="c"></canvas>
+<script>
+const c = document.getElementById("c"), g = c.getContext("2d");
+let k = 120, damping = 8, x = 1, v = 0, t = 0, peak = 0, settled = null, frames = 0, last = performance.now();
+const send = (m) => parent.postMessage(m, "*");
+yard.on("data", (d) => {
+  const p = (d && d.params) || {};
+  k = Number(p.stiffness ?? 120); damping = Number(p.damping ?? 8);
+  x = 1; v = 0; t = 0; peak = 0; settled = null;
+  send({ type: "yard:log", text: "restart: stiffness " + k + ", damping " + damping });
+});
+function step(now) {
+  const dt = 1 / 60;
+  const a = -k * (x - 0) - damping * v; v += a * dt; x += v * dt; t += dt;
+  if (x < 0) peak = Math.max(peak, -x);
+  if (settled === null && t > 0.2 && Math.abs(x) < 0.02 && Math.abs(v) < 0.05) {
+    settled = t;
+    send({ type: "yard:measure", name: "Settle time", value: Math.round(t * 1000), unit: "ms" });
+    send({ type: "yard:measure", name: "Overshoot", value: Math.round(peak * 100), unit: "%" });
+  }
+  frames++;
+  if (now - last > 1000) { send({ type: "yard:measure", name: "fps", value: frames }); frames = 0; last = now; }
+  c.width = c.clientWidth; c.height = c.clientHeight;
+  const cx = c.width / 2 + x * c.width * 0.3, cy = c.height / 2;
+  g.strokeStyle = "#6a7080"; g.beginPath(); g.moveTo(20, cy); g.lineTo(cx - 24, cy); g.stroke(); /* tokens-allow: fixture sandboxed page */
+  g.fillStyle = "#4f8fe8"; g.beginPath(); g.arc(cx, cy, 24, 0, Math.PI * 2); g.fill(); /* tokens-allow: fixture sandboxed page */
+  requestAnimationFrame(step);
+}
+requestAnimationFrame(step);
+</script></body></html>`;
+
+export const PLAYGROUND_EXAMPLE: ExampleView = {
+	id: "exm_spring",
+	madeBy: "agent · run 2322",
+	note: "Spring playground",
+	manifest: {
+		kind: "animation",
+		title: "Damped spring",
+		summary: "A spring you can tune. The page reports how long it takes to settle and how far it overshoots.",
+		entry: "index.html",
+		params: [
+			{ key: "stiffness", type: "number", default: 120, min: 10, max: 400, step: 10 },
+			{ key: "damping", type: "number", default: 8, min: 0, max: 40, step: 1 },
+		],
+		measurements: [],
+		citations: [],
+		variants: [],
+	},
+	files: [{ path: "index.html", size: SPRING_HTML.length, text: SPRING_HTML }],
+};
+
+export const FALLBACK_EXAMPLE: ExampleView = {
+	id: "exm_scan",
+	note: "Lidar scan",
+	manifest: { kind: "other", title: "Room scan (LAS)", summary: "A point-cloud scan Yard has no viewer for: open it or download it.", entry: "room.las", params: [], measurements: [], citations: [], variants: [] },
+	files: [
+		{ path: "room.las", size: 18_400_000 },
+		{ path: "room.e57", size: 22_100_000 },
+		{ path: "notes.md", size: 64, text: "# Room scan\n\nTaken with the handheld scanner, 2 mm spacing.\n" },
+	],
+};
+
+export const FORMAT_EXAMPLES: ExampleView[] = [CSV_EXAMPLE, JSON_EXAMPLE, NOTEBOOK_EXAMPLE, IMAGE_EXAMPLE, MODEL_EXAMPLE, PLAYGROUND_EXAMPLE, FALLBACK_EXAMPLE];

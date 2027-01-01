@@ -1,11 +1,17 @@
 <script lang="ts">
 	/*
 	 * A research doc's examples (wave 17): the example viewer on the open one, with the doc's other examples beside
-	 * it. The page reads the example (manifest and file addresses), its research doc's list, and each text file the
-	 * viewer asks for, through the objects API; models are read the same way and handed to the viewport as blob URLs.
+	 * it. The page reads the example (manifest and file addresses), its research doc's list, and each file the viewer
+	 * asks for, through the objects API: text as text, and pictures, media and PDFs as blob URLs of their bytes (with
+	 * their type); models are read the same way and handed to the viewport as blob URLs. Mods' viewers (views in the
+	 * `research.example` slot) are drawn here by SlotHost, with the example as `$entity`.
 	 */
 	import { onDestroy } from "svelte";
 	import { goto } from "$app/navigation";
+	import { filesHref as folderHref } from "#lib/files/listing.ts";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
+	import SlotHost from "#lib/views/slots/SlotHost.svelte";
+	import type { ModViewer } from "#lib/research/examples/viewer-choice.ts";
 	import { page } from "$app/state";
 	import type { ResearchDetail } from "@yard/shared/contract";
 	import { Breadcrumbs, Button, PageShell, Spinner } from "@yard/shared/ui";
@@ -26,14 +32,15 @@
 	let error = $state<string | null>(null); // ui-state: why the example could not be read
 	let loading = $state(true); // ui-state: reading
 	let seq = 0;
-	const blobs = new Map<string, string>(); // the models' blob URLs, by their API address
+	const blobs = new Map<string, string>(); // the models' and other files' blob URLs, by their API address
+	let bundles = $state.raw<Record<string, { path: string; projectId: string }>>({}); // ui-state: each example's bundle, for Files and mods' viewers
 
 	/** A model's file as a blob URL the three.js loaders can fetch; other files keep their API address. */
 	async function withModelUrls(view: ExampleView): Promise<ExampleView> {
 		const files = await Promise.all(
 			view.files.map(async (f) => {
 				const role = fileRole(f.path);
-				if (!f.url || (role !== "gltf" && role !== "obj")) return f;
+				if (!f.url || (role !== "gltf" && role !== "obj" && role !== "model")) return f;
 				if (!blobs.has(f.url)) {
 					const bytes = await exampleFileBytes(f.url).catch(() => null);
 					if (!bytes) return { ...f, url: undefined };
@@ -63,6 +70,7 @@
 			const head = exampleFromDetail(first);
 			if (!head.ok) error = head.error;
 			research = doc;
+			bundles = Object.fromEntries(details.map((d) => [d.id, { path: d.path, projectId: d.projectId }]));
 			// The doc's own order.
 			const order = doc?.exampleList.map((e) => e.id) ?? [];
 			examples = views.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
@@ -85,9 +93,47 @@
 		return new TextDecoder().decode(await exampleFileBytes(file.url));
 	}
 
+	/** The type a file's blob is given, so the browser draws it: an SVG only ever as an image (`<img>`). */
+	const MIME: Record<string, string> = {
+		png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", bmp: "image/bmp", ico: "image/x-icon", svg: "image/svg+xml",
+		mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", m4v: "video/mp4", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", flac: "audio/flac", pdf: "application/pdf",
+	};
+	async function readUrl(file: ExampleFile): Promise<string> {
+		if (!file.url) throw new Error(`${file.path} has no address`);
+		const known = blobs.get(file.url);
+		if (known) return known;
+		const ext = file.path.split(".").pop()?.toLowerCase() ?? "";
+		const url = URL.createObjectURL(new Blob([(await exampleFileBytes(file.url)) as BlobPart], { type: MIME[ext] ?? "application/octet-stream" }));
+		blobs.set(file.url, url);
+		return url;
+	}
+
+	/** Mods' viewers for examples: views in the `research.example` slot, with what each says it draws. */
+	const mods = $derived<ModViewer[]>(viewRegistry.forSlot("research.example").map((v) => ({ key: v.key, title: v.view.title, for: v.view.for ?? [] })));
+	const openRef = (ref: unknown) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href);
+	/** The example's folder in Files, when the page is in a project (the bundle is in the project's files). */
+	const filesHref = (e: ExampleView) => {
+		const b = bundles[e.id];
+		return b && scope !== "all" ? folderHref(slug, scope, b.path) : undefined;
+	};
+
 	const docHref = $derived(research && app ? app.href(research) : null);
 	const open = (id: string) => void goto(`/${slug}/${scope}/docs/research/examples/${encodeURIComponent(id)}`, { replace: true, reset: false });
 </script>
+
+{#snippet modView(key: string, path: string | null, e: ExampleView)}
+	{@const b = bundles[e.id]}
+	<!-- The mod's viewer reads the example as `$entity`: its manifest, its files (paths and API addresses), the file it is for. -->
+	<SlotHost
+		registry={viewRegistry}
+		slot="research.example"
+		only={key}
+		workspaceId={b?.projectId ?? null}
+		context={{ project: b?.projectId, entity: { kind: "example", id: e.id, path: b?.path, manifest: e.manifest, files: e.files.map((f) => ({ path: f.path, url: f.url, size: f.size })), file: path ?? e.manifest.entry } }}
+		fill
+		open={openRef}
+	/>
+{/snippet}
 
 <svelte:head><title>Examples · {research?.title ?? "Research"}</title></svelte:head>
 
@@ -104,7 +150,7 @@
 		<div class="p-empty"><div class="p-empty-title">The example could not be read</div><div class="p-empty-text">{error}</div></div>
 	{:else}
 		<div class="viewer" data-research-examples={current}>
-			<ExampleViewer {examples} {current} onselect={open} {readText} phone={viewport.phone}>
+			<ExampleViewer {examples} {current} onselect={open} {readText} {readUrl} {filesHref} {mods} modView={mods.length ? modView : undefined} phone={viewport.phone}>
 				{#snippet actions()}
 					{#if docHref}<Button size="sm" icon="file" href={docHref}>Open the doc</Button>{/if}
 				{/snippet}
