@@ -168,6 +168,16 @@ The list (`ItemsList`) and the board (`ItemsBoard`) of one route; the sidebar's 
 Backlog, Cycles, Projects, Ready to ship and Conflicts (`?view=`). `?new=1` opens a new item. At `all` the
 rows carry their project's key.
 
+A list's rows are a grid, so their cells line up like a table's. Every cell is drawn, also when it is empty, and the
+columns follow the width of the list, not of the window:
+
+- `ItemsList` sets one template for all its groups (`--items-cols`): checkbox, agent, item, labels, next step,
+  changed lines, priority, updated. The next step is one thing: the action button, the progress bar, the note or the
+  agent. Start work replaces the note on hover, focus and selection; a row with an action has none. Labels are hidden
+  up to 860px, changed lines up to 460px. On a phone the row is checkbox, item, next step and priority.
+- `AllItems` builds its template from the fields chosen under Display (`rowTemplate`): a field that is off has no
+  column. Up to 720px the fields are on a second line, and up to 480px the parent item is hidden.
+
 An item (`…/items/{KEY-12}`, `ItemDetail`): the title, status and fields, then tabs (`lib/items/tabs.ts`):
 Conversation, Plan, Changes, Outputs, Preview (while the feature is on), Terminals, Runs, Canvas and More
 (Context, Files, Screens, Children, Crew, Mods). A mod's tab is `?tab=mod:<key>`. The next step bar
