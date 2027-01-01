@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { gitTarget, scopeOf, stepFile } from "./changes.svelte.ts";
-import { COLUMN_MOVES, itemHref, labelColor, queryOf, runLabel, shortAgo, statusAfterMove, STATUS_ORDER, viewOf } from "./format.ts";
+import { COLUMN_MOVES, itemHref, labelColor, queryOf, rowAgo, rowCount, runLabel, shortAgo, statusAfterMove, STATUS_ORDER, viewOf } from "./format.ts";
 import { ITEM_TABS, overflowTabs, shownTabs, tabOf, tabValue } from "./tabs.ts";
 
 describe("item status", () => {
@@ -51,6 +51,13 @@ describe("short times", () => {
 		expect(shortAgo("2026-03-10T10:00:00Z", now)).toBe("2h");
 		expect(shortAgo("2026-03-06T12:00:00Z", now)).toBe("4d");
 		expect(shortAgo("garbage", now)).toBe("");
+	});
+	test("in the list's narrow columns: no year in a date, and thousands from 10k on", () => {
+		expect(rowAgo("2026-03-06T12:00:00Z", now)).toBe("4d");
+		expect(rowAgo("2026-02-10T12:00:00Z", now)).not.toContain("2026");
+		expect(rowAgo("2025-03-10T12:00:00Z", now)).toBe("1y");
+		expect(rowAgo("garbage", now)).toBe("");
+		expect([0, 9_999, 10_000, 123_456].map(rowCount)).toEqual(["0", "9999", "10k", "123k"]);
 	});
 });
 

@@ -10,6 +10,8 @@ import type { AppsView } from "#lib/apps/apps.svelte.ts";
 import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
 import type { TerminalList } from "#lib/terminal/list.svelte.ts";
 import { ItemsListState, type ItemsDeps } from "#lib/items/items.svelte.ts";
+import { queueOrder, rowWork, type RowWork } from "#lib/items/row-work.ts";
+import type { WorkContainer } from "#lib/items/views/projects-table.ts";
 
 /** A fixed clock, so screenshots do not change from run to run. */
 export const ITEMS_NOW = Date.UTC(2026, 9, 4, 9, 41, 0);
@@ -77,6 +79,53 @@ export function demoItems(): ItemSummary[] {
 	})) as ItemSummary[];
 }
 
+/** More rows that wait on a person, for the list: every action, the longest title and the emptiest rows. */
+const WAITING: [title: string, reason: ItemSummary["statusReason"], agent: ItemSummary["agentState"], priority: ItemSummary["priority"], min: number, labels: string[]][] = [
+	["Invoices are sent twice when the payment webhook is retried while the first delivery is still being handled by another worker", "conflict", "idle", "urgent", 18, ["lbl_bug", "lbl_billing", "lbl_perf"]],
+	["Search", "plan_approval", "idle", "none", 47, []],
+	["Import contacts from a CSV file", "error", "error", "low", 180, ["lbl_ux"]],
+];
+
+/** What each working row's box says: its agent, changed lines, and how many of its five steps are done. */
+const BOXES: Record<string, [agent: string, additions: number, deletions: number, done?: number, doing?: string]> = {
+	"NORTH-120": ["claude", 184, 37],
+	"NORTH-121": ["codex", 0, 0],
+	"NORTH-122": ["claude", 92, 14, 3, "Running tests"],
+	"NORTH-123": ["codex", 0, 0, 1, "Editing files"],
+	"NORTH-128": ["claude", 31, 8],
+	"NORTH-130": ["codex", 12_480, 8_660],
+	"NORTH-131": ["claude", 0, 0],
+	"NORTH-132": ["claude", 9, 2],
+};
+
+/** The list's rows: the demo items and the ones that wait on a person. */
+export function demoWorkItems(): ItemSummary[] {
+	const items = demoItems();
+	const waiting = WAITING.map(([title, statusReason, agentState, priority, min, labels], i) => ({
+		...items[0]!,
+		id: `demo-${items.length + i + 1}`,
+		key: `NORTH-${120 + items.length + i}`,
+		number: 120 + items.length + i,
+		title,
+		statusReason,
+		agentState,
+		priority,
+		labels: tag(...labels),
+		createdAt: ago(min + 600),
+		updatedAt: ago(min),
+	}));
+	return [...items, ...waiting].map((item) => ({ ...item, containerId: BOXES[item.key] ? `c-${item.key}` : null }));
+}
+
+/** What a demo row's work says, as the page reads it from the item's box. */
+export function demoWork(item: ItemSummary): RowWork {
+	const box = BOXES[item.key];
+	if (!box) return rowWork(item, null, queueOrder(demoItems()).get(item.key) ?? null);
+	const [provider, additions, deletions, done, doing] = box;
+	const plan = done == null ? [] : Array.from({ length: 5 }, (_, i) => ({ text: `Step ${i + 1}`, status: i < done ? "completed" : i === done ? "in_progress" : "pending" }));
+	return rowWork(item, { agent: { provider }, additions, deletions, plan, progress: null, activity: doing ? { text: doing } : null } as unknown as WorkContainer);
+}
+
 function fakeList(rows: ItemSummary[]): ItemsDeps {
 	let store = rows.map((r) => ({ ...r }));
 	const asItem = (row: ItemSummary) => row as unknown as Item;
@@ -108,8 +157,8 @@ function fakeList(rows: ItemSummary[]): ItemsDeps {
 }
 
 /** The list and the board on demo rows, read once. */
-export function demoList(empty = false): { list: ItemsListState; board: BoardState } {
-	const list = new ItemsListState(fakeList(empty ? [] : demoItems()), () => ({ org: "o-demo", project: "p-demo" }));
+export function demoList(empty = false, rows: ItemSummary[] = demoItems()): { list: ItemsListState; board: BoardState } {
+	const list = new ItemsListState(fakeList(empty ? [] : rows), () => ({ org: "o-demo", project: "p-demo" }));
 	void list.load();
 	return { list, board: new BoardState(list) };
 }

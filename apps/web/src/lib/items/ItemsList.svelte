@@ -96,7 +96,9 @@
 
 	function keydown(event: KeyboardEvent) {
 		const target = event.target as HTMLElement | null;
-		if (target?.closest("input, textarea, [contenteditable='true']")) return;
+		if (target?.closest("input, textarea, [contenteditable='true'], [role='menu']")) return;
+		// ↵ and space on a row's own button (Start work, Review) press it, not the list.
+		if ((event.key === "Enter" || event.key === " ") && target?.closest("button, a")) return;
 		if (list.keydown(event, { page: onpage, create: canCreate ? () => startAdd() : undefined, filter: onfilter })) {
 			event.preventDefault();
 			// J/K onto a planned row past the first few opens its group, so the focus never lands on a hidden row.
@@ -224,6 +226,33 @@
 		padding-bottom: var(--s6);
 		overflow: auto;
 		outline: none;
+	}
+	/*
+	 * The rows' columns (ItemRow draws one cell for each): checkbox, agent, item, labels, next step, changed lines,
+	 * priority, updated. Only the item's width differs from list to list; a cell a template leaves out is hidden there.
+	 */
+	.group {
+		--items-cols: 16px 28px minmax(0, 1fr) 168px 152px 96px 14px 44px;
+	}
+	@container items-list (max-width: 860px) {
+		.group {
+			--items-cols: 16px 28px minmax(0, 1fr) 152px 96px 14px 44px;
+		}
+	}
+	@container items-list (max-width: 620px) {
+		.group {
+			--items-cols: 16px 28px minmax(0, 1fr) 92px 88px 14px 40px;
+		}
+	}
+	@container items-list (max-width: 460px) {
+		.group {
+			--items-cols: 16px 28px minmax(0, 1fr) 84px 14px 32px;
+		}
+	}
+	@media (max-width: 640px) {
+		.group {
+			--items-cols: 16px minmax(0, 1fr) 84px 14px;
+		}
 	}
 	.skeleton {
 		display: flex;
