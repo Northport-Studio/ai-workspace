@@ -6,7 +6,7 @@
 	import CyclesView from "#lib/items/cross/CyclesView.svelte";
 	import ImportDialog from "#lib/items/cross/ImportDialog.svelte";
 	import ItemsNavCard from "#lib/items/cross/ItemsNavCard.svelte";
-	import { DEFAULT_DISPLAY, groupRows, withArchived } from "#lib/items/cross/all-items.svelte.ts";
+	import { ALL_COLUMNS, type AllItemsColumn, type AllItemsDirectory, DEFAULT_DISPLAY, groupRows, withArchived } from "#lib/items/cross/all-items.svelte.ts";
 	import { cycleRows } from "#lib/items/cross/cycles.svelte.ts";
 	import { previewImport } from "#lib/items/cross/import.svelte.ts";
 	import { navCardRows } from "#lib/items/cross/nav-card.svelte.ts";
@@ -27,7 +27,25 @@
 	let q = $state("-status:done"); // ui-state: the story's filter
 	let archived = $state(false); // ui-state: the story's Archived toggle
 	let collapsed = $state<string[]>([]); // ui-state: the story's folded groups
-	const groups = $derived(groupRows(items, byProject, variant === "ungrouped" ? "none" : "project").map((g) => (collapsed.includes(g.id) ? { ...g, items: [] } : g)));
+	let picked = $state<AllItemsColumn[] | null>(null); // ui-state: the story's fields, once Display changed them
+	const columns = $derived(picked ?? (variant === "fields" ? [...ALL_COLUMNS] : DEFAULT_DISPLAY.columns));
+
+	/** Every field on: rows that have each of them and rows that lack it, short and full dates, short and long names. */
+	const directory: AllItemsDirectory = {
+		projects: [{ id: "p-demo", key: "NORTH", name: "North", hue: 3 }, { id: "p-south", key: "SOUTHBOUND", name: "Southbound", hue: 6 }],
+		members: [{ id: "u-mira", name: "Mira Holm" }, { id: "u-oskar", name: "Oskar Lind" }],
+		agents: [{ id: "a-rev", name: "Reviewer", provider: "claude" }],
+	};
+	const full = items.map((item, i) => ({
+		...item,
+		title: i === 1 ? `${item.title} And should a refund keep the rate of the day it was paid, or take today's?` : item.title,
+		parentId: i % 4 === 1 ? items[0]!.id : i === 6 ? "elsewhere" : null,
+		assigneeUserId: i % 2 ? null : i % 4 ? "u-oskar" : "u-mira",
+		assigneeAgentId: i === 0 || i === 7 ? "a-rev" : null,
+		dueOn: i % 3 === 0 ? "2026-10-12" : null,
+		updatedAt: i % 4 === 2 ? new Date().toISOString() : item.updatedAt,
+	}));
+	const groups = $derived(groupRows(variant === "fields" ? full : items, byProject, variant === "ungrouped" ? "none" : "project").map((g) => (collapsed.includes(g.id) ? { ...g, items: [] } : g)));
 
 	const cycle = (id: string, name: string, startsOn: string, endsOn: string): CycleDto => ({ id, workspaceId: "p-demo", kind: "cycle", name, startsOn, endsOn, milestones: [], briefDocId: null, goals: [], done: 0, all: 0, archivedAt: null, createdAt: "2026-12-01T00:00:00Z" });
 	const cycles = [cycle("c1", "Cycle 12", "2026-12-21", "2027-01-03"), cycle("c2", "Cycle 13", "2027-01-04", "2027-01-17"), cycle("c0", "Cycle 11", "2026-12-07", "2026-12-20")];
@@ -46,7 +64,8 @@
 	<AllItems
 		{q}
 		{groups}
-		display={DEFAULT_DISPLAY}
+		display={{ ...DEFAULT_DISPLAY, columns }}
+		directory={variant === "fields" ? directory : undefined}
 		{archived}
 		total={items.length}
 		loading={variant === "loading"}
@@ -58,7 +77,7 @@
 			q = withArchived(q, on);
 		}}
 		ondisplay={noop}
-		oncolumn={noop}
+		oncolumn={(column) => (picked = ALL_COLUMNS.filter((c) => (c === column) !== columns.includes(c)))}
 		ongroup={(id: string) => (collapsed = collapsed.includes(id) ? collapsed.filter((c: string) => c !== id) : [...collapsed, id])}
 		onmore={noop}
 	/>

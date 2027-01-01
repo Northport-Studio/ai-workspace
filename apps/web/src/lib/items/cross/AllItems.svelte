@@ -15,14 +15,16 @@
 		chipsOf,
 		FILTER_MENU,
 		GROUP_WORDS,
+		rowTemplate,
 		SORT_WORDS,
 		withoutToken,
 	} from "./all-items.svelte.ts";
 
 	/**
 	 * Items across every project (W21): the filter token bar with `#m-filter` (+ Filter), Group, Sort, Display options
-	 * and Archived, then the rows in collapsible groups (by project by default). Stateless: the w7-items page for the
-	 * `all` scope makes `AllItemsState` and hands its fields here.
+	 * and Archived, then the rows in collapsible groups (by project by default). The rows are a grid with a column per
+	 * field chosen under Display (`rowTemplate`), so a field is at one place in every row, with or without a value.
+	 * Stateless: the w7-items page for the `all` scope makes `AllItemsState` and hands its fields here.
 	 */
 	let {
 		q,
@@ -155,7 +157,12 @@
 		</Menu>
 	{/if}
 
-	<div class="body">
+	<div
+		class="body"
+		style:--cols={rowTemplate(display.columns)}
+		style:--cols-stacked={rowTemplate(display.columns, "stacked")}
+		style:--cols-phone={rowTemplate(display.columns, "phone")}
+	>
 		{#if error}
 			<div class="p-empty">
 				<div class="p-empty-title">Items could not be read</div>
@@ -188,27 +195,32 @@
 						{@const busy = agentBadge(item.agentState)}
 						{@const person = item.assigneeUserId ? people.get(item.assigneeUserId) : undefined}
 						{@const proj = projects.get(item.projectId)}
-						<a class="p-row" href={href(item.key)} data-key={item.key}>
-							{#if shows("priority")}<span class="cell-icon" title={prio.label}>{#if prio.icon}<Icon name={prio.icon} size={14} class={`p-i p-t-${prio.tone}`} />{/if}</span>{/if}
-							{#if shows("key")}<span class="p-row-meta key">{item.key}</span>{/if}
-							{#if shows("status")}<Icon name={mark.icon} size={14} class={`p-i p-t-${mark.tone}`} label={mark.label} />{/if}
-							<span class="p-row-title">{item.title}</span>
-							{#if parent}<span class="links p-c3 p-sm" title={parent === "parent" ? "Part of another item" : `Part of ${parent}`} data-row-relation><Icon name="corner-down-right" size={13} class="p-i" />{parent === "parent" ? "sub-item" : parent}</span>{/if}
+						<!-- Every cell of a field that is on is drawn, empty or not; `data-col` is the field it is. -->
+						<a class="p-row item" href={href(item.key)} data-key={item.key}>
+							{#if shows("priority")}<span class="col-priority" title={prio.label} data-col="priority">{#if prio.icon}<Icon name={prio.icon} size={14} class={`p-i p-t-${prio.tone}`} />{/if}</span>{/if}
+							{#if shows("key")}<span class="p-row-meta col-key p-ell" data-col="key">{item.key}</span>{/if}
+							{#if shows("status")}<span class="col-status" data-col="status"><Icon name={mark.icon} size={14} class={`p-i p-t-${mark.tone}`} label={mark.label} /></span>{/if}
+							<span class="p-row-title col-title" title={item.title} data-col="title">{item.title}</span>
+							<span class="col-parent p-c3 p-sm" title={parent ? (parent === "parent" ? "Part of another item" : `Part of ${parent}`) : undefined} data-col="parent">
+								{#if parent}<Icon name="corner-down-right" size={13} class="p-i" /><span class="p-ell" data-row-relation>{parent === "parent" ? "sub-item" : parent}</span>{/if}
+							</span>
 							{#if shows("project")}
-								{#if proj}<span class="p-proj" title={proj.name}>{#if proj.hue}<span class="p-pdot p-hue{proj.hue}" aria-hidden="true"></span>{/if}{proj.key ?? proj.name}</span>
-								{:else}<span class="p-row-meta">{projectName(item.projectId)}</span>{/if}
-							{/if}
-							{#if named || busy}
-								<span class="p-avatars" title={[named?.name, busy?.label].filter(Boolean).join(" · ")} data-row-agent>
-									{#if named}<AgentMark {...agentMarkFor(named.provider)} size="sm" title={named.name} />
-									{:else}<Icon name={busy?.pulse ? "loader-circle" : "bot"} size={14} class={`p-i p-t-${busy?.tone}`} label={busy?.label} />{/if}
+								<span class="col-project" title={proj?.name ?? projectName(item.projectId)} data-col="project">
+									{#if proj}<span class="p-proj">{#if proj.hue}<span class="p-pdot p-hue{proj.hue}" aria-hidden="true"></span>{/if}<span class="p-ell">{proj.key ?? proj.name}</span></span>
+									{:else}<span class="p-row-meta p-ell">{projectName(item.projectId)}</span>{/if}
 								</span>
 							{/if}
-							{#if shows("assignee") && item.assigneeUserId}
-								<span class="p-avatars" title={person ?? "Assigned"} data-row-assignee><Avatar name={person ?? "?"} seed={item.assigneeUserId} size={20} /></span>
+							<span class="col-agent" title={[named?.name, busy?.label].filter(Boolean).join(" · ") || undefined} data-col="agent">
+								{#if named}<span data-row-agent><AgentMark {...agentMarkFor(named.provider)} size="sm" title={named.name} /></span>
+								{:else if busy}<span data-row-agent><Icon name={busy.pulse ? "loader-circle" : "bot"} size={14} class={`p-i p-t-${busy.tone}`} label={busy.label} /></span>{/if}
+							</span>
+							{#if shows("assignee")}
+								<span class="col-assignee" title={item.assigneeUserId ? (person ?? "Assigned") : undefined} data-col="assignee">
+									{#if item.assigneeUserId}<span data-row-assignee><Avatar name={person ?? "?"} seed={item.assigneeUserId} size={20} /></span>{/if}
+								</span>
 							{/if}
-							{#if shows("due") && item.dueOn}<span class="p-row-meta">{item.dueOn}</span>{/if}
-							{#if shows("updated")}<span class="p-row-meta">{shortAgo(item.updatedAt)}</span>{/if}
+							{#if shows("due")}<span class="p-row-meta col-due" title={item.dueOn ? `Due ${item.dueOn}` : undefined} data-col="due">{item.dueOn ?? ""}</span>{/if}
+							{#if shows("updated")}<span class="p-row-meta col-updated" title={item.updatedAt} data-col="updated">{shortAgo(item.updatedAt)}</span>{/if}
 						</a>
 					{/each}
 					{#if display.group !== "none" && group.items.length && group.count > group.items.length}
@@ -243,6 +255,8 @@
 		min-width: 0;
 	}
 	.body {
+		/* Its rows fold to two lines by its width, not the window's. */
+		container: all-items / inline-size;
 		flex: 1;
 		min-height: 0;
 		overflow: auto;
@@ -258,32 +272,98 @@
 		text-align: left;
 		cursor: pointer;
 	}
-	.links {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		flex: none;
-		white-space: nowrap;
-	}
-	.p-row :global(.p-proj) {
-		flex: none;
-	}
-	/* Phone: the title keeps the room; the relation chip goes. */
-	@media (max-width: 480px) {
-		.links {
-			display: none;
-		}
-	}
 	.p-row {
 		color: inherit;
 		text-decoration: none;
 	}
-	.cell-icon {
-		display: inline-flex;
-		width: 14px;
+	.p-row.item {
+		display: grid;
+		column-gap: 8px;
+		grid-template-columns: var(--cols);
+		align-items: center;
 	}
-	.key {
-		width: 72px;
+	.item > * {
+		min-width: 0;
+		margin: 0;
+		text-align: left;
+		white-space: nowrap;
+	}
+	.item > :is(.col-priority, .col-status, .col-parent, .col-project, .col-agent, .col-assignee),
+	.item [data-row-agent],
+	.item [data-row-assignee] {
+		display: inline-flex;
+		align-items: center;
+	}
+	.col-priority {
+		grid-column: priority;
+	}
+	.col-key {
+		grid-column: key;
+	}
+	.col-status {
+		grid-column: status;
+	}
+	.col-title {
+		grid-column: title;
+	}
+	.col-parent {
+		grid-column: parent;
+		gap: 4px;
+	}
+	.col-project {
+		grid-column: project;
+	}
+	.col-project > .p-proj {
+		flex: 0 1 auto;
+		min-width: 0;
+	}
+	.col-agent {
+		grid-column: agent;
+	}
+	.col-assignee {
+		grid-column: assignee;
+	}
+	.col-due {
+		grid-column: due;
+	}
+	.col-updated {
+		grid-column: updated;
+	}
+	.item > :is(.col-due, .col-updated) {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	/* Narrow: the title has a line of its own, and every field keeps its place under it. */
+	@container all-items (max-width: 720px) {
+		.p-row.item {
+			grid-template-columns: var(--cols-stacked);
+			row-gap: 2px;
+			height: auto;
+			min-height: 44px;
+			padding-block: var(--s-1);
+		}
+		.item > * {
+			grid-row: 2;
+		}
+		.item > :is(.col-priority, .col-status, .col-title) {
+			grid-row: 1;
+		}
+		.item > .col-title {
+			grid-column: title / -1;
+		}
+		.item > .col-key {
+			grid-column: 1 / key-end;
+		}
+	}
+	/* A phone's width: no room for the item it is part of. */
+	@container all-items (max-width: 480px) {
+		.p-row.item {
+			column-gap: 4px;
+			grid-template-columns: var(--cols-phone);
+		}
+		.item > .col-parent {
+			display: none;
+		}
 	}
 	.more-in {
 		padding-left: 32px;

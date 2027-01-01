@@ -165,6 +165,20 @@ export const runLabel = (run: ItemSummary["run"]): string | null => (run ? [`run
 export const shortAgo = (iso: string, now = Date.now()): string => timeAgo(iso, { now, round: Math.round, suffix: "", recent: "now", dateFrom: 14 });
 
 /**
+ * `shortAgo` for the list's narrow last column: the date has no year ("Oct 4"), and from a year on it is the years
+ * ("2y"). The row's tooltip has the full time.
+ */
+export function rowAgo(iso: string, now = Date.now()): string {
+	const days = (now - Date.parse(iso)) / 86_400_000;
+	if (days >= 365) return `${Math.floor(days / 365)}y`;
+	if (Math.round(days) < 14 || Number.isNaN(days)) return shortAgo(iso, now);
+	return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+/** Changed lines for the list's fixed column: 1240, then "12k". */
+export const rowCount = (lines: number): string => (lines < 10_000 ? String(lines) : `${Math.round(lines / 1000)}k`);
+
+/**
  * What an item drags as, and the link zone's key on its page. The entity store has no `item` kind yet: an item that
  * still follows its container is that container (`project:<id>`), one with a task is that task; one with neither
  * drags only as text.

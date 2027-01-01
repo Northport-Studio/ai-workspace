@@ -30,13 +30,18 @@ The sidebar has the views: **All items**, **My items**, **Active** and **Backlog
 
 **New item** adds a row at the top of the list: type a title and press Enter.
 
-A row also shows:
+The rows of the list line up in columns. An empty one keeps its place, so nothing moves from row to row:
 
-- its **labels**, as coloured tags;
-- **Blocked by AL-9** when another open item blocks it;
-- its latest run and where that ran, for example `run #1192 · gpu-box`.
+- **The item**: its status, key and title, and **Blocked by AL-9** when another open item blocks it. While an agent is on it, the line below says what the agent does and in which run. A long title ends in "…"; point at it to read it all.
+- **Labels**: at most two coloured tags, then "+2" for the rest; point at them to see them all.
+- **Next step**: one button for what it waits for, such as **Review** or **Answer**. Without one, the progress of the run, or a note such as `no agent yet` or `run #1192 · gpu-box`. Point at the row, select it or move to it with the keyboard, and **Start work** takes the note's place. A row that has a button does not offer **Start work**; open the item for that.
+- **Changed lines**, **priority** and when it was last **updated**.
 
-A card on the **Board** shows the same three under its title.
+Labels are hidden when the list is narrow, for example beside an open item. On a phone the changed lines and the progress bar are left out too; open the item to see them.
+
+Under **All projects** you choose the fields yourself, under **Display**. Each field has its own column: switch it off and the column goes. In a narrow list the fields are on a line under the title.
+
+A card on the **Board** shows the labels, what blocks the item and its latest run under the title.
 
 ## Labels
 

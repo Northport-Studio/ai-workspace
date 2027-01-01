@@ -7,7 +7,7 @@ export default [
 		component: "ItemsList",
 		title: "Items",
 		section: "app",
-		note: "the Items app (W6, W8, W9): rows in status groups with J/K, X, folds and quick add; the board with WIP limits and moves by hand; the item page's head and tabs, alone or in the list's split detail",
+		note: "the Items app (W6, W8, W9): rows in status groups and columns with J/K, X, folds and quick add; the board with WIP limits and moves by hand; the item page's head and tabs, alone or in the list's split detail",
 		render: ItemsStory,
 		argTypes: {
 			view: { control: "select", options: ["list", "board", "item", "split"], label: "View" },

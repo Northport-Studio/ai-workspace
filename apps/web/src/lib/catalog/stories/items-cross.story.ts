@@ -10,9 +10,9 @@ export default [
 		note: "/[org]/all/items (W21): every project's items, grouped by project; the filter bar takes tokens (#m-filter adds a field), Group, Sort, Display and Archived",
 		render: ItemsCrossStory,
 		frame: { width: 800, height: 720 },
-		argTypes: { state: { control: "select", options: ["grouped", "ungrouped", "loading"] } },
+		argTypes: { state: { control: "select", options: ["grouped", "ungrouped", "fields", "loading"] } },
 		args: { kind: "AllItems", state: "grouped" },
-		presets: { "By project": {}, Ungrouped: { state: "ungrouped" } },
+		presets: { "By project": {}, Ungrouped: { state: "ungrouped" }, "Every field": { state: "fields" } },
 	}),
 	defineStory({
 		component: "CyclesView",
