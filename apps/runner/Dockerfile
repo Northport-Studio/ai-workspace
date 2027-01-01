@@ -21,6 +21,7 @@ COPY apps/runner/package.json apps/runner/
 COPY apps/desktop/package.json apps/desktop/
 COPY packages/shared/package.json packages/shared/
 COPY packages/monitors/package.json packages/monitors/
+COPY packages/pane/package.json packages/pane/
 RUN bun install --frozen-lockfile --ignore-scripts --production
 
 COPY packages/shared packages/shared
